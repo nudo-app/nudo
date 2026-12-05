@@ -158,7 +158,7 @@ fn clicks_wait_for_what_is_open_over_the_panels_to_close() {
 
 #[test]
 fn a_key_ends_the_text_selected_in_the_detail() {
-    let mut f = Fixture::standard().with_size(120, 30).build();
+    let mut f = Fixture::standard().with_size(127, 30).build();
     let mut tasks = f.app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = "alpha bravo".into();
     set_tasks(&mut f.app, tasks);
@@ -184,7 +184,7 @@ fn a_key_ends_the_text_selected_in_the_detail() {
 #[test]
 fn the_open_task_follows_the_selection_after_a_key_and_a_click() {
     let open = |f: &Fixture| f.app.open_task().map(|t| t.id);
-    let mut f = Fixture::standard().with_size(120, 30).build();
+    let mut f = Fixture::standard().with_size(127, 30).build();
     f.press(KeyCode::Right);
     f.press(KeyCode::Left);
     assert_eq!(open(&f), Some(f.late));
@@ -308,7 +308,7 @@ fn the_page_keys_move_through_the_results_and_keep_the_search_open() {
 
 #[test]
 fn the_wheel_over_the_open_task_scrolls_it_and_leaves_the_focus_in_the_list() {
-    let mut f = Fixture::standard().with_size(120, 30).build();
+    let mut f = Fixture::standard().with_size(127, 30).build();
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     f.press(KeyCode::Left);
@@ -363,7 +363,7 @@ fn a_click_elsewhere_between_two_on_a_header_is_not_a_double_click() {
 
 #[test]
 fn dragging_over_the_open_task_copies_its_text_and_asks_for_nothing() {
-    let mut f = Fixture::standard().with_size(120, 30).build();
+    let mut f = Fixture::standard().with_size(127, 30).build();
     let mut tasks = f.app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = "alpha bravo".into();
     set_tasks(&mut f.app, tasks);
@@ -414,7 +414,7 @@ fn a_click_on_a_row_gone_since_the_last_frame_selects_nothing() {
 
 #[test]
 fn a_click_where_the_open_task_was_does_nothing_once_it_closed() {
-    let mut f = Fixture::standard().with_size(120, 30).build();
+    let mut f = Fixture::standard().with_size(127, 30).build();
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     f.screen();

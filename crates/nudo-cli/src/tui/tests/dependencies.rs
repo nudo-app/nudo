@@ -14,7 +14,7 @@ use super::undo::{run, server, session, status};
 use super::*;
 
 /// Room for the detail beside the list.
-const W: u16 = 120;
+const W: u16 = 127;
 const H: u16 = 40;
 
 /// The reference to a task, as the server sends it in `depends_on` and `blocks`.
@@ -97,7 +97,7 @@ fn a_task_that_is_not_loaded_shows_as_text_with_its_project() {
     let far = TaskRef {
         id: TaskId::from_uuid(uuid::Uuid::from_u128(0xabc9_0000)),
         project_id: f.other,
-        title: "far away".into(),
+        title: "far, far away".into(),
         completed_at: None,
     };
     let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
@@ -110,7 +110,7 @@ fn a_task_that_is_not_loaded_shows_as_text_with_its_project() {
     let rows: Vec<&str> = screen.lines().collect();
     let at = rows
         .iter()
-        .position(|r| r.contains(&format!("[{}] far away", short_id(&far.id))))
+        .position(|r| r.contains(&format!("[{}] far, far away", short_id(&far.id))))
         .unwrap_or_else(|| panic!("{screen}"));
     assert!(
         rows[at + 1].contains("│          │          (other)"),

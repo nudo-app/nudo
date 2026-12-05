@@ -235,7 +235,7 @@ fn removing(f: &Fixture, id: TaskId, name: &str) -> Effect {
 
 #[test]
 fn a_click_on_a_label_s_pill_in_the_detail_takes_it_off() {
-    let mut f = Fixture::standard().with_size(120, 24).build();
+    let mut f = Fixture::standard().with_size(127, 24).build();
     let screen = detail_with_labels(&mut f);
     let (x, y) = in_detail(&f.app, &screen, "type/ui");
     assert_eq!(
@@ -261,7 +261,7 @@ fn a_click_on_a_label_s_pill_in_the_detail_takes_it_off() {
 
 #[test]
 fn left_after_clicking_a_label_s_pill_back_in_a_subtask_goes_to_the_list() {
-    let mut f = Fixture::standard().with_size(120, 24).build();
+    let mut f = Fixture::standard().with_size(127, 24).build();
     give_labels(&mut f.app, f.child, &[("bug", "d93f0b")]);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
@@ -292,7 +292,7 @@ fn left_after_clicking_a_label_s_pill_back_in_a_subtask_goes_to_the_list() {
 
 #[test]
 fn with_round_caps_a_click_on_a_cap_takes_the_label_off_too() {
-    let mut f = Fixture::standard().with_size(120, 24).with_icons().build();
+    let mut f = Fixture::standard().with_size(127, 24).with_icons().build();
     let screen = detail_with_labels(&mut f);
     // The left cap of `bug` is right before its name.
     let (x, y) = in_detail(&f.app, &screen, "bug");
@@ -304,7 +304,7 @@ fn with_round_caps_a_click_on_a_cap_takes_the_label_off_too() {
 
 #[test]
 fn a_click_on_a_label_in_the_list_only_selects_the_task() {
-    let mut f = Fixture::standard().with_size(120, 24).build();
+    let mut f = Fixture::standard().with_size(127, 24).build();
     let screen = detail_with_labels(&mut f);
     select(&mut f.app, f.late);
     let (x, y) = in_list(&f.app, &screen, "bug");
@@ -376,13 +376,13 @@ fn a_label_clicked_off_comes_back_with_u() {
     let mut app = on_project(&s);
     select(&mut app, task.id);
     app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut app, 120, 24);
+    let screen = render(&mut app, 127, 24);
     let (x, y) = in_detail(&app, &screen, " ui ");
     let removed = click(&mut app, (x + 1, y)).expect("a click on the pill");
     run(&s, &mut app, |_| removed);
     assert_eq!(label_names(&s, task.id), ["bug"]);
     assert_eq!(status(&app), ("Removed label ui, u to undo", false));
-    assert!(!render(&mut app, 120, 24).contains(" ui "));
+    assert!(!render(&mut app, 127, 24).contains(" ui "));
 
     press_u(&s, &mut app);
     assert_eq!(label_names(&s, task.id), ["bug", "ui"]);
@@ -441,6 +441,6 @@ fn labels_another_client_puts_on_show_once_its_change_comes() {
     crate::tui::load(&s.client, &mut app).unwrap();
     select(&mut app, task.id);
     app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut app, 120, 24);
+    let screen = render(&mut app, 127, 24);
     assert_eq!(screen.matches("from elsewhere").count(), 2, "{screen}");
 }

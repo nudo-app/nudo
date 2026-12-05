@@ -3,22 +3,22 @@ source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x20: the project picker of `g`, narrowed by typing `o`"
 ---
 | nudo [git] (/srv/code/nudo)  [labels]                                                  ● host:7878 |
-|                            ╭──────────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮              │ ▾ Overdue  1                                                         │|
-|   ╵╵ ╰╯ └╯ ╰╯              ▐   ○ late one                                                         │|
-|   vx.y.z                   ▐     ◷ 15 Oct                                                         │|
-| ─────────────────────────  │                                                                      │|
-|   Today                 3  │ ▾ Today  2                                                           │|
-|   Upcoming              ┌ Go to project ─────────────────────────────────┐                        │|
-|   All                   │> o                                             │                        │|
-| ────────────────────────│▌other                                          │                        │|
-|   Inbox                 │ Inbox                                          │                        │|
-| ────────────────────────│ nudo                                           │                        │|
-| ▌ nudo                  └ enter open · esc cancel ───────────────────────┘                        │|
-|   other                 2  │                                                                      │|
-|                            │ ▾ No date  1                                                         │|
-|                            │   ○ someday                                                          │|
-|                            │                                                                      │|
-|                            ╰──────────────────────────────────────────────────────────────────────╯|
+|                                                                                                    |
+|                                ╭──────────────────────────────────────────────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮              «   │ ▾ Overdue  1                                                     │|
+|   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ late one                                                     │|
+|   vx.y.z                       ▐     ◷ 15 Oct                                                     │|
+| ─────────────────────────────  │                                                                  │|
+|   Today                 ┌ Go to project ─────────────────────────────────┐                        │|
+|   Upcoming              │> o                                             │                        │|
+|   All                   │▌other                                          │                        │|
+| ────────────────────────│ Inbox                                          │                        │|
+|   Inbox                 │ nudo                                           │                        │|
+| ────────────────────────└ enter open · esc cancel ───────────────────────┘                        │|
+| ▌ nudo                      5  │     ◷ Sat                                                        │|
+|   other                     2  │                                                                  │|
+|                                │ ▾ No date  1                                                     │|
+|                                │   ○ someday                                                      │|
+|                                ╰──────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |
 | q quit                                                                                      ? help |

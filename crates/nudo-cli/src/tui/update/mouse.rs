@@ -132,6 +132,14 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
         return press_track(app, bar, at.y);
     }
     let_go_of_the_highlight(app, map, at);
+    if let Some(&(_, panel)) = map.maximize.iter().find(|(area, _)| area.contains(at)) {
+        app.maximize(panel);
+        return None;
+    }
+    if map.fold.is_some_and(|area| area.contains(at)) {
+        app.toggle_sidebar();
+        return None;
+    }
     if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
         press_nav(app, nav);
         return None;

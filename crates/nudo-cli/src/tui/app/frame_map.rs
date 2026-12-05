@@ -10,7 +10,7 @@ use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use super::select::{DetailText, ListText};
-use super::{App, Chip, DetailItem, Modal, View};
+use super::{App, Chip, DetailItem, Focus, Modal, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
 
@@ -40,6 +40,11 @@ pub struct FrameMap {
     pub detail_buttons: Vec<(Rect, DetailButton)>,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
+    /// The button at the top right of the sidebar's column that hides it.
+    pub fold: Option<Rect>,
+    /// The buttons at the top right of the list and the open task that put them over the
+    /// whole screen or back, with their panel.
+    pub maximize: Vec<(Rect, Focus)>,
     /// The buttons of the header: the one that opens the label filter and the one that
     /// clears it.
     pub header: Vec<(Rect, HeaderButton)>,

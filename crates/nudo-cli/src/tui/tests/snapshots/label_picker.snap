@@ -3,22 +3,22 @@ source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x20: the label picker filtered by what is typed, with a label checked"
 ---
 | nudo [git] (/srv/code/nudo)  [labels]                                                  ● host:7878 |
-|                            ╭──────────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮              │ ▾ Overdue  1                                                         │|
-|   ╵╵ ╰╯ └╯ ╰╯              ▐   ○ late one                                                         │|
-|   vx.y.z                   ▐     ◷ 15 Oct                                                         │|
-| ─────────────────────────  │                                                                      │|
-|   Today                 3  │ ▾ Today  2                                                           │|
-|   Upcoming              ┌ Labels of “due today” ─────────────────────────┐                        │|
-|   All                   │> ty                                            │                        │|
-| ────────────────────────│▌[ ]  type/ui                                   │                        │|
-|   Inbox                 │ [✓]  priority: high                            │                        │|
-| ────────────────────────│ Create “ty”                                    │                        │|
-| ▌ nudo                  └ tab check · enter save · esc cancel ───────────┘                        │|
-|   other                 2  │                                                                      │|
-|                            │ ▾ No date  1                                                         │|
-|                            │   ○ someday                                                          │|
-|                            │                                                                      │|
-|                            ╰──────────────────────────────────────────────────────────────────────╯|
+|                                                                                                    |
+|                                ╭──────────────────────────────────────────────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮              «   │ ▾ Overdue  1                                                     │|
+|   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ late one                                                     │|
+|   vx.y.z                       ▐     ◷ 15 Oct                                                     │|
+| ─────────────────────────────  │                                                                  │|
+|   Today                 ┌ Labels of “due today” ─────────────────────────┐                        │|
+|   Upcoming              │> ty                                            │                        │|
+|   All                   │▌[ ]  type/ui                                   │                        │|
+| ────────────────────────│ [✓]  priority: high                            │                        │|
+|   Inbox                 │ Create “ty”                                    │                        │|
+| ────────────────────────└ tab check · enter save · esc cancel ───────────┘                        │|
+| ▌ nudo                      5  │     ◷ Sat                                                        │|
+|   other                     2  │                                                                  │|
+|                                │ ▾ No date  1                                                     │|
+|                                │   ○ someday                                                      │|
+|                                ╰──────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |
 | q quit                                                                                      ? help |

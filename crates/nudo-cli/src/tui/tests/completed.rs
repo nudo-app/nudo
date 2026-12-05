@@ -333,7 +333,7 @@ fn c_beside_the_list_still_changes_the_list() {
     let mut f = fixture_with_recent_work();
     let parent = f.today;
     open_with_done_subtasks(&mut f, parent);
-    f.resize(120, 40);
+    f.resize(127, 40);
     f.screen();
     assert!(f.app.cycle_done());
     assert_eq!(f.app.list().done(), CompletedFilter::All);

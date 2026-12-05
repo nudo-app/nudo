@@ -13,7 +13,7 @@ use crate::tui::tests::fixture::remote_link;
 use crate::tui::view::hyperlink::visible;
 use nudo_core::model::LinkState;
 
-const W: u16 = 120;
+const W: u16 = 127;
 const H: u16 = 40;
 
 /// Opens `due today` beside the list with these notes and one comment.
@@ -106,10 +106,19 @@ fn a_popup_over_the_detail_leaves_no_link_under_it() {
         .map(|i| format!("- [link number {i}](https://example.com/{i})"))
         .collect();
     let mut f = opened(&notes.join("\n"), "");
+    // Over the whole screen of a narrow terminal, so that the popup, in the middle, lands
+    // on the links.
+    f.press(KeyCode::Char('x'));
+    let width = 60;
+    let drawn = |app: &mut App| {
+        let mut terminal = Terminal::new(TestBackend::new(width, H)).unwrap();
+        draw(&mut terminal, app);
+        terminal.backend().buffer().clone()
+    };
     let plain = drawn(&mut f.app);
     let linked_cells = |buffer: &Buffer| {
         (0..H)
-            .flat_map(|y| (0..W).map(move |x| (x, y)))
+            .flat_map(|y| (0..width).map(move |x| (x, y)))
             .filter(|&at| address(&buffer[at]).is_some())
             .collect::<Vec<_>>()
     };

@@ -9,9 +9,16 @@ pub const GIT: &str = "\u{e725}";
 pub const TODAY: &str = "\u{f017}";
 /// Calendar (`nf-fa-calendar`).
 pub const UPCOMING: &str = "\u{f073}";
-/// Three bars (`nf-fa-bars`), the button that shows the sidebar.
-pub const MENU: &str = "\u{f0c9}";
-/// List (`nf-fa-list`); also the button back to the list.
+/// Double angle right (`nf-fa-angle_double_right`), the button that shows the sidebar.
+pub const UNFOLD: &str = "\u{f101}";
+/// Double angle left (`nf-fa-angle_double_left`), the button that hides the sidebar.
+pub const FOLD: &str = "\u{f100}";
+/// Outward arrows (`nf-fa-expand`), the button that puts the list or the open task over the whole
+/// screen.
+pub const EXPAND: &str = "\u{f065}";
+/// Inward arrows (`nf-fa-compress`), the button that puts it back in its place.
+pub const COMPRESS: &str = "\u{f066}";
+/// List (`nf-fa-list`).
 pub const ALL: &str = "\u{f03a}";
 /// Inbox tray (`nf-fa-inbox`).
 pub const INBOX: &str = "\u{f01c}";

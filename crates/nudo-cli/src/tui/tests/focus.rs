@@ -303,7 +303,7 @@ fn a_section_header_keeps_the_last_task_open() {
     press(&mut f, KeyCode::Up);
     assert!(f.app.selected_task().is_none(), "on the Today header");
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
-    assert!(render(&mut f.app, 120, 20).contains("SUBTASKS  0/1"));
+    assert!(render(&mut f.app, 127, 20).contains("SUBTASKS  0/1"));
 
     // The keys of the panel reach that task even with a header selected.
     press(&mut f, KeyCode::Right);
@@ -359,12 +359,15 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     assert!(!screen.contains("SUBTASKS"), "{screen}");
     assert!(screen.contains("▾ Overdue"), "{screen}");
 
-    // The sidebar pushes the list and the detail out of side by side: the list stays.
+    // Without the sidebar's column there is room for both at 100 columns.
     let mut f = Fixture::standard().with_sidebar(false).build();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    let screen = render(&mut f.app, 100, 20);
-    assert!(screen.contains("SUBTASKS") && screen.contains("▾ Overdue"));
+    let screen = render(&mut f.app, 100, 22);
+    assert!(
+        screen.contains("SUBTASKS") && screen.contains("▾ Overdue"),
+        "{screen}"
+    );
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Left);
     assert_eq!(f.app.focus(), Focus::Sidebar);
@@ -660,11 +663,12 @@ fn the_task_keys_come_back_when_a_task_is_selected() {
     assert_eq!(hints(&f.app), TASK_HINTS);
 }
 
-/// The top-left corner of the frame at column `x`, below the header, with its color.
+/// The top-left corner of the frame at column `x`, below the header and the blank row, with
+/// its color.
 fn frame_corner(app: &mut App, x: u16) -> (String, ratatui::style::Color) {
-    let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(127, 20)).unwrap();
     draw(&mut terminal, app);
-    let cell = &terminal.backend().buffer()[(x, 1)];
+    let cell = &terminal.backend().buffer()[(x, 2)];
     (cell.symbol().to_string(), cell.fg)
 }
 
@@ -677,8 +681,9 @@ fn only_the_focused_panel_shows_its_frame() {
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
     let list = view::SIDEBAR_WIDTH;
-    // The list takes 55% of the 92 columns after the sidebar.
-    let detail = list + 51;
+    // The detail takes its least, 45 of the 95 columns after the sidebar, and the list
+    // the rest.
+    let detail = list + 50;
     let corners = |app: &mut App| {
         [
             frame_corner(app, 0),
@@ -710,7 +715,7 @@ fn moving_the_focus_does_not_rewrap_the_panels() {
     // Everything but the footer, which follows the focus; only the focused panel shows its
     // frame, so frame lines count as blanks.
     let panels = |app: &mut App| {
-        let screen = render(app, 120, 20);
+        let screen = render(app, 127, 20);
         screen
             .lines()
             .take(19)
@@ -750,7 +755,7 @@ fn a_lone_panel_has_no_frame() {
 
     // With another panel beside it, it gets one.
     assert!(f.app.chrome().sidebar());
-    assert!(render(&mut f.app, 70, 12).contains('╭'));
+    assert!(render(&mut f.app, 90, 13).contains('╭'));
 }
 
 #[test]
@@ -758,7 +763,7 @@ fn only_the_selected_row_has_the_selection_bar() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     let title = f.app.selected_task().unwrap().title.clone();
-    let screen = render(&mut f.app, 120, 20);
+    let screen = render(&mut f.app, 127, 20);
     // The list's rows, right of the sidebar, which marks its current view the same way.
     let rows = screen.lines().map(|l| {
         l.chars()
@@ -783,17 +788,17 @@ fn the_selection_bar_sits_on_the_frame_of_the_focused_panel() {
     let selection = f.app.chrome().theme().selection_bg();
     let mut row = |focus: Focus| {
         f.focus(focus);
-        let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(127, 20)).unwrap();
         draw(&mut terminal, &mut f.app);
         let buffer = terminal.backend().buffer().clone();
         let y = (0..20)
             .find(|&y| {
-                let line: String = (0..120).map(|x| buffer[(x, y)].symbol()).collect();
+                let line: String = (0..127).map(|x| buffer[(x, y)].symbol()).collect();
                 line.contains(&title)
             })
             .unwrap();
         // The list's cells, from the column of its left frame on.
-        (view::SIDEBAR_WIDTH..120)
+        (view::SIDEBAR_WIDTH..127)
             .map(|x| buffer[(x, y)].clone())
             .collect::<Vec<_>>()
     };

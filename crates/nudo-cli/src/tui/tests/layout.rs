@@ -13,7 +13,7 @@ use super::*;
 #[test]
 fn wide_layout_has_a_sidebar() {
     let mut f = fixture();
-    let screen = render(&mut f.app, 100, 16);
+    let screen = render(&mut f.app, 100, 17);
     assert!(screen.starts_with(" nudo [git]  "), "{screen}");
     assert!(screen.contains("host:7878"), "{screen}");
     assert!(screen.contains("Upcoming"), "{screen}");
@@ -53,19 +53,19 @@ fn b_hides_and_shows_the_sidebar() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('b')));
     assert!(!f.app.chrome().sidebar());
-    let screen = render(&mut f.app, 100, 16);
+    let screen = render(&mut f.app, 100, 17);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("○ due today"), "{screen}");
     f.app.handle_key(key(KeyCode::Char('b')));
-    assert!(render(&mut f.app, 100, 16).contains("└╯"));
+    assert!(render(&mut f.app, 100, 17).contains("└╯"));
 }
 
 #[test]
 fn short_sidebar_has_no_blank_line_above_the_views() {
     let mut f = Fixture::standard().at_view(View::Today).build();
-    let screen = render(&mut f.app, 100, 8);
+    let screen = render(&mut f.app, 100, 9);
     let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[2].contains("▌ Today"), "{screen}");
+    assert!(lines[3].contains("▌ Today"), "{screen}");
 }
 
 /// The sidebar's columns of a rendered screen, without the header's title.
@@ -92,7 +92,7 @@ fn with_many_projects() -> (Builder, Vec<ProjectId>) {
 fn short_sidebar_starts_scrolled_to_the_current_view() {
     let (many, ids) = with_many_projects();
     let mut f = many.at_view(View::Project(ids[11])).build();
-    let screen = sidebar_of(&render(&mut f.app, 100, 8));
+    let screen = sidebar_of(&render(&mut f.app, 100, 9));
     assert!(screen.contains("▌ p11"), "{screen}");
     assert!(!screen.contains("Today"), "{screen}");
 }
@@ -118,32 +118,32 @@ fn a_project_view_comes_into_sight_once_the_projects_load() {
     let data = many.build().app;
     // Started from the directory of p11, which is drawn before the first data.
     let mut app = App::new(Some(ids[11]), day(TODAY), "host:7878".into());
-    render(&mut app, 100, 8);
+    render(&mut app, 100, 9);
     load(
         &mut app,
         data.data().projects().to_vec(),
         data.data().tasks().to_vec(),
     );
-    assert!(render(&mut app, 100, 8).contains("▌ p11"));
+    assert!(render(&mut app, 100, 9).contains("▌ p11"));
 }
 
 #[test]
 fn moving_through_the_sidebar_keeps_the_view_in_sight() {
     let (many, _) = with_many_projects();
     let mut f = many.at_view(View::Today).focused(Focus::Sidebar).build();
-    render(&mut f.app, 100, 8);
+    render(&mut f.app, 100, 9);
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Down));
-        let screen = sidebar_of(&render(&mut f.app, 100, 8));
+        let screen = sidebar_of(&render(&mut f.app, 100, 9));
         assert!(screen.contains('▐'), "{screen}");
     }
-    assert!(!sidebar_of(&render(&mut f.app, 100, 8)).contains("Today"));
+    assert!(!sidebar_of(&render(&mut f.app, 100, 9)).contains("Today"));
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Up));
-        let screen = sidebar_of(&render(&mut f.app, 100, 8));
+        let screen = sidebar_of(&render(&mut f.app, 100, 9));
         assert!(screen.contains('▐'), "{screen}");
     }
-    assert!(sidebar_of(&render(&mut f.app, 100, 8)).contains("▐  Today"));
+    assert!(sidebar_of(&render(&mut f.app, 100, 9)).contains("▐  Today"));
 }
 
 /// A point inside the sidebar of the last frame.
@@ -157,7 +157,7 @@ fn in_sidebar(app: &App) -> (u16, u16) {
 fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     let (many, _) = with_many_projects();
     let mut f = many.at_view(View::Today).build();
-    render(&mut f.app, 100, 8);
+    render(&mut f.app, 100, 9);
     let at = in_sidebar(&f.app);
     let wheel = |app: &mut App, kind| app.handle_mouse(mouse(kind, at), std::time::Instant::now());
     // Two notches, three lines each.
@@ -166,7 +166,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     }
     // Wherever the focus is.
     assert_eq!(f.app.focus(), Focus::List);
-    let screen = sidebar_of(&render(&mut f.app, 100, 8));
+    let screen = sidebar_of(&render(&mut f.app, 100, 9));
     assert_eq!(f.app.list().view(), View::Today);
     assert!(
         !screen.contains("Today"),
@@ -178,10 +178,10 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     for _ in 0..100 {
         wheel(&mut f.app, MouseEventKind::ScrollDown);
     }
-    let screen = sidebar_of(&render(&mut f.app, 100, 8));
+    let screen = sidebar_of(&render(&mut f.app, 100, 9));
     assert!(screen.contains("p11"), "{screen}");
     wheel(&mut f.app, MouseEventKind::ScrollUp);
-    let screen = sidebar_of(&render(&mut f.app, 100, 8));
+    let screen = sidebar_of(&render(&mut f.app, 100, 9));
     // Three lines up from the end.
     assert!(
         screen.contains("p06") && !screen.contains("p09"),
@@ -191,7 +191,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     // The next view comes back into sight.
     f.focus(Focus::Sidebar);
     f.app.handle_key(key(KeyCode::Down));
-    let screen = sidebar_of(&render(&mut f.app, 100, 8));
+    let screen = sidebar_of(&render(&mut f.app, 100, 9));
     assert!(screen.contains("▐  Upcoming"), "{screen}");
 }
 
@@ -199,7 +199,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
 fn moving_the_pointer_does_nothing() {
     let (many, _) = with_many_projects();
     let mut f = many.focused(Focus::Sidebar).build();
-    render(&mut f.app, 100, 8);
+    render(&mut f.app, 100, 9);
     let at = in_sidebar(&f.app);
     let (view, selected, offset) = (
         f.app.list().view(),
@@ -223,7 +223,7 @@ fn a_shorter_window_keeps_the_view_in_sight_and_a_taller_one_shows_all() {
     let (many, ids) = with_many_projects();
     let mut f = many.at_view(View::Project(ids[5])).build();
     render(&mut f.app, 100, 30);
-    assert!(render(&mut f.app, 100, 8).contains("▌ p05"));
+    assert!(render(&mut f.app, 100, 9).contains("▌ p05"));
     let screen = sidebar_of(&render(&mut f.app, 100, 30));
     assert!(screen.contains("Today"), "{screen}");
     assert!(screen.contains("p11"), "{screen}");
@@ -250,11 +250,11 @@ fn moving_up_keeps_the_scroll_until_the_top_edge() {
     // Connected, the header and the label filter's button take one line.
     f.app.set_live(Live::Connected);
     f.app.handle_key(key(KeyCode::End));
-    // Three list rows: header and footer take the other two.
-    let screen = render(&mut f.app, 40, 5);
+    // Three list rows: the header, the blank row, the button and the footer take the rest.
+    let screen = render(&mut f.app, 40, 7);
     assert!(screen.contains("someday"), "{screen}");
     f.app.handle_key(key(KeyCode::Up));
-    let screen = render(&mut f.app, 40, 5);
+    let screen = render(&mut f.app, 40, 7);
     assert!(screen.contains("someday"), "{screen}");
     assert!(!screen.contains("Upcoming"), "{screen}");
 }
@@ -264,13 +264,14 @@ fn sections_are_separated_by_a_blank_line() {
     let mut f = fixture();
     // Connected, the header and the label filter's button take one line.
     f.app.set_live(Live::Connected);
-    let screen = render_text(&mut f.app, 40, 14);
+    let screen = render_text(&mut f.app, 40, 15);
     let lines: Vec<&str> = screen.lines().collect();
     let today = lines.iter().position(|l| l.contains("▾ Today")).unwrap();
     assert_eq!(lines[today - 1], "", "{screen}");
-    assert_eq!(lines[1], " ☰", "only the button below the header: {screen}");
+    assert_eq!(lines[1], "", "a blank row below the header: {screen}");
+    assert_eq!(lines[2], " »", "only the button below it: {screen}");
     assert!(
-        lines[2].contains("▾ Overdue"),
+        lines[3].contains("▾ Overdue"),
         "no gap above the first: {screen}"
     );
 }
@@ -282,10 +283,10 @@ fn the_end_of_the_list_leaves_a_blank_line() {
     f.app.set_live(Live::Connected);
     f.app.handle_key(key(KeyCode::End));
     // The footer takes two rows.
-    let screen = render_text(&mut f.app, 40, 7);
+    let screen = render_text(&mut f.app, 40, 8);
     let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[3].contains("someday"), "{screen}");
-    assert_eq!(lines[4], "", "{screen}");
+    assert!(lines[4].contains("someday"), "{screen}");
+    assert_eq!(lines[5], "", "{screen}");
 }
 
 #[test]
@@ -298,7 +299,7 @@ fn a_taller_window_resets_the_scroll() {
     assert!(!screen.contains("Overdue"), "{screen}");
     let screen = render(&mut f.app, 40, 30);
     assert!(
-        screen.lines().nth(2).unwrap().contains("Overdue"),
+        screen.lines().nth(3).unwrap().contains("Overdue"),
         "{screen}"
     );
 }
@@ -519,20 +520,20 @@ fn the_date_goes_as_a_pill_below_the_title() {
     let mut f = fixture();
     let mut tasks = f.app.data().tasks().to_vec();
     tasks.push(task(
-        "buy biscuits and doughnuts",
+        "buy biscuits and cold doughnuts",
         f.nudo,
         Some("2026-10-14"),
         None,
     ));
     set_tasks(&mut f.app, tasks);
-    let screen = render(&mut f.app, 30, 30);
+    let screen = render(&mut f.app, 32, 30);
     let lines: Vec<&str> = screen.lines().collect();
     let first = lines
         .iter()
         .position(|l| l.contains("buy biscuits"))
         .unwrap();
     // Every title line starts right after the check; the pill goes after the last one.
-    assert_eq!(lines[first], "   ○ buy biscuits and", "{screen}");
+    assert_eq!(lines[first], "   ○ buy biscuits and cold", "{screen}");
     assert_eq!(lines[first + 1], "     doughnuts", "{screen}");
     assert_eq!(lines[first + 2].trim_end(), "     ◷ 14 Oct", "{screen}");
     assert!(lines[first + 3].contains("late one"), "{screen}");
@@ -637,8 +638,9 @@ fn a_narrow_header_puts_the_connection_above_the_view() {
     assert_eq!(lines[0], " ○ connecting  host:7878", "{screen}");
     // The view's line has room for the label filter's button.
     assert_eq!(lines[1], " nudo [git]  [labels]", "{screen}");
-    assert_eq!(lines[2], " ☰", "{screen}");
-    assert!(lines[3].contains("▾ Overdue"), "{screen}");
+    assert_eq!(lines[2], "", "{screen}");
+    assert_eq!(lines[3], " »", "{screen}");
+    assert!(lines[4].contains("▾ Overdue"), "{screen}");
 }
 
 #[test]
@@ -693,7 +695,7 @@ fn logo_draws_itself_stroke_by_stroke() {
     let today = f.app.today();
     // The first tick with the sidebar on screen starts the logo.
     f.app.tick(std::time::Instant::now(), today, true);
-    let screen = render(&mut f.app, 100, 16);
+    let screen = render(&mut f.app, 100, 17);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
     // Out of sight and back 5 s ago: drawn whole by now.
@@ -702,7 +704,7 @@ fn logo_draws_itself_stroke_by_stroke() {
         .checked_sub(std::time::Duration::from_secs(5))
         .unwrap();
     f.app.tick(then, today, true);
-    assert!(render(&mut f.app, 100, 16).contains("╰╯ └╯ ╰╯"));
+    assert!(render(&mut f.app, 100, 17).contains("╰╯ └╯ ╰╯"));
 }
 
 #[test]
@@ -1233,8 +1235,8 @@ fn only_git_projects_have_the_tag() {
 fn tall(f: &Fixture) -> u16 {
     let views = f.app.views().len();
     // Logo, version, its separator, the views with their separators, plus borders, the
-    // header and the footer's two rows at 100 columns.
-    u16::try_from(2 + 1 + 1 + views + 2 + 2 + 1 + 2).unwrap()
+    // header, the blank row below it and the footer's two rows at 100 columns.
+    u16::try_from(2 + 1 + 1 + views + 2 + 2 + 1 + 1 + 2).unwrap()
 }
 
 #[test]
@@ -1271,17 +1273,17 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[0].ends_with(" ● host:7878"), "{screen}");
     assert!(!lines[0].contains(&version), "{screen}");
-    assert!(lines[3].contains("╰╯"), "{screen}");
+    assert!(lines[4].contains("╰╯"), "{screen}");
     // The sidebar has no focus, so its frame's cells are blank.
-    assert!(lines[4].starts_with(&format!("   {version}")), "{screen}");
+    assert!(lines[5].starts_with(&format!("   {version}")), "{screen}");
     assert!(
-        lines[5].starts_with(&format!(
+        lines[6].starts_with(&format!(
             " {}  ",
             "─".repeat(view::SIDEBAR_WIDTH as usize - 3)
         )),
         "a separator below it: {screen}"
     );
-    assert!(lines[6].contains("Today"), "{screen}");
+    assert!(lines[7].contains("Today"), "{screen}");
 
     assert!(
         thumb_rows(&mut f.app, 100, height, view::SIDEBAR_WIDTH - 1).is_empty(),
@@ -1293,15 +1295,15 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     let screen = render(&mut f.app, 100, height - 1);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(!lines[0].contains(&version), "{screen}");
-    assert!(lines[4].starts_with(&format!("   {version}")), "{screen}");
+    assert!(lines[5].starts_with(&format!("   {version}")), "{screen}");
     assert!(
-        lines[5].starts_with(&format!(
+        lines[6].starts_with(&format!(
             " {}",
             "─".repeat(view::SIDEBAR_WIDTH as usize - 3)
         )),
         "a separator below it: {screen}"
     );
-    assert!(lines[6].contains("Today"), "{screen}");
+    assert!(lines[7].contains("Today"), "{screen}");
     assert!(!screen.contains("other"), "{screen}");
     assert!(
         !thumb_rows(&mut f.app, 100, height - 1, view::SIDEBAR_WIDTH - 1).is_empty(),
@@ -1364,16 +1366,16 @@ fn with_tasks(count: usize) -> Fixture {
 #[test]
 fn the_list_has_a_scrollbar_on_its_frame_that_follows_the_selection() {
     let mut f = with_tasks(30);
-    let screen = render(&mut f.app, 100, 13);
-    let rows = thumb_rows(&mut f.app, 100, 13, 99);
-    assert_eq!(rows.first(), Some(&2), "starts at the top: {screen}");
+    let screen = render(&mut f.app, 100, 14);
+    let rows = thumb_rows(&mut f.app, 100, 14, 99);
+    assert_eq!(rows.first(), Some(&3), "starts at the top: {screen}");
     assert!(rows.len() < 8, "{screen}");
 
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&mut f.app, 100, 13);
+    let screen = render(&mut f.app, 100, 14);
     assert_eq!(
-        thumb_rows(&mut f.app, 100, 13, 99).last(),
-        Some(&9),
+        thumb_rows(&mut f.app, 100, 14, 99).last(),
+        Some(&10),
         "ends at the bottom: {screen}"
     );
 }
@@ -1383,12 +1385,12 @@ fn a_list_that_fits_has_no_scrollbar() {
     // Eight rows inside the frame: seven tasks and a header, with no room for the blank
     // line below them, which is not something to scroll to.
     let mut f = with_tasks(7);
-    let screen = render(&mut f.app, 100, 13);
+    let screen = render(&mut f.app, 100, 14);
     assert!(screen.contains("task 6"), "{screen}");
-    assert!(thumb_rows(&mut f.app, 100, 13, 99).is_empty(), "{screen}");
+    assert!(thumb_rows(&mut f.app, 100, 14, 99).is_empty(), "{screen}");
 
     let mut f = with_tasks(8);
-    assert_ne!(thumb_rows(&mut f.app, 100, 13, 99), Vec::<u16>::new());
+    assert_ne!(thumb_rows(&mut f.app, 100, 14, 99), Vec::<u16>::new());
 }
 
 #[test]
@@ -1404,8 +1406,9 @@ fn a_panel_without_a_frame_has_its_scrollbar_in_the_blank_column() {
 fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
     let mut f = fixture();
     let views = f.app.views().len();
-    // The views, their separators, the frame, the header and the footer's two rows.
-    let fits = u16::try_from(views + 2 + 2 + 1 + 2).unwrap();
+    // The views, their separators, the frame, the header, the blank row below it and the
+    // footer's two rows.
+    let fits = u16::try_from(views + 2 + 2 + 1 + 1 + 2).unwrap();
     let screen = render(&mut f.app, 100, fits);
     assert!(
         thumb_rows(&mut f.app, 100, fits, view::SIDEBAR_WIDTH - 1).is_empty(),
@@ -1423,31 +1426,31 @@ fn the_open_task_has_a_scrollbar_only_when_it_does_not_fit() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 120, 40);
-    assert!(thumb_rows(&mut f.app, 120, 40, 119).is_empty(), "{screen}");
+    let screen = render(&mut f.app, 127, 40);
+    assert!(thumb_rows(&mut f.app, 127, 40, 126).is_empty(), "{screen}");
 
     let mut tasks = f.app.data().tasks().to_vec();
     let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
     set_tasks(&mut f.app, tasks);
-    let screen = render(&mut f.app, 120, 20);
+    let screen = render(&mut f.app, 127, 21);
     assert_eq!(
-        thumb_rows(&mut f.app, 120, 20, 119).first(),
-        Some(&2),
+        thumb_rows(&mut f.app, 127, 21, 126).first(),
+        Some(&3),
         "{screen}"
     );
 
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&mut f.app, 120, 20);
+    let screen = render(&mut f.app, 127, 21);
     assert_eq!(
-        thumb_rows(&mut f.app, 120, 20, 119).last(),
-        Some(&17),
+        thumb_rows(&mut f.app, 127, 21, 126).last(),
+        Some(&18),
         "{screen}"
     );
 }
 
 #[test]
-fn a_lone_detail_leaves_a_blank_column_before_its_scrollbar() {
+fn a_lone_detail_runs_its_text_up_to_its_scrollbar() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
@@ -1466,12 +1469,9 @@ fn a_lone_detail_leaves_a_blank_column_before_its_scrollbar() {
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     let (first, last) = (*rows.first().unwrap(), *rows.last().unwrap());
-    for y in first..=last {
-        assert_eq!(buffer[(width - 2, y)].symbol(), " ", "row {y}");
-    }
     assert!(
-        (first..=last).any(|y| buffer[(width - 3, y)].symbol() != " "),
-        "the text reaches the column before the blank one: {}",
+        (first..=last).any(|y| buffer[(width - 2, y)].symbol() != " "),
+        "the text reaches the column before the scrollbar: {}",
         render(&mut f.app, width, height)
     );
 }
@@ -1533,20 +1533,20 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
     use crate::tui::shared::theme::Theme;
 
     let mut f = with_tasks(30);
-    let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(100, 14)).unwrap();
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
-    assert_eq!(buffer[(99, 1)].fg, Theme::default().accent(), "the frame");
-    assert_eq!(buffer[(99, 2)].symbol(), view::panel::SCROLL_THUMB);
-    assert_eq!(buffer[(99, 2)].fg, ratatui::style::Color::Reset);
-    assert_eq!(buffer[(99, 1)].symbol(), "╮", "rounded corners");
+    assert_eq!(buffer[(99, 2)].fg, Theme::default().accent(), "the frame");
+    assert_eq!(buffer[(99, 3)].symbol(), view::panel::SCROLL_THUMB);
+    assert_eq!(buffer[(99, 3)].fg, ratatui::style::Color::Reset);
+    assert_eq!(buffer[(99, 2)].symbol(), "╮", "rounded corners");
     assert_eq!(
-        buffer[(99, 9)].symbol(),
+        buffer[(99, 10)].symbol(),
         "│",
         "a thin frame, like the others"
     );
-    assert_eq!(buffer[(99, 9)].fg, Theme::default().accent());
-    let sidebar = &buffer[(view::SIDEBAR_WIDTH - 1, 9)];
+    assert_eq!(buffer[(99, 10)].fg, Theme::default().accent());
+    let sidebar = &buffer[(view::SIDEBAR_WIDTH - 1, 10)];
     assert_eq!(sidebar.symbol(), " ", "no frame without the focus");
 }
 
@@ -1617,62 +1617,64 @@ fn left_or_b_show_the_sidebar_over_the_whole_width_of_a_narrow_window() {
 fn a_wide_window_keeps_the_sidebar_column() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Left));
-    let screen = render(&mut f.app, 100, 16);
-    let row = screen.lines().nth(1).unwrap();
+    let screen = render(&mut f.app, 100, 17);
+    let row = screen.lines().nth(2).unwrap();
     assert_eq!(
         row.find('╮').map(|at| row[..at].chars().count() + 1),
-        Some(28)
+        Some(32)
     );
-    assert_eq!(view::SIDEBAR_WIDTH, 28);
+    assert_eq!(view::SIDEBAR_WIDTH, 32);
     assert!(screen.contains("late one"), "{screen}");
 }
 
 #[test]
-fn the_burger_shows_only_while_the_sidebar_is_hidden() {
+fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
     let mut f = fixture();
     // Connected, the header and the label filter's button take one line.
     f.app.set_live(Live::Connected);
-    // Narrow, on the row above the first section.
-    let screen = render(&mut f.app, 40, 14);
+    // Narrow, on the row above the first section, below the blank row under the header.
+    let screen = render(&mut f.app, 40, 15);
     let lines: Vec<&str> = screen.lines().collect();
-    assert_eq!(lines[1], " ☰", "{screen}");
-    assert!(lines[2].contains("▾ Overdue"), "{screen}");
+    assert_eq!(lines[1], "", "{screen}");
+    assert_eq!(lines[2], " »", "{screen}");
+    assert!(lines[3].contains("▾ Overdue"), "{screen}");
 
     // With the sidebar's column, none.
-    assert!(!render(&mut f.app, 100, 16).contains('☰'));
+    assert!(!render(&mut f.app, 100, 17).contains('»'));
 
-    // Wide with the sidebar hidden, inside the list's frame.
+    // Wide with the sidebar hidden, a lone list has no frame: the same row.
     f.app.handle_key(key(KeyCode::Char('b')));
-    let screen = render(&mut f.app, 100, 16);
+    let screen = render(&mut f.app, 100, 17);
     let lines: Vec<&str> = screen.lines().collect();
-    assert_eq!(lines[1], " ☰", "{screen}");
-    assert!(lines[2].contains("▾ Overdue"), "{screen}");
+    assert_eq!(lines[2], " »", "{screen}");
+    assert!(lines[3].contains("▾ Overdue"), "{screen}");
 
-    // Beside the detail, the list gives its first row to it.
+    // Beside the detail, the button crosses the top edge of the list's frame and the list
+    // keeps all its rows.
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 120, 20);
+    let screen = render(&mut f.app, 120, 21);
     let lines: Vec<&str> = screen.lines().collect();
     // The detail has the focus, so the list's frame keeps its cells blank.
-    assert!(lines[1].starts_with(' '), "{screen}");
-    assert!(lines[2].starts_with("  ☰ "), "{screen}");
+    assert!(lines[2].starts_with("   » "), "{screen}");
     assert!(lines[3].contains("▾ Overdue"), "{screen}");
 }
 
 #[test]
-fn the_list_icon_shows_over_a_lone_detail() {
+fn the_nav_button_shows_over_a_lone_detail() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     let screen = render(&mut f.app, 40, 20);
     let lines: Vec<&str> = screen.lines().collect();
-    assert_eq!(lines[1], " ←", "{screen}");
+    assert_eq!(lines[1], "", "{screen}");
+    assert_eq!(lines[2], " »", "{screen}");
     assert!(!screen.contains('☰'), "{screen}");
     assert!(screen.contains("due today"), "{screen}");
 }
 
 #[test]
-fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
+fn the_nav_button_crosses_the_frame_of_a_lone_detail_beside_the_sidebar() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
@@ -1685,7 +1687,7 @@ fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
         .chars()
         .skip(view::SIDEBAR_WIDTH as usize)
         .collect();
-    assert!(row.starts_with("│ ←"), "{screen}");
+    assert!(row.starts_with("╭─ » "), "{screen}");
     assert!(!screen.contains('☰'), "{screen}");
 
     f.app.set_icons(true);
@@ -1697,7 +1699,7 @@ fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
         .chars()
         .skip(view::SIDEBAR_WIDTH as usize)
         .collect();
-    assert!(row.starts_with("│ \u{f03a}"), "{screen}");
+    assert!(row.starts_with("╭─ \u{f101} "), "{screen}");
 }
 
 /// The footer of a screen whose list ends before it, so that a blank row sets them apart.
@@ -1962,4 +1964,152 @@ fn the_last_icon_keeps_a_written_space_before_the_scrollbar() {
     for width in 30..=70 {
         assert_glyph_followed_by_a_written_space(&mut f.app, width, '\u{f0e5}');
     }
+}
+
+#[test]
+fn x_puts_the_open_task_over_the_whole_screen_and_back() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let beside = render(&mut f.app, 127, 24);
+    assert!(
+        beside.contains("Inbox") && beside.contains("▾ Overdue"),
+        "{beside}"
+    );
+
+    f.app.handle_key(key(KeyCode::Char('x')));
+    assert!(f.app.detail_maximized());
+    let screen = render(&mut f.app, 127, 24);
+    assert!(
+        screen.contains("due today") && screen.contains("SUBTASKS"),
+        "{screen}"
+    );
+    assert!(!screen.contains("Inbox"), "no sidebar: {screen}");
+    assert!(!screen.contains("▾ Overdue"), "no list: {screen}");
+    assert!(screen.contains('⤡'), "{screen}");
+
+    f.app.handle_key(key(KeyCode::Char('x')));
+    assert!(!f.app.detail_maximized());
+    assert_eq!(render(&mut f.app, 127, 24), beside);
+}
+
+#[test]
+fn x_puts_the_list_over_the_whole_screen_while_a_task_is_open() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus(), Focus::List);
+    // `x` reads the last frame, which had the detail beside the list.
+    render(&mut f.app, 127, 24);
+    f.app.handle_key(key(KeyCode::Char('x')));
+    assert!(f.app.list_maximized());
+    let screen = render(&mut f.app, 127, 24);
+    assert!(screen.contains("▾ Overdue"), "{screen}");
+    assert!(!screen.contains("Inbox"), "no sidebar: {screen}");
+    assert!(!screen.contains("SUBTASKS"), "no detail: {screen}");
+    assert!(screen.contains('⤡'), "{screen}");
+
+    f.app.handle_key(key(KeyCode::Char('x')));
+    assert!(!f.app.list_maximized());
+    let screen = render(&mut f.app, 127, 24);
+    assert!(
+        screen.contains("Inbox") && screen.contains("SUBTASKS"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn the_maximize_buttons_toggle_the_panel_they_sit_on() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    render(&mut f.app, 127, 24);
+    let buttons = f.app.frame_map().maximize.clone();
+    assert_eq!(
+        buttons.iter().map(|(_, focus)| *focus).collect::<Vec<_>>(),
+        [Focus::List, Focus::Detail]
+    );
+    let screen = render(&mut f.app, 127, 24);
+    assert_eq!(screen.matches('⤢').count(), 2, "{screen}");
+
+    // The detail's button maximizes the detail, and the same one, now `⤡`, brings it back.
+    let (area, _) = buttons[1];
+    click(&mut f.app, (area.x, area.y));
+    assert!(f.app.detail_maximized());
+    let screen = render(&mut f.app, 127, 24);
+    assert!(!screen.contains("▾ Overdue"), "{screen}");
+    let (area, focus) = f.app.frame_map().maximize[0];
+    assert_eq!(focus, Focus::Detail);
+    click(&mut f.app, (area.x, area.y));
+    assert!(!f.app.detail_maximized());
+    assert!(render(&mut f.app, 127, 24).contains("▾ Overdue"));
+
+    // The list's button maximizes the list.
+    let (area, _) = f.app.frame_map().maximize[0];
+    click(&mut f.app, (area.x, area.y));
+    assert!(f.app.list_maximized());
+}
+
+#[test]
+fn the_fold_button_hides_the_sidebar() {
+    let mut f = at_path("/srv/code/nudo");
+    let screen = render(&mut f.app, 100, 20);
+    assert!(screen.contains('«'), "{screen}");
+    let fold = f.app.frame_map().fold.expect("the fold button");
+    click(&mut f.app, (fold.x, fold.y));
+    assert!(!f.app.chrome().sidebar());
+    let screen = render(&mut f.app, 100, 20);
+    assert!(!screen.contains("Inbox"), "{screen}");
+    assert!(!screen.contains('«'), "{screen}");
+    assert!(f.app.frame_map().fold.is_none());
+}
+
+/// The list over the whole screen, with the task it hides open.
+fn maximized_list() -> Fixture {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Left));
+    render(&mut f.app, 127, 24);
+    f.app.handle_key(key(KeyCode::Char('x')));
+    assert!(f.app.list_maximized());
+    f
+}
+
+#[test]
+fn going_to_the_open_task_and_back_leaves_the_list_in_its_place() {
+    let mut f = maximized_list();
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus(), Focus::List);
+    assert!(!f.app.list_maximized());
+}
+
+#[test]
+fn esc_over_a_maximized_list_closes_the_task_and_puts_the_list_back() {
+    let mut f = maximized_list();
+    f.app.handle_key(key(KeyCode::Esc));
+    assert!(!f.app.detail_open());
+    assert!(!f.app.list_maximized());
+    let screen = render(&mut f.app, 127, 24);
+    assert!(screen.contains("Inbox"), "the sidebar is back: {screen}");
+}
+
+#[test]
+fn c_changes_a_maximized_list() {
+    let mut f = maximized_list();
+    assert!(f.app.cycle_done());
+}
+
+#[test]
+fn x_does_nothing_on_a_panel_that_is_already_alone() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.set_sidebar(false);
+    render(&mut f.app, 80, 24);
+    f.app.handle_key(key(KeyCode::Char('x')));
+    assert!(!f.app.detail_maximized());
 }

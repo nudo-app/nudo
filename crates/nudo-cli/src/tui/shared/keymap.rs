@@ -98,6 +98,8 @@ actions! {
     Search,
     Reload,
     ToggleSidebar,
+    /// Shows the focused panel, the list or the open task, over the whole screen, or back.
+    Maximize,
     /// Shows or hides the short id of the tasks.
     ToggleIds,
     Help,
@@ -288,6 +290,7 @@ pub const BINDINGS: &[Binding] = &[
         .hint("s", || fl!("tui-hint-search")),
     bind(&[Char('r')], Reload, Writes::No).help("r", || fl!("tui-help-reload")),
     bind(&[Char('b')], ToggleSidebar, Writes::No).help("b", || fl!("tui-help-sidebar")),
+    bind(&[Char('x')], Maximize, Writes::No).help("x", || fl!("tui-help-maximize")),
     bind(&[Char('i')], ToggleIds, Writes::No).help("i", || fl!("tui-help-ids")),
     bind(&[Char('q')], Quit, Writes::Maybe)
         .help("q", || fl!("tui-help-quit"))

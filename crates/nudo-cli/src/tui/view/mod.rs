@@ -18,15 +18,15 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::widgets::Widget;
 
 use super::app::{App, CompletedFilter, Focus, Modal, View};
-use crate::tui::app::frame_map::{FrameMap, Nav};
+use crate::tui::app::frame_map::FrameMap;
 use crate::tui::shared::anim;
-use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 use detail::DetailPane;
 use footer::{Footer, FooterProps};
 use header::{Header, HeaderProps};
 use header_filter::FilterProps;
 use list::TaskList;
-use panel::{PanelProps, nav_button};
+use panel::PanelProps;
+use panels::Panels;
 use row_layout::{RowContext, TaskSource};
 use sidebar::{SidebarEntry, SidebarView};
 
@@ -55,14 +55,14 @@ mod markdown_code;
 pub(in crate::tui) mod markdown_inline;
 mod markdown_table;
 pub(in crate::tui) mod panel;
+mod panels;
 mod pills;
 pub(in crate::tui) mod row_layout;
 mod sidebar;
 pub(in crate::tui) mod task_row;
 mod text_selection;
 
-pub const SIDEBAR_WIDTH: u16 = 28;
-const DETAIL_SIDE_MIN_WIDTH: u16 = 80;
+pub use crate::tui::shared::layout::SIDEBAR_WIDTH;
 
 /// Draws `app`, which it only reads, and returns what it drew: where each panel is and how
 /// far each one is scrolled, for `App::drawn` to take in.
@@ -87,13 +87,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     map.header = header.buttons(header_area);
     header.render(header_area, frame.buffer_mut());
 
-    if panels.sidebar == SidebarAt::Alone {
-        // Without room for a column, the sidebar takes the whole width while it has the
-        // focus, as the detail does.
-        draw_sidebar(app, false, &mut map, body, frame.buffer_mut());
-    } else {
-        draw_main(app, &panels, &mut map, body, frame.buffer_mut());
-    }
+    panels::draw_body(app, &panels, &mut map, body, frame.buffer_mut());
 
     if let Some((column, row)) = footer.cursor() {
         let x = (footer_area.x + column).min(footer_area.right().saturating_sub(1));
@@ -115,121 +109,6 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         _ => {}
     }
     map
-}
-
-/// Where the sidebar goes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SidebarAt {
-    /// Too narrow for its column, it takes the whole width.
-    Alone,
-    Column,
-    Hidden,
-}
-
-/// Where the open task goes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum DetailAt {
-    Beside,
-    /// Without room for both, it takes the whole width while it has the focus.
-    Alone,
-    /// None is open, or it leaves the room to the list.
-    Hidden,
-}
-
-/// Which panels a frame `width` columns wide draws.
-struct Panels {
-    sidebar: SidebarAt,
-    /// There is room for the detail beside the list.
-    room_beside: bool,
-    detail: DetailAt,
-}
-
-impl Panels {
-    fn new(app: &App, width: u16) -> Self {
-        let sidebar = match () {
-            () if width < SIDEBAR_MIN_WIDTH && app.focus() == Focus::Sidebar => SidebarAt::Alone,
-            () if app.chrome().sidebar() && width >= SIDEBAR_MIN_WIDTH => SidebarAt::Column,
-            () => SidebarAt::Hidden,
-        };
-        let main = match sidebar {
-            SidebarAt::Column => width.saturating_sub(SIDEBAR_WIDTH),
-            _ => width,
-        };
-        let room_beside = main >= DETAIL_SIDE_MIN_WIDTH;
-        let detail = match () {
-            () if !app.detail_open() => DetailAt::Hidden,
-            () if room_beside => DetailAt::Beside,
-            () if app.focus() == Focus::Detail => DetailAt::Alone,
-            () => DetailAt::Hidden,
-        };
-        Self {
-            sidebar,
-            room_beside,
-            detail,
-        }
-    }
-
-    /// Whether the list is on screen.
-    fn list(&self) -> bool {
-        self.sidebar != SidebarAt::Alone && self.detail != DetailAt::Alone
-    }
-}
-
-/// The sidebar's column when it shows, and the list and the detail.
-fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
-    let with_sidebar = panels.sidebar == SidebarAt::Column;
-    let room_beside = panels.room_beside;
-    let beside = panels.detail == DetailAt::Beside;
-    let detail_alone = panels.detail == DetailAt::Alone;
-    let main = if with_sidebar {
-        let [side, main] =
-            Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
-        draw_sidebar(app, true, map, side, buf);
-        main
-    } else {
-        body
-    };
-    map.beside = room_beside;
-    // Frames tell panels apart, and a lone panel keeps their two columns.
-    let framed = with_sidebar || beside;
-    // The top row has a button back to the list over a lone detail, or one that shows the
-    // sidebar when it is hidden.
-    let nav = match () {
-        () if detail_alone => Some(Nav::List),
-        () if !with_sidebar => Some(Nav::Sidebar),
-        () => None,
-    };
-    let main = if framed {
-        main
-    } else {
-        // A row between the header and the list, like the one above the views, which
-        // holds the button.
-        let [top, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
-        if let Some(nav) = nav {
-            map.nav = Some((
-                nav_button(nav, app.chrome().icons(), top, buf, app.chrome().theme()),
-                nav,
-            ));
-        }
-        main
-    };
-    // Framed, the panel with the button gives its first row to it.
-    let panel = |focus, nav: Option<Nav>| PanelProps {
-        focused: app.focus() == focus,
-        framed,
-        nav: nav.filter(|_| framed),
-    };
-    if beside {
-        let [list, detail] =
-            Layout::horizontal([Constraint::Percentage(55), Constraint::Percentage(45)])
-                .areas(main);
-        draw_list(app, map, list, panel(Focus::List, nav), buf);
-        draw_detail(app, map, detail, panel(Focus::Detail, None), buf);
-    } else if detail_alone {
-        draw_detail(app, map, main, panel(Focus::Detail, nav), buf);
-    } else {
-        draw_list(app, map, main, panel(Focus::List, None), buf);
-    }
 }
 
 /// The sidebar in `area`, `framed` beside the list, and where it drew its views and its

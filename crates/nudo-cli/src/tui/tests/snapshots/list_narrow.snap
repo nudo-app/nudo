@@ -4,7 +4,8 @@ description: "40x16: the list alone, too narrow for the sidebar, and the header 
 ---
 | ● host:7878                            |
 | nudo [git] (/srv/code/nudo)  [labels]  |
-| ☰                                     |
+|                                        |
+| »                                      |
 | ▾ Overdue  1                          ▐|
 |▌  ○ late one                          ▐|
 |▌    ◷ 15 Oct                          ▐|
@@ -12,9 +13,8 @@ description: "40x16: the list alone, too narrow for the sidebar, and the header 
 | ▾ Today  2                            ▐|
 | ▾ ○ due today                         ▐|
 |   ╰──○ a subtask                      ▐|
-|                                       ▐|
+|                                        |
 | ▾ Upcoming  1                          |
 |   ○ next week                          |
-|     ◷ Sat                              |
 | a add space done d due e edit n notes  |
 | del delete → open tab view      ? help |

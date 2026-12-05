@@ -1,56 +1,56 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "120x52: `due today` open beside the list, with two comments after its notes, one in Markdown"
+description: "127x52: `due today` open beside the list, with two comments after its notes, one in Markdown"
 ---
-| nudo [git] (/srv/code/nudo)  [labels]                                                                      ● host:7878 |
-|                                                                               ╭───────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           │|
-|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ ╭──────────┬────────────────────────╮ │|
-|   vx.y.z                         ◷ 15 Oct                                     │ │ id       │ abc101                 │ │|
-| ─────────────────────────                                                     │ ├──────────┼────────────────────────┤ │|
-|   Today                 3    ▾ Today  2                                       │ │ project  │ nudo                   │ │|
-|   Upcoming              2   ▌▾ ○ due today ≡ ❝                                │ ├──────────┼────────────────────────┤ │|
-|   All                   7      ╰──○ a subtask                                 │ │ due      │ Mon 19 Oct 2026        │ │|
-| ─────────────────────────                                                     │ │          │ · today                │ │|
-|   Inbox                      ▾ Upcoming  1                                    │ ├──────────┼────────────────────────┤ │|
-| ─────────────────────────      ○ next week                                    │ │ created  │ Mon 12 Oct 2026        │ │|
-| ▌ nudo                  5        ◷ Sat                                        │ │          │ · 7 days ago           │ │|
-|   other                 2                                                     │ ╰──────────┴────────────────────────╯ │|
-|                              ▾ No date  1                                     │                                       │|
-|                                ○ someday                                      │                                       │|
-|                                                                               │ ╭───────────────────────────────────╮ │|
-|                                                                               │ │ SUBTASKS  0/1                     │ │|
-|                                                                               │ ╰───────────────────────────────────╯ │|
-|                                                                               │  ○ a subtask                          │|
-|                                                                               │                                       │|
-|                                                                               │                                       │|
-|                                                                               │ ╭───────────────────────────────────╮ │|
-|                                                                               │ │ NOTES                             │ │|
-|                                                                               │ ╰───────────────────────────────────╯ │|
-|                                                                               │ Short notes.                          │|
-|                                                                               │                                       │|
-|                                                                               │                                       │|
-|                                                                               │ ╭───────────────────────────────────╮ │|
-|                                                                               │ │ COMMENTS  2             + comment │ │|
-|                                                                               │ ╰───────────────────────────────────╯ │|
-|                                                                               │                                       │|
-|                                                                               │   17 Oct 12:00          edit  delete  │|
-|                                                                               │                                       │|
-|                                                                               │                                       │|
-|                                                                               │  Should this wait for the release?    │|
-|                                                                               │  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌  │|
-|                                                                               │                                       │|
-|                                                                               │   today 09:05           edit  delete  │|
-|                                                                               │                                       │|
-|                                                                               │                                       │|
-|                                                                               │  Not really:                          │|
-|                                                                               │                                       │|
-|                                                                               │  • the fix is small                   │|
-|                                                                               │  • and nudo ships it with a long line │|
-|                                                                               │    that has to wrap under the bullet  │|
-|                                                                               │    of its item                        │|
-|                                                                               │                                       │|
-|                                                                               │                             + comment │|
-|                                                                               │                                       │|
-|                                                                               ╰───────────────────────────────────────╯|
-| esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit         ? help |
+| nudo [git] (/srv/code/nudo)  [labels]                                                                             ● host:7878 |
+|                                                                                                                               |
+|                                                                              ⤢   ╭─────────────────────────────────────── ⤢ ─╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮              «     ▾ Overdue  1                                    │ ○ due today                               │|
+|   ╵╵ ╰╯ └╯ ╰╯                      ○ late one                                    │ ╭──────────┬────────────────────────────╮ │|
+|   vx.y.z                             ◷ 15 Oct                                    │ │ id       │ abc101                     │ │|
+| ─────────────────────────────                                                    │ ├──────────┼────────────────────────────┤ │|
+|   Today                     3    ▾ Today  2                                      │ │ project  │ nudo                       │ │|
+|   Upcoming                  2   ▌▾ ○ due today ≡ ❝                               │ ├──────────┼────────────────────────────┤ │|
+|   All                       7      ╰──○ a subtask                                │ │ due      │ Mon 19 Oct 2026 · today    │ │|
+| ─────────────────────────────                                                    │ ├──────────┼────────────────────────────┤ │|
+|   Inbox                          ▾ Upcoming  1                                   │ │ created  │ Mon 12 Oct 2026            │ │|
+| ─────────────────────────────      ○ next week                                   │ │          │ · 7 days ago               │ │|
+| ▌ nudo                      5        ◷ Sat                                       │ ╰──────────┴────────────────────────────╯ │|
+|   other                     2                                                    │                                           │|
+|                                  ▾ No date  1                                    │                                           │|
+|                                    ○ someday                                     │ ╭───────────────────────────────────────╮ │|
+|                                                                                  │ │ SUBTASKS  0/1                         │ │|
+|                                                                                  │ ╰───────────────────────────────────────╯ │|
+|                                                                                  │  ○ a subtask                              │|
+|                                                                                  │                                           │|
+|                                                                                  │                                           │|
+|                                                                                  │ ╭───────────────────────────────────────╮ │|
+|                                                                                  │ │ NOTES                                 │ │|
+|                                                                                  │ ╰───────────────────────────────────────╯ │|
+|                                                                                  │ Short notes.                              │|
+|                                                                                  │                                           │|
+|                                                                                  │                                           │|
+|                                                                                  │ ╭───────────────────────────────────────╮ │|
+|                                                                                  │ │ COMMENTS  2                 + comment │ │|
+|                                                                                  │ ╰───────────────────────────────────────╯ │|
+|                                                                                  │                                           │|
+|                                                                                  │   17 Oct 12:00              edit  delete  │|
+|                                                                                  │                                           │|
+|                                                                                  │                                           │|
+|                                                                                  │  Should this wait for the release?        │|
+|                                                                                  │  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌  │|
+|                                                                                  │                                           │|
+|                                                                                  │   today 09:05               edit  delete  │|
+|                                                                                  │                                           │|
+|                                                                                  │                                           │|
+|                                                                                  │  Not really:                              │|
+|                                                                                  │                                           │|
+|                                                                                  │  • the fix is small                       │|
+|                                                                                  │  • and nudo ships it with a long line     │|
+|                                                                                  │    that has to wrap under the bullet of   │|
+|                                                                                  │    its item                               │|
+|                                                                                  │                                           │|
+|                                                                                  │                                 + comment │|
+|                                                                                  │                                           │|
+|                                                                                  ╰───────────────────────────────────────────╯|
+| esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit                ? help |

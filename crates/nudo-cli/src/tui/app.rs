@@ -52,6 +52,7 @@ pub(in crate::tui) mod frame_map;
 mod label_filter;
 mod links;
 mod list;
+mod maximize;
 mod modal;
 mod outbox;
 mod reorders;
@@ -188,6 +189,9 @@ impl App {
     /// Moves the keys to another panel.
     pub(super) fn set_focus(&mut self, focus: Focus) {
         self.focus = focus;
+        if self.chrome.maximized() != Some(focus) {
+            self.chrome.set_maximized(None);
+        }
     }
 
     /// Opens a prompt, a question or a popup over the panels, in place of what was open.
@@ -530,7 +534,7 @@ impl App {
             self.set_opened_from(None);
         }
         if self.detail.task().is_some() {
-            self.focus = Focus::Detail;
+            self.set_focus(Focus::Detail);
         }
     }
 
@@ -538,6 +542,8 @@ impl App {
         // The subtask moved in it goes out of sight.
         self.flush_reorders(Instant::now());
         self.detail.open(None);
+        // The list only takes the whole screen over an open task.
+        self.chrome.set_maximized(None);
         if self.focus == Focus::Detail {
             self.focus = Focus::List;
         }
@@ -675,7 +681,8 @@ impl App {
     /// change the list. Returns whether it moved to another one. It does nothing while
     /// the detail is alone: the filter is the list's, and the detail lists every subtask.
     pub fn cycle_done(&mut self) -> bool {
-        if self.detail_open() && !self.frame_map().beside {
+        // A lone detail has no list to change; a list over the whole screen has.
+        if self.detail_open() && !self.frame_map().beside && !self.list_maximized() {
             return false;
         }
         let Some((next, rows)) = self.list.cycle_done(&self.data) else {
@@ -861,22 +868,5 @@ impl App {
     pub(super) fn near_the_end(&self) -> bool {
         let reach = self.last_row_shown();
         !self.search_active() && self.list.near_the_end(&self.data, reach)
-    }
-
-    /// What `b` does: shows or hides the sidebar's column, or, too narrow for it, shows
-    /// the sidebar over the whole width or goes back from it to the list.
-    pub(super) fn toggle_sidebar(&mut self) {
-        if !self.chrome.sidebar_fits() {
-            self.focus = match self.focus {
-                Focus::Sidebar => Focus::List,
-                _ => Focus::Sidebar,
-            };
-            return;
-        }
-        let shown = !self.chrome.sidebar();
-        self.chrome.set_sidebar(shown);
-        if !shown && self.focus == Focus::Sidebar {
-            self.focus = Focus::List;
-        }
     }
 }

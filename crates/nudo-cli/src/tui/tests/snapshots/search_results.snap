@@ -3,18 +3,18 @@ source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x16: the results of searching all projects for `to`, with the search open"
 ---
 | All  /to  [labels]                                                                     ● host:7878 |
-|                            ╭──────────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮              ▐   ○ nudo › due today                                                 │|
-|   ╵╵ ╰╯ └╯ ╰╯              ▐     ◷ today                                                          │|
-|   vx.y.z                   │   ○ other › other today                                              │|
-| ─────────────────────────  │     ◷ today                                                          │|
-|   Today                 3  │   ○ other › tomorrow thing                                           │|
-|   Upcoming              2  │     ◷ tomorrow                                                       │|
-| ▌ All                   7  │                                                                      │|
-| ─────────────────────────  │                                                                      │|
-|   Inbox                    │                                                                      │|
-| ─────────────────────────  │                                                                      │|
-| ▸ nudo                  5  │                                                                      │|
-|   other                 2  │                                                                      │|
-|                            ╰──────────────────────────────────────────────────────────────────────╯|
+|                                                                                                    |
+|                                ╭──────────────────────────────────────────────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮              «  │▐   ○ nudo › due today                                             │|
+|   ╵╵ ╰╯ └╯ ╰╯                 │▐     ◷ today                                                      │|
+|   vx.y.z                      ││   ○ other › other today                                          │|
+| ───────────────────────────── ││     ◷ today                                                      │|
+|   Today                     3 ││   ○ other › tomorrow thing                                       │|
+|   Upcoming                  2 ││     ◷ tomorrow                                                   │|
+| ▌ All                       7 ││                                                                  │|
+| ───────────────────────────── ││                                                                  │|
+|   Inbox                       ││                                                                  │|
+| ───────────────────────────── ││                                                                  │|
+| ▸ nudo                      5  │                                                                  │|
+|                                ╰──────────────────────────────────────────────────────────────────╯|
 | Search: to                                                                                         |

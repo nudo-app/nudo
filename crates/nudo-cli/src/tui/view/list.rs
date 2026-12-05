@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 use super::panel::{
-    PanelProps, PanelScrollbar, bar_against_frame, button_on_top, gap_owner, panel,
+    PanelProps, PanelScrollbar, bar_against_frame, button_on_frame, gap_owner, panel,
 };
 use super::row_layout::{ListItem, ListRows, RowContext};
 use super::task_row::{Branch, row_text_and_title};
@@ -52,16 +52,15 @@ pub(in crate::tui) struct ListMap {
 
 impl<'a> TaskList<'a> {
     /// Draws the list in `outer`, scrolled from `top`, which it settles for this frame, and
-    /// returns where it drew each row. With a button, the first row inside the frame is
-    /// for it.
+    /// returns where it drew each row. With a button, it crosses the frame's top edge.
     pub(in crate::tui) fn render(self, outer: Rect, buf: &mut Buffer, top: &mut usize) -> ListMap {
         let area = if self.panel.framed {
             panel(outer, buf, self.panel.focused, self.context.theme)
         } else {
             outer
         };
-        let (nav, area) = button_on_top(
-            area,
+        let nav = button_on_frame(
+            outer,
             self.panel.nav,
             self.context.icons,
             buf,

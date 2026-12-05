@@ -634,6 +634,7 @@ tui-help-cycle-done = concluídas: todas, nenhuma, de hoje…
 tui-help-search = buscar (esc limpa)
 tui-help-reload = recarregar
 tui-help-sidebar = mostrar / ocultar barra lateral
+tui-help-maximize = painel em tela cheia / voltar
 tui-help-ids = mostrar / ocultar ids curtos
 tui-help-quit = sair
 

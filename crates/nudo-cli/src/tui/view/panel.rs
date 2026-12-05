@@ -1,8 +1,8 @@
 //! What the sidebar, the list and the detail share: the frame of a panel, the selection bar
-//! against it, the scrollbar in its last column and the button on its first row.
+//! against it, the scrollbar in its last column and the buttons across its top edge.
 
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::symbols::border;
 use ratatui::text::Line;
@@ -31,7 +31,7 @@ pub(in crate::tui) struct PanelProps {
     pub focused: bool,
     /// It has a frame, beside another panel; a lone panel has none.
     pub framed: bool,
-    /// The button on its first row inside the frame, if it has one.
+    /// The button across its frame's top edge, if it has one.
     pub nav: Option<Nav>,
 }
 
@@ -172,30 +172,95 @@ impl PanelScrollbar {
     }
 }
 
-/// With `nav`, draws its button on the first row of `area`, and returns where to click it
-/// and the rows below; without it, all of `area` is left.
-pub(super) fn button_on_top(
-    area: Rect,
+/// With `nav`, draws its button across the top edge of the panel `outer`, after the
+/// corner and one cell of the line, with a blank cell on each side to set it off the
+/// line, and returns where to click it.
+pub(super) fn button_on_frame(
+    outer: Rect,
     nav: Option<Nav>,
     icons: bool,
     buf: &mut Buffer,
     theme: Theme,
-) -> (Option<(Rect, Nav)>, Rect) {
-    let Some(nav) = nav else {
-        return (None, area);
+) -> Option<(Rect, Nav)> {
+    let nav = nav?;
+    let row = Rect {
+        x: outer.x.saturating_add(2).min(outer.right()),
+        width: outer.width.saturating_sub(2),
+        height: outer.height.min(1),
+        ..outer
     };
-    let [top, rest] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    (Some((nav_button(nav, icons, top, buf, theme), nav)), rest)
+    if row.width > 0 && row.height > 0 {
+        buf[(row.x, row.y)].set_symbol(" ");
+    }
+    Some((nav_button(nav, icons, row, buf, theme), nav))
+}
+
+/// Draws the button that hides the sidebar at the right of the first row inside its column
+/// `area`, the logo's, and returns where to click it; `None` when that row has text there,
+/// as when the logo does not fit or has scrolled away.
+pub(super) fn fold_button(icons: bool, area: Rect, buf: &mut Buffer, theme: Theme) -> Option<Rect> {
+    let icon = if icons { icons::FOLD } else { "«" };
+    let width = 2.min(area.width);
+    let at = Rect {
+        x: area.right().saturating_sub(width + 2).max(area.x),
+        y: area.y.saturating_add(1),
+        width,
+        height: area.height.saturating_sub(1).min(1),
+    };
+    let blank = (at.left()..at.right())
+        .all(|x| (at.top()..at.bottom()).all(|y| buf[(x, y)].symbol() == " "));
+    if !blank || at.is_empty() {
+        return None;
+    }
+    Paragraph::new(Line::styled(
+        format!("{icon} "),
+        Style::new().fg(theme.accent()),
+    ))
+    .render(at, buf);
+    Some(at)
+}
+
+/// Draws the button that puts the list or the open task over the whole screen (`maximized` false) or
+/// back at the right of `row`, and returns where to click it.
+pub(super) fn maximize_button(
+    maximized: bool,
+    icons: bool,
+    row: Rect,
+    buf: &mut Buffer,
+    theme: Theme,
+) -> Rect {
+    let icon = match (maximized, icons) {
+        (false, true) => icons::EXPAND,
+        (false, false) => "⤢",
+        (true, true) => icons::COMPRESS,
+        (true, false) => "⤡",
+    };
+    let width = 2.min(row.width);
+    let at = Rect {
+        x: row.right().saturating_sub(width + 2).max(row.x),
+        width,
+        height: row.height.min(1),
+        ..row
+    };
+    // A blank cell before it as the one after, to set it off the frame's line.
+    if at.x > row.x && at.height > 0 {
+        buf[(at.x - 1, at.y)].set_symbol(" ");
+    }
+    Paragraph::new(Line::styled(
+        format!("{icon} "),
+        Style::new().fg(theme.accent()),
+    ))
+    .render(at, buf);
+    at
 }
 
 /// Draws the button for `nav` at the start of `row`, after the margin, and returns where to
 /// click it.
 pub(super) fn nav_button(nav: Nav, icons: bool, row: Rect, buf: &mut Buffer, theme: Theme) -> Rect {
     let icon = match (nav, icons) {
-        (Nav::Sidebar, true) => icons::MENU,
-        (Nav::Sidebar, false) => "☰",
-        (Nav::List, true) => icons::ALL,
-        (Nav::List, false) => "←",
+        // Both bring back what is to the left: the sidebar, or the list over a lone detail.
+        (_, true) => icons::UNFOLD,
+        (_, false) => "»",
     };
     let area = Rect {
         x: row.x + 1,
@@ -284,19 +349,30 @@ mod tests {
     }
 
     #[test]
-    fn the_button_takes_the_first_row_and_two_columns_after_the_margin() {
+    fn the_button_crosses_the_top_edge_set_off_by_a_blank_cell_on_each_side() {
         let area = Rect::new(0, 0, 20, 5);
         let mut buf = Buffer::empty(area);
         assert_eq!(
-            button_on_top(area, None, false, &mut buf, Theme::default()),
-            (None, area)
+            button_on_frame(area, None, false, &mut buf, Theme::default()),
+            None
         );
-        let (button, rest) =
-            button_on_top(area, Some(Nav::List), false, &mut buf, Theme::default());
-        assert_eq!(button, Some((Rect::new(1, 0, 2, 1), Nav::List)));
-        assert_eq!(rest, Rect::new(0, 1, 20, 4));
-        assert_eq!(buf[(1, 0)].symbol(), "←");
-        assert_eq!(buf[(1, 0)].fg, Theme::default().accent());
+        let button = button_on_frame(area, Some(Nav::List), false, &mut buf, Theme::default());
+        assert_eq!(button, Some((Rect::new(3, 0, 2, 1), Nav::List)));
+        assert_eq!(buf[(2, 0)].symbol(), " ");
+        assert_eq!(buf[(3, 0)].symbol(), "»");
+        assert_eq!(buf[(4, 0)].symbol(), " ");
+        assert_eq!(buf[(3, 0)].fg, Theme::default().accent());
+    }
+
+    #[test]
+    fn the_maximize_button_sits_at_the_right_of_the_top_edge() {
+        let area = Rect::new(0, 0, 20, 5);
+        let mut buf = Buffer::empty(area);
+        let button = maximize_button(false, false, area, &mut buf, Theme::default());
+        assert_eq!(button, Rect::new(16, 0, 2, 1));
+        assert_eq!(buf[(16, 0)].symbol(), "⤢");
+        let button = maximize_button(true, false, area, &mut buf, Theme::default());
+        assert_eq!(buf[(button.x, 0)].symbol(), "⤡");
     }
 
     #[test]

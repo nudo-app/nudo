@@ -3,7 +3,8 @@ source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "56x22: `due today` with four subtasks joined to it by tree lines, comfortable"
 ---
 | nudo [git] (/srv/code/nudo)  [labels]      ● host:7878 |
-| ☰                                                     |
+|                                                        |
+| »                                                      |
 | ▾ Overdue  1                                          ▐|
 |▗▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▐|
 |▌  ○ late one ◷ 15 Oct                                 ▐|
@@ -16,11 +17,10 @@ description: "56x22: `due today` with four subtasks joined to it by tree lines, 
 |   │  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌▐|
 |   ├──○ Bump version                                   ▐|
 |   │  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌▐|
-|   ├──○ Test the release on the host and check that the▐|
+|   ├──○ Test the release on the host and check that the |
 |   │    update comes through ◷ Thu                      |
 |   │  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ |
 |   ╰──○ Announce                                        |
 |                                                        |
-| ▾ Upcoming  1                                          |
 | a add space done d due e edit n notes del delete       |
 | → open tab view s search c completed q quit     ? help |

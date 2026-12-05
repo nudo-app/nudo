@@ -8,7 +8,7 @@ use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::{PanelScroll, ScrollPanel};
 
 /// Room for the sidebar and the detail beside the list.
-const WIDE: (u16, u16) = (120, 24);
+const WIDE: (u16, u16) = (127, 24);
 /// Room for the list alone.
 const NARROW: (u16, u16) = (50, 24);
 
@@ -127,7 +127,7 @@ fn dragging_the_sidebar_scrollbar_scrolls_its_views_and_keeps_the_view() {
         .collect();
     let mut f = Fixture::standard()
         .with_projects(extra)
-        .with_size(100, 12)
+        .with_size(100, 13)
         .build();
     f.screen();
     let view = f.app.list().view();
@@ -144,7 +144,7 @@ fn dragging_the_sidebar_scrollbar_scrolls_its_views_and_keeps_the_view() {
 /// `due today` open beside the list, with five more subtasks and long notes below them, the
 /// focus on the list.
 fn long_task() -> Fixture {
-    let mut f = Fixture::standard().with_size(120, 24).build();
+    let mut f = Fixture::standard().with_size(127, 24).build();
     let mut tasks = f.app.data().tasks().to_vec();
     let open = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
     open.notes_md = (0..20)

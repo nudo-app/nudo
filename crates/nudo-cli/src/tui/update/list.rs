@@ -79,7 +79,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
         }
         // Only a link chosen in the open task is followed.
         FollowLink => None,
-        Quit | Back | ToggleSidebar | ToggleIds | Help | FocusLeft | FocusRight => {
+        Quit | Back | ToggleSidebar | Maximize | ToggleIds | Help | FocusLeft | FocusRight => {
             panel_key(app, action);
             None
         }
@@ -254,6 +254,7 @@ fn panel_key(app: &mut App, action: Action) {
             app.clear_label_filter();
         }
         Action::ToggleSidebar => app.toggle_sidebar(),
+        Action::Maximize => app.toggle_maximized(),
         Action::ToggleIds => app.toggle_ids(),
         Action::Help => app.open(Modal::Help(Help::default())),
         Action::FocusLeft => {

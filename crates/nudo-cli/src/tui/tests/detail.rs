@@ -23,7 +23,7 @@ fn a_wrapped_subtask_continues_under_its_id() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('i')));
-    let screen = render(&mut f.app, 79, 30);
+    let screen = render(&mut f.app, 83, 30);
     let lines: Vec<&str> = screen.lines().collect();
     let row = lines
         .iter()
@@ -60,24 +60,24 @@ fn moving_in_an_open_task_scrolls_it_and_keeps_the_selection() {
     f.app.handle_key(key(KeyCode::Right));
     let selected = f.app.list().selected();
 
-    assert!(!render(&mut f.app, 120, 20).contains("line 30"));
+    assert!(!render(&mut f.app, 127, 20).contains("line 30"));
     for _ in 0..5 {
         f.app.handle_key(key(KeyCode::Down));
     }
     assert_eq!(f.app.list().selected(), selected);
-    let screen = render(&mut f.app, 120, 20);
+    let screen = render(&mut f.app, 127, 20);
     assert!(
         !screen.contains("│ ○ due today"),
         "scrolled past the title: {screen}"
     );
 
     f.app.handle_key(key(KeyCode::End));
-    let end = render(&mut f.app, 120, 20);
+    let end = render(&mut f.app, 127, 20);
     assert!(end.contains("line 30"), "{end}");
     assert!(end.contains("+ comment"), "the comments come last: {end}");
     // Scrolling past the end is capped, so one step up moves at once.
     f.app.handle_key(key(KeyCode::Up));
-    assert_ne!(render(&mut f.app, 120, 20), end);
+    assert_ne!(render(&mut f.app, 127, 20), end);
     assert_eq!(f.app.list().selected(), selected);
 
     // Closed, the arrows move through the list again.
@@ -92,7 +92,7 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     let selected = f.app.list().selected();
-    let screen = render(&mut f.app, 120, 30);
+    let screen = render(&mut f.app, 127, 30);
     assert!(screen.contains("SUBTASKS  0/1"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Down));
@@ -352,7 +352,7 @@ fn help_and_detail_render() {
     assert_eq!(*f.app.modal(), Modal::None, "any key closes help");
 
     f.app.handle_key(key(KeyCode::Char('?')));
-    let screen = render(&mut f.app, 120, 36);
+    let screen = render(&mut f.app, 127, 36);
     for (keys, what) in crate::tui::shared::keymap::help_rows() {
         assert!(screen.contains(&format!(" {keys:<10}{what}")), "{screen}");
     }
@@ -360,7 +360,7 @@ fn help_and_detail_render() {
 
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 120, 44);
+    let screen = render(&mut f.app, 127, 44);
     assert!(screen.contains("project  │ nudo"), "{screen}");
     assert!(screen.contains("○ a subtask"), "{screen}");
     assert!(screen.contains("None yet"), "{screen}");
@@ -374,7 +374,7 @@ fn help_and_detail_render() {
     assert!(screen.contains("esc close"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Esc));
-    assert!(render(&mut f.app, 120, 20).contains("→ open"));
+    assert!(render(&mut f.app, 127, 20).contains("→ open"));
 }
 
 #[test]
@@ -414,23 +414,21 @@ fn long_subtask_title_wraps_under_itself() {
 }
 
 #[test]
-fn narrow_detail_wraps_values_under_themselves() {
+fn a_detail_narrower_than_a_panel_is_cut_at_the_right_edge_not_squeezed() {
     let mut f = fixture();
     select(&mut f.app, f.late);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render_text(&mut f.app, 27, 20);
-    let lines: Vec<&str> = screen.lines().collect();
-    let due = lines.iter().position(|l| l.contains(" due")).unwrap();
-    assert_eq!(lines[due], " due      Thu 15 Oct 2026", "{screen}");
-    assert_eq!(lines[due + 1], "          · 4 days ago", "{screen}");
-
-    // Narrower still, values go below their labels.
     let screen = render_text(&mut f.app, 20, 20);
     let lines: Vec<&str> = screen.lines().collect();
     let due = lines.iter().position(|l| l.contains(" due")).unwrap();
-    assert_eq!(lines[due], " due", "{screen}");
-    assert_eq!(lines[due + 1], "   Thu 15 Oct 2026", "{screen}");
-    assert_eq!(lines[due + 2], "   · 4 days ago", "{screen}");
+    // Drawn as at the least width of a panel, 32 columns, and cut at the 20th: the table
+    // keeps its columns, where a squeezed one would wrap its values under their labels.
+    assert!(lines[due].starts_with(" │ due      │ Thu 15"), "{screen}");
+    assert!(
+        lines[due + 1].starts_with(" │          │ · 4 da"),
+        "{screen}"
+    );
+    assert!(lines.iter().all(|l| l.chars().count() <= 20), "{screen}");
 }
 
 /// `time` of `date`, in the local time zone.
@@ -447,7 +445,7 @@ fn comments_follow_the_notes_oldest_first() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 120, 50);
+    let screen = render(&mut f.app, 127, 50);
     assert!(
         screen.contains("COMMENTS  0") && screen.contains("+ comment"),
         "no comments, a header with its button: {screen}"
@@ -461,7 +459,7 @@ fn comments_follow_the_notes_oldest_first() {
         comment(f.today, "a **second** one", local(TODAY, "09:05")),
     ];
     set_tasks(&mut f.app, tasks);
-    let screen = render(&mut f.app, 120, 50);
+    let screen = render(&mut f.app, 127, 50);
     let order = [
         "the notes",
         "COMMENTS  2",

@@ -3,24 +3,24 @@ source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x22: all four show `○`; `wip` and `ci` in their colours; each stage also has its pill"
 ---
 | nudo [git] (/srv/code/nudo)  [labels]                                                  ● host:7878 |
-|                            ╭──────────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮              │ ▾ Overdue  1                                                         │|
-|   ╵╵ ╰╯ └╯ ╰╯              ▐   ○ late one                                                         │|
-|   vx.y.z                   ▐     ⚙ in progress ◷ 15 Oct                                           │|
-| ─────────────────────────  │                                                                      │|
-|   Today                 3  │ ▾ Today  2                                                           │|
-|   Upcoming              2  │ ▾ ○ due today                                                        │|
-|   All                   7  │   │ ⚙ grooming                                                       │|
-| ─────────────────────────  │   ╰──○ a subtask                                                     │|
-|   Inbox                    │        ⚙ CI                                                          │|
-| ─────────────────────────  │                                                                      │|
-| ▌ nudo                  5  │ ▾ Upcoming  1                                                        │|
-|   other                 2  │   ○ next week                                                        │|
-|                            │     ⚙ ready ◷ Sat                                                    │|
-|                            │                                                                      │|
-|                            │ ▾ No date  1                                                         │|
-|                            │   ○ someday                                                          │|
-|                            │                                                                      │|
-|                            ╰──────────────────────────────────────────────────────────────────────╯|
+|                                                                                                    |
+|                                ╭──────────────────────────────────────────────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮              «   │ ▾ Overdue  1                                                     │|
+|   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ late one                                                     │|
+|   vx.y.z                       ▐     ⚙ in progress ◷ 15 Oct                                       │|
+| ─────────────────────────────  │                                                                  │|
+|   Today                     3  │ ▾ Today  2                                                       │|
+|   Upcoming                  2  │ ▾ ○ due today                                                    │|
+|   All                       7  │   │ ⚙ grooming                                                   │|
+| ─────────────────────────────  │   ╰──○ a subtask                                                 │|
+|   Inbox                        │        ⚙ CI                                                      │|
+| ─────────────────────────────  │                                                                  │|
+| ▌ nudo                      5  │ ▾ Upcoming  1                                                    │|
+|   other                     2  │   ○ next week                                                    │|
+|                                │     ⚙ ready ◷ Sat                                                │|
+|                                │                                                                  │|
+|                                │ ▾ No date  1                                                     │|
+|                                │   ○ someday                                                      │|
+|                                ╰──────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |
 | q quit                                                                                      ? help |

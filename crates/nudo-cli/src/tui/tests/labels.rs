@@ -155,15 +155,14 @@ fn labels_that_do_not_fit_wrap_and_a_long_one_is_cut() {
             ("a label far too long to fit in a row this narrow", "0e8a16"),
         ],
     );
-    let rows = rows_from(&mut f.app, "late one", 30);
-    let below: Vec<&str> = rows[1..6].iter().map(String::as_str).collect();
+    let rows = rows_from(&mut f.app, "late one", 32);
+    let below: Vec<&str> = rows[1..5].iter().map(String::as_str).collect();
     assert_eq!(
         below,
         [
-            "     ◷ 15 Oct",
-            "      priority: high",
+            "     ◷ 15 Oct  priority: high",
             "      type/bug",
-            "      a label far too long …",
+            "      a label far too long to…",
             "",
         ],
         "{rows:#?}"
@@ -212,7 +211,7 @@ fn the_detail_shows_the_labels_under_the_title() {
     let mut f = Fixture::standard().with_theme(truecolor()).build();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let rows = rows(&mut f.app, 120, 24);
+    let rows = rows(&mut f.app, 127, 24);
     let title = rows
         .iter()
         .position(|r| r.contains("│ ○ due today"))
@@ -227,19 +226,19 @@ fn the_detail_shows_the_labels_under_the_title() {
         f.today,
         &[("bug", "d93f0b"), ("type/ui", "fbca04")],
     );
-    let rows = render(&mut f.app, 120, 34);
+    let rows = render(&mut f.app, 127, 34);
     let rows: Vec<&str> = rows.lines().collect();
     let title = rows
         .iter()
         .position(|r| r.contains("│ ○ due today"))
         .unwrap();
     assert!(
-        rows[title + 1].ends_with("│    bug   type/ui                      │"),
+        rows[title + 1].ends_with("│    bug   type/ui                          │"),
         "{rows:#?}"
     );
     assert!(rows[title + 2].contains("│ ╭──────────┬"), "{rows:#?}");
     // In the detail as in the list, a label has its own colors.
-    let style = style_of(&mut f.app, "│ ○ due today", "type/ui", 120);
+    let style = style_of(&mut f.app, "│ ○ due today", "type/ui", 127);
     assert_eq!(style.bg, Some(Color::Rgb(0xfb, 0xca, 0x04)));
 }
 
@@ -303,13 +302,13 @@ fn under_the_subtask(app: &mut App, text: &str, width: u16) -> (String, (u16, u1
 #[test]
 fn the_detail_shows_a_subtasks_labels_under_its_title() {
     let mut f = subtask_with_labels(truecolor(), &[("waiting", "c5def5")]);
-    let (row, (x, y)) = under_the_subtask(&mut f.app, "waiting", 120);
+    let (row, (x, y)) = under_the_subtask(&mut f.app, "waiting", 127);
     // Lined up with the subtask's title, after the selection bar's column and the check.
     assert!(
-        row.ends_with("│     waiting                           │"),
+        row.ends_with("│     waiting                               │"),
         "{row}"
     );
-    let mut terminal = Terminal::new(TestBackend::new(120, 34)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(127, 34)).unwrap();
     draw(&mut terminal, &mut f.app);
     let style = terminal.backend().buffer()[(x, y)].style();
     assert_eq!(style.bg, Some(Color::Rgb(0xc5, 0xde, 0xf5)));
@@ -329,7 +328,7 @@ fn comfortable_subtask_rows(labels: &[(&str, &str)], width: u16) -> Vec<String> 
 
 #[test]
 fn a_comfortable_subtask_s_labels_follow_its_title_when_they_all_fit() {
-    let rows = comfortable_subtask_rows(&[("waiting", "c5def5"), ("ui", "fbca04")], 120);
+    let rows = comfortable_subtask_rows(&[("waiting", "c5def5"), ("ui", "fbca04")], 127);
     assert!(rows[0].contains("a subtask  waiting   ui"), "{rows:#?}");
     assert!(!rows[1].contains("waiting"), "{rows:#?}");
 }
@@ -346,7 +345,7 @@ fn a_comfortable_subtask_s_labels_go_below_when_one_does_not_fit() {
 #[test]
 fn clicking_a_subtasks_label_line_highlights_the_subtask() {
     let mut f = subtask_with_labels(truecolor(), &[("waiting", "c5def5")]);
-    let (_, at) = under_the_subtask(&mut f.app, "waiting", 120);
+    let (_, at) = under_the_subtask(&mut f.app, "waiting", 127);
     click(&mut f.app, at);
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     // The click takes no label off it.
@@ -357,11 +356,11 @@ fn clicking_a_subtasks_label_line_highlights_the_subtask() {
 #[test]
 fn a_highlighted_subtask_marks_its_label_lines_too() {
     let mut f = subtask_with_labels(truecolor(), &[("waiting", "c5def5")]);
-    let (row, _) = under_the_subtask(&mut f.app, "waiting", 120);
+    let (row, _) = under_the_subtask(&mut f.app, "waiting", 127);
     assert!(!row.contains("│ ▌"), "{row}");
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
-    let (row, _) = under_the_subtask(&mut f.app, "waiting", 120);
+    let (row, _) = under_the_subtask(&mut f.app, "waiting", 127);
     assert!(row.contains("│ ▌   waiting"), "{row}");
 }
 
@@ -372,13 +371,13 @@ fn a_completed_subtask_fades_its_labels_in_the_detail() {
     let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
     child.completed_at = Some(chrono::Utc::now());
     set_tasks(&mut f.app, tasks);
-    let screen = render(&mut f.app, 120, 34);
+    let screen = render(&mut f.app, 127, 34);
     let title = (screen.lines())
         .position(|r| r.contains("│  ◉ a subtask"))
         .unwrap_or_else(|| panic!("{screen}"));
     let row: &str = screen.lines().nth(title + 1).unwrap();
     let x = u16::try_from(row[..row.rfind("waiting").unwrap()].chars().count()).unwrap();
-    let mut terminal = Terminal::new(TestBackend::new(120, 34)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(127, 34)).unwrap();
     draw(&mut terminal, &mut f.app);
     let style = terminal.backend().buffer()[(x, u16::try_from(title + 1).unwrap())].style();
     let (bg, fg) = f.app.chrome().theme().done_pill();

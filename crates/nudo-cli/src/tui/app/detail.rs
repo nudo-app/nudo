@@ -164,7 +164,7 @@ impl App {
         if let Some(open) = &mut self.detail.open {
             open.alone = true;
         }
-        self.focus = Focus::Detail;
+        self.set_focus(Focus::Detail);
     }
 
     /// Whether the open task `open` was opened alone ([`Self::open_unlisted`]), the keys
@@ -197,7 +197,7 @@ impl App {
         if self.focus != Focus::Detail {
             self.set_opened_from(None);
         }
-        self.focus = Focus::Detail;
+        self.set_focus(Focus::Detail);
     }
 
     /// Where ← goes from the open subtask: its parent, only if it was reached by going

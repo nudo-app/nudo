@@ -361,7 +361,7 @@ fn a_project_name_has_its_own_limit() {
     let mut f = in_sidebar();
     f.app.handle_key(key(KeyCode::Char('e')));
     let counter = format!("(4/{MAX_PROJECT_NAME_CHARS}");
-    assert!(footer(&mut f.app, 120).contains(&counter));
+    assert!(footer(&mut f.app, 127).contains(&counter));
     f.app.handle_key(ctrl('u'));
     f.app.handle_paste(&"a".repeat(MAX_TITLE_CHARS));
     type_text(&mut f.app, "b");
@@ -376,7 +376,7 @@ fn a_project_name_has_its_own_limit() {
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('a')));
     let counter = format!("(0/{MAX_TITLE_CHARS}");
-    assert!(footer(&mut f.app, 120).contains(&counter));
+    assert!(footer(&mut f.app, 127).contains(&counter));
 }
 
 #[test]
@@ -398,12 +398,12 @@ fn e_in_the_sidebar_does_nothing_on_the_smart_views_and_refuses_the_inbox() {
     f.app.handle_key(key(KeyCode::Char('1')));
     f.app.handle_key(key(KeyCode::Char('e')));
     assert_eq!(*f.app.modal(), Modal::None);
-    assert!(!footer(&mut f.app, 120).contains("rename"));
+    assert!(!footer(&mut f.app, 127).contains("rename"));
 
     f.app.handle_key(key(KeyCode::Char('4')));
     f.app.handle_key(key(KeyCode::Char('e')));
     assert_eq!(*f.app.modal(), Modal::None);
-    assert!(footer(&mut f.app, 120).contains("The inbox can't be renamed"));
+    assert!(footer(&mut f.app, 127).contains("The inbox can't be renamed"));
 }
 
 #[test]
@@ -417,7 +417,7 @@ fn e_still_edits_the_task_outside_the_sidebar() {
 #[test]
 fn the_sidebar_footer_offers_to_rename_the_project() {
     let mut f = in_sidebar();
-    assert!(footer(&mut f.app, 120).contains("e rename"));
+    assert!(footer(&mut f.app, 127).contains("e rename"));
 }
 
 /// The fixture's tasks, as a reload brings them, without these.
@@ -433,7 +433,7 @@ fn tasks_without(f: &Fixture, gone: &[TaskId]) -> Vec<Task> {
 
 /// Whether any cell of the screen has the selection's background.
 fn selection_drawn(app: &mut App) -> bool {
-    let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(127, 24)).unwrap();
     draw(&mut terminal, app);
     let bg = app.chrome().theme().selection_bg();
     let buffer = terminal.backend().buffer();
@@ -571,7 +571,7 @@ fn changing_view_or_clicking_a_row_shows_the_selection_again() {
     assert!(f.app.selected_task().is_some());
 
     let mut f = open_task_deleted();
-    let screen = render(&mut f.app, 120, 24);
+    let screen = render(&mut f.app, 127, 24);
     click(&mut f.app, spot(&screen, "someday"));
     assert_eq!(f.app.selected_task().unwrap().title, "someday");
     assert!(selection_drawn(&mut f.app));

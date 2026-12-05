@@ -5,7 +5,7 @@ use ratatui::style::Modifier;
 use super::*;
 
 /// Room for the detail beside the list, and for its notes below the fields.
-const W: u16 = 120;
+const W: u16 = 127;
 const H: u16 = 50;
 
 /// Opens `due today` with `notes`, beside the list.
@@ -166,7 +166,7 @@ fn a_dependency_with_a_wrapped_title_copies_as_its_id_and_its_whole_title() {
     drag(
         &mut f.app,
         spot(&s, &tag),
-        &[end_of(&s, "│          │          of the table")],
+        &[end_of(&s, "│          │          table")],
     );
     assert_eq!(
         f.app.take_clipboard().unwrap(),
@@ -330,9 +330,9 @@ fn dragging_over_a_list_title_that_starts_after_its_id_copies_a_space_between() 
     let mut f = fixture();
     f.app.set_ids(true);
     let mut tasks = f.app.data().tasks().to_vec();
-    tasks.iter_mut().find(|t| t.id == f.late).unwrap().title = "abcdefghijklm nop".into();
+    tasks.iter_mut().find(|t| t.id == f.late).unwrap().title = "abcdefghijklmnopqrstuvw xyz".into();
     set_tasks(&mut f.app, tasks);
-    let s = render(&mut f.app, 26, H);
+    let s = render(&mut f.app, 32, H);
     let tag = tag(&f, f.late);
     let (_, id_row) = spot(&s, &tag);
     assert_eq!(
@@ -340,8 +340,11 @@ fn dragging_over_a_list_title_that_starts_after_its_id_copies_a_space_between() 
         spot(&s, "abcdefghijklm").1,
         "the title wraps: {s}"
     );
-    drag(&mut f.app, spot(&s, &tag), &[end_of(&s, "nop")]);
-    assert_eq!(copied(&mut f), Some(format!("{tag} abcdefghijklm nop")));
+    drag(&mut f.app, spot(&s, &tag), &[end_of(&s, "xyz")]);
+    assert_eq!(
+        copied(&mut f),
+        Some(format!("{tag} abcdefghijklmnopqrstuvw xyz"))
+    );
 }
 
 #[test]

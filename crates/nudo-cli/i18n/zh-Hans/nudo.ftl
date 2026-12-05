@@ -593,6 +593,7 @@ tui-help-cycle-done = 已完成：全部、无、今天…
 tui-help-search = 搜索（esc 清除）
 tui-help-reload = 重新加载
 tui-help-sidebar = 显示 / 隐藏侧栏
+tui-help-maximize = 面板全屏 / 还原
 tui-help-ids = 显示 / 隐藏短 ID
 tui-help-quit = 退出
 

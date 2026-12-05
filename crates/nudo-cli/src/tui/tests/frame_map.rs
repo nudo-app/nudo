@@ -74,7 +74,7 @@ fn a_click_before_any_frame_does_nothing() {
 fn each_frame_starts_a_new_map() {
     let mut f = fixture();
     f.press(KeyCode::Right);
-    render(&mut f.app, 120, 20);
+    render(&mut f.app, 127, 20);
     let map = f.app.frame_map();
     assert!(map.sidebar.is_some() && map.list.is_some() && map.detail.is_some());
     assert!(map.beside);
@@ -137,14 +137,14 @@ fn the_detail_scroll_is_capped_by_the_frame() {
         "the key asks for the end, whatever it is: {end}"
     );
 
-    let screen = render(&mut f.app, 120, 8);
+    let screen = render(&mut f.app, 127, 8);
     let last = f.app.detail_scroll().unwrap();
     assert!(last > 0 && last < 100, "{last}\n{screen}");
     // Up from there scrolls at once: the frame left nothing past the last line.
     f.press(KeyCode::Up);
     assert_eq!(f.app.detail_scroll(), Some(last - 1));
     // A taller window has room for all of it.
-    render(&mut f.app, 120, 60);
+    render(&mut f.app, 127, 60);
     assert_eq!(f.app.detail_scroll(), Some(0));
 }
 

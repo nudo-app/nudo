@@ -18,7 +18,7 @@ use super::detail_labels::{self, LabelSpot};
 use super::detail_links::{self, links_in};
 use super::detail_section::{SECTION_LEAD, section_header};
 use super::hyperlink::{self, Hyperlink};
-use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
+use super::panel::{PanelProps, PanelScrollbar, button_on_frame, panel};
 use super::task_row::{check_and_title, title_spans};
 use super::text_selection;
 use crate::tui::app::DetailItem;
@@ -115,29 +115,19 @@ struct Laid {
 }
 
 impl DetailPane<'_> {
-    /// Draws the task in `area`. Beside another panel it has a frame; alone, it needs none but
-    /// leaves a blank column before its scrollbar.
-    /// With a button, its first row inside the frame is for it.
+    /// Draws the task in `area`. Beside another panel it has a frame; alone, it needs none,
+    /// and its text runs up to its scrollbar. With a button, it crosses the frame's top edge.
     pub(in crate::tui) fn render(self, area: Rect, buf: &mut Buffer) -> DetailMap {
         let PanelProps {
             focused, framed, ..
         } = self.panel;
         let (nav, inner) = if framed {
             let content = panel(area, buf, focused, self.theme);
-            let (nav, content) =
-                button_on_top(content, self.panel.nav, self.icons, buf, self.theme);
+            let nav = button_on_frame(area, self.panel.nav, self.icons, buf, self.theme);
             (nav, content.inner(Margin::new(1, 0)))
         } else {
-            let inner = area.inner(Margin::new(1, 1));
-            // One blank column between the text and the scrollbar in the last column, as the
-            // framed panel leaves between its text and its frame.
-            (
-                None,
-                Rect {
-                    width: inner.width.saturating_sub(1),
-                    ..inner
-                },
-            )
+            // The scrollbar goes in the last column, right after the text.
+            (None, area.inner(Margin::new(1, 1)))
         };
         let Laid {
             lines,
@@ -487,7 +477,7 @@ mod tests {
             (lines, map, header)
         };
         let (lines, map, header) = draw(None);
-        let rule = format!("  {}", "╌".repeat(35));
+        let rule = format!("  {}", "╌".repeat(36));
         assert_eq!(lines, ["", "  ○ a", &rule, "  ○ b", &rule, "  ○ c", ""]);
         let items = map.items.unwrap().lines;
         let item = |i: usize| Some(DetailItem::Subtask(subs[i].id));
@@ -504,7 +494,7 @@ mod tests {
             map.items.unwrap().lines[header + 1..header + 8],
             [item(0), item(0), item(1), item(1), item(1), item(2), None]
         );
-        let half = |c: &str, h: &str| format!(" {c}{}", h.repeat(36));
+        let half = |c: &str, h: &str| format!(" {c}{}", h.repeat(37));
         assert_eq!(lines[2], half("▗", "▄"));
         assert_eq!(lines[3], " ▌○ b");
         assert_eq!(lines[4], half("▝", "▀"));
@@ -619,7 +609,7 @@ mod tests {
         assert!(rows[4].starts_with(" ├──────────┼"), "{rows:#?}");
         assert!(rows[5].starts_with(&cell("project", "nudo")));
         assert!(rows[7].starts_with(&cell("due", "Mon 19 Oct")));
-        assert!(rows[12].starts_with(" ╰──────────┴"), "{rows:#?}");
+        assert!(rows[11].starts_with(" ╰──────────┴"), "{rows:#?}");
         let header = rows.iter().position(|r| r.contains("SUBTASKS")).unwrap();
         assert!(rows[header].starts_with(" │ SUBTASKS  1/2"), "{rows:#?}");
         assert_eq!(
@@ -630,8 +620,8 @@ mod tests {
         assert_eq!(map.scroll, 0);
         // Every line of the text, laid out row for row, can be selected.
         let text = map.text.expect("the text as laid out");
-        assert_eq!(text.inner, Rect::new(1, 1, 37, 38));
-        assert_eq!(text.rows.len(), 30, "{rows:#?}");
+        assert_eq!(text.inner, Rect::new(1, 1, 38, 38));
+        assert_eq!(text.rows.len(), 29, "{rows:#?}");
         assert_eq!(text.last, 0);
     }
 
@@ -664,7 +654,7 @@ mod tests {
         let area = Rect::new(0, 0, 40, 24);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
-        let inner = Rect::new(1, 1, 37, 22);
+        let inner = Rect::new(1, 1, 38, 22);
         let sub_map = map.items.as_ref().unwrap();
         assert_eq!((sub_map.area, sub_map.inner), (area, inner));
         assert_eq!(sub_map.lines.len(), 22);

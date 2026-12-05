@@ -9,7 +9,7 @@ use super::*;
 use crate::tui::app::DetailItem;
 
 /// Room for the sidebar and the detail beside the list, and few lines.
-const WIDE: (u16, u16) = (120, 12);
+const WIDE: (u16, u16) = (127, 12);
 /// Room for the list alone.
 const NARROW: (u16, u16) = (50, 12);
 
@@ -250,7 +250,7 @@ fn the_wheel_near_the_end_asks_for_the_next_page_with_the_selection_at_the_top()
 
 /// `due today` open beside the list, with five more subtasks and long notes below them.
 fn long_task() -> (Fixture, Vec<TaskId>) {
-    let mut f = Fixture::standard().with_size(120, 16).build();
+    let mut f = Fixture::standard().with_size(127, 16).build();
     let mut tasks = f.app.data().tasks().to_vec();
     let open = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
     open.notes_md = (0..20)

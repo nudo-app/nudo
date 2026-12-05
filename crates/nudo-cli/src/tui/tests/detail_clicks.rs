@@ -6,7 +6,7 @@ use nudo_core::config::Density;
 
 use super::*;
 
-const WIDE: (u16, u16) = (120, 30);
+const WIDE: (u16, u16) = (127, 30);
 
 /// The column where the detail starts at that size, beside the list.
 const DETAIL_LEFT: usize = 78;

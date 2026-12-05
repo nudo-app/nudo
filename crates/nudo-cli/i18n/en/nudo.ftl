@@ -825,6 +825,7 @@ tui-help-cycle-done = done: all, none, today…
 tui-help-search = search (esc clears)
 tui-help-reload = reload
 tui-help-sidebar = show / hide sidebar
+tui-help-maximize = panel full screen / back
 tui-help-ids = show / hide short ids
 tui-help-quit = quit
 

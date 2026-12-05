@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use nudo_core::config::Density;
 use nudo_core::model::Task;
 
-use super::{App, Row};
+use super::{App, Focus, Row};
 use crate::tui::shared::anim::{self, BlinkPhase};
 use crate::tui::shared::live::Offline;
 use crate::tui::shared::theme::Theme;
@@ -116,6 +116,9 @@ pub struct Chrome {
     status: Option<Status>,
     server: Server,
     sidebar: Sidebar,
+    /// The panel that takes the whole screen, asked for with `x`, the list or the open
+    /// task, while it has the focus.
+    maximized: Option<Focus>,
     clocks: Clocks,
     /// Whether the TUI runs over SSH, where the system's opener is on the wrong machine.
     over_ssh: bool,
@@ -143,6 +146,7 @@ impl Chrome {
                 fits: true,
                 on_screen: false,
             },
+            maximized: None,
             clocks: Clocks::default(),
             over_ssh: false,
             ids: false,
@@ -303,6 +307,15 @@ impl Chrome {
 
     pub(super) fn set_over_ssh(&mut self, over_ssh: bool) {
         self.over_ssh = over_ssh;
+    }
+
+    /// The panel asked to take the whole screen, whether it has the focus or not.
+    pub(super) fn maximized(&self) -> Option<Focus> {
+        self.maximized
+    }
+
+    pub(super) fn set_maximized(&mut self, panel: Option<Focus>) {
+        self.maximized = panel;
     }
 
     pub(super) fn set_sidebar(&mut self, wanted: bool) {

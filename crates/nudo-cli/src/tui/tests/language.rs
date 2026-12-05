@@ -306,7 +306,7 @@ pub(super) fn help_rows_fit() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
     assert!(matches!(f.app.modal(), Modal::Help(_)));
-    let screen = render(&mut f.app, 60, 40);
+    let screen = render(&mut f.app, 60, 44);
     assert!(screen.contains(&fl!("tui-help-title")), "{screen}");
     // Narrower than the popup, descriptions wrap instead of being cut.
     let screen = render(&mut f.app, 30, 200);

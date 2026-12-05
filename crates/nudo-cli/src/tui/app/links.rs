@@ -220,7 +220,7 @@ impl App {
         }
         self.detail.open(Some(row));
         self.highlight_subtask(subtask);
-        self.focus = Focus::Detail;
+        self.set_focus(Focus::Detail);
         Some(reload)
     }
 

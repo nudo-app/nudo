@@ -39,7 +39,7 @@ fn assert_no_control_characters(screen: &str) {
 #[test]
 fn the_list_and_the_sidebar_draw_no_control_characters() {
     let mut f = hostile_fixture();
-    let screen = render(&mut f.app, 120, 30);
+    let screen = render(&mut f.app, 127, 30);
     assert!(screen.contains(DRAWN_TITLE), "{screen}");
     assert!(screen.contains("ot\\u{1b}[8mher"), "{screen}");
     assert_no_control_characters(&screen);
@@ -50,7 +50,7 @@ fn the_open_task_draws_no_control_characters() {
     let mut f = hostile_fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 120, 30);
+    let screen = render(&mut f.app, 127, 30);
     assert!(screen.contains("notes [2J here"), "{screen}");
     assert!(screen.contains("31mred"), "{screen}");
     assert!(
@@ -65,7 +65,7 @@ fn views_with_every_project_draw_no_control_characters() {
     let mut f = hostile_fixture();
     // All: tasks of both projects, each with its project's pill.
     f.app.handle_key(key(KeyCode::Char('3')));
-    let screen = render(&mut f.app, 120, 30);
+    let screen = render(&mut f.app, 127, 30);
     assert!(screen.contains(DRAWN_TITLE), "{screen}");
     assert!(screen.contains("ot\\u{1b}[8mher"), "{screen}");
     assert_no_control_characters(&screen);
@@ -73,7 +73,7 @@ fn views_with_every_project_draw_no_control_characters() {
     // The move picker lists the projects by name.
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Char('m')));
-    let screen = render(&mut f.app, 120, 30);
+    let screen = render(&mut f.app, 127, 30);
     assert!(screen.contains("ot\\u{1b}[8mher"), "{screen}");
     assert_no_control_characters(&screen);
 }

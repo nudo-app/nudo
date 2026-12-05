@@ -11,7 +11,7 @@ use super::undo::{press_u, run, server, session, status};
 use super::*;
 
 /// Room for the detail beside the list.
-const W: u16 = 120;
+const W: u16 = 127;
 const H: u16 = 50;
 
 /// Gives `due today` comments with these bodies, oldest first, and opens it beside the

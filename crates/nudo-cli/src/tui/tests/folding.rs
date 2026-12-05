@@ -5,7 +5,7 @@ use crate::tui::app::Subtasks;
 use super::*;
 
 /// Room for the sidebar, and for the detail beside the list.
-const WIDE: (u16, u16) = (120, 20);
+const WIDE: (u16, u16) = (127, 20);
 const NARROW: (u16, u16) = (50, 20);
 
 /// The fixture in a window too narrow for the sidebar's column.
