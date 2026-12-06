@@ -1,4 +1,4 @@
-//! The panel that takes the whole screen, asked for with `x` or its button, and the
+//! The panel that takes the whole screen, asked for with `z` or its button, and the
 //! sidebar, which `b` shows and hides.
 
 use super::{App, Focus};
@@ -7,14 +7,14 @@ impl App {
     /// Whether the open task takes the whole screen, over the sidebar and the list.
     pub fn detail_maximized(&self) -> bool {
         self.chrome.maximized() == Some(Focus::Detail)
-            && self.focus == Focus::Detail
+            && matches!(self.focus, Focus::Detail | Focus::Sidebar)
             && self.detail_open()
     }
 
     /// Whether the list takes the whole screen, over the sidebar and the open task.
     pub fn list_maximized(&self) -> bool {
         self.chrome.maximized() == Some(Focus::List)
-            && self.focus == Focus::List
+            && matches!(self.focus, Focus::List | Focus::Sidebar)
             && self.detail_open()
     }
 
@@ -23,7 +23,7 @@ impl App {
         self.detail_maximized() || self.list_maximized()
     }
 
-    /// `x`: the focused panel over the whole screen, or back to its place. Only the list
+    /// `z`: the focused panel over the whole screen, or back to its place. Only the list
     /// beside an open task, and the open task beside the list or the sidebar's column can:
     /// alone already, there is nothing to hide.
     pub(in crate::tui) fn toggle_maximized(&mut self) {
@@ -44,7 +44,7 @@ impl App {
     /// The button of `panel`: it takes the whole screen, with the focus, or goes back.
     pub(in crate::tui) fn maximize(&mut self, panel: Focus) {
         if self.any_maximized() && self.chrome.maximized() == Some(panel) {
-            self.chrome.set_maximized(None);
+            self.unmaximize();
             return;
         }
         if panel == Focus::Detail {
@@ -58,11 +58,13 @@ impl App {
     /// What `b` does: shows or hides the sidebar's column, or, too narrow for it, shows
     /// the sidebar over the whole width or goes back from it to the list.
     pub(in crate::tui) fn toggle_sidebar(&mut self) {
-        // Over a panel that takes the whole screen, it brings the sidebar back.
+        // Over a panel that takes the whole screen, the sidebar is a drawer beside it: the
+        // focus goes to it and back, and the panel keeps the whole screen.
         if self.any_maximized() {
-            self.chrome.set_maximized(None);
-            if self.chrome.sidebar_fits() {
-                self.chrome.set_sidebar(true);
+            if self.focus == Focus::Sidebar {
+                self.leave_sidebar();
+            } else {
+                self.focus = Focus::Sidebar;
             }
             return;
         }
@@ -78,5 +80,23 @@ impl App {
         if !shown && self.focus == Focus::Sidebar {
             self.focus = Focus::List;
         }
+    }
+
+    /// Goes back from the sidebar: to the panel that takes the whole screen, otherwise to
+    /// the list.
+    pub(in crate::tui) fn leave_sidebar(&mut self) {
+        self.focus = match self.chrome.maximized() {
+            Some(panel) if self.any_maximized() => panel,
+            _ => Focus::List,
+        };
+    }
+
+    /// Ends the full screen. With the focus on the sidebar, its column comes back if it
+    /// fits, so it does not vanish under the focus.
+    pub(in crate::tui) fn unmaximize(&mut self) {
+        if self.focus == Focus::Sidebar && self.chrome.sidebar_fits() {
+            self.chrome.set_sidebar(true);
+        }
+        self.chrome.set_maximized(None);
     }
 }

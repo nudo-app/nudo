@@ -303,7 +303,7 @@ fn panel_key(app: &mut App, action: Action) {
         Action::FocusLeft => {
             // Too narrow for its column, it takes the whole width, which leaves the
             // saved choice as it is.
-            if app.chrome().sidebar_fits() {
+            if app.chrome().sidebar_fits() && !app.any_maximized() {
                 app.set_sidebar(true);
             }
             app.set_focus(Focus::Sidebar);

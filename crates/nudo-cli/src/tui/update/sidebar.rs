@@ -2,7 +2,7 @@
 //! project of the view.
 
 use super::Selected;
-use crate::tui::app::{App, Focus, Input, InputKind, Modal, View};
+use crate::tui::app::{App, Input, InputKind, Modal, View};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::Action;
 
@@ -17,7 +17,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             app.view_changed(changed)
         }
         Action::FocusRight | Action::FollowLink | Action::Back => {
-            app.set_focus(Focus::List);
+            app.leave_sidebar();
             None
         }
         Action::FocusLeft

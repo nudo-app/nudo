@@ -228,10 +228,10 @@ pub(in crate::tui) fn wants_mouse(app: &App) -> bool {
 }
 
 /// Whether the sidebar is on screen: in its column, or over the whole width while it has
-/// the focus; not while the list or the open task takes the whole screen.
+/// the focus; while the list or the open task takes the whole screen, only as a drawer with the focus.
 pub(in crate::tui) fn sidebar_visible(app: &App) -> bool {
     if app.any_maximized() {
-        false
+        app.focus() == Focus::Sidebar
     } else if app.chrome().sidebar_fits() {
         app.chrome().sidebar()
     } else {

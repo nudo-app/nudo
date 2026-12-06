@@ -118,7 +118,7 @@ pub struct Chrome {
     status: Option<Status>,
     server: Server,
     sidebar: Sidebar,
-    /// The panel that takes the whole screen, asked for with `x`, the list or the open
+    /// The panel that takes the whole screen, asked for with `z`, the list or the open
     /// task, while it has the focus.
     maximized: Option<Focus>,
     clocks: Clocks,

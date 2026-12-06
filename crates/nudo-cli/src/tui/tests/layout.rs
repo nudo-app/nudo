@@ -2198,3 +2198,99 @@ fn x_does_nothing_on_a_panel_that_is_already_alone() {
     f.app.handle_key(key(KeyCode::Char('z')));
     assert!(!f.app.detail_maximized());
 }
+
+fn maximized_detail() -> Fixture {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    render(&mut f.app, 127, 24);
+    f.app.handle_key(key(KeyCode::Char('z')));
+    assert!(f.app.detail_maximized());
+    f
+}
+
+#[test]
+fn b_over_a_maximized_list_opens_the_sidebar_as_a_drawer_and_back() {
+    let mut f = maximized_list();
+    let wanted = f.app.chrome().sidebar();
+    f.app.handle_key(key(KeyCode::Char('b')));
+    assert_eq!(f.app.focus(), Focus::Sidebar);
+    let screen = render(&mut f.app, 127, 24);
+    assert!(screen.contains("Inbox"), "sidebar: {screen}");
+    assert!(screen.contains("⏷ Overdue"), "list: {screen}");
+    assert!(!screen.contains("SUBTASKS"), "no detail: {screen}");
+
+    f.app.handle_key(key(KeyCode::Char('b')));
+    assert_eq!(f.app.focus(), Focus::List);
+    assert!(f.app.list_maximized());
+    let screen = render(&mut f.app, 127, 24);
+    assert!(!screen.contains("Inbox"), "{screen}");
+    assert!(!screen.contains("SUBTASKS"), "{screen}");
+    assert_eq!(f.app.chrome().sidebar(), wanted);
+}
+
+#[test]
+fn b_over_a_maximized_detail_opens_the_sidebar_as_a_drawer_and_back() {
+    let mut f = maximized_detail();
+    f.app.handle_key(key(KeyCode::Char('b')));
+    let screen = render(&mut f.app, 127, 24);
+    assert!(screen.contains("Inbox"), "sidebar: {screen}");
+    assert!(screen.contains("SUBTASKS"), "detail: {screen}");
+    assert!(!screen.contains("⏷ Overdue"), "no list: {screen}");
+
+    f.app.handle_key(key(KeyCode::Char('b')));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert!(f.app.detail_maximized());
+    let screen = render(&mut f.app, 127, 24);
+    assert!(!screen.contains("Inbox"), "{screen}");
+}
+
+#[test]
+fn esc_and_right_leave_the_drawer_back_to_full_screen() {
+    for code in [KeyCode::Esc, KeyCode::Right] {
+        let mut f = maximized_detail();
+        f.app.handle_key(key(KeyCode::Char('b')));
+        f.app.handle_key(key(code));
+        assert!(f.app.detail_maximized(), "{code:?}");
+        assert_eq!(f.app.focus(), Focus::Detail);
+    }
+    let mut f = maximized_list();
+    f.app.handle_key(key(KeyCode::Char('b')));
+    f.app.handle_key(key(KeyCode::Esc));
+    assert!(f.app.list_maximized());
+}
+
+#[test]
+fn the_fold_button_leaves_the_drawer() {
+    let mut f = maximized_list();
+    f.app.handle_key(key(KeyCode::Char('b')));
+    render(&mut f.app, 127, 24);
+    let fold = f.app.frame_map().fold.expect("the fold button");
+    click(&mut f.app, (fold.x, fold.y));
+    assert!(f.app.list_maximized());
+    assert_eq!(f.app.focus(), Focus::List);
+}
+
+#[test]
+fn changing_view_from_the_drawer_ends_full_screen_and_keeps_the_sidebar() {
+    let mut f = maximized_list();
+    f.app.handle_key(key(KeyCode::Char('b')));
+    f.app.handle_key(key(KeyCode::Char('j')));
+    assert!(!f.app.any_maximized());
+    assert_eq!(f.app.focus(), Focus::Sidebar);
+    let screen = render(&mut f.app, 127, 24);
+    assert!(screen.contains("Inbox"), "{screen}");
+}
+
+#[test]
+fn the_drawer_takes_the_whole_width_when_the_column_does_not_fit() {
+    let mut f = maximized_list();
+    render(&mut f.app, 80, 24);
+    f.app.handle_key(key(KeyCode::Char('b')));
+    assert_eq!(f.app.focus(), Focus::Sidebar);
+    let screen = render(&mut f.app, 80, 24);
+    assert!(screen.contains("Inbox"), "{screen}");
+    assert!(!screen.contains("⏷ Overdue"), "{screen}");
+    f.app.handle_key(key(KeyCode::Char('b')));
+    assert!(f.app.list_maximized());
+}

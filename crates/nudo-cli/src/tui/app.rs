@@ -192,10 +192,12 @@ impl App {
 
     /// Moves the keys to another panel.
     pub(super) fn set_focus(&mut self, focus: Focus) {
-        self.focus = focus;
-        if self.chrome.maximized() != Some(focus) {
-            self.chrome.set_maximized(None);
+        let keeps = self.chrome.maximized() == Some(focus)
+            || (focus == Focus::Sidebar && self.any_maximized());
+        if !keeps {
+            self.unmaximize();
         }
+        self.focus = focus;
     }
 
     /// Opens a prompt, a question or a popup over the panels, in place of what was open.
@@ -549,7 +551,7 @@ impl App {
         self.flush_reorders(Instant::now());
         self.detail.open(None);
         // The list only takes the whole screen over an open task.
-        self.chrome.set_maximized(None);
+        self.unmaximize();
         if self.focus == Focus::Detail {
             self.focus = Focus::List;
         }

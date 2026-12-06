@@ -93,6 +93,13 @@ impl Panels {
         let maximized = app.detail_maximized();
         let list_maximized = app.list_maximized();
         let sidebar = match () {
+            () if (list_maximized || maximized) && app.focus() == Focus::Sidebar => {
+                if width >= SIDEBAR_MIN_WIDTH {
+                    SidebarAt::Column
+                } else {
+                    SidebarAt::Alone
+                }
+            }
             () if list_maximized => SidebarAt::Hidden,
             () if maximized => SidebarAt::Hidden,
             () if width < SIDEBAR_MIN_WIDTH && app.focus() == Focus::Sidebar => SidebarAt::Alone,
@@ -213,7 +220,7 @@ fn draw_list_and_detail(
         }
         DetailAt::Alone => {
             draw_detail(app, map, main, panel(Focus::Detail, nav), buf);
-            // Only one asked for with `x` goes back: a narrow terminal has no room beside.
+            // Only one asked for with `z` goes back: a narrow terminal has no room beside.
             if app.detail_maximized() {
                 maximize(app, map, buf, (true, row, Focus::Detail));
             }
