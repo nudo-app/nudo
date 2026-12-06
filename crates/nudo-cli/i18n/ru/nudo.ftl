@@ -512,6 +512,8 @@ tui-project-deleted = Удалён { $name }
 tui-delete-dropped = Удаление { $name } не начато: нажмите «Удалить» ещё раз
 tui-due-set = Срок { $date }
 tui-due-cleared = Срок сброшен
+tui-stage-open-set = Передано агентам (open)
+tui-stage-open-cleared = Забрано у агентов
 tui-notes-saved = Заметки сохранены
 tui-comment-added = Комментарий добавлен
 tui-comment-edited = Комментарий изменён
@@ -527,6 +529,8 @@ tui-error-inbox-rename = «Входящие» нельзя переименов�
 tui-error-inbox-delete = «Входящие» нельзя удалить
 tui-error-no-move-target = Некуда переместить
 tui-error-no-depend-target = Нет другой открытой задачи, от которой можно зависеть
+tui-error-open-completed = Завершённую задачу нельзя передать агентам
+tui-error-open-in-stage = Она в стадии { $stage }: переключать можно только задачу без стадии или open
 tui-error-parent-unsupported = Этот nudod не поддерживает смену родительской задачи; обновите его
 tui-error-has-subtasks = У этой задачи есть подзадачи, поэтому она не может стать подзадачей
 tui-error-title-empty = название пусто
@@ -620,6 +624,7 @@ tui-help-close = закрыть задачу, сбросить поиск
 tui-help-links = выбрать ссылку; enter переходит по ней
 tui-help-go-back = назад после перехода по ссылке
 tui-help-done = выполнить / вернуть
+tui-help-open = передать агентам / забрать
 tui-help-fold = свернуть подзадачи или раздел (⏵ ⏷)
 tui-help-add = добавить задачу/подзадачу (@пт: срок)
 tui-help-edit = править название (комментарий в фокусе; панель: имя)
@@ -670,6 +675,7 @@ cli-theme-valid = { $path }: тема корректна
 
 ## Task stages
 
+stage-open = open
 stage-grooming = на груминге
 stage-ready = готова
 stage-wip = в работе

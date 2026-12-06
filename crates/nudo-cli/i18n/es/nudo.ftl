@@ -501,6 +501,8 @@ tui-project-deleted = Borrado { $name }
 tui-delete-dropped = Borrado de { $name } no iniciado: pulsa Borrar otra vez
 tui-due-set = Vence { $date }
 tui-due-cleared = Fecha borrada
+tui-stage-open-set = Pasada a los agentes (open)
+tui-stage-open-cleared = Retirada de los agentes
 tui-notes-saved = Notas guardadas
 tui-comment-added = Comentario añadido
 tui-comment-edited = Comentario editado
@@ -516,6 +518,8 @@ tui-error-inbox-rename = La bandeja de entrada no se puede renombrar
 tui-error-inbox-delete = La bandeja de entrada no se puede borrar
 tui-error-no-move-target = No hay a dónde moverla
 tui-error-no-depend-target = No hay otra tarea abierta de la que depender
+tui-error-open-completed = Una tarea completada no se puede abrir a los agentes
+tui-error-open-in-stage = Está en { $stage }: solo se alterna una tarea sin etapa o abierta
 tui-error-parent-unsupported = Este nudod no admite cambiar la tarea principal; actualízalo
 tui-error-has-subtasks = Esa tarea tiene subtareas, así que no puede serlo
 tui-error-title-empty = el título está vacío
@@ -609,6 +613,7 @@ tui-help-close = cerrar tarea, limpiar búsqueda
 tui-help-links = elegir un enlace; enter lo sigue
 tui-help-go-back = volver tras seguir un enlace
 tui-help-done = completar / reabrir
+tui-help-open = pasar a los agentes / retirar
 tui-help-fold = plegar subtareas o sección (⏵ ⏷)
 tui-help-add = añadir tarea/subtarea (@vie: fecha)
 tui-help-edit = editar título (detalle: comentario resaltado; lateral: renombrar)
@@ -659,6 +664,7 @@ cli-theme-valid = { $path }: el tema es válido
 
 ## Task stages
 
+stage-open = open
 stage-grooming = en grooming
 stage-ready = lista
 stage-wip = en curso

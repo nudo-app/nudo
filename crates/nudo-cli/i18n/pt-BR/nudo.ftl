@@ -503,6 +503,8 @@ tui-project-deleted = Excluído { $name }
 tui-delete-dropped = Exclusão de { $name } não iniciada: pressione Excluir de novo
 tui-due-set = Vence { $date }
 tui-due-cleared = Vencimento removido
+tui-stage-open-set = Passada aos agentes (open)
+tui-stage-open-cleared = Retirada dos agentes
 tui-notes-saved = Notas salvas
 tui-comment-added = Comentário adicionado
 tui-comment-edited = Comentário editado
@@ -518,6 +520,8 @@ tui-error-inbox-rename = A caixa de entrada não pode ser renomeada
 tui-error-inbox-delete = A caixa de entrada não pode ser excluída
 tui-error-no-move-target = Não há para onde movê-la
 tui-error-no-depend-target = Não há outra tarefa aberta da qual depender
+tui-error-open-completed = Uma tarefa concluída não pode ser aberta aos agentes
+tui-error-open-in-stage = Está em { $stage }: só se alterna uma tarefa sem etapa ou aberta
 tui-error-parent-unsupported = Este nudod não permite mudar a tarefa principal; atualize-o
 tui-error-has-subtasks = Essa tarefa tem subtarefas, então não pode virar uma
 tui-error-title-empty = o título está vazio
@@ -611,6 +615,7 @@ tui-help-close = fechar tarefa, limpar busca
 tui-help-links = escolher um link; enter o segue
 tui-help-go-back = voltar após seguir um link
 tui-help-done = concluir / reabrir
+tui-help-open = passar aos agentes / retirar
 tui-help-fold = recolher subtarefas ou seção (⏵ ⏷)
 tui-help-add = nova tarefa/subtarefa (@sex: prazo)
 tui-help-edit = editar título (detalhe: comentário em destaque; lateral: renomear)
@@ -661,6 +666,7 @@ cli-theme-valid = { $path }: o tema é válido
 
 ## Task stages
 
+stage-open = open
 stage-grooming = em grooming
 stage-ready = pronta
 stage-wip = em andamento

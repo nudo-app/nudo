@@ -462,6 +462,8 @@ tui-project-deleted = 已删除 { $name }
 tui-delete-dropped = 未开始删除 { $name }：请再按一次删除
 tui-due-set = 截止 { $date }
 tui-due-cleared = 已清除截止日期
+tui-stage-open-set = 已交给代理 (open)
+tui-stage-open-cleared = 已从代理收回
 tui-notes-saved = 备注已保存
 tui-comment-added = 评论已添加
 tui-comment-edited = 评论已编辑
@@ -477,6 +479,8 @@ tui-error-inbox-rename = 收件箱不能重命名
 tui-error-inbox-delete = 收件箱不能删除
 tui-error-no-move-target = 没有可移动到的位置
 tui-error-no-depend-target = 没有其他可依赖的未完成任务
+tui-error-open-completed = 已完成的任务不能交给代理
+tui-error-open-in-stage = 它处于 { $stage }：只有无阶段或 open 的任务可切换
 tui-error-parent-unsupported = 此 nudod 不支持更改父任务；请更新它
 tui-error-has-subtasks = 该任务有子任务，因此不能成为子任务
 tui-error-title-empty = 标题为空
@@ -570,6 +574,7 @@ tui-help-close = 关闭任务，清除搜索
 tui-help-links = 选择链接；enter 跟随
 tui-help-go-back = 跟随链接后返回
 tui-help-done = 完成 / 重开
+tui-help-open = 交给代理 / 收回
 tui-help-fold = 折叠 / 展开子任务或分区（⏵ ⏷）
 tui-help-add = 添加任务/子任务（标题 @周五：截止）
 tui-help-edit = 编辑标题（详情：高亮的评论；侧栏：重命名项目）
@@ -620,6 +625,7 @@ cli-theme-valid = { $path }：主题有效
 
 ## Task stages
 
+stage-open = open
 stage-grooming = 梳理中
 stage-ready = 就绪
 stage-wip = 进行中

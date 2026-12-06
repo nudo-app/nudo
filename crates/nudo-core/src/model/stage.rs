@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "json-schema", schemars(extend("x-nudo-unknown" = "unknown")))]
 pub enum Stage {
+    /// Set and cleared by the user: the green light that hands a task to agents (ADR 0081).
+    Open,
     Grooming,
     Ready,
     Wip,
@@ -24,6 +26,7 @@ pub enum Stage {
 impl Stage {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Open => "open",
             Self::Grooming => "grooming",
             Self::Ready => "ready",
             Self::Wip => "wip",
@@ -37,6 +40,7 @@ impl Stage {
     /// The stage written `s`; `None` for any other text, `unknown` included.
     pub fn parse(s: &str) -> Option<Self> {
         match s {
+            "open" => Some(Self::Open),
             "grooming" => Some(Self::Grooming),
             "ready" => Some(Self::Ready),
             "wip" => Some(Self::Wip),
@@ -54,7 +58,8 @@ mod tests {
 
     use super::*;
 
-    const ALL: [Stage; 6] = [
+    const ALL: [Stage; 7] = [
+        Stage::Open,
         Stage::Grooming,
         Stage::Ready,
         Stage::Wip,

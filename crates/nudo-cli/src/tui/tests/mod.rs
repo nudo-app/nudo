@@ -283,6 +283,7 @@ mod list_clicks;
 mod loop_decisions;
 mod mouse;
 mod moving;
+mod opening;
 mod ordering;
 mod postponing;
 mod reordering;

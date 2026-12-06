@@ -56,6 +56,20 @@ fn every_effect_says_what_it_did() {
         "Due 2026-11-01 10:00, u to undo"
     );
     assert_eq!(
+        says(&|_| Effect::SetStage {
+            id: task.id,
+            stage: Some(nudo_core::model::Stage::Open)
+        }),
+        "Handed to agents (open)"
+    );
+    assert_eq!(
+        says(&|_| Effect::SetStage {
+            id: task.id,
+            stage: None
+        }),
+        "Taken back from agents"
+    );
+    assert_eq!(
         says(&|_| Effect::SetNotes(task.id, "call Ana".into())),
         "Notes saved"
     );

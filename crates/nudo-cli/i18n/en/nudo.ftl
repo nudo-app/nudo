@@ -643,6 +643,8 @@ tui-project-deleted = Deleted { $name }
 tui-delete-dropped = Delete of { $name } not started: press Delete again
 tui-due-set = Due { $date }
 tui-due-cleared = Due date cleared
+tui-stage-open-set = Handed to agents (open)
+tui-stage-open-cleared = Taken back from agents
 tui-notes-saved = Notes saved
 tui-comment-added = Comment added
 tui-comment-edited = Comment edited
@@ -663,6 +665,8 @@ tui-error-inbox-rename = The inbox can't be renamed
 tui-error-inbox-delete = The inbox can't be deleted
 tui-error-no-move-target = There is nowhere to move it to
 tui-error-no-depend-target = There is no other open task to depend on
+tui-error-open-completed = A completed task can't be opened for agents
+tui-error-open-in-stage = It is in { $stage }: only a task with no stage or an open one can be toggled
 tui-error-parent-unsupported = This nudod does not support changing the parent; update it
 tui-error-has-subtasks = That task has subtasks, so it cannot become one
 tui-error-title-empty = the title is empty
@@ -801,6 +805,7 @@ tui-help-close = close task, clear search
 tui-help-links = choose a link; enter follows it
 tui-help-go-back = back after following a link
 tui-help-done = complete / reopen
+tui-help-open = hand to agents / take back
 tui-help-fold = fold subtasks or section (click ⏵ ⏷)
 tui-help-add = add task or subtask (title @fri: due)
 tui-help-edit = edit title or comment (sidebar: name)
@@ -875,6 +880,7 @@ cli-theme-valid = { $path }: the theme is valid
 ## Task stages
 
 # Name of a task stage, shown by the CLI and the TUI.
+stage-open = open
 stage-grooming = grooming
 stage-ready = ready
 stage-wip = in progress

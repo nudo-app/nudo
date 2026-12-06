@@ -41,6 +41,7 @@ operator = { dark = { fg = "gray" }, light = { fg = 240 } }
 
 # The marks of the stages: grays too, the detail also names the stage.
 [stages]
+open = { dark = { fg = "gray" }, light = { fg = 240 } }
 grooming = { dark = { fg = "gray" }, light = { fg = 240 } }
 ready = { fg = "reset" }
 wip = { dark = { fg = "gray" }, light = { fg = 240 } }

@@ -6,7 +6,7 @@
 
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::Anchor;
-use nudo_core::model::{CommentId, ProjectId, Task, TaskId};
+use nudo_core::model::{CommentId, ProjectId, Stage, Task, TaskId};
 
 use super::undo::Undo;
 
@@ -54,6 +54,11 @@ pub enum Effect {
         labels: Vec<String>,
     },
     SetTitle(TaskId, String),
+    /// Sets the stage of the task, or clears it with `None`. `u` does not undo it: `o` does.
+    SetStage {
+        id: TaskId,
+        stage: Option<Stage>,
+    },
     /// `None` clears the date, and the time with it.
     SetDue {
         id: TaskId,
@@ -171,6 +176,7 @@ impl Effect {
             | Self::SetLabels { .. }
             | Self::Add { .. }
             | Self::SetTitle(..)
+            | Self::SetStage { .. }
             | Self::SetDue { .. }
             | Self::SetNotes(..)
             | Self::Move { .. }

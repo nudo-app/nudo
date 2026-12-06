@@ -4,9 +4,10 @@
 use std::time::Instant;
 
 use nudo_core::api::Anchor;
-use nudo_core::model::{ProjectId, Task, TaskId};
+use nudo_core::model::{ProjectId, Stage, Task, TaskId};
 
 use super::Selected;
+use crate::i18n::stage_name;
 use crate::tui::app::{
     AddDraft, App, CompletedFilter, Focus, Input, InputKind, Modal, Row, SectionKey, View,
 };
@@ -31,6 +32,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             open_view(app, action)
         }
         ToggleDone => toggle_done(app, row, task),
+        ToggleOpen => toggle_open(app, row, task),
         Fold => {
             fold(app, row, task);
             None
@@ -137,6 +139,31 @@ fn toggle_done(app: &App, row: Option<Row>, task: Option<Task>) -> Option<Effect
         (_, Some(task)) => Some(Effect::set_done(app, task.id, !task.is_completed())),
         _ => None,
     }
+}
+
+/// `o`: hands a task with no stage to agents (`open`), or takes an `open` one back. Any
+/// other stage, `needs-input` included, and a completed task are left as they are.
+fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Effect> {
+    let task = match (row, task) {
+        (Some(Row::Section { .. }), _) | (_, None) => return None,
+        (_, Some(task)) => task,
+    };
+    let stage = match task.stage {
+        _ if task.is_completed() => {
+            app.set_status(fl!("tui-error-open-completed"), true);
+            return None;
+        }
+        None => Some(Stage::Open),
+        Some(Stage::Open) => None,
+        Some(other) => {
+            app.set_status(
+                fl!("tui-error-open-in-stage", stage = stage_name(other)),
+                true,
+            );
+            return None;
+        }
+    };
+    Some(Effect::SetStage { id: task.id, stage })
 }
 
 /// `space`: folds or unfolds the section of a header, or the subtasks of the task. A task

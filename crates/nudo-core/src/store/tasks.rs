@@ -894,6 +894,21 @@ mod tests {
     }
 
     #[test]
+    fn the_open_stage_is_saved_read_and_filtered() {
+        let (mut store, id) = store_with_task("t");
+        let task = store
+            .update_task(id, stage_patch(Some(Stage::Open)))
+            .unwrap();
+        assert_eq!(task.stage, Some(Stage::Open));
+        assert_eq!(store.task(id).unwrap().stage, Some(Stage::Open));
+        assert_eq!(in_stage(&store, Stage::Open), [id]);
+        assert_eq!(
+            store.update_task(id, stage_patch(None)).unwrap().stage,
+            None
+        );
+    }
+
+    #[test]
     fn a_patch_that_sets_the_stage_it_has_writes_nothing() {
         let (mut store, id) = store_with_task("t");
         let first = store.update_task(id, stage_patch(Some(Stage::Ci))).unwrap();

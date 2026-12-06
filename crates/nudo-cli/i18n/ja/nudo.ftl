@@ -462,6 +462,8 @@ tui-project-deleted = { $name } を削除しました
 tui-delete-dropped = { $name } の削除は開始されませんでした。もう一度削除を押してください
 tui-due-set = 期限 { $date }
 tui-due-cleared = 期限を解除しました
+tui-stage-open-set = エージェントに渡しました (open)
+tui-stage-open-cleared = エージェントから戻しました
 tui-notes-saved = メモを保存しました
 tui-comment-added = コメントを追加しました
 tui-comment-edited = コメントを編集しました
@@ -477,6 +479,8 @@ tui-error-inbox-rename = 受信箱の名前は変更できません
 tui-error-inbox-delete = 受信箱は削除できません
 tui-error-no-move-target = 移動先がありません
 tui-error-no-depend-target = 依存できる未完了のタスクがありません
+tui-error-open-completed = 完了したタスクはエージェントに渡せません
+tui-error-open-in-stage = { $stage } 段階です。段階なしまたは open のタスクだけ切り替えられます
 tui-error-parent-unsupported = この nudod は親タスクの変更に対応していません。更新してください
 tui-error-has-subtasks = このタスクにはサブタスクがあるため、サブタスクにはできません
 tui-error-title-empty = タイトルが空です
@@ -570,6 +574,7 @@ tui-help-close = タスクを閉じる、検索を解除
 tui-help-links = リンクを選ぶ；enter でたどる
 tui-help-go-back = リンクをたどる前に戻る
 tui-help-done = 完了 / 未完了
+tui-help-open = エージェントに渡す / 戻す
 tui-help-fold = サブタスク・セクションを折りたたむ（⏵ ⏷）
 tui-help-add = タスク追加（タイトル @金曜：期限）
 tui-help-edit = タイトル編集（詳細：選択中のコメント、サイドバー：名前変更）
@@ -620,6 +625,7 @@ cli-theme-valid = { $path }：テーマは有効です
 
 ## Task stages
 
+stage-open = open
 stage-grooming = グルーミング中
 stage-ready = 準備完了
 stage-wip = 作業中

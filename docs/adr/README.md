@@ -114,8 +114,8 @@ What follows, good and bad, including what is not built yet.
 | [0069](0069-app-stack.md) | The stack of the Flutter app | 2026-11-28 | Accepted; builds on 0020 |
 | [0070](0070-layout-rows-are-not-copied.md) | Layout rows of the detail are not copied | 2026-11-28 | Accepted; amends 0061 |
 | [0071](0071-a-project-follows-a-repo-whose-remote-changes.md) | A project follows a repo whose remote changes | 2026-11-29 | Accepted; amends 0014 and 0023 |
-| [0072](0072-a-task-has-a-stage.md) | A task has a stage | 2026-12-03 | Accepted; amends 0038; amended by 0073 and 0074 |
-| [0073](0073-the-theme-says-which-stages-blink.md) | The theme says which stages blink | 2026-12-03 | Accepted; amends 0072 |
+| [0072](0072-a-task-has-a-stage.md) | A task has a stage | 2026-12-03 | Accepted; amends 0038; amended by 0073, 0074 and 0081 |
+| [0073](0073-the-theme-says-which-stages-blink.md) | The theme says which stages blink | 2026-12-03 | Accepted; amends 0072; amended by 0081 |
 | [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md) | Automatic pills are square, and a task shows its stage as one | 2026-12-03 | Accepted; amends 0072; amended by 0076 |
 | [0075](0075-pill-text-is-black-or-white-by-apca.md) | Pill text is black or white by APCA | 2026-12-03 | Accepted; amends 0029 |
 | [0076](0076-automatic-marks-are-text-and-the-project-leads-the-title.md) | Automatic marks are text, and the project leads the title | 2026-12-05 | Accepted; amends 0074 |
@@ -123,3 +123,4 @@ What follows, good and bad, including what is not built yet.
 | [0078](0078-the-code-of-the-notes-is-lavender.md) | The code of the notes is lavender | 2026-12-06 | Accepted; amends 0055 |
 | [0079](0079-links-are-underlined-with-dots.md) | Links are underlined with dots | 2026-12-06 | Accepted |
 | [0080](0080-local-paths-that-exist-are-file-links.md) | Local paths that exist are `file://` links | 2026-12-06 | Accepted |
+| [0081](0081-the-open-stage-hands-a-task-to-agents.md) | The `open` stage hands a task to agents | 2026-12-06 | Accepted; amends 0072 and 0073 |

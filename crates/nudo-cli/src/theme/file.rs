@@ -303,6 +303,7 @@ impl<'de> Deserialize<'de> for StageSpec {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct StagesFile {
+    pub open: Option<StageSpec>,
     pub grooming: Option<StageSpec>,
     pub ready: Option<StageSpec>,
     pub wip: Option<StageSpec>,
@@ -379,6 +380,7 @@ impl ThemeFile {
             (parent, child) => child.or(parent),
         };
         let stages = StagesFile {
+            open: under(p.open, c.open),
             grooming: under(p.grooming, c.grooming),
             ready: under(p.ready, c.ready),
             wip: under(p.wip, c.wip),

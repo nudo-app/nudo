@@ -37,5 +37,6 @@ const _$StageEnumMap = {
   Stage.onReview: 'on-review',
   Stage.ci: 'ci',
   Stage.needsInput: 'needs-input',
+  Stage.open: 'open',
   Stage.unknown: 'unknown',
 };

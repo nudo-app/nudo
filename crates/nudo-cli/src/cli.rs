@@ -119,6 +119,7 @@ pub(crate) struct RenameArgs {
 #[derive(Clone, Copy, ValueEnum)]
 #[value(rename_all = "kebab-case")]
 pub(crate) enum StageArg {
+    Open,
     Grooming,
     Ready,
     Wip,
@@ -130,6 +131,7 @@ pub(crate) enum StageArg {
 impl From<StageArg> for Stage {
     fn from(arg: StageArg) -> Self {
         match arg {
+            StageArg::Open => Self::Open,
             StageArg::Grooming => Self::Grooming,
             StageArg::Ready => Self::Ready,
             StageArg::Wip => Self::Wip,

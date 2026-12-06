@@ -1839,6 +1839,7 @@ fn all_effects() -> Vec<Effect> {
             labels: Vec::new(),
         },
         Effect::SetTitle(id, "x".into()),
+        Effect::SetStage { id, stage: None },
         Effect::SetDue {
             id,
             due: None,
@@ -1911,6 +1912,7 @@ fn all_effects() -> Vec<Effect> {
             | Effect::SetDone { .. }
             | Effect::Add { .. }
             | Effect::SetTitle(..)
+            | Effect::SetStage { .. }
             | Effect::SetDue { .. }
             | Effect::SetNotes(..)
             | Effect::Move { .. }

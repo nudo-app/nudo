@@ -1105,6 +1105,7 @@ mod tests {
             check_and_title(&open, theme, BlinkPhase::Steady).0.style
         };
         for stage in [
+            Stage::Open,
             Stage::Grooming,
             Stage::Ready,
             Stage::Wip,
@@ -1142,6 +1143,7 @@ mod tests {
             assert_eq!(looks(Some(stage)), ["● ", "○ ", "○ "], "{stage:?}");
         }
         for stage in [
+            Some(Stage::Open),
             Some(Stage::Grooming),
             Some(Stage::Ready),
             Some(Stage::NeedsInput),

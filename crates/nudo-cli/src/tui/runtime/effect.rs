@@ -66,6 +66,10 @@ pub enum Feedback {
         time: Option<NaiveTime>,
     },
     DueCleared,
+    /// The task is `open`: handed to agents.
+    StageOpen,
+    /// The task has no stage any more.
+    StageCleared,
     NotesSaved,
     Commented,
     CommentEdited,
@@ -158,6 +162,13 @@ impl Effect {
             Self::SetTitle(id, title) => {
                 edit(client, id, |patch| patch.title = Some(title))?;
                 Ok(EffectResult::default())
+            }
+            Self::SetStage { id, stage } => {
+                edit(client, id, |patch| patch.stage = Some(stage))?;
+                Ok(feedback(match stage {
+                    Some(_) => Feedback::StageOpen,
+                    None => Feedback::StageCleared,
+                }))
             }
             Self::SetDue {
                 id,

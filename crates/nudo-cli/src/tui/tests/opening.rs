@@ -1,0 +1,95 @@
+use nudo_core::model::Stage;
+
+use super::*;
+
+fn press_o(f: &mut Fixture) -> Option<Effect> {
+    f.app.handle_key(key(KeyCode::Char('o')))
+}
+
+fn set_stage(app: &mut App, id: TaskId, stage: Option<Stage>) {
+    let mut tasks = app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == id).unwrap().stage = stage;
+    set_tasks(app, tasks);
+}
+
+fn footer(f: &Fixture) -> (String, bool) {
+    let status = f.app.chrome().status().expect("a message in the footer");
+    (status.text.clone(), status.error)
+}
+
+#[test]
+fn o_toggles_a_task_between_no_stage_and_open() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    assert_eq!(
+        press_o(&mut f),
+        Some(Effect::SetStage {
+            id: f.today,
+            stage: Some(Stage::Open)
+        })
+    );
+    set_stage(&mut f.app, f.today, Some(Stage::Open));
+    assert_eq!(
+        press_o(&mut f),
+        Some(Effect::SetStage {
+            id: f.today,
+            stage: None
+        })
+    );
+}
+
+#[test]
+fn o_does_not_write_in_another_stage_and_says_so() {
+    for stage in [Stage::NeedsInput, Stage::Wip] {
+        let mut f = fixture();
+        select(&mut f.app, f.today);
+        set_stage(&mut f.app, f.today, Some(stage));
+        assert_eq!(press_o(&mut f), None, "{stage:?}");
+        let (text, error) = footer(&f);
+        assert!(error, "{stage:?}");
+        assert!(
+            text.contains(&crate::i18n::stage_name(stage)),
+            "{stage:?}: {text}"
+        );
+    }
+}
+
+#[test]
+fn o_does_not_write_on_a_completed_task_and_says_so() {
+    let mut f = fixture_with_recent_work();
+    let done = f
+        .app
+        .data()
+        .tasks()
+        .iter()
+        .find(|t| t.title == "done here today")
+        .unwrap()
+        .id;
+    select(&mut f.app, done);
+    assert_eq!(press_o(&mut f), None);
+    assert!(footer(&f).1);
+}
+
+#[test]
+fn o_acts_on_the_highlighted_subtask() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    assert_eq!(
+        press_o(&mut f),
+        Some(Effect::SetStage {
+            id: f.child,
+            stage: Some(Stage::Open)
+        })
+    );
+}
+
+#[test]
+fn o_does_nothing_on_a_section_header() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Home));
+    assert!(matches!(f.app.rows()[0], Row::Section { .. }));
+    assert_eq!(press_o(&mut f), None);
+}

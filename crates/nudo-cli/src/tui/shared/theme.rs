@@ -336,6 +336,7 @@ impl Theme {
     fn stage_look(self, stage: Stage) -> Option<StageLook> {
         let stages = self.styles.stages;
         Some(match stage {
+            Stage::Open => stages.open,
             Stage::Grooming => stages.grooming,
             Stage::Ready => stages.ready,
             Stage::Wip => stages.wip,

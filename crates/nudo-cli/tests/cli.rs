@@ -3701,6 +3701,15 @@ fn stages_are_set_changed_cleared_and_filtered() {
         ["second"]
     );
 
+    let opened = env.json(&repo, &["add", "fourth", "--stage", "open"]);
+    assert_eq!(opened["stage"], "open");
+    assert_eq!(
+        titles(&env.json(&repo, &["ls", "--stage", "open"])),
+        ["fourth"]
+    );
+    assert!(env.ok(&repo, &["ls"]).contains("fourth (open)"));
+    env.ok(&repo, &["edit", &short(&opened), "--no-stage"]);
+
     let edited = env.json(&repo, &["edit", &id, "--stage", "wip"]);
     assert_eq!(edited["stage"], "wip");
     let shown = env.ok(&repo, &["show", &id]);

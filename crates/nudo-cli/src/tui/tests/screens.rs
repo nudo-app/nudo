@@ -738,7 +738,7 @@ fn list_with_ids_comfortable() {
 
 #[test]
 fn help_popup() {
-    let mut f = standard(100, 36);
+    let mut f = standard(100, 38);
     f.press(KeyCode::Char('?'));
     assert!(matches!(f.app.modal(), Modal::Help(_)));
     assert_screen("help_popup", "the help popup over the list", &mut f);

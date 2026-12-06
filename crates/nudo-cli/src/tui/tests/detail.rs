@@ -346,7 +346,7 @@ fn help_scrolls_when_it_does_not_fit() {
     assert!(screen.contains("quit"), "{screen}");
 
     // A taller window brings the offset back, and any key closes the help again.
-    let screen = render(&mut f.app, 60, 36);
+    let screen = render(&mut f.app, 60, 38);
     assert!(screen.contains("any key closes"), "{screen}");
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Down));
@@ -364,12 +364,12 @@ fn help_scrolls_when_it_does_not_fit() {
 fn help_and_detail_render() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
-    assert!(render(&mut f.app, 100, 36).contains("keys · any key closes"));
+    assert!(render(&mut f.app, 100, 38).contains("keys · any key closes"));
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(*f.app.modal(), Modal::None, "any key closes help");
 
     f.app.handle_key(key(KeyCode::Char('?')));
-    let screen = render(&mut f.app, 127, 36);
+    let screen = render(&mut f.app, 127, 40);
     for (keys, what) in crate::tui::shared::keymap::help_rows() {
         assert!(screen.contains(&format!(" {keys:<10}{what}")), "{screen}");
     }

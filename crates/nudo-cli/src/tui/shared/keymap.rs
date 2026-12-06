@@ -64,6 +64,8 @@ actions! {
     ViewHome,
     /// Marks the task done or not done.
     ToggleDone,
+    /// Hands the task to agents with the `open` stage, or takes it back.
+    ToggleOpen,
     /// Folds or unfolds the subtasks of the task, or the section.
     Fold,
     /// Adds a task, or a subtask when the open task has the focus.
@@ -232,6 +234,9 @@ pub const BINDINGS: &[Binding] = &[
         .help("x", || fl!("tui-help-done"))
         .hint("x", || fl!("tui-hint-done"))
         .on_subtask(),
+    bind(&[Char('o')], ToggleOpen, Writes::Maybe)
+        .help("o", || fl!("tui-help-open"))
+        .on_subtask(),
     bind(&[Char(' ')], Fold, Writes::No)
         .help("space", || fl!("tui-help-fold"))
         .hint("space", || fl!("tui-hint-fold")),
@@ -382,6 +387,7 @@ mod tests {
             [
                 Quit,
                 ToggleDone,
+                ToggleOpen,
                 Add,
                 EditTitle,
                 EditDue,
@@ -412,6 +418,7 @@ mod tests {
             keys,
             HashSet::from([
                 Char('x'),
+                Char('o'),
                 Char('e'),
                 Char('d'),
                 Char('t'),

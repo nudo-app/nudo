@@ -18,6 +18,8 @@ enum Stage {
   ci('ci'),
   @JsonValue('needs-input')
   needsInput('needs-input'),
+  @JsonValue('open')
+  open('open'),
   @JsonValue('unknown')
   unknown('unknown');
 

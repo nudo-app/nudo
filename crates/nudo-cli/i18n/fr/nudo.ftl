@@ -503,6 +503,8 @@ tui-project-deleted = Supprimé { $name }
 tui-delete-dropped = Suppression de { $name } non lancée : appuyez de nouveau sur Supprimer
 tui-due-set = Échéance { $date }
 tui-due-cleared = Échéance effacée
+tui-stage-open-set = Confiée aux agents (open)
+tui-stage-open-cleared = Reprise aux agents
 tui-notes-saved = Notes enregistrées
 tui-comment-added = Commentaire ajouté
 tui-comment-edited = Commentaire modifié
@@ -518,6 +520,8 @@ tui-error-inbox-rename = La boîte de réception ne peut pas être renommée
 tui-error-inbox-delete = La boîte de réception ne peut pas être supprimée
 tui-error-no-move-target = Il n'y a nulle part où la déplacer
 tui-error-no-depend-target = Il n'y a pas d'autre tâche ouverte dont dépendre
+tui-error-open-completed = Une tâche terminée ne peut pas être confiée aux agents
+tui-error-open-in-stage = Elle est en { $stage } : seule une tâche sans étape ou ouverte peut basculer
 tui-error-parent-unsupported = Ce nudod ne permet pas de changer la tâche parente ; mettez-le à jour
 tui-error-has-subtasks = Cette tâche a des sous-tâches, elle ne peut pas en devenir une
 tui-error-title-empty = le titre est vide
@@ -611,6 +615,7 @@ tui-help-close = fermer la tâche, effacer la recherche
 tui-help-links = choisir un lien ; entrée le suit
 tui-help-go-back = revenir après un lien suivi
 tui-help-done = terminer / rouvrir
+tui-help-open = confier aux agents / reprendre
 tui-help-fold = replier sous-tâches ou section (⏵ ⏷)
 tui-help-add = ajouter tâche (@ven : échéance)
 tui-help-edit = modifier titre (détail : commentaire en surbrillance ; latérale : renommer)
@@ -661,6 +666,7 @@ cli-theme-valid = { $path } : le thème est valide
 
 ## Task stages
 
+stage-open = open
 stage-grooming = en grooming
 stage-ready = prête
 stage-wip = en cours
