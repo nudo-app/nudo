@@ -2,37 +2,37 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "28x34: `due today` alone in 28 columns, less than a panel: drawn at 32 and cut at the right edge"
 ---
-| ● host:7878                |
-| nudo [git] (/srv/code/n…)  |
+| nudo [git] (/srv/code…)    |
 |                            |
-| »                          |
+| «                          |
 |                            |
 | ○ due today                |
-| ╭──────────┬───────────────|
-| │ id       │ abc101        |
-| ├──────────┼───────────────|
-| │ project  │ nudo          |
-| ├──────────┼───────────────|
-| │ waiting  │ [abc100]      |
-| │          │ late one      |
-| │          │ [abc103]      |
-| │          │ next week     |
-| ├──────────┼───────────────|
-| │ blocks   │ [abc106]      |
-| │          │ other today   |
-| ├──────────┼───────────────|
-| │ due      │ Mon 19 Oct 202|
-| │          │ · today       |
-| ├──────────┼───────────────|
-| │ created  │ Mon 12 Oct 202|
-| │          │ · 7 days ago  |
-| ╰──────────┴───────────────|
+|╭───────────┬───────────────|
+|│ id        │ abc101        |
+|├───────────┼───────────────|
+|│ project   │ nudo          |
+|├───────────┼───────────────|
+|│ waiting   │ [abc100]      |
+|│           │ late one      |
+|│           │ [abc103]      |
+|│           │ next week     |
+|├───────────┼───────────────|
+|│ blocks    │ [abc106]      |
+|│           │ other today   |
+|├───────────┼───────────────|
+|│ due       │ Mon 19 Oct    |
+|│           │ 2026 · today  |
+|├───────────┼───────────────|
+|│ created   │ Mon 12 Oct    |
+|│           │ 2026          |
+|│           │ · 7 days ago  |
+|╰───────────┴───────────────|
 |                            |
+|╭───────────────╮           |
+|│ SUBTASKS  0/1 ╰───────────|
 |                            |
-| ╭──────────────────────────|
-| │ SUBTASKS  0/1            |
-| ╰──────────────────────────|
 |  ○ a subtask               |
+|                            |
 |                            |
 | esc close ← tasks a add    |
 | space done d due    ? help |

@@ -25,9 +25,10 @@ glow = { dark = [231, 195, 159, 123, 87], light = [17, 19, 21, 27, 33] }
 # or black (light ones), as a fraction of the way, when the terminal told its background and
 # shows 24-bit colour. Without one: `fallback` with 24-bit colour, else `fallback_256`, else
 # `fallback` mapped to the 256-colour palette. `fallback_fg` is the text of a pill then, for
-# the pills that do not pick black or white by contrast (done, comment byline).
+# the pills that do not pick black or white by contrast (done).
 # The surfaces of a row sit at least 0.06 apart: done pill, selection, highlight, faint
-# pill, quiet pill.
+# pill, quiet pill. `comment_selected` is not a row's: it lies under the text of a comment
+# in the detail, so it stays well below them.
 
 [surfaces.selection]
 amount = 0.14
@@ -61,11 +62,12 @@ fallback_fg = { dark = 244, light = 245 }
 amount = 0.18
 fallback_256 = { dark = 238, light = 252 }
 
-# The band behind a comment's byline in the detail, with its own readable text.
-[surfaces.comment_header]
-amount = 0.10
-fallback_256 = { dark = 236, light = 254 }
-fallback_fg = { dark = "white", light = "black" }
+# The background of the highlighted comment in the detail: the faintest of them all, since
+# it lies under the comment's text.
+[surfaces.comment_selected]
+amount = 0.04
+fallback = { dark = "#2c3038", light = "#e8ebf0" }
+fallback_256 = { dark = 237, light = 254 }
 
 [markdown]
 heading = { fg = "accent", bold = true }
@@ -80,8 +82,9 @@ html = { fg = "dim" }
 checklist_done = { fg = "success" }
 table_border = { fg = "dim" }
 table_header = { bold = true }
-# The code of the notes, inline or in a block: a colour of its own, with no background.
-code = { fg = "magenta" }
+# The code of the notes, inline or in a block: a colour of its own, with no background, a
+# lavender light on a dark terminal and deep on a light one.
+code = { dark = { fg = "#b1b9f9" }, light = { fg = "#5769f7" } }
 
 # The mark of a task (`○`) in each stage. A task with no stage keeps the mark it has.
 # `blink = true` makes the mark alternate between `○` and `●` in the stage colour; it sits

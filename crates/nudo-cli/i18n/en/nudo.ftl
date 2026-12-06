@@ -404,16 +404,16 @@ tui-live-forbidden = forbidden
 tui-live-blocked = blocked
 # The session was revoked: the TUI stops trying.
 tui-live-revoked = session revoked: run `nudo login`
-tui-live-unreachable = unreachable
+tui-live-unreachable = server unreachable
 # `$code` is the HTTP status code.
 tui-live-offline-http = offline (HTTP { $code })
 tui-live-offline = offline
 # Header, where the server's name goes: the server runs on this same machine.
 tui-server-local = local
 # Header: the server speaks an older API level than this client.
-tui-server-older = srv outdated
+tui-server-older = server outdated
 # Header: the server speaks a newer API level than this client.
-tui-server-newer = srv newer
+tui-server-newer = server newer
 # Header: tag after the name of a project that is a git repo.
 tui-project-git = git
 
@@ -510,8 +510,6 @@ tui-comments = Comments
 # Button at the right end of the comments' heading in the task detail; a click opens
 # the input of a new comment, as `C` does.
 tui-comment-button = + comment
-tui-comment-edit = edit
-tui-comment-delete = delete
 
 ## TUI: footer, prompts and notices
 

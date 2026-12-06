@@ -106,17 +106,18 @@ fn the_arrows_go_through_the_subtasks_the_add_button_and_the_comments_and_back()
     press_drawn(&mut f.app, KeyCode::Down);
     assert_eq!(f.app.detail().item(), Some(DetailItem::CommentButton));
     press_drawn(&mut f.app, KeyCode::Down);
-    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
+    // The comments are shown newest first, and the arrows follow.
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
     assert_eq!(f.app.detail_subtask(), None);
     press_drawn(&mut f.app, KeyCode::Down);
-    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
     // Past the last one, it scrolls, and the highlight stays.
     press_drawn(&mut f.app, KeyCode::Down);
-    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
 
     // And back up: the comments, the button, the subtask, then nothing.
     press_drawn(&mut f.app, KeyCode::Up);
-    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
     press_drawn(&mut f.app, KeyCode::Up);
     assert_eq!(f.app.detail().item(), Some(DetailItem::CommentButton));
     press_drawn(&mut f.app, KeyCode::Up);
@@ -165,7 +166,7 @@ fn long_notes_scroll_by_before_a_comment_is_highlighted() {
         ups += 1;
     }
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
-    assert!(ups > 10, "scrolled by first: {ups}");
+    assert!(ups >= 10, "scrolled by first: {ups}");
 }
 
 #[test]
@@ -259,7 +260,9 @@ fn comments_go_to_the_server_and_u_does_not_take_them_back() {
     let comments = &app.task(task.id).unwrap().comments;
     assert_eq!(comments.len(), 1);
     let id = comments[0].id;
-    // The detail scrolls to its end, where the new comment is.
+    // The effect's result carries the new comment's id: it is highlighted, and the next
+    // frame brings it into sight, at the top of the comments.
+    assert_eq!(app.detail().item(), Some(DetailItem::Comment(id)));
     let screen = render(&mut app, W, 20);
     assert!(screen.contains("a thought"), "{screen}");
 
@@ -270,6 +273,29 @@ fn comments_go_to_the_server_and_u_does_not_take_them_back() {
     run(&s, &mut app, |_| Effect::DeleteComment(id));
     assert_eq!(status(&app), ("Comment deleted", false));
     assert_eq!(app.task(task.id).unwrap().comments, []);
+}
+
+#[test]
+fn a_new_comment_is_highlighted_in_the_task_that_is_open() {
+    let mut f = fixture();
+    open_with_comments(&mut f, &["first comment"]);
+    let new = CommentId::now_v7();
+    f.app.highlight_new_comment(f.today, new);
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(new)));
+    assert!(f.app.detail().reveal(), "the next frame reveals it");
+
+    // Another task is open: nothing changes.
+    let mut f = fixture();
+    open_with_comments(&mut f, &["first comment"]);
+    f.app.highlight_new_comment(f.late, new);
+    assert_eq!(f.app.detail().item(), None);
+    assert!(!f.app.detail().reveal());
+
+    // None is open.
+    let mut f = fixture();
+    f.app.highlight_new_comment(f.today, new);
+    assert_eq!(f.app.detail().item(), None);
+    assert!(!f.app.detail().reveal());
 }
 
 #[test]
@@ -306,7 +332,14 @@ fn a_comment_shows_its_author_before_its_date_and_cuts_it_to_fit() {
     task.comments[0].author = "a very long author name that cannot fit ".repeat(8);
     set_tasks(&mut f.app, tasks);
     let screen = render(&mut f.app, W, H);
-    assert!(screen.contains("\u{2026} \u{b7} "), "{screen}");
+    // The author is cut on a line of its own; the date goes under it, whole.
+    assert!(!screen.contains("\u{2026} \u{b7} "), "{screen}");
+    let cut = screen
+        .lines()
+        .find(|l| l.contains("a very long author name"))
+        .unwrap();
+    assert!(cut.contains('\u{2026}'), "{screen}");
+    assert_eq!(screen.matches("today 12:00").count(), 2, "{screen}");
 }
 
 /// Highlights the comment showing `text` by clicking it, in a detail drawn as the user
@@ -619,25 +652,160 @@ fn enter_on_the_add_button_opens_the_comment_input() {
     press_drawn(&mut f.app, KeyCode::Down);
     assert_eq!(f.app.detail().item(), Some(DetailItem::CommentButton));
     let screen = render(&mut f.app, W, H);
-    assert_eq!(spots(&screen, "+ comment").len(), 2, "{screen}");
+    // The tab's button is in sight, so the one below the comments is not drawn.
+    assert_eq!(spots(&screen, "+ comment").len(), 1, "{screen}");
     assert_eq!(press_drawn(&mut f.app, KeyCode::Enter), None);
     assert!(commenting_on(&f.app, f.today), "{:?}", f.app.modal());
 }
 
 #[test]
-fn the_add_button_below_the_last_comment_opens_the_input() {
+fn the_add_button_below_the_last_comment_hides_while_the_tabs_is_in_sight() {
     let mut f = fixture();
-    open_with_comments(&mut f, &["first comment", "second comment"]);
+    // One comment: the tab and the rule that closes the comments are both in sight.
+    open_with_comments(&mut f, &["only comment"]);
     f.app.handle_key(key(KeyCode::Left));
+    f.app.handle_key(key(KeyCode::Right));
     let screen = render(&mut f.app, W, H);
+    assert!(screen.contains("COMMENTS"), "{screen}");
+    assert!(screen.contains("only comment"), "{screen}");
     let buttons = spots(&screen, "+ comment");
-    let [(_, header), (col, row)] = buttons[..] else {
+    let [(_, row)] = buttons[..] else {
         panic!("{buttons:?} in:\n{screen}");
     };
-    let last = spot(&screen, "second comment").1;
-    assert!(header < last && last < row, "{screen}");
+    assert_eq!(row, spot(&screen, "COMMENTS").1, "the tab's: {screen}");
+}
+
+#[test]
+fn the_add_button_below_the_last_comment_shows_once_the_tabs_is_out_of_sight() {
+    let mut f = fixture();
+    let bodies: Vec<String> = (1..=20).map(|i| format!("comment {i:02}")).collect();
+    let bodies: Vec<&str> = bodies.iter().map(String::as_str).collect();
+    open_with_comments(&mut f, &bodies);
+    // At the end, the tab is out of sight and the button below the oldest comment shows.
+    f.app.handle_key(key(KeyCode::End));
+    let screen = render(&mut f.app, W, H);
+    assert!(
+        !screen.contains("COMMENTS"),
+        "the tab scrolled away: {screen}"
+    );
+    let buttons = spots(&screen, "+ comment");
+    let [(col, row)] = buttons[..] else {
+        panic!("{buttons:?} in:\n{screen}");
+    };
+    let oldest = spot(&screen, "comment 01").1;
+    assert!(oldest < row, "{screen}");
     assert_eq!(click(&mut f.app, (col + 2, row)), None);
     assert!(commenting_on(&f.app, f.today));
+}
+
+/// Reloads the open task with one more comment, as when another client adds it.
+fn arrives_from_elsewhere(f: &mut Fixture, body: &str) {
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    let at = local_noon(TODAY) + chrono::Duration::hours(1);
+    task.comments.push(comment(f.today, body, at));
+    set_tasks(&mut f.app, tasks);
+}
+
+fn twenty_comments(f: &mut Fixture) {
+    let bodies: Vec<String> = (1..=20).map(|i| format!("comment {i:02}")).collect();
+    let bodies: Vec<&str> = bodies.iter().map(String::as_str).collect();
+    open_with_comments(f, &bodies);
+}
+
+#[test]
+fn a_comment_that_arrives_above_the_screen_does_not_move_what_is_read() {
+    let mut f = fixture();
+    twenty_comments(&mut f);
+    f.app.handle_key(key(KeyCode::Right));
+    render(&mut f.app, W, H);
+    for _ in 0..3 {
+        press_drawn(&mut f.app, KeyCode::PageDown);
+    }
+    let before = render(&mut f.app, W, H);
+    assert!(
+        !before.contains("COMMENTS"),
+        "scrolled past the tab: {before}"
+    );
+    let row = spot(&before, "comment 12").1;
+    let scroll = f.app.detail_scroll();
+    arrives_from_elsewhere(&mut f, "arrived");
+    let after = render(&mut f.app, W, H);
+    assert_eq!(spot(&after, "comment 12").1, row, "{after}");
+    assert!(
+        f.app.detail_scroll() > scroll,
+        "the scroll took the new lines in"
+    );
+    // Another one, and the next frames, change nothing either.
+    arrives_from_elsewhere(&mut f, "arrived too");
+    assert_eq!(spot(&render(&mut f.app, W, H), "comment 12").1, row);
+    assert_eq!(spot(&render(&mut f.app, W, H), "comment 12").1, row);
+}
+
+#[test]
+fn a_comment_that_arrives_with_the_tab_in_sight_comes_in_at_the_top() {
+    let mut f = fixture();
+    twenty_comments(&mut f);
+    f.app.handle_key(key(KeyCode::Right));
+    let before = render(&mut f.app, W, H);
+    assert!(before.contains("COMMENTS"), "{before}");
+    let tab = spot(&before, "COMMENTS").1;
+    arrives_from_elsewhere(&mut f, "arrived");
+    let after = render(&mut f.app, W, H);
+    assert_eq!(f.app.detail_scroll(), Some(0));
+    assert_eq!(spot(&after, "COMMENTS").1, tab, "{after}");
+    assert!(
+        spot(&after, "arrived").1 < spot(&after, "comment 20").1,
+        "{after}"
+    );
+}
+
+#[test]
+fn a_comment_added_here_is_brought_into_sight_wherever_the_detail_is_scrolled() {
+    let mut f = fixture();
+    twenty_comments(&mut f);
+    f.app.handle_key(key(KeyCode::Right));
+    render(&mut f.app, W, H);
+    for _ in 0..3 {
+        press_drawn(&mut f.app, KeyCode::PageDown);
+    }
+    let before = f.app.detail_scroll();
+    arrives_from_elsewhere(&mut f, "added here");
+    let id = f
+        .app
+        .data()
+        .tasks()
+        .iter()
+        .find(|t| t.id == f.today)
+        .unwrap();
+    let id = id.comments.last().unwrap().id;
+    f.app.highlight_new_comment(f.today, id);
+    let screen = render(&mut f.app, W, H);
+    assert!(screen.contains("added here"), "{screen}");
+    // It shows at the top, under the comment's byline: the view moved up to it, instead of
+    // keeping what the reader had on the same rows (which the new lines would push down).
+    let row = screen
+        .lines()
+        .position(|l| l.contains("added here"))
+        .unwrap();
+    assert!(row < 10, "row {row}: {screen}");
+    assert!(f.app.detail_scroll() < before, "{screen}");
+}
+
+#[test]
+fn what_the_reader_scrolled_to_since_is_not_moved_by_a_comment_that_arrives() {
+    let mut f = fixture();
+    twenty_comments(&mut f);
+    f.app.handle_key(key(KeyCode::Right));
+    render(&mut f.app, W, H);
+    press_drawn(&mut f.app, KeyCode::PageDown);
+    press_drawn(&mut f.app, KeyCode::PageDown);
+    // The reader scrolls and a comment arrives before the next frame: the scroll is theirs.
+    f.app.handle_key(key(KeyCode::PageDown));
+    let wanted = f.app.detail_scroll();
+    arrives_from_elsewhere(&mut f, "arrived");
+    render(&mut f.app, W, H);
+    assert_eq!(f.app.detail_scroll(), wanted);
 }
 
 #[test]
@@ -654,10 +822,11 @@ fn clicking_edit_opens_the_comment_in_the_input() {
     let ids = open_with_comments(&mut f, &["first comment", "second comment"]);
     f.app.handle_key(key(KeyCode::Left));
     let screen = render(&mut f.app, W, H);
-    let edits = spots(&screen, "edit");
-    assert_eq!(click(&mut f.app, (edits[1].0 + 1, edits[1].1)), None);
-    assert!(editing(&f.app, ids[1], "second comment"), "{screen}");
-    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
+    let edits = spots(&screen, "✎");
+    // Newest first: the second button is the older comment's.
+    assert_eq!(click(&mut f.app, (edits[1].0, edits[1].1)), None);
+    assert!(editing(&f.app, ids[0], "first comment"), "{screen}");
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
     assert_eq!(f.app.focus(), Focus::Detail);
 }
 
@@ -667,7 +836,7 @@ fn clicking_edit_on_a_multiline_comment_opens_the_editor() {
     let ids = open_with_comments(&mut f, &["line one\nline two"]);
     f.app.handle_key(key(KeyCode::Left));
     let screen = render(&mut f.app, W, H);
-    let (col, row) = spots(&screen, "edit")[0];
+    let (col, row) = spots(&screen, "✎")[0];
     assert_eq!(
         click(&mut f.app, (col, row)),
         Some(Effect::EditInEditor(InEditor::Comment(ids[0])))
@@ -681,13 +850,14 @@ fn clicking_delete_asks_first() {
     let ids = open_with_comments(&mut f, &["first comment", "second comment"]);
     f.app.handle_key(key(KeyCode::Left));
     let screen = render(&mut f.app, W, H);
-    let (col, row) = spots(&screen, "delete")[0];
-    assert_eq!(click(&mut f.app, (col + 5, row)), None);
+    let (col, row) = spots(&screen, "✕")[0];
+    assert_eq!(click(&mut f.app, (col, row)), None);
     let Modal::Confirm(question) = f.app.modal() else {
         panic!("{:?}", f.app.modal());
     };
-    assert_eq!(*question.on_yes(), Effect::DeleteComment(ids[0]));
-    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
+    // Newest first: the first button is the newer comment's.
+    assert_eq!(*question.on_yes(), Effect::DeleteComment(ids[1]));
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
 }
 
 #[test]
@@ -696,7 +866,7 @@ fn a_click_on_a_button_starts_no_text_selection() {
     open_with_comments(&mut f, &["first comment"]);
     f.app.handle_key(key(KeyCode::Left));
     let screen = render(&mut f.app, W, H);
-    let (col, row) = spots(&screen, "edit")[0];
+    let (col, row) = spots(&screen, "✎")[0];
     click(&mut f.app, (col, row));
     f.app.handle_key(key(KeyCode::Esc));
     let to = (col + 3, row);
@@ -710,17 +880,17 @@ fn a_click_on_a_button_starts_no_text_selection() {
 }
 
 #[test]
-fn dragging_over_a_comment_body_copies_it_without_the_bar() {
+fn dragging_over_a_comment_copies_it_without_its_rule() {
     let mut f = fixture();
     open_with_comments(&mut f, &["first comment"]);
     f.app.handle_key(key(KeyCode::Left));
     highlight_by_click(&mut f, "first comment");
     let screen = render(&mut f.app, W, H);
-    assert!(screen.contains('▏'), "{screen}");
+    assert!(screen.contains('╌'), "{screen}");
     let (col, row) = spot(&screen, "first comment");
     let now = Instant::now();
-    // From the margin of the byline, where the bar is, to the end of the body.
-    let from = (col - 1, row - 2);
+    // From the start of the byline to the end of the body, across the rule.
+    let from = (col, row - 2);
     let to = (col + 12, row);
     f.app
         .handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), from), now);
@@ -730,7 +900,7 @@ fn dragging_over_a_comment_body_copies_it_without_the_bar() {
         .handle_mouse(mouse(MouseEventKind::Up(MouseButton::Left), to), now);
     let copied = f.app.take_clipboard().expect("something copied");
     assert!(copied.contains("first comment"), "{copied:?}");
-    assert!(!copied.contains('▏'), "{copied:?}");
+    assert!(!copied.contains('╌'), "{copied:?}");
 }
 
 #[test]
@@ -749,4 +919,57 @@ fn the_highlight_scrolls_to_the_add_button() {
     assert_eq!(f.app.detail().item(), Some(DetailItem::CommentButton));
     let screen = render(&mut f.app, W, H);
     assert!(screen.contains("COMMENTS  1"), "in sight: {screen}");
+}
+
+#[test]
+fn the_highlighted_comment_has_a_faint_background_padding_included_and_keeps_its_styles() {
+    use ratatui::style::Modifier;
+
+    let mut f = fixture();
+    open_with_comments(&mut f, &["first comment", "second comment"]);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.comments[0].author = "ana".into();
+    set_tasks(&mut f.app, tasks);
+    f.app.handle_key(key(KeyCode::Left));
+    highlight_by_click(&mut f, "first comment");
+    let mut terminal = Terminal::new(TestBackend::new(W, H)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let buffer = terminal.backend().buffer().clone();
+    let screen = buffer_text(&buffer);
+    let bg = crate::tui::shared::theme::Theme::default().comment_selected();
+    let (col, body) = spot(&screen, "first comment");
+    // Padding above the byline, byline, rule, body and padding below.
+    let first = body - 3..=body + 1;
+    for y in first.clone() {
+        // The margin cell on each side too.
+        for x in [col - 1, col, col + 5, col + 41] {
+            assert_eq!(buffer[(x, y)].bg, bg, "({x}, {y}) in:\n{screen}");
+        }
+    }
+    for y in [body - 4, body + 2, body + 3, body + 4] {
+        assert_ne!(
+            buffer[(col, y)].bg,
+            bg,
+            "row {y} is another comment's or nobody's"
+        );
+    }
+    let (col2, second) = spot(&screen, "second comment");
+    assert_ne!(buffer[(col2, second)].bg, bg, "the other comment");
+    // The byline keeps its bold author, its dim date and its accent buttons.
+    let byline = body - 2;
+    assert!(
+        buffer[(col, byline)].modifier.contains(Modifier::BOLD),
+        "{screen}"
+    );
+    let theme = crate::tui::shared::theme::Theme::default();
+    // The newer comment, above, has no author: `spot` finds its date first.
+    let date = col + 6; // after "ana · "
+    assert_eq!(
+        buffer[(date, byline)].fg,
+        theme.dim().fg.unwrap(),
+        "{screen}"
+    );
+    let (edit, _) = spot(&screen, "✎");
+    assert_eq!(buffer[(edit, byline)].fg, theme.accent());
 }

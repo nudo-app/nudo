@@ -63,12 +63,11 @@ fn surfaces(file: &SurfacesFile, light: bool) -> Result<Surfaces, String> {
         pill_faint: get(&file.pill_faint, "pill_faint", false)?,
         pill_done: get(&file.pill_done, "pill_done", true)?,
         separator: get(&file.separator, "separator", false)?,
-        comment_header: get(&file.comment_header, "comment_header", true)?,
+        comment_selected: get(&file.comment_selected, "comment_selected", false)?,
     })
 }
 
-/// A surface; `text` for those with a text of their own (the done pill and the comment
-/// byline), which also need `fallback_fg`.
+/// A surface; `text` for those with a text of their own (the done pill), which also need `fallback_fg`.
 fn resolve_surface(
     file: &SurfaceFile,
     path: &str,

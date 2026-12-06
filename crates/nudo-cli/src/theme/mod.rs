@@ -74,8 +74,8 @@ pub struct Surfaces {
     pub pill_done: Surface,
     /// The dashed rule between tasks in the comfortable density: a colour, not a background.
     pub separator: Surface,
-    /// The band behind a comment's byline in the detail.
-    pub comment_header: Surface,
+    /// The background of the highlighted comment in the detail.
+    pub comment_selected: Surface,
 }
 
 /// The styles of the markdown of notes and comments, and of its tables.
@@ -319,6 +319,11 @@ mod tests {
         let dim = Color::DarkGray;
         let accent = Color::Cyan;
         let link = Color::Indexed(pick(light, 75, 26));
+        let code = Style::new().fg(pick(
+            light,
+            Color::Rgb(177, 185, 249),
+            Color::Rgb(87, 105, 247),
+        ));
         let success = pick(light, Color::Rgb(0, 0xd7, 0x5f), Color::Rgb(0, 0xaf, 0));
         let surface = |amount, fallback, fallback_256, fallback_fg| Surface {
             amount,
@@ -362,11 +367,15 @@ mod tests {
                 pill_faint: surface(0.26, None, Some(Color::DarkGray), None),
                 pill_done: surface(0.08, None, idx(236, 254), idx(244, 245)),
                 separator: surface(0.18, None, idx(238, 252), None),
-                comment_header: surface(
-                    0.10,
+                comment_selected: surface(
+                    0.04,
+                    Some(pick(
+                        light,
+                        Color::Rgb(44, 48, 56),
+                        Color::Rgb(232, 235, 240),
+                    )),
+                    idx(237, 254),
                     None,
-                    idx(236, 254),
-                    Some(pick(light, Color::White, Color::Black)),
                 ),
             },
             markdown: Markdown {
@@ -386,18 +395,19 @@ mod tests {
                 )),
                 table_border: Style::new().fg(dim),
                 table_header: Style::new().add_modifier(Modifier::BOLD),
-                code: Style::new().fg(Color::Magenta),
+                code,
             },
             syntax: Syntax {
                 comment: Style::new().fg(dim),
                 keyword: Style::new().fg(Color::Blue),
                 function: Style::new().fg(accent),
-                variable: Style::new().fg(Color::Magenta),
+                // Left out of the theme: drawn as `markdown.code`.
+                variable: code,
                 string: Style::new().fg(Color::Green),
                 number: Style::new().fg(Color::Yellow),
                 r#type: Style::new().fg(Color::LightMagenta),
                 operator: Style::new().fg(Color::LightRed),
-                punctuation: Style::new().fg(Color::Magenta),
+                punctuation: code,
             },
             stages: expected_stages(light, success),
         }

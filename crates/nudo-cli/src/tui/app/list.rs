@@ -26,6 +26,7 @@ use grouped::Grouped;
 
 mod folds;
 mod grouped;
+mod siblings;
 
 /// The next page loads when the selection gets this close to the end of the list.
 const LOAD_AHEAD: usize = 10;
@@ -123,16 +124,6 @@ pub enum ClickTarget {
 #[must_use = "the open task follows the selection: hand it to `App::rows_changed`"]
 pub struct RowsChanged(());
 
-/// Where a top-level task is among the tasks of its section, for `J`/`K`.
-pub struct Siblings {
-    /// The section it is in, if any.
-    pub section: Option<SectionKey>,
-    /// The top-level tasks of the section, in the order of the list.
-    pub ids: Vec<TaskId>,
-    /// Where the task is in `ids`.
-    pub at: usize,
-}
-
 pub struct ListView {
     view: View,
     done: CompletedFilter,
@@ -145,6 +136,8 @@ pub struct ListView {
     today: NaiveDate,
     /// Rows as shown, built from the fields above and the data.
     rows: Vec<Row>,
+    /// The section of every row when it is the only one, which then has no header.
+    lone: Option<SectionKey>,
     selected: usize,
     /// The list shows no selection: the open task was deleted, and nothing took its place
     /// on purpose. `selected` still tracks the row, so the next move starts from there.
@@ -164,6 +157,7 @@ impl ListView {
             folded: HashSet::new(),
             today,
             rows: Vec::new(),
+            lone: None,
             selected: 0,
             unselected: false,
             last_click: None,
@@ -225,7 +219,7 @@ impl ListView {
     /// changed what they are built from without rebuilding them.
     pub(super) fn check_rows(&self, data: &Data) {
         debug_assert!(
-            self.rows == self.build_rows(data),
+            self.rows == self.build_rows(data).0,
             "the rows of the list are stale: whatever changed what they are built from must \
              rebuild them (see the docs of app/list.rs)"
         );
@@ -328,10 +322,20 @@ impl ListView {
     /// list; when the list was empty, it goes to the first task.
     fn refresh(&mut self, data: &Data) -> RowsChanged {
         let selected = self.rows.get(self.selected).cloned();
-        self.rows = self.build_rows(data);
-        let found = selected
-            .as_ref()
-            .and_then(|old| self.rows.iter().position(|r| r.same(old)));
+        let (rows, lone) = self.build_rows(data);
+        let old = std::mem::replace(&mut self.rows, rows);
+        self.lone = lone;
+        let at = |row: &Row| self.rows.iter().position(|r| r.same(row));
+        // Gone, the selection goes to the next task that is still there: with the header
+        // of a lone section gone too, the row it held can be another one.
+        let found = selected.as_ref().and_then(|row| {
+            at(row).or_else(|| {
+                old.get(self.selected + 1..)?
+                    .iter()
+                    .filter(|r| matches!(r, Row::Task { .. }))
+                    .find_map(at)
+            })
+        });
         match (found, selected) {
             (Some(i), _) => self.selected = i,
             (None, None) => self.select_first_task(),
@@ -475,36 +479,6 @@ impl ListView {
         self.done == CompletedFilter::All
             && self.older_not_loaded(data) > 0
             && self.selected.max(reach) + LOAD_AHEAD >= self.rows.len()
-    }
-
-    /// The section of a top-level task and the other top-level tasks of it, in the order
-    /// of the list, if the view lists the task.
-    pub fn siblings(&self, id: TaskId) -> Option<Siblings> {
-        let at = self.position_of(id)?;
-        let section = self.rows[..at].iter().rev().find_map(|r| match r {
-            Row::Section { key, .. } => Some(*key),
-            Row::Task { .. } => None,
-        });
-        let mut ids = Vec::new();
-        let mut mine = 0;
-        for (i, row) in self.rows.iter().enumerate() {
-            match row {
-                Row::Section { .. } if i < at => ids.clear(),
-                Row::Section { .. } => break,
-                Row::Task { id, depth: 0, .. } => {
-                    if i == at {
-                        mine = ids.len();
-                    }
-                    ids.push(*id);
-                }
-                Row::Task { .. } => {}
-            }
-        }
-        Some(Siblings {
-            section,
-            ids,
-            at: mine,
-        })
     }
 
     /// Whether a view mixes projects (so each task shows its project).
@@ -713,13 +687,18 @@ impl ListView {
         rows
     }
 
-    fn build_rows(&self, data: &Data) -> Vec<Row> {
+    /// The rows, and the section of all of them when it is the only one.
+    fn build_rows(&self, data: &Data) -> (Vec<Row>, Option<SectionKey>) {
         if let Some(results) = self.shown_results(data) {
-            return self.result_rows(results, data);
+            return (self.result_rows(results, data), None);
         }
         let mut grouped = self.group(data);
         grouped.sort();
-        self.flatten(&grouped, data)
+        let lone = match grouped.sections.keys().collect::<Vec<_>>()[..] {
+            [key] => Some(*key),
+            _ => None,
+        };
+        (self.flatten(&grouped, data), lone)
     }
 
     /// The tasks the view shows, under their parent if it is shown too and otherwise in
@@ -751,12 +730,17 @@ impl ListView {
     fn flatten(&self, grouped: &Grouped, data: &Data) -> Vec<Row> {
         let mut keys: Vec<_> = grouped.sections.keys().copied().collect();
         keys.sort();
+        // A lone section needs no header to tell it from the others, nor can it be folded
+        // without one.
+        let lone = keys.len() == 1;
         let mut rows = Vec::new();
         for key in keys {
             let tasks = &grouped.sections[&key];
-            let collapsed = self.collapsed.contains(&(self.view, key));
+            let collapsed = !lone && self.collapsed.contains(&(self.view, key));
             let count = grouped.count(tasks);
-            rows.push(self.section_row(key, count, collapsed, data));
+            if !lone {
+                rows.push(self.section_row(key, count, collapsed, data));
+            }
             if collapsed {
                 continue;
             }
@@ -987,6 +971,24 @@ mod tests {
     }
 
     #[test]
+    fn a_lone_section_has_no_header_and_shows_its_tasks_even_folded() {
+        let s = setup();
+        let (mut list, data) = s.list(View::Project(s.p));
+        no_detail(list.toggle_section(SectionKey::NoDate, &data));
+        let data = s.reload(&mut list, s.without(&["late", "today", "sub", "next"]));
+        assert_eq!(shown(&list, &data), ["someday"]);
+        let someday = list.siblings(s.id("someday")).unwrap();
+        assert_eq!(someday.section, Some(SectionKey::NoDate), "for `J`/`K`");
+
+        // With another section, the headers and the fold come back.
+        let data = s.reload(&mut list, s.without(&["today", "sub", "next"]));
+        assert_eq!(
+            shown(&list, &data),
+            ["[Overdue]", "late", "[NoDate folded]"]
+        );
+    }
+
+    #[test]
     fn a_reload_keeps_the_selection_on_the_same_task_or_header() {
         let s = setup();
         let (mut list, data) = s.list(View::Project(s.p));
@@ -1004,14 +1006,13 @@ mod tests {
     }
 
     #[test]
-    fn a_reload_without_the_selected_task_selects_a_task_where_it_was() {
+    fn a_reload_without_the_selected_task_selects_the_next_task_still_there() {
         let s = setup();
         let (mut list, data) = s.list(View::Project(s.p));
-        // Where `sub` was, the No date header comes once `today` leaves with it.
+        // `next` followed `sub`, which leaves with `today` and its section.
         list.select_task(s.id("sub"), &data);
         let data = s.reload(&mut list, s.without(&["today", "sub"]));
-        assert_eq!(shown(&list, &data)[4], "[NoDate]");
-        assert_eq!(selected(&list, &data), "someday");
+        assert_eq!(selected(&list, &data), "next");
 
         // Past the end, the last row.
         let data = s.reload(&mut list, s.without(&["today", "sub", "someday"]));
@@ -1179,16 +1180,20 @@ mod tests {
         let (done, rows) = list.cycle_done(&data).expect("older tasks to show");
         no_detail(rows);
         assert_eq!(done, CompletedFilter::All);
-        assert_eq!(list.rows().len(), 31, "a header and the tasks");
+        assert_eq!(
+            list.rows().len(),
+            30,
+            "the tasks of a lone section, with no header"
+        );
 
-        for (row, near) in [(5, false), (20, false), (21, true), (30, true)] {
+        for (row, near) in [(5, false), (19, false), (20, true), (29, true)] {
             list.select_row(row);
             assert_eq!(list.near_the_end(&data, 0), near, "row {row}");
         }
         // With the selection at the top, the last row on screen counts too.
         list.select_row(0);
-        assert!(!list.near_the_end(&data, 20));
-        assert!(list.near_the_end(&data, 21));
+        assert!(!list.near_the_end(&data, 19));
+        assert!(list.near_the_end(&data, 20));
         // Nothing left on the server: nothing to load.
         let stale = data.replace(s.projects.clone(), Vec::new(), TaskCount::default());
         no_detail(list.rebuild(stale, &data));

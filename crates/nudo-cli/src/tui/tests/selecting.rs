@@ -133,7 +133,7 @@ fn the_title_and_the_fields_copy_without_their_layout() {
     assert_eq!(lines[0], "○ due today");
     // The borders of the table are drawing: nothing of them is copied.
     assert!(lines[1].starts_with("id       "), "{copied:?}");
-    assert_eq!(lines[2], "project  nudo");
+    assert_eq!(lines[2], "project   nudo");
     assert!(!copied.contains(['│', '─', '╭', '├']), "{copied:?}");
 }
 
@@ -142,13 +142,13 @@ fn the_waiting_label_copies_like_the_depends_one() {
     let mut f = fixture();
     super::dependencies::open_with_dependencies(&mut f);
     let s = render(&mut f.app, W, H);
-    let (col, row) = spot(&s, "waiting  │");
+    let (col, row) = spot(&s, "waiting   │");
     let tag = format!("[{}]", nudo_core::model::short_id(&f.late));
     let right = f.app.frame_map().detail.unwrap().right() - 3;
     drag(&mut f.app, (col, row), &[(right, row)]);
     let copied = f.app.take_clipboard().unwrap();
     assert!(
-        copied.contains(&format!("waiting  {tag} late one")),
+        copied.contains(&format!("waiting   {tag} late one")),
         "{copied:?}"
     );
 }
@@ -166,7 +166,7 @@ fn a_dependency_with_a_wrapped_title_copies_as_its_id_and_its_whole_title() {
     drag(
         &mut f.app,
         spot(&s, &tag),
-        &[end_of(&s, "│          │          table")],
+        &[end_of(&s, "│           │          table")],
     );
     assert_eq!(
         f.app.take_clipboard().unwrap(),

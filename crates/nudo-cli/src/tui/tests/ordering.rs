@@ -22,7 +22,7 @@ fn overdue_goes_oldest_first() {
     let mut app = App::new(Some(id), day("2026-11-05"), "host:7878".into());
     load(&mut app, vec![p], tasks);
     assert_eq!(titles(&app), ["30 Jul", "31 Jul", "30 Sep", "29 Oct"]);
-    assert_eq!(sections(&app), [(SectionKey::Overdue, 4)]);
+    assert!(sections(&app).is_empty(), "a lone section has no header");
 }
 
 #[test]
@@ -36,7 +36,7 @@ fn upcoming_goes_soonest_first() {
     ];
     let app = app_with(tasks, p);
     assert_eq!(titles(&app), ["a", "b", "c"]);
-    assert_eq!(sections(&app), [(SectionKey::Upcoming, 3)]);
+    assert!(sections(&app).is_empty(), "a lone section has no header");
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn no_date_goes_newest_first() {
     ];
     let app = app_with(tasks, p);
     assert_eq!(titles(&app), ["newest", "middle", "oldest"]);
-    assert_eq!(sections(&app), [(SectionKey::NoDate, 3)]);
+    assert!(sections(&app).is_empty(), "a lone section has no header");
 }
 
 #[test]

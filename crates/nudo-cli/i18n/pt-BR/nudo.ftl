@@ -326,14 +326,14 @@ tui-live-forbidden = proibido
 tui-live-blocked = bloqueado
 # The session was revoked: the TUI stops trying.
 tui-live-revoked = sessão revogada: execute `nudo login`
-tui-live-unreachable = inacessível
+tui-live-unreachable = servidor inacessível
 tui-live-offline-http = offline (HTTP { $code })
 tui-live-offline = offline
 tui-server-local = local
 # Header: the server speaks an older API level than this client.
-tui-server-older = srv desatualizado
+tui-server-older = servidor desatualizado
 # Header: the server speaks a newer API level than this client.
-tui-server-newer = srv mais novo
+tui-server-newer = servidor mais novo
 tui-project-git = git
 
 ## TUI: dates
@@ -402,8 +402,6 @@ tui-notes = Notas
 tui-notes-empty = Ainda não há. Pressione n para escrever.
 tui-comments = Comentários
 tui-comment-button = + comentário
-tui-comment-edit = editar
-tui-comment-delete = excluir
 
 ## TUI: footer, prompts and notices
 

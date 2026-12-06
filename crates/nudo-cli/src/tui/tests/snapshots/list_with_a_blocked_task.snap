@@ -2,22 +2,22 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x20: the All view with the pill of `due today`, which waits for two open tasks"
 ---
-| All  [labels]                                                                          ● host:7878 |
+| All  [labels]                                                                                      |
 |                                                                                                    |
-|                                ╭──────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮              «   │ ▾ Overdue  1                                                     ▐|
-|   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ nudo › late one                                              ▐|
-|   vx.y.z                       ▐     ◷ 15 Oct                                                     ▐|
-| ─────────────────────────────  │                                                                  ▐|
-|   Today                     3  │ ▾ Today  3                                                       ▐|
-|   Upcoming                  2  │ ▾ ○ nudo › due today                                             ▐|
-| ▌ All                       7  │   │ ⏸ waiting                                                    ▐|
-| ─────────────────────────────  │   ╰──○ a subtask                                                 ▐|
-|   Inbox                        │   ○ other › other today                                          ▐|
-| ─────────────────────────────  │     ⏸ waiting                                                    ▐|
-| ▸ nudo                      5  │                                                                  │|
-|   other                     2  │ ▾ Upcoming  2                                                    │|
-|                                │   ○ other › tomorrow thing                                       │|
+|                            »   ╭──────────────────────────────────────────────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮                  │ ▾ Overdue  1                                                     █|
+|   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ nudo › late one                                              █|
+|   vx.y.z                       ▐     ◷ 15 Oct                                                     █|
+|   ● host:7878                  │                                                                  █|
+| ─────────────────────────────  │ ▾ Today  3                                                       █|
+|   Today                     3  │ ▾ ○ nudo › due today                                             █|
+|   Upcoming                  2  │   │ ⏸ waiting                                                    █|
+| ▌ All                       7  │   ╰──○ a subtask                                                 █|
+| ─────────────────────────────  │   ○ other › other today                                          █|
+|   Inbox                        │     ⏸ waiting                                                    █|
+| ─────────────────────────────  │                                                                  │|
+| ▸ nudo                      5  │ ▾ Upcoming  2                                                    │|
+|   other                     2  │   ○ other › tomorrow thing                                       │|
 |                                │     ◷ tomorrow                                                   │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |

@@ -37,6 +37,7 @@ mod detail_deps;
 mod detail_fields;
 mod detail_labels;
 mod detail_links;
+mod detail_margin;
 mod detail_remotes;
 mod detail_section;
 mod detail_subtasks;
@@ -167,6 +168,7 @@ pub(in crate::tui) fn draw_detail(
         reveal: app.detail().reveal(),
         selection: app.detail_selection(task.id),
         scroll: app.detail_scroll().unwrap_or(0),
+        anchor: app.detail().anchor(),
         today: app.today(),
         theme: app.chrome().theme(),
         icons: app.chrome().icons(),
@@ -179,6 +181,7 @@ pub(in crate::tui) fn draw_detail(
     let drawn = detail.render(area, buf);
     map.detail = Some(drawn.area);
     map.detail_scroll = Some(drawn.scroll);
+    map.detail_anchor = drawn.anchor;
     map.detail_text = drawn.text.map(Arc::new);
     map.detail_items = drawn.items;
     map.detail_labels = drawn.labels;
@@ -230,6 +233,8 @@ fn sidebar(app: &App, framed: bool) -> SidebarView {
         theme: app.chrome().theme(),
         focused: app.focus() == Focus::Sidebar,
         framed,
+        // The server under the version, as a column or over the whole width.
+        connection: header::sidebar_connection(&header_props(app, false)),
     }
 }
 

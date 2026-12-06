@@ -2,19 +2,19 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x16: the results of searching all projects for `to`, with the search open"
 ---
-| All  /to  [labels]                                                                     ● host:7878 |
+| All  /to  [labels]                                                                                 |
 |                                                                                                    |
-|                                ╭──────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮              «  │▐   ○ nudo › due today                                             │|
+|                            »   ╭──────────────────────────────────────────────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮                 │▐   ○ nudo › due today                                             │|
 |   ╵╵ ╰╯ └╯ ╰╯                 │▐     ◷ today                                                      │|
 |   vx.y.z                      ││   ○ other › other today                                          │|
-| ───────────────────────────── ││     ◷ today                                                      │|
-|   Today                     3 ││   ○ other › tomorrow thing                                       │|
-|   Upcoming                  2 ││     ◷ tomorrow                                                   │|
+|   ● host:7878                 ││     ◷ today                                                      │|
+| ───────────────────────────── ││   ○ other › tomorrow thing                                       │|
+|   Today                     3 ││     ◷ tomorrow                                                   │|
+|   Upcoming                  2 ││                                                                  │|
 | ▌ All                       7 ││                                                                  │|
 | ───────────────────────────── ││                                                                  │|
-|   Inbox                       ││                                                                  │|
-| ───────────────────────────── ││                                                                  │|
-| ▸ nudo                      5  │                                                                  │|
+|   Inbox                        │                                                                  │|
+| ─────────────────────────────  │                                                                  │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
 | Search: to                                                                                         |

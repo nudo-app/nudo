@@ -14,9 +14,9 @@ use std::num::NonZeroU16;
 use std::ops::Range;
 
 use pulldown_cmark::{LinkType, Tag};
-use ratatui::buffer::{Buffer, CellDiffOption, CellWidth};
+use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::Span;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -235,6 +235,41 @@ fn wrap_cell(buf: &mut Buffer, at: (u16, u16), link: &Hyperlink) -> usize {
     usize::from(width)
 }
 
+/// Draws the underlines of `buf` dotted: every underlined cell of the TUI is a link, and
+/// the terminals that know the underline styles (`CSI 4:4 m`, from kitty) draw it as a row
+/// of dots; the others keep the plain line of the underline that ratatui asked for first.
+/// Called on the frame on its way to the terminal, after everything else is drawn: the
+/// sequence goes in the cell's symbol, so it is no text for the tests to read.
+pub(in crate::tui) fn dot_underlines(buf: &mut Buffer) {
+    let area = buf.area;
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            dot_cell(&mut buf[(x, y)]);
+        }
+    }
+}
+
+/// Puts the dotted underline in front of the symbol of `cell`, if it is underlined. A cell
+/// the backend skips is left alone, and one that has no forced width yet gets its own, as
+/// the sequence takes no column.
+fn dot_cell(cell: &mut Cell) {
+    if !cell.modifier.contains(Modifier::UNDERLINED)
+        || cell.symbol().is_empty()
+        || matches!(cell.diff_option, CellDiffOption::Skip)
+    {
+        return;
+    }
+    let symbol = cell.symbol().to_string();
+    let width = symbol.cell_width().max(1);
+    cell.set_symbol(&format!("{DOTTED}{symbol}"));
+    if let (CellDiffOption::None, Some(width)) = (cell.diff_option, NonZeroU16::new(width)) {
+        cell.set_diff_option(CellDiffOption::ForcedWidth(width));
+    }
+}
+
+/// The underline style of a row of dots (kitty's extension of SGR 4).
+const DOTTED: &str = "\x1b[4:4m";
+
 /// The text a cell shows, without the OSC 8 sequence [`apply`] wraps it in.
 #[cfg(test)]
 pub(in crate::tui) fn visible(symbol: &str) -> &str {
@@ -435,5 +470,59 @@ mod tests {
                 url: open_url("https://x")
             }
         );
+    }
+
+    #[test]
+    fn underlined_cells_are_dotted_and_keep_their_width() {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 4, 1));
+        buf.set_string(
+            0,
+            0,
+            "a界b",
+            Style::new().add_modifier(Modifier::UNDERLINED),
+        );
+        dot_underlines(&mut buf);
+        assert_eq!(buf[(0, 0)].symbol(), "\x1b[4:4ma");
+        assert_eq!(
+            buf[(0, 0)].diff_option,
+            CellDiffOption::ForcedWidth(NonZeroU16::MIN)
+        );
+        // A wide character keeps its two columns.
+        assert_eq!(buf[(1, 0)].symbol(), "\x1b[4:4m界");
+        assert_eq!(
+            buf[(1, 0)].diff_option,
+            CellDiffOption::ForcedWidth(NonZeroU16::new(2).unwrap())
+        );
+        assert_eq!(buf[(3, 0)].symbol(), "\x1b[4:4mb");
+    }
+
+    #[test]
+    fn a_cell_with_no_underline_is_left_alone() {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 2, 1));
+        buf.set_string(0, 0, "ab", Style::new().add_modifier(Modifier::BOLD));
+        let before = buf.clone();
+        dot_underlines(&mut buf);
+        assert_eq!(buf, before);
+    }
+
+    #[test]
+    fn a_link_keeps_its_address_and_its_width_under_the_dots() {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 3, 1));
+        buf.set_string(0, 0, "abc", Style::new().add_modifier(Modifier::UNDERLINED));
+        let link = Hyperlink {
+            row: 0,
+            cols: 0..3,
+            id: 0,
+            url: open_url("https://example.com"),
+        };
+        let area = buf.area;
+        apply(&mut buf, area, 0, &[link]);
+        let linked = buf[(0, 0)].clone();
+        dot_underlines(&mut buf);
+        assert_eq!(
+            buf[(0, 0)].symbol(),
+            format!("\x1b[4:4m{}", linked.symbol())
+        );
+        assert_eq!(buf[(0, 0)].diff_option, linked.diff_option);
     }
 }

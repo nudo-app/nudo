@@ -120,6 +120,25 @@ impl<'a> TaskList<'a> {
         ))
     }
 
+    /// The rows laid out to fit `area`, and where the selected one is among them. Alone, the
+    /// list has its scrollbar in its last column: when it scrolls, its rows leave a blank
+    /// column before it, so they are laid out a column narrower, in the area that comes back.
+    fn laid_out(&self, area: Rect) -> (Rect, ListRows<'a>, Vec<ListItem>, usize) {
+        let mut rows = ListRows::new(self.context, area.width as usize);
+        let (items, selected) = rows.items(self.rows, self.selected);
+        let total: usize = items.iter().map(|item| item.height).sum();
+        if self.panel.framed || total <= area.height as usize {
+            return (area, rows, items, selected);
+        }
+        let narrow = Rect {
+            width: area.width.saturating_sub(1),
+            ..area
+        };
+        let mut rows = ListRows::new(self.context, narrow.width as usize);
+        let (items, selected) = rows.items(self.rows, self.selected);
+        (narrow, rows, items, selected)
+    }
+
     /// Draws the rows on screen in `area`, inside `outer`, and returns the row of each
     /// line and the scrollbar, if the rows do not fit. Scrolled by lines, not by items, so a task that doesn't fit is cut at the
     /// bottom instead of leaving the rows below the last whole one blank.
@@ -130,11 +149,10 @@ impl<'a> TaskList<'a> {
         buf: &mut Buffer,
         top: &mut usize,
     ) -> (Vec<Option<usize>>, Option<PanelScroll>, Vec<ListText>) {
-        let mut rows = ListRows::new(self.context, area.width as usize);
-        let (items, selected) = rows.items(self.rows, self.selected);
+        let height = area.height as usize;
+        let (area, mut rows, items, selected) = self.laid_out(area);
         let heights: Vec<usize> = items.iter().map(|item| item.height).collect();
         let content_rows: usize = heights.iter().sum();
-        let height = area.height as usize;
         *top = if self.free {
             // Where `list_scroll` stops too, so that going back to the selection is no jump.
             (*top).min((content_rows + 1).saturating_sub(height))
@@ -587,6 +605,23 @@ mod tests {
     }
 
     #[test]
+    fn a_first_task_with_no_header_keeps_the_line_the_selection_takes_half_of() {
+        let (tasks, rows) = subtask_tree();
+        // A lone section has no header: the list starts with a task.
+        let rows = &rows[1..];
+        let area = Rect::new(0, 0, 20, 12);
+        let mut buf = Buffer::empty(area);
+        let mut view = list(&tasks, rows, &LoadState::Ready);
+        view.context.density = Density::Comfortable;
+        view.selected = 0;
+        let map = view.render(area, &mut buf, &mut 0);
+        let lines = screen(&buf);
+        assert_eq!(lines[0], format!("▗{}", "▄".repeat(19)), "{lines:?}");
+        assert_eq!(lines[1], "▌  ○ milk");
+        assert_eq!(map.rows.lines[..2], [Some(0), Some(0)]);
+    }
+
+    #[test]
     fn the_trunk_goes_through_the_selection_only_where_the_gap_has_it() {
         let (tasks, rows) = subtask_tree();
         let area = Rect::new(0, 0, 20, 12);
@@ -766,6 +801,24 @@ mod tests {
     }
 
     #[test]
+    fn a_lone_list_that_scrolls_leaves_a_blank_column_before_its_scrollbar() {
+        let tasks = Tasks {
+            tasks: (1..=6).map(|i| task(i, &"x".repeat(40), None)).collect(),
+            highlighted: vec![],
+        };
+        let rows: Vec<Row> = (1..=6).map(task_row).collect();
+        let area = Rect::new(0, 0, 20, 4);
+        let mut buf = Buffer::empty(area);
+        let map = list(&tasks, &rows, &LoadState::Ready).render(area, &mut buf, &mut 0);
+        assert!(map.scrollbar.is_some());
+        // Words too long for a row are cut before it: no text reaches the column before
+        // the scrollbar.
+        for y in 0..4 {
+            assert_eq!(buf[(18, y)].symbol(), " ", "{:?}", screen(&buf));
+        }
+    }
+
+    #[test]
     fn a_comfortable_task_as_tall_as_the_list_shows_whole() {
         let tasks = Tasks {
             tasks: vec![
@@ -776,7 +829,8 @@ mod tests {
             highlighted: vec![],
         };
         let rows: Vec<Row> = (1..=3).map(task_row).collect();
-        let area = Rect::new(0, 0, 10, 3);
+        // One column more than the rows take: the list scrolls, which leaves it blank.
+        let area = Rect::new(0, 0, 11, 3);
         let mut comfortable = list(&tasks, &rows, &LoadState::Ready);
         comfortable.context.density = Density::Comfortable;
         comfortable.selected = 1;

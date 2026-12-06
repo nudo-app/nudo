@@ -2,13 +2,13 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "40x10: the sidebar over the whole width, scrolled to the current view"
 ---
-| ● host:7878                            |
 | nudo [git] (/srv/code/nudo)            |
 |                                        |
+|  Upcoming                           2  |
 |  All                                7  |
-|────────────────────────────────────── ▐|
-|  Inbox                                ▐|
-|────────────────────────────────────── ▐|
-|▌ nudo                               5  |
+|──────────────────────────────────────  |
+|  Inbox                                █|
+|────────────────────────────────────── █|
+|▌ nudo                               5 █|
 | → tasks a add e rename del delete      |
 | tab view s search c completed   ? help |

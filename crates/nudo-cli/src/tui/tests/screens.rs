@@ -241,6 +241,24 @@ fn detail_with_a_stage() {
     );
 }
 
+#[test]
+fn the_stage_row_has_the_bolt_of_the_stage_pill_with_icons() {
+    let mut f = standard(127, 34);
+    f.app.set_icons(true);
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().stage =
+        Some(nudo_core::model::Stage::Grooming);
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    let screen = f.screen();
+    let row = screen.lines().find(|l| l.contains("stage")).unwrap();
+    assert!(
+        row.contains(&format!("{} grooming", crate::tui::view::icons::AUTO)),
+        "{screen}"
+    );
+}
+
 /// `late one` in `wip`, `due today` in `grooming` (which does not blink) and `a subtask` in
 /// `ci`, drawn in `phase`.
 fn blinking_stages(phase: anim::BlinkPhase) -> Fixture {
@@ -909,11 +927,11 @@ fn detail_narrow_icons() {
     );
 }
 
-/// The height at which the sidebar shows the logo, the version, a separator and every
-/// view: the views with their separators and the logo's rows, plus the frame, the header
-/// and the footer.
+/// The height at which the sidebar shows the logo, the version, the connection, a separator
+/// and every view: the views with their separators and the logo's rows, plus the frame, the
+/// header and the footer.
 fn sidebar_logo_height(views: usize) -> u16 {
-    u16::try_from(2 + 1 + 1 + views + 2 + 2 + 1 + 2).unwrap()
+    u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 2).unwrap()
 }
 
 #[test]
@@ -923,7 +941,7 @@ fn sidebar_logo_short() {
     let mut f = standard(100, u16::try_from(views + 2 + 2 + 2).unwrap());
     assert_screen(
         "sidebar_logo_short",
-        "too short for the logo: the sidebar keeps the views and drops the logo",
+        "too short for every view: the logo block scrolls off to keep the current view in sight",
         &mut f,
     );
 }
@@ -931,12 +949,15 @@ fn sidebar_logo_short() {
 #[test]
 fn sidebar_logo_fits() {
     let views = standard(100, 16).app.views().len();
-    // The logo's rows, one separator and the views, plus the frame, the header and the
-    // footer's two rows.
-    let mut f = standard(100, u16::try_from(2 + 1 + (views + 2) + 2 + 1 + 2).unwrap());
+    // The logo's rows, the version, the connection, one separator and the views, plus the
+    // frame, the header and the footer's two rows.
+    let mut f = standard(
+        100,
+        u16::try_from(2 + 1 + 1 + 1 + (views + 2) + 2 + 1 + 2).unwrap(),
+    );
     assert_screen(
         "sidebar_logo_fits",
-        "the least height that shows the logo above the views, with the version in it",
+        "the least height that shows the logo above the views, with the version and the connection",
         &mut f,
     );
 }
@@ -947,7 +968,7 @@ fn sidebar_logo_tall() {
     let mut f = standard(100, sidebar_logo_height(views));
     assert_screen(
         "sidebar_logo_tall",
-        "room for the logo, the version, a separator and every view",
+        "room for the logo, the version, the connection, a separator and every view",
         &mut f,
     );
 }

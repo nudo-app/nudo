@@ -130,7 +130,7 @@ fn double_clicking_a_task_without_room_beside_opens_it() {
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.later));
     assert_eq!(f.app.focus(), Focus::Detail);
     let s = screen(&mut f.app, NARROW);
-    assert!(s.contains('»'), "{s}");
+    assert!(s.contains('«'), "{s}");
     assert!(!s.contains("late one"), "{s}");
 }
 
@@ -419,12 +419,12 @@ fn narrow() -> Fixture {
 fn clicking_the_nav_button_shows_the_sidebar_over_the_whole_width() {
     let mut f = narrow();
     let s = screen(&mut f.app, NARROW);
-    assert_eq!(click(&mut f.app, spot(&s, "»")), None);
+    assert_eq!(click(&mut f.app, spot(&s, "«")), None);
     assert_eq!(f.app.focus(), Focus::Sidebar);
     let s = screen(&mut f.app, NARROW);
     assert!(s.contains("Inbox"), "{s}");
     assert!(!s.contains("late one"), "{s}");
-    assert!(!s.contains('»'), "{s}");
+    assert!(!s.contains('«'), "{s}");
 }
 
 #[test]
@@ -432,7 +432,7 @@ fn clicking_the_nav_button_of_a_wide_window_shows_the_sidebar_column() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('b')));
     let s = screen(&mut f.app, WIDE);
-    assert_eq!(click(&mut f.app, spot(&s, "»")), None);
+    assert_eq!(click(&mut f.app, spot(&s, "«")), None);
     assert!(f.app.chrome().sidebar());
     assert!(screen(&mut f.app, WIDE).contains("Inbox"));
 }
@@ -463,8 +463,8 @@ fn clicking_the_nav_button_over_a_lone_detail_goes_back_to_the_list() {
     double_click(&mut f.app, spot(&s, "due today"));
     assert_eq!(f.app.focus(), Focus::Detail);
     let s = screen(&mut f.app, NARROW);
-    assert!(s.contains('»'), "{s}");
-    click(&mut f.app, spot(&s, "»"));
+    assert!(s.contains('«'), "{s}");
+    click(&mut f.app, spot(&s, "«"));
     assert_eq!(f.app.focus(), Focus::List);
     assert!(screen(&mut f.app, NARROW).contains("late one"));
 }
@@ -479,7 +479,7 @@ fn clicking_the_nav_button_over_a_lone_detail_beside_the_sidebar_goes_back_to_th
     assert_eq!(f.app.focus(), Focus::Detail);
     let s = screen(&mut f.app, SIZE);
     assert!(!s.contains("late one"), "{s}");
-    click(&mut f.app, spot(&s, "»"));
+    click(&mut f.app, spot(&s, "«"));
     assert_eq!(f.app.focus(), Focus::List);
     assert!(screen(&mut f.app, SIZE).contains("late one"));
 }

@@ -144,14 +144,13 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
         let [side, main] =
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
         draw_sidebar(app, true, map, side, buf);
-        // The logo's rows are the only two lines in a row with no view on top.
-        let logo_on_top = map
-            .sidebar
-            .as_ref()
-            .is_some_and(|views| matches!(views.lines.as_slice(), [None, None, ..]));
-        if logo_on_top {
-            map.fold = fold_button(app.chrome().icons(), side, buf, app.chrome().theme());
-        }
+        // The button that hides it crosses its top edge, as the ones on the list's.
+        map.fold = Some(fold_button(
+            app.chrome().icons(),
+            side,
+            buf,
+            app.chrome().theme(),
+        ));
         main
     } else {
         body

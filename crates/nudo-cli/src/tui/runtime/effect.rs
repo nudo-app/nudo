@@ -9,8 +9,8 @@
 use chrono::{DateTime, Local, NaiveDate, NaiveTime, Utc};
 use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest};
 use nudo_core::model::{
-    Completion, NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StatusFilter, Task,
-    TaskCount, TaskFilter, TaskId, TaskPatch, short_id,
+    CommentId, Completion, NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StatusFilter,
+    Task, TaskCount, TaskFilter, TaskId, TaskPatch, short_id,
 };
 
 use crate::client::Client;
@@ -27,9 +27,9 @@ pub enum Select {
     /// A task just put under another or taken out of its parent: as `Moved`, and the
     /// parent unfolds to show it.
     Reparented(TaskId),
-    /// Not a task to select: the end of this one, where its new comment is, comes in sight
-    /// if it is still open.
-    Commented(TaskId),
+    /// Not a task to select: the comment just added to this one, which the detail
+    /// highlights if it is still open.
+    Commented(TaskId, CommentId),
 }
 
 /// What an [`Effect`] that worked leaves for the app. It holds no text: the main thread
@@ -192,9 +192,9 @@ impl Effect {
             Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title),
             Self::Delete(id) => delete(client, id),
             Self::AddComment { id, author, body } => {
-                client.add_comment(&id.to_string(), &author, &body)?;
+                let comment = client.add_comment(&id.to_string(), &author, &body)?;
                 Ok(EffectResult {
-                    select: Some(Select::Commented(id)),
+                    select: Some(Select::Commented(id, comment.id)),
                     ..feedback(Feedback::Commented)
                 })
             }

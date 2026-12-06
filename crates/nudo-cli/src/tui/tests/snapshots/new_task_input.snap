@@ -2,19 +2,19 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x16: the input of a new task, with its title typed"
 ---
-| nudo [git] (/srv/code/nudo)  [labels]                                                  ● host:7878 |
+| nudo [git] (/srv/code/nudo)  [labels]                                                              |
 |                                                                                                    |
-|                                ╭──────────────────────────────────────────────────────────────────╮|
-|   Today                     3  │ ▾ Overdue  1                                                     ▐|
-|   Upcoming                  2  ▐   ○ late one                                                     ▐|
-|   All                       7  ▐     ◷ 15 Oct                                                     ▐|
-| ─────────────────────────────  │                                                                  ▐|
-|   Inbox                        │ ▾ Today  2                                                       ▐|
-| ─────────────────────────────  │ ▾ ○ due today                                                    ▐|
-| ▌ nudo                      5  │   ╰──○ a subtask                                                 ▐|
-|   other                     2  │                                                                  │|
-|                                │ ▾ Upcoming  1                                                    │|
-|                                │   ○ next week                                                    │|
+|                            »   ╭──────────────────────────────────────────────────────────────────╮|
+|   vx.y.z                       │ ▾ Overdue  1                                                     █|
+|   ● host:7878                  ▐   ○ late one                                                     █|
+| ───────────────────────────── │▐     ◷ 15 Oct                                                     █|
+|   Today                     3 ││                                                                  █|
+|   Upcoming                  2 ││ ▾ Today  2                                                       █|
+|   All                       7 ││ ▾ ○ due today                                                    █|
+| ───────────────────────────── ││   ╰──○ a subtask                                                 █|
+|   Inbox                       ││                                                                  │|
+| ───────────────────────────── ││ ▾ Upcoming  1                                                    │|
+| ▌ nudo                      5 ││   ○ next week                                                    │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
 | New task  nudo  (13/230, enter adds, tab dates, esc cancels): Call the bank                        |
 |  @today   @tomorrow   @+2d   @monday                                                               |

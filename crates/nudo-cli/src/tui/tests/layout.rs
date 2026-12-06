@@ -13,9 +13,14 @@ use super::*;
 #[test]
 fn wide_layout_has_a_sidebar() {
     let mut f = fixture();
-    let screen = render(&mut f.app, 100, 17);
+    let screen = render(&mut f.app, 100, 18);
     assert!(screen.starts_with(" nudo [git]  "), "{screen}");
-    assert!(screen.contains("host:7878"), "{screen}");
+    // The server is in the sidebar, not in the header.
+    assert!(
+        !screen.lines().next().unwrap().contains("host:7878"),
+        "{screen}"
+    );
+    assert!(sidebar_of(&screen).contains("host:7878"), "{screen}");
     assert!(screen.contains("Upcoming"), "{screen}");
     assert!(screen.contains("○ due today"), "{screen}");
     assert!(screen.contains("today"), "{screen}");
@@ -53,19 +58,24 @@ fn b_hides_and_shows_the_sidebar() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('b')));
     assert!(!f.app.chrome().sidebar());
-    let screen = render(&mut f.app, 100, 17);
+    let screen = render(&mut f.app, 100, 18);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("○ due today"), "{screen}");
     f.app.handle_key(key(KeyCode::Char('b')));
-    assert!(render(&mut f.app, 100, 17).contains("└╯"));
+    assert!(render(&mut f.app, 100, 18).contains("└╯"));
 }
 
 #[test]
-fn short_sidebar_has_no_blank_line_above_the_views() {
+fn a_short_sidebar_on_the_first_view_keeps_it_in_sight_and_the_logo_when_both_fit() {
     let mut f = Fixture::standard().at_view(View::Today).build();
+    // Four rows: the view's own line is what counts, and the logo scrolls off above it.
     let screen = render(&mut f.app, 100, 9);
-    let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[3].contains("▌ Today"), "{screen}");
+    assert!(screen.contains("▌ Today"), "{screen}");
+    assert!(!screen.contains("╭╮ ╷╷ ┌╮ ╭╮"), "{screen}");
+    // Rows enough for the logo, the version, the server and the view.
+    let screen = render(&mut f.app, 100, 14);
+    assert!(screen.contains("╭╮ ╷╷ ┌╮ ╭╮"), "{screen}");
+    assert!(screen.contains("▌ Today"), "{screen}");
 }
 
 /// The sidebar's columns of a rendered screen, without the header's title.
@@ -127,23 +137,50 @@ fn a_project_view_comes_into_sight_once_the_projects_load() {
     assert!(render(&mut app, 100, 9).contains("▌ p11"));
 }
 
+/// The lines of `sidebar` that carry the bar of the selected view against the frame.
+fn marked(sidebar: &str) -> Vec<&str> {
+    let bars = sidebar.lines().filter(|l| l.starts_with('▐'));
+    bars.map(|l| l.trim_start_matches('▐').trim()).collect()
+}
+
 #[test]
 fn moving_through_the_sidebar_keeps_the_view_in_sight() {
     let (many, _) = with_many_projects();
     let mut f = many.at_view(View::Today).focused(Focus::Sidebar).build();
     render(&mut f.app, 100, 9);
+    let mut seen = Vec::new();
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Down));
         let screen = sidebar_of(&render(&mut f.app, 100, 9));
-        assert!(screen.contains('▐'), "{screen}");
+        let [name] = marked(&screen)[..] else {
+            panic!("the selected view is out of sight:\n{screen}");
+        };
+        seen.push(name.to_string());
     }
+    // Each step shows the view it moved to, a different one every time.
+    assert!(seen.windows(2).all(|w| w[0] != w[1]), "{seen:?}");
     assert!(!sidebar_of(&render(&mut f.app, 100, 9)).contains("Today"));
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Up));
         let screen = sidebar_of(&render(&mut f.app, 100, 9));
-        assert!(screen.contains('▐'), "{screen}");
+        assert_eq!(marked(&screen).len(), 1, "{screen}");
     }
-    assert!(sidebar_of(&render(&mut f.app, 100, 9)).contains("▐  Today"));
+    // Back on the first view, which is in sight.
+    let screen = sidebar_of(&render(&mut f.app, 100, 9));
+    assert!(marked(&screen)[0].starts_with("Today"), "{screen}");
+}
+
+#[test]
+fn the_first_view_stays_in_sight_in_a_sidebar_too_short_for_the_logo_with_it() {
+    let (many, _) = with_many_projects();
+    let mut f = many.at_view(View::Today).focused(Focus::Sidebar).build();
+    for height in [7, 8, 9, 14] {
+        let screen = sidebar_of(&render(&mut f.app, 100, height));
+        assert!(
+            marked(&screen)[0].starts_with("Today"),
+            "{height}: {screen}"
+        );
+    }
 }
 
 /// A point inside the sidebar of the last frame.
@@ -172,7 +209,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
         !screen.contains("Today"),
         "the view stays out of sight: {screen}"
     );
-    assert!(screen.contains("nudo"), "{screen}");
+    assert!(screen.contains("Inbox"), "{screen}");
 
     // Stops at the last screenful, and going back up does not wait for the excess.
     for _ in 0..100 {
@@ -269,7 +306,7 @@ fn sections_are_separated_by_a_blank_line() {
     let today = lines.iter().position(|l| l.contains("▾ Today")).unwrap();
     assert_eq!(lines[today - 1], "", "{screen}");
     assert_eq!(lines[1], "", "a blank row below the header: {screen}");
-    assert_eq!(lines[2], " »", "only the button below it: {screen}");
+    assert_eq!(lines[2], " «", "only the button below it: {screen}");
     assert!(
         lines[3].contains("▾ Overdue"),
         "no gap above the first: {screen}"
@@ -616,18 +653,21 @@ fn completed_tasks_show_no_date_pill() {
 }
 
 #[test]
-fn the_icons_setting_tells_where_the_server_is_and_its_state() {
+fn the_icons_setting_tells_the_header_state_of_the_connection() {
     let mut f = Fixture::standard().with_icons().build();
     let header = |app: &mut App| render(app, 100, 30).lines().next().unwrap().to_string();
 
     f.app.set_live(Live::Connected);
-    assert!(header(&mut f.app).ends_with("\u{f233} host:7878"));
-    f.app.set_server_is_local(true);
-    assert!(header(&mut f.app).ends_with("\u{f109} host:7878"));
+    let connected = header(&mut f.app);
+    assert!(!connected.contains("host:7878"), "{connected}");
+    assert!(!connected.contains(['\u{f4ac}', '\u{f4ad}', '\u{f109}', '\u{f021}']));
     f.app.set_live(Live::Connecting);
-    assert!(header(&mut f.app).contains("\u{f021} connecting"));
+    assert!(header(&mut f.app).ends_with("\u{f021} connecting"));
     f.app.set_live(Live::Offline(Offline::Dropped));
-    assert!(header(&mut f.app).contains('\u{f127}'));
+    assert!(
+        header(&mut f.app).contains('\u{f4ad}'),
+        "a cloud crossed out"
+    );
 }
 
 #[test]
@@ -635,11 +675,11 @@ fn a_narrow_header_puts_the_connection_above_the_view() {
     let mut f = fixture();
     let screen = render(&mut f.app, 28, 12);
     let lines: Vec<&str> = screen.lines().collect();
-    assert_eq!(lines[0], " ○ connecting  host:7878", "{screen}");
+    assert_eq!(lines[0], " ○ connecting", "{screen}");
     // The view's line has room for the label filter's button.
     assert_eq!(lines[1], " nudo [git]  [labels]", "{screen}");
     assert_eq!(lines[2], "", "{screen}");
-    assert_eq!(lines[3], " »", "{screen}");
+    assert_eq!(lines[3], " «", "{screen}");
     assert!(lines[4].contains("▾ Overdue"), "{screen}");
 }
 
@@ -695,7 +735,7 @@ fn logo_draws_itself_stroke_by_stroke() {
     let today = f.app.today();
     // The first tick with the sidebar on screen starts the logo.
     f.app.tick(std::time::Instant::now(), today, true);
-    let screen = render(&mut f.app, 100, 17);
+    let screen = render(&mut f.app, 100, 18);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
     // Out of sight and back 5 s ago: drawn whole by now.
@@ -704,7 +744,7 @@ fn logo_draws_itself_stroke_by_stroke() {
         .checked_sub(std::time::Duration::from_secs(5))
         .unwrap();
     f.app.tick(then, today, true);
-    assert!(render(&mut f.app, 100, 17).contains("╰╯ └╯ ╰╯"));
+    assert!(render(&mut f.app, 100, 18).contains("╰╯ └╯ ╰╯"));
 }
 
 #[test]
@@ -713,16 +753,13 @@ fn the_header_spells_out_the_connection_only_when_not_live() {
     f.app.set_live(Live::Connected);
     let screen = render(&mut f.app, 60, 6);
     let header = screen.lines().next().unwrap();
-    assert!(header.ends_with("● host:7878"), "{screen}");
+    assert!(!header.contains("host:7878"), "{screen}");
+    assert!(!header.contains(['●', '○']), "{screen}");
     assert!(!header.contains("live"), "{screen}");
     f.app.set_live(Live::Offline(Offline::Dropped));
     let screen = render(&mut f.app, 60, 6);
     assert!(
-        screen
-            .lines()
-            .next()
-            .unwrap()
-            .ends_with("○ offline  host:7878"),
+        screen.lines().next().unwrap().ends_with("○ offline"),
         "{screen}"
     );
 }
@@ -737,7 +774,7 @@ fn the_header_never_shows_the_version() {
         for (width, height) in [(30, 6), (80, 6), (140, 6), (140, 40)] {
             let screen = render(&mut f.app, width, height);
             let header = screen.lines().next().unwrap();
-            assert!(header.ends_with(" ● host:7878"), "{screen}");
+            assert!(!header.contains("host:7878"), "{screen}");
             assert!(!header.contains(nudo_core::VERSION), "{screen}");
         }
     }
@@ -745,17 +782,17 @@ fn the_header_never_shows_the_version() {
 
 #[test]
 fn a_narrow_header_drops_the_version_before_moving_the_connection() {
-    let mut f = Fixture::standard().with_live(Live::Connected).build();
+    let mut f = Fixture::standard().with_live(Live::Connecting).build();
     let title = format!("{} [git]", f.app.view_title(f.app.list().view()));
     let width = " ".len()
         + title.chars().count()
         + "  [labels]".len()
         + " ".len()
-        + "● host:7878 ".chars().count();
+        + "○ connecting ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.starts_with(&format!(" {title}")), "{screen}");
-    assert!(header.ends_with("● host:7878"), "{screen}");
+    assert!(header.ends_with("○ connecting"), "{screen}");
     assert!(!screen.contains(nudo_core::VERSION), "{screen}");
 }
 
@@ -767,7 +804,7 @@ fn a_narrow_header_keeps_the_server_api() {
         .build();
     let screen = render(&mut f.app, 55, 6);
     let header = screen.lines().next().unwrap();
-    assert!(header.ends_with("srv newer ● host:7878"), "{screen}");
+    assert!(header.ends_with("server newer"), "{screen}");
     assert!(!header.contains('·'), "{screen}");
 }
 
@@ -780,7 +817,7 @@ fn a_long_view_puts_the_server_api_with_the_connection() {
     searched_for(&mut f, &"x".repeat(60));
     let screen = render(&mut f.app, 60, 6);
     let header = screen.lines().next().unwrap();
-    assert_eq!(header, " srv newer ● host:7878", "{screen}");
+    assert_eq!(header.trim_end(), " ⚠ server newer", "{screen}");
 }
 
 #[test]
@@ -788,14 +825,14 @@ fn the_header_warns_only_when_the_api_level_differs() {
     use nudo_core::api::API_VERSION;
     let mut f = fixture();
     f.app.set_server_api(Some(API_VERSION));
-    assert!(!render(&mut f.app, 100, 6).contains("srv"));
+    assert!(!render(&mut f.app, 100, 6).contains("server newer"));
     f.app.set_server_api(Some(API_VERSION + 1));
     let screen = render(&mut f.app, 100, 6);
-    assert!(screen.contains(" srv newer ○ "), "{screen}");
+    assert!(screen.contains(" server newer ○ "), "{screen}");
     assert!(!screen.contains('·'), "{screen}");
     f.app.set_server_api(Some(0));
     let screen = render(&mut f.app, 100, 6);
-    assert!(screen.contains(" srv outdated ○ "), "{screen}");
+    assert!(screen.contains(" server outdated ○ "), "{screen}");
 }
 
 #[test]
@@ -805,7 +842,7 @@ fn the_header_says_why_the_connection_is_offline() {
         .build();
     let screen = render(&mut f.app, 60, 6);
     let header = screen.lines().next().unwrap();
-    assert!(header.ends_with("○ unauthorized  host:7878"), "{screen}");
+    assert!(header.ends_with("○ unauthorized"), "{screen}");
 }
 
 /// The rendered line of the row with this title, in a list without the sidebar.
@@ -938,7 +975,8 @@ fn a_long_project_name_is_cut_to_half_the_row() {
     });
     f.app.handle_key(key(KeyCode::Char('3')));
     let row = row_of(&mut f.app, "due today");
-    assert!(row.contains("a project with a re… › due today"), "{row}");
+    // The list scrolls, so its rows leave a column before the scrollbar.
+    assert!(row.contains("a project with a r… › due today"), "{row}");
 }
 
 #[test]
@@ -1119,17 +1157,18 @@ fn the_header_shows_the_path_of_a_project_next_to_its_name() {
         header.starts_with(" nudo [git] (/srv/code/nudo) "),
         "{screen}"
     );
-    assert!(header.ends_with("● host:7878"), "{screen}");
+    assert!(!header.contains("host:7878"), "{screen}");
 }
 
 #[test]
-fn a_path_that_does_not_fit_whole_moves_the_connection_above() {
+fn a_path_that_does_not_fit_whole_moves_the_state_above() {
     let path = format!("/srv/{}/nudo", "long/".repeat(30));
     let mut f = at_path(&path);
+    f.app.set_live(Live::Connecting);
     let width = 60;
     let screen = render(&mut f.app, width, 6);
     let lines: Vec<&str> = screen.lines().collect();
-    assert_eq!(lines[0], " ● host:7878", "{screen}");
+    assert_eq!(lines[0], " ○ connecting", "{screen}");
     assert!(lines[1].starts_with(" nudo [git] (/srv/long/"), "{screen}");
     // Cut anyway, the path gives the label filter's button room from its end.
     assert!(lines[1].ends_with("…)  [labels]"), "cut: {screen:?}");
@@ -1141,21 +1180,22 @@ fn a_path_that_does_not_fit_whole_moves_the_connection_above() {
     );
 
     // Just wide enough for all of it, it shares the line with the connection.
-    let width = " nudo [git] ()  [labels]".len() + path.len() + 2 + "● host:7878 ".chars().count();
+    let width = " nudo [git] ()  [labels]".len() + path.len() + 2 + "○ connecting ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
-    assert!(header.ends_with(" ● host:7878"), "{screen}");
+    assert!(header.ends_with(" ○ connecting"), "{screen}");
     let screen = render(&mut f.app, u16::try_from(width).unwrap() - 1, 6);
-    assert_eq!(screen.lines().next(), Some(" ● host:7878"), "{screen}");
+    assert_eq!(screen.lines().next(), Some(" ○ connecting"), "{screen}");
 }
 
 #[test]
 fn a_different_server_api_gives_way_to_the_whole_path() {
     let path = "/srv/code/nudo";
     let mut f = at_path(path);
+    f.app.set_live(Live::Connecting);
     f.app.set_server_api(Some(999));
-    let width = " nudo [git] ()  [labels]".len() + path.len() + 2 + "● host:7878 ".chars().count();
+    let width = " nudo [git] ()  [labels]".len() + path.len() + 2 + "○ connecting ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
@@ -1198,7 +1238,8 @@ fn a_project_with_several_paths_shows_always_the_same() {
 fn the_git_tag_stays_when_the_path_is_hidden_or_unknown() {
     let mut f = at_path(&format!("/srv/{}/nudo", "long/".repeat(30)));
     let screen = render(&mut f.app, 20, 6);
-    assert_eq!(screen.lines().nth(1), Some(" nudo [git]"), "{screen}");
+    // Connected, nothing on the right: one line, with the path cut away.
+    assert_eq!(screen.lines().next(), Some(" nudo [git]"), "{screen}");
     assert!(!screen.contains("(/srv"), "{screen}");
 
     let mut f = Fixture::standard().with_live(Live::Connected).build();
@@ -1231,12 +1272,13 @@ fn only_git_projects_have_the_tag() {
     assert!(!render(&mut f.app, 100, 6).contains("[git]"));
 }
 
-/// Rows of a screen with room for the logo, the version and its separator in the sidebar.
+/// Rows of a screen with room for the logo, the version, the server and its separator in the
+/// sidebar.
 fn tall(f: &Fixture) -> u16 {
     let views = f.app.views().len();
-    // Logo, version, its separator, the views with their separators, plus borders, the
-    // header, the blank row below it and the footer's two rows at 100 columns.
-    u16::try_from(2 + 1 + 1 + views + 2 + 2 + 1 + 1 + 2).unwrap()
+    // Logo, version, server, its separator, the views with their separators, plus borders,
+    // the header, the blank row below it and the footer's two rows at 100 columns.
+    u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 2).unwrap()
 }
 
 #[test]
@@ -1271,19 +1313,20 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     let screen = render(&mut f.app, 100, height);
     let version = format!("v{}", nudo_core::VERSION);
     let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[0].ends_with(" ● host:7878"), "{screen}");
+    assert!(!lines[0].contains("host:7878"), "{screen}");
     assert!(!lines[0].contains(&version), "{screen}");
     assert!(lines[4].contains("╰╯"), "{screen}");
     // The sidebar has no focus, so its frame's cells are blank.
     assert!(lines[5].starts_with(&format!("   {version}")), "{screen}");
+    assert!(lines[6].starts_with("   ● host:7878"), "{screen}");
     assert!(
-        lines[6].starts_with(&format!(
+        lines[7].starts_with(&format!(
             " {}  ",
             "─".repeat(view::SIDEBAR_WIDTH as usize - 3)
         )),
         "a separator below it: {screen}"
     );
-    assert!(lines[7].contains("Today"), "{screen}");
+    assert!(lines[8].contains("Today"), "{screen}");
 
     assert!(
         thumb_rows(&mut f.app, 100, height, view::SIDEBAR_WIDTH - 1).is_empty(),
@@ -1296,24 +1339,27 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     let lines: Vec<&str> = screen.lines().collect();
     assert!(!lines[0].contains(&version), "{screen}");
     assert!(lines[5].starts_with(&format!("   {version}")), "{screen}");
+    assert!(lines[6].starts_with("   ● host:7878"), "{screen}");
     assert!(
-        lines[6].starts_with(&format!(
+        lines[7].starts_with(&format!(
             " {}",
             "─".repeat(view::SIDEBAR_WIDTH as usize - 3)
         )),
         "a separator below it: {screen}"
     );
-    assert!(lines[7].contains("Today"), "{screen}");
+    assert!(lines[8].contains("Today"), "{screen}");
     assert!(!screen.contains("other"), "{screen}");
     assert!(
         !thumb_rows(&mut f.app, 100, height - 1, view::SIDEBAR_WIDTH - 1).is_empty(),
         "{screen}"
     );
 
-    // Without room for the logo, it shows nowhere.
+    // With even less room it stays at the top and scrolls away to keep the current view in
+    // sight, as another line does.
     let screen = render(&mut f.app, 100, height - 2);
-    assert!(!screen.contains("╰╯"), "{screen}");
-    assert!(!screen.contains(&version), "{screen}");
+    assert!(screen.contains(&version), "{screen}");
+    assert!(screen.contains("host:7878"), "{screen}");
+    assert!(screen.contains("▌ nudo"), "{screen}");
 
     // Without the sidebar, neither.
     f.app.handle_key(key(KeyCode::Char('b')));
@@ -1331,7 +1377,7 @@ fn a_different_server_api_stays_in_the_header() {
     let height = tall(&f);
     let screen = render(&mut f.app, 100, height);
     let header = screen.lines().next().unwrap();
-    assert!(header.ends_with("srv newer ● host:7878"), "{screen}");
+    assert!(header.ends_with("server newer"), "{screen}");
     assert!(!header.contains('·'), "{screen}");
     assert!(
         screen.contains(&format!("v{}", nudo_core::VERSION)),
@@ -1382,14 +1428,14 @@ fn the_list_has_a_scrollbar_on_its_frame_that_follows_the_selection() {
 
 #[test]
 fn a_list_that_fits_has_no_scrollbar() {
-    // Eight rows inside the frame: seven tasks and a header, with no room for the blank
-    // line below them, which is not something to scroll to.
-    let mut f = with_tasks(7);
+    // Eight rows inside the frame: eight tasks of a lone section, with no header, and no
+    // room for the blank line below them, which is not something to scroll to.
+    let mut f = with_tasks(8);
     let screen = render(&mut f.app, 100, 14);
-    assert!(screen.contains("task 6"), "{screen}");
+    assert!(screen.contains("task 7"), "{screen}");
     assert!(thumb_rows(&mut f.app, 100, 14, 99).is_empty(), "{screen}");
 
-    let mut f = with_tasks(8);
+    let mut f = with_tasks(9);
     assert_ne!(thumb_rows(&mut f.app, 100, 14, 99), Vec::<u16>::new());
 }
 
@@ -1406,9 +1452,9 @@ fn a_panel_without_a_frame_has_its_scrollbar_in_the_blank_column() {
 fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
     let mut f = fixture();
     let views = f.app.views().len();
-    // The views, their separators, the frame, the header, the blank row below it and the
-    // footer's two rows.
-    let fits = u16::try_from(views + 2 + 2 + 1 + 1 + 2).unwrap();
+    // The logo, the version, the connection and its separator, the views, their separators,
+    // the frame, the header, the blank row below it and the footer's two rows.
+    let fits = u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 2).unwrap();
     let screen = render(&mut f.app, 100, fits);
     assert!(
         thumb_rows(&mut f.app, 100, fits, view::SIDEBAR_WIDTH - 1).is_empty(),
@@ -1433,15 +1479,15 @@ fn the_open_task_has_a_scrollbar_only_when_it_does_not_fit() {
     let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
     set_tasks(&mut f.app, tasks);
-    let screen = render(&mut f.app, 127, 21);
+    let screen = render(&mut f.app, 127, 22);
     assert_eq!(
-        thumb_rows(&mut f.app, 127, 21, 126).first(),
-        Some(&3),
+        thumb_rows(&mut f.app, 127, 22, 126).first(),
+        Some(&4),
         "{screen}"
     );
 
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&mut f.app, 127, 21);
+    let screen = render(&mut f.app, 127, 22);
     assert_eq!(
         thumb_rows(&mut f.app, 127, 21, 126).last(),
         Some(&18),
@@ -1450,7 +1496,7 @@ fn the_open_task_has_a_scrollbar_only_when_it_does_not_fit() {
 }
 
 #[test]
-fn a_lone_detail_runs_its_text_up_to_its_scrollbar() {
+fn a_lone_detail_leaves_a_blank_column_before_its_scrollbar() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
@@ -1461,7 +1507,11 @@ fn a_lone_detail_runs_its_text_up_to_its_scrollbar() {
 
     let (width, height) = (SIDEBAR_MIN_WIDTH - 10, 16);
     f.app.set_sidebar_fits(false);
+    // One page up from the end, where the thumb runs beside the lines of the notes (at the
+    // very end it sits beside the comments' rule and the blank line under it).
     f.app.handle_key(key(KeyCode::End));
+    render(&mut f.app, width, height);
+    f.app.handle_key(key(KeyCode::PageUp));
     let rows = thumb_rows(&mut f.app, width, height, width - 1);
     assert!(!rows.is_empty(), "the scrollbar is in the last column");
 
@@ -1469,10 +1519,14 @@ fn a_lone_detail_runs_its_text_up_to_its_scrollbar() {
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     let (first, last) = (*rows.first().unwrap(), *rows.last().unwrap());
+    let screen = render(&mut f.app, width, height);
     assert!(
-        (first..=last).any(|y| buffer[(width - 2, y)].symbol() != " "),
-        "the text reaches the column before the scrollbar: {}",
-        render(&mut f.app, width, height)
+        (first..=last).all(|y| buffer[(width - 2, y)].symbol() == " "),
+        "a blank column before the scrollbar: {screen}"
+    );
+    assert!(
+        (first..=last).any(|y| buffer[(width - 3, y)].symbol() != " "),
+        "the text reaches the column before that one: {screen}"
     );
 }
 
@@ -1636,17 +1690,17 @@ fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
     let screen = render(&mut f.app, 40, 15);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[1], "", "{screen}");
-    assert_eq!(lines[2], " »", "{screen}");
+    assert_eq!(lines[2], " «", "{screen}");
     assert!(lines[3].contains("▾ Overdue"), "{screen}");
 
     // With the sidebar's column, none.
-    assert!(!render(&mut f.app, 100, 17).contains('»'));
+    assert!(!render(&mut f.app, 100, 17).contains('«'));
 
     // Wide with the sidebar hidden, a lone list has no frame: the same row.
     f.app.handle_key(key(KeyCode::Char('b')));
     let screen = render(&mut f.app, 100, 17);
     let lines: Vec<&str> = screen.lines().collect();
-    assert_eq!(lines[2], " »", "{screen}");
+    assert_eq!(lines[2], " «", "{screen}");
     assert!(lines[3].contains("▾ Overdue"), "{screen}");
 
     // Beside the detail, the button crosses the top edge of the list's frame and the list
@@ -1656,7 +1710,7 @@ fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
     let screen = render(&mut f.app, 120, 21);
     let lines: Vec<&str> = screen.lines().collect();
     // The detail has the focus, so the list's frame keeps its cells blank.
-    assert!(lines[2].starts_with("   » "), "{screen}");
+    assert!(lines[2].starts_with("   « "), "{screen}");
     assert!(lines[3].contains("▾ Overdue"), "{screen}");
 }
 
@@ -1668,7 +1722,7 @@ fn the_nav_button_shows_over_a_lone_detail() {
     let screen = render(&mut f.app, 40, 20);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[1], "", "{screen}");
-    assert_eq!(lines[2], " »", "{screen}");
+    assert_eq!(lines[2], " «", "{screen}");
     assert!(!screen.contains('☰'), "{screen}");
     assert!(screen.contains("due today"), "{screen}");
 }
@@ -1687,7 +1741,7 @@ fn the_nav_button_crosses_the_frame_of_a_lone_detail_beside_the_sidebar() {
         .chars()
         .skip(view::SIDEBAR_WIDTH as usize)
         .collect();
-    assert!(row.starts_with("╭─ » "), "{screen}");
+    assert!(row.starts_with("╭─ « "), "{screen}");
     assert!(!screen.contains('☰'), "{screen}");
 
     f.app.set_icons(true);
@@ -1699,7 +1753,34 @@ fn the_nav_button_crosses_the_frame_of_a_lone_detail_beside_the_sidebar() {
         .chars()
         .skip(view::SIDEBAR_WIDTH as usize)
         .collect();
-    assert!(row.starts_with("╭─ \u{f101} "), "{screen}");
+    assert!(row.starts_with("╭─ \u{f100} "), "{screen}");
+}
+
+#[test]
+fn beside_the_list_the_title_sits_one_row_under_the_frames_top_edge() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let screen = render(&mut f.app, 127, 24);
+    let x = usize::from(f.app.frame_map().detail.expect("the detail drawn").x);
+    let rows: Vec<String> = screen
+        .lines()
+        .map(|l| l.chars().skip(x).collect())
+        .collect();
+    assert!(rows[2].starts_with('╭'), "{screen}");
+    let blank = rows[3].trim_start_matches('│').trim_end_matches(['│', '█']);
+    assert!(
+        rows[3].starts_with('│') && blank.trim().is_empty(),
+        "a blank row under the top edge: {screen}"
+    );
+    assert!(rows[4].starts_with("│ ○ due today"), "{screen}");
+
+    // Over the whole width the title keeps its place, with no frame.
+    let screen = render(&mut f.app, 40, 20);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert_eq!(lines[2], " «", "no frame: {screen}");
+    assert_eq!(lines[3], "", "{screen}");
+    assert!(lines[4].starts_with(" ○ due today"), "{screen}");
 }
 
 /// The footer of a screen whose list ends before it, so that a blank row sets them apart.
@@ -2055,13 +2136,17 @@ fn the_maximize_buttons_toggle_the_panel_they_sit_on() {
 fn the_fold_button_hides_the_sidebar() {
     let mut f = at_path("/srv/code/nudo");
     let screen = render(&mut f.app, 100, 20);
-    assert!(screen.contains('«'), "{screen}");
+    assert!(screen.contains('»'), "{screen}");
     let fold = f.app.frame_map().fold.expect("the fold button");
+    // It crosses the sidebar's top edge, the row of the list's frame under the header's gap.
+    let top = screen.lines().nth(2).unwrap_or_default();
+    assert!(top.contains('»') && top.contains('╭'), "{screen}");
+    assert_eq!(fold.y, 2);
     click(&mut f.app, (fold.x, fold.y));
     assert!(!f.app.chrome().sidebar());
     let screen = render(&mut f.app, 100, 20);
     assert!(!screen.contains("Inbox"), "{screen}");
-    assert!(!screen.contains('«'), "{screen}");
+    assert!(!screen.contains('»'), "{screen}");
     assert!(f.app.frame_map().fold.is_none());
 }
 

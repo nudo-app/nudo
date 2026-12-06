@@ -16,9 +16,9 @@ use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 
 /// The part of a scrollbar that shows where the view is; it has no track, so it only adds
-/// a mark to the frame. It sits to the right of the frame's line, in the terminal's own
+/// a mark to the frame. It takes the whole cell of the frame's line, in the terminal's own
 /// text color, to stand out from the accent color of the focused panel on any background.
-pub(in crate::tui) const SCROLL_THUMB: &str = "▐";
+pub(in crate::tui) const SCROLL_THUMB: &str = "█";
 
 /// The thumb of a panel without the focus: a thin line alone in the blank column its hidden
 /// frame leaves. Only the focused panel gets the thick one, a second cue for the focus.
@@ -195,29 +195,27 @@ pub(super) fn button_on_frame(
     Some((nav_button(nav, icons, row, buf, theme), nav))
 }
 
-/// Draws the button that hides the sidebar at the right of the first row inside its column
-/// `area`, the logo's, and returns where to click it; `None` when that row has text there,
-/// as when the logo does not fit or has scrolled away.
-pub(super) fn fold_button(icons: bool, area: Rect, buf: &mut Buffer, theme: Theme) -> Option<Rect> {
-    let icon = if icons { icons::FOLD } else { "«" };
+/// Draws the button that hides the sidebar at the right of its column `area`'s top edge, and
+/// returns where to click it.
+pub(super) fn fold_button(icons: bool, area: Rect, buf: &mut Buffer, theme: Theme) -> Rect {
+    let icon = if icons { icons::ANGLES_RIGHT } else { "»" };
     let width = 2.min(area.width);
     let at = Rect {
         x: area.right().saturating_sub(width + 2).max(area.x),
-        y: area.y.saturating_add(1),
         width,
-        height: area.height.saturating_sub(1).min(1),
+        height: area.height.min(1),
+        ..area
     };
-    let blank = (at.left()..at.right())
-        .all(|x| (at.top()..at.bottom()).all(|y| buf[(x, y)].symbol() == " "));
-    if !blank || at.is_empty() {
-        return None;
+    // On the frame's top edge, with a blank cell before it as the one after.
+    if at.x > area.x && at.height > 0 {
+        buf[(at.x - 1, at.y)].set_symbol(" ");
     }
     Paragraph::new(Line::styled(
         format!("{icon} "),
         Style::new().fg(theme.accent()),
     ))
     .render(at, buf);
-    Some(at)
+    at
 }
 
 /// Draws the button that puts the list or the open task over the whole screen (`maximized` false) or
@@ -259,8 +257,8 @@ pub(super) fn maximize_button(
 pub(super) fn nav_button(nav: Nav, icons: bool, row: Rect, buf: &mut Buffer, theme: Theme) -> Rect {
     let icon = match (nav, icons) {
         // Both bring back what is to the left: the sidebar, or the list over a lone detail.
-        (_, true) => icons::UNFOLD,
-        (_, false) => "»",
+        (_, true) => icons::ANGLES_LEFT,
+        (_, false) => "«",
     };
     let area = Rect {
         x: row.x + 1,
@@ -302,7 +300,7 @@ mod tests {
         assert_eq!(column(&buf, 9), "      ");
         // Eight lines in four rows, scrolled to the end: the thumb is the lower half.
         let drawn = bar(8, 4).render(area, content, &mut buf, Theme::default());
-        assert_eq!(column(&buf, 9), "   ▐▐ ");
+        assert_eq!(column(&buf, 9), "   ██ ");
         let track = Rect::new(9, 1, 1, 4);
         assert_eq!(
             drawn,
@@ -359,7 +357,7 @@ mod tests {
         let button = button_on_frame(area, Some(Nav::List), false, &mut buf, Theme::default());
         assert_eq!(button, Some((Rect::new(3, 0, 2, 1), Nav::List)));
         assert_eq!(buf[(2, 0)].symbol(), " ");
-        assert_eq!(buf[(3, 0)].symbol(), "»");
+        assert_eq!(buf[(3, 0)].symbol(), "«");
         assert_eq!(buf[(4, 0)].symbol(), " ");
         assert_eq!(buf[(3, 0)].fg, Theme::default().accent());
     }

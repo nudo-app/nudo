@@ -26,6 +26,18 @@ pub enum DetailItem {
     CommentButton,
 }
 
+/// A comment the last frame had at the top of the comments in sight, to keep it where it is
+/// when comments appear above it (newest first, a new one comes in at the top).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommentAnchor {
+    pub comment: CommentId,
+    /// The detail line the comment started at.
+    pub line: usize,
+    /// The first visible line of that frame: the anchor holds only while the scroll is still
+    /// that one, that is, while nothing but the text above has moved.
+    pub scroll: usize,
+}
+
 /// The open task. It outlives the focus: moving to the list leaves it on screen.
 struct OpenTask {
     task: TaskId,
@@ -41,6 +53,9 @@ struct OpenTask {
     /// Opened without the list selecting it, which stays on an ancestor
     /// ([`App::open_unlisted`]).
     alone: bool,
+    /// Where the comment at the top of the screen was in the last frame, when the screen is
+    /// in the comments.
+    anchor: Option<CommentAnchor>,
 }
 
 #[derive(Default)]
@@ -110,7 +125,20 @@ impl Detail {
             reveal: false,
             from_parent: None,
             alone: false,
+            anchor: None,
         });
+    }
+
+    /// The comment the last frame had at the top of the screen, if it was in the comments.
+    pub(in crate::tui) fn anchor(&self) -> Option<CommentAnchor> {
+        self.open.as_ref()?.anchor
+    }
+
+    /// Records the anchor the frame just drawn left, keeping the scroll as it is.
+    pub(super) fn set_anchor(&mut self, anchor: Option<CommentAnchor>) {
+        if let Some(open) = &mut self.open {
+            open.anchor = anchor;
+        }
     }
 
     /// The open task is in the list now: no longer alone.
@@ -274,11 +302,11 @@ impl App {
         found
     }
 
-    /// The open task's end comes in sight once the next frame caps the scroll, if `task`
-    /// is still the open one: where a comment just added to it is.
-    pub fn scroll_to_end_of(&mut self, task: TaskId) {
+    /// Highlights `comment`, just added to `task`, if that is still the open task: the next
+    /// frame brings it into sight, at the top of the comments, newest first.
+    pub fn highlight_new_comment(&mut self, task: TaskId, comment: CommentId) {
         if self.detail.task() == Some(task) {
-            self.detail.set_scroll(usize::MAX / 2);
+            self.detail.highlight(Some(DetailItem::Comment(comment)));
         }
     }
 }

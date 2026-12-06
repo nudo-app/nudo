@@ -34,7 +34,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// instead of hanging.
 const RUN_LIMIT: Duration = Duration::from_secs(30);
 pub(super) const WIDTH: u16 = 120;
-pub(super) const HEIGHT: u16 = 30;
+pub(super) const HEIGHT: u16 = 31;
 
 /// What the worker was asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

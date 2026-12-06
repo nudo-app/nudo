@@ -217,7 +217,7 @@ fn the_detail_shows_the_labels_under_the_title() {
         .position(|r| r.contains("│ ○ due today"))
         .unwrap();
     assert!(
-        rows[title + 1].contains("│ ╭──────────┬"),
+        rows[title + 1].contains("│╭───────────┬"),
         "no labels, no line: {rows:#?}"
     );
 
@@ -226,7 +226,7 @@ fn the_detail_shows_the_labels_under_the_title() {
         f.today,
         &[("bug", "d93f0b"), ("type/ui", "fbca04")],
     );
-    let rows = render(&mut f.app, 127, 34);
+    let rows = render(&mut f.app, 127, 35);
     let rows: Vec<&str> = rows.lines().collect();
     let title = rows
         .iter()
@@ -236,7 +236,7 @@ fn the_detail_shows_the_labels_under_the_title() {
         rows[title + 1].ends_with("│    bug   type/ui                          │"),
         "{rows:#?}"
     );
-    assert!(rows[title + 2].contains("│ ╭──────────┬"), "{rows:#?}");
+    assert!(rows[title + 2].contains("│╭───────────┬"), "{rows:#?}");
     // In the detail as in the list, a label has its own colors.
     let style = style_of(&mut f.app, "│ ○ due today", "type/ui", 127);
     assert_eq!(style.bg, Some(Color::Rgb(0xfb, 0xca, 0x04)));
@@ -286,7 +286,7 @@ fn subtask_with_labels(theme: Theme, labels: &[(&str, &str)]) -> Fixture {
 /// The detail's row under its subtask's title on a screen `width`×24, with where the
 /// last `text` is on it, as (column, row).
 fn under_the_subtask(app: &mut App, text: &str, width: u16) -> (String, (u16, u16)) {
-    let screen = render(app, width, 34);
+    let screen = render(app, width, 35);
     let rows: Vec<&str> = screen.lines().collect();
     let title = (rows.iter())
         .position(|r| r.contains("│  ○ a subtask") || r.contains("│ ▌○ a subtask"))
@@ -308,7 +308,7 @@ fn the_detail_shows_a_subtasks_labels_under_its_title() {
         row.ends_with("│     waiting                               │"),
         "{row}"
     );
-    let mut terminal = Terminal::new(TestBackend::new(127, 34)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(127, 35)).unwrap();
     draw(&mut terminal, &mut f.app);
     let style = terminal.backend().buffer()[(x, y)].style();
     assert_eq!(style.bg, Some(Color::Rgb(0xc5, 0xde, 0xf5)));
@@ -371,13 +371,13 @@ fn a_completed_subtask_fades_its_labels_in_the_detail() {
     let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
     child.completed_at = Some(chrono::Utc::now());
     set_tasks(&mut f.app, tasks);
-    let screen = render(&mut f.app, 127, 34);
+    let screen = render(&mut f.app, 127, 35);
     let title = (screen.lines())
         .position(|r| r.contains("│  ◉ a subtask"))
         .unwrap_or_else(|| panic!("{screen}"));
     let row: &str = screen.lines().nth(title + 1).unwrap();
     let x = u16::try_from(row[..row.rfind("waiting").unwrap()].chars().count()).unwrap();
-    let mut terminal = Terminal::new(TestBackend::new(127, 34)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(127, 35)).unwrap();
     draw(&mut terminal, &mut f.app);
     let style = terminal.backend().buffer()[(x, u16::try_from(title + 1).unwrap())].style();
     let (bg, fg) = f.app.chrome().theme().done_pill();

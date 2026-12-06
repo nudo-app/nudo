@@ -7,8 +7,8 @@ use ratatui::text::{Line, Span};
 use crate::tui::shared::anim;
 use crate::tui::shared::theme::Theme;
 
-/// The glyphs of the logo, drawn only when the sidebar is tall enough to keep every view,
-/// a stroke at a time as [`anim::LOGO_STROKES`] goes through it.
+/// The glyphs of the logo, always on top of the sidebar, drawn a stroke at a time as
+/// [`anim::LOGO_STROKES`] goes through it.
 #[rustfmt::skip]
 pub(super) const LOGO: [&str; 2] = [
     "╭╮ ╷╷ ┌╮ ╭╮",

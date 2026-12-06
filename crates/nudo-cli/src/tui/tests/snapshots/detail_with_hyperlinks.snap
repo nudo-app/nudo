@@ -2,37 +2,37 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "127x34: `due today` open beside the list, its notes with links the terminal opens (their text only), a bare URL, a relative link with its address beside it, an image and a link text that wraps"
 ---
-| nudo [git] (/srv/code/nudo)  [labels]                                                                             ● host:7878 |
+| nudo [git] (/srv/code/nudo)  [labels]                                                                                         |
 |                                                                                                                               |
-|                                                                              ⤢   ╭─────────────────────────────────────── ⤢ ─╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮              «     ▾ Overdue  1                                    │ ○ due today                               ▐|
-|   ╵╵ ╰╯ └╯ ╰╯                      ○ late one                                    │ ╭──────────┬────────────────────────────╮ ▐|
-|   vx.y.z                             ◷ 15 Oct                                    │ │ id       │ abc101                     │ ▐|
-| ─────────────────────────────                                                    │ ├──────────┼────────────────────────────┤ ▐|
-|   Today                     3    ▾ Today  2                                      │ │ project  │ nudo                       │ ▐|
-|   Upcoming                  2   ▌▾ ○ due today ≡                                 │ ├──────────┼────────────────────────────┤ ▐|
-|   All                       7      ╰──○ a subtask                                │ │ due      │ Mon 19 Oct 2026 · today    │ ▐|
-| ─────────────────────────────                                                    │ ├──────────┼────────────────────────────┤ ▐|
-|   Inbox                          ▾ Upcoming  1                                   │ │ created  │ Mon 12 Oct 2026            │ ▐|
-| ─────────────────────────────      ○ next week                                   │ │          │ · 7 days ago               │ ▐|
-| ▌ nudo                      5        ◷ Sat                                       │ ╰──────────┴────────────────────────────╯ ▐|
-|   other                     2                                                    │                                           ▐|
-|                                  ▾ No date  1                                    │                                           ▐|
-|                                    ○ someday                                     │ ╭───────────────────────────────────────╮ ▐|
-|                                                                                  │ │ SUBTASKS  0/1                         │ ▐|
-|                                                                                  │ ╰───────────────────────────────────────╯ ▐|
-|                                                                                  │  ○ a subtask                              ▐|
-|                                                                                  │                                           ▐|
-|                                                                                  │                                           ▐|
-|                                                                                  │ ╭───────────────────────────────────────╮ ▐|
-|                                                                                  │ │ NOTES                                 │ ▐|
-|                                                                                  │ ╰───────────────────────────────────────╯ ▐|
-|                                                                                  │ See the docs, https://example.com/bare    ▐|
-|                                                                                  │ and                                       ▐|
-|                                                                                  │ the plan ./plan.md.                       ▐|
+|                            »                                                 ⤢   ╭─────────────────────────────────────── ⤢ ─╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮                    ▾ Overdue  1                                    │                                           │|
+|   ╵╵ ╰╯ └╯ ╰╯                      ○ late one                                    │ ○ due today                               █|
+|   vx.y.z                             ◷ 15 Oct                                    │╭───────────┬────────────────────────────╮ █|
+|   ● host:7878                                                                    ││ id        │ abc101                     │ █|
+| ─────────────────────────────    ▾ Today  2                                      │├───────────┼────────────────────────────┤ █|
+|   Today                     3   ▌▾ ○ due today ≡                                 ││ project   │ nudo                       │ █|
+|   Upcoming                  2      ╰──○ a subtask                                │├───────────┼────────────────────────────┤ █|
+|   All                       7                                                    ││ due       │ Mon 19 Oct 2026 · today    │ █|
+| ─────────────────────────────    ▾ Upcoming  1                                   │├───────────┼────────────────────────────┤ █|
+|   Inbox                            ○ next week                                   ││ created   │ Mon 12 Oct 2026            │ █|
+| ─────────────────────────────        ◷ Sat                                       ││           │ · 7 days ago               │ █|
+| ▌ nudo                      5                                                    │╰───────────┴────────────────────────────╯ █|
+|   other                     2    ▾ No date  1                                    │                                           █|
+|                                    ○ someday                                     │╭───────────────╮                          █|
+|                                                                                  ││ SUBTASKS  0/1 ╰───────────────────────── █|
+|                                                                                  │                                           █|
+|                                                                                  │  ○ a subtask                              █|
+|                                                                                  │                                           █|
+|                                                                                  │╭───────╮                                  █|
+|                                                                                  ││ NOTES ╰───────────────────────────────── █|
+|                                                                                  │                                           █|
+|                                                                                  │ See the docs, https://example.com/bare    █|
+|                                                                                  │ and                                       █|
+|                                                                                  │ the plan ./plan.md.                       █|
+|                                                                                  │                                           █|
+|                                                                                  │ a picture and a link text long enough to  █|
+|                                                                                  │ wrap onto the next row of the detail.     █|
 |                                                                                  │                                           │|
-|                                                                                  │ a picture and a link text long enough to  │|
-|                                                                                  │ wrap onto the next row of the detail.     │|
-|                                                                                  │                                           │|
+|                                                                                  │╭─────────────╮                            │|
 |                                                                                  ╰───────────────────────────────────────────╯|
 | esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit                ? help |

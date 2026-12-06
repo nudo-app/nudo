@@ -331,14 +331,14 @@ tui-live-forbidden = запрещено
 tui-live-blocked = заблокировано
 # The session was revoked: the TUI stops trying.
 tui-live-revoked = сеанс отозван: выполните `nudo login`
-tui-live-unreachable = недоступен
+tui-live-unreachable = сервер недоступен
 tui-live-offline-http = офлайн (HTTP { $code })
 tui-live-offline = офлайн
 tui-server-local = локальный
 # Header: the server speaks an older API level than this client.
-tui-server-older = срв устарел
+tui-server-older = сервер устарел
 # Header: the server speaks a newer API level than this client.
-tui-server-newer = срв новее
+tui-server-newer = сервер новее
 tui-project-git = git
 
 ## TUI: dates
@@ -411,8 +411,6 @@ tui-notes = Заметки
 tui-notes-empty = Пока нет. Нажмите n, чтобы написать.
 tui-comments = Комментарии
 tui-comment-button = + комментарий
-tui-comment-edit = изменить
-tui-comment-delete = удалить
 
 ## TUI: footer, prompts and notices
 

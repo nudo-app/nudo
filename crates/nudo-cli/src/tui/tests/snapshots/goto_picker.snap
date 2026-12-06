@@ -2,22 +2,22 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x20: the project picker of `g`, narrowed by typing `o`"
 ---
-| nudo [git] (/srv/code/nudo)  [labels]                                                  ● host:7878 |
+| nudo [git] (/srv/code/nudo)  [labels]                                                              |
 |                                                                                                    |
-|                                ╭──────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮              «   │ ▾ Overdue  1                                                     │|
+|                            »   ╭──────────────────────────────────────────────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮                  │ ▾ Overdue  1                                                     │|
 |   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ late one                                                     │|
 |   vx.y.z                       ▐     ◷ 15 Oct                                                     │|
-| ─────────────────────────────  │                                                                  │|
-|   Today                 ┌ Go to project ─────────────────────────────────┐                        │|
-|   Upcoming              │> o                                             │                        │|
-|   All                   │▌other                                          │                        │|
-| ────────────────────────│ Inbox                                          │                        │|
-|   Inbox                 │ nudo                                           │                        │|
-| ────────────────────────└ enter open · esc cancel ───────────────────────┘                        │|
-| ▌ nudo                      5  │     ◷ Sat                                                        │|
-|   other                     2  │                                                                  │|
-|                                │ ▾ No date  1                                                     │|
+|   ● host:7878                  │                                                                  │|
+| ────────────────────────┌ Go to project ─────────────────────────────────┐                        │|
+|   Today                 │> o                                             │                        │|
+|   Upcoming              │▌other                                          │                        │|
+|   All                   │ Inbox                                          │                        │|
+| ────────────────────────│ nudo                                           │                        │|
+|   Inbox                 └ enter open · esc cancel ───────────────────────┘                        │|
+| ─────────────────────────────  │     ◷ Sat                                                        │|
+| ▌ nudo                      5  │                                                                  │|
+|   other                     2  │ ▾ No date  1                                                     │|
 |                                │   ○ someday                                                      │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |

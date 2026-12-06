@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
 
-use super::logo::{LOGO, logo_lines};
+use super::logo::logo_lines;
 use super::panel::{PanelScrollbar, bar_against_frame, panel};
 use crate::tui::app::View;
 use crate::tui::app::frame_map::{PanelMap, PanelScroll, Scroll, ScrollPanel};
@@ -43,14 +43,24 @@ pub(in crate::tui) struct SidebarView {
     pub focused: bool,
     /// It has a frame, as a column beside the list. Over the whole width it has none.
     pub framed: bool,
+    /// The server and its state, which go under the version.
+    pub connection: Line<'static>,
 }
 
-/// The lines of the sidebar: what each one shows, the view each one stands for, and the
-/// line that brings the current view into sight.
+/// The lines to bring into sight for the current view: its own, and the first one to bring
+/// along when it fits with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Reveal {
+    first: usize,
+    line: usize,
+}
+
+/// The lines of the sidebar: what each one shows, the view each one stands for, and what
+/// brings the current view into sight.
 struct Lines {
     text: Vec<Line<'static>>,
     views: Vec<Option<View>>,
-    current: Option<usize>,
+    current: Option<Reveal>,
 }
 
 impl SidebarView {
@@ -100,21 +110,19 @@ impl SidebarView {
         (views, scrollbar)
     }
 
-    /// The logo when the views still fit, followed by the version and a separator; then the
-    /// smart views, the inbox and the projects, a separator after the smart views and
-    /// another after the inbox.
+    /// The logo, the version, the connection and a separator, always: a short sidebar
+    /// scrolls rather than hide them; then the smart views, the inbox and the projects, a
+    /// separator after the smart views and another after the inbox.
     fn lines(&self, inner: Rect) -> Lines {
         let width = inner.width as usize;
         let separator = || Line::styled("─".repeat(width.saturating_sub(1)), self.theme.dim());
-        let mut text = Vec::new();
-        if logo_fits(inner.height as usize, self.entries.len()) {
-            text.extend(logo_lines(self.logo_step, self.theme));
-            text.push(Line::styled(
-                format!("  v{}", nudo_core::VERSION),
-                self.theme.dim(),
-            ));
-            text.push(separator());
-        }
+        let mut text = logo_lines(self.logo_step, self.theme);
+        text.push(Line::styled(
+            format!("  v{}", nudo_core::VERSION),
+            self.theme.dim(),
+        ));
+        text.push(self.connection.clone());
+        text.push(separator());
         let mut views = Vec::new();
         let mut current = None;
         for (i, entry) in self.entries.iter().enumerate() {
@@ -125,8 +133,13 @@ impl SidebarView {
             views.push(Some(entry.view));
             let is_current = entry.view == self.current;
             if is_current {
-                // Nothing above the first view can be selected, so it brings the logo with it.
-                current = Some(if i == 0 { 0 } else { text.len() });
+                // Nothing above the first view can be selected, so it brings the logo with
+                // it, when both fit.
+                let line = text.len();
+                current = Some(Reveal {
+                    first: if i == 0 { 0 } else { line },
+                    line,
+                });
             }
             text.push(entry_line(entry, is_current, width, self.theme));
             if i == 3 && self.entries.len() > 4 {
@@ -192,39 +205,32 @@ fn entry_line(entry: &SidebarEntry, current: bool, width: usize, theme: Theme) -
     Line::from(spans).style(theme.selection())
 }
 
-/// Rows the sidebar needs for `views` views: a separator after the smart views, and
-/// another after the inbox, which comes first among the projects.
-fn view_rows(views: usize) -> usize {
-    views + usize::from(views > 3) + usize::from(views > 4)
-}
-
-/// Whether a sidebar with `height` rows inside its frame has room for the logo and the
-/// row below it, on top of the views. The version goes below the logo with a separator,
-/// one row more than that, so the last view may need scrolling, and the scrollbar says so.
-fn logo_fits(height: usize, views: usize) -> bool {
-    height >= LOGO.len() + 1 + view_rows(views)
-}
-
 /// First visible line of the sidebar, settled in `scroll` from the last frame's. The current
-/// `view`, on `current_line`, comes into sight when it changes or the height does, and only
+/// `view`, on `current`, comes into sight when it changes or the height does, and only
 /// then: in between, the wheel can leave it out of sight.
 fn sidebar_scroll(
     scroll: &mut Scroll,
     view: View,
-    current_line: Option<usize>,
+    current: Option<Reveal>,
     total: usize,
     height: u16,
 ) -> usize {
     let mut offset = scroll.sidebar;
     let shown = Some((view, height));
     // Before the projects load, a project view has no line yet: it waits for them.
-    if let Some(line) = current_line
+    if let Some(Reveal { first, line }) = current
         && scroll.sidebar_shown_view != shown
     {
         scroll.sidebar_shown_view = shown;
         let rows = height as usize;
+        // The view's own line always shows; what goes with it only when it all fits.
+        let first = if line + 1 - first <= rows {
+            first
+        } else {
+            line
+        };
         offset = match line {
-            line if line < offset => line,
+            _ if first < offset => first,
             line if line >= offset + rows => line + 1 - rows,
             _ => offset,
         };
@@ -277,6 +283,7 @@ mod tests {
             theme: Theme::default(),
             focused: true,
             framed: true,
+            connection: Line::raw("  server"),
         }
     }
 
@@ -326,7 +333,7 @@ mod tests {
 
     #[test]
     fn the_map_gives_the_view_of_each_line_on_screen() {
-        // Eleven views in eight rows: no logo, and scrolled to the last project.
+        // Eleven views and the logo block in eight rows: scrolled to the last project.
         let last = View::Project(ProjectId::from_uuid(Uuid::from_u128(7)));
         let area = Rect::new(0, 0, 20, 10);
         let mut buf = Buffer::empty(area);
@@ -335,9 +342,10 @@ mod tests {
         assert_eq!(map.inner, Rect::new(1, 1, 18, 8));
         let scrollbar = scrollbar.expect("the views do not fit");
         assert_eq!(scrollbar.track, Rect::new(19, 1, 1, 8));
-        assert_eq!((scrollbar.total, scrollbar.top), (13, 5));
-        // The lines are: 3 smart views, a separator, the inbox, a separator, 7 projects.
-        assert_eq!(scroll.sidebar, 13 - 8);
+        assert_eq!((scrollbar.total, scrollbar.top), (18, 10));
+        // The lines are: the logo, the version, the server and a separator, then 3 smart views, a
+        // separator, the inbox, a separator, 7 projects.
+        assert_eq!(scroll.sidebar, 18 - 8);
         let views: Vec<Option<View>> = (1..4)
             .map(|i| Some(View::Project(ProjectId::from_uuid(Uuid::from_u128(i)))))
             .collect();
@@ -348,34 +356,73 @@ mod tests {
         assert!(row(&buf, 8).starts_with("▐  project 7"), "{}", row(&buf, 8));
     }
 
+    fn reveal(first: usize, line: usize) -> Reveal {
+        Reveal { first, line }
+    }
+
+    #[test]
+    fn the_first_view_brings_the_logo_only_when_both_fit() {
+        // Today on line 5, below the logo, the version, the server and a separator.
+        let today = Some(reveal(0, 5));
+        let mut scroll = Scroll::default();
+        assert_eq!(sidebar_scroll(&mut scroll, View::Today, today, 30, 6), 0);
+        // Shorter, the logo goes and the view's line stays in sight.
+        for height in 1..6 {
+            let mut scroll = Scroll::default();
+            let offset = sidebar_scroll(&mut scroll, View::Today, today, 30, height);
+            assert_eq!(offset, 6 - usize::from(height), "{height}");
+        }
+    }
+
     #[test]
     fn the_sidebar_brings_the_view_into_sight_when_it_or_the_height_changes() {
         let mut scroll = Scroll::default();
         // 20 lines, 5 on screen: the view on line 12 brings the lines up to it.
-        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 8);
+        assert_eq!(
+            sidebar_scroll(&mut scroll, View::All, Some(reveal(12, 12)), 20, 5),
+            8
+        );
         assert_eq!(scroll.sidebar, 8);
         assert_eq!(scroll.sidebar_shown_view, Some((View::All, 5)));
         // Another view above the lines shown starts them.
-        assert_eq!(sidebar_scroll(&mut scroll, View::Today, Some(2), 20, 5), 2);
+        assert_eq!(
+            sidebar_scroll(&mut scroll, View::Today, Some(reveal(2, 2)), 20, 5),
+            2
+        );
         // The same view in a shorter sidebar is brought into sight again.
         scroll.sidebar = 0;
-        assert_eq!(sidebar_scroll(&mut scroll, View::Today, Some(2), 20, 2), 1);
+        assert_eq!(
+            sidebar_scroll(&mut scroll, View::Today, Some(reveal(2, 2)), 20, 2),
+            1
+        );
     }
 
     #[test]
     fn the_sidebar_leaves_a_wheel_offset_alone_but_caps_it_at_the_end() {
         let mut scroll = Scroll::default();
-        sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5);
+        sidebar_scroll(&mut scroll, View::All, Some(reveal(12, 12)), 20, 5);
         // The wheel took the view out of sight; the next frames leave it there.
         scroll.sidebar = 1;
-        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 1);
-        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 1);
+        assert_eq!(
+            sidebar_scroll(&mut scroll, View::All, Some(reveal(12, 12)), 20, 5),
+            1
+        );
+        assert_eq!(
+            sidebar_scroll(&mut scroll, View::All, Some(reveal(12, 12)), 20, 5),
+            1
+        );
         // Past the end it stops at the last screenful.
         scroll.sidebar = 100;
-        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 15);
+        assert_eq!(
+            sidebar_scroll(&mut scroll, View::All, Some(reveal(12, 12)), 20, 5),
+            15
+        );
         assert_eq!(scroll.sidebar, 15);
         // All of it on screen: nothing to scroll.
-        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 30), 0);
+        assert_eq!(
+            sidebar_scroll(&mut scroll, View::All, Some(reveal(12, 12)), 20, 30),
+            0
+        );
     }
 
     #[test]
@@ -385,6 +432,9 @@ mod tests {
         assert_eq!(sidebar_scroll(&mut scroll, View::All, None, 6, 5), 0);
         assert_eq!(scroll.sidebar_shown_view, None);
         // Once they do, it comes into sight.
-        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 8);
+        assert_eq!(
+            sidebar_scroll(&mut scroll, View::All, Some(reveal(12, 12)), 20, 5),
+            8
+        );
     }
 }

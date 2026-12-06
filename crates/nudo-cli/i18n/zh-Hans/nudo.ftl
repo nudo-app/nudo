@@ -317,7 +317,7 @@ tui-live-forbidden = 禁止访问
 tui-live-blocked = 已被封锁
 # The session was revoked: the TUI stops trying.
 tui-live-revoked = 会话已撤销: 请运行 `nudo login`
-tui-live-unreachable = 无法连接
+tui-live-unreachable = 无法连接服务器
 tui-live-offline-http = 离线 (HTTP { $code })
 tui-live-offline = 离线
 tui-server-local = 本地
@@ -385,8 +385,6 @@ tui-notes = 备注
 tui-notes-empty = 还没有。按 n 来写。
 tui-comments = 评论
 tui-comment-button = + 评论
-tui-comment-edit = 编辑
-tui-comment-delete = 删除
 
 ## TUI: footer, prompts and notices
 

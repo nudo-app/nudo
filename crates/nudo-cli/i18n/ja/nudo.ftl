@@ -317,7 +317,7 @@ tui-live-forbidden = 禁止
 tui-live-blocked = ブロック中
 # The session was revoked: the TUI stops trying.
 tui-live-revoked = セッションが取り消されました: `nudo login` を実行してください
-tui-live-unreachable = 接続不可
+tui-live-unreachable = サーバーに接続不可
 tui-live-offline-http = オフライン (HTTP { $code })
 tui-live-offline = オフライン
 tui-server-local = ローカル
@@ -385,8 +385,6 @@ tui-notes = メモ
 tui-notes-empty = まだありません。n で書けます。
 tui-comments = コメント
 tui-comment-button = + コメント
-tui-comment-edit = 編集
-tui-comment-delete = 削除
 
 ## TUI: footer, prompts and notices
 

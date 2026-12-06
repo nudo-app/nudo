@@ -348,7 +348,11 @@ impl Io for Tty<'_> {
     fn draw(&mut self, app: &App) -> Result<FrameMap> {
         let mut map = None;
         self.terminal
-            .draw(|frame| map = Some(view::draw(frame, app)))
+            .draw(|frame| {
+                map = Some(view::draw(frame, app));
+                // Only on the way to the terminal: what a test reads of the frame stays text.
+                view::hyperlink::dot_underlines(frame.buffer_mut());
+            })
             .map_err(|e| Error::Terminal(e.to_string()))?;
         Ok(map.expect("ratatui calls the closure on every draw"))
     }

@@ -135,7 +135,7 @@ macro_rules! wide_language_tests {
             assert!(
                 starts
                     .iter()
-                    .all(|(_, start)| *start == view::detail::LABEL_WIDTH),
+                    .all(|(_, start)| *start == view::detail::LABEL_WIDTH + 1),
                 "{starts:?}\n{screen}"
             );
         }

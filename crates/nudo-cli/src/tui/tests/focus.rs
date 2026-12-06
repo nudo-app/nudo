@@ -303,7 +303,7 @@ fn a_section_header_keeps_the_last_task_open() {
     press(&mut f, KeyCode::Up);
     assert!(f.app.selected_task().is_none(), "on the Today header");
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
-    assert!(render(&mut f.app, 127, 20).contains("SUBTASKS  0/1"));
+    assert!(render(&mut f.app, 127, 21).contains("SUBTASKS  0/1"));
 
     // The keys of the panel reach that task even with a header selected.
     press(&mut f, KeyCode::Right);
@@ -720,7 +720,7 @@ fn moving_the_focus_does_not_rewrap_the_panels() {
             .lines()
             .take(19)
             .map(|line| {
-                line.replace(['╭', '╮', '╰', '╯', '─', '│', '▐', '▌'], " ")
+                line.replace(['╭', '╮', '╰', '╯', '─', '│', '▐', '▌', '█'], " ")
                     .trim_end()
                     .to_string()
             })
@@ -738,12 +738,14 @@ fn a_lone_panel_has_no_frame() {
     let screen = render(&mut f.app, 40, 12);
     assert!(!screen.contains('╭'), "{screen}");
     press(&mut f, KeyCode::Right);
-    // The header's table has corners of its own, one column in from the edge.
+    // The field table and the section headers have corners of their own, out in the margin; a
+    // frame would add a side column at the edge and double them (`││`).
     let screen = render(&mut f.app, 40, 30);
-    assert!(
-        !screen.lines().any(|l| l.starts_with(['╭', '│'])),
-        "{screen}"
-    );
+    assert!(!screen.contains("││"), "{screen}");
+    for text in ["late one", "None yet"] {
+        let line = screen.lines().find(|l| l.contains(text)).unwrap();
+        assert!(!line.starts_with(['╭', '│']), "{screen}");
+    }
     // The sidebar over the whole width, too.
     press(&mut f, KeyCode::Esc);
     press(&mut f, KeyCode::Left);

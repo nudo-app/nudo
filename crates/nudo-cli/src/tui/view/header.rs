@@ -62,27 +62,37 @@ impl Header {
     /// whole path, and the connection do not fit on one line, the connection goes above the
     /// view. The label filter's part then takes the first of its ways to show that fits
     /// (see [`header_filter::variants`]), and the path follows the name, cut to what the
-    /// rest of its line leaves, always with a gap.
+    /// rest of its line leaves, always with a gap. The spinner takes what is left after all
+    /// that, so the height is the same with it and without it.
     pub(in crate::tui) fn new(props: &HeaderProps, width: u16) -> Self {
         let width = usize::from(width);
         let (mut left, path_at) = view_line(props);
         let variants = header_filter::variants(&props.filter, props.icons);
         let full = left.width() + variants.first().map_or(0, header_filter::width);
         let mut right = connection_line(props);
+        let mut warning = version_warning(props.server_api, props.icons, props.filter.theme);
+        // Connected and idle, the warning alone is what the right side says, so it decides
+        // the layout as the state would.
+        if right.width() == 0 {
+            right
+                .spans
+                .extend(warning.take().filter(|w| w.width() < width));
+        }
         // A path takes its own " ()", then a gap before the right side and the last column.
         let path_cells = |path: &str| path.width() + " ()".len() + 2;
-        let one_line = full + 1 + right.width() <= width
-            && (props.path).is_none_or(|path| full + path_cells(path) + right.width() <= width);
+        // With nothing on the right, a second line would be blank: the path is cut instead.
+        let one_line = right.width() == 0
+            || full + 1 + right.width() <= width
+                && (props.path).is_none_or(|path| full + path_cells(path) + right.width() <= width);
         // The warning leaves the whole path on the line it shares with it.
         let taken = right.width()
             + match (one_line, props.path) {
                 (true, Some(path)) => full + path_cells(path),
                 (true, None) => full + 1,
                 (false, _) => 1,
-            };
-        if let Some(warning) = version_warning(props.server_api, props.filter.theme)
-            .filter(|w| taken + w.width() <= width)
-        {
+            }
+            + SPINNER_COLS;
+        if let Some(warning) = warning.filter(|w| taken + w.width() <= width) {
             right.spans.insert(0, warning);
         }
         let room = width.saturating_sub(1 + if one_line { right.width() } else { 0 });
@@ -91,17 +101,22 @@ impl Header {
             .find(|v| left.width() + header_filter::width(v) <= room)
             .unwrap_or_default();
         let buttons = append(&mut left, segment);
+        // The spinner is laid out last, in what the rest leaves: it never decides between one
+        // line and two, so that the header keeps its height while requests come and go.
+        let spinner = spinner(props);
         if let Some(path) = props.path {
             let used = left.width() + if one_line { right.width() } else { 0 };
+            let room = width.saturating_sub(used + path_cells(""));
             insert_path(
                 &mut left,
                 path_at,
                 path,
-                width.saturating_sub(used + path_cells("")),
+                path_room(room, path, one_line),
                 props.filter.theme.dim(),
             );
         }
         let buttons = place_buttons(&left, buttons, u16::from(!one_line));
+        place_spinner(&left, &mut right, spinner, one_line, width);
         Self {
             lines: join(left, right, one_line, width),
             buttons,
@@ -136,6 +151,44 @@ fn append(left: &mut Line<'static>, segment: header_filter::Segment) -> Vec<(usi
     }
     let len = left.spans.len();
     buttons.into_iter().map(|(i, b)| (len - i, b)).collect()
+}
+
+/// The room a path gets out of `room`. One that has to be cut leaves the spinner's columns
+/// whether it shows or not, so nothing left of it moves; a whole one stays whole, and the
+/// spinner waits for the room it leaves.
+fn path_room(room: usize, path: &str, one_line: bool) -> usize {
+    if one_line && room < path.width() {
+        room.saturating_sub(SPINNER_COLS)
+    } else {
+        room
+    }
+}
+
+/// Puts the spinner in `right` if the rest leaves it room. Its place is the same whether it
+/// shows or not: on the one line it takes the gap before the state, and above the view it
+/// follows the state, so the state never moves.
+fn place_spinner(
+    left: &Line,
+    right: &mut Line<'static>,
+    spinner: Option<Span<'static>>,
+    one_line: bool,
+    width: usize,
+) {
+    let room = if one_line {
+        width.saturating_sub(left.width() + right.width())
+    } else {
+        width.saturating_sub(1 + right.width())
+    };
+    let Some(spinner) = spinner.filter(|_| room >= SPINNER_COLS) else {
+        return;
+    };
+    if one_line {
+        right.spans.insert(0, spinner);
+    } else {
+        let frame = spinner.content.trim_end().to_string();
+        right.spans.push(Span::raw(" "));
+        right.spans.push(Span::styled(frame, spinner.style));
+    }
 }
 
 /// Puts `path` at `at` in `left`, cut to `room` columns, unless that is too few for it to
@@ -174,7 +227,7 @@ fn join(
     width: usize,
 ) -> Vec<Line<'static>> {
     if one_line {
-        let pad = width - left.width() - right.width();
+        let pad = width.saturating_sub(left.width() + right.width());
         let mut spans = left.spans;
         spans.push(Span::raw(" ".repeat(pad)));
         spans.extend(right.spans);
@@ -224,47 +277,81 @@ fn view_line(props: &HeaderProps) -> (Line<'static>, usize) {
     (Line::from(left), path_at)
 }
 
-/// The spinner, the state of the connection and the server. Connected is the usual state,
-/// so the dot alone says it; the others are spelled out, offline with its reason.
+/// What the header says of the connection, which the sidebar shows the server of: the state
+/// while it is not connected, offline with its reason. Connected is the usual state, so it
+/// says nothing. The spinner is not here: it never decides the layout (see [`spinner`]).
 fn connection_line(props: &HeaderProps) -> Line<'static> {
     let theme = props.filter.theme;
-    let (on, connecting, offline) = match (props.icons, props.server_is_local) {
-        (true, true) => (icons::LOCAL, icons::CONNECTING, icons::OFFLINE),
-        (true, false) => (icons::REMOTE, icons::CONNECTING, icons::OFFLINE),
-        (false, _) => ("●", "○", "○"),
+    let (connecting, offline) = if props.icons {
+        (icons::CONNECTING, icons::OFFLINE)
+    } else {
+        ("○", "○")
     };
-    let (status, color) = match props.live {
-        Live::Connected => (format!("{on} "), theme.success()),
-        Live::Connecting => (
-            format!("{connecting} {}  ", fl!("tui-live-connecting")),
-            theme.warning(),
-        ),
-        Live::Offline(why) => (format!("{offline} {}  ", why.label()), theme.danger()),
-    };
-    let mut spans = vec![
-        Span::styled(status, Style::new().fg(color)),
-        Span::styled(format!("{} ", props.server_label), theme.dim()),
-    ];
-    if let Some(frame) = props.spinner {
-        spans.insert(
-            0,
-            Span::styled(format!("{} ", anim::SPINNER[frame]), theme.dim()),
-        );
+    let mut spans = Vec::new();
+    match props.live {
+        Live::Connected => {}
+        Live::Connecting => spans.push(Span::styled(
+            format!("{connecting} {} ", fl!("tui-live-connecting")),
+            Style::new().fg(theme.warning()),
+        )),
+        Live::Offline(why) => spans.push(Span::styled(
+            format!("{offline} {} ", why.label()),
+            Style::new().fg(theme.danger()),
+        )),
     }
     Line::from(spans)
+}
+
+/// The columns of the spinner: its frame and the space that follows it.
+const SPINNER_COLS: usize = 2;
+
+/// The spinner's frame, with the space that follows it, while something is on its way.
+fn spinner(props: &HeaderProps) -> Option<Span<'static>> {
+    let frame = props.spinner?;
+    Some(Span::styled(
+        format!("{} ", anim::SPINNER[frame]),
+        props.filter.theme.dim(),
+    ))
+}
+
+/// The server as the sidebar shows it, under the version: its mark and its name in the
+/// color of the connection's state. The spinner, the states' names and the warning are
+/// the header's.
+pub(super) fn sidebar_connection(props: &HeaderProps) -> Line<'static> {
+    let theme = props.filter.theme;
+    let connected = matches!(props.live, Live::Connected);
+    // A cloud for a remote server, crossed out while offline; a laptop for one on this
+    // machine, which only the color says the state of.
+    let mark = match (props.icons, props.live) {
+        (true, _) if props.server_is_local => icons::LOCAL,
+        (true, Live::Offline(_)) => icons::OFFLINE,
+        (true, _) => icons::CLOUD,
+        (false, _) if connected => "●",
+        (false, _) => "○",
+    };
+    let color = match props.live {
+        Live::Connected => theme.success(),
+        Live::Connecting => theme.warning(),
+        Live::Offline(_) => theme.danger(),
+    };
+    Line::styled(
+        format!("  {mark} {}", props.server_label),
+        Style::new().fg(color),
+    )
 }
 
 /// What goes left of the connection: when the server speaks another API level than this
 /// client, a warning that says so, and whether the server is the older or the newer one
 /// (ADR 0051). The semver is not compared: a release of the client alone changes it.
-fn version_warning(server: Option<u32>, theme: Theme) -> Option<Span<'static>> {
+fn version_warning(server: Option<u32>, icons: bool, theme: Theme) -> Option<Span<'static>> {
     let text = match server?.cmp(&nudo_core::api::API_VERSION) {
         Ordering::Less => fl!("tui-server-older"),
         Ordering::Greater => fl!("tui-server-newer"),
         Ordering::Equal => return None,
     };
+    let mark = if icons { icons::SERVER } else { "⚠" };
     Some(Span::styled(
-        format!("{text} "),
+        format!("{mark} {text} "),
         Style::new().fg(theme.warning()),
     ))
 }
@@ -274,6 +361,7 @@ mod tests {
     use nudo_core::model::Rgb;
 
     use super::*;
+    use crate::tui::shared::live::Offline;
 
     fn props() -> HeaderProps<'static> {
         HeaderProps {
@@ -309,21 +397,123 @@ mod tests {
     }
 
     #[test]
-    fn the_view_and_the_connection_share_a_line_when_they_fit() {
+    fn connected_and_idle_the_right_side_says_nothing() {
         let header = Header::new(&props(), 50);
+        assert_eq!(text(header, 50), [" nudo [git] (~/code/nudo)"]);
+        // Nothing to say, so the header never takes a second line for it.
+        let header = Header::new(&props(), 40);
+        assert_eq!(header.height(), 1);
+    }
+
+    #[test]
+    fn the_spinner_shows_while_something_is_on_its_way() {
+        let props = HeaderProps {
+            spinner: Some(0),
+            ..props()
+        };
+        let rows = text(Header::new(&props, 50), 50);
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].starts_with(" nudo [git] (~/code/nudo)"), "{rows:?}");
+        assert!(rows[0].ends_with(anim::SPINNER[0]), "{rows:?}");
+        assert!(!rows[0].contains("host:7878"), "{rows:?}");
+    }
+
+    /// Every cell of the header's rows, untrimmed.
+    fn cells(header: Header, width: u16) -> Vec<Vec<String>> {
+        let rows = header.height();
+        let mut buf = Buffer::empty(Rect::new(0, 0, width, rows));
+        header.render(buf.area, &mut buf);
+        (0..rows)
+            .map(|y| {
+                (0..width)
+                    .map(|x| buf[(x, y)].symbol().to_string())
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_spinner_never_changes_the_headers_height_nor_what_is_beside_it() {
+        let long = "~/a/very/long/path/to/some/project/that/needs/room";
+        for live in [
+            Live::Connected,
+            Live::Connecting,
+            Live::Offline(Offline::Unauthorized),
+        ] {
+            for server_api in [None, Some(0)] {
+                for width in 15..120 {
+                    let idle = HeaderProps {
+                        live,
+                        server_api,
+                        path: Some(long),
+                        search: Some("abc"),
+                        filter: FilterProps {
+                            buttons: true,
+                            ..props().filter
+                        },
+                        ..props()
+                    };
+                    let busy = HeaderProps {
+                        spinner: Some(3),
+                        ..idle.clone()
+                    };
+                    let (a, b) = (Header::new(&idle, width), Header::new(&busy, width));
+                    let what = format!("{live:?} {server_api:?} at {width}");
+                    assert_eq!(a.height(), b.height(), "{what}");
+                    let area = Rect::new(0, 0, width, a.height());
+                    assert_eq!(a.buttons(area), b.buttons(area), "{what}");
+                    let (a, b) = (cells(a, width), cells(b, width));
+                    // The only cells that differ are the spinner's two, side by side.
+                    let diff: Vec<(usize, usize)> = (0..a.len())
+                        .flat_map(|y| (0..a[y].len()).map(move |x| (y, x)))
+                        .filter(|&(y, x)| a[y][x] != b[y][x])
+                        .collect();
+                    assert!(
+                        diff.windows(2)
+                            .all(|w| w[0].0 == w[1].0 && w[1].1 == w[0].1 + 1)
+                            && diff.len() <= SPINNER_COLS,
+                        "{what}: {diff:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_view_and_the_state_share_a_line_when_they_fit() {
+        let props = HeaderProps {
+            live: Live::Connecting,
+            ..props()
+        };
         assert_eq!(
-            text(header, 50),
-            [" nudo [git] (~/code/nudo)             ● host:7878"]
+            text(Header::new(&props, 50), 50),
+            [" nudo [git] (~/code/nudo)            ○ connecting"]
         );
     }
 
     #[test]
-    fn the_connection_goes_above_the_view_when_they_do_not_fit() {
-        let header = Header::new(&props(), 30);
+    fn offline_the_header_gives_the_reason_without_the_server() {
+        let props = HeaderProps {
+            live: Live::Offline(Offline::Unauthorized),
+            ..props()
+        };
+        let rows = text(Header::new(&props, 60), 60);
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].ends_with("○ unauthorized"), "{rows:?}");
+        assert!(!rows[0].contains("host:7878"), "{rows:?}");
+    }
+
+    #[test]
+    fn the_state_goes_above_the_view_when_they_do_not_fit() {
+        let props = HeaderProps {
+            live: Live::Connecting,
+            ..props()
+        };
+        let header = Header::new(&props, 30);
         assert_eq!(header.height(), 2);
         assert_eq!(
             text(header, 30),
-            [" ● host:7878", " nudo [git] (~/code/nudo)"]
+            [" ○ connecting", " nudo [git] (~/code/nudo)"]
         );
     }
 
@@ -335,9 +525,17 @@ mod tests {
             ..props()
         };
         let wide = text(Header::new(&props, 80), 80);
-        assert!(wide[0].contains("srv outdated"), "{wide:?}");
-        let narrow = text(Header::new(&props, 30), 30);
-        assert_eq!(narrow, [" nudo [git]       ● host:7878"]);
+        assert!(wide[0].contains("⚠ server outdated"), "{wide:?}");
+        assert!(!wide[0].contains("host:7878"), "{wide:?}");
+        let narrow = text(Header::new(&props, 12), 12);
+        assert_eq!(narrow, [" nudo [git]"]);
+        let with_icons = HeaderProps {
+            icons: true,
+            ..props
+        };
+        let wide = text(Header::new(&with_icons, 80), 80);
+        let mark = format!("{} server outdated", icons::SERVER);
+        assert!(wide[0].contains(&mark), "{wide:?}");
     }
 
     /// The text of each button of `header`, drawn `width` columns wide.
@@ -368,6 +566,8 @@ mod tests {
                 buttons: true,
                 theme: Theme::default(),
             },
+            // Connecting, so that a narrow header takes two lines.
+            live: Live::Connecting,
             ..props()
         };
         let expected = [
@@ -455,7 +655,11 @@ mod tests {
     fn labels_that_do_not_fit_are_counted() {
         let names = ["alpha-long-label", "beta-long-label", "gamma-long-label"];
         let labels: Vec<(String, Rgb)> = names.iter().map(|n| ((*n).into(), LABELS[0].1)).collect();
-        let props = with_filter(&labels, None);
+        // Connecting, the state takes the first line.
+        let props = HeaderProps {
+            live: Live::Connecting,
+            ..with_filter(&labels, None)
+        };
         let rows = text(Header::new(&props, 40), 40);
         assert_eq!(rows[1], " nudo [git]  [labels]  3 labels  ✕");
         let rows = text(Header::new(&props, 30), 30);

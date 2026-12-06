@@ -104,7 +104,8 @@ impl Items {
             leading: dependencies
                 .chain(subtasks.iter().map(|t| DetailItem::Subtask(t.id)))
                 .collect(),
-            comments: open.comments.iter().map(|c| c.id).collect(),
+            // Newest first, as the detail shows them.
+            comments: open.comments.iter().rev().map(|c| c.id).collect(),
             on_screen: lines.iter().flatten().copied().collect(),
             top: lines.first().copied().flatten(),
             cursor: app.detail().item(),

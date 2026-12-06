@@ -1,13 +1,16 @@
 //! The comments of the open task, after its notes: a boxed header that counts them, with the
-//! button that adds one at its right end, then each comment under a dashed rule: its author
-//! and its local date and time on a band, with the buttons that edit and delete it at the
-//! band's right end, and its body rendered from Markdown under it, aligned with it after an
-//! empty line. A last button that adds a comment closes the section. The highlighted comment
-//! is marked by a thin bar on each of its lines, and comes into sight when the highlight has
-//! just moved to it.
+//! button that adds one at its right end, then each comment with a line of padding above and
+//! below. A comment's byline is one plain line: its author in bold in a color of its own, its
+//! local date and time dim, and the buttons that edit and delete it at the right end; a
+//! dashed rule under it, then its body rendered from Markdown, all at the notes' column. A
+//! last button that adds a comment closes the section. The highlighted comment is marked by
+//! a faint background over its lines, padding included, which the detail paints (it knows
+//! which lines are the comment's), and it comes into sight when the highlight has just
+//! moved to it.
 
 use chrono::{Local, NaiveDate};
-use nudo_core::model::{Comment, Task};
+use nudo_core::model::{Comment, Rgb, Task};
+use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
@@ -15,24 +18,16 @@ use unicode_width::UnicodeWidthStr;
 
 use super::detail_section::{BUTTON_RIGHT, SECTION_LEAD, section_header};
 use super::hyperlink::{self, Hyperlink};
-use super::panel::dashed_rule;
-use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::DetailButton;
+use crate::tui::app::{CommentAnchor, DetailItem};
 use crate::tui::shared::dates;
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16, truncate};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::markdown;
 
-/// Columns before a comment's byline and body: the first is left for the selection bar.
-const MARGIN: usize = 1;
-
 /// Between a comment's author and its date.
 const SEPARATOR: &str = " · ";
-
-/// Columns of band before a byline's author and after its last button, and lines of band
-/// above and below it.
-const PAD: usize = 1;
 
 /// Columns between two buttons on a line, and the least before the first one.
 const GAP: usize = 2;
@@ -58,6 +53,8 @@ pub(super) struct LaidComments {
     pub lines: Vec<CommentLine>,
     pub buttons: Vec<ButtonSpot>,
     pub links: Vec<Hyperlink>,
+    /// The detail line of the rule that closes the section, when it has one.
+    pub closing: Option<usize>,
 }
 
 /// The comments of the open task, as [`comment_lines`] lays them out.
@@ -69,13 +66,15 @@ pub(super) struct CommentsProps<'a> {
     pub highlighted: Option<DetailItem>,
     /// The short ids that name another task, drawn as links.
     pub refs: &'a TaskRefs,
+    /// Whether Nerd Font icons are shown.
+    pub icons: bool,
 }
 
-/// The task's comments, oldest first, on lines `width` columns wide, under a boxed
-/// header, each one under a dashed rule, then a button that adds a comment, to go from the
-/// detail's line `first` on. Each line comes with the comment it shows, if any; the header's
-/// lines show the button that adds a comment when it fits. Where the buttons are comes back
-/// with them.
+/// The task's comments, newest first, on lines `width` columns wide, under a tab, each one
+/// between two lines of padding, then a rule with a button that adds a comment, to go from
+/// the detail's line `first` on. Each line comes with the comment it shows, if any; the
+/// tab's lines show the button that adds a comment when it fits. Where the buttons are, and
+/// the line of the closing rule, come back with them.
 pub(super) fn comment_lines(props: &CommentsProps, width: usize, first: usize) -> LaidComments {
     let comments = &props.task.comments;
     let on_button = props.highlighted == Some(DetailItem::CommentButton);
@@ -96,7 +95,10 @@ pub(super) fn comment_lines(props: &CommentsProps, width: usize, first: usize) -
         .map(|_| ((Line::raw(""), Join::Layout), None))
         .collect();
     let at = lines.len();
-    lines.extend(header.lines.into_iter().map(|line| (line, item)));
+    // The padding above the first comment is the gap under the tab.
+    let gap = usize::from(!comments.is_empty());
+    let kept = header.lines.len().saturating_sub(gap);
+    lines.extend(header.lines.into_iter().take(kept).map(|line| (line, item)));
     let mut buttons: Vec<ButtonSpot> = (header.button.into_iter())
         .map(|(line, width)| ButtonSpot {
             line: first + at + line,
@@ -106,197 +108,291 @@ pub(super) fn comment_lines(props: &CommentsProps, width: usize, first: usize) -
         })
         .collect();
     let mut links = Vec::new();
-    for (i, comment) in comments.iter().enumerate() {
-        if i > 0 {
-            lines.push(((dashed_rule(width, props.theme), Join::Break), None));
-        }
+    // Newest first.
+    for comment in comments.iter().rev() {
         let item = Some(DetailItem::Comment(comment.id));
-        let selected = props.highlighted == item;
         let (rows, comment_links, spots) = one_comment(props, comment, width);
         let ids = hyperlink::count(&links);
         let row = first + lines.len();
         links.extend(comment_links.into_iter().map(|l| l.shifted(row, 0, ids)));
-        buttons.extend(spots.into_iter().map(|(kind, right, width)| ButtonSpot {
-            line: row + 1,
-            right,
-            width,
-            kind,
-        }));
-        lines.extend(rows.into_iter().map(|(line, join)| {
-            let line = if selected {
-                with_thin_bar(line, props.theme)
-            } else {
-                line
-            };
-            ((line, join), item)
-        }));
+        // The byline starts after the line of padding.
+        buttons.extend(
+            spots
+                .into_iter()
+                .map(|(kind, at, right, width)| ButtonSpot {
+                    line: row + 1 + at,
+                    right,
+                    width,
+                    kind,
+                }),
+        );
+        lines.extend(rows.into_iter().map(|(line, join)| ((line, join), item)));
     }
+    let mut closing = None;
     if !comments.is_empty()
         && let Some((blank, line, width)) = closing_button(width, props.theme)
     {
         lines.push(((blank, Join::Break), None));
         buttons.push(ButtonSpot {
             line: first + lines.len(),
-            right: 0,
+            right: BUTTON_RIGHT,
             width,
             kind: DetailButton::Add,
         });
-        lines.push(((line, Join::Break), None));
+        closing = Some(first + lines.len());
+        // The rule is layout: copying leaves the line out.
+        lines.push(((line, Join::Layout), None));
     }
     LaidComments {
         lines,
         buttons,
         links,
+        closing,
     }
 }
 
-/// An empty line and the button that adds a comment at the right end of the next one,
-/// closing the section; and the columns the button takes. `None` when it does not fit.
+/// Leaves one button that adds a comment in sight: when the tab's and the one that closes
+/// the section both show in `inner`, scrolled from line `scroll`, the closing one goes, its
+/// line blanked (it keeps its row, so nothing moves) and its spot dropped from `buttons`. It
+/// shows once the tab has scrolled away.
+pub(super) fn one_add_button(
+    mut buttons: Vec<ButtonSpot>,
+    inner: Rect,
+    scroll: usize,
+    buf: &mut Buffer,
+) -> Vec<ButtonSpot> {
+    let shown = |b: &ButtonSpot| (scroll..scroll + usize::from(inner.height)).contains(&b.line);
+    let adds: Vec<usize> = (0..buttons.len())
+        .filter(|&i| buttons[i].kind == DetailButton::Add)
+        .collect();
+    if let [tab, closing] = adds[..]
+        && shown(&buttons[tab])
+        && shown(&buttons[closing])
+    {
+        let y = inner.y + to_u16(buttons[closing].line - scroll);
+        for x in inner.left()..inner.right() {
+            buf[(x, y)].reset();
+        }
+        buttons.remove(closing);
+    }
+    buttons
+}
+
+/// The comment at the top of the screen that shows from line `scroll` of a detail whose
+/// lines show `ids`, with the line it starts at: `None` while the first comment is not at or
+/// above the top (the tab, or the text above it, is what the reader has in sight). With the
+/// screen under the last comment, the last one.
+pub(super) fn anchor_at(ids: &[Option<DetailItem>], scroll: usize) -> Option<CommentAnchor> {
+    let comment = |item: &Option<DetailItem>| match item {
+        Some(DetailItem::Comment(id)) => Some(*id),
+        _ => None,
+    };
+    let first = ids.iter().position(|item| comment(item).is_some())?;
+    if scroll < first {
+        return None;
+    }
+    let below = ids.iter().skip(scroll).find_map(comment);
+    let id = below.or_else(|| ids.iter().rev().find_map(comment))?;
+    let line = ids.iter().position(|item| comment(item) == Some(id))?;
+    Some(CommentAnchor {
+        comment: id,
+        line,
+        scroll,
+    })
+}
+
+/// `scroll` moved as far as its `anchor` comment has since moved in `ids`, so that what the
+/// reader sees stays on the same rows when comments come in above it. Nothing moves when the
+/// scroll is not the one the anchor was taken at (the reader scrolled), when the highlight is
+/// being brought into sight (`reveal`: a comment added here is shown at the top), or when
+/// the comment is gone.
+pub(super) fn keep_anchor(
+    scroll: usize,
+    anchor: Option<CommentAnchor>,
+    reveal: bool,
+    ids: &[Option<DetailItem>],
+) -> usize {
+    let Some(anchor) = anchor.filter(|a| a.scroll == scroll && !reveal) else {
+        return scroll;
+    };
+    let item = Some(DetailItem::Comment(anchor.comment));
+    let Some(line) = ids.iter().position(|id| *id == item) else {
+        return scroll;
+    };
+    (scroll + line).saturating_sub(anchor.line)
+}
+
+/// An empty line and a rule across the next one, like the tab's without the tab, with the
+/// button that adds a comment on it near its right end, closing the section; and the columns
+/// the button takes. `None` when it does not fit.
 fn closing_button(width: usize, theme: Theme) -> Option<(Line<'static>, Line<'static>, usize)> {
     let button = fl!("tui-comment-button");
-    let room = width.checked_sub(button.width()).filter(|room| *room > 0)?;
+    // A space on each side of the button, and the rule's end after it.
+    let room = width
+        .checked_sub(button.width() + 2 + BUTTON_RIGHT - 1)
+        .filter(|room| *room > 0)?;
+    let rule = theme.dim();
     let line = Line::from(vec![
-        Span::raw(" ".repeat(room)),
+        Span::styled(format!("{} ", "─".repeat(room)), rule),
         Span::styled(button.clone(), Style::new().fg(theme.accent())),
+        Span::styled(" ─", rule),
     ]);
     Some((Line::raw(""), line, button.width()))
 }
 
-/// The thin bar that marks the highlighted comment: it takes the margin's cell on a line of
-/// it, with no background and no other change.
-fn with_thin_bar(mut line: Line<'static>, theme: Theme) -> Line<'static> {
-    if let Some(first) = line.spans.first_mut() {
-        *first = Span::styled("▏", Style::new().fg(theme.accent()));
-    }
-    line
+/// Soft colors an author's name is drawn in on a dark terminal, each author always the same
+/// one.
+const AUTHOR_COLORS: [Rgb; 6] = [
+    Rgb::new(229, 140, 120),
+    Rgb::new(130, 190, 120),
+    Rgb::new(220, 180, 90),
+    Rgb::new(120, 170, 230),
+    Rgb::new(190, 140, 220),
+    Rgb::new(100, 200, 200),
+];
+
+/// The same hues, deeper, for a light terminal: each is at least 4.5:1 against white, where
+/// the soft ones are barely 2:1.
+const AUTHOR_COLORS_LIGHT: [Rgb; 6] = [
+    Rgb::new(203, 69, 39),
+    Rgb::new(71, 128, 62),
+    Rgb::new(144, 109, 31),
+    Rgb::new(38, 115, 207),
+    Rgb::new(157, 81, 202),
+    Rgb::new(45, 127, 127),
+];
+
+/// The color of `author`'s name: one of [`AUTHOR_COLORS`], or of [`AUTHOR_COLORS_LIGHT`] on a
+/// light terminal, picked by an FNV-1a hash of the trimmed name.
+fn author_color(author: &str, light: bool) -> Rgb {
+    let hash = author.trim().bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    let palette = if light {
+        &AUTHOR_COLORS_LIGHT
+    } else {
+        &AUTHOR_COLORS
+    };
+    palette[hash as usize % palette.len()]
 }
 
-/// What heads a comment: its author, cut with an ellipsis to fit `width` and without any
-/// control character (ADR 0040), and its date. The author is left out when it is empty or
-/// there is no room for a column of it.
-fn byline(author: &str, date: &str, width: usize) -> (String, String) {
-    let author: String = author.chars().filter(|c| !c.is_control()).collect();
-    let author = author.trim();
-    let room = width.saturating_sub(MARGIN + date.width() + SEPARATOR.width());
-    if author.is_empty() || room == 0 {
-        return (String::new(), date.to_string());
-    }
-    (truncate(author, room), format!("{SEPARATOR}{date}"))
-}
-
-/// The line that heads a comment, `width` columns wide: the margin, then a band with the
-/// author in bold and the date, and the buttons that edit and delete it at its right end
-/// when they fit with the whole date. The band's colours come from the theme. The columns
-/// of the buttons come back as `(button, columns to the right edge, width)`.
-fn byline_line(
+/// The lines that head a comment, `width` columns wide: the author in bold in its own color
+/// and the date dim, and the buttons that edit and delete it at the right end when they fit
+/// with the whole date, in the accent color. All on one line when it fits; else the author
+/// has a line of its own, cut with an ellipsis if need be, and the date and the buttons go on
+/// the next. The author is cleaned of control characters (ADR 0040), and left out when empty.
+fn byline_lines(
     comment: &Comment,
     at: &str,
     width: usize,
+    icons: bool,
     theme: Theme,
-) -> (Line<'static>, Vec<(DetailButton, usize, usize)>) {
-    let (bg, fg) = theme.comment_header();
-    let band = Style::new().fg(fg).bg(bg);
-    let edit = fl!("tui-comment-edit");
-    let delete = fl!("tui-comment-delete");
+) -> (Vec<Line<'static>>, Vec<ButtonAt>) {
+    // An icon takes a column and is followed by a space, which the font may need.
+    let (edit, delete) = if icons {
+        (
+            format!("{} ", super::icons::EDIT),
+            format!("{} ", super::icons::DELETE),
+        )
+    } else {
+        ("✎".to_string(), "✕".to_string())
+    };
     let buttons = edit.width() + GAP + delete.width();
-    let fits = width.saturating_sub(MARGIN + 2 * PAD) >= at.width() + GAP + buttons;
-    let inside = width.saturating_sub(2 * PAD);
-    let (author, date) = byline(
-        &comment.author,
-        at,
-        if fits { inside - buttons - GAP } else { inside },
-    );
-    let mut spans = vec![
-        Span::raw(" ".repeat(MARGIN)),
-        Span::styled(" ".repeat(PAD), band),
-        Span::styled(author, band.bold()),
-        Span::styled(date, band),
-    ];
+    let author: String = comment.author.chars().filter(|c| !c.is_control()).collect();
+    let author = author.trim();
+    let author_style = Style::new()
+        .bold()
+        .fg(theme.rgb_color(author_color(&comment.author, theme.is_light())));
+    let whole = author.width() + SEPARATOR.width() + at.width() + GAP + buttons;
+    let (mut lines, mut spans) = if author.is_empty() {
+        (Vec::new(), vec![Span::styled(at.to_string(), theme.dim())])
+    } else if whole <= width {
+        let spans = vec![
+            Span::styled(author.to_string(), author_style),
+            Span::styled(format!("{SEPARATOR}{at}"), theme.dim()),
+        ];
+        (Vec::new(), spans)
+    } else {
+        // Too narrow for it all: the author has a line of its own, the date and the buttons
+        // the next one.
+        let name = Line::from(Span::styled(truncate(author, width), author_style));
+        (vec![name], vec![Span::styled(at.to_string(), theme.dim())])
+    };
+    let line = lines.len();
     let used: usize = spans.iter().map(|s| s.content.width()).sum();
     let mut spots = Vec::new();
-    if fits {
-        spans.push(Span::styled(" ".repeat(width - used - buttons - PAD), band));
-        spans.push(Span::styled(edit.clone(), band.fg(theme.accent())));
-        spans.push(Span::styled(" ".repeat(GAP), band));
-        spans.push(Span::styled(delete.clone(), band.fg(theme.accent())));
-        spans.push(Span::styled(" ".repeat(PAD), band));
+    if used + GAP + buttons <= width {
+        let button = Style::new().fg(theme.accent());
+        spans.push(Span::raw(" ".repeat(width - used - buttons)));
+        spans.push(Span::styled(edit.clone(), button));
+        spans.push(Span::raw(" ".repeat(GAP)));
+        spans.push(Span::styled(delete.clone(), button));
         spots.push((
             DetailButton::Edit(comment.id),
-            PAD + delete.width() + GAP,
+            line,
+            delete.width() + GAP,
             edit.width(),
         ));
-        spots.push((DetailButton::Delete(comment.id), PAD, delete.width()));
-    } else {
-        spans.push(Span::styled(" ".repeat(width.saturating_sub(used)), band));
+        spots.push((DetailButton::Delete(comment.id), line, 0, delete.width()));
     }
-    (Line::from(spans), spots)
+    lines.push(Line::from(spans));
+    (lines, spots)
 }
+
+/// A button of a comment: what it does, the line of the byline it is on, the columns
+/// between its end and the right edge, and the columns it takes.
+type ButtonAt = (DetailButton, usize, usize, usize);
 
 /// What one comment is made of: its lines, the links in them the terminal can open and
 /// where its buttons are.
-type OneComment = (
-    Vec<(Line<'static>, Join)>,
-    Vec<Hyperlink>,
-    Vec<(DetailButton, usize, usize)>,
-);
+type OneComment = (Vec<(Line<'static>, Join)>, Vec<Hyperlink>, Vec<ButtonAt>);
 
-/// A comment: its author if it has one and its date and time on a band with a line of band
-/// above and below, then an empty line and its body, aligned with the author.
+/// A comment: a line of padding, its byline, a dashed rule, its body and a line of
+/// padding. The padding is layout, and the rule too, so that copying leaves them out.
 fn one_comment(props: &CommentsProps, comment: &Comment, width: usize) -> OneComment {
     let at = dates::moment(comment.created_at.with_timezone(&Local), props.today);
-    let (date, spots) = byline_line(comment, &at, width, props.theme);
-    let (bg, fg) = props.theme.comment_header();
-    let pad_row = || {
-        Line::from(vec![
-            Span::raw(" ".repeat(MARGIN)),
-            Span::styled(
-                " ".repeat(width.saturating_sub(MARGIN)),
-                Style::new().fg(fg).bg(bg),
-            ),
-        ])
-    };
-    let mut lines = vec![
-        // The padding is layout, not text.
-        (pad_row(), Join::Layout),
-        (
-            date,
-            Join::Indented {
-                indent: MARGIN + PAD,
-            },
-        ),
-        (pad_row(), Join::Layout),
-        // The margin gives the thin bar a cell to go on. It is layout, not text.
-        (
-            Line::raw(" ".repeat(MARGIN)),
-            Join::Indented { indent: MARGIN },
-        ),
-    ];
-    let body = markdown::render_rows(
-        &comment.body_md,
-        width.saturating_sub(MARGIN),
-        props.theme,
-        props.refs,
-    );
+    let (byline, spots) = byline_lines(comment, &at, width, props.icons, props.theme);
+    let rule = Line::styled("╌".repeat(width), Style::new().fg(props.theme.separator()));
+    let mut lines = vec![(Line::raw(""), Join::Layout)];
+    lines.extend(byline.into_iter().map(|line| (line, Join::Break)));
+    lines.push((rule, Join::Layout));
+    let body = markdown::render_rows(&comment.body_md, width, props.theme, props.refs);
     let links = (body.links.into_iter())
-        .map(|link| link.shifted(lines.len(), MARGIN, 0))
+        .map(|link| link.shifted(lines.len(), 0, 0))
         .collect();
-    lines.extend(body.rows.into_iter().map(|(mut line, join)| {
-        line.spans.insert(0, Span::raw(" ".repeat(MARGIN)));
-        // The indent is layout: copying several paragraphs leaves it out.
-        let join = match join {
-            Join::Break => Join::Indented { indent: MARGIN },
-            Join::Layout | Join::Table { .. } => join,
-            Join::Indented { indent } => Join::Indented {
-                indent: indent + MARGIN,
-            },
-            Join::Wrap { space, indent } => Join::Wrap {
-                space,
-                indent: indent + MARGIN,
-            },
-        };
-        (line, join)
-    }));
+    lines.extend(body.rows);
+    lines.push((Line::raw(""), Join::Layout));
     (lines, links, spots)
+}
+
+/// Gives the highlighted comment, if it is one, a background over its lines, a cell of the
+/// detail's margin on each side included (the right one only when it is blank). `items` says
+/// which comment each line of `inner` shows, from the top. A cell that has a background of
+/// its own keeps it. The background is the theme's `comment_selected`.
+pub(super) fn paint_highlight<'a>(
+    inner: Rect,
+    highlighted: Option<DetailItem>,
+    items: impl Iterator<Item = &'a Option<DetailItem>>,
+    theme: Theme,
+    buf: &mut Buffer,
+) {
+    let Some(item @ DetailItem::Comment(_)) = highlighted else {
+        return;
+    };
+    let (left, bg) = (inner.x.saturating_sub(1), theme.comment_selected());
+    let right = inner.right().min(buf.area.right().saturating_sub(1));
+    for (y, _) in (inner.top()..inner.bottom())
+        .zip(items)
+        .filter(|(_, shown)| **shown == Some(item))
+    {
+        for x in left..=right {
+            let cell = &mut buf[(x, y)];
+            let margin = x < inner.x || x >= inner.right();
+            if cell.bg == Cell::EMPTY.bg && (!margin || cell.symbol() == " ") {
+                cell.set_bg(bg);
+            }
+        }
+    }
 }
 
 impl ButtonSpot {
@@ -338,6 +434,7 @@ pub(super) fn reveal(
 mod tests {
     use nudo_core::model::{CommentId, TaskId};
 
+    use super::super::icons;
     use super::super::row_layout::testing::task;
     use super::*;
 
@@ -345,8 +442,19 @@ mod tests {
         line.spans.iter().map(|s| s.content.as_ref()).collect()
     }
 
+    fn props(t: &Task, icons: bool, highlighted: Option<DetailItem>) -> CommentsProps<'_> {
+        CommentsProps {
+            task: t,
+            today: "2026-10-19".parse().unwrap(),
+            theme: Theme::default(),
+            highlighted,
+            refs: Box::leak(Box::default()),
+            icons,
+        }
+    }
+
     #[test]
-    fn a_comment_body_is_aligned_with_its_byline_after_an_empty_line() {
+    fn a_comment_is_padding_a_byline_a_rule_and_its_body_with_no_margin() {
         let mut t = task(1, "task", None);
         let id = CommentId::now_v7();
         t.comments = vec![Comment {
@@ -356,42 +464,33 @@ mod tests {
             author: "ana".into(),
             created_at: t.created_at,
         }];
-        let props = CommentsProps {
-            task: &t,
-            today: "2026-10-19".parse().unwrap(),
-            theme: Theme::default(),
-            highlighted: None,
-            refs: &TaskRefs::default(),
-        };
-        let laid = comment_lines(&props, 40, 10);
-        // Two blank lines and the box of the header come first.
-        let rows = &laid.lines[5..10];
-        assert_eq!(
-            rows.len(),
-            5,
-            "padding, byline, padding, empty line and body"
+        let laid = comment_lines(&props(&t, false, None), 40, 10);
+        // A blank line and the tab of the header (two lines) come first: the padding of the
+        // comment is the gap under the tab.
+        let rows = &laid.lines[3..8];
+        assert_eq!(rows.len(), 5, "padding, byline, rule, body and padding");
+        let [above, byline, rule, body, below] = [0, 1, 2, 3, 4].map(|i| &rows[i]);
+        assert_eq!((above.0.1, below.0.1), (Join::Layout, Join::Layout));
+        assert_eq!(text(&above.0.0), "");
+        assert_eq!(text(&below.0.0), "");
+        assert!(
+            text(&byline.0.0).starts_with("ana · "),
+            "{:?}",
+            text(&byline.0.0)
         );
-        let [above, byline, below, gap, body] = [0, 1, 2, 3, 4].map(|i| &rows[i]);
-        assert_eq!(above.0.1, Join::Layout);
-        assert_eq!(below.0.1, Join::Layout);
-        assert_eq!(text(&above.0.0).trim(), "");
-        assert!(text(&byline.0.0).starts_with(&format!(" {}ana", " ".repeat(PAD))));
-        assert_eq!(
-            byline.0.1,
-            Join::Indented {
-                indent: MARGIN + PAD
-            }
-        );
-        assert_eq!(text(&gap.0.0).trim(), "");
-        assert!(text(&body.0.0).starts_with(" see"), "{:?}", text(&body.0.0));
+        assert_eq!(byline.0.1, Join::Break);
+        assert_eq!(rule.0.1, Join::Layout);
+        assert_eq!(text(&rule.0.0), "╌".repeat(40));
+        assert_eq!(rule.0.0.style.fg, Some(Theme::default().separator()));
+        assert!(text(&body.0.0).starts_with("see "), "{:?}", text(&body.0.0));
         let item = Some(DetailItem::Comment(id));
         assert!(
             rows.iter().all(|r| r.1 == item),
             "all tagged with the comment"
         );
         let link = &laid.links[0];
-        assert_eq!(link.row, 10 + 5 + 4);
-        assert_eq!(link.cols.start, MARGIN + "see ".len());
+        assert_eq!(link.row, 10 + 3 + 3);
+        assert_eq!(link.cols.start, "see ".len());
     }
 
     #[test]
@@ -455,14 +554,7 @@ mod tests {
     }
 
     fn laid(t: &Task, width: usize, highlighted: Option<DetailItem>) -> LaidComments {
-        let props = CommentsProps {
-            task: t,
-            today: "2026-10-19".parse().unwrap(),
-            theme: Theme::default(),
-            highlighted,
-            refs: &TaskRefs::default(),
-        };
-        comment_lines(&props, width, 0)
+        comment_lines(&props(t, false, highlighted), width, 0)
     }
 
     fn moment_of(t: &Task) -> String {
@@ -471,99 +563,214 @@ mod tests {
     }
 
     #[test]
-    fn a_highlighted_comment_has_only_a_thin_bar() {
+    fn two_comments_are_split_by_their_padding_alone() {
         let t = commented(&["ana", "bo"], &["one", "two"]);
-        let id = DetailItem::Comment(t.comments[0].id);
-        let plain = laid(&t, 40, None);
-        let marked = laid(&t, 40, Some(id));
-        assert_eq!(plain.lines.len(), marked.lines.len());
-        let mut bars = 0;
-        for (((a, _), _), ((b, _), item)) in plain.lines.iter().zip(&marked.lines) {
-            if *item != Some(id) {
-                assert_eq!(a, b, "other lines do not change");
-                continue;
-            }
-            bars += 1;
-            let mut expected = a.clone();
-            expected.spans[0] = Span::styled("▏", Style::new().fg(Theme::default().accent()));
-            assert_eq!(b, &expected, "only the margin changes");
-            assert_eq!(b.spans[0].content, "▏", "in column 0");
-        }
-        assert_eq!(bars, 5, "padding, byline, padding, empty line and body");
+        let laid = laid(&t, 40, None);
+        let texts: Vec<_> = laid.lines.iter().map(|((l, _), _)| text(l)).collect();
+        // Blank, tab (2), then each comment: padding, byline, rule, body, padding.
+        assert_eq!(
+            texts.len(),
+            3 + 5 + 5 + 2,
+            "and the closing button's two lines"
+        );
+        assert_eq!(texts[7], "");
+        assert_eq!(texts[8], "");
+        let rules = texts.iter().filter(|t| t.starts_with('╌')).count();
+        assert_eq!(rules, 2, "one under each byline, none between comments");
+        // Newest first: the second comment comes before the first.
+        assert_eq!(laid.lines[3].1, Some(DetailItem::Comment(t.comments[1].id)));
+        assert_eq!(laid.lines[8].1, Some(DetailItem::Comment(t.comments[0].id)));
     }
 
     #[test]
-    fn the_byline_sits_on_the_header_band_after_the_margin() {
+    fn the_byline_has_the_author_in_color_bold_and_the_date_dim() {
         let t = commented(&["ana"], &["one"]);
         let laid = laid(&t, 40, None);
-        let byline = &laid.lines[6].0.0;
-        let (bg, fg) = Theme::default().comment_header();
-        assert_eq!(byline.spans[0].content, " ");
-        assert_eq!(byline.spans[0].style.bg, None, "the margin has no band");
-        assert_eq!(byline.width(), 40, "the band reaches the right edge");
-        assert!(byline.spans[1..].iter().all(|s| s.style.bg == Some(bg)));
+        let byline = &laid.lines[4].0.0;
+        let theme = Theme::default();
+        let author = &byline.spans[0];
+        assert_eq!(author.content, "ana");
         assert_eq!(
-            byline.spans[1].content, " ",
-            "a column of band before the author"
+            author.style.fg,
+            Some(theme.rgb_color(author_color("ana", false)))
         );
-        assert_eq!(byline.spans[2].style.fg, Some(fg));
-        assert_eq!(byline.spans[2].content, "ana");
-        let last = byline.spans.last().unwrap();
-        assert_eq!(last.content, " ", "and one after the last button");
-        // A line of band above and one below, as wide as the byline.
-        for row in [5, 7] {
-            let pad = &laid.lines[row].0.0;
-            assert_eq!(pad.spans[0].style.bg, None, "the margin has no band");
-            assert!(pad.spans[1..].iter().all(|s| s.style.bg == Some(bg)));
-            assert_eq!(pad.width(), 40);
-        }
-        let body = &laid.lines[9].0.0;
-        assert!(body.spans.iter().all(|s| s.style.bg.is_none()), "no band");
+        assert!(
+            author
+                .style
+                .add_modifier
+                .contains(ratatui::style::Modifier::BOLD)
+        );
+        assert_eq!(byline.spans[1].style, theme.dim());
+        assert!(byline.spans[1].content.starts_with(" · "));
+        assert!(byline.spans.iter().all(|s| s.style.bg.is_none()), "no band");
+        assert_eq!(byline.width(), 40);
+        let buttons: Vec<_> = byline
+            .spans
+            .iter()
+            .filter(|s| s.style.fg == Some(theme.accent()))
+            .collect();
+        assert_eq!(buttons.len(), 2);
     }
 
     #[test]
-    fn buttons_cut_the_author_first_and_go_when_the_date_does_not_fit() {
-        let author = "a very long author name that cannot fit";
-        let t = commented(&[author], &["one"]);
+    fn an_author_always_has_the_same_color_and_some_differ() {
+        for light in [false, true] {
+            assert_eq!(author_color("ana", light), author_color("ana", light));
+            assert_eq!(author_color("ana", light), author_color("  ana ", light));
+        }
+        assert!(AUTHOR_COLORS.contains(&author_color("ana", false)));
+        assert!(AUTHOR_COLORS_LIGHT.contains(&author_color("ana", true)));
+        let names = ["ana", "bo", "carlos", "diana", "eva", "fran", "gus", "hugo"];
+        let colors: std::collections::HashSet<_> =
+            names.iter().map(|n| author_color(n, false)).collect();
+        assert!(colors.len() > 1, "{colors:?}");
+        // The same author is the same hue, the same index of both palettes.
+        for name in names {
+            let at = |palette: &[Rgb; 6], light| {
+                palette.iter().position(|c| *c == author_color(name, light))
+            };
+            assert_eq!(at(&AUTHOR_COLORS, false), at(&AUTHOR_COLORS_LIGHT, true));
+        }
+    }
+
+    /// WCAG contrast ratio between two colors.
+    fn contrast(a: Rgb, b: Rgb) -> f64 {
+        let luminance = |c: Rgb| {
+            let [r, g, b] = c.channels().map(|v| {
+                let v = f64::from(v) / 255.0;
+                if v <= 0.03928 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            });
+            0.2126 * r + 0.7152 * g + 0.0722 * b
+        };
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn every_author_color_reads_on_its_terminal() {
+        for color in AUTHOR_COLORS_LIGHT {
+            assert!(contrast(color, Rgb::WHITE) >= 4.5, "{color:?} on white");
+        }
+        let dark = Rgb::new(0x1e, 0x1e, 0x1e);
+        for color in AUTHOR_COLORS {
+            assert!(contrast(color, dark) >= 4.5, "{color:?} on #1e1e1e");
+        }
+    }
+
+    #[test]
+    fn a_light_terminal_gets_the_deeper_colors() {
+        let t = commented(&["ana"], &["one"]);
+        let mut p = props(&t, false, None);
+        p.theme = Theme::new(true, true);
+        let laid = comment_lines(&p, 40, 0);
+        let fg = laid.lines[4].0.0.spans[0].style.fg;
+        assert_eq!(fg, Some(p.theme.rgb_color(author_color("ana", true))));
+        assert_ne!(fg, Some(p.theme.rgb_color(author_color("ana", false))));
+    }
+
+    #[test]
+    fn without_truecolor_the_author_color_is_one_of_the_256() {
+        let t = commented(&["ana"], &["one"]);
+        let mut p = props(&t, false, None);
+        p.theme = Theme::new(false, false);
+        let laid = comment_lines(&p, 40, 0);
+        assert!(matches!(
+            laid.lines[4].0.0.spans[0].style.fg,
+            Some(ratatui::style::Color::Indexed(_))
+        ));
+    }
+
+    #[test]
+    fn fallback_buttons_are_a_pencil_and_a_cross_on_the_byline() {
+        let t = commented(&["ana"], &["one"]);
         let date = moment_of(&t);
         let wide = laid(&t, 40, None);
-        let byline = text(&wide.lines[6].0.0);
-        assert!(byline.contains('…'), "{byline:?}");
-        assert!(byline.contains(&date), "the whole date stays: {byline:?}");
-        assert!(byline.ends_with("edit  delete "), "{byline:?}");
+        let byline = text(&wide.lines[4].0.0);
+        assert!(
+            byline.starts_with(&format!("ana{SEPARATOR}{date}")),
+            "{byline:?}"
+        );
+        assert!(byline.ends_with("✎  ✕"), "{byline:?}");
         assert_eq!(byline.width(), 40);
-        let kinds: Vec<_> = wide.buttons.iter().map(|b| b.kind).collect();
         let id = t.comments[0].id;
-        assert!(kinds.contains(&DetailButton::Edit(id)));
-        assert!(kinds.contains(&DetailButton::Delete(id)));
-        // Too narrow for the buttons beside the date: the byline is as it was.
-        let narrow = laid(&t, date.width() + MARGIN + 3, None);
-        let byline = text(&narrow.lines[6].0.0);
-        assert!(!byline.contains("edit"), "{byline:?}");
         let buttons: Vec<_> = wide
             .buttons
             .iter()
             .filter(|b| b.kind != DetailButton::Add)
             .collect();
-        // The buttons are on the byline's row, the delete one a column from the edge.
-        assert!(buttons.iter().all(|b| b.line == 6));
-        assert_eq!(buttons[1].right, PAD);
-        assert_eq!(buttons[0].right, PAD + "delete".width() + GAP);
+        assert_eq!(buttons.len(), 2);
+        // The buttons are on the byline's row, the delete one at the edge.
+        assert!(buttons.iter().all(|b| b.line == 4));
+        assert_eq!(
+            (buttons[1].kind, buttons[1].right, buttons[1].width),
+            (DetailButton::Delete(id), 0, 1)
+        );
+        assert_eq!(
+            (buttons[0].kind, buttons[0].right, buttons[0].width),
+            (DetailButton::Edit(id), 1 + GAP, 1)
+        );
+    }
+
+    #[test]
+    fn an_author_that_does_not_fit_beside_the_date_has_a_line_of_its_own() {
+        let author = "a very long author name";
+        let t = commented(&[author], &["one"]);
+        let date = moment_of(&t);
+        let two = laid(&t, 30, None);
+        let texts: Vec<_> = two.lines.iter().map(|((l, _), _)| text(l)).collect();
+        // Blank, tab (2), padding, then the author alone and the date with the buttons.
+        assert_eq!(texts[4], author);
+        assert!(texts[5].starts_with(&date), "{texts:?}");
+        assert!(!texts[5].contains(SEPARATOR), "{texts:?}");
+        assert!(texts[5].ends_with("✎  ✕"), "{texts:?}");
+        assert!(texts[6].starts_with('╌'), "the rule under both: {texts:?}");
+        assert!(
+            two.buttons
+                .iter()
+                .filter(|b| b.kind != DetailButton::Add)
+                .all(|b| b.line == 5)
+        );
+        // Both lines are the comment's, so a click on either highlights it.
+        assert_eq!(two.lines[4].1, Some(DetailItem::Comment(t.comments[0].id)));
+        assert_eq!(two.lines[5].1, two.lines[4].1);
+
+        // Longer than the line itself: the author is cut, the date stays whole.
+        let cut = laid(&t, 12, None);
+        let name = text(&cut.lines[4].0.0);
+        assert!(name.ends_with('…') && name.width() == 12, "{name:?}");
+        assert!(text(&cut.lines[5].0.0).starts_with(&date));
+    }
+
+    #[test]
+    fn too_narrow_for_the_buttons_beside_the_date_the_byline_has_none() {
+        let t = commented(&["ana"], &["one"]);
+        let date = moment_of(&t);
+        let narrow = laid(&t, date.width() + 3, None);
+        let byline = text(&narrow.lines[5].0.0);
+        assert!(byline.starts_with(&date), "{byline:?}");
+        assert!(!byline.contains('✎') && !byline.contains('✕'), "{byline:?}");
         assert!(narrow.buttons.iter().all(|b| b.kind == DetailButton::Add));
     }
 
     #[test]
-    fn comments_are_split_by_a_dashed_rule_in_both_densities() {
-        let t = commented(&["ana", "bo"], &["one", "two"]);
-        let laid = laid(&t, 20, None);
-        let rules: Vec<_> = laid
-            .lines
+    fn with_icons_the_buttons_are_a_pencil_and_a_trash_can_each_before_a_space() {
+        let t = commented(&["ana"], &["one"]);
+        let laid = comment_lines(&props(&t, true, None), 40, 0);
+        let byline = text(&laid.lines[4].0.0);
+        let tail = format!("{} {}{} ", icons::EDIT, " ".repeat(GAP), icons::DELETE);
+        assert!(byline.ends_with(&tail), "{byline:?}");
+        assert_eq!(byline.width(), 40);
+        let buttons: Vec<_> = laid
+            .buttons
             .iter()
-            .filter(|((line, _), _)| text(line).starts_with(" ╌"))
+            .filter(|b| b.kind != DetailButton::Add)
             .collect();
-        assert_eq!(rules.len(), 1, "between the two, not before the first");
-        assert_eq!(rules[0].1, None);
-        assert_eq!(text(&rules[0].0.0), format!(" {}", "╌".repeat(18)));
+        assert_eq!((buttons[1].right, buttons[1].width), (0, 2));
+        assert_eq!((buttons[0].right, buttons[0].width), (2 + GAP, 2));
     }
 
     #[test]
@@ -571,14 +778,115 @@ mod tests {
         let t = commented(&["ana"], &["one"]);
         let with = laid(&t, 30, None);
         let (last, item) = with.lines.last().unwrap();
-        assert!(text(&last.0).ends_with("+ comment"));
+        // A rule like the tab's, without the tab, with the button near its right end.
+        let closing_line = text(&last.0);
+        assert!(closing_line.starts_with('─'), "{closing_line:?}");
+        assert!(closing_line.ends_with("─ + comment ─"), "{closing_line:?}");
+        assert_eq!(closing_line.width(), 30);
+        assert_eq!(last.1, Join::Layout, "the rule is not copied");
         assert_eq!(*item, None);
         assert_eq!(text(&with.lines[with.lines.len() - 2].0.0).trim(), "");
         let closing = with.buttons.last().unwrap();
         assert_eq!(closing.line, with.lines.len() - 1);
         assert_eq!(closing.kind, DetailButton::Add);
+        assert_eq!(
+            (closing.right, closing.width),
+            (BUTTON_RIGHT, "+ comment".len())
+        );
         let none = laid(&commented(&[], &[]), 30, None);
-        assert_eq!(none.lines.len(), 5, "two blank lines and the box");
+        assert_eq!(none.lines.len(), 4, "a blank line and the tab");
         assert_eq!(none.buttons.len(), 1, "the header's");
+    }
+
+    #[test]
+    fn the_highlight_paints_the_lines_of_the_comment_and_its_margin_cells() {
+        use ratatui::buffer::Buffer;
+        let inner = Rect::new(1, 0, 6, 4);
+        let area = Rect::new(0, 0, 9, 4);
+        let mut buf = Buffer::empty(area);
+        buf[(3, 1)].set_bg(ratatui::style::Color::Indexed(9));
+        buf[(7, 2)].set_symbol("x");
+        let bg = Theme::default().comment_selected();
+        let (a, b) = (
+            DetailItem::Comment(CommentId::now_v7()),
+            DetailItem::CommentButton,
+        );
+        let items = [None, Some(a), Some(a), Some(b)];
+        paint_highlight(inner, Some(a), items.iter(), Theme::default(), &mut buf);
+        for x in 0..9 {
+            assert_eq!(buf[(x, 0)].bg, ratatui::style::Color::Reset, "other line");
+            assert_eq!(buf[(x, 3)].bg, ratatui::style::Color::Reset, "other line");
+        }
+        assert_eq!(buf[(0, 1)].bg, bg, "left margin");
+        assert_eq!(buf[(7, 1)].bg, bg, "right margin");
+        assert_eq!(
+            buf[(3, 1)].bg,
+            ratatui::style::Color::Indexed(9),
+            "own background kept"
+        );
+        assert_eq!(
+            buf[(7, 2)].bg,
+            ratatui::style::Color::Reset,
+            "text in the margin kept off"
+        );
+        assert_eq!(
+            buf[(8, 1)].bg,
+            ratatui::style::Color::Reset,
+            "only one cell"
+        );
+    }
+
+    fn comment_at(n: u128) -> DetailItem {
+        DetailItem::Comment(CommentId::from_uuid(uuid::Uuid::from_u128(n)))
+    }
+
+    #[test]
+    fn the_anchor_is_the_first_comment_at_or_below_the_top_of_the_screen() {
+        let (a, b) = (Some(comment_at(1)), Some(comment_at(2)));
+        let ids = [None, None, a, a, None, b, b];
+        // The text above the first comment is what the reader has in sight.
+        assert_eq!(anchor_at(&ids, 1), None);
+        assert_eq!(anchor_at(&[None, None], 0), None, "no comments at all");
+        let at = |scroll: usize| anchor_at(&ids, scroll).map(|a| (a.comment, a.line, a.scroll));
+        let id = |n| CommentId::from_uuid(uuid::Uuid::from_u128(n));
+        assert_eq!(at(2), Some((id(1), 2, 2)));
+        // In the gap between two comments, the next one is.
+        assert_eq!(at(4), Some((id(2), 5, 4)));
+        // Under the last one, the last one.
+        assert_eq!(at(7), Some((id(2), 5, 7)));
+    }
+
+    fn anchor(n: u128, line: usize, scroll: usize) -> CommentAnchor {
+        CommentAnchor {
+            comment: CommentId::from_uuid(uuid::Uuid::from_u128(n)),
+            line,
+            scroll,
+        }
+    }
+
+    #[test]
+    fn the_scroll_follows_its_comment_when_it_moves() {
+        let a = Some(comment_at(1));
+        // New lines came in above it: it was at line 4, it is at line 7.
+        let ids = [None, None, None, None, None, None, None, a];
+        assert_eq!(keep_anchor(4, Some(anchor(1, 4, 4)), false, &ids), 7);
+        // Lines went away above it (a comment deleted, the notes shrunk): it moves up.
+        let ids = [None, None, a];
+        assert_eq!(keep_anchor(4, Some(anchor(1, 4, 4)), false, &ids), 2);
+        // The scroll cannot go below the top.
+        assert_eq!(keep_anchor(1, Some(anchor(1, 4, 1)), false, &ids), 0);
+    }
+
+    #[test]
+    fn the_scroll_stays_when_it_is_not_the_anchors_or_a_reveal_or_the_comment_is_gone() {
+        let a = Some(comment_at(1));
+        let ids = [None, None, None, None, None, None, None, a];
+        // The reader scrolled since the anchor was taken.
+        assert_eq!(keep_anchor(5, Some(anchor(1, 4, 4)), false, &ids), 5);
+        // A comment brought into sight is shown where the reveal puts it.
+        assert_eq!(keep_anchor(4, Some(anchor(1, 4, 4)), true, &ids), 4);
+        // The comment is not in the detail any more.
+        assert_eq!(keep_anchor(4, Some(anchor(2, 4, 4)), false, &ids), 4);
+        assert_eq!(keep_anchor(4, None, false, &ids), 4);
     }
 }

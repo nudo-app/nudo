@@ -44,7 +44,7 @@ impl AfterLoad {
                 }
                 app.select_moved(id);
             }
-            Some(Select::Commented(id)) => app.scroll_to_end_of(id),
+            Some(Select::Commented(id, comment)) => app.highlight_new_comment(id, comment),
             None => {}
         }
     }

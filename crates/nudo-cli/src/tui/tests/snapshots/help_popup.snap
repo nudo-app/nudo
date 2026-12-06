@@ -2,22 +2,22 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x36: the help popup over the list"
 ---
-| nudo [git] (/srv/code/nu┌ keys · any key closes ─────────────────────────┐             ● host:7878 |
+| nudo [git] (/srv/code/nu┌ keys · any key closes ─────────────────────────┐                         |
 |                         │ ↑ ↓ j k   move (open task: subtasks, scroll)   │                         |
 |                         │ ← →       move focus, open task or subtask     │────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮           │ home end  top / bottom                         │                        │|
 |   ╵╵ ╰╯ └╯ ╰╯           │ tab ⇧tab  next / prev view                     │                        │|
 |   vx.y.z                │ 1 2 3 4   Today Upcoming All Inbox             │                        │|
-| ────────────────────────│ 0         starting project                     │                        │|
-|   Today                 │ esc       close task, clear search             │                        │|
-|   Upcoming              │ f F enter choose a link, follow or open it     │                        │|
-|   All                   │ -         back after following a link          │                        │|
-| ────────────────────────│ space     done / not done, fold section        │                        │|
-|   Inbox                 │ z         fold / unfold subtasks (click ▸ ▾)   │                        │|
-| ────────────────────────│ a         add task or subtask (title @fri: due)│                        │|
-| ▌ nudo                  │ e         edit title or comment (sidebar: name)│                        │|
-|   other                 │ d         due: today, fri, +3d…                │                        │|
-|                         │ t         due today                            │                        │|
+|   ● host:7878           │ 0         starting project                     │                        │|
+| ────────────────────────│ esc       close task, clear search             │                        │|
+|   Today                 │ f F enter choose a link, follow or open it     │                        │|
+|   Upcoming              │ -         back after following a link          │                        │|
+|   All                   │ space     done / not done, fold section        │                        │|
+| ────────────────────────│ z         fold / unfold subtasks (click ▸ ▾)   │                        │|
+|   Inbox                 │ a         add task or subtask (title @fri: due)│                        │|
+| ────────────────────────│ e         edit title or comment (sidebar: name)│                        │|
+| ▌ nudo                  │ d         due: today, fri, +3d…                │                        │|
+|   other                 │ t         due today                            │                        │|
 |                         │ +         postpone one day                     │                        │|
 |                         │ n         quick notes (several lines: $EDITOR) │                        │|
 |                         │ N         notes in $EDITOR                     │                        │|

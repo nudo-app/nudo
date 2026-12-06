@@ -9,10 +9,11 @@ pub const GIT: &str = "\u{e725}";
 pub const TODAY: &str = "\u{f017}";
 /// Calendar (`nf-fa-calendar`).
 pub const UPCOMING: &str = "\u{f073}";
-/// Double angle right (`nf-fa-angle_double_right`), the button that shows the sidebar.
-pub const UNFOLD: &str = "\u{f101}";
-/// Double angle left (`nf-fa-angle_double_left`), the button that hides the sidebar.
-pub const FOLD: &str = "\u{f100}";
+/// Double angle right (`nf-fa-angle_double_right`), the button that hides the sidebar.
+pub const ANGLES_RIGHT: &str = "\u{f101}";
+/// Double angle left (`nf-fa-angle_double_left`), the button that brings back what is to the
+/// left: the sidebar, or the list over a lone detail.
+pub const ANGLES_LEFT: &str = "\u{f100}";
 /// Outward arrows (`nf-fa-expand`), the button that puts the list or the open task over the whole
 /// screen.
 pub const EXPAND: &str = "\u{f065}";
@@ -24,14 +25,16 @@ pub const ALL: &str = "\u{f03a}";
 pub const INBOX: &str = "\u{f01c}";
 /// Tag (`nf-fa-tag`), the button that filters the list by labels.
 pub const TAG: &str = "\u{f02b}";
-/// Laptop (`nf-fa-laptop`), connected to a server on this machine.
+/// Laptop (`nf-fa-laptop`), a server on this machine.
 pub const LOCAL: &str = "\u{f109}";
-/// Server (`nf-fa-server`), connected to a remote server.
-pub const REMOTE: &str = "\u{f233}";
+/// Server (`nf-fa-server`), before the warning that the server speaks another API level.
+pub const SERVER: &str = "\u{f233}";
 /// Rotating arrows (`nf-fa-refresh`), connecting.
 pub const CONNECTING: &str = "\u{f021}";
-/// Broken link (`nf-fa-chain_broken`), offline.
-pub const OFFLINE: &str = "\u{f127}";
+/// Cloud (`nf-oct-cloud`), the server while it is not offline.
+pub const CLOUD: &str = "\u{f4ac}";
+/// Cloud offline (`nf-oct-cloud_offline`), offline.
+pub const OFFLINE: &str = "\u{f4ad}";
 /// Sticky note (`nf-fa-sticky_note_o`), a task with notes; the space before sets it off the
 /// title and the one after lets the terminal draw it big.
 pub const NOTES: &str = " \u{f24a} ";
@@ -42,5 +45,9 @@ pub const COMMENTS: &str = " \u{f0e5} ";
 pub const NOTES_AND_COMMENTS: &str = " \u{f24a}  \u{f0e5} ";
 /// Bolt (`nf-fa-bolt`), before a task's stage, which is set automatically.
 pub const AUTO: &str = "\u{f0e7}";
+/// Pencil (`nf-fa-pencil`), the button that edits a comment.
+pub const EDIT: &str = "\u{f040}";
+/// Trash can (`nf-fa-trash_o`), the button that deletes a comment.
+pub const DELETE: &str = "\u{f014}";
 /// Warning sign (`nf-fa-warning`), overdue.
 pub const OVERDUE: &str = "\u{f071}";

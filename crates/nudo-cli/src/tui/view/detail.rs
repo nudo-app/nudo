@@ -16,14 +16,16 @@ use super::detail_comments::{self, ButtonSpot, CommentsProps, LaidComments};
 use super::detail_deps::Unloaded;
 use super::detail_labels::{self, LabelSpot};
 use super::detail_links::{self, links_in};
+use super::detail_margin::{Edge, on_screen_lines, reach_the_margin, tab_edges};
 use super::detail_section::{SECTION_LEAD, section_header};
+use super::detail_table::is_boxed;
 use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_frame, panel};
 use super::task_row::{check_and_title, title_spans};
 use super::text_selection;
-use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::{DetailButton, Nav, PanelMap, PanelScroll, ScrollPanel};
-use crate::tui::app::select::{DetailText, Selection, TextRow};
+use crate::tui::app::select::{DetailText, Link, Selection, TextRow};
+use crate::tui::app::{CommentAnchor, DetailItem};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::links::TaskRefs;
@@ -62,6 +64,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub selection: Option<&'a Selection>,
     /// First visible line, as the state has it.
     pub scroll: usize,
+    /// The comment the last frame had at the top of the screen, which the scroll follows.
+    pub anchor: Option<CommentAnchor>,
     /// The client's today, which its dates are relative to.
     pub today: NaiveDate,
     pub theme: Theme,
@@ -83,6 +87,9 @@ pub(in crate::tui) struct DetailMap {
     pub area: Rect,
     /// First visible line, capped at the last screenful.
     pub scroll: usize,
+    /// The comment at the top of the screen, when it is in the comments, for the next frame
+    /// to keep it there.
+    pub anchor: Option<CommentAnchor>,
     /// The text as laid out, to select it; `None` when it could not be laid out row for
     /// row.
     pub text: Option<DetailText>,
@@ -112,22 +119,31 @@ struct Laid {
     labels: Vec<LabelSpot>,
     buttons: Vec<ButtonSpot>,
     hyperlinks: Vec<Hyperlink>,
+    /// The lines that are the detail's own boxes and rules, which reach the margin.
+    edges: Vec<(usize, Edge)>,
 }
 
 impl DetailPane<'_> {
     /// Draws the task in `area`. Beside another panel it has a frame; alone, it needs none,
-    /// and its text runs up to its scrollbar. With a button, it crosses the frame's top edge.
-    pub(in crate::tui) fn render(self, area: Rect, buf: &mut Buffer) -> DetailMap {
+    /// and its text runs up to its scrollbar, or to the right edge while it fits. With a button, it crosses the frame's top edge.
+    pub(in crate::tui) fn render(mut self, area: Rect, buf: &mut Buffer) -> DetailMap {
         let PanelProps {
             focused, framed, ..
         } = self.panel;
-        let (nav, inner) = if framed {
+        let (nav, inner, laid) = if framed {
             let content = panel(area, buf, focused, self.theme);
             let nav = button_on_frame(area, self.panel.nav, self.icons, buf, self.theme);
-            (nav, content.inner(Margin::new(1, 0)))
+            let inner = content.inner(Margin::new(1, 0));
+            // A blank row keeps the title off the frame's top edge and the buttons on it.
+            let inner = Rect {
+                y: inner.y.saturating_add(1).min(inner.bottom()),
+                height: inner.height.saturating_sub(1),
+                ..inner
+            };
+            (nav, inner, self.lines(inner.width as usize))
         } else {
-            // The scrollbar goes in the last column, right after the text.
-            (None, area.inner(Margin::new(1, 1)))
+            let (inner, laid) = self.unframed(area);
+            (None, inner, laid)
         };
         let Laid {
             lines,
@@ -136,34 +152,36 @@ impl DetailPane<'_> {
             labels,
             buttons,
             hyperlinks,
-        } = self.lines(inner.width as usize);
+            edges,
+        } = laid;
         let refs = self.link_refs();
         let links = links_in(&lines, &refs, &hyperlinks, self.theme.markdown().task_link);
         let rows: Vec<TextRow> = lines
             .iter()
             .map(|(line, join)| TextRow::new(line, *join))
             .collect();
-        let paragraph = Paragraph::new(lines.into_iter().map(|(line, _)| line).collect::<Vec<_>>())
-            .wrap(Wrap { trim: false });
+        let paragraph = Paragraph::new(
+            lines
+                .iter()
+                .map(|(line, _)| line.clone())
+                .collect::<Vec<_>>(),
+        )
+        .wrap(Wrap { trim: false });
         let total = paragraph.line_count(inner.width);
         let last = total.saturating_sub(inner.height as usize);
         let height = usize::from(inner.height);
-        let chosen = match self.highlighted {
-            Some(DetailItem::Link(at)) => links.get(at).cloned(),
-            _ => None,
-        };
-        let scroll = match (self.highlighted, &chosen) {
-            (_, Some(link)) if self.reveal => detail_links::reveal(self.scroll, link, height),
-            // A link has no lines among the items: nothing moves.
-            (Some(item), None) if self.reveal => self.reveal(&ids, &clicks, item, height),
-            _ => self.scroll,
-        }
-        .min(last);
+        let in_step = total == rows.len();
+        let (chosen, scroll) = self.scroll_to(&links, [&ids, &clicks], last, height, in_step);
         paragraph.scroll((to_u16(scroll), 0)).render(inner, buf);
+        let buttons = detail_comments::one_add_button(buttons, inner, scroll, buf);
+        // A scrollbar on the frame keeps the right margin, a cell between it and the boxes.
+        let right = framed && total <= height;
+        let edges = on_screen_lines(&lines, edges, in_step, inner.width);
+        reach_the_margin(inner, right, scroll, &edges, buf);
+        self.paint_highlight(inner, &ids[scroll.min(ids.len())..], in_step, buf);
         // Every line is laid out to fit already; one the paragraph wraps again (only in a
         // detail too narrow for a field's label) would put the rows out of step with the
         // screen, so then nothing can be selected or clicked.
-        let in_step = total == rows.len();
         let detail_buttons: Vec<_> = buttons
             .into_iter()
             .filter(|_| in_step)
@@ -206,6 +224,7 @@ impl DetailPane<'_> {
         DetailMap {
             area,
             scroll,
+            anchor: detail_comments::anchor_at(&ids, scroll).filter(|_| in_step),
             text,
             items,
             labels,
@@ -213,6 +232,47 @@ impl DetailPane<'_> {
             nav,
             scrollbar,
         }
+    }
+
+    /// The link the highlight is on, if any, and the first line to show: the scroll, kept on
+    /// its comment (see [`detail_comments::keep_anchor`]), moved to bring the highlight into sight when it has just moved, and capped at `last`.
+    fn scroll_to(
+        &mut self,
+        links: &[Link],
+        [ids, clicks]: [&[Option<DetailItem>]; 2],
+        last: usize,
+        height: usize,
+        in_step: bool,
+    ) -> (Option<Link>, usize) {
+        if in_step {
+            // Comments that came in above what is on screen do not move it.
+            self.scroll = detail_comments::keep_anchor(self.scroll, self.anchor, self.reveal, ids);
+        }
+        let chosen = match self.highlighted {
+            Some(DetailItem::Link(at)) => links.get(at).cloned(),
+            _ => None,
+        };
+        let scroll = match (self.highlighted, &chosen) {
+            (_, Some(link)) if self.reveal => detail_links::reveal(self.scroll, link, height),
+            // A link has no lines among the items: nothing moves.
+            (Some(item), None) if self.reveal => self.reveal(ids, clicks, item, height),
+            _ => self.scroll,
+        }
+        .min(last);
+        (chosen, scroll)
+    }
+
+    /// Paints the highlighted comment's background over `inner`, whose lines show `items`,
+    /// when those are in step with the screen.
+    fn paint_highlight(
+        &self,
+        inner: Rect,
+        items: &[Option<DetailItem>],
+        in_step: bool,
+        buf: &mut Buffer,
+    ) {
+        let highlighted = self.highlighted.filter(|_| in_step);
+        detail_comments::paint_highlight(inner, highlighted, items.iter(), self.theme, buf);
     }
 
     /// The short ids the detail draws as links: the ones written in the notes and the
@@ -233,6 +293,35 @@ impl DetailPane<'_> {
         Cow::Owned(refs)
     }
 
+    /// Where the text of a detail with no frame goes in `area`, laid out: a column in from
+    /// the left, and up to the right edge while it fits, or else a column short of the
+    /// scrollbar, which takes the last one.
+    fn unframed(&self, area: Rect) -> (Rect, Laid) {
+        let inner = area.inner(Margin::new(1, 1));
+        let wide = Rect {
+            width: (inner.width + 1).min(area.width.saturating_sub(1)),
+            ..inner
+        };
+        let laid = self.lines(wide.width as usize);
+        let total = Paragraph::new(
+            laid.lines
+                .iter()
+                .map(|(line, _)| line.clone())
+                .collect::<Vec<_>>(),
+        )
+        .wrap(Wrap { trim: false })
+        .line_count(wide.width);
+        if total <= usize::from(wide.height) {
+            return (wide, laid);
+        }
+        // A blank column between the text and the scrollbar, as the frame's margin leaves.
+        let inner = Rect {
+            width: inner.width.saturating_sub(1),
+            ..inner
+        };
+        (inner, self.lines(inner.width as usize))
+    }
+
     /// Every line of the detail, `width` columns wide: the title, its labels and the table of
     /// its fields, the subtasks if it has any, the notes and the comments.
     fn lines(&self, width: usize) -> Laid {
@@ -242,12 +331,21 @@ impl DetailPane<'_> {
         lines.extend(label_lines);
         let mut ids = vec![None; lines.len()];
         let (header, header_ids, mut hyperlinks) = self.header_table(width, lines.len());
+        let mut edges = Vec::new();
+        let header_at = lines.len();
+        if is_boxed(width) {
+            edges.extend((header_at..header_at + header.len()).map(|at| (at, Edge::Box)));
+        } else {
+            // The rule under the title of a header with no frame.
+            edges.push((header_at, Edge::Rule));
+        }
         lines.extend(header);
         ids.extend(header_ids);
         ids.resize(lines.len(), None);
         let mut gap_clicks = Vec::new();
         let subtasks_at = lines.len();
         if self.subtask_counts.1 > 0 {
+            edges.extend(tab_edges(subtasks_at + SECTION_LEAD, width));
             for (line, id, click) in self.subtask_lines(width) {
                 lines.push(line);
                 ids.push(id);
@@ -261,6 +359,7 @@ impl DetailPane<'_> {
         } else {
             SECTION_LEAD - 1
         };
+        edges.extend(tab_edges(lines.len() + lead, width));
         let (notes, note_links) = self.notes_lines(width, lines.len(), lead);
         let remote_links = hyperlink::count(&hyperlinks);
         hyperlinks.extend(
@@ -276,12 +375,16 @@ impl DetailPane<'_> {
             theme: self.theme,
             highlighted: self.highlighted,
             refs: &self.refs,
+            icons: self.icons,
         };
         let LaidComments {
             lines: comment_lines,
             buttons,
             links,
+            closing,
         } = detail_comments::comment_lines(&comments, width, lines.len());
+        edges.extend(tab_edges(lines.len() + SECTION_LEAD, width));
+        edges.extend(closing.map(|at| (at, Edge::Rule)));
         let (comment_lines, comment_ids): (Vec<_>, Vec<_>) = comment_lines.into_iter().unzip();
         lines.extend(comment_lines);
         ids.extend(comment_ids);
@@ -296,6 +399,7 @@ impl DetailPane<'_> {
             labels,
             buttons,
             hyperlinks,
+            edges,
         }
     }
 
@@ -394,6 +498,7 @@ mod tests {
             refs: TaskRefs::default(),
             unloaded: Vec::new(),
             selection: None,
+            anchor: None,
             scroll: 0,
             today: day("2026-10-19"),
             theme: Theme::default(),
@@ -477,7 +582,8 @@ mod tests {
             (lines, map, header)
         };
         let (lines, map, header) = draw(None);
-        let rule = format!("  {}", "╌".repeat(36));
+        // It fits, so the text takes the scrollbar's column too.
+        let rule = format!("  {}", "╌".repeat(37));
         assert_eq!(lines, ["", "  ○ a", &rule, "  ○ b", &rule, "  ○ c", ""]);
         let items = map.items.unwrap().lines;
         let item = |i: usize| Some(DetailItem::Subtask(subs[i].id));
@@ -494,7 +600,7 @@ mod tests {
             map.items.unwrap().lines[header + 1..header + 8],
             [item(0), item(0), item(1), item(1), item(1), item(2), None]
         );
-        let half = |c: &str, h: &str| format!(" {c}{}", h.repeat(37));
+        let half = |c: &str, h: &str| format!(" {c}{}", h.repeat(38));
         assert_eq!(lines[2], half("▗", "▄"));
         assert_eq!(lines[3], " ▌○ b");
         assert_eq!(lines[4], half("▝", "▀"));
@@ -576,7 +682,7 @@ mod tests {
         shown.render(area, &mut buf);
         let rows = screen(&buf);
         let header = rows.iter().position(|r| r.contains("SUBTASKS")).unwrap();
-        assert!(rows[header].starts_with(" │ SUBTASKS  3/4"), "{rows:#?}");
+        assert!(rows[header].starts_with("│ SUBTASKS  3/4"), "{rows:#?}");
         assert_eq!(rows[header + 2], "  ○ the first");
 
         // With every subtask hidden the header stays.
@@ -587,7 +693,7 @@ mod tests {
         assert!(
             screen(&buf)
                 .iter()
-                .any(|r| r.starts_with(" │ SUBTASKS  3/4"))
+                .any(|r| r.starts_with("│ SUBTASKS  3/4"))
         );
     }
 
@@ -602,16 +708,17 @@ mod tests {
         let map = pane(&parent, vec![&open, &done]).render(area, &mut buf);
         let rows = screen(&buf);
         assert_eq!(rows[1], " ○ due today");
-        let cell =
-            |label: &str, value: &str| format!(" │ {}│ {value}", pad_to_width(label, LABEL_WIDTH));
-        assert!(rows[2].starts_with(" ╭──────────┬"), "{rows:#?}");
+        let cell = |label: &str, value: &str| {
+            format!("│ {}│ {value}", pad_to_width(label, LABEL_WIDTH + 1))
+        };
+        assert!(rows[2].starts_with("╭───────────┬"), "{rows:#?}");
         assert!(rows[3].starts_with(&cell("id", "abc100")), "{rows:#?}");
-        assert!(rows[4].starts_with(" ├──────────┼"), "{rows:#?}");
+        assert!(rows[4].starts_with("├───────────┼"), "{rows:#?}");
         assert!(rows[5].starts_with(&cell("project", "nudo")));
         assert!(rows[7].starts_with(&cell("due", "Mon 19 Oct")));
-        assert!(rows[11].starts_with(" ╰──────────┴"), "{rows:#?}");
+        assert!(rows[11].starts_with("╰───────────┴"), "{rows:#?}");
         let header = rows.iter().position(|r| r.contains("SUBTASKS")).unwrap();
-        assert!(rows[header].starts_with(" │ SUBTASKS  1/2"), "{rows:#?}");
+        assert!(rows[header].starts_with("│ SUBTASKS  1/2"), "{rows:#?}");
         assert_eq!(
             rows[header + 2..header + 4],
             ["  ○ the first", "  ◉ the second"]
@@ -620,9 +727,17 @@ mod tests {
         assert_eq!(map.scroll, 0);
         // Every line of the text, laid out row for row, can be selected.
         let text = map.text.expect("the text as laid out");
-        assert_eq!(text.inner, Rect::new(1, 1, 38, 38));
-        assert_eq!(text.rows.len(), 29, "{rows:#?}");
+        // It fits: the text runs up to the right edge, over the scrollbar's column.
+        assert_eq!(text.inner, Rect::new(1, 1, 39, 38));
+        assert_eq!(text.rows.len(), 26, "{rows:#?}");
         assert_eq!(text.last, 0);
+
+        // Too short for it, the text leaves the last column to the scrollbar and a blank one
+        // before it.
+        let mut buf = Buffer::empty(Rect::new(0, 0, 40, 12));
+        let map = pane(&parent, vec![&open, &done]).render(buf.area, &mut buf);
+        assert_eq!(map.text.expect("the text").inner, Rect::new(1, 1, 37, 10));
+        assert!(map.scrollbar.is_some());
     }
 
     /// The subtask the map gives each screen row of `buf`, by its title's first word.
@@ -654,7 +769,8 @@ mod tests {
         let area = Rect::new(0, 0, 40, 24);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
-        let inner = Rect::new(1, 1, 38, 22);
+        // It scrolls: a blank column before the scrollbar.
+        let inner = Rect::new(1, 1, 37, 22);
         let sub_map = map.items.as_ref().unwrap();
         assert_eq!((sub_map.area, sub_map.inner), (area, inner));
         assert_eq!(sub_map.lines.len(), 22);

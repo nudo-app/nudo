@@ -10,7 +10,7 @@ use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use super::select::{DetailText, ListText};
-use super::{App, Chip, DetailItem, Focus, Modal, View};
+use super::{App, Chip, CommentAnchor, DetailItem, Focus, Modal, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
 
@@ -59,6 +59,8 @@ pub struct FrameMap {
     pub scroll: Scroll,
     /// First visible line of the open task, when the detail was drawn.
     pub detail_scroll: Option<usize>,
+    /// The comment at the top of the open task's screen, when it is in the comments.
+    pub detail_anchor: Option<CommentAnchor>,
     /// How the input in the footer was laid out (its first visible row and its wrap),
     /// when one was drawn.
     pub input: Option<InputDrawn>,
@@ -78,6 +80,7 @@ impl App {
         self.scroll = map.scroll;
         if let Some(line) = map.detail_scroll {
             self.set_detail_scroll(line);
+            self.detail.set_anchor(map.detail_anchor);
         }
         // What is open scrolls on its own: it keeps what the frame settled for it.
         let (input, picker, help) = (map.input, map.picker_scroll, map.help_scroll);

@@ -76,16 +76,16 @@ fn the_detail_lists_what_the_task_depends_on_and_what_it_blocks() {
     let screen = render(&mut f.app, W, H);
     let id = |task| short_id(&task);
     assert!(
-        screen.contains(&format!("waiting  │ [{}] late one", id(f.late))),
+        screen.contains(&format!("waiting   │ [{}] late one", id(f.late))),
         "{screen}"
     );
     assert!(
-        screen.contains(&format!("│          │ [{}] next week", id(f.later))),
+        screen.contains(&format!("│           │ [{}] next week", id(f.later))),
         "{screen}"
     );
     let blocked = id_of(&f.app, "other today");
     assert!(
-        screen.contains(&format!("blocks   │ [{}] other today", id(blocked))),
+        screen.contains(&format!("blocks    │ [{}] other today", id(blocked))),
         "{screen}"
     );
 }
@@ -113,7 +113,7 @@ fn a_task_that_is_not_loaded_shows_as_text_with_its_project() {
         .position(|r| r.contains(&format!("[{}] far, far away", short_id(&far.id))))
         .unwrap_or_else(|| panic!("{screen}"));
     assert!(
-        rows[at + 1].contains("│          │          (other)"),
+        rows[at + 1].contains("│           │          (other)"),
         "{screen}"
     );
     let links = &f.app.frame_map().detail_text.as_ref().unwrap().links;
@@ -185,8 +185,8 @@ fn a_task_whose_dependencies_are_done_is_not_blocked() {
     );
     f.press(KeyCode::Right);
     let screen = render(&mut f.app, W, H);
-    assert!(screen.contains("depends  │"), "{screen}");
-    assert!(!screen.contains("waiting  │"), "{screen}");
+    assert!(screen.contains("depends   │"), "{screen}");
+    assert!(!screen.contains("waiting   │"), "{screen}");
 }
 
 #[test]
@@ -198,8 +198,8 @@ fn a_completed_task_keeps_the_depends_label() {
     task.completed_at = Some(local_noon(TODAY));
     set_tasks(&mut f.app, tasks);
     let screen = render(&mut f.app, W, H);
-    assert!(screen.contains("depends  │"), "{screen}");
-    assert!(!screen.contains("waiting  │"), "{screen}");
+    assert!(screen.contains("depends   │"), "{screen}");
+    assert!(!screen.contains("waiting   │"), "{screen}");
 }
 
 #[test]
@@ -210,10 +210,10 @@ fn the_waiting_label_is_in_the_warning_colour() {
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer().clone();
     let screen = buffer_text(&buffer);
-    let (x, y) = spot(&screen, "waiting  │");
+    let (x, y) = spot(&screen, "waiting   │");
     let warning = Theme::default().warning();
     assert!((x..x + 7).all(|x| buffer[(x, y)].fg == warning), "{screen}");
-    let (x, y) = spot(&screen, "blocks   │");
+    let (x, y) = spot(&screen, "blocks    │");
     assert_ne!(buffer[(x, y)].fg, warning);
 }
 
@@ -395,7 +395,7 @@ fn a_title_that_wraps_stays_beside_its_id_and_is_one_dependency() {
     );
     // A click on the second row of the title highlights the dependency, with the bar in the
     // column after the separator.
-    let (x, y) = spot(&screen, "│          │          whose");
+    let (x, y) = spot(&screen, "│           │          whose");
     click(&mut f.app, (x + 13, y));
     assert_eq!(f.app.detail().item(), Some(dependency(f.today, f.late)));
     let screen = render(&mut f.app, W, H);

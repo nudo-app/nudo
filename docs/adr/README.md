@@ -72,7 +72,7 @@ What follows, good and bad, including what is not built yet.
 | [0027](0027-tokenless-nudod-refuses-cross-site-requests.md) | A nudod without a token refuses cross-site and DNS-rebinding requests | 2026-11-09 | Accepted |
 | [0028](0028-control-characters-refused-in-text-and-escaped-on-output.md) | Control characters are refused in stored text and escaped on output | 2026-11-09 | Accepted, amended by 0032 |
 | [0029](0029-per-project-labels-with-rgb-colors.md) | Labels belong to a project and have an RGB color | 2026-11-10 | Accepted; amended by 0075 |
-| [0030](0030-task-comments.md) | Comments travel inside their task and are deleted for good | 2026-11-13 | Accepted, amended by 0031, 0040 and 0041 |
+| [0030](0030-task-comments.md) | Comments travel inside their task and are deleted for good | 2026-11-13 | Accepted, amended by 0031, 0040, 0041 and 0077 |
 | [0031](0031-look-up-one-comment.md) | One comment can be looked up by a fragment of its ID | 2026-11-13 | Accepted, amended by 0065 |
 | [0032](0032-tui-links-as-osc-8-hyperlinks.md) | Links in the TUI are OSC 8 hyperlinks | 2026-11-13 | Accepted; amends 0028, amended by 0033 |
 | [0033](0033-tui-opens-web-links-on-a-plain-click.md) | The TUI opens web, mail and file links on a plain click | 2026-11-13 | Accepted; amends 0032 |
@@ -87,7 +87,7 @@ What follows, good and bad, including what is not built yet.
 | [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) | The new-task input captures the mouse for its date buttons | 2026-11-16 | Accepted, amended by 0043; refines 0036 |
 | [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) | The new-task input offers the project's labels as toggles | 2026-11-16 | Accepted, amended by 0044; amends 0042 |
 | [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) | The new-task input opens the labels popup from a «more…» button | 2026-11-16 | Accepted; amends 0043 |
-| [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047, 0055 and 0061 |
+| [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047, 0055, 0061 and 0077 |
 | [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted; amends 0038 and 0039 |
 | [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045 |
 | [0048](0048-devices-pair-with-a-single-use-code.md) | Devices pair with a single-use code | 2026-11-17 | Accepted; amends 0012, amended by 0066 |
@@ -97,13 +97,13 @@ What follows, good and bad, including what is not built yet.
 | [0052](0052-m-moves-a-task-under-another-task-or-to-another-project.md) | `m` moves a task under another task, to the top level or to another project | 2026-11-17 | Accepted |
 | [0053](0053-publish-the-image-to-ghcr-with-kaniko.md) | The nudod image is published to ghcr.io on a version tag, built with kaniko | 2026-11-17 | Accepted |
 | [0054](0054-a-due-date-with-a-time-is-a-local-wall-clock-time.md) | A due date with a time is a local wall-clock time | 2026-11-17 | Accepted |
-| [0055](0055-the-code-of-the-notes-has-a-colour-of-its-own.md) | The code of the notes has a colour of its own, with no background | 2026-11-18 | Accepted; amends 0045 |
+| [0055](0055-the-code-of-the-notes-has-a-colour-of-its-own.md) | The code of the notes has a colour of its own, with no background | 2026-11-18 | Accepted; amends 0045; amended by 0056 and 0078 |
 | [0056](0056-code-blocks-are-highlighted-by-the-language-of-their-fence.md) | Code blocks are highlighted by the language of their fence | 2026-11-19 | Accepted; amends 0045, 0055; amended by 0058 |
 | [0057](0057-the-shutdown-waits-ten-seconds-for-open-connections.md) | The shutdown waits ten seconds for open connections | 2026-11-27 | Accepted; amends 0050 |
 | [0058](0058-the-highlight-cache-is-least-recently-used.md) | The highlight cache keeps 256 blocks, least recently used out first | 2026-11-27 | Accepted; amends 0056 |
 | [0059](0059-tasks-depend-on-other-tasks-and-blocked-is-derived.md) | Tasks depend on other tasks, and "blocked" is derived | 2026-11-27 | Accepted |
 | [0060](0060-dragging-over-a-list-task-selects-its-id-and-title.md) | Dragging over a task of the list selects its id and title | 2026-11-27 | Accepted; completes 0036 |
-| [0061](0061-a-highlighted-comment-is-marked-by-a-thin-bar.md) | A highlighted comment is marked by a thin bar, its byline sits on a band, and the comments have mouse buttons | 2026-11-27 | Accepted; amends 0045, amended by 0070 |
+| [0061](0061-a-highlighted-comment-is-marked-by-a-thin-bar.md) | A highlighted comment is marked by a thin bar, its byline sits on a band, and the comments have mouse buttons | 2026-11-27 | Accepted; amends 0045, amended by 0070 and 0077 |
 | [0062](0062-exit-codes-tell-usage-errors-and-partial-failures-apart.md) | Exit codes tell usage errors and partial failures apart | 2026-11-27 | Accepted |
 | [0063](0063-invalid-input-carries-a-stable-reason.md) | Invalid input carries a stable reason | 2026-11-27 | Accepted; amends 0021 |
 | [0064](0064-a-clean-shutdown-leaves-a-marker-in-the-backup-folder.md) | A clean shutdown leaves a marker in the backup folder | 2026-11-27 | Accepted; amends 0007 |
@@ -119,3 +119,6 @@ What follows, good and bad, including what is not built yet.
 | [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md) | Automatic pills are square, and a task shows its stage as one | 2026-12-03 | Accepted; amends 0072; amended by 0076 |
 | [0075](0075-pill-text-is-black-or-white-by-apca.md) | Pill text is black or white by APCA | 2026-12-03 | Accepted; amends 0029 |
 | [0076](0076-automatic-marks-are-text-and-the-project-leads-the-title.md) | Automatic marks are text, and the project leads the title | 2026-12-05 | Accepted; amends 0074 |
+| [0077](0077-a-highlighted-comment-has-a-faint-background.md) | A highlighted comment has a faint background, and its byline is a plain line | 2026-12-06 | Accepted; amends 0030, 0045 and 0061 |
+| [0078](0078-the-code-of-the-notes-is-lavender.md) | The code of the notes is lavender | 2026-12-06 | Accepted; amends 0055 |
+| [0079](0079-links-are-underlined-with-dots.md) | Links are underlined with dots | 2026-12-06 | Accepted |

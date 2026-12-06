@@ -70,7 +70,7 @@ use changes::Changes;
 pub use chrome::{Chrome, Live, Status};
 pub use data::Data;
 use data::RowsStale;
-pub use detail::{Detail, DetailItem};
+pub use detail::{CommentAnchor, Detail, DetailItem};
 pub use focus::{Focus, HintContext, Target, Viewpoint};
 use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;

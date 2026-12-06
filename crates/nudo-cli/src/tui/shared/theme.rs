@@ -44,6 +44,11 @@ impl Theme {
         }
     }
 
+    /// The terminal has a light background.
+    pub fn is_light(self) -> bool {
+        self.light
+    }
+
     /// The same theme on a terminal whose background is `rgb`.
     pub fn with_background(self, rgb: (u8, u8, u8)) -> Self {
         Self {
@@ -229,12 +234,10 @@ impl Theme {
         Style::new().bg(self.background_of(&self.styles.surfaces.highlight))
     }
 
-    /// Background and text of the band behind a comment's byline, as a `(bg, fg)` pair.
-    pub fn comment_header(self) -> (Color, Color) {
-        self.pill_on(
-            &self.styles.surfaces.comment_header,
-            self.styles.palette.text,
-        )
+    /// Background of the highlighted comment in the detail: the faintest of the surfaces,
+    /// since it lies under the comment's text.
+    pub fn comment_selected(self) -> Color {
+        self.background_of(&self.styles.surfaces.comment_selected)
     }
 
     /// Background and text of a pill on `surface`, as a `(bg, fg)` pair: a shade off the
@@ -303,15 +306,17 @@ impl Theme {
     /// ([`text_color`]). Terminals without 24-bit color get the nearest colors of the
     /// 256-color palette.
     pub fn label_pill(self, color: Rgb) -> (Color, Color) {
-        let to_color = |rgb: Rgb| {
-            if self.truecolor {
-                let [r, g, b] = rgb.channels();
-                Color::Rgb(r, g, b)
-            } else {
-                Color::Indexed(nearest_256(rgb))
-            }
-        };
-        (to_color(color), to_color(text_color(color)))
+        (self.rgb_color(color), self.rgb_color(text_color(color)))
+    }
+
+    /// `rgb` as a color: itself with 24-bit color, else the nearest of the 256-color palette.
+    pub fn rgb_color(self, rgb: Rgb) -> Color {
+        if self.truecolor {
+            let [r, g, b] = rgb.channels();
+            Color::Rgb(r, g, b)
+        } else {
+            Color::Indexed(nearest_256(rgb))
+        }
     }
 
     /// Background and text of the pill of a label that has no color: the fixed colors of
@@ -411,6 +416,16 @@ mod tests {
         let (bg, fg) = theme.label_pill(Rgb::new(0xfb, 0xca, 0x04));
         assert_eq!(bg, Color::Rgb(0xfb, 0xca, 0x04));
         assert_eq!(fg, Color::Rgb(0, 0, 0));
+    }
+
+    #[test]
+    fn a_color_is_itself_with_truecolor_and_the_nearest_of_256_without() {
+        let rgb = Rgb::new(0xb6, 0x02, 0x05);
+        assert_eq!(
+            Theme::new(false, true).rgb_color(rgb),
+            Color::Rgb(0xb6, 2, 5)
+        );
+        assert_eq!(Theme::new(false, false).rgb_color(rgb), Color::Indexed(124));
     }
 
     #[test]

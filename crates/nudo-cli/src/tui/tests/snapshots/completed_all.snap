@@ -2,29 +2,29 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x28: every completed task, done today, yesterday and before"
 ---
-| nudo [git] (/srv/code/nudo)  done: all  [labels]                                       ● host:7878 |
+| nudo [git] (/srv/code/nudo)  done: all  [labels]                                                   |
 |                                                                                                    |
-|                                ╭──────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮              «   │ ▾ Overdue  1                                                     ▐|
-|   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ late one                                                     ▐|
-|   vx.y.z                       ▐     ◷ 15 Oct                                                     ▐|
-| ─────────────────────────────  │                                                                  ▐|
-|   Today                     3  │ ▾ Today  2                                                       ▐|
-|   Upcoming                  2  │ ▾ ○ due today                                                    ▐|
-|   All                       7  │   ╰──○ a subtask                                                 ▐|
-| ─────────────────────────────  │                                                                  ▐|
-|   Inbox                        │ ▾ Upcoming  1                                                    ▐|
-| ─────────────────────────────  │   ○ next week                                                    ▐|
-| ▌ nudo                      5  │     ◷ Sat                                                        ▐|
-|   other                     2  │                                                                  ▐|
-|                                │ ▾ No date  1                                                     ▐|
-|                                │   ○ someday                                                      ▐|
-|                                │                                                                  ▐|
-|                                │ ▾ Completed today  1                                             ▐|
-|                                │   ◉ done here today                                              ▐|
-|                                │                                                                  ▐|
-|                                │ ▾ Completed yesterday  1                                         ▐|
-|                                │   ◉ done here yesterday                                          ▐|
+|                            »   ╭──────────────────────────────────────────────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮                  │ ▾ Overdue  1                                                     █|
+|   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ late one                                                     █|
+|   vx.y.z                       ▐     ◷ 15 Oct                                                     █|
+|   ● host:7878                  │                                                                  █|
+| ─────────────────────────────  │ ▾ Today  2                                                       █|
+|   Today                     3  │ ▾ ○ due today                                                    █|
+|   Upcoming                  2  │   ╰──○ a subtask                                                 █|
+|   All                       7  │                                                                  █|
+| ─────────────────────────────  │ ▾ Upcoming  1                                                    █|
+|   Inbox                        │   ○ next week                                                    █|
+| ─────────────────────────────  │     ◷ Sat                                                        █|
+| ▌ nudo                      5  │                                                                  █|
+|   other                     2  │ ▾ No date  1                                                     █|
+|                                │   ○ someday                                                      █|
+|                                │                                                                  █|
+|                                │ ▾ Completed today  1                                             █|
+|                                │   ◉ done here today                                              █|
+|                                │                                                                  █|
+|                                │ ▾ Completed yesterday  1                                         █|
+|                                │   ◉ done here yesterday                                          █|
 |                                │                                                                  │|
 |                                │ ▾ Completed  1                                                   │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|

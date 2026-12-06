@@ -4,6 +4,8 @@
 use std::ops::Range;
 use std::sync::mpsc;
 
+use unicode_width::UnicodeWidthStr;
+
 use nudo_core::model::{Rgb, TaskPatch};
 
 use super::labels::give_labels;
@@ -200,14 +202,14 @@ fn detail_with_labels(f: &mut Fixture) -> String {
 }
 
 /// Where `text` starts on `screen` within `columns`, as (column, row): the first row that
-/// has it there. Only for screens with no wide character.
+/// has it there. A wide character counts as the two cells it takes.
 fn spot_in(screen: &str, text: &str, columns: Range<u16>) -> (u16, u16) {
     screen
         .lines()
         .enumerate()
         .find_map(|(row, line)| {
             line.match_indices(text).find_map(|(at, _)| {
-                let column = u16::try_from(line[..at].chars().count()).unwrap();
+                let column = u16::try_from(line[..at].width()).unwrap();
                 columns
                     .contains(&column)
                     .then(|| (column, u16::try_from(row).unwrap()))

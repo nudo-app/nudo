@@ -168,8 +168,8 @@ impl<'a> ListRows<'a> {
 
     /// The items of `rows`, measured but not built, and the item of the `selected` row. A
     /// blank line goes before every section but the first and, in the comfortable
-    /// density, before every task but a first row: between two siblings it carries a rule,
-    /// and under a header, a parent or a last subtask it stays blank. Drawing only: the selection indexes rows, so it is
+    /// density, before every task: between two siblings it carries a rule, and under a
+    /// header, a parent or a last subtask, or at the top, it stays blank. Drawing only: the selection indexes rows, so it is
     /// shifted by the blank lines above it.
     pub(super) fn items(&mut self, rows: &[Row], selected: usize) -> (Vec<ListItem>, usize) {
         let comfortable = self.context.density == Density::Comfortable;
@@ -187,6 +187,9 @@ impl<'a> ListRows<'a> {
                     let sibling = matches!(rows[i - 1], Row::Task { depth: d, .. } if d == *depth);
                     Some(sibling.then(|| left_width(*depth) - 2))
                 }
+                // A first task with no header above keeps the blank line, which the
+                // selection takes half of.
+                Row::Task { .. } if comfortable => Some(None),
                 Row::Task { .. } => None,
             };
             if let Some(rule) = gap {

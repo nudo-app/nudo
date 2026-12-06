@@ -1,13 +1,13 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x12: too short for the logo: the sidebar keeps the views and drops the logo"
+description: "100x12: too short for every view: the logo block scrolls off to keep the current view in sight"
 ---
-| nudo [git] (/srv/code/nudo)  [labels]                                                  ● host:7878 |
+| nudo [git] (/srv/code/nudo)  [labels]                                                              |
 |                                                                                                    |
-|                                ╭──────────────────────────────────────────────────────────────────╮|
-|   Upcoming                  2  │ ▾ Overdue  1                                                     ▐|
-|   All                       7 │▐   ○ late one                                                     ▐|
-| ───────────────────────────── │▐     ◷ 15 Oct                                                     │|
+|                            »   ╭──────────────────────────────────────────────────────────────────╮|
+|   Upcoming                  2  │ ▾ Overdue  1                                                     █|
+|   All                       7  ▐   ○ late one                                                     █|
+| ─────────────────────────────  ▐     ◷ 15 Oct                                                     │|
 |   Inbox                       ││                                                                  │|
 | ───────────────────────────── ││ ▾ Today  2                                                       │|
 | ▌ nudo                      5 ││ ▾ ○ due today                                                    │|

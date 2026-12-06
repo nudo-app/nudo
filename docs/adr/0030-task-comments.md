@@ -1,6 +1,6 @@
 # 0030. Comments travel inside their task and are deleted for good
 
-- Status: Accepted, amended by [0031](0031-look-up-one-comment.md), [0040](0040-a-comment-carries-the-name-of-whoever-writes-it.md) and [0041](0041-a-comment-body-can-be-edited.md)
+- Status: Accepted, amended by [0031](0031-look-up-one-comment.md), [0040](0040-a-comment-carries-the-name-of-whoever-writes-it.md), [0041](0041-a-comment-body-can-be-edited.md) and [0077](0077-a-highlighted-comment-has-a-faint-background.md) (the TUI shows them newest first)
 - Date: 2026-11-13
 
 ## Context

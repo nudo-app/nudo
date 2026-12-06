@@ -128,6 +128,11 @@ fn selected_section(app: &App) -> Option<SectionKey> {
             Row::Section { key, .. } => Some(key),
             Row::Task { .. } => None,
         })
+        // A lone section has no header.
+        .or_else(|| {
+            let id = app.selected_task()?.id;
+            app.list().siblings(id)?.section
+        })
 }
 
 fn select(app: &mut App, id: TaskId) {
@@ -286,6 +291,7 @@ mod scrollbar_drag;
 mod searching;
 mod selecting;
 mod server;
+mod sidebar_connection;
 mod spanish;
 mod sync;
 mod tick;

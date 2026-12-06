@@ -1294,9 +1294,19 @@ fn a_task_just_added_is_selected_unless_the_user_moved_on() {
     assert_eq!(s.app.selected_task().map(|t| t.id), selected);
 }
 
-/// A session whose selection is on the section header over the tasks.
+/// A session whose selection is on the section header over the tasks, with a task in a
+/// second section so that the first has a header.
 fn on_a_header() -> Session {
     let mut s = session(&["a", "b"]);
+    let inbox = s.client.inbox().unwrap().id;
+    s.client
+        .add_task(&NewTask {
+            project_id: inbox,
+            title: "someday".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    crate::tui::load(&s.client, &mut s.app).unwrap();
     s.press(KeyCode::Up);
     assert!(s.app.selected_task().is_none(), "on a header");
     s

@@ -361,12 +361,12 @@ fn help_and_detail_render() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     let screen = render(&mut f.app, 127, 44);
-    assert!(screen.contains("project  │ nudo"), "{screen}");
+    assert!(screen.contains("project   │ nudo"), "{screen}");
     assert!(screen.contains("○ a subtask"), "{screen}");
     assert!(screen.contains("None yet"), "{screen}");
     assert!(screen.contains("SUBTASKS  0/1"), "{screen}");
     let id = nudo_core::model::short_id(&f.today);
-    assert!(screen.contains(&format!("id       │ {id}")), "{screen}");
+    assert!(screen.contains(&format!("id        │ {id}")), "{screen}");
     assert!(
         screen.contains("○ due today\n") || screen.contains("○ due today "),
         "{screen}"
@@ -420,12 +420,17 @@ fn a_detail_narrower_than_a_panel_is_cut_at_the_right_edge_not_squeezed() {
     f.app.handle_key(key(KeyCode::Right));
     let screen = render_text(&mut f.app, 20, 20);
     let lines: Vec<&str> = screen.lines().collect();
-    let due = lines.iter().position(|l| l.contains(" due")).unwrap();
+    let due = lines
+        .iter()
+        .position(|l| l.contains(" due"))
+        .expect(&screen);
     // Drawn as at the least width of a panel, 32 columns, and cut at the 20th: the table
     // keeps its columns, where a squeezed one would wrap its values under their labels.
-    assert!(lines[due].starts_with(" │ due      │ Thu 15"), "{screen}");
+    assert!(lines[due].starts_with("│ due       │ Thu 15"), "{screen}");
+    // It scrolls: the column before the scrollbar stays blank, so the date wraps once more.
+    assert!(lines[due + 1].starts_with("│           │ 2026"), "{screen}");
     assert!(
-        lines[due + 1].starts_with(" │          │ · 4 da"),
+        lines[due + 2].starts_with("│           │ · 4 da"),
         "{screen}"
     );
     assert!(lines.iter().all(|l| l.chars().count() <= 20), "{screen}");
@@ -441,7 +446,7 @@ fn local(date: &str, time: &str) -> chrono::DateTime<chrono::Utc> {
 }
 
 #[test]
-fn comments_follow_the_notes_oldest_first() {
+fn comments_follow_the_notes_newest_first() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
@@ -463,17 +468,17 @@ fn comments_follow_the_notes_oldest_first() {
     let order = [
         "the notes",
         "COMMENTS  2",
-        "15 Oct 12:00",
-        "the first comment",
         "today 09:05",
         "a second one",
+        "15 Oct 12:00",
+        "the first comment",
     ]
     .map(|text| spot(&screen, text).1);
     assert!(order.is_sorted(), "{order:?}: {screen}");
-    // The author starts a column of band in from the body, which keeps the margin.
+    // The byline and the body start at the same column.
     let (date_col, _) = spot(&screen, "15 Oct 12:00");
     let (body_col, _) = spot(&screen, "the first comment");
-    assert_eq!(body_col + 1, date_col, "{screen}");
+    assert_eq!(body_col, date_col, "{screen}");
 }
 
 /// Opens `due today`, goes down to its subtask and returns the fixture.
@@ -646,5 +651,40 @@ fn detail_frame_time() {
             median < DETAIL_FRAME_BUDGET_MS,
             "a frame of the detail takes {median:.3} ms, over {DETAIL_FRAME_BUDGET_MS} ms"
         );
+    }
+}
+
+/// A task with a quote in its notes and in a comment, opened in a detail `width` columns
+/// wide: beside the list (framed) or alone (unframed).
+fn quoted_screen(width: u16) -> String {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.notes_md = "> quoted note\n\n---\n\nplain".into();
+    task.comments = vec![comment(f.today, "> quoted comment", local(TODAY, "09:05"))];
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    render(&mut f.app, width, 50)
+}
+
+#[test]
+fn a_quote_in_the_notes_or_a_comment_stays_where_its_text_is() {
+    for width in [127, 60] {
+        let screen = quoted_screen(width);
+        let row = |text: &str| {
+            let (col, row) = spot(&screen, text);
+            screen.lines().nth(usize::from(row)).unwrap()[..]
+                .chars()
+                .take(usize::from(col))
+                .collect::<String>()
+        };
+        for text in ["quoted note", "quoted comment"] {
+            let before = row(text);
+            assert!(!before.contains("││"), "{width}: {before:?} in:\n{screen}");
+            // The bar of the quote has a space on each side: a box's edge would sit in the
+            // margin, against the one before it.
+            assert!(before.ends_with(" │ "), "{width}: {before:?} in:\n{screen}");
+        }
     }
 }

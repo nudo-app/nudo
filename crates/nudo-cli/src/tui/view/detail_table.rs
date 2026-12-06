@@ -14,7 +14,7 @@
 //! ```
 //!
 //! A rule between fields and none between the entries of one. The borders are drawing: the
-//! rows are [`Join::Table`] and [`Join::Layout`], so copying gives `depends  [0d2bbd] title`
+//! rows are [`Join::Table`] and [`Join::Layout`], so copying gives `depends   [0d2bbd] title`
 //! (ADR 0070). A header too narrow for the frame is drawn without it, a rule under the
 //! title's labels and each field as [`field_lines`] lays it out.
 
@@ -29,7 +29,9 @@ use super::detail_fields::{
 };
 use super::detail_remotes::remote_cell;
 use super::hyperlink::Hyperlink;
+use super::icons;
 use super::markdown_inline;
+use super::pills::AUTO_MARK;
 use crate::tui::app::DetailItem;
 use crate::tui::shared::text::Join;
 use crate::tui::shared::theme::Theme;
@@ -199,7 +201,8 @@ fn entry_rows(table: &mut Table, label: &Span<'static>, entry: &Entry, width: us
     for (i, row) in entry.rows(room).into_iter().enumerate() {
         let join = match (label.content.is_empty(), i) {
             (false, 0) => Join::Table {
-                indent: 2,
+                // The label starts right after the border (see `reach_the_margin`).
+                indent: 1,
                 sep: Some(VALUE_COL - 2),
                 end,
                 wrap: None,
@@ -217,10 +220,12 @@ fn entry_rows(table: &mut Table, label: &Span<'static>, entry: &Entry, width: us
                 wrap: row.wrap,
             },
         };
+        // The detail moves the left border a column out, into its margin, which leaves the
+        // space before the label (`reach_the_margin`); the label's column keeps its width.
         let label = if i == 0 && !label.content.is_empty() {
-            Span::styled(pad_to_width(&label.content, LABEL_WIDTH), label.style)
+            Span::styled(pad_to_width(&label.content, LABEL_WIDTH + 1), label.style)
         } else {
-            Span::styled(" ".repeat(LABEL_WIDTH), label.style)
+            Span::styled(" ".repeat(LABEL_WIDTH + 1), label.style)
         };
         let used = row.hang + row.spans.iter().map(|s| s.content.width()).sum::<usize>();
         // The value cell: the selection bar in the column after the separator, then the
@@ -238,12 +243,7 @@ fn entry_rows(table: &mut Table, label: &Span<'static>, entry: &Entry, width: us
                 span.style = theme.selection().patch(span.style);
             }
         }
-        let mut spans = vec![
-            Span::styled("│", border),
-            Span::raw(" "),
-            label,
-            Span::styled("│", border),
-        ];
+        let mut spans = vec![Span::styled("│", border), label, Span::styled("│", border)];
         spans.extend(cell);
         spans.push(Span::styled("│", border));
         table.push(Line::from(spans), join, entry.item);
@@ -362,10 +362,12 @@ impl DetailPane<'_> {
         }
         fields.extend(self.dependency_cells());
         if let Some(stage) = task.stage {
+            // The mark the list puts before it, which says it is set automatically.
+            let mark = if self.icons { icons::AUTO } else { AUTO_MARK };
             fields.push(field(
                 fl!("tui-field-stage"),
                 vec![Span::styled(
-                    crate::i18n::stage_name(stage),
+                    format!("{mark} {}", crate::i18n::stage_name(stage)),
                     theme.stage(stage),
                 )],
             ));
@@ -397,6 +399,11 @@ impl DetailPane<'_> {
         }
         fields
     }
+}
+
+/// Whether the header at `width` columns is drawn in a frame.
+pub(super) fn is_boxed(width: usize) -> bool {
+    width >= MIN_BOX
 }
 
 #[cfg(test)]
@@ -434,7 +441,7 @@ mod tests {
         assert!(rows[2].starts_with("├─") && rows[2].contains('┼') && rows[2].ends_with('┤'));
         let last = rows.last().unwrap();
         assert!(last.starts_with('╰') && last.contains('┴') && last.ends_with('╯'));
-        assert!(rows[1].starts_with("│ id       │ abc123"), "{rows:#?}");
+        assert!(rows[1].starts_with("│id        │ abc123"), "{rows:#?}");
     }
 
     #[test]

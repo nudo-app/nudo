@@ -127,7 +127,7 @@ fn dragging_the_sidebar_scrollbar_scrolls_its_views_and_keeps_the_view() {
         .collect();
     let mut f = Fixture::standard()
         .with_projects(extra)
-        .with_size(100, 13)
+        .with_size(100, 20)
         .build();
     f.screen();
     let view = f.app.list().view();
