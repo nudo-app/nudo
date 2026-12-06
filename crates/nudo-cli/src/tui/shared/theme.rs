@@ -337,7 +337,7 @@ impl Theme {
         let stages = self.styles.stages;
         Some(match stage {
             Stage::Open => stages.open,
-            Stage::Grooming => stages.grooming,
+            Stage::Refinement => stages.refinement,
             Stage::Ready => stages.ready,
             Stage::Wip => stages.wip,
             Stage::OnReview => stages.on_review,

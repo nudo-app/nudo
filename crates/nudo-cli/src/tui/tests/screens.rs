@@ -247,19 +247,19 @@ fn the_stage_row_has_the_bolt_of_the_stage_pill_with_icons() {
     f.app.set_icons(true);
     let mut tasks = f.app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().stage =
-        Some(nudo_core::model::Stage::Grooming);
+        Some(nudo_core::model::Stage::Refinement);
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     let screen = f.screen();
     let row = screen.lines().find(|l| l.contains("stage")).unwrap();
     assert!(
-        row.contains(&format!("{} grooming", crate::tui::view::icons::AUTO)),
+        row.contains(&format!("{} refining", crate::tui::view::icons::AUTO)),
         "{screen}"
     );
 }
 
-/// `late one` in `wip`, `due today` in `grooming` (which does not blink) and `a subtask` in
+/// `late one` in `wip`, `due today` in `refinement` (which does not blink) and `a subtask` in
 /// `ci`, drawn in `phase`.
 fn blinking_stages(phase: anim::BlinkPhase) -> Fixture {
     use nudo_core::model::Stage;
@@ -267,7 +267,7 @@ fn blinking_stages(phase: anim::BlinkPhase) -> Fixture {
     let mut tasks = f.app.data().tasks().to_vec();
     for (id, stage) in [
         (f.late, Stage::Wip),
-        (f.today, Stage::Grooming),
+        (f.today, Stage::Refinement),
         (f.child, Stage::Ci),
         (f.later, Stage::Ready),
     ] {
@@ -320,7 +320,7 @@ fn the_stage_pill_can_be_turned_off() {
     f.app.set_stage_pill(false);
     let screen = f.screen();
     assert!(!screen.contains("⚙ in progress"), "{screen}");
-    assert!(!screen.contains("⚙ grooming"), "{screen}");
+    assert!(!screen.contains("⚙ refining"), "{screen}");
 }
 
 #[test]
@@ -336,7 +336,7 @@ fn a_task_in_an_unknown_stage_or_completed_has_no_stage_pill() {
     let screen = f.screen();
     assert!(!screen.contains("⚙ unknown"), "{screen}");
     assert!(!screen.contains("⚙ ready"), "{screen}");
-    assert!(screen.contains("⚙ grooming"), "{screen}");
+    assert!(screen.contains("⚙ refining"), "{screen}");
 }
 
 #[test]
@@ -374,7 +374,7 @@ fn stage_marks_in_the_on_phase_of_the_blink() {
     let mut f = blinking_stages(anim::BlinkPhase::On);
     assert_screen(
         "stage_marks_blink_on",
-        "`wip` and the `ci` subtask show `●` in their colours, `grooming` and `ready` show `○`; each stage also has its pill",
+        "`wip` and the `ci` subtask show `●` in their colours, `refinement` and `ready` show `○`; each stage also has its pill",
         &mut f,
     );
 }

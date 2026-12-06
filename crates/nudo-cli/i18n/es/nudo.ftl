@@ -519,7 +519,7 @@ tui-error-inbox-delete = La bandeja de entrada no se puede borrar
 tui-error-no-move-target = No hay a dónde moverla
 tui-error-no-depend-target = No hay otra tarea abierta de la que depender
 tui-error-open-completed = Una tarea completada no se puede abrir a los agentes
-tui-error-open-in-stage = Está en { $stage }: solo se alterna una tarea sin etapa o abierta
+tui-error-open-in-stage = Su etapa es «{ $stage }»: solo se alterna una tarea sin etapa o abierta
 tui-error-parent-unsupported = Este nudod no admite cambiar la tarea principal; actualízalo
 tui-error-has-subtasks = Esa tarea tiene subtareas, así que no puede serlo
 tui-error-title-empty = el título está vacío
@@ -665,7 +665,7 @@ cli-theme-valid = { $path }: el tema es válido
 ## Task stages
 
 stage-open = open
-stage-grooming = en grooming
+stage-refinement = preparando
 stage-ready = lista
 stage-wip = en curso
 stage-on-review = en revisión

@@ -923,10 +923,10 @@ mod tests {
         let new = NewTask {
             project_id,
             title: "n".into(),
-            stage: Some(Stage::Grooming),
+            stage: Some(Stage::Refinement),
             ..Default::default()
         };
-        assert_eq!(store.add_task(&new).unwrap().stage, Some(Stage::Grooming));
+        assert_eq!(store.add_task(&new).unwrap().stage, Some(Stage::Refinement));
     }
 
     #[test]

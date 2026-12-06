@@ -521,7 +521,7 @@ tui-error-inbox-delete = La boîte de réception ne peut pas être supprimée
 tui-error-no-move-target = Il n'y a nulle part où la déplacer
 tui-error-no-depend-target = Il n'y a pas d'autre tâche ouverte dont dépendre
 tui-error-open-completed = Une tâche terminée ne peut pas être confiée aux agents
-tui-error-open-in-stage = Elle est en { $stage } : seule une tâche sans étape ou ouverte peut basculer
+tui-error-open-in-stage = Son étape est « { $stage } » : seule une tâche sans étape ou ouverte peut basculer
 tui-error-parent-unsupported = Ce nudod ne permet pas de changer la tâche parente ; mettez-le à jour
 tui-error-has-subtasks = Cette tâche a des sous-tâches, elle ne peut pas en devenir une
 tui-error-title-empty = le titre est vide
@@ -667,7 +667,7 @@ cli-theme-valid = { $path } : le thème est valide
 ## Task stages
 
 stage-open = open
-stage-grooming = en grooming
+stage-refinement = en préparation
 stage-ready = prête
 stage-wip = en cours
 stage-on-review = en revue

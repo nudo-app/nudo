@@ -1,6 +1,6 @@
 # 0072. A task has a stage
 
-- Status: Accepted; amends [0038](0038-remote-links-named-by-the-forge.md); amended by [0073](0073-the-theme-says-which-stages-blink.md); amended by [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md); amended by [0081](0081-the-open-stage-hands-a-task-to-agents.md)
+- Status: Accepted; amends [0038](0038-remote-links-named-by-the-forge.md); amended by [0073](0073-the-theme-says-which-stages-blink.md); amended by [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md); amended by [0081](0081-the-open-stage-hands-a-task-to-agents.md); amended by [0082](0082-the-grooming-stage-is-called-refinement.md)
 - Date: 2026-12-03
 
 ## Context

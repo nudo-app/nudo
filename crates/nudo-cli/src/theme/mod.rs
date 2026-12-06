@@ -125,7 +125,7 @@ pub struct StageLook {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stages {
     pub open: StageLook,
-    pub grooming: StageLook,
+    pub refinement: StageLook,
     pub ready: StageLook,
     pub wip: StageLook,
     pub on_review: StageLook,
@@ -304,7 +304,7 @@ mod tests {
             |dark, in_light| Style::new().fg(Color::Indexed(if light { in_light } else { dark }));
         Stages {
             open: look(fg(87, 30), false),
-            grooming: look(fg(226, 136), false),
+            refinement: look(fg(226, 136), false),
             ready: look(Style::new().fg(success), false),
             wip: look(fg(75, 26), true),
             on_review: look(fg(226, 136), true),

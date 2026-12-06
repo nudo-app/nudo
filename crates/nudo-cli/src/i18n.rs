@@ -59,7 +59,7 @@ pub fn project_name(project: &Project) -> Cow<'_, str> {
 pub fn stage_name(stage: Stage) -> String {
     match stage {
         Stage::Open => fl!("stage-open"),
-        Stage::Grooming => fl!("stage-grooming"),
+        Stage::Refinement => fl!("stage-refinement"),
         Stage::Ready => fl!("stage-ready"),
         Stage::Wip => fl!("stage-wip"),
         Stage::OnReview => fl!("stage-on-review"),

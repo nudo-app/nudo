@@ -480,7 +480,7 @@ tui-error-inbox-delete = 受信箱は削除できません
 tui-error-no-move-target = 移動先がありません
 tui-error-no-depend-target = 依存できる未完了のタスクがありません
 tui-error-open-completed = 完了したタスクはエージェントに渡せません
-tui-error-open-in-stage = { $stage } 段階です。段階なしまたは open のタスクだけ切り替えられます
+tui-error-open-in-stage = 段階は「{ $stage }」です。段階なしまたは open のタスクだけ切り替えられます
 tui-error-parent-unsupported = この nudod は親タスクの変更に対応していません。更新してください
 tui-error-has-subtasks = このタスクにはサブタスクがあるため、サブタスクにはできません
 tui-error-title-empty = タイトルが空です
@@ -626,7 +626,7 @@ cli-theme-valid = { $path }：テーマは有効です
 ## Task stages
 
 stage-open = open
-stage-grooming = グルーミング中
+stage-refinement = 準備中
 stage-ready = 準備完了
 stage-wip = 作業中
 stage-on-review = レビュー中

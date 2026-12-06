@@ -63,7 +63,7 @@ Map<String, dynamic> _$TaskToJson(_Task instance) => <String, dynamic>{
 };
 
 const _$StageEnumMap = {
-  Stage.grooming: 'grooming',
+  Stage.refinement: 'refinement',
   Stage.ready: 'ready',
   Stage.wip: 'wip',
   Stage.onReview: 'on-review',

@@ -65,7 +65,7 @@ Map<String, dynamic> _$SearchHitToJson(_SearchHit instance) => <String, dynamic>
 };
 
 const _$StageEnumMap = {
-  Stage.grooming: 'grooming',
+  Stage.refinement: 'refinement',
   Stage.ready: 'ready',
   Stage.wip: 'wip',
   Stage.onReview: 'on-review',

@@ -530,7 +530,7 @@ tui-error-inbox-delete = «Входящие» нельзя удалить
 tui-error-no-move-target = Некуда переместить
 tui-error-no-depend-target = Нет другой открытой задачи, от которой можно зависеть
 tui-error-open-completed = Завершённую задачу нельзя передать агентам
-tui-error-open-in-stage = Она в стадии { $stage }: переключать можно только задачу без стадии или open
+tui-error-open-in-stage = Её стадия — «{ $stage }»: переключать можно только задачу без стадии или open
 tui-error-parent-unsupported = Этот nudod не поддерживает смену родительской задачи; обновите его
 tui-error-has-subtasks = У этой задачи есть подзадачи, поэтому она не может стать подзадачей
 tui-error-title-empty = название пусто
@@ -676,7 +676,7 @@ cli-theme-valid = { $path }: тема корректна
 ## Task stages
 
 stage-open = open
-stage-grooming = на груминге
+stage-refinement = в подготовке
 stage-ready = готова
 stage-wip = в работе
 stage-on-review = на ревью

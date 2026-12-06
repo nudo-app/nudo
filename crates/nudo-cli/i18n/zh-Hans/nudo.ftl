@@ -480,7 +480,7 @@ tui-error-inbox-delete = 收件箱不能删除
 tui-error-no-move-target = 没有可移动到的位置
 tui-error-no-depend-target = 没有其他可依赖的未完成任务
 tui-error-open-completed = 已完成的任务不能交给代理
-tui-error-open-in-stage = 它处于 { $stage }：只有无阶段或 open 的任务可切换
+tui-error-open-in-stage = 其阶段为“{ $stage }”：只有无阶段或 open 的任务可切换
 tui-error-parent-unsupported = 此 nudod 不支持更改父任务；请更新它
 tui-error-has-subtasks = 该任务有子任务，因此不能成为子任务
 tui-error-title-empty = 标题为空
@@ -626,7 +626,7 @@ cli-theme-valid = { $path }：主题有效
 ## Task stages
 
 stage-open = open
-stage-grooming = 梳理中
+stage-refinement = 准备中
 stage-ready = 就绪
 stage-wip = 进行中
 stage-on-review = 评审中

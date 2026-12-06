@@ -20,7 +20,9 @@ pub use self::sessions::{
     hash_token,
 };
 pub use self::tasks::Added;
-use crate::model::{DueFilter, SearchHit, StatusFilter, Task, TaskFilter, TaskId, is_id_fragment};
+use crate::model::{
+    DueFilter, SearchHit, Stage, StatusFilter, Task, TaskFilter, TaskId, is_id_fragment,
+};
 use crate::{Entity, Error, Result, TextField};
 
 mod comments;
@@ -293,6 +295,9 @@ fn task_conditions(filter: &TaskFilter, args: &mut SqlArgs) -> Result<String> {
         }
     }
     if let Some(stage) = filter.stage {
+        if stage == Stage::Unknown {
+            return Err(Error::Invalid("unknown stage".into()));
+        }
         args.push(Box::new(stage));
         sql += &format!(" AND t.stage = ?{}", args.len());
     }
@@ -350,8 +355,9 @@ mod testing {
 
 #[cfg(test)]
 mod tests {
-    use super::Store;
+    use super::{Store, embedded};
     use crate::Error;
+    use crate::model::Stage;
 
     const ORPHAN_SESSION: &str =
         "INSERT INTO sessions (id, user_id, token_hash, device_name, created_at)
@@ -404,6 +410,50 @@ mod tests {
             .unwrap();
         assert_eq!(rows, 0);
         store.immediate(|_| Ok(())).unwrap();
+    }
+
+    #[test]
+    fn the_refinement_migration_renames_the_grooming_stage() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nudo.db");
+        let mut conn = rusqlite::Connection::open(&path).unwrap();
+        embedded::migrations::runner()
+            .set_target(refinery::Target::Version(11))
+            .run(&mut conn)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO projects (id, key, name, kind, created_at, updated_at)
+             VALUES ('p', 'p', 'p', 'dir', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+             INSERT INTO tasks (id, project_id, title, position, created_at, updated_at, stage, deleted_at)
+             VALUES ('a', 'p', 'live', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'grooming', NULL),
+                    ('b', 'p', 'gone', 2, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'grooming', '2026-01-02T00:00:00Z'),
+                    ('c', 'p', 'other', 3, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'wip', NULL)",
+        )
+        .unwrap();
+        drop(conn);
+
+        let store = Store::open(&path).unwrap();
+        let rows: Vec<(String, Option<String>, String)> = store
+            .conn
+            .prepare("SELECT id, stage, updated_at FROM tasks ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let stages: Vec<Option<Stage>> = rows
+            .iter()
+            .map(|(_, s, _)| s.as_deref().and_then(Stage::parse))
+            .collect();
+        assert_eq!(
+            stages,
+            [
+                Some(Stage::Refinement),
+                Some(Stage::Refinement),
+                Some(Stage::Wip)
+            ]
+        );
+        assert!(rows.iter().all(|r| r.2 == "2026-01-01T00:00:00Z"));
     }
 
     #[test]

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 pub enum Stage {
     /// Set and cleared by the user: the green light that hands a task to agents (ADR 0081).
     Open,
-    Grooming,
+    Refinement,
     Ready,
     Wip,
     OnReview,
@@ -27,7 +27,7 @@ impl Stage {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Open => "open",
-            Self::Grooming => "grooming",
+            Self::Refinement => "refinement",
             Self::Ready => "ready",
             Self::Wip => "wip",
             Self::OnReview => "on-review",
@@ -41,7 +41,7 @@ impl Stage {
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "open" => Some(Self::Open),
-            "grooming" => Some(Self::Grooming),
+            "refinement" => Some(Self::Refinement),
             "ready" => Some(Self::Ready),
             "wip" => Some(Self::Wip),
             "on-review" => Some(Self::OnReview),
@@ -60,7 +60,7 @@ mod tests {
 
     const ALL: [Stage; 7] = [
         Stage::Open,
-        Stage::Grooming,
+        Stage::Refinement,
         Stage::Ready,
         Stage::Wip,
         Stage::OnReview,

@@ -513,7 +513,7 @@ tui-error-inbox-delete = Der Eingang kann nicht gelöscht werden
 tui-error-no-move-target = Es gibt kein Ziel zum Verschieben
 tui-error-no-depend-target = Es gibt keine andere offene Aufgabe als Abhängigkeit
 tui-error-open-completed = Eine erledigte Aufgabe kann nicht an Agenten übergeben werden
-tui-error-open-in-stage = Sie ist in { $stage }: nur eine Aufgabe ohne Stufe oder eine offene lässt sich umschalten
+tui-error-open-in-stage = Ihre Stufe ist „{ $stage }“: nur eine Aufgabe ohne Stufe oder eine offene lässt sich umschalten
 tui-error-parent-unsupported = Dieses nudod unterstützt das Ändern der übergeordneten Aufgabe nicht; aktualisiere es
 tui-error-has-subtasks = Diese Aufgabe hat Teilaufgaben und kann keine werden
 tui-error-title-empty = der Titel ist leer
@@ -659,7 +659,7 @@ cli-theme-valid = { $path }: das Theme ist gültig
 ## Task stages
 
 stage-open = open
-stage-grooming = im Grooming
+stage-refinement = in Vorbereitung
 stage-ready = bereit
 stage-wip = in Arbeit
 stage-on-review = im Review

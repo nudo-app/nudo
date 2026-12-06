@@ -6,8 +6,8 @@ import 'package:json_annotation/json_annotation.dart';
 /// Where a task is in its working life. A task has one stage at a time, or none; it is
 /// independent of the `blocked` that dependencies derive (ADR 0059).
 enum Stage {
-  @JsonValue('grooming')
-  grooming('grooming'),
+  @JsonValue('refinement')
+  refinement('refinement'),
   @JsonValue('ready')
   ready('ready'),
   @JsonValue('wip')

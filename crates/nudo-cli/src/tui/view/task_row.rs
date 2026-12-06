@@ -1106,7 +1106,7 @@ mod tests {
         };
         for stage in [
             Stage::Open,
-            Stage::Grooming,
+            Stage::Refinement,
             Stage::Ready,
             Stage::Wip,
             Stage::OnReview,
@@ -1144,7 +1144,7 @@ mod tests {
         }
         for stage in [
             Some(Stage::Open),
-            Some(Stage::Grooming),
+            Some(Stage::Refinement),
             Some(Stage::Ready),
             Some(Stage::NeedsInput),
             Some(Stage::Unknown),

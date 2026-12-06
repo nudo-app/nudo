@@ -11,7 +11,7 @@ description: "100x22: all four show `○`; `wip` and `ci` in their colours; each
 |   ● host:7878                  │                                                                  │|
 | ─────────────────────────────  │ ⏷ Today  2                                                       │|
 |   Today                     3  │ ⏷ ○ due today                                                    │|
-|   Upcoming                  2  │   │ ⚙ grooming                                                   │|
+|   Upcoming                  2  │   │ ⚙ refining                                                   │|
 |   All                       7  │   ╰──○ a subtask                                                 │|
 | ─────────────────────────────  │        ⚙ CI                                                      │|
 |   Inbox                        │                                                                  │|

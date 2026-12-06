@@ -1,6 +1,6 @@
 # 0073. The theme says which stages blink
 
-- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md); amended by [0081](0081-the-open-stage-hands-a-task-to-agents.md)
+- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md); amended by [0081](0081-the-open-stage-hands-a-task-to-agents.md); amended by [0082](0082-the-grooming-stage-is-called-refinement.md)
 - Date: 2026-12-03
 
 ## Context

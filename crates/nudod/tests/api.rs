@@ -942,11 +942,16 @@ async fn a_task_has_a_stage_that_the_api_sets_filters_and_completing_clears() {
     let (_, undone) = call(&app, "POST", &format!("{uri}/uncomplete"), None).await;
     assert_eq!(undone["stage"], Value::Null);
 
+    // The old name is not an alias: filtering by it is an error, not an empty list.
+    let (status, err) = call(&app, "GET", "/tasks?stage=grooming", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["code"], "invalid");
+
     // A new task may carry one, and a patch with `null` clears it.
-    let body = json!({ "project_id": project_id, "title": "born", "stage": "grooming" });
+    let body = json!({ "project_id": project_id, "title": "born", "stage": "refinement" });
     let (status, born) = call(&app, "POST", "/tasks", Some(body)).await;
     assert_eq!(status, StatusCode::CREATED, "{born}");
-    assert_eq!(born["stage"], "grooming");
+    assert_eq!(born["stage"], "refinement");
     let uri = format!("/tasks/{}", born["id"].as_str().unwrap());
     let (_, cleared) = call(&app, "PATCH", &uri, Some(json!({ "stage": null }))).await;
     assert_eq!(cleared["stage"], Value::Null);

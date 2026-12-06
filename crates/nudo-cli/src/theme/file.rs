@@ -304,7 +304,7 @@ impl<'de> Deserialize<'de> for StageSpec {
 #[serde(deny_unknown_fields)]
 pub(super) struct StagesFile {
     pub open: Option<StageSpec>,
-    pub grooming: Option<StageSpec>,
+    pub refinement: Option<StageSpec>,
     pub ready: Option<StageSpec>,
     pub wip: Option<StageSpec>,
     pub on_review: Option<StageSpec>,
@@ -381,7 +381,7 @@ impl ThemeFile {
         };
         let stages = StagesFile {
             open: under(p.open, c.open),
-            grooming: under(p.grooming, c.grooming),
+            refinement: under(p.refinement, c.refinement),
             ready: under(p.ready, c.ready),
             wip: under(p.wip, c.wip),
             on_review: under(p.on_review, c.on_review),
@@ -489,7 +489,7 @@ mod tests {
             "wip = { dark = { fg = 75 }, light = { fg = 26 }, blink = true }\n\
              ci = { fg = 177, blink = false }\n\
              ready = { fg = 2 }\n\
-             grooming = { blink = true }",
+             refinement = { blink = true }",
         )
         .unwrap();
         let wip = file.wip.unwrap();
@@ -499,8 +499,8 @@ mod tests {
         assert_eq!(ci.blink, Some(false));
         assert!(matches!(ci.look, Some(Modal::Both(_))));
         assert_eq!(file.ready.unwrap().blink, None);
-        let grooming = file.grooming.unwrap();
-        assert_eq!((grooming.look, grooming.blink), (None, Some(true)));
+        let refinement = file.refinement.unwrap();
+        assert_eq!((refinement.look, refinement.blink), (None, Some(true)));
     }
 
     #[test]
