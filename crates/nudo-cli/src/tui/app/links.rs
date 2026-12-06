@@ -69,6 +69,7 @@ impl App {
                 _ => {}
             }
         }
+        self.add_path_refs(task, &mut refs);
         refs
     }
 

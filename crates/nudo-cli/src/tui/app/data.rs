@@ -9,7 +9,7 @@
 use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nudo_core::api::Anchor;
 use nudo_core::model::{
@@ -227,6 +227,13 @@ impl Data {
             View::Project(id) => self.paths.get(&id).map(String::as_str),
             _ => None,
         }
+    }
+
+    /// The directory of a project on this machine, in full, if it has one here.
+    pub(super) fn project_dir(&self, id: ProjectId) -> Option<PathBuf> {
+        self.paths
+            .get(&id)
+            .map(|path| nudo_core::config::expand_tilde(path))
     }
 
     /// Overdue tasks of a project view, as the server counted them for the sidebar.

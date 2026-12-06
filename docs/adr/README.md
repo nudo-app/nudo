@@ -122,3 +122,4 @@ What follows, good and bad, including what is not built yet.
 | [0077](0077-a-highlighted-comment-has-a-faint-background.md) | A highlighted comment has a faint background, and its byline is a plain line | 2026-12-06 | Accepted; amends 0030, 0045 and 0061 |
 | [0078](0078-the-code-of-the-notes-is-lavender.md) | The code of the notes is lavender | 2026-12-06 | Accepted; amends 0055 |
 | [0079](0079-links-are-underlined-with-dots.md) | Links are underlined with dots | 2026-12-06 | Accepted |
+| [0080](0080-local-paths-that-exist-are-file-links.md) | Local paths that exist are `file://` links | 2026-12-06 | Accepted |

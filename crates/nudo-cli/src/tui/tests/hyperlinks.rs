@@ -387,3 +387,46 @@ fn a_remote_link_in_the_framed_table_carries_its_address_on_its_own_cells() {
     assert_eq!(linked(&buffer, y, other).first().copied(), Some(x + 4));
     assert_eq!(linked(&buffer, y, remote), Vec::<u16>::new());
 }
+
+/// A directory with the file `a.txt`, and notes that name it as a path, inside inline code
+/// and outside it, and a file that is not there. The directory is given as the system
+/// resolves it.
+fn with_paths() -> (tempfile::TempDir, String, Fixture) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "").unwrap();
+    let root = dir.path().canonicalize().unwrap().display().to_string();
+    let notes = format!("Look at `{root}/a.txt` or {root}/gone.txt");
+    let f = opened_at_size(&notes);
+    (dir, root, f)
+}
+
+#[test]
+fn a_path_that_exists_is_a_file_hyperlink_and_one_that_does_not_is_plain_text() {
+    let (_dir, root, f) = with_paths();
+    let mut f = f;
+    let buffer = drawn(&mut f.app);
+    let url = format!("file://{root}/a.txt");
+    let found = (0..H).any(|y| !linked(&buffer, y, &url).is_empty());
+    assert!(found, "{}", buffer_text(&buffer));
+    let all = (0..H).flat_map(|y| (0..W).map(move |x| (x, y)));
+    let linked_cells = all.filter(|&at| address(&buffer[at]).is_some()).count();
+    assert_eq!(linked_cells, root.len() + "/a.txt".len(), "only the first");
+}
+
+#[test]
+fn enter_on_a_path_opens_it_and_over_ssh_copies_its_address() {
+    let (_dir, root, mut f) = with_paths();
+    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Enter);
+    assert_eq!(
+        f.app.take_link_to_open(),
+        Some(open_url(&format!("file://{root}/a.txt")))
+    );
+    f.app.set_over_ssh(true);
+    f.press(KeyCode::Enter);
+    assert_eq!(f.app.take_link_to_open(), None);
+    assert_eq!(
+        f.app.take_clipboard().as_deref(),
+        Some(format!("file://{root}/a.txt").as_str())
+    );
+}

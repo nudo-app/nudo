@@ -163,16 +163,87 @@ pub(in crate::tui) fn has_short_id(id: TaskId, short: &str) -> bool {
 }
 
 /// What a piece of text links to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::tui) enum Link {
     /// A bare URL, which the terminal opens.
     Url,
     /// The short id of a task `refs` knows.
     Task,
+    /// A local path `refs` knows exists, as the address that opens it.
+    Path(OpenUrl),
 }
 
-/// The links in `text`, in order and apart: its bare URLs if `urls`, and the short ids
-/// `refs` knows outside them. Short ids are told in the whole text, so one glued to a URL
+/// The words of `text` that read as a local path, each as the byte range that is the link
+/// (the path and its `:line` or `:line:column` suffix) and the path as written, without
+/// that suffix. A path starts with `/`, `~/`, `./` or `../`, or has a `/` after at least
+/// one character (`src/main.rs`); a word with no `/` (`README.md`) or that is an address
+/// (`://`) is not one. Trailing punctuation and opening brackets are not part of it.
+pub(in crate::tui) fn path_candidates(text: &str) -> Vec<(Range<usize>, &str)> {
+    const OPENERS: [char; 5] = ['(', '[', '\'', '`', '*'];
+    const CLOSERS: [char; 12] = ['`', '.', ',', ';', ':', '!', '?', '\'', '*', '_', ')', ']'];
+    let is_break = |c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"');
+    let mut found = Vec::new();
+    let breaks = text
+        .match_indices(is_break)
+        .map(|(at, c)| (at, at + c.len()));
+    let mut start = 0;
+    for (end, next) in breaks.chain([(text.len(), text.len())]) {
+        let (origin, word) = (start, &text[start..end]);
+        start = next;
+        let lead = word.len() - word.trim_start_matches(OPENERS).len();
+        let word = word[lead..].trim_end_matches(CLOSERS);
+        // `:12` or `:12:3`, the way compilers and editors name a place in a file.
+        let mut path = word;
+        for _ in 0..2 {
+            match path.rsplit_once(':') {
+                Some((head, tail))
+                    if !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) =>
+                {
+                    path = head;
+                }
+                _ => break,
+            }
+        }
+        let path = path.trim_end_matches(CLOSERS);
+        if is_path(path) {
+            let from = origin + lead;
+            found.push((from..from + word.len(), path));
+        }
+    }
+    found
+}
+
+/// Whether `word` has the shape of a path; see [`path_candidates`].
+fn is_path(word: &str) -> bool {
+    if word.contains("://") || word.trim_matches('/').is_empty() {
+        return false;
+    }
+    word.starts_with('/')
+        || word.starts_with("~/")
+        || word.starts_with("./")
+        || word.starts_with("../")
+        || word.find('/').is_some_and(|slash| slash > 0)
+}
+
+/// The `file://` address of `path`, an absolute path on this machine, for [`OpenUrl`]:
+/// with its spaces and other characters a URL cannot hold encoded.
+pub(in crate::tui) fn file_url(path: &std::path::Path) -> Option<OpenUrl> {
+    let mut url = String::from("file://");
+    for byte in path.to_str()?.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
+                url.push(char::from(byte));
+            }
+            _ => {
+                let _ = write!(url, "%{byte:02X}");
+            }
+        }
+    }
+    OpenUrl::parse(&url)
+}
+
+/// The links in `text`, in order and apart: its bare URLs if `urls`, and the short ids and
+/// local paths `refs` knows outside them. Short ids are told in the whole text, so one glued to a URL
 /// (`abc123https://…`) is not one.
 pub(in crate::tui) fn link_ranges(
     text: &str,
@@ -188,41 +259,61 @@ pub(in crate::tui) fn link_ranges(
     if refs.is_empty() {
         return links;
     }
+    let apart = |links: &[(Range<usize>, Link)], r: &Range<usize>| {
+        !links
+            .iter()
+            .any(|(u, _)| u.start < r.end && r.start < u.end)
+    };
     let ids: Vec<_> = short_id_ranges(text)
         .filter(|r| refs.contains(&text[r.clone()]))
-        .filter(|r| {
-            !links
-                .iter()
-                .any(|(u, _)| u.start < r.end && r.start < u.end)
-        })
+        .filter(|r| apart(&links, r))
         .map(|r| (r, Link::Task))
         .collect();
     links.extend(ids);
+    if !refs.paths.is_empty() {
+        for (range, path) in path_candidates(text) {
+            if let Some(url) = refs.paths.get(path)
+                && apart(&links, &range)
+            {
+                links.push((range, Link::Path(url.clone())));
+            }
+        }
+    }
     links.sort_by_key(|(r, _)| r.start);
     links
 }
 
 /// The short ids written in a task's text that name another task the TUI knows, each with
-/// that task: the ones the detail draws as links.
+/// that task, and the local paths written in it that exist on this machine, each with the
+/// address that opens it: the ones the detail draws as links.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(in crate::tui) struct TaskRefs(HashMap<String, TaskId>);
+pub(in crate::tui) struct TaskRefs {
+    tasks: HashMap<String, TaskId>,
+    /// By the path as written, without its `:line` suffix.
+    paths: HashMap<String, OpenUrl>,
+}
 
 impl TaskRefs {
     /// The task `short` names, if it is one of them.
     pub(in crate::tui) fn get(&self, short: &str) -> Option<TaskId> {
-        self.0.get(short).copied()
+        self.tasks.get(short).copied()
     }
 
     pub(in crate::tui) fn insert(&mut self, short: &str, id: TaskId) {
-        self.0.insert(short.to_string(), id);
+        self.tasks.insert(short.to_string(), id);
+    }
+
+    /// Makes the path `path`, as written, a link to `url`.
+    pub(in crate::tui) fn insert_path(&mut self, path: &str, url: OpenUrl) {
+        self.paths.insert(path.to_string(), url);
     }
 
     pub(in crate::tui) fn contains(&self, short: &str) -> bool {
-        self.0.contains_key(short)
+        self.tasks.contains_key(short)
     }
 
     pub(in crate::tui) fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.tasks.is_empty() && self.paths.is_empty()
     }
 }
 
@@ -323,6 +414,66 @@ mod tests {
             link_ranges(text, &TaskRefs::default(), true).len(),
             2,
             "the URLs only"
+        );
+    }
+
+    fn paths(text: &str) -> Vec<(&str, &str)> {
+        path_candidates(text)
+            .into_iter()
+            .map(|(range, path)| (&text[range], path))
+            .collect()
+    }
+
+    #[test]
+    fn words_with_a_slash_read_as_paths_with_their_line_suffix() {
+        assert_eq!(
+            paths("see /etc/hosts, ~/a/b.rs and ./c or ../d/e.rs:12:3."),
+            [
+                ("/etc/hosts", "/etc/hosts"),
+                ("~/a/b.rs", "~/a/b.rs"),
+                ("./c", "./c"),
+                ("../d/e.rs:12:3", "../d/e.rs"),
+            ]
+        );
+        assert_eq!(
+            paths("(src/main.rs:7) `crates/x/` é src/ñ.rs"),
+            [
+                ("src/main.rs:7", "src/main.rs"),
+                ("crates/x/", "crates/x/"),
+                ("src/ñ.rs", "src/ñ.rs"),
+            ]
+        );
+    }
+
+    #[test]
+    fn other_words_do_not_read_as_paths() {
+        assert_eq!(
+            paths("README.md / // and https://a.io/b mailto:a@b.c /").len(),
+            0
+        );
+        assert_eq!(paths("a/b:x v1.2:3 12:30 :5").len(), 1);
+    }
+
+    #[test]
+    fn paths_are_links_only_when_known_and_apart_from_the_rest() {
+        let mut refs = TaskRefs::default();
+        let url = file_url(std::path::Path::new("/tmp/a b")).unwrap();
+        assert_eq!(url.as_str(), "file:///tmp/a%20b");
+        refs.insert_path("src/a.rs", url.clone());
+        refs.insert("abc123", TaskId::from_uuid(Uuid::from_u128(1)));
+        let text = "src/a.rs:4 abc123 src/b.rs https://x.io/src/a.rs abc123/src/a.rs";
+        let found: Vec<_> = link_ranges(text, &refs, true)
+            .into_iter()
+            .map(|(r, link)| (&text[r], link))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("src/a.rs:4", Link::Path(url)),
+                ("abc123", Link::Task),
+                ("https://x.io/src/a.rs", Link::Url),
+                ("abc123", Link::Task),
+            ]
         );
     }
 

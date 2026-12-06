@@ -1,7 +1,7 @@
 //! Notes in the task detail: Markdown rendered as styled lines that fit the width.
 
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, TextMergeStream};
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::hyperlink::{self, Hyperlink, Marks};
@@ -11,6 +11,9 @@ use crate::theme::Markdown;
 use crate::tui::shared::links::{Link, TaskRefs, link_ranges};
 use crate::tui::shared::text::{self, Join};
 use crate::tui::shared::theme::Theme;
+
+/// What a path in inline code adds to the style of the code.
+const UNDERLINE: Style = Style::new().add_modifier(Modifier::UNDERLINED);
 
 /// Markdown laid out: its lines, each with how it follows the one above it, and the
 /// pieces of the links on them that the terminal can open.
@@ -23,7 +26,8 @@ pub struct Rendered {
 /// it. Words wrap whole, so a URL that fits the width stays on one line. Links the
 /// terminal can open (see [`hyperlink::target`]) show their text only and come back as
 /// [`Hyperlink`]s. The short ids that `refs` knows are underlined as links, in text and
-/// inline code; not in code blocks, URLs or links.
+/// inline code; not in code blocks, URLs or links. So are the local paths that `refs` says
+/// exist.
 pub fn render_rows(md: &str, width: usize, theme: Theme, refs: &TaskRefs) -> Rendered {
     let mut writer = Writer {
         width: width.max(1),
@@ -300,15 +304,17 @@ impl Writer<'_> {
         let mut done = 0;
         for (range, link) in link_ranges(text, self.refs, urls) {
             self.push(text[done..range.start].to_string(), style);
-            let mark = match link {
-                Link::Url => self.md.url,
-                Link::Task => self.md.task_link,
+            let (mark, address) = match &link {
+                Link::Url => (self.md.url, Some(&text[range.clone()])),
+                Link::Task => (self.md.task_link, None),
+                // In code a path keeps the colour of the code and only gets the underline.
+                Link::Path(url) if !urls => (UNDERLINE, Some(url.as_str())),
+                Link::Path(url) => (self.md.url, Some(url.as_str())),
             };
             let from = self.spans.len();
             self.push(text[range.clone()].to_string(), style.patch(mark));
-            if link == Link::Url {
-                self.marks
-                    .mark(&mut self.spans, from, &text[range.clone()], self.md.url);
+            if let Some(address) = address {
+                self.marks.mark(&mut self.spans, from, address, mark);
             }
             done = range.end;
         }
@@ -550,6 +556,33 @@ mod tests {
             !(lines.iter().flat_map(|l| &l.spans))
                 .any(|s| s.content.contains("decade") && s.style != Style::new())
         );
+    }
+
+    #[test]
+    fn a_known_path_is_a_link_in_text_and_keeps_the_code_colour_in_code() {
+        let theme = Theme::new(false, false);
+        let url = crate::tui::shared::links::OpenUrl::parse("file:///p/a.rs").unwrap();
+        let mut refs = TaskRefs::default();
+        refs.insert_path("src/a.rs", url);
+        let md = "Edit src/a.rs:3, `src/a.rs` and src/b.rs.";
+        let rendered = render_rows(md, 80, theme, &refs);
+        let spans: Vec<&Span> = (rendered.rows.iter())
+            .flat_map(|(line, _)| &line.spans)
+            .collect();
+        let text = spans.iter().find(|s| s.content == "src/a.rs:3").unwrap();
+        assert_eq!(text.style, Style::new().patch(md_styles().url));
+        let code = spans.iter().find(|s| s.content == "src/a.rs").unwrap();
+        assert_eq!(
+            code.style,
+            theme.code_style().add_modifier(Modifier::UNDERLINED)
+        );
+        assert!(
+            !spans
+                .iter()
+                .any(|s| s.content.contains("src/b.rs") && s.style != Style::new())
+        );
+        let links: Vec<_> = rendered.links.iter().map(|l| l.url.as_str()).collect();
+        assert_eq!(links, ["file:///p/a.rs", "file:///p/a.rs"]);
     }
 
     #[test]

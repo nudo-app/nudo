@@ -52,6 +52,7 @@ pub(in crate::tui) mod frame_map;
 mod label_filter;
 mod links;
 mod list;
+mod local_paths;
 mod maximize;
 mod modal;
 mod outbox;
@@ -122,6 +123,8 @@ pub struct App {
     session: Session,
     /// Where the links were followed from, for `-` to go back.
     history: links::History,
+    /// Which of the paths written in tasks exist here.
+    local_paths: local_paths::LocalPaths,
 }
 
 impl App {
@@ -143,6 +146,7 @@ impl App {
             chrome: Chrome::new(server_label),
             session: Session::new(home_project),
             history: links::History::default(),
+            local_paths: local_paths::LocalPaths::default(),
         }
     }
 
@@ -227,6 +231,7 @@ impl App {
         let open_selected =
             open.is_some_and(|(id, _)| self.selected_task().is_some_and(|t| t.id == id));
         let stale = self.data.replace(projects, tasks, older);
+        self.local_paths.clear();
         if let Modal::Pick(picker) = &mut self.modal {
             picker.rename(|target| match target {
                 Destination::Project(id) => self.data.project_name(id).into_owned(),
@@ -249,6 +254,7 @@ impl App {
             None => self.data_changed(stale),
         }
         self.drop_gone_highlight();
+        self.resolve_local_paths();
     }
 
     /// The open task is gone: closes it, then opens its parent if the view lists it, or

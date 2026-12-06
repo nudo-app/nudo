@@ -30,6 +30,12 @@ mod sidebar;
 
 /// Hands a message to the app, as the input queue does once it can go through.
 pub(super) fn update(app: &mut App, msg: Msg) -> Option<Effect> {
+    let effect = apply(app, msg);
+    app.resolve_local_paths();
+    effect
+}
+
+fn apply(app: &mut App, msg: Msg) -> Option<Effect> {
     match msg {
         Msg::Key(key) => on_key(app, key),
         Msg::Mouse(event, now) => on_mouse(app, event, now),
