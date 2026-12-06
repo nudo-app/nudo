@@ -446,3 +446,24 @@ fn labels_another_client_puts_on_show_once_its_change_comes() {
     let screen = render(&mut app, 127, 24);
     assert_eq!(screen.matches("from elsewhere").count(), 2, "{screen}");
 }
+
+#[test]
+fn a_click_on_a_label_s_pill_beside_the_title_takes_it_off() {
+    use nudo_core::config::Density;
+
+    let mut f = Fixture::standard().with_size(127, 24).build();
+    f.app.set_density(Density::Comfortable);
+    let screen = detail_with_labels(&mut f);
+    let (x, y) = in_detail(&f.app, &screen, "type/ui");
+    let (title_x, title_y) = in_detail(&f.app, &screen, "due today");
+    assert_eq!(y, title_y, "{screen}");
+    assert!(x > title_x);
+    assert_eq!(
+        click(&mut f.app, (x, y)),
+        Some(removing(&f, f.today, "type/ui"))
+    );
+    assert_eq!(
+        click(&mut f.app, (x - 3, y)),
+        Some(removing(&f, f.today, "bug"))
+    );
+}

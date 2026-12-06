@@ -117,10 +117,23 @@ struct Laid {
     items: Vec<Option<DetailItem>>,
     clicks: Vec<Option<DetailItem>>,
     labels: Vec<LabelSpot>,
+    /// The title's last line, and what it says without the labels beside it, if any.
+    title_text: Option<(usize, Line<'static>)>,
     buttons: Vec<ButtonSpot>,
     hyperlinks: Vec<Hyperlink>,
     /// The lines that are the detail's own boxes and rules, which reach the margin.
     edges: Vec<(usize, Edge)>,
+}
+
+/// The rows to select and copy from `lines`, the title's last line as `title_text` says
+/// (the line without the labels beside it), if it does.
+fn text_rows(lines: &[DetailLine], title_text: Option<&(usize, Line<'static>)>) -> Vec<TextRow> {
+    (lines.iter().enumerate())
+        .map(|(at, (line, join))| match title_text {
+            Some((title, plain)) if *title == at => TextRow::new(plain, *join),
+            _ => TextRow::new(line, *join),
+        })
+        .collect()
 }
 
 impl DetailPane<'_> {
@@ -150,16 +163,14 @@ impl DetailPane<'_> {
             items: ids,
             clicks,
             labels,
+            title_text,
             buttons,
             hyperlinks,
             edges,
         } = laid;
         let refs = self.link_refs();
         let links = links_in(&lines, &refs, &hyperlinks, self.theme.markdown().task_link);
-        let rows: Vec<TextRow> = lines
-            .iter()
-            .map(|(line, join)| TextRow::new(line, *join))
-            .collect();
+        let rows = text_rows(&lines, title_text.as_ref());
         let paragraph = Paragraph::new(
             lines
                 .iter()
@@ -325,10 +336,14 @@ impl DetailPane<'_> {
     /// Every line of the detail, `width` columns wide: the title, its labels and the table of
     /// its fields, the subtasks if it has any, the notes and the comments.
     fn lines(&self, width: usize) -> Laid {
-        let mut lines = self.title_lines(width);
-        let (label_lines, labels) =
-            detail_labels::label_lines(self.task, self.theme, self.icons, width, lines.len());
-        lines.extend(label_lines);
+        let (mut lines, labels, title_text) = detail_labels::title_with_labels(
+            self.title_lines(width),
+            self.task,
+            self.theme,
+            self.icons,
+            self.density,
+            width,
+        );
         let mut ids = vec![None; lines.len()];
         let (header, header_ids, mut hyperlinks) = self.header_table(width, lines.len());
         let mut edges = Vec::new();
@@ -397,6 +412,7 @@ impl DetailPane<'_> {
             items: ids,
             clicks,
             labels,
+            title_text,
             buttons,
             hyperlinks,
             edges,

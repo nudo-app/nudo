@@ -690,6 +690,22 @@ fn detail_with_labels() {
 }
 
 #[test]
+fn detail_with_labels_comfortable() {
+    use nudo_core::config::Density;
+
+    let mut f = with_labels(127, 34);
+    f.app.set_density(Density::Comfortable);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    assert!(f.app.detail_open());
+    assert_screen(
+        "detail_with_labels_comfortable",
+        "`due today` open beside the list in the comfortable density, with its labels after the title",
+        &mut f,
+    );
+}
+
+#[test]
 fn list_with_ids() {
     let mut f = standard(100, 16);
     f.press(KeyCode::Char('i'));

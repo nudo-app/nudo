@@ -777,3 +777,19 @@ fn dragging_over_a_table_copies_its_rows_as_drawn() {
         )
     );
 }
+
+#[test]
+fn the_title_copies_without_the_labels_beside_it() {
+    use nudo_core::config::Density;
+
+    let mut f = fixture();
+    super::labels::give_labels(&mut f.app, f.today, &[("bug", "d93f0b")]);
+    f.app.set_density(Density::Comfortable);
+    open_with_notes(&mut f, "");
+    let s = render(&mut f.app, W, H);
+    let (col, row) = spot(&s, "○ due today");
+    assert!(s.lines().nth(row.into()).unwrap().contains("bug"), "{s}");
+    let right = f.app.frame_map().detail.unwrap().right() - 3;
+    drag(&mut f.app, (col, row), &[(right, row)]);
+    assert_eq!(f.app.take_clipboard().unwrap(), "○ due today");
+}
