@@ -30,7 +30,7 @@ fn the_main_screen_has_spanish_text() {
     let mut f = fixture();
     for height in [10, 16] {
         let screen = render(&mut f.app, 100, height);
-        assert!(screen.contains("▾ Vencidas"), "{screen}");
+        assert!(screen.contains("⏷ Vencidas"), "{screen}");
         assert!(screen.contains("ayuda"), "{screen}");
     }
 }

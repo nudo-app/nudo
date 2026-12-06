@@ -5,15 +5,15 @@ description: "40x16: the list alone, too narrow for the sidebar, and the header 
 | nudo [git] (/srv/code/nudo)  [labels]  |
 |                                        |
 | «                                      |
-| ▾ Overdue  1                          █|
+| ⏷ Overdue  1                          █|
 |▌  ○ late one                          █|
 |▌    ◷ 15 Oct                          █|
 |                                       █|
-| ▾ Today  2                            █|
-| ▾ ○ due today                         █|
+| ⏷ Today  2                            █|
+| ⏷ ○ due today                         █|
 |   ╰──○ a subtask                      █|
 |                                       █|
-| ▾ Upcoming  1                          |
+| ⏷ Upcoming  1                          |
 |   ○ next week                          |
 |     ◷ Sat                              |
 | a add space done d due e edit n notes  |

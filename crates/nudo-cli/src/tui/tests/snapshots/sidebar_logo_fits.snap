@@ -5,15 +5,15 @@ description: "100x18: the least height that shows the logo above the views, with
 | nudo [git] (/srv/code/nudo)  [labels]                                                              |
 |                                                                                                    |
 |                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                 ││ ▾ Overdue  1                                                     █|
+|   ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
 |   ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     █|
 |   vx.y.z                      │▐     ◷ 15 Oct                                                     █|
 |   ● host:7878                 ││                                                                  █|
-| ───────────────────────────── ││ ▾ Today  2                                                       █|
-|   Today                     3 ││ ▾ ○ due today                                                    █|
+| ───────────────────────────── ││ ⏷ Today  2                                                       █|
+|   Today                     3 ││ ⏷ ○ due today                                                    █|
 |   Upcoming                  2 ││   ╰──○ a subtask                                                 █|
 |   All                       7 ││                                                                  █|
-| ───────────────────────────── ││ ▾ Upcoming  1                                                    █|
+| ───────────────────────────── ││ ⏷ Upcoming  1                                                    █|
 |   Inbox                       ││   ○ next week                                                    █|
 | ───────────────────────────── ││     ◷ Sat                                                        │|
 | ▌ nudo                      5  │                                                                  │|

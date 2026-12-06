@@ -5,7 +5,7 @@ description: "100x20: the label picker filtered by what is typed, with a label c
 | nudo [git] (/srv/code/nudo)  [labels]                                                              |
 |                                                                                                    |
 |                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                  │ ▾ Overdue  1                                                     │|
+|   ╭╮ ╷╷ ┌╮ ╭╮                  │ ⏷ Overdue  1                                                     │|
 |   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ late one                                                     │|
 |   vx.y.z                       ▐     ◷ 15 Oct                                                     │|
 |   ● host:7878                  │                                                                  │|
@@ -17,7 +17,7 @@ description: "100x20: the label picker filtered by what is typed, with a label c
 |   Inbox                 └ tab check · enter save · esc cancel ───────────┘                        │|
 | ─────────────────────────────  │     ◷ Sat                                                        │|
 | ▌ nudo                      5  │                                                                  │|
-|   other                     2  │ ▾ No date  1                                                     │|
+|   other                     2  │ ⏷ No date  1                                                     │|
 |                                │   ○ someday                                                      │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |

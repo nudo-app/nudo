@@ -5,21 +5,21 @@ description: "127x36: `due today` open beside the list, one dependency with a ti
 | nudo [git] (/srv/code/nudo)  [labels]                                                                                         |
 |                                                                                                                               |
 |                            »                                                 ⤢   ╭─────────────────────────────────────── ⤢ ─╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                    ▾ Overdue  1                                    │                                           │|
+|   ╭╮ ╷╷ ┌╮ ╭╮                    ⏷ Overdue  1                                    │                                           │|
 |   ╵╵ ╰╯ └╯ ╰╯                      ○ A dependency whose title is long enough to  │ ○ due today                               █|
 |   vx.y.z                             wrap inside its own cell of the table       │╭───────────┬────────────────────────────╮ █|
 |   ● host:7878                        ◷ 15 Oct                                    ││ id        │ abc101                     │ █|
 | ─────────────────────────────                                                    │├───────────┼────────────────────────────┤ █|
-|   Today                     3    ▾ Today  2                                      ││ project   │ nudo                       │ █|
-|   Upcoming                  2   ▌▾ ○ due today                                   │├───────────┼────────────────────────────┤ █|
+|   Today                     3    ⏷ Today  2                                      ││ project   │ nudo                       │ █|
+|   Upcoming                  2   ▌⏷ ○ due today                                   │├───────────┼────────────────────────────┤ █|
 |   All                       7   ▌  │ ⏸ waiting                                   ││ waiting   │ [abc100] A dependency      │ █|
 | ─────────────────────────────      ╰──○ a subtask                                ││           │          whose title is    │ █|
 |   Inbox                                                                          ││           │          long enough to    │ █|
-| ─────────────────────────────    ▾ Upcoming  1                                   ││           │          wrap inside its   │ █|
+| ─────────────────────────────    ⏷ Upcoming  1                                   ││           │          wrap inside its   │ █|
 | ▌ nudo                      5      ○ next week                                   ││           │          own cell of the   │ █|
 |   other                     2        ◷ Sat                                       ││           │          table             │ █|
 |                                                                                  ││           │ [abc103] next week         │ █|
-|                                  ▾ No date  1                                    │├───────────┼────────────────────────────┤ █|
+|                                  ⏷ No date  1                                    │├───────────┼────────────────────────────┤ █|
 |                                    ○ someday                                     ││ blocks    │ [abc106] other today       │ █|
 |                                                                                  │├───────────┼────────────────────────────┤ █|
 |                                                                                  ││ due       │ Mon 19 Oct 2026 · today    │ █|

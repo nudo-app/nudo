@@ -6,7 +6,7 @@
 //! comment or a subtask of the open task: it highlights it, and a press anywhere else but a
 //! scrollbar takes the highlight off it, except a press on a link to a task, which keeps a
 //! subtask's until the release; the button of its comments: it opens the input of a new one;
-//! the `▸`/`▾` marker of a task with subtasks: one click folds or unfolds them; a label's
+//! the `⏵`/`⏷` marker of a task with subtasks: one click folds or unfolds them; a label's
 //! pill in the open task: it takes the label off; a button of the header: it opens the
 //! label filter or clears it), and dragging over the
 //! open task selects its text, or a double click a word of it, which letting go copies.

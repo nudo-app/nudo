@@ -346,7 +346,7 @@ fn the_wheel_over_the_open_task_scrolls_it_and_leaves_the_focus_in_the_list() {
 #[test]
 fn a_click_elsewhere_between_two_on_a_header_is_not_a_double_click() {
     let mut f = fixture();
-    let header = spot(&f.screen(), "▾ Upcoming");
+    let header = spot(&f.screen(), "⏷ Upcoming");
     let now = Instant::now();
     let down = MouseEventKind::Down(MouseButton::Left);
     let mut click = |at, ms| f.update(mouse_msg(down, at, now + Duration::from_millis(ms)));

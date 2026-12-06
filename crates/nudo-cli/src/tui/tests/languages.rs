@@ -19,7 +19,7 @@ mod de {
         speak("de");
         let mut f = fixture();
         let screen = render(&mut f.app, 100, 16);
-        assert!(screen.contains("▾ Überfällig"), "{screen}");
+        assert!(screen.contains("⏷ Überfällig"), "{screen}");
         assert!(screen.contains("Hilfe"), "{screen}");
         // The longest compounds still get cut by the layout, never overflow it.
         each_size(&mut f.app, |width, _, screen| {

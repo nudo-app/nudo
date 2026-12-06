@@ -5,12 +5,12 @@ description: "56x22: `due today` with four subtasks joined to it by tree lines, 
 | nudo [git] (/srv/code/nudo)  [labels]                  |
 |                                                        |
 | «                                                      |
-| ▾ Overdue  1                                          █|
+| ⏷ Overdue  1                                          █|
 |▌  ○ late one                                          █|
 |▌    ◷ 15 Oct                                          █|
 |                                                       █|
-| ▾ Today  5                                            █|
-| ▾ ○ due today                                         █|
+| ⏷ Today  5                                            █|
+| ⏷ ○ due today                                         █|
 |   ├──○ a subtask                                      █|
 |   ├──○ Bump version                                   █|
 |   ├──○ Test the release on the host and check that    █|
@@ -18,7 +18,7 @@ description: "56x22: `due today` with four subtasks joined to it by tree lines, 
 |   │    ◷ Thu                                          █|
 |   ╰──○ Announce                                       █|
 |                                                       █|
-| ▾ Upcoming  1                                         █|
+| ⏷ Upcoming  1                                         █|
 |   ○ next week                                          |
 |     ◷ Sat                                              |
 |                                                        |

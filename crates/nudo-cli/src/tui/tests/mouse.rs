@@ -192,7 +192,7 @@ fn a_double_click_with_room_beside_keeps_the_focus_in_the_list() {
 fn clicking_a_section_selects_it_and_a_gap_selects_nothing() {
     let mut f = fixture();
     let s = screen(&mut f.app, WIDE);
-    click(&mut f.app, spot(&s, "▾ Upcoming"));
+    click(&mut f.app, spot(&s, "⏷ Upcoming"));
     assert!(matches!(
         f.app.rows()[f.app.list().selected()],
         Row::Section {
@@ -204,7 +204,7 @@ fn clicking_a_section_selects_it_and_a_gap_selects_nothing() {
 
     let selected = f.app.list().selected();
     f.focus(Focus::Sidebar);
-    let (column, row) = spot(&s, "▾ Today");
+    let (column, row) = spot(&s, "⏷ Today");
     assert_eq!(click(&mut f.app, (column, row - 1)), None);
     assert_eq!(f.app.list().selected(), selected);
     assert_eq!(f.app.focus(), Focus::List);
@@ -230,7 +230,7 @@ fn selected_is_upcoming(app: &App) -> bool {
 fn double_clicking_a_section_folds_it_and_again_unfolds_it() {
     let mut f = fixture();
     let s = screen(&mut f.app, WIDE);
-    let at = spot(&s, "▾ Upcoming");
+    let at = spot(&s, "⏷ Upcoming");
     assert!(s.contains("next week"), "{s}");
     assert_eq!(double_click(&mut f.app, at), None);
     assert!(upcoming_folded(&f.app));
@@ -243,14 +243,14 @@ fn double_clicking_a_section_folds_it_and_again_unfolds_it() {
         }
     ));
     let s = screen(&mut f.app, WIDE);
-    assert_eq!(spot(&s, "▸ Upcoming"), at, "{s}");
+    assert_eq!(spot(&s, "⏵ Upcoming"), at, "{s}");
     assert!(!s.contains("next week"), "{s}");
 
     double_click(&mut f.app, at);
     assert!(!upcoming_folded(&f.app));
     assert!(selected_is_upcoming(&f.app));
     let s = screen(&mut f.app, WIDE);
-    assert!(s.contains("▾ Upcoming"), "{s}");
+    assert!(s.contains("⏷ Upcoming"), "{s}");
     assert!(s.contains("next week"), "{s}");
 }
 
@@ -258,7 +258,7 @@ fn double_clicking_a_section_folds_it_and_again_unfolds_it() {
 fn double_clicking_a_section_without_room_beside_folds_it() {
     let mut f = narrow();
     let s = screen(&mut f.app, NARROW);
-    double_click(&mut f.app, spot(&s, "▾ Upcoming"));
+    double_click(&mut f.app, spot(&s, "⏷ Upcoming"));
     assert!(upcoming_folded(&f.app));
     assert_eq!(f.app.focus(), Focus::List);
 }
@@ -267,7 +267,7 @@ fn double_clicking_a_section_without_room_beside_folds_it() {
 fn a_single_click_on_a_section_does_not_fold_it() {
     let mut f = fixture();
     let s = screen(&mut f.app, WIDE);
-    click(&mut f.app, spot(&s, "▾ Upcoming"));
+    click(&mut f.app, spot(&s, "⏷ Upcoming"));
     assert!(selected_is_upcoming(&f.app));
     assert!(f.app.list().collapsed().is_empty());
 }
@@ -276,7 +276,7 @@ fn a_single_click_on_a_section_does_not_fold_it() {
 fn two_slow_clicks_on_a_section_do_not_fold_it() {
     let mut f = fixture();
     let s = screen(&mut f.app, WIDE);
-    let at = spot(&s, "▾ Upcoming");
+    let at = spot(&s, "⏷ Upcoming");
     let now = Instant::now();
     click_at(&mut f.app, at, now);
     click_at(&mut f.app, at, now + Duration::from_millis(500));
@@ -292,7 +292,7 @@ fn a_click_on_a_task_then_on_a_section_is_not_a_double_click() {
     click_at(&mut f.app, spot(&s, "next week"), now);
     click_at(
         &mut f.app,
-        spot(&s, "▾ Upcoming"),
+        spot(&s, "⏷ Upcoming"),
         now + Duration::from_millis(100),
     );
     assert!(selected_is_upcoming(&f.app));
@@ -303,7 +303,7 @@ fn a_click_on_a_task_then_on_a_section_is_not_a_double_click() {
 fn a_third_click_on_a_section_starts_over() {
     let mut f = fixture();
     let s = screen(&mut f.app, WIDE);
-    let at = spot(&s, "▾ Upcoming");
+    let at = spot(&s, "⏷ Upcoming");
     let now = Instant::now();
     click_at(&mut f.app, at, now);
     click_at(&mut f.app, at, now + Duration::from_millis(100));

@@ -125,7 +125,7 @@ fn in_a_global_view_the_project_leads_the_title_and_the_labels_go_below() {
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(f.app.list().view(), View::All);
     let rows = rows_from(&mut f.app, "due today", 50);
-    assert_eq!(rows[0], " ▾ ○ nudo › due today", "{rows:#?}");
+    assert_eq!(rows[0], " ⏷ ○ nudo › due today", "{rows:#?}");
     assert_eq!(rows[1], "   │  bug", "{rows:#?}");
 }
 

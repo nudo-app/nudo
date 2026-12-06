@@ -482,10 +482,10 @@ mod tests {
         assert_eq!(
             screen(&buf),
             [
-                " ▾ Today  1",
+                " ⏷ Today  1",
                 "   ○ milk",
                 "",
-                " ▾ No date  1",
+                " ⏷ No date  1",
                 "▌  ○ bread",
                 ""
             ]
@@ -550,11 +550,11 @@ mod tests {
         assert_eq!(
             screen(&buf),
             [
-                " ▾ No date  1",
+                " ⏷ No date  1",
                 "",
                 "   ○ milk",
                 "   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
-                " ▾ ○ bread",
+                " ⏷ ○ bread",
                 "   │",
                 "   ├──○ rye",
                 "   │  ╌╌╌╌╌╌╌╌╌╌╌╌╌",
@@ -795,7 +795,7 @@ mod tests {
             }
         }
         assert!(
-            draw(1).starts_with(" ▾ S"),
+            draw(1).starts_with(" ⏷ S"),
             "the header above the first task"
         );
     }

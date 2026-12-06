@@ -5,21 +5,21 @@ description: "100x22: all four show `○`; `wip` and `ci` in their colours; each
 | nudo [git] (/srv/code/nudo)  [labels]                                                              |
 |                                                                                                    |
 |                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                  │ ▾ Overdue  1                                                     │|
+|   ╭╮ ╷╷ ┌╮ ╭╮                  │ ⏷ Overdue  1                                                     │|
 |   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ late one                                                     │|
 |   vx.y.z                       ▐     ⚙ in progress ◷ 15 Oct                                       │|
 |   ● host:7878                  │                                                                  │|
-| ─────────────────────────────  │ ▾ Today  2                                                       │|
-|   Today                     3  │ ▾ ○ due today                                                    │|
+| ─────────────────────────────  │ ⏷ Today  2                                                       │|
+|   Today                     3  │ ⏷ ○ due today                                                    │|
 |   Upcoming                  2  │   │ ⚙ grooming                                                   │|
 |   All                       7  │   ╰──○ a subtask                                                 │|
 | ─────────────────────────────  │        ⚙ CI                                                      │|
 |   Inbox                        │                                                                  │|
-| ─────────────────────────────  │ ▾ Upcoming  1                                                    │|
+| ─────────────────────────────  │ ⏷ Upcoming  1                                                    │|
 | ▌ nudo                      5  │   ○ next week                                                    │|
 |   other                     2  │     ⚙ ready ◷ Sat                                                │|
 |                                │                                                                  │|
-|                                │ ▾ No date  1                                                     │|
+|                                │ ⏷ No date  1                                                     │|
 |                                │   ○ someday                                                      │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |

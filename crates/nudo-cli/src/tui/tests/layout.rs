@@ -24,7 +24,7 @@ fn wide_layout_has_a_sidebar() {
     assert!(screen.contains("Upcoming"), "{screen}");
     assert!(screen.contains("○ due today"), "{screen}");
     assert!(screen.contains("today"), "{screen}");
-    assert!(screen.contains("▾ Overdue"), "{screen}");
+    assert!(screen.contains("⏷ Overdue"), "{screen}");
     assert!(screen.contains("╵╵ ╰╯ └╯ ╰╯"), "{screen}");
 }
 
@@ -303,12 +303,12 @@ fn sections_are_separated_by_a_blank_line() {
     f.app.set_live(Live::Connected);
     let screen = render_text(&mut f.app, 40, 15);
     let lines: Vec<&str> = screen.lines().collect();
-    let today = lines.iter().position(|l| l.contains("▾ Today")).unwrap();
+    let today = lines.iter().position(|l| l.contains("⏷ Today")).unwrap();
     assert_eq!(lines[today - 1], "", "{screen}");
     assert_eq!(lines[1], "", "a blank row below the header: {screen}");
     assert_eq!(lines[2], " «", "only the button below it: {screen}");
     assert!(
-        lines[3].contains("▾ Overdue"),
+        lines[3].contains("⏷ Overdue"),
         "no gap above the first: {screen}"
     );
 }
@@ -680,7 +680,7 @@ fn a_narrow_header_puts_the_connection_above_the_view() {
     assert_eq!(lines[1], " nudo [git]  [labels]", "{screen}");
     assert_eq!(lines[2], "", "{screen}");
     assert_eq!(lines[3], " «", "{screen}");
-    assert!(lines[4].contains("▾ Overdue"), "{screen}");
+    assert!(lines[4].contains("⏷ Overdue"), "{screen}");
 }
 
 #[test]
@@ -694,7 +694,7 @@ fn due_dates_are_left_out_when_the_section_says_them() {
             .unwrap_or_else(|| panic!("{text} in {screen}"))
             .to_string()
     };
-    assert_eq!(line("○ due today").trim_end(), " ▾ ○ due today", "{screen}");
+    assert_eq!(line("○ due today").trim_end(), " ⏷ ○ due today", "{screen}");
     let below = |text: &str| {
         let mut lines = screen.lines().skip_while(|l| !l.contains(text));
         lines.next();
@@ -1691,7 +1691,7 @@ fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[1], "", "{screen}");
     assert_eq!(lines[2], " «", "{screen}");
-    assert!(lines[3].contains("▾ Overdue"), "{screen}");
+    assert!(lines[3].contains("⏷ Overdue"), "{screen}");
 
     // With the sidebar's column, none.
     assert!(!render(&mut f.app, 100, 17).contains('«'));
@@ -1701,7 +1701,7 @@ fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
     let screen = render(&mut f.app, 100, 17);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[2], " «", "{screen}");
-    assert!(lines[3].contains("▾ Overdue"), "{screen}");
+    assert!(lines[3].contains("⏷ Overdue"), "{screen}");
 
     // Beside the detail, the button crosses the top edge of the list's frame and the list
     // keeps all its rows.
@@ -1711,7 +1711,7 @@ fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
     let lines: Vec<&str> = screen.lines().collect();
     // The detail has the focus, so the list's frame keeps its cells blank.
     assert!(lines[2].starts_with("   « "), "{screen}");
-    assert!(lines[3].contains("▾ Overdue"), "{screen}");
+    assert!(lines[3].contains("⏷ Overdue"), "{screen}");
 }
 
 #[test]
@@ -2054,7 +2054,7 @@ fn x_puts_the_open_task_over_the_whole_screen_and_back() {
     f.app.handle_key(key(KeyCode::Right));
     let beside = render(&mut f.app, 127, 24);
     assert!(
-        beside.contains("Inbox") && beside.contains("▾ Overdue"),
+        beside.contains("Inbox") && beside.contains("⏷ Overdue"),
         "{beside}"
     );
 
@@ -2066,7 +2066,7 @@ fn x_puts_the_open_task_over_the_whole_screen_and_back() {
         "{screen}"
     );
     assert!(!screen.contains("Inbox"), "no sidebar: {screen}");
-    assert!(!screen.contains("▾ Overdue"), "no list: {screen}");
+    assert!(!screen.contains("⏷ Overdue"), "no list: {screen}");
     assert!(screen.contains('⤡'), "{screen}");
 
     f.app.handle_key(key(KeyCode::Char('x')));
@@ -2086,7 +2086,7 @@ fn x_puts_the_list_over_the_whole_screen_while_a_task_is_open() {
     f.app.handle_key(key(KeyCode::Char('x')));
     assert!(f.app.list_maximized());
     let screen = render(&mut f.app, 127, 24);
-    assert!(screen.contains("▾ Overdue"), "{screen}");
+    assert!(screen.contains("⏷ Overdue"), "{screen}");
     assert!(!screen.contains("Inbox"), "no sidebar: {screen}");
     assert!(!screen.contains("SUBTASKS"), "no detail: {screen}");
     assert!(screen.contains('⤡'), "{screen}");
@@ -2119,12 +2119,12 @@ fn the_maximize_buttons_toggle_the_panel_they_sit_on() {
     click(&mut f.app, (area.x, area.y));
     assert!(f.app.detail_maximized());
     let screen = render(&mut f.app, 127, 24);
-    assert!(!screen.contains("▾ Overdue"), "{screen}");
+    assert!(!screen.contains("⏷ Overdue"), "{screen}");
     let (area, focus) = f.app.frame_map().maximize[0];
     assert_eq!(focus, Focus::Detail);
     click(&mut f.app, (area.x, area.y));
     assert!(!f.app.detail_maximized());
-    assert!(render(&mut f.app, 127, 24).contains("▾ Overdue"));
+    assert!(render(&mut f.app, 127, 24).contains("⏷ Overdue"));
 
     // The list's button maximizes the list.
     let (area, _) = f.app.frame_map().maximize[0];

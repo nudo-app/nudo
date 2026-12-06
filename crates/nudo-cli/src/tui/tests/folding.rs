@@ -1,4 +1,4 @@
-//! Folding the subtasks of a task: `z`, and a click on the `▸`/`▾` marker left of it.
+//! Folding the subtasks of a task: `z`, and a click on the `⏵`/`⏷` marker left of it.
 
 use crate::tui::app::Subtasks;
 
@@ -100,13 +100,13 @@ fn z_in_the_open_task_folds_it_and_the_detail_follows_to_the_parent() {
 fn the_marker_shows_whether_the_subtasks_are_folded() {
     let mut f = fixture();
     let s = screen(&mut f.app, WIDE);
-    assert!(s.contains("▾ ○ due today"), "{s}");
+    assert!(s.contains("⏷ ○ due today"), "{s}");
     assert!(s.contains("○ a subtask"), "{s}");
-    assert!(!s.contains("▾ ○ late one"), "{s}");
+    assert!(!s.contains("⏷ ○ late one"), "{s}");
     select(&mut f.app, f.today);
     fold(&mut f);
     let s = screen(&mut f.app, WIDE);
-    assert!(s.contains("▸ ○ due today"), "{s}");
+    assert!(s.contains("⏵ ○ due today"), "{s}");
     assert!(!s.contains("○ a subtask"), "{s}");
 }
 

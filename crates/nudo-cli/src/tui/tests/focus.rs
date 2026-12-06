@@ -352,12 +352,12 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     press(&mut f, KeyCode::Right);
     let screen = render(&mut f.app, 60, 40);
     assert!(screen.contains("SUBTASKS"), "{screen}");
-    assert!(!screen.contains("▾ Overdue"), "{screen}");
+    assert!(!screen.contains("⏷ Overdue"), "{screen}");
 
     press(&mut f, KeyCode::Left);
     let screen = render(&mut f.app, 60, 40);
     assert!(!screen.contains("SUBTASKS"), "{screen}");
-    assert!(screen.contains("▾ Overdue"), "{screen}");
+    assert!(screen.contains("⏷ Overdue"), "{screen}");
 
     // Without the sidebar's column there is room for both at 100 columns.
     let mut f = Fixture::standard().with_sidebar(false).build();
@@ -365,7 +365,7 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     press(&mut f, KeyCode::Right);
     let screen = render(&mut f.app, 100, 22);
     assert!(
-        screen.contains("SUBTASKS") && screen.contains("▾ Overdue"),
+        screen.contains("SUBTASKS") && screen.contains("⏷ Overdue"),
         "{screen}"
     );
     press(&mut f, KeyCode::Left);
@@ -373,7 +373,7 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     assert_eq!(f.app.focus(), Focus::Sidebar);
     let screen = render(&mut f.app, 100, 20);
     assert!(!screen.contains("SUBTASKS"), "{screen}");
-    assert!(screen.contains("▾ Overdue"), "{screen}");
+    assert!(screen.contains("⏷ Overdue"), "{screen}");
 }
 
 #[test]

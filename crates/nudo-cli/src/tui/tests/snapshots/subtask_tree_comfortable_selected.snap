@@ -5,13 +5,13 @@ description: "56x22: `due today` with four subtasks, the first one selected, com
 | nudo [git] (/srv/code/nudo)  [labels]                  |
 |                                                        |
 | «                                                      |
-| ▾ Overdue  1                                          █|
+| ⏷ Overdue  1                                          █|
 |                                                       █|
 |   ○ late one ◷ 15 Oct                                 █|
 |                                                       █|
-| ▾ Today  5                                            █|
+| ⏷ Today  5                                            █|
 |                                                       █|
-| ▾ ○ due today                                         █|
+| ⏷ ○ due today                                         █|
 |   │                                                   █|
 |   ├──○ a subtask                                      █|
 |▗▄▄│▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█|

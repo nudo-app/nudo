@@ -18,6 +18,11 @@ use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::markdown_inline;
 
+/// The mark of a section or a task whose children show.
+pub(in crate::tui) const UNFOLDED: &str = "⏷";
+/// The mark of a section or a task whose children are folded away.
+pub(in crate::tui) const FOLDED: &str = "⏵";
+
 /// The style of a task's marks: bright on open tasks, faded with the rest of a completed
 /// one.
 pub(super) fn marks_style(task: &Task, theme: Theme) -> Style {
@@ -152,7 +157,7 @@ fn unmarked_row_text(
     let theme = rows.context.theme;
     let faded = theme.dim_color();
     let dim = theme.dim();
-    let arrow = if collapsed { "▸" } else { "▾" };
+    let arrow = if collapsed { FOLDED } else { UNFOLDED };
     let color = match key {
         SectionKey::Overdue => theme.danger(),
         SectionKey::Today => theme.warning(),
@@ -222,8 +227,8 @@ fn task_text(
         marker: Span::styled(
             match subtasks {
                 Subtasks::None => " ",
-                Subtasks::Shown => "▾",
-                Subtasks::Folded => "▸",
+                Subtasks::Shown => UNFOLDED,
+                Subtasks::Folded => FOLDED,
             },
             context.theme.dim(),
         ),
@@ -312,7 +317,7 @@ pub(in crate::tui) fn task_row_layout(
 struct TaskRowParts {
     /// The indent of its depth, before the check.
     indent: String,
-    /// Whether its subtasks show (`▾`) or are folded (`▸`), in the second column of the
+    /// Whether its subtasks show (`⏷`) or are folded (`⏵`), in the second column of the
     /// indent; a space when it has none in the list.
     marker: Span<'static>,
     check: Span<'static>,
@@ -561,7 +566,7 @@ mod tests {
         let section = Some(SectionKey::Overdue);
         let mut rows = ListRows::new(tasks.context(false), 30);
         let text = row_text(&mut rows, &header, section, false);
-        assert_eq!(lines(&text), [" ▸ Overdue  3"]);
+        assert_eq!(lines(&text), [" ⏵ Overdue  3"]);
         assert_eq!(
             text.lines[0].spans[0].style.fg,
             Some(Theme::default().danger())
@@ -572,7 +577,7 @@ mod tests {
         };
         let mut rows = ListRows::new(context, 30);
         let text = row_text(&mut rows, &header, section, false);
-        assert_eq!(lines(&text), [format!(" ▸ {} Overdue  3", icons::OVERDUE)]);
+        assert_eq!(lines(&text), [format!(" ⏵ {} Overdue  3", icons::OVERDUE)]);
     }
 
     #[test]
@@ -942,13 +947,13 @@ mod tests {
         };
         let mut rows = ListRows::new(tasks.context(false), 30);
         let shown = row_text(&mut rows, &row(Subtasks::Shown), None, false);
-        assert_eq!(lines(&shown), [" ▾ ○ milk"]);
+        assert_eq!(lines(&shown), [" ⏷ ○ milk"]);
         assert_eq!(
             shown.lines[0].spans[1].style.fg,
             Some(Theme::default().dim_color())
         );
         let folded = row_text(&mut rows, &row(Subtasks::Folded), None, true);
-        assert_eq!(lines(&folded), ["▌▸ ○ milk"]);
+        assert_eq!(lines(&folded), ["▌⏵ ○ milk"]);
     }
 
     fn branch_rows(depth: u8, subtasks: Subtasks, branch: Branch, selected: bool) -> Vec<String> {
@@ -997,7 +1002,7 @@ mod tests {
         assert_eq!(
             branch_rows(0, Subtasks::Shown, Branch::Trunk, false),
             [
-                " ▾ ○ nudo › buy milk",
+                " ⏷ ○ nudo › buy milk",
                 "   │ and eggs for the",
                 "   │ breakfast",
                 "   │ ◷ today"

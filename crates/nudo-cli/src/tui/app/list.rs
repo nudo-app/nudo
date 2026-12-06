@@ -75,9 +75,9 @@ pub enum Row {
 pub enum Subtasks {
     /// None in the list: a subtask, a task without any, or a search result.
     None,
-    /// Shown under the task (`▾`).
+    /// Shown under the task (`⏷`).
     Shown,
-    /// Folded away (`▸`).
+    /// Folded away (`⏵`).
     Folded,
 }
 
@@ -880,8 +880,8 @@ mod tests {
                     data.task(*id).unwrap().title,
                     match subtasks {
                         Subtasks::None => "",
-                        Subtasks::Shown => " ▾",
-                        Subtasks::Folded => " ▸",
+                        Subtasks::Shown => " ⏷",
+                        Subtasks::Folded => " ⏵",
                     }
                 ),
             })
@@ -900,7 +900,7 @@ mod tests {
             "[Overdue]",
             "late",
             "[Today]",
-            "today ▾",
+            "today ⏷",
             "  sub",
             "[Upcoming]",
             "next",
@@ -934,7 +934,7 @@ mod tests {
         no_detail(list.toggle_section(SectionKey::Overdue, &data));
         assert_eq!(
             shown(&list, &data)[..3],
-            ["[Overdue folded]", "[Today]", "today ▾"]
+            ["[Overdue folded]", "[Today]", "today ⏷"]
         );
         assert!(
             list.collapsed()
@@ -960,13 +960,13 @@ mod tests {
         list.select_task(s.id("next"), &data);
         no_detail(list.set_today(day("2026-10-24"), &data));
         let rows = shown(&list, &data);
-        assert_eq!(rows[..4], ["[Overdue]", "late", "today ▾", "  sub"]);
+        assert_eq!(rows[..4], ["[Overdue]", "late", "today ⏷", "  sub"]);
         assert_eq!(rows[4..6], ["[Today]", "next"]);
         assert_eq!(selected(&list, &data), "next", "the selection goes along");
 
         no_detail(list.set_today(day("2026-10-25"), &data));
         let rows = shown(&list, &data);
-        assert_eq!(rows[..5], ["[Overdue]", "late", "today ▾", "  sub", "next"]);
+        assert_eq!(rows[..5], ["[Overdue]", "late", "today ⏷", "  sub", "next"]);
         assert_eq!(list.yesterday(), day("2026-10-24"));
     }
 
@@ -1241,19 +1241,19 @@ mod tests {
         no_detail(list.toggle_subtasks(s.id("today"), &data));
         assert_eq!(
             shown(&list, &data)[2..5],
-            ["[Today]", "today ▸", "[Upcoming]"]
+            ["[Today]", "today ⏵", "[Upcoming]"]
         );
         assert_eq!(
             selected(&list, &data),
-            "today ▸",
+            "today ⏵",
             "the subtask hands it over"
         );
         assert!(list.folded().contains(&s.id("today")));
         list.check_rows(&data);
 
         no_detail(list.toggle_subtasks(s.id("today"), &data));
-        assert_eq!(shown(&list, &data)[3..5], ["today ▾", "  sub"]);
-        assert_eq!(selected(&list, &data), "today ▾");
+        assert_eq!(shown(&list, &data)[3..5], ["today ⏷", "  sub"]);
+        assert_eq!(selected(&list, &data), "today ⏷");
         assert!(list.folded().is_empty());
     }
 
@@ -1264,9 +1264,9 @@ mod tests {
         no_detail(list.toggle_subtasks(s.id("today"), &data));
         let (_, rows) = list.set_view(View::All, &data);
         no_detail(rows);
-        assert!(shown(&list, &data).contains(&"today ▸".to_string()));
+        assert!(shown(&list, &data).contains(&"today ⏵".to_string()));
         let data = s.reload(&mut list, s.tasks.clone());
-        assert!(shown(&list, &data).contains(&"today ▸".to_string()));
+        assert!(shown(&list, &data).contains(&"today ⏵".to_string()));
         assert!(!shown(&list, &data).contains(&"  sub".to_string()));
         let today = shown(&list, &data);
         let header = today.iter().find(|r| r.starts_with("[Today"));

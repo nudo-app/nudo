@@ -5,15 +5,15 @@ description: "100x16: the list with the short id of every task, before its title
 | nudo [git] (/srv/code/nudo)  [labels]                                                              |
 |                                                                                                    |
 |                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   vx.y.z                       │ ▾ Overdue  1                                                     █|
+|   vx.y.z                       │ ⏷ Overdue  1                                                     █|
 |   ● host:7878                  ▐   ○ [abc100] late one                                            █|
 | ───────────────────────────── │▐     ◷ 15 Oct                                                     █|
 |   Today                     3 ││                                                                  █|
-|   Upcoming                  2 ││ ▾ Today  2                                                       █|
-|   All                       7 ││ ▾ ○ [abc101] due today                                           █|
+|   Upcoming                  2 ││ ⏷ Today  2                                                       █|
+|   All                       7 ││ ⏷ ○ [abc101] due today                                           █|
 | ───────────────────────────── ││   ╰──○ [abc102] a subtask                                        █|
 |   Inbox                       ││                                                                  │|
-| ───────────────────────────── ││ ▾ Upcoming  1                                                    │|
+| ───────────────────────────── ││ ⏷ Upcoming  1                                                    │|
 | ▌ nudo                      5 ││   ○ [abc103] next week                                           │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |
