@@ -53,6 +53,7 @@ pub(super) fn remote_cell(
             value: Value::Rows(rows),
             item: None,
             selected: false,
+            button: None,
         });
     }
     let cell = FieldCell {

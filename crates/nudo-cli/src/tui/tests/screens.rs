@@ -424,7 +424,7 @@ fn detail_with_long_dependency_titles() {
     super::dependencies::open_with_dependencies(&mut f);
     assert_screen(
         "detail_with_long_dependency_titles",
-        "`due today` open beside the list, one dependency with a title that wraps aligned with its start",
+        "`due today` open beside the list, one dependency with a title that wraps under its id",
         &mut f,
     );
 }

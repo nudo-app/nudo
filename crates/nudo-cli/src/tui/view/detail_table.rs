@@ -24,6 +24,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::detail::{DetailLine, DetailPane, LABEL_WIDTH, rule, selected_line};
+use super::detail_comments::ButtonSpot;
 use super::detail_fields::{
     CellRow, MIN_VALUE, cell_rows, date_value, field_lines, link_rows, wrap_value,
 };
@@ -33,6 +34,7 @@ use super::icons;
 use super::markdown_inline;
 use super::pills::AUTO_MARK;
 use crate::tui::app::DetailItem;
+use crate::tui::app::frame_map::DetailButton;
 use crate::tui::shared::text::Join;
 use crate::tui::shared::theme::Theme;
 use crate::width::pad_to_width;
@@ -51,7 +53,7 @@ const MIN_BOX: usize = VALUE_COL + MIN_VALUE + RIGHT;
 pub(super) enum Value {
     /// Spans that wrap keeping their parts together.
     Parts(Vec<Span<'static>>),
-    /// `[id] title`: the title wraps aligned with where it starts, not under the id.
+    /// `[id] title`: the title wraps under the id.
     Linked {
         lead: Vec<Span<'static>>,
         title: Vec<Span<'static>>,
@@ -65,6 +67,8 @@ pub(super) struct Entry {
     pub value: Value,
     pub item: Option<DetailItem>,
     pub selected: bool,
+    /// A button at the end of its first row: what it does and what it shows.
+    pub button: Option<(DetailButton, String)>,
 }
 
 impl Entry {
@@ -73,6 +77,7 @@ impl Entry {
             value: Value::Parts(value),
             item: None,
             selected: false,
+            button: None,
         }
     }
 
@@ -80,8 +85,23 @@ impl Entry {
     fn rows(&self, room: usize) -> Vec<CellRow> {
         match &self.value {
             Value::Parts(value) => cell_rows(wrap_value(value.clone(), room)),
-            Value::Linked { lead, title } => link_rows(lead, title, room),
+            Value::Linked { lead, title } => link_rows(lead, title, room, self.reserve(room)),
             Value::Rows(rows) => cell_rows(rows.clone()),
+        }
+    }
+
+    /// The columns its button takes at the end of the first row, with the space before it:
+    /// none without one, or where the title would be too narrow beside it.
+    fn reserve(&self, room: usize) -> usize {
+        let (Value::Linked { lead, .. }, Some((_, glyph))) = (&self.value, &self.button) else {
+            return 0;
+        };
+        let hang: usize = lead.iter().map(|s| s.content.width()).sum();
+        let reserve = glyph.width() + 1;
+        if room < hang + reserve + MIN_VALUE {
+            0
+        } else {
+            reserve
         }
     }
 
@@ -109,6 +129,8 @@ pub(super) struct Table {
     pub lines: Vec<DetailLine>,
     pub items: Vec<Option<DetailItem>>,
     pub starts: Vec<Vec<usize>>,
+    /// The buttons: the line of the table, what it does and the columns it takes.
+    pub buttons: Vec<(usize, DetailButton, usize)>,
 }
 
 impl Table {
@@ -145,6 +167,7 @@ pub(super) fn draw(fields: &[FieldCell], width: usize, boxed: bool, theme: Theme
         lines: Vec::new(),
         items: Vec::new(),
         starts: Vec::new(),
+        buttons: Vec::new(),
     };
     let border = theme.markdown().table_border;
     let layout = |text: String| (Line::styled(text, border), Join::Layout);
@@ -197,57 +220,79 @@ fn field_rows(
 fn entry_rows(table: &mut Table, label: &Span<'static>, entry: &Entry, width: usize, theme: Theme) {
     let border = theme.markdown().table_border;
     let room = value_room(width);
-    let end = width - 1;
+    let button = entry.button.as_ref().filter(|_| entry.reserve(room) > 0);
     for (i, row) in entry.rows(room).into_iter().enumerate() {
-        let join = match (label.content.is_empty(), i) {
-            (false, 0) => Join::Table {
-                // The label starts right after the border (see `reach_the_margin`).
-                indent: 1,
-                sep: Some(VALUE_COL - 2),
-                end,
-                wrap: None,
-            },
-            (true, 0) => Join::Table {
-                indent: VALUE_COL,
-                sep: None,
-                end,
-                wrap: None,
-            },
-            _ => Join::Table {
-                indent: VALUE_COL + row.hang,
-                sep: None,
-                end,
-                wrap: row.wrap,
-            },
-        };
+        let first = i == 0;
+        let shown = button.filter(|_| first);
+        // The text of a row ends at the border, or where the button starts.
+        let end = width - shown.map_or(1, |(_, glyph)| RIGHT + glyph.width());
+        let join = row_join(first, !label.content.is_empty(), end, row.wrap);
         // The detail moves the left border a column out, into its margin, which leaves the
         // space before the label (`reach_the_margin`); the label's column keeps its width.
-        let label = if i == 0 && !label.content.is_empty() {
-            Span::styled(pad_to_width(&label.content, LABEL_WIDTH + 1), label.style)
-        } else {
-            Span::styled(" ".repeat(LABEL_WIDTH + 1), label.style)
-        };
-        let used = row.hang + row.spans.iter().map(|s| s.content.width()).sum::<usize>();
-        // The value cell: the selection bar in the column after the separator, then the
-        // value, then blank up to the space before the border.
-        let bar = if entry.selected {
-            Span::styled("▌", Style::new().fg(theme.accent()))
-        } else {
-            Span::raw(" ")
-        };
-        let mut cell = vec![bar, Span::raw(" ".repeat(row.hang))];
-        cell.extend(row.spans);
-        cell.push(Span::raw(" ".repeat((room + 1).saturating_sub(used))));
-        if entry.selected {
-            for span in &mut cell {
-                span.style = theme.selection().patch(span.style);
-            }
+        let text = if first { &label.content } else { "" };
+        let label = Span::styled(pad_to_width(text, LABEL_WIDTH + 1), label.style);
+        let cell = value_cell(entry, row.spans, shown, room, theme);
+        if let Some((kind, glyph)) = shown {
+            table
+                .buttons
+                .push((table.lines.len(), *kind, glyph.width()));
         }
         let mut spans = vec![Span::styled("│", border), label, Span::styled("│", border)];
         spans.extend(cell);
         spans.push(Span::styled("│", border));
         table.push(Line::from(spans), join, entry.item);
     }
+}
+
+/// How a row of an entry follows the one above, from the frame's column where its text
+/// starts to where it ends. `labelled` says the entry's first row carries the field's label.
+fn row_join(first: bool, labelled: bool, end: usize, wrap: Option<bool>) -> Join {
+    // The label starts right after the border (see `reach_the_margin`).
+    let (indent, sep) = if first && labelled {
+        (1, Some(VALUE_COL - 2))
+    } else {
+        (VALUE_COL, None)
+    };
+    let wrap = wrap.filter(|_| !first);
+    Join::Table {
+        indent,
+        sep,
+        end,
+        wrap,
+    }
+}
+
+/// The value cell of a row: the selection bar in the column after the separator, then the
+/// value, the button at the value's last column if it has one, then blank up to the space
+/// before the border.
+fn value_cell(
+    entry: &Entry,
+    value: Vec<Span<'static>>,
+    button: Option<&(DetailButton, String)>,
+    room: usize,
+    theme: Theme,
+) -> Vec<Span<'static>> {
+    let bar = if entry.selected {
+        Span::styled("▌", Style::new().fg(theme.accent()))
+    } else {
+        Span::raw(" ")
+    };
+    let mut used = value.iter().map(|s| s.content.width()).sum::<usize>();
+    let mut cell = vec![bar];
+    cell.extend(value);
+    if let Some((_, glyph)) = button {
+        let gap = room.saturating_sub(used + glyph.width());
+        let shown = Span::styled(glyph.clone(), Style::new().fg(theme.accent()));
+        cell.extend([Span::raw(" ".repeat(gap)), shown]);
+        used += gap + glyph.width();
+    }
+    cell.push(Span::raw(" ".repeat((room + 1).saturating_sub(used))));
+    if entry.selected {
+        for span in &mut cell {
+            span.style = theme.selection().patch(span.style);
+        }
+    }
+    cell
 }
 
 /// The rows of `entry` in a header without the frame, as the fields were laid out before it.
@@ -282,16 +327,21 @@ fn loose_rows(table: &mut Table, label: &Span<'static>, entry: &Entry, width: us
     }
 }
 
+/// The header laid out: its lines, the item each one shows, where the terminal can open its
+/// links and where its buttons are.
+pub(super) struct HeaderTable {
+    pub lines: Vec<DetailLine>,
+    pub items: Vec<Option<DetailItem>>,
+    pub links: Vec<Hyperlink>,
+    pub buttons: Vec<ButtonSpot>,
+}
+
 impl DetailPane<'_> {
     /// The header `width` columns wide: the fields of the task, the dependencies and the
     /// links in a table, or under a rule when there is no room for the frame. The detail's
     /// line `first` is its first; the lines come with the item each one shows and where the
     /// terminal can open the links.
-    pub(super) fn header_table(
-        &self,
-        width: usize,
-        first: usize,
-    ) -> (Vec<DetailLine>, Vec<Option<DetailItem>>, Vec<Hyperlink>) {
+    pub(super) fn header_table(&self, width: usize, first: usize) -> HeaderTable {
         let mut fields = self.header_fields();
         let (remote, pending) = match remote_cell(self.task, value_room(width), self.theme) {
             Some((cell, pending)) => (Some(cell), Some(pending)),
@@ -311,9 +361,17 @@ impl DetailPane<'_> {
             let col = if boxed { VALUE_COL } else { LABEL_WIDTH };
             pending.place(starts, offset, col)
         });
+        let buttons = (table.buttons.into_iter())
+            .map(|(line, kind, wide)| ButtonSpot::new(offset + line, RIGHT, wide, kind))
+            .collect();
         lines.extend(table.lines);
         items.extend(table.items);
-        (lines, items, links)
+        HeaderTable {
+            lines,
+            items,
+            links,
+            buttons,
+        }
     }
 
     /// The id, the project and the parent, the dependencies, and the due date and when it
@@ -357,6 +415,7 @@ impl DetailPane<'_> {
                     },
                     item: None,
                     selected: false,
+                    button: None,
                 }],
             });
         }
@@ -500,5 +559,43 @@ mod tests {
         assert!(rows[0].starts_with("id       abc123"), "{rows:#?}");
         assert_eq!(value_room(MIN_BOX - 1), MIN_BOX - 1 - LABEL_WIDTH);
         assert_eq!(value_room(MIN_BOX), MIN_VALUE);
+    }
+
+    fn linked(button: bool) -> Vec<FieldCell> {
+        let lead = vec![Span::raw("[abc123] ")];
+        let kind = DetailButton::Delete(nudo_core::model::CommentId::default());
+        let entry = Entry {
+            value: Value::Linked {
+                lead,
+                title: vec![Span::raw("a title")],
+            },
+            item: None,
+            selected: false,
+            button: button.then(|| (kind, "✕".to_string())),
+        };
+        vec![FieldCell {
+            label: "waiting".into(),
+            label_style: None,
+            entries: vec![entry],
+        }]
+    }
+
+    #[test]
+    fn a_button_ends_at_the_values_last_column_and_is_recorded() {
+        let table = draw(&linked(true), 40, true, Theme::default());
+        let row = text(&table.lines[1]);
+        assert!(row.ends_with("a title        ✕ │"), "{row}");
+        assert_eq!(table.buttons.len(), 1);
+        assert_eq!((table.buttons[0].0, table.buttons[0].2), (1, 1));
+        let table = draw(&linked(false), 40, true, Theme::default());
+        assert_eq!(table.buttons.len(), 0);
+    }
+
+    #[test]
+    fn there_is_no_button_without_the_frame_or_room() {
+        let table = draw(&linked(true), MIN_BOX - 1, false, Theme::default());
+        assert_eq!(table.buttons.len(), 0);
+        let table = draw(&linked(true), MIN_BOX, true, Theme::default());
+        assert_eq!(table.buttons.len(), 0, "no room for it");
     }
 }

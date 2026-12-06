@@ -166,12 +166,12 @@ fn a_dependency_with_a_wrapped_title_copies_as_its_id_and_its_whole_title() {
     drag(
         &mut f.app,
         spot(&s, &tag),
-        &[end_of(&s, "│           │          table")],
+        &[end_of(&s, "│           │ cell of the table")],
     );
     assert_eq!(
         f.app.take_clipboard().unwrap(),
         format!("{tag} {title}"),
-        "no border and no hang in the copy"
+        "no border in the copy"
     );
 }
 

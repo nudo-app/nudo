@@ -8,7 +8,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::detail::LABEL_WIDTH;
 use crate::tui::shared::dates;
-use crate::tui::shared::text::{Join, wrap_spaced};
+use crate::tui::shared::text::{Join, wrap_spaced, wrap_spans_spaced_hanging};
 use crate::tui::shared::theme::Theme;
 use crate::width::pad_to_width;
 
@@ -126,11 +126,9 @@ impl ValueRows {
     }
 }
 
-/// A row of a value in a table's cell: after `hang` blank columns, and how it follows the
-/// row above (`None` for the first of an entry).
+/// A row of a value in a table's cell, and how it follows the row above (`None` for the first of an entry).
 pub(super) struct CellRow {
     pub spans: Vec<Span<'static>>,
-    pub hang: usize,
     pub wrap: Option<bool>,
 }
 
@@ -139,14 +137,12 @@ pub(super) fn cell_rows(rows: Vec<(Vec<Span<'static>>, bool)>) -> Vec<CellRow> {
     let mut cell: Vec<CellRow> = (rows.into_iter().enumerate())
         .map(|(i, (spans, space))| CellRow {
             spans,
-            hang: 0,
             wrap: (i > 0).then_some(space),
         })
         .collect();
     if cell.is_empty() {
         cell.push(CellRow {
             spans: Vec::new(),
-            hang: 0,
             wrap: None,
         });
     }
@@ -154,24 +150,25 @@ pub(super) fn cell_rows(rows: Vec<(Vec<Span<'static>>, bool)>) -> Vec<CellRow> {
 }
 
 /// The rows of `[id] title` in `room` columns: the title goes beside the id, and wraps
-/// under itself, aligned with where it starts. Where the title would have fewer than
-/// [`MIN_VALUE`] columns, the whole value wraps as [`wrap_value`] does.
+/// under the id, aligned with it. The first row leaves `reserve` columns free at its end,
+/// for a button. Where the title would have fewer than [`MIN_VALUE`] columns, the whole
+/// value wraps as [`wrap_value`] does, with no room kept.
 pub(super) fn link_rows(
     lead: &[Span<'static>],
     title: &[Span<'static>],
     room: usize,
+    reserve: usize,
 ) -> Vec<CellRow> {
     let hang: usize = lead.iter().map(|s| s.content.width()).sum();
-    if room < hang + MIN_VALUE {
+    if room < hang + reserve + MIN_VALUE {
         let value = lead.iter().chain(title).cloned().collect();
         return cell_rows(wrap_value(value, room));
     }
-    let mut rows = cell_rows(wrap_value(title.to_vec(), room - hang));
-    for row in &mut rows {
-        if row.wrap.is_some() {
-            row.hang = hang;
-        }
-    }
+    let mut rows = cell_rows(wrap_spans_spaced_hanging(
+        title.to_vec(),
+        room - hang - reserve,
+        room,
+    ));
     rows[0].spans.splice(0..0, lead.iter().cloned());
     rows
 }
@@ -293,37 +290,25 @@ mod tests {
         vec![Span::raw("["), Span::raw("abc123"), Span::raw("] ")]
     }
 
-    fn text_of(rows: &[CellRow]) -> Vec<(usize, String)> {
+    fn text_of(rows: &[CellRow]) -> Vec<String> {
         rows.iter()
-            .map(|r| (r.hang, r.spans.iter().map(|s| s.content.as_ref()).collect()))
+            .map(|r| r.spans.iter().map(|s| s.content.as_ref()).collect())
             .collect()
     }
 
     #[test]
-    fn a_title_goes_beside_its_id_and_wraps_aligned_with_itself() {
+    fn a_title_starts_beside_its_id_and_wraps_under_it() {
         let title = vec![Span::raw("long title words that wrap")];
-        let rows = link_rows(&lead(), &title, 30);
-        assert_eq!(
-            text_of(&rows),
-            [
-                (0, "[abc123] long title words that".to_string()),
-                (9, "wrap".to_string())
-            ]
-        );
+        let rows = link_rows(&lead(), &title, 30, 0);
+        assert_eq!(text_of(&rows), ["[abc123] long title words that", "wrap"]);
         assert_eq!(rows[1].wrap, Some(true));
     }
 
     #[test]
     fn a_title_with_no_room_beside_its_id_wraps_with_the_whole_value() {
         let title = vec![Span::raw("long title words")];
-        let rows = link_rows(&lead(), &title, 20);
-        assert_eq!(
-            text_of(&rows),
-            [
-                (0, "[abc123]".to_string()),
-                (0, "long title words".to_string())
-            ]
-        );
+        let rows = link_rows(&lead(), &title, 20, 0);
+        assert_eq!(text_of(&rows), ["[abc123]", "long title words"]);
     }
 
     #[test]
@@ -344,6 +329,16 @@ mod tests {
         assert_eq!(
             lines_of("due", value, 24),
             ["due      Mon 19 Oct 2026", "         · today"]
+        );
+    }
+
+    #[test]
+    fn a_reserve_shortens_the_first_row_only() {
+        let title = vec![Span::raw("long title words that wrap around")];
+        let rows = link_rows(&lead(), &title, 30, 3);
+        assert_eq!(
+            text_of(&rows),
+            ["[abc123] long title words", "that wrap around"]
         );
     }
 }

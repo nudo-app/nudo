@@ -18,7 +18,7 @@ use super::detail_labels::{self, LabelSpot};
 use super::detail_links::{self, links_in};
 use super::detail_margin::{Edge, on_screen_lines, reach_the_margin, tab_edges};
 use super::detail_section::{SECTION_LEAD, section_header};
-use super::detail_table::is_boxed;
+use super::detail_table::{HeaderTable, is_boxed};
 use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_frame, panel};
 use super::task_row::{check_and_title, title_spans};
@@ -345,7 +345,12 @@ impl DetailPane<'_> {
             width,
         );
         let mut ids = vec![None; lines.len()];
-        let (header, header_ids, mut hyperlinks) = self.header_table(width, lines.len());
+        let HeaderTable {
+            lines: header,
+            items: header_ids,
+            links: mut hyperlinks,
+            buttons: mut header_buttons,
+        } = self.header_table(width, lines.len());
         let mut edges = Vec::new();
         let header_at = lines.len();
         if is_boxed(width) {
@@ -394,7 +399,7 @@ impl DetailPane<'_> {
         };
         let LaidComments {
             lines: comment_lines,
-            buttons,
+            buttons: comment_buttons,
             links,
             closing,
         } = detail_comments::comment_lines(&comments, width, lines.len());
@@ -405,6 +410,8 @@ impl DetailPane<'_> {
         ids.extend(comment_ids);
         let earlier_links = hyperlink::count(&hyperlinks);
         hyperlinks.extend(links.into_iter().map(|l| l.shifted(0, 0, earlier_links)));
+        header_buttons.extend(comment_buttons);
+        let buttons = header_buttons;
         let mut clicks = ids.clone();
         clicks[subtasks_at..subtasks_at + gap_clicks.len()].copy_from_slice(&gap_clicks);
         Laid {
@@ -1056,5 +1063,19 @@ mod tests {
         let text = map.text.expect("the text as laid out");
         let to: Vec<&LinkTo> = text.links.iter().map(|l| &l.to).collect();
         assert_eq!(to, [&LinkTo::Task(parent.id)]);
+    }
+
+    #[test]
+    fn a_parent_that_wraps_continues_under_its_id() {
+        let parent = task(0xab_c100, "a parent title long enough to wrap", None);
+        let child = task(0xab_c101, "a subtask", None);
+        let (_, buf) = with_parent(&parent, &child, 40);
+        let rows = screen(&buf);
+        let first = rows.iter().position(|r| r.contains("[abc100]")).unwrap();
+        let col = rows[first].find('[').unwrap();
+        let next: Vec<char> = rows[first + 1].chars().collect();
+        let start = rows[first][..col].chars().count();
+        assert!(next[start] != ' ', "{rows:#?}");
+        assert!(next[start - 1] == ' ', "{rows:#?}");
     }
 }

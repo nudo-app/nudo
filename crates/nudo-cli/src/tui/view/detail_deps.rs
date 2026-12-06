@@ -11,7 +11,9 @@ use ratatui::text::Span;
 
 use super::detail::DetailPane;
 use super::detail_table::{Entry, FieldCell, Value};
+use super::icons;
 use super::markdown_inline;
+use crate::tui::app::frame_map::DetailButton;
 use crate::tui::app::{App, DetailItem};
 use crate::tui::shared::links::TaskRefs;
 
@@ -71,6 +73,17 @@ impl DetailPane<'_> {
                             value: Value::Linked { lead, title },
                             item: Some(item),
                             selected: self.highlighted == Some(item),
+                            button: Some((
+                                DetailButton::DeleteDependency {
+                                    task: waits,
+                                    depends_on: awaited,
+                                },
+                                if self.icons {
+                                    format!("{} ", icons::DELETE)
+                                } else {
+                                    "✕".to_string()
+                                },
+                            )),
                         }
                     })
                     .collect(),

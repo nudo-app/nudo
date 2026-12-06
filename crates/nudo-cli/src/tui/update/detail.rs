@@ -246,6 +246,12 @@ fn dependency_key(app: &mut App, action: Action, open: &Task) -> Result<(), Acti
     let (Some((task, depends_on)), Action::Delete) = (app.detail().dependency(), action) else {
         return Err(action);
     };
+    ask_delete_dependency(app, open, task, depends_on);
+    Ok(())
+}
+
+/// Asks before removing the dependency of `task` on `depends_on`, one end of which is `open`.
+fn ask_delete_dependency(app: &mut App, open: &Task, task: TaskId, depends_on: TaskId) {
     // The open task is one end of the dependency; the question names the other.
     let waits = open.id == task;
     let other = if waits { depends_on } else { task };
@@ -253,7 +259,6 @@ fn dependency_key(app: &mut App, action: Action, open: &Task) -> Result<(), Acti
         .find(|r| r.id == other)
         .map_or_else(String::new, |r| r.title.clone());
     app.ask(delete_question::dependency(task, depends_on, title, waits));
-    Ok(())
 }
 
 /// What a key does with a comment highlighted: `e` opens its body for editing, in the
@@ -312,6 +317,19 @@ pub(super) fn press_button(app: &mut App, task: TaskId, button: DetailButton) ->
         DetailButton::Delete(id) => {
             app.highlight_comment(Some(id));
             ask_delete_comment(app, id);
+            None
+        }
+        DetailButton::DeleteDependency {
+            task: waits,
+            depends_on,
+        } => {
+            app.highlight_item(Some(DetailItem::Dependency {
+                task: waits,
+                depends_on,
+            }));
+            if let Some(open) = app.task(task).cloned() {
+                ask_delete_dependency(app, &open, waits, depends_on);
+            }
             None
         }
     }

@@ -12,10 +12,10 @@ description: "127x36: `due today` open beside the list, depending on two tasks a
 | ─────────────────────────────    ⏷ Today  2                                      │├───────────┼─────────────────────────────┤│|
 |   Today                     3   ▌⏷ ○ due today                                   ││ project   │ nudo                        ││|
 |   Upcoming                  2   ▌  │ ⏸ waiting                                   │├───────────┼─────────────────────────────┤│|
-|   All                       7      ╰──○ a subtask                                ││ waiting   │ [abc100] late one           ││|
-| ─────────────────────────────                                                    ││           │ [abc103] next week          ││|
+|   All                       7      ╰──○ a subtask                                ││ waiting   │ [abc100] late one        ✕  ││|
+| ─────────────────────────────                                                    ││           │ [abc103] next week       ✕  ││|
 |   Inbox                          ⏷ Upcoming  1                                   │├───────────┼─────────────────────────────┤│|
-| ─────────────────────────────      ○ next week                                   ││ blocks    │ [abc106] other today        ││|
+| ─────────────────────────────      ○ next week                                   ││ blocks    │ [abc106] other today     ✕  ││|
 | ▌ nudo                      5        ◷ Sat                                       │├───────────┼─────────────────────────────┤│|
 |   other                     2                                                    ││ due       │ Mon 19 Oct 2026 · today     ││|
 |                                  ⏷ No date  1                                    │├───────────┼─────────────────────────────┤│|

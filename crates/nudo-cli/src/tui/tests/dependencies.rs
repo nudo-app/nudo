@@ -112,10 +112,7 @@ fn a_task_that_is_not_loaded_shows_as_text_with_its_project() {
         .iter()
         .position(|r| r.contains(&format!("[{}] far, far away", short_id(&far.id))))
         .unwrap_or_else(|| panic!("{screen}"));
-    assert!(
-        rows[at + 1].contains("│           │          (other)"),
-        "{screen}"
-    );
+    assert!(rows[at + 1].contains("│           │ (other)"), "{screen}");
     let links = &f.app.frame_map().detail_text.as_ref().unwrap().links;
     assert_eq!(links.len(), 0, "{links:?}");
 }
@@ -329,6 +326,41 @@ fn del_on_a_dependency_asks_and_then_removes_it() {
     assert_eq!(f.app.handle_key(key(KeyCode::Char('y'))), Some(remove));
 }
 
+/// The delete button on the screen's row of the dependency titled `title`.
+fn delete_button(screen: &str, title: &str) -> (u16, u16) {
+    let (_, y) = spot(screen, &format!("] {title}"));
+    let row = screen.lines().nth(usize::from(y)).unwrap();
+    let x = row.chars().position(|c| c == '✕').expect("a button");
+    (u16::try_from(x).unwrap(), y)
+}
+
+#[test]
+fn the_delete_button_of_a_dependency_asks_and_then_removes_it() {
+    let mut f = fixture();
+    open_with_dependencies(&mut f);
+    f.app.handle_key(key(KeyCode::Left));
+    let blocked = id_of(&f.app, "other today");
+    for (title, task, depends_on) in [
+        ("late one", f.today, f.late),
+        ("other today", blocked, f.today),
+    ] {
+        let screen = render(&mut f.app, W, H);
+        click(&mut f.app, delete_button(&screen, title));
+        assert_eq!(f.app.detail().item(), Some(dependency(task, depends_on)));
+        let remove = Effect::RemoveDependency { task, depends_on };
+        assert_eq!(f.app.handle_key(key(KeyCode::Char('y'))), Some(remove));
+    }
+}
+
+#[test]
+fn the_parent_has_no_delete_button() {
+    let mut f = fixture();
+    select(&mut f.app, f.child);
+    f.press(KeyCode::Right);
+    let screen = render(&mut f.app, W, H);
+    assert!(!screen.contains('✕'), "{screen}");
+}
+
 #[test]
 fn del_on_a_task_that_depends_on_the_open_one_names_the_open_one_as_awaited() {
     let mut f = fixture();
@@ -379,7 +411,7 @@ fn open_with_a_long_title() -> Fixture {
 }
 
 #[test]
-fn a_title_that_wraps_stays_beside_its_id_and_is_one_dependency() {
+fn a_title_that_wraps_flows_under_its_id_and_is_one_dependency() {
     let mut f = open_with_a_long_title();
     f.app.handle_key(key(KeyCode::Left));
     let screen = render(&mut f.app, W, H);
@@ -395,12 +427,12 @@ fn a_title_that_wraps_stays_beside_its_id_and_is_one_dependency() {
     );
     // A click on the second row of the title highlights the dependency, with the bar in the
     // column after the separator.
-    let (x, y) = spot(&screen, "│           │          whose");
-    click(&mut f.app, (x + 13, y));
+    let (x, y) = spot(&screen, "│           │ whose");
+    click(&mut f.app, (x + 14, y));
     assert_eq!(f.app.detail().item(), Some(dependency(f.today, f.late)));
     let screen = render(&mut f.app, W, H);
     let row = screen.lines().nth(usize::from(y)).unwrap();
-    assert!(row.contains("│▌         whose"), "{row}");
+    assert!(row.contains("│▌whose"), "{row}");
 }
 
 #[test]

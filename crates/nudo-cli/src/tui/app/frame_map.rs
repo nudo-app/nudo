@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use nudo_core::model::CommentId;
+use nudo_core::model::{CommentId, TaskId};
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
@@ -252,6 +252,8 @@ pub enum DetailButton {
     Edit(CommentId),
     /// Asks before deleting a comment, as `del` does.
     Delete(CommentId),
+    /// Asks before removing a dependency: `task` waits for `depends_on`.
+    DeleteDependency { task: TaskId, depends_on: TaskId },
 }
 
 /// What a button of the header does.

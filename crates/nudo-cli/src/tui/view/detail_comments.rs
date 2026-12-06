@@ -396,6 +396,15 @@ pub(super) fn paint_highlight<'a>(
 }
 
 impl ButtonSpot {
+    pub(super) fn new(line: usize, right: usize, width: usize, kind: DetailButton) -> Self {
+        Self {
+            line,
+            right,
+            width,
+            kind,
+        }
+    }
+
     /// Where it is on screen, with the detail's lines in `inner` from `scroll` on; `None`
     /// when it is scrolled out of it.
     pub(super) fn on_screen(self, inner: Rect, scroll: usize) -> Option<(Rect, DetailButton)> {
