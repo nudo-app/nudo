@@ -109,6 +109,8 @@ pub struct Chrome {
     icons: bool,
     /// Show the stage of a task as a pill (the `tui.stage_pill` setting).
     stage_pill: bool,
+    /// Show the keys that do something now in the footer (the `tui.key_hints` setting).
+    key_hints: bool,
     /// Room between the rows of the list (the `tui.density` setting).
     density: Density,
     /// The name new comments are written under, resolved by `tui::run` (ADR 0040).
@@ -132,6 +134,7 @@ impl Chrome {
             theme: Theme::default(),
             icons: false,
             stage_pill: false,
+            key_hints: true,
             density: Density::default(),
             author: String::new(),
             status: None,
@@ -164,6 +167,11 @@ impl Chrome {
     /// Whether a task shows its stage as a pill.
     pub fn stage_pill(&self) -> bool {
         self.stage_pill
+    }
+
+    /// Whether the footer shows the keys that do something now.
+    pub fn key_hints(&self) -> bool {
+        self.key_hints
     }
 
     /// The look of a blinking task symbol in this frame.
@@ -261,6 +269,10 @@ impl Chrome {
 
     pub(super) fn set_stage_pill(&mut self, stage_pill: bool) {
         self.stage_pill = stage_pill;
+    }
+
+    pub(super) fn set_key_hints(&mut self, key_hints: bool) {
+        self.key_hints = key_hints;
     }
 
     pub(super) fn set_blink(&mut self, blink: bool) {
@@ -421,6 +433,11 @@ impl App {
     /// The `tui.stage_pill` setting.
     pub fn set_stage_pill(&mut self, stage_pill: bool) {
         self.chrome.set_stage_pill(stage_pill);
+    }
+
+    /// The `tui.key_hints` setting.
+    pub fn set_key_hints(&mut self, key_hints: bool) {
+        self.chrome.set_key_hints(key_hints);
     }
 
     /// The `tui.blink` setting.

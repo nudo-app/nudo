@@ -293,6 +293,7 @@ fn footer_props(app: &App, beside: bool) -> FooterProps<'_> {
         slow_write: app.chrome().slow_write(),
         ready: app.session().is_ready(),
         hints: app.hint_context(beside),
+        key_hints: app.chrome().key_hints(),
         add_target,
         theme: app.chrome().theme(),
         icons: app.chrome().icons(),

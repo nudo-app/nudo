@@ -23,6 +23,7 @@ pub struct Config {
     tui_blink: Setting<bool>,
     /// Show the stage of a task as a pill.
     tui_stage_pill: Setting<bool>,
+    tui_key_hints: Setting<bool>,
     /// Name of the TUI's theme (ADR 0045).
     tui_theme: Setting<String>,
     /// Room between the rows of the TUI's list, as written: an unknown word in
@@ -139,6 +140,11 @@ impl Config {
                 file.tui.stage_pill,
                 config::DEFAULT_TUI_STAGE_PILL,
             ),
+            tui_key_hints: resolve(
+                flag("tui.key_hints")?,
+                file.tui.key_hints,
+                config::DEFAULT_TUI_KEY_HINTS,
+            ),
             tui_theme: resolve(
                 env("tui.theme"),
                 file.tui.theme,
@@ -179,6 +185,10 @@ impl Config {
 
     pub fn tui_stage_pill(&self) -> bool {
         self.tui_stage_pill.value
+    }
+
+    pub fn tui_key_hints(&self) -> bool {
+        self.tui_key_hints.value
     }
 
     /// The name of the theme the TUI is drawn with.
@@ -231,6 +241,10 @@ impl Config {
             "tui.stage_pill" => (
                 Some(self.tui_stage_pill.value.to_string()),
                 self.tui_stage_pill.source,
+            ),
+            "tui.key_hints" => (
+                Some(self.tui_key_hints.value.to_string()),
+                self.tui_key_hints.source,
             ),
             "tui.theme" => (Some(self.tui_theme.value.clone()), self.tui_theme.source),
             "tui.density" => (
@@ -328,10 +342,32 @@ mod tests {
             tui_icons: resolve(None, None, config::DEFAULT_TUI_ICONS),
             tui_blink: resolve(None, None, config::DEFAULT_TUI_BLINK),
             tui_stage_pill: resolve(None, None, config::DEFAULT_TUI_STAGE_PILL),
+            tui_key_hints: resolve(None, None, config::DEFAULT_TUI_KEY_HINTS),
             tui_theme: resolve(None, None, config::DEFAULT_TUI_THEME.to_string()),
             tui_density: resolve(None, None, "compact".to_string()),
             author: resolve_opt(None, None),
         }
+    }
+
+    #[test]
+    fn the_key_hints_are_on_by_default_and_report_their_source() {
+        let mut config = config();
+        assert!(config.tui_key_hints());
+        assert_eq!(
+            config.effective("tui.key_hints", None),
+            (Some("true".to_string()), Source::Default)
+        );
+        config.tui_key_hints = resolve(Some(false), None, true);
+        assert!(!config.tui_key_hints());
+        assert_eq!(
+            config.effective("tui.key_hints", None),
+            (Some("false".to_string()), Source::Env)
+        );
+        config.tui_key_hints = resolve(None, Some(false), true);
+        assert_eq!(
+            config.effective("tui.key_hints", None),
+            (Some("false".to_string()), Source::File)
+        );
     }
 
     #[test]

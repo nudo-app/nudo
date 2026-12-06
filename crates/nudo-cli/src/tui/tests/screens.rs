@@ -169,6 +169,19 @@ fn list_wide_sidebar_hidden() {
 }
 
 #[test]
+fn list_with_the_key_hints_off() {
+    let mut f = standard(100, 16);
+    f.app.set_key_hints(false);
+    let screen = f.screen();
+    assert!(!screen.contains("? help"), "{screen}");
+    assert_screen(
+        "list_with_the_key_hints_off",
+        "the list with `tui.key_hints` off: no footer, the list reaches the last row",
+        &mut f,
+    );
+}
+
+#[test]
 fn list_narrow() {
     let mut f = standard(40, 16);
     assert!(!f.app.chrome().sidebar_fits());

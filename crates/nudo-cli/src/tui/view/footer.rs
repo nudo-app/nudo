@@ -27,6 +27,10 @@ const INPUT_MIN_WIDTH: usize = 20;
 const INPUT_PILL_MAX: usize = 20;
 
 /// What the footer shows.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent display flags, not a state machine"
+)]
 pub(in crate::tui) struct FooterProps<'a> {
     /// What is open: an input or a question takes the footer.
     pub modal: &'a Modal,
@@ -36,6 +40,8 @@ pub(in crate::tui) struct FooterProps<'a> {
     /// The first load is over; until then the keys do nothing, so no hint shows.
     pub ready: bool,
     pub hints: HintContext,
+    /// Show the hints when nothing else takes the footer (`tui.key_hints`).
+    pub key_hints: bool,
     /// The project a new task goes to, while the add input is open.
     pub add_target: Option<Cow<'a, str>>,
     pub theme: Theme,
@@ -105,6 +111,8 @@ impl Footer {
                     max_rows,
                     props.theme.warning(),
                 ),
+                // The hints are switched off: the footer takes no row.
+                None if !props.key_hints => Vec::new(),
                 None => hints(width, max_rows, props.hints, props.theme),
             }),
         }
@@ -488,6 +496,7 @@ mod tests {
             slow_write: false,
             ready: true,
             hints: IDLE,
+            key_hints: true,
             add_target: None,
             theme: Theme::default(),
             icons: false,
@@ -511,6 +520,30 @@ mod tests {
         let (rows, _) = rows(footer, 100);
         let last = rows.last().unwrap();
         assert!(last.ends_with(" ? help "), "{last:?}");
+    }
+
+    #[test]
+    fn with_the_hints_off_the_footer_takes_no_row() {
+        let props = FooterProps {
+            key_hints: false,
+            ..props(&Modal::None, None)
+        };
+        assert_eq!(Footer::new(&props, 100, 2).height(), 0);
+    }
+
+    #[test]
+    fn with_the_hints_off_an_error_still_shows() {
+        let status = Status {
+            text: "the server is gone".into(),
+            error: true,
+            since: Instant::now(),
+        };
+        let props = FooterProps {
+            key_hints: false,
+            ..props(&Modal::None, Some(&status))
+        };
+        let (rows, _) = rows(Footer::new(&props, 100, 2), 100);
+        assert!(rows[0].contains("the server is gone"), "{rows:?}");
     }
 
     #[test]
