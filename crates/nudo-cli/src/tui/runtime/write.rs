@@ -264,10 +264,14 @@ pub fn feedback_text(feedback: &Feedback) -> String {
             undoable(fl!("tui-due-set", date = due_text(*date, *time)))
         }
         Feedback::DueCleared => undoable(fl!("tui-due-cleared")),
-        Feedback::StageOpen => fl!("tui-stage-open-set"),
+        Feedback::StageOpen { issue: None } => fl!("tui-stage-open-set"),
+        Feedback::StageOpen { issue: Some(issue) } => {
+            fl!("tui-stage-open-set-issue", issue = issue.as_str())
+        }
         Feedback::StageCleared => fl!("tui-stage-open-cleared"),
         Feedback::NotesSaved => fl!("tui-notes-saved"),
-        Feedback::Commented => fl!("tui-comment-added"),
+        Feedback::Commented { ready: false } => fl!("tui-comment-added"),
+        Feedback::Commented { ready: true } => fl!("tui-comment-added-ready"),
         Feedback::CommentEdited => fl!("tui-comment-edited"),
         Feedback::CommentDeleted => fl!("tui-comment-deleted"),
         Feedback::DependencyAdded => fl!("tui-dependency-added"),

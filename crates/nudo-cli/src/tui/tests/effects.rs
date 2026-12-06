@@ -58,14 +58,16 @@ fn every_effect_says_what_it_did() {
     assert_eq!(
         says(&|_| Effect::SetStage {
             id: task.id,
-            stage: Some(nudo_core::model::Stage::Open)
+            stage: Some(nudo_core::model::Stage::Open),
+            issue: None,
         }),
         "Handed to agents (open)"
     );
     assert_eq!(
         says(&|_| Effect::SetStage {
             id: task.id,
-            stage: None
+            stage: None,
+            issue: None,
         }),
         "Taken back from agents"
     );
@@ -197,7 +199,17 @@ fn every_feedback_has_its_words() {
         ),
         (Feedback::DueCleared, "Due date cleared, u to undo"),
         (Feedback::NotesSaved, "Notes saved"),
-        (Feedback::Commented, "Comment added"),
+        (Feedback::Commented { ready: false }, "Comment added"),
+        (
+            Feedback::Commented { ready: true },
+            "Comment added. The task is ready: press o to send it back to open",
+        ),
+        (
+            Feedback::StageOpen {
+                issue: Some("issues/588".into()),
+            },
+            "Handed to agents (open); its issue issues/588 is still open on the forge",
+        ),
         (Feedback::CommentEdited, "Comment edited"),
         (Feedback::CommentDeleted, "Comment deleted"),
         (Feedback::DependencyAdded, "Dependency added"),

@@ -58,6 +58,7 @@ fn c_in_the_list_opens_the_input_of_a_comment_on_the_selected_task() {
             id: f.late,
             author: String::new(),
             body: "an idea\nover two lines".into(),
+            ready: false,
         })
     );
     assert_eq!(*f.app.modal(), Modal::None);
@@ -255,6 +256,7 @@ fn comments_go_to_the_server_and_u_does_not_take_them_back() {
         id: task.id,
         author: String::new(),
         body: "a *thought*".into(),
+        ready: false,
     });
     assert_eq!(status(&app), ("Comment added", false));
     let comments = &app.task(task.id).unwrap().comments;
@@ -311,6 +313,7 @@ fn a_new_comment_carries_the_resolved_author() {
             id: f.late,
             author: "Diego".into(),
             body: "hi".into(),
+            ready: false,
         })
     );
 }
@@ -972,4 +975,27 @@ fn the_highlighted_comment_has_a_faint_background_padding_included_and_keeps_its
     );
     let (edit, _) = spot(&screen, "✎");
     assert_eq!(buffer[(edit, byline)].fg, theme.accent());
+}
+
+#[test]
+fn commenting_on_a_ready_task_asks_the_footer_to_suggest_o() {
+    for (stage, ready) in [(Some(nudo_core::model::Stage::Ready), true), (None, false)] {
+        let mut f = fixture();
+        let mut tasks = f.app.data().tasks().to_vec();
+        tasks.iter_mut().find(|t| t.id == f.late).unwrap().stage = stage;
+        set_tasks(&mut f.app, tasks);
+        select(&mut f.app, f.late);
+        f.app.handle_key(key(KeyCode::Char('C')));
+        type_text(&mut f.app, "a change of plan");
+        assert_eq!(
+            f.app.handle_key(key(KeyCode::Enter)),
+            Some(Effect::AddComment {
+                id: f.late,
+                author: String::new(),
+                body: "a change of plan".into(),
+                ready,
+            }),
+            "{stage:?}"
+        );
+    }
 }

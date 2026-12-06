@@ -125,3 +125,4 @@ What follows, good and bad, including what is not built yet.
 | [0080](0080-local-paths-that-exist-are-file-links.md) | Local paths that exist are `file://` links | 2026-12-06 | Accepted |
 | [0081](0081-the-open-stage-hands-a-task-to-agents.md) | The `open` stage hands a task to agents | 2026-12-06 | Accepted; amends 0072 and 0073 |
 | [0082](0082-the-grooming-stage-is-called-refinement.md) | The grooming stage is called refinement | 2026-12-06 | Accepted; amends 0072, 0073 and 0081 |
+| [0083](0083-o-sends-a-ready-task-back-to-open.md) | `o` sends a ready task back to open | 2026-12-06 | Accepted; amends 0081 |

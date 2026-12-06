@@ -1839,7 +1839,11 @@ fn all_effects() -> Vec<Effect> {
             labels: Vec::new(),
         },
         Effect::SetTitle(id, "x".into()),
-        Effect::SetStage { id, stage: None },
+        Effect::SetStage {
+            id,
+            stage: None,
+            issue: None,
+        },
         Effect::SetDue {
             id,
             due: None,
@@ -1876,6 +1880,7 @@ fn all_effects() -> Vec<Effect> {
             id,
             author: String::new(),
             body: "x".into(),
+            ready: false,
         },
         Effect::EditComment {
             id: CommentId::now_v7(),

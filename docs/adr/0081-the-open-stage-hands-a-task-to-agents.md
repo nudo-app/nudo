@@ -1,6 +1,6 @@
 # 0081. The `open` stage hands a task to agents
 
-- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md) and [0073](0073-the-theme-says-which-stages-blink.md); amended by [0082](0082-the-grooming-stage-is-called-refinement.md)
+- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md) and [0073](0073-the-theme-says-which-stages-blink.md); amended by [0082](0082-the-grooming-stage-is-called-refinement.md) and [0083](0083-o-sends-a-ready-task-back-to-open.md)
 - Date: 2026-12-06
 
 ## Context

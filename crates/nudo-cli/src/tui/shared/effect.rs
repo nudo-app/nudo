@@ -58,6 +58,9 @@ pub enum Effect {
     SetStage {
         id: TaskId,
         stage: Option<Stage>,
+        /// The reference of a linked issue still open on the forge, when a `ready` task
+        /// goes back to `open`: the footer names it, and the write goes ahead.
+        issue: Option<String>,
     },
     /// `None` clears the date, and the time with it.
     SetDue {
@@ -118,6 +121,8 @@ pub enum Effect {
         /// Who writes it, as resolved on the client (ADR 0040).
         author: String,
         body: String,
+        /// The task is `ready`: the footer suggests `o` to send it back to `open`.
+        ready: bool,
     },
     /// Replaces the body of a comment. `u` does not take it back.
     EditComment {

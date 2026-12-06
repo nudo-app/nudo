@@ -3,7 +3,7 @@
 //! it handles the key, and put back while it stays open; what the component returns (its
 //! `Outcome`) says which.
 
-use nudo_core::model::{ProjectId, TaskId};
+use nudo_core::model::{ProjectId, Stage, TaskId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
@@ -380,6 +380,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
         InputKind::Notes(id) => set_notes(app, id, text),
         InputKind::Comment(id) => Some(Effect::AddComment {
             id,
+            ready: app.task(id).is_some_and(|t| t.stage == Some(Stage::Ready)),
             author: app.author().to_string(),
             body: text,
         }),

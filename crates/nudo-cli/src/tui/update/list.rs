@@ -4,7 +4,8 @@
 use std::time::Instant;
 
 use nudo_core::api::Anchor;
-use nudo_core::model::{ProjectId, Stage, Task, TaskId};
+use nudo_core::model::{LinkKind, LinkState, ProjectId, Stage, Task, TaskId};
+use nudo_core::remote::item_reference;
 
 use super::Selected;
 use crate::i18n::stage_name;
@@ -141,13 +142,16 @@ fn toggle_done(app: &App, row: Option<Row>, task: Option<Task>) -> Option<Effect
     }
 }
 
-/// `o`: hands a task with no stage to agents (`open`), or takes an `open` one back. Any
-/// other stage, `needs-input` included, and a completed task are left as they are.
+/// `o`: hands a task with no stage to agents (`open`), or takes an `open` one back; a
+/// `ready` one goes back to `open`, naming its issue when that is still open on the forge
+/// (ADR 0083). Any other stage, `needs-input` included, and a completed task are left as
+/// they are.
 fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Effect> {
     let task = match (row, task) {
         (Some(Row::Section { .. }), _) | (_, None) => return None,
         (_, Some(task)) => task,
     };
+    let mut issue = None;
     let stage = match task.stage {
         _ if task.is_completed() => {
             app.set_status(fl!("tui-error-open-completed"), true);
@@ -155,6 +159,17 @@ fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Ef
         }
         None => Some(Stage::Open),
         Some(Stage::Open) => None,
+        Some(Stage::Ready) => {
+            issue = task
+                .links
+                .iter()
+                .find(|l| {
+                    l.kind == LinkKind::Issue
+                        && matches!(l.state, LinkState::Open | LinkState::Unknown)
+                })
+                .map(|l| item_reference(&l.url).unwrap_or_else(|| l.url.clone()));
+            Some(Stage::Open)
+        }
         Some(other) => {
             app.set_status(
                 fl!("tui-error-open-in-stage", stage = stage_name(other)),
@@ -163,7 +178,11 @@ fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Ef
             return None;
         }
     };
-    Some(Effect::SetStage { id: task.id, stage })
+    Some(Effect::SetStage {
+        id: task.id,
+        stage,
+        issue,
+    })
 }
 
 /// `space`: folds or unfolds the section of a header, or the subtasks of the task. A task

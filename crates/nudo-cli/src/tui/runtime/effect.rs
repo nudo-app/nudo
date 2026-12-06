@@ -67,11 +67,17 @@ pub enum Feedback {
     },
     DueCleared,
     /// The task is `open`: handed to agents.
-    StageOpen,
+    /// With the reference of its linked issue when that is still open on the forge.
+    StageOpen {
+        issue: Option<String>,
+    },
     /// The task has no stage any more.
     StageCleared,
     NotesSaved,
-    Commented,
+    /// A comment was added; `ready` when the task is `ready`.
+    Commented {
+        ready: bool,
+    },
     CommentEdited,
     CommentDeleted,
     DependencyAdded,
@@ -163,10 +169,10 @@ impl Effect {
                 edit(client, id, |patch| patch.title = Some(title))?;
                 Ok(EffectResult::default())
             }
-            Self::SetStage { id, stage } => {
+            Self::SetStage { id, stage, issue } => {
                 edit(client, id, |patch| patch.stage = Some(stage))?;
                 Ok(feedback(match stage {
-                    Some(_) => Feedback::StageOpen,
+                    Some(_) => Feedback::StageOpen { issue },
                     None => Feedback::StageCleared,
                 }))
             }
@@ -202,11 +208,16 @@ impl Effect {
             } => set_labels(client, id, add, remove, before),
             Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title),
             Self::Delete(id) => delete(client, id),
-            Self::AddComment { id, author, body } => {
+            Self::AddComment {
+                id,
+                author,
+                body,
+                ready,
+            } => {
                 let comment = client.add_comment(&id.to_string(), &author, &body)?;
                 Ok(EffectResult {
                     select: Some(Select::Commented(id, comment.id)),
-                    ..feedback(Feedback::Commented)
+                    ..feedback(Feedback::Commented { ready })
                 })
             }
             Self::EditComment { id, body } => {
