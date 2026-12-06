@@ -13,13 +13,11 @@ use unicode_width::UnicodeWidthStr;
 use crate::tui::app::Live;
 use crate::tui::app::frame_map::HeaderButton;
 use crate::tui::shared::anim;
-use crate::tui::shared::text::{to_u16, truncate};
+use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::header_filter::{self, FilterProps};
 use crate::tui::view::icons;
-
-/// Columns below which a project's path says too little to be worth showing.
-const MIN_PATH_WIDTH: usize = 8;
+use crate::tui::view::project_title;
 
 /// What the header shows.
 #[derive(Debug, Clone)]
@@ -107,7 +105,7 @@ impl Header {
         if let Some(path) = props.path {
             let used = left.width() + if one_line { right.width() } else { 0 };
             let room = width.saturating_sub(used + path_cells(""));
-            insert_path(
+            project_title::insert_path(
                 &mut left,
                 path_at,
                 path,
@@ -191,16 +189,6 @@ fn place_spinner(
     }
 }
 
-/// Puts `path` at `at` in `left`, cut to `room` columns, unless that is too few for it to
-/// say anything.
-fn insert_path(left: &mut Line<'static>, at: usize, path: &str, room: usize, dim: Style) {
-    if room >= MIN_PATH_WIDTH {
-        let path = truncate(path, room);
-        left.spans
-            .insert(at, Span::styled(format!(" ({path})"), dim));
-    }
-}
-
 /// Where the buttons of `left`, by their place from its end, are on its `row`: their first
 /// column and their width.
 fn place_buttons(
@@ -249,18 +237,7 @@ impl Widget for Header {
 /// path goes when it fits: after the tag, so the tag stays when the path does not.
 fn view_line(props: &HeaderProps) -> (Line<'static>, usize) {
     let theme = props.filter.theme;
-    let mut left = vec![Span::styled(
-        format!(" {}", props.title),
-        Style::new().bold(),
-    )];
-    if props.git {
-        let tag = if props.icons {
-            icons::GIT.to_string()
-        } else {
-            format!("[{}]", fl!("tui-project-git"))
-        };
-        left.push(Span::styled(format!(" {tag}"), theme.dim()));
-    }
+    let mut left = project_title::name_and_tag(&props.title, props.git, props.icons, theme);
     let path_at = left.len();
     if let Some(filter) = props.search {
         left.push(Span::styled(

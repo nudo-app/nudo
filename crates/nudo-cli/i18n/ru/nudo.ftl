@@ -685,3 +685,13 @@ stage-on-review = на ревью
 stage-ci = CI
 stage-needs-input = нужен ответ
 stage-unknown = неизвестна
+
+tui-help-dashboard = открыть панель проекта
+tui-dashboard-tab-labels = Метки
+tui-dashboard-tab-stats = Статистика
+tui-dashboard-tab-factory = Фабрика
+tui-dashboard-tab-settings = Настройки
+tui-dashboard-tab-about = О программе
+tui-dashboard-empty = В планах
+tui-dashboard-hint-tabs = вкладки
+tui-dashboard-hint-close = закрыть

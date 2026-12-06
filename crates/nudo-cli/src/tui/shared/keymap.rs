@@ -103,6 +103,8 @@ actions! {
     Maximize,
     /// Shows or hides the short id of the tasks.
     ToggleIds,
+    /// Opens the project dashboard over the whole screen.
+    Dashboard,
     Help,
 }
 
@@ -298,6 +300,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('b')], ToggleSidebar, Writes::No).help("b", || fl!("tui-help-sidebar")),
     bind(&[Char('z')], Maximize, Writes::No).help("z", || fl!("tui-help-maximize")),
     bind(&[Char('i')], ToggleIds, Writes::No).help("i", || fl!("tui-help-ids")),
+    bind(&[Char('p')], Dashboard, Writes::No).help("p", || fl!("tui-help-dashboard")),
     bind(&[Char('q')], Quit, Writes::Maybe)
         .help("q", || fl!("tui-help-quit"))
         .hint("q", || fl!("tui-hint-quit")),

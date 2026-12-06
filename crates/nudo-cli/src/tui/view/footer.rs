@@ -10,7 +10,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
 
-use super::hints::hints;
+use super::hints::{footer_hints, hints};
 use super::pills::Pill;
 use crate::tui::app::{AddDraft, Chip, HintContext, Input, InputKind, Modal, Status};
 use crate::tui::components::text_input::InputDrawn;
@@ -40,6 +40,8 @@ pub(in crate::tui) struct FooterProps<'a> {
     /// The first load is over; until then the keys do nothing, so no hint shows.
     pub ready: bool,
     pub hints: HintContext,
+    /// The keys of the dashboard, in place of those of the panels, while it is open.
+    pub dashboard_hints: Option<Vec<(&'static str, String)>>,
     /// Show the hints when nothing else takes the footer (`tui.key_hints`).
     pub key_hints: bool,
     /// The project a new task goes to, while the add input is open.
@@ -113,7 +115,17 @@ impl Footer {
                 ),
                 // The hints are switched off: the footer takes no row.
                 None if !props.key_hints => Vec::new(),
-                None => hints(width, max_rows, props.hints, props.theme),
+                None => match &props.dashboard_hints {
+                    // `?` does nothing in the dashboard yet, so no `? help` there.
+                    Some(keys) => hints(width, max_rows, keys.clone(), false, props.theme),
+                    None => hints(
+                        width,
+                        max_rows,
+                        footer_hints(props.hints),
+                        true,
+                        props.theme,
+                    ),
+                },
             }),
         }
     }
@@ -496,6 +508,7 @@ mod tests {
             slow_write: false,
             ready: true,
             hints: IDLE,
+            dashboard_hints: None,
             key_hints: true,
             add_target: None,
             theme: Theme::default(),

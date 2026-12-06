@@ -890,3 +890,13 @@ stage-on-review = in review
 stage-ci = CI
 stage-needs-input = needs input
 stage-unknown = unknown
+
+tui-help-dashboard = open the project dashboard
+tui-dashboard-tab-labels = Labels
+tui-dashboard-tab-stats = Stats
+tui-dashboard-tab-factory = Factory
+tui-dashboard-tab-settings = Settings
+tui-dashboard-tab-about = About
+tui-dashboard-empty = Pending
+tui-dashboard-hint-tabs = tabs
+tui-dashboard-hint-close = close

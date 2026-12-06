@@ -17,9 +17,10 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::widgets::Widget;
 
-use super::app::{App, CompletedFilter, Focus, Modal, View};
+use super::app::{App, CompletedFilter, DashboardTab, Focus, Modal, View};
 use crate::tui::app::frame_map::FrameMap;
 use crate::tui::shared::anim;
+use dashboard::{Dashboard, DashboardProps};
 use detail::DetailPane;
 use footer::{Footer, FooterProps};
 use header::{Header, HeaderProps};
@@ -31,6 +32,7 @@ use row_layout::{RowContext, TaskSource};
 use sidebar::{SidebarEntry, SidebarView};
 
 // The modules the TUI's tests reach into are visible to them; the others are the view's.
+mod dashboard;
 pub(in crate::tui) mod detail;
 mod detail_comments;
 mod detail_deps;
@@ -58,6 +60,7 @@ mod markdown_table;
 pub(in crate::tui) mod panel;
 mod panels;
 mod pills;
+mod project_title;
 pub(in crate::tui) mod row_layout;
 mod sidebar;
 pub(in crate::tui) mod task_row;
@@ -79,16 +82,18 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         footer::max_rows(screen.height),
     );
     map.input = footer.input();
-    let [header_area, body, footer_area] = Layout::vertical([
-        Constraint::Length(header.height()),
-        Constraint::Min(1),
-        Constraint::Length(footer.height()),
-    ])
-    .areas(screen);
-    map.header = header.buttons(header_area);
-    header.render(header_area, frame.buffer_mut());
-
-    panels::draw_body(app, &panels, &mut map, body, frame.buffer_mut());
+    let [main, footer_area] =
+        Layout::vertical([Constraint::Min(1), Constraint::Length(footer.height())]).areas(screen);
+    if let Some(props) = dashboard_props(app) {
+        // The dashboard covers the header and the panels, so nothing of them can be clicked.
+        Dashboard::new(props).render(main, frame.buffer_mut());
+    } else {
+        let [header_area, body] =
+            Layout::vertical([Constraint::Length(header.height()), Constraint::Min(1)]).areas(main);
+        map.header = header.buttons(header_area);
+        header.render(header_area, frame.buffer_mut());
+        panels::draw_body(app, &panels, &mut map, body, frame.buffer_mut());
+    }
 
     if let Some((column, row)) = footer.cursor() {
         let x = (footer_area.x + column).min(footer_area.right().saturating_sub(1));
@@ -216,6 +221,20 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
     }
 }
 
+/// What the dashboard shows, while it is open: its project's title and its tabs.
+fn dashboard_props(app: &App) -> Option<DashboardProps<'_>> {
+    let view = View::Project(app.dashboard().project()?);
+    Some(DashboardProps {
+        title: app.view_title(view),
+        git: app.view_is_git(view),
+        path: app.view_path(view),
+        tabs: DashboardTab::ALL.map(DashboardTab::title).to_vec(),
+        current: app.dashboard().tab().index(),
+        theme: app.chrome().theme(),
+        icons: app.chrome().icons(),
+    })
+}
+
 /// The views in sidebar order, with their counts, and where the logo's pen is.
 fn sidebar(app: &App, framed: bool) -> SidebarView {
     let entry = |view| SidebarEntry {
@@ -293,6 +312,7 @@ fn footer_props(app: &App, beside: bool) -> FooterProps<'_> {
         slow_write: app.chrome().slow_write(),
         ready: app.session().is_ready(),
         hints: app.hint_context(beside),
+        dashboard_hints: app.dashboard().is_open().then(dashboard::hints),
         key_hints: app.chrome().key_hints(),
         add_target,
         theme: app.chrome().theme(),

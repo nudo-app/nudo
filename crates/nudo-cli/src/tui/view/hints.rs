@@ -103,18 +103,22 @@ fn cells(key: &str, what: &str) -> usize {
 }
 
 /// Key hints that fit the footer, in order on up to two rows, with `? help` always on the
-/// right of the last one: the help lists every key, so it is the one hint that must not be
-/// dropped. A space goes before each hint, and one more after the help.
+/// right of the last one when `with_help`: the help lists every key, so it is the one hint
+/// that must not be dropped. A space goes before each hint, and one more after the help.
 pub(super) fn hints(
     width: u16,
     max_rows: usize,
-    context: HintContext,
+    all: Vec<(&'static str, String)>,
+    with_help: bool,
     theme: Theme,
 ) -> Vec<Line<'static>> {
     let width = width as usize;
     let (help_key, help_what) = Action::Help.hint().expect("help has a footer hint");
-    let help_width = cells(help_key, &help_what) + 1;
-    let all = footer_hints(context);
+    let help_width = if with_help {
+        cells(help_key, &help_what) + 1
+    } else {
+        0
+    };
     let widths: Vec<usize> = all.iter().map(|(key, what)| cells(key, what)).collect();
     let counts = layout_hint_rows(&widths, width, max_rows.clamp(1, HINT_ROWS), help_width);
 
@@ -136,7 +140,7 @@ pub(super) fn hints(
                 .into_iter()
                 .flat_map(|(key, what)| hint(key, &what))
                 .collect();
-            if i == last && help_width <= width {
+            if with_help && i == last && help_width <= width {
                 spans.push(Span::raw(" ".repeat(width - help_width - taken)));
                 spans.extend(hint(help_key, &help_what));
                 spans.push(Span::raw(" "));

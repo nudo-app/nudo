@@ -37,6 +37,6 @@ description: "100x38: the help popup over the list"
 |                         │ b         show / hide sidebar                  │                        │|
 |                         │ z         panel full screen / back             │                        │|
 |                         │ i         show / hide short ids                │                        │|
-|                         │ q         quit                                 │                        │|
-|                         └────────────────────────────────────────────────┘────────────────────────╯|
-| a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |
+|                         │ p         open the project dashboard           │                        │|
+|                         │ q         quit                                 │────────────────────────╯|
+| a add x done d due e edi└────────────────────────────────────────────────┘mpleted q quit    ? help |

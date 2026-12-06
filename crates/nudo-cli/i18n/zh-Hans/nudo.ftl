@@ -635,3 +635,13 @@ stage-on-review = 评审中
 stage-ci = CI
 stage-needs-input = 需要回复
 stage-unknown = 未知
+
+tui-help-dashboard = 打开项目仪表盘
+tui-dashboard-tab-labels = 标签
+tui-dashboard-tab-stats = 统计
+tui-dashboard-tab-factory = 工厂
+tui-dashboard-tab-settings = 设置
+tui-dashboard-tab-about = 关于
+tui-dashboard-empty = 待完成
+tui-dashboard-hint-tabs = 标签页
+tui-dashboard-hint-close = 关闭

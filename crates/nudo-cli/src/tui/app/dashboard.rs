@@ -1,0 +1,145 @@
+//! The project dashboard: a screen over the whole width that covers every panel, with a tab
+//! per concern. It is a layer of [`App`] below the modals, not a [`super::Modal`], so that a
+//! tab can open an input or a question over it (ADR 0084).
+
+use nudo_core::model::ProjectId;
+use ratatui::crossterm::event::KeyEvent;
+
+use super::App;
+
+/// The tabs of the dashboard, in the order they show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DashboardTab {
+    #[default]
+    Labels,
+    Stats,
+    Factory,
+    Settings,
+    About,
+}
+
+impl DashboardTab {
+    /// Every tab, in order.
+    pub const ALL: [Self; 5] = [
+        Self::Labels,
+        Self::Stats,
+        Self::Factory,
+        Self::Settings,
+        Self::About,
+    ];
+
+    /// The name shown on the tab.
+    pub fn title(self) -> String {
+        match self {
+            Self::Labels => fl!("tui-dashboard-tab-labels"),
+            Self::Stats => fl!("tui-dashboard-tab-stats"),
+            Self::Factory => fl!("tui-dashboard-tab-factory"),
+            Self::Settings => fl!("tui-dashboard-tab-settings"),
+            Self::About => fl!("tui-dashboard-tab-about"),
+        }
+    }
+
+    /// Its place in [`Self::ALL`].
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|tab| *tab == self).unwrap_or(0)
+    }
+
+    /// The tab after this one, the first after the last.
+    pub fn next(self) -> Self {
+        Self::ALL[(self.index() + 1) % Self::ALL.len()]
+    }
+
+    /// The tab before this one, the last before the first.
+    pub fn prev(self) -> Self {
+        Self::ALL[(self.index() + Self::ALL.len() - 1) % Self::ALL.len()]
+    }
+
+    /// The tab at the 1-based place `n`, as typed on the keyboard.
+    pub fn nth(n: usize) -> Option<Self> {
+        n.checked_sub(1).and_then(|i| Self::ALL.get(i).copied())
+    }
+
+    /// Whether the key, with this tab shown, may write. No tab writes yet.
+    #[expect(clippy::unused_self, reason = "each tab will decide for its own keys")]
+    pub fn key_may_write(self, _key: KeyEvent) -> bool {
+        false
+    }
+}
+
+/// Whether the dashboard is open, on which project, and the tab it shows, which it keeps
+/// while it is closed for the next time.
+#[derive(Debug, Clone, Default)]
+pub struct Dashboard {
+    /// The project it was opened on; `None` while it is closed.
+    open: Option<ProjectId>,
+    tab: DashboardTab,
+}
+
+impl Dashboard {
+    pub fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    /// The project it shows, while it is open.
+    pub fn project(&self) -> Option<ProjectId> {
+        self.open
+    }
+
+    pub fn tab(&self) -> DashboardTab {
+        self.tab
+    }
+}
+
+impl App {
+    /// The project dashboard.
+    pub fn dashboard(&self) -> &Dashboard {
+        &self.dashboard
+    }
+
+    /// Opens the dashboard on the project the view targets, or the inbox when it targets
+    /// none. Nothing else changes: closing it leaves everything as it was.
+    pub(in crate::tui) fn open_dashboard(&mut self) {
+        self.dashboard.open = self.target_project().or_else(|| self.inbox());
+    }
+
+    pub(in crate::tui) fn close_dashboard(&mut self) {
+        self.dashboard.open = None;
+    }
+
+    pub(in crate::tui) fn set_dashboard_tab(&mut self, tab: DashboardTab) {
+        self.dashboard.tab = tab;
+    }
+
+    /// Closes the dashboard when its project was deleted, here or from another client.
+    pub(super) fn close_dashboard_if_gone(&mut self) {
+        if self
+            .dashboard
+            .open
+            .is_some_and(|id| !self.data.has_project(id))
+        {
+            self.close_dashboard();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DashboardTab;
+
+    #[test]
+    fn tabs_cycle_and_wrap() {
+        assert_eq!(DashboardTab::Labels.next(), DashboardTab::Stats);
+        assert_eq!(DashboardTab::About.next(), DashboardTab::Labels);
+        assert_eq!(DashboardTab::Labels.prev(), DashboardTab::About);
+        assert_eq!(DashboardTab::Settings.prev(), DashboardTab::Factory);
+    }
+
+    #[test]
+    fn tabs_are_numbered_from_one() {
+        assert_eq!(DashboardTab::nth(1), Some(DashboardTab::Labels));
+        assert_eq!(DashboardTab::nth(3), Some(DashboardTab::Factory));
+        assert_eq!(DashboardTab::nth(5), Some(DashboardTab::About));
+        assert_eq!(DashboardTab::nth(0), None);
+        assert_eq!(DashboardTab::nth(6), None);
+    }
+}

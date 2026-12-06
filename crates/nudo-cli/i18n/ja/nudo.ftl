@@ -635,3 +635,13 @@ stage-on-review = レビュー中
 stage-ci = CI
 stage-needs-input = 返答待ち
 stage-unknown = 不明
+
+tui-help-dashboard = プロジェクトのダッシュボードを開く
+tui-dashboard-tab-labels = ラベル
+tui-dashboard-tab-stats = 統計
+tui-dashboard-tab-factory = ファクトリー
+tui-dashboard-tab-settings = 設定
+tui-dashboard-tab-about = 情報
+tui-dashboard-empty = 未実装
+tui-dashboard-hint-tabs = タブ
+tui-dashboard-hint-close = 閉じる

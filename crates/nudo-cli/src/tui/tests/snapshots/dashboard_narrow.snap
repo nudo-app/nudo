@@ -1,0 +1,16 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "32x12: the dashboard in a narrow terminal: only the current tab, with its place"
+---
+| nudo [git] (/srv/code/nudo)    |
+| ‹ Stats 2/5 ›                  |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|             Pending            |
+|                                |
+|                                |
+|                                |
+| tab tabs esc close             |

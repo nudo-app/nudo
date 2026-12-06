@@ -46,7 +46,7 @@ const VERSION_MASK: &str = "vx.y.z";
 
 /// The standard fixture at `width`×`height`, connected, with `nudo` at a path on this
 /// machine, and its tasks pinned (see [`pin_tasks`]).
-fn standard(width: u16, height: u16) -> Fixture {
+pub(super) fn standard(width: u16, height: u16) -> Fixture {
     let mut f = Fixture::standard()
         .with_size(width, height)
         .with_live(Live::Connected)
@@ -95,7 +95,7 @@ fn pin_tasks(f: &mut Fixture) {
 }
 
 /// Compares the screen of `f` with the snapshot `name`, described as `what`.
-fn assert_screen(name: &str, what: &str, f: &mut Fixture) {
+pub(super) fn assert_screen(name: &str, what: &str, f: &mut Fixture) {
     let (width, height) = f.size();
     let text = framed(&mask_version(&f.screen()), width);
     assert_eq!(text.lines().count(), usize::from(height));

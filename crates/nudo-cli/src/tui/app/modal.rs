@@ -6,12 +6,14 @@ use nudo_core::model::{
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use crate::tui::components::confirm::Confirm;
+use super::App;
+use crate::tui::components::confirm::{self, Confirm};
 use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::LabelPicker;
 use crate::tui::components::picker::Picker;
 use crate::tui::components::text_input::{Count, TextInput};
 use crate::tui::shared::effect::Effect;
+use crate::tui::shared::keymap::{self, Action};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputKind {
@@ -291,4 +293,31 @@ impl Modal {
 /// `ctrl+c`, which ends the session whatever is open.
 pub fn is_interrupt(key: KeyEvent) -> bool {
     key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)
+}
+
+impl App {
+    /// Whether the key must wait for the writes before it, see
+    /// [`crate::tui::runtime::worker::InputQueue`]. Only the keys that end an input or a
+    /// popup can write there, and a search is only read. A key that does nothing never
+    /// waits.
+    pub fn key_may_write(&self, key: KeyEvent) -> bool {
+        match &self.modal {
+            Modal::None if self.dashboard.is_open() => self.dashboard.tab().key_may_write(key),
+            Modal::None => keymap::action(key).is_some_and(Action::may_write),
+            Modal::Help(_) => false,
+            Modal::Input(input) => input.may_write(key),
+            Modal::Pick(_) => key.code == KeyCode::Enter,
+            Modal::Labels(picker) | Modal::AddLabels { picker, .. } => picker.may_write(key),
+            Modal::Confirm(_) => confirm::is_yes(key),
+        }
+    }
+
+    /// Whether the key ends the session as things are now: `q` does not while the
+    /// dashboard is open, where it closes it.
+    pub fn key_quits(&self, key: KeyEvent) -> bool {
+        is_interrupt(key)
+            || (self.modal == Modal::None
+                && !self.dashboard.is_open()
+                && keymap::action(key) == Some(Action::Quit))
+    }
 }

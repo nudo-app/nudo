@@ -32,9 +32,9 @@ use nudo_core::model::{
     ProjectId, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount, TaskId, short_id,
 };
 use nudo_core::project::ProjectIdentity;
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::crossterm::event::KeyEvent;
 
-use super::components::confirm::{self, Confirm};
+use super::components::confirm::Confirm;
 use super::components::picker::Destination;
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
@@ -43,6 +43,7 @@ use crate::tui::shared::theme::Theme;
 mod add_input;
 mod changes;
 mod chrome;
+mod dashboard;
 mod data;
 mod detail;
 mod effects;
@@ -69,6 +70,7 @@ mod views;
 
 use changes::Changes;
 pub use chrome::{Chrome, Live, Status};
+pub use dashboard::{Dashboard, DashboardTab};
 pub use data::Data;
 use data::RowsStale;
 pub use detail::{CommentAnchor, Detail, DetailItem};
@@ -114,6 +116,8 @@ pub struct App {
     scroll_drag: Option<ScrollDrag>,
     /// What is open over the panels, and takes the keys first.
     modal: Modal,
+    /// The project dashboard over the whole screen, below the modals (ADR 0084).
+    dashboard: Dashboard,
     /// What other clients changed, until it has shown.
     changes: Changes,
     /// Everything on screen around the tasks: theme, server, sidebar, footer message and
@@ -142,6 +146,7 @@ impl App {
             frame_map: FrameMap::default(),
             scroll_drag: None,
             modal: Modal::None,
+            dashboard: Dashboard::default(),
             changes: Changes::default(),
             chrome: Chrome::new(server_label),
             session: Session::new(home_project),
@@ -249,6 +254,7 @@ impl App {
         {
             self.session.set_home(None);
         }
+        self.close_dashboard_if_gone();
         self.reorders.reapply(&mut self.data, &stale);
         self.search_soon();
         match open.filter(|(id, _)| self.is_gone(*id)) {
@@ -833,26 +839,6 @@ impl App {
             View::Project(id) => Some(id),
             _ => self.session.home_project(),
         }
-    }
-
-    /// Whether the key must wait for the writes before it, see
-    /// [`crate::tui::runtime::worker::InputQueue`]. Only the keys that end an input or a popup can write there,
-    /// and a search is only read. A key that does nothing never waits.
-    pub fn key_may_write(&self, key: KeyEvent) -> bool {
-        match &self.modal {
-            Modal::None => keymap::action(key).is_some_and(Action::may_write),
-            Modal::Help(_) => false,
-            Modal::Input(input) => input.may_write(key),
-            Modal::Pick(_) => key.code == KeyCode::Enter,
-            Modal::Labels(picker) | Modal::AddLabels { picker, .. } => picker.may_write(key),
-            Modal::Confirm(_) => confirm::is_yes(key),
-        }
-    }
-
-    /// Whether the key ends the session as things are now.
-    pub fn key_quits(&self, key: KeyEvent) -> bool {
-        is_interrupt(key)
-            || (self.modal == Modal::None && keymap::action(key) == Some(Action::Quit))
     }
 
     /// Asks `question` (see [`crate::tui::update::delete_question`]); a yes sends its effect.

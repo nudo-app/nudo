@@ -1,0 +1,16 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "80x12: the dashboard open on the Factory tab, empty"
+---
+| nudo [git] (/srv/code/nudo)                                                    |
+| Labels  Stats  Factory  Settings  About                                        |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                     Pending                                    |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+| tab tabs esc close                                                             |

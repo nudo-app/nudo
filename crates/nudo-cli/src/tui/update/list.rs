@@ -81,8 +81,8 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             None
         }
         // `enter` opens the task as `→` does; a link is followed from the open task.
-        Quit | Back | ToggleSidebar | Maximize | ToggleIds | Help | FocusLeft | FocusRight
-        | FollowLink => {
+        Quit | Back | ToggleSidebar | Maximize | ToggleIds | Dashboard | Help | FocusLeft
+        | FocusRight | FollowLink => {
             panel_key(app, action);
             None
         }
@@ -299,6 +299,7 @@ fn panel_key(app: &mut App, action: Action) {
         Action::ToggleSidebar => app.toggle_sidebar(),
         Action::Maximize => app.toggle_maximized(),
         Action::ToggleIds => app.toggle_ids(),
+        Action::Dashboard => app.open_dashboard(),
         Action::Help => app.open(Modal::Help(Help::default())),
         Action::FocusLeft => {
             // Too narrow for its column, it takes the whole width, which leaves the

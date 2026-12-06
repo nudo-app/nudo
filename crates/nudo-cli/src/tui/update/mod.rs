@@ -1,6 +1,7 @@
 //! What each message does to the app: [`update`] takes a [`Msg`], changes the state, and
 //! returns the [`Effect`] it asks of the outside world, if any. A key goes first to what is
-//! open over the panels ([`modal`]), and with nothing open to the panel with the focus: the
+//! open over the panels ([`modal`]), then to the project dashboard if it is open
+//! ([`dashboard`]), and with neither to the panel with the focus: the
 //! list ([`list`]), the sidebar ([`sidebar`]) or the open task ([`detail`]), which turn it
 //! into an [`Action`] of the `keymap` table.
 //!
@@ -20,6 +21,7 @@ use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::msg::Msg;
 
+mod dashboard;
 pub(in crate::tui) mod delete_question;
 mod detail;
 mod list;
@@ -66,7 +68,7 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
         mouse::add_row(app, event);
         return None;
     }
-    if *app.modal() != Modal::None {
+    if *app.modal() != Modal::None || app.dashboard().is_open() {
         app.end_drag();
         return None;
     }
@@ -82,10 +84,10 @@ fn dispatch_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         app.quit();
         return None;
     }
-    if matches!(app.modal(), Modal::None) {
-        normal_key(app, key)
-    } else {
-        modal::key(app, key)
+    match app.modal() {
+        Modal::None if app.dashboard().is_open() => dashboard::key(app, key),
+        Modal::None => normal_key(app, key),
+        _ => modal::key(app, key),
     }
 }
 
