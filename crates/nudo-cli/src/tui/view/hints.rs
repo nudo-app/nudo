@@ -43,7 +43,8 @@ fn list_actions(target: Target, task_open: bool, filtered: bool) -> Vec<Action> 
     let on_section = matches!(target, Target::Section { .. });
     let mut actions = keymap::HINTS.to_vec();
     actions.retain(|a| match a {
-        Action::ToggleDone => on_task || on_section,
+        Action::ToggleDone => on_task,
+        Action::Fold => on_section,
         Action::FocusRight => on_task || task_open,
         _ => on_task || !a.on_subtask(),
     });
@@ -58,6 +59,7 @@ fn detail_actions(beside: bool) -> Vec<Action> {
     let mut actions = keymap::HINTS.to_vec();
     // The completed filter is the list's: alone, the detail has nothing to apply it to.
     actions.retain(|a| *a != Action::FocusRight && (beside || *a != Action::CycleDone));
+    actions.retain(|a| *a != Action::Fold);
     actions.splice(0..0, [Action::Back, Action::FocusLeft]);
     actions
 }
@@ -67,7 +69,7 @@ fn sidebar_actions(project_deletable: bool) -> Vec<Action> {
     let mut actions = keymap::HINTS.to_vec();
     actions.retain(|a| match a {
         Action::Delete | Action::EditTitle => project_deletable,
-        Action::FocusRight => false,
+        Action::FocusRight | Action::Fold => false,
         _ => !a.on_subtask(),
     });
     actions.insert(0, Action::FocusRight);
@@ -90,8 +92,7 @@ fn hint_label(action: Action, what: String, context: HintContext) -> String {
         (Action::FocusLeft, _) if to_parent => fl!("tui-hint-parent"),
         (Action::Back, _) if focus == Focus::List && !task_open => fl!("tui-hint-clear"),
         (Action::ToggleDone, Target::Task { completed: true }) => fl!("tui-hint-undone"),
-        (Action::ToggleDone, Target::Section { collapsed: false }) => fl!("tui-hint-fold"),
-        (Action::ToggleDone, Target::Section { collapsed: true }) => fl!("tui-hint-unfold"),
+        (Action::Fold, Target::Section { collapsed: true }) => fl!("tui-hint-unfold"),
         _ => what,
     }
 }

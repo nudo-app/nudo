@@ -5,18 +5,18 @@ description: "100x18: room for the logo, the version, the connection, a separato
 | nudo [git] (/srv/code/nudo)  [labels]                                                              |
 |                                                                                                    |
 |                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
-|   ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     █|
-|   vx.y.z                      │▐     ◷ 15 Oct                                                     █|
-|   ● host:7878                 ││                                                                  █|
-| ───────────────────────────── ││ ⏷ Today  2                                                       █|
-|   Today                     3 ││ ⏷ ○ due today                                                    █|
-|   Upcoming                  2 ││   ╰──○ a subtask                                                 █|
-|   All                       7 ││                                                                  █|
-| ───────────────────────────── ││ ⏷ Upcoming  1                                                    █|
-|   Inbox                       ││   ○ next week                                                    █|
-| ───────────────────────────── ││     ◷ Sat                                                        │|
+|   ╭╮ ╷╷ ┌╮ ╭╮                  │ ⏷ Overdue  1                                                     █|
+|   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ late one                                                     █|
+|   vx.y.z                       ▐     ◷ 15 Oct                                                     █|
+|   ● host:7878                  │                                                                  █|
+| ─────────────────────────────  │ ⏷ Today  2                                                       █|
+|   Today                     3  │ ⏷ ○ due today                                                    █|
+|   Upcoming                  2  │   ╰──○ a subtask                                                 █|
+|   All                       7  │                                                                  █|
+| ─────────────────────────────  │ ⏷ Upcoming  1                                                    █|
+|   Inbox                        │   ○ next week                                                    █|
+| ─────────────────────────────  │     ◷ Sat                                                        █|
 | ▌ nudo                      5  │                                                                  │|
+|   other                     2  │ ⏷ No date  1                                                     │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
-| a add space done d due e edit n notes del delete → open tab view s search c completed              |
-| q quit                                                                                      ? help |
+| a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |

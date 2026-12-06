@@ -756,9 +756,9 @@ tui-hint-view = view
 tui-hint-close = close
 # Footer hint on `esc` in the list: clear the search filter.
 tui-hint-clear = clear
-# Footer hint on `space`: mark the task done.
+# Footer hint on `x`: mark the task done.
 tui-hint-done = done
-# Footer hint on `space` for a completed task: mark it not done.
+# Footer hint on `x` for a completed task: mark it not done.
 tui-hint-undone = undone
 # Footer hint on `space` for a section header: collapse the section.
 tui-hint-fold = fold
@@ -798,10 +798,10 @@ tui-help-next-view = next / prev view
 tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui-view-inbox }
 tui-help-home = starting project
 tui-help-close = close task, clear search
-tui-help-links = choose a link, follow or open it
+tui-help-links = choose a link; enter follows it
 tui-help-go-back = back after following a link
-tui-help-done = done / not done, fold section
-tui-help-fold = fold / unfold subtasks (click ⏵ ⏷)
+tui-help-done = complete / reopen
+tui-help-fold = fold subtasks or section (click ⏵ ⏷)
 tui-help-add = add task or subtask (title @fri: due)
 tui-help-edit = edit title or comment (sidebar: name)
 tui-help-due = due: today, fri, +3d…

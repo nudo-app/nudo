@@ -35,4 +35,4 @@ description: "100x34: `due today` open, its `ci` subtask with an empty mark in t
 |                                │                                                                  │|
 |                                │                                                                  │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
-| esc close ← tasks a add space done d due e edit n notes del delete tab view s search q quit ? help |
+| esc close ← tasks a add x done d due e edit n notes del delete tab view s search q quit     ? help |

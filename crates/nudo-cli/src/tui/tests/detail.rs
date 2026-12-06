@@ -100,7 +100,7 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     // Keys act on the highlighted subtask.
     assert_eq!(
-        f.app.handle_key(key(KeyCode::Char(' '))),
+        f.app.handle_key(key(KeyCode::Char('x'))),
         Some(Effect::set_done(&f.app, f.child, true))
     );
     f.app.handle_key(key(KeyCode::Char('e')));
@@ -118,7 +118,7 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     f.app.handle_key(key(KeyCode::Up));
     assert_eq!(f.app.detail_subtask(), None);
     assert_eq!(
-        f.app.handle_key(key(KeyCode::Char(' '))),
+        f.app.handle_key(key(KeyCode::Char('x'))),
         Some(Effect::set_done(&f.app, f.today, true))
     );
 
@@ -127,6 +127,23 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     f.app.handle_key(key(KeyCode::Right));
     assert!(f.app.detail_open());
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn enter_in_the_open_task_opens_the_highlighted_subtask_like_right() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.child));
+    // With nothing highlighted and no link chosen, it does nothing.
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
 }
 
 #[test]

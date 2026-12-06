@@ -82,7 +82,7 @@ impl Fake {
     /// A write that has worked and whose reload is on its way, with `+` waiting behind it.
     fn reload_on_its_way() -> Self {
         let mut w = Self::new();
-        w.press_all([' ', '+'].map(KeyCode::Char));
+        w.press_all(['x', '+'].map(KeyCode::Char));
         w.answer(done());
         assert!(!w.worker.writing() && w.worker.busy());
         assert_eq!(w.queue.waiting(), 1);
@@ -350,7 +350,7 @@ fn pending_tells_each_thing_on_its_way_or_wanted() {
     loading.worker.reload();
     loading.poll();
     let mut writing = Fake::new();
-    writing.press(KeyCode::Char(' '));
+    writing.press(KeyCode::Char('x'));
     // Each has one thing pending; searches and subtasks are in `searching.rs`.
     for (what, mut w) in [
         ("a reload wanted", wanted),
@@ -450,7 +450,7 @@ fn a_stale_reload_answer_is_discarded() {
     w.worker.reload();
     w.poll();
     // A write goes out while the reload is on its way, which may have read before it.
-    w.press(KeyCode::Char(' '));
+    w.press(KeyCode::Char('x'));
     assert!(w.worker.writing());
     w.clear_requests();
 
@@ -710,12 +710,12 @@ fn reordering_twice_moves_two_places() {
 #[test]
 fn the_done_key_twice_comes_back() {
     let mut s = session(&["task"]);
-    s.press(KeyCode::Char(' '));
+    s.press(KeyCode::Char('x'));
     // While the first is on its way, a second one is a held key repeating.
-    s.press(KeyCode::Char(' '));
+    s.press(KeyCode::Char('x'));
     s.pump();
     assert!(s.server_tasks()[0].completed_at.is_some());
-    s.press(KeyCode::Char(' '));
+    s.press(KeyCode::Char('x'));
     s.pump();
     assert_eq!(s.server_tasks()[0].completed_at, None);
 }
@@ -795,7 +795,7 @@ fn ctrl_c_keeps_the_keys_waiting_for_a_save() {
 #[test]
 fn a_second_ctrl_c_leaves_without_waiting_for_the_write() {
     let mut w = Fake::new();
-    w.press(KeyCode::Char(' '));
+    w.press(KeyCode::Char('x'));
     assert!(w.worker.writing());
     w.press(ctrl('c'));
     assert!(!w.f.app.session().quitting());
@@ -814,7 +814,7 @@ fn a_second_ctrl_c_leaves_without_waiting_for_the_write() {
 #[test]
 fn q_then_ctrl_c_during_a_write_keeps_waiting() {
     let mut w = Fake::new();
-    w.press_all([key(KeyCode::Char(' ')), key(KeyCode::Char('q')), ctrl('c')]);
+    w.press_all([key(KeyCode::Char('x')), key(KeyCode::Char('q')), ctrl('c')]);
     assert!(!w.f.app.session().quitting());
     assert_eq!(w.queue.waiting(), 2);
     assert_eq!(w.queue.parting_failure(&w.f.app), None);
@@ -946,7 +946,7 @@ fn moving_a_task_under_another_through_the_picker_and_undoing_it() {
 #[test]
 fn quitting_waits_for_the_write() {
     let mut s = session(&["task"]);
-    s.press(KeyCode::Char(' '));
+    s.press(KeyCode::Char('x'));
     s.press(KeyCode::Char('q'));
     assert!(!s.app.session().quitting(), "the write is on its way");
     s.pump();
@@ -993,7 +993,7 @@ fn a_failed_write_reloads_only_if_it_may_have_gone_through() {
         (Error::Invalid("no".into()), "no".into(), 0),
     ] {
         let mut w = Fake::new();
-        w.press(KeyCode::Char(' '));
+        w.press(KeyCode::Char('x'));
         w.clear_requests();
         w.answer(Response::Done(Box::new(Err(why))));
         let status = w.f.app.chrome().status().expect("a message");
@@ -1006,7 +1006,7 @@ fn a_failed_write_reloads_only_if_it_may_have_gone_through() {
 #[test]
 fn a_write_that_fails_with_nobody_looking_is_told_on_the_way_out() {
     let mut w = Fake::new();
-    w.press(KeyCode::Char(' '));
+    w.press(KeyCode::Char('x'));
     assert!(w.worker.writing());
     w.press(KeyCode::Char('q'));
     assert!(!w.f.app.session().quitting());
@@ -1019,7 +1019,7 @@ fn a_write_that_fails_with_nobody_looking_is_told_on_the_way_out() {
 #[test]
 fn a_failed_write_drops_the_keys_behind_it_and_a_quit_that_may_be_text() {
     let mut w = Fake::new();
-    w.press_all([' ', '+', 'a', 'q'].map(KeyCode::Char));
+    w.press_all(['x', '+', 'a', 'q'].map(KeyCode::Char));
     assert_eq!(w.queue.waiting(), 3);
     w.fail_write();
     assert_eq!(w.queue.waiting(), 0);
@@ -1033,7 +1033,7 @@ fn a_failed_write_drops_the_keys_behind_it_and_a_quit_that_may_be_text() {
 #[test]
 fn ctrl_c_survives_a_failed_write_wherever_it_is() {
     let mut w = Fake::new();
-    w.press_all([key(KeyCode::Char(' ')), key(KeyCode::Char('+')), ctrl('c')]);
+    w.press_all([key(KeyCode::Char('x')), key(KeyCode::Char('+')), ctrl('c')]);
     w.fail_write();
     assert!(w.f.app.session().quitting());
     let why = w.queue.parting_failure(&w.f.app).unwrap();
@@ -1179,7 +1179,7 @@ fn leaving_the_search_does_not_wait_for_a_write() {
 fn a_write_that_cannot_be_sent_drops_the_keys_behind_it() {
     let mut w = Fake::new();
     w.drop_requests();
-    for code in [' ', '+', 'a'] {
+    for code in ['x', '+', 'a'] {
         w.push(KeyCode::Char(code));
     }
     w.drain();
@@ -1190,7 +1190,7 @@ fn a_write_that_cannot_be_sent_drops_the_keys_behind_it() {
 #[test]
 fn a_failure_already_on_screen_is_not_told_again_on_the_way_out() {
     let mut w = Fake::new();
-    w.press(KeyCode::Char(' '));
+    w.press(KeyCode::Char('x'));
     w.answer(failed());
     assert!(w.worker.take_failed());
 
@@ -1409,7 +1409,7 @@ fn a_dropped_delete_dialog_says_so_in_the_footer() {
 #[test]
 fn the_worker_thread_dying_leaves_nothing_pending() {
     let mut w = Fake::new();
-    w.press(KeyCode::Char(' '));
+    w.press(KeyCode::Char('x'));
     assert!(w.worker.pending());
     w.kill();
     assert!(w.poll(), "its death is news, though nothing arrived");
@@ -1635,7 +1635,7 @@ fn pasting_goes_through_the_queue_in_order() {
 
     // Behind a key held by a write, it lands after that key.
     let mut w = Fake::new();
-    w.press_all([' ', 'a'].map(KeyCode::Char));
+    w.press_all(['x', 'a'].map(KeyCode::Char));
     w.paste("later");
     assert_eq!(w.queue.waiting(), 2);
     assert_eq!(*w.f.app.modal(), Modal::None);
@@ -1755,10 +1755,10 @@ fn a_second_add_dropped_by_a_failed_one_is_told_on_the_way_out() {
 #[test]
 fn a_dropped_toggle_gives_the_generic_line() {
     let mut w = Fake::new();
-    w.press(KeyCode::Char(' '));
+    w.press(KeyCode::Char('x'));
     // A second `space` on the same task would be dropped as a held key.
     w.down_to_another_task();
-    w.press_all([key(KeyCode::Char(' ')), ctrl('c')]);
+    w.press_all([key(KeyCode::Char('x')), ctrl('c')]);
     w.fail_write();
     assert!(w.f.app.session().quitting());
     let why = w.queue.parting_failure(&w.f.app).unwrap();
@@ -2526,14 +2526,14 @@ fn toggled(w: &Fake) -> Vec<TaskId> {
 fn holding_space_sends_one_toggle_while_it_is_on_its_way() {
     let mut w = Fake::new();
     w.f.app.select_task(w.f.late);
-    w.press_all([KeyCode::Char(' '); 5]);
+    w.press_all([KeyCode::Char('x'); 5]);
     assert_eq!(toggled(&w), [w.f.late]);
     assert_eq!(w.queue.waiting(), 0, "the repeats are dropped, not queued");
 
     // Its reload is part of it.
     w.answer(done());
     assert!(!w.worker.writing() && w.worker.busy());
-    w.press(KeyCode::Char(' '));
+    w.press(KeyCode::Char('x'));
     assert_eq!(w.queue.waiting(), 0);
     w.answer_load();
     w.drain();
@@ -2541,7 +2541,7 @@ fn holding_space_sends_one_toggle_while_it_is_on_its_way() {
     assert_eq!(w.worker.toggling(), None);
 
     // Once it has ended, the key toggles again.
-    w.press(KeyCode::Char(' '));
+    w.press(KeyCode::Char('x'));
     assert_eq!(toggled(&w), [w.f.late]);
 }
 
@@ -2549,9 +2549,9 @@ fn holding_space_sends_one_toggle_while_it_is_on_its_way() {
 fn space_on_another_task_still_waits_behind_a_toggle() {
     let mut w = Fake::new();
     w.f.app.select_task(w.f.late);
-    w.press(KeyCode::Char(' '));
+    w.press(KeyCode::Char('x'));
     let next = w.down_to_another_task();
-    w.press(KeyCode::Char(' '));
+    w.press(KeyCode::Char('x'));
     assert_eq!(w.queue.waiting(), 1);
     assert_eq!(toggled(&w), [w.f.late]);
     w.write_and_reload_done();
@@ -2563,7 +2563,7 @@ fn space_on_another_task_still_waits_behind_a_toggle() {
 fn space_behind_other_waiting_keys_is_kept() {
     let mut w = Fake::new();
     w.f.app.select_task(w.f.late);
-    w.press_all([' ', '+', ' '].map(KeyCode::Char));
+    w.press_all(['x', '+', 'x'].map(KeyCode::Char));
     assert_eq!(toggled(&w), [w.f.late]);
     assert_eq!(
         w.queue.waiting(),
@@ -2578,7 +2578,7 @@ fn holding_space_on_a_subtask_in_the_open_task_toggles_it_once() {
     w.f.app.select_task(w.f.today);
     w.press_all([KeyCode::Right, KeyCode::Char('j')]);
     assert_eq!(w.f.app.detail_subtask().map(|t| t.id), Some(w.f.child));
-    w.press_all([KeyCode::Char(' '); 3]);
+    w.press_all([KeyCode::Char('x'); 3]);
     assert_eq!(toggled(&w), [w.f.child]);
     assert_eq!(w.queue.waiting(), 0);
 }
@@ -2586,7 +2586,7 @@ fn holding_space_on_a_subtask_in_the_open_task_toggles_it_once() {
 #[test]
 fn the_toggle_target_is_a_task_with_nothing_open_over_the_panels() {
     let mut f = fixture();
-    let space = key(KeyCode::Char(' '));
+    let space = key(KeyCode::Char('x'));
     f.app.select_task(f.late);
     assert_eq!(f.app.toggle_target(space), Some(f.late));
     assert_eq!(f.app.toggle_target(key(KeyCode::Char('+'))), None);

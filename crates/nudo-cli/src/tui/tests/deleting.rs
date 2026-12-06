@@ -463,7 +463,7 @@ fn deleting_the_open_task_leaves_the_list_with_nothing_selected() {
     assert!(!f.app.has_selection());
     assert!(!selection_drawn(&mut f.app));
     for code in [
-        KeyCode::Char(' '),
+        KeyCode::Char('x'),
         KeyCode::Delete,
         KeyCode::Enter,
         KeyCode::Right,

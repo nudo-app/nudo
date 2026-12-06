@@ -193,7 +193,7 @@ fn keys_for_a_task_do_nothing_in_the_sidebar() {
     let mut f = fixture();
     press(&mut f, KeyCode::Left);
     for code in [
-        KeyCode::Char(' '),
+        KeyCode::Char('x'),
         KeyCode::Char('d'),
         KeyCode::Char('t'),
         KeyCode::Char('+'),
@@ -309,7 +309,7 @@ fn a_section_header_keeps_the_last_task_open() {
     press(&mut f, KeyCode::Right);
     assert_eq!(f.app.focus(), Focus::Detail);
     assert_eq!(
-        f.app.handle_key(key(KeyCode::Char(' '))),
+        f.app.handle_key(key(KeyCode::Char('x'))),
         Some(Effect::set_done(&f.app, f.today, true))
     );
 
@@ -396,7 +396,7 @@ fn the_footer_follows_the_focus() {
     press(&mut f, KeyCode::Left);
     let line = footer(&mut f.app);
     assert!(line.contains("→ tasks"), "{line}");
-    assert!(!line.contains("space done"), "{line}");
+    assert!(!line.contains("x done"), "{line}");
 }
 
 fn hints(app: &App) -> Vec<String> {
@@ -408,7 +408,7 @@ fn hints(app: &App) -> Vec<String> {
 
 const TASK_HINTS: [&str; 11] = [
     "a add",
-    "space done",
+    "x done",
     "d due",
     "e edit",
     "n notes",
@@ -473,10 +473,7 @@ fn a_completed_task_offers_undone() {
         .unwrap()
         .id;
     select(&mut f.app, done);
-    assert_eq!(
-        hints(&f.app),
-        replacing(&TASK_HINTS, "space done", "space undone")
-    );
+    assert_eq!(hints(&f.app), replacing(&TASK_HINTS, "x done", "x undone"));
 }
 
 #[test]
@@ -520,14 +517,7 @@ fn a_list_of_hidden_completed_tasks_offers_no_task_key() {
         .unwrap()
         .to_string();
 
-    for hint in [
-        "space",
-        "d due",
-        "e edit",
-        "n notes",
-        "del delete",
-        "→ open",
-    ] {
+    for hint in ["x", "d due", "e edit", "n notes", "del delete", "→ open"] {
         assert!(!line.contains(hint), "{hint}: {line}");
     }
     assert!(
@@ -630,10 +620,10 @@ fn the_open_task_offers_undone_for_the_completed_subtask_highlighted() {
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    assert!(hints(&f.app).contains(&"space done".to_string()));
+    assert!(hints(&f.app).contains(&"x done".to_string()));
 
     press(&mut f, KeyCode::Down);
-    assert!(hints(&f.app).contains(&"space undone".to_string()));
+    assert!(hints(&f.app).contains(&"x undone".to_string()));
 }
 
 #[test]

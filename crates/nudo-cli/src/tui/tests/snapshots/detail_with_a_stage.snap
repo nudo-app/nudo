@@ -35,4 +35,4 @@ description: "127x34: `due today` open beside the list, in the `wip` stage, with
 |                                                                                  │                                           │|
 |                                                                                  │                                           │|
 |                                                                                  ╰───────────────────────────────────────────╯|
-| esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit                ? help |
+| esc close ← tasks a add x done d due e edit n notes del delete tab view s search c completed q quit                    ? help |

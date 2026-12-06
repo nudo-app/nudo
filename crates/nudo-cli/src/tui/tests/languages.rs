@@ -108,7 +108,8 @@ macro_rules! wide_language_tests {
             f.app.handle_key(key(KeyCode::Right));
             let screen = render(&mut f.app, 100, 24);
             let mut starts = Vec::new();
-            for line in screen.lines() {
+            // The footer is no pane: its hints can fall right where the pane would start.
+            for line in screen.lines().filter(|l| l.contains('│')) {
                 // Skip the sidebar, then the pane's border.
                 let mut cells = 0;
                 let pane: String = line

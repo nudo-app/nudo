@@ -35,4 +35,4 @@ description: "28x34: `due today` alone in 28 columns, less than a panel: drawn a
 |                            |
 |                            |
 | esc close ← tasks a add    |
-| space done d due    ? help |
+| x done d due e edit ? help |

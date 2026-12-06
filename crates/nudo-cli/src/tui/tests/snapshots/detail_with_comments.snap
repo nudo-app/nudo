@@ -53,4 +53,4 @@ description: "127x52: `due today` open beside the list, with two comments after 
 |                                                                                  │                                           │|
 |                                                                                  │                                           │|
 |                                                                                  ╰───────────────────────────────────────────╯|
-| esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit                ? help |
+| esc close ← tasks a add x done d due e edit n notes del delete tab view s search c completed q quit                    ? help |

@@ -138,7 +138,7 @@ fn a_result_that_is_not_loaded_can_be_opened_and_acted_on() {
 
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(id));
     assert_eq!(
-        f.app.handle_key(key(KeyCode::Char(' '))),
+        f.app.handle_key(key(KeyCode::Char('x'))),
         Some(Effect::set_done(&f.app, id, false))
     );
     f.app.handle_key(key(KeyCode::Right));

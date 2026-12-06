@@ -108,7 +108,7 @@ fn a_popup_over_the_detail_leaves_no_link_under_it() {
     let mut f = opened(&notes.join("\n"), "");
     // Over the whole screen of a narrow terminal, so that the popup, in the middle, lands
     // on the links.
-    f.press(KeyCode::Char('x'));
+    f.press(KeyCode::Char('z'));
     let width = 60;
     let drawn = |app: &mut App| {
         let mut terminal = Terminal::new(TestBackend::new(width, H)).unwrap();

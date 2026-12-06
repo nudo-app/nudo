@@ -1,4 +1,4 @@
-//! Folding the subtasks of a task: `z`, and a click on the `⏵`/`⏷` marker left of it.
+//! Folding the subtasks of a task: `space`, and a click on the `⏵`/`⏷` marker left of it.
 
 use crate::tui::app::Subtasks;
 
@@ -18,7 +18,7 @@ fn screen(app: &mut App, (width, height): (u16, u16)) -> String {
 }
 
 fn fold(f: &mut Fixture) -> Option<Effect> {
-    f.press(KeyCode::Char('z'))
+    f.press(KeyCode::Char(' '))
 }
 
 fn folded(f: &Fixture) -> bool {
@@ -32,7 +32,7 @@ fn marker(s: &str) -> (u16, u16) {
 }
 
 #[test]
-fn z_on_a_task_folds_and_unfolds_its_subtasks() {
+fn space_on_a_task_folds_and_unfolds_its_subtasks() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     let before = sections(&f.app);
@@ -52,16 +52,18 @@ fn z_on_a_task_folds_and_unfolds_its_subtasks() {
 }
 
 #[test]
-fn z_on_a_subtask_folds_its_parent_and_selects_it() {
+fn space_on_a_subtask_does_nothing() {
     let mut f = fixture();
     select(&mut f.app, f.child);
+    let rows = f.app.rows().to_vec();
     fold(&mut f);
-    assert!(folded(&f));
-    assert_eq!(selected_title(&f.app).as_deref(), Some("due today"));
+    assert!(!folded(&f));
+    assert_eq!(f.app.rows(), rows);
+    assert_eq!(selected_title(&f.app).as_deref(), Some("a subtask"));
 }
 
 #[test]
-fn z_on_a_header_folds_its_section() {
+fn space_on_a_header_folds_its_section() {
     let mut f = fixture();
     select(&mut f.app, f.late);
     f.press(KeyCode::Up);
@@ -72,7 +74,7 @@ fn z_on_a_header_folds_its_section() {
 }
 
 #[test]
-fn z_on_a_task_without_subtasks_or_in_the_sidebar_does_nothing() {
+fn space_on_a_task_without_subtasks_or_in_the_sidebar_does_nothing() {
     let mut f = fixture();
     select(&mut f.app, f.late);
     let rows = f.app.rows().to_vec();
@@ -86,14 +88,21 @@ fn z_on_a_task_without_subtasks_or_in_the_sidebar_does_nothing() {
 }
 
 #[test]
-fn z_in_the_open_task_folds_it_and_the_detail_follows_to_the_parent() {
+fn space_in_the_open_task_folds_its_subtasks_and_not_those_of_its_parent() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.focus(Focus::Detail);
+    fold(&mut f);
+    assert!(folded(&f));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+
     let mut f = fixture();
     select(&mut f.app, f.child);
     f.focus(Focus::Detail);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
     fold(&mut f);
-    assert!(folded(&f));
-    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    assert!(!folded(&f));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
 }
 
 #[test]

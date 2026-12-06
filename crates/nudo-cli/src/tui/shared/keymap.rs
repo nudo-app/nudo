@@ -62,10 +62,9 @@ actions! {
     ViewAll,
     ViewInbox,
     ViewHome,
-    /// Marks the task done or not done, or folds the section.
+    /// Marks the task done or not done.
     ToggleDone,
-    /// Folds or unfolds the subtasks of the task (of its parent, on a subtask), or the
-    /// section.
+    /// Folds or unfolds the subtasks of the task, or the section.
     Fold,
     /// Adds a task, or a subtask when the open task has the focus.
     Add,
@@ -208,7 +207,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[KeyCode::PageDown], PageDown, Writes::No),
     bind(&[KeyCode::PageUp], PageUp, Writes::No),
     bind(&[Left], FocusLeft, Writes::No)
-        .help("← →", || fl!("tui-help-focus"))
+        .help("← → enter", || fl!("tui-help-focus"))
         .hint("←", || fl!("tui-hint-tasks")),
     bind(&[Right], FocusRight, Writes::No).hint("→", || fl!("tui-hint-open")),
     bind(&[Home], Top, Writes::No).help("home end", || fl!("tui-help-top-bottom")),
@@ -225,15 +224,17 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Esc], Back, Writes::No)
         .help("esc", || fl!("tui-help-close"))
         .hint("esc", || fl!("tui-hint-close")),
-    bind(&[Char('f')], NextLink, Writes::No).help("f F enter", || fl!("tui-help-links")),
+    bind(&[Char('f')], NextLink, Writes::No).help("f F", || fl!("tui-help-links")),
     bind(&[Char('F')], PrevLink, Writes::No),
     bind(&[Enter], FollowLink, Writes::No),
     bind(&[Char('-')], GoBack, Writes::No).help("-", || fl!("tui-help-go-back")),
-    bind(&[Char(' ')], ToggleDone, Writes::Maybe)
-        .help("space", || fl!("tui-help-done"))
-        .hint("space", || fl!("tui-hint-done"))
+    bind(&[Char('x')], ToggleDone, Writes::Maybe)
+        .help("x", || fl!("tui-help-done"))
+        .hint("x", || fl!("tui-hint-done"))
         .on_subtask(),
-    bind(&[Char('z')], Fold, Writes::No).help("z", || fl!("tui-help-fold")),
+    bind(&[Char(' ')], Fold, Writes::No)
+        .help("space", || fl!("tui-help-fold"))
+        .hint("space", || fl!("tui-hint-fold")),
     bind(&[Char('a')], Add, Writes::Maybe)
         .help("a", || fl!("tui-help-add"))
         .hint("a", || fl!("tui-hint-add")),
@@ -290,7 +291,7 @@ pub const BINDINGS: &[Binding] = &[
         .hint("s", || fl!("tui-hint-search")),
     bind(&[Char('r')], Reload, Writes::No).help("r", || fl!("tui-help-reload")),
     bind(&[Char('b')], ToggleSidebar, Writes::No).help("b", || fl!("tui-help-sidebar")),
-    bind(&[Char('x')], Maximize, Writes::No).help("x", || fl!("tui-help-maximize")),
+    bind(&[Char('z')], Maximize, Writes::No).help("z", || fl!("tui-help-maximize")),
     bind(&[Char('i')], ToggleIds, Writes::No).help("i", || fl!("tui-help-ids")),
     bind(&[Char('q')], Quit, Writes::Maybe)
         .help("q", || fl!("tui-help-quit"))
@@ -300,7 +301,7 @@ pub const BINDINGS: &[Binding] = &[
 
 /// The footer hints, left to right; a narrow footer drops them from the right.
 pub const HINTS: &[Action] = &[
-    Add, ToggleDone, EditDue, EditTitle, EditNotes, Delete, FocusRight, NextView, Search,
+    Add, ToggleDone, Fold, EditDue, EditTitle, EditNotes, Delete, FocusRight, NextView, Search,
     CycleDone, Quit,
 ];
 
@@ -410,7 +411,7 @@ mod tests {
         assert_eq!(
             keys,
             HashSet::from([
-                Char(' '),
+                Char('x'),
                 Char('e'),
                 Char('d'),
                 Char('t'),

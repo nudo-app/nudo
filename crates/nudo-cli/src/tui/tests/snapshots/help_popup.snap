@@ -4,16 +4,16 @@ description: "100x36: the help popup over the list"
 ---
 | nudo [git] (/srv/code/nu┌ keys · any key closes ─────────────────────────┐                         |
 |                         │ ↑ ↓ j k   move (open task: subtasks, scroll)   │                         |
-|                         │ ← →       move focus, open task or subtask     │────────────────────────╮|
+|                         │ ← → enter move focus, open task or subtask     │────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮           │ home end  top / bottom                         │                        │|
 |   ╵╵ ╰╯ └╯ ╰╯           │ tab ⇧tab  next / prev view                     │                        │|
 |   vx.y.z                │ 1 2 3 4   Today Upcoming All Inbox             │                        │|
 |   ● host:7878           │ 0         starting project                     │                        │|
 | ────────────────────────│ esc       close task, clear search             │                        │|
-|   Today                 │ f F enter choose a link, follow or open it     │                        │|
+|   Today                 │ f F       choose a link; enter follows it      │                        │|
 |   Upcoming              │ -         back after following a link          │                        │|
-|   All                   │ space     done / not done, fold section        │                        │|
-| ────────────────────────│ z         fold / unfold subtasks (click ⏵ ⏷)   │                        │|
+|   All                   │ x         complete / reopen                    │                        │|
+| ────────────────────────│ space     fold subtasks or section (click ⏵ ⏷) │                        │|
 |   Inbox                 │ a         add task or subtask (title @fri: due)│                        │|
 | ────────────────────────│ e         edit title or comment (sidebar: name)│                        │|
 | ▌ nudo                  │ d         due: today, fri, +3d…                │                        │|
@@ -34,7 +34,7 @@ description: "100x36: the help popup over the list"
 |                         │ s /       search (esc clears)                  │                        │|
 |                         │ r         reload                               │                        │|
 |                         │ b         show / hide sidebar                  │                        │|
-|                         │ x         panel full screen / back             │                        │|
-|                         │ i         show / hide short ids                │────────────────────────╯|
-| a add space done d due e│ q         quit                                 │c completed              |
-| q quit                  └────────────────────────────────────────────────┘                  ? help |
+|                         │ z         panel full screen / back             │                        │|
+|                         │ i         show / hide short ids                │                        │|
+|                         │ q         quit                                 │────────────────────────╯|
+| a add x done d due e edi└────────────────────────────────────────────────┘mpleted q quit    ? help |

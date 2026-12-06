@@ -22,5 +22,5 @@ description: "56x22: `due today` with four subtasks, the first one selected, com
 |   │  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌  |
 |   ╰──○ Announce                                        |
 |                                                        |
-| a add space done d due e edit n notes del delete       |
-| → open tab view s search c completed q quit     ? help |
+| a add x done d due e edit n notes del delete → open    |
+| tab view s search c completed q quit            ? help |

@@ -35,4 +35,4 @@ description: "127x34: `due today` open beside the list, its notes naming `late o
 |                                                                                  ││ COMMENTS  0 ╰─────────────── + comment ──│|
 |                                                                                  │                                           │|
 |                                                                                  ╰───────────────────────────────────────────╯|
-| esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit                ? help |
+| esc close ← tasks a add x done d due e edit n notes del delete tab view s search c completed q quit                    ? help |

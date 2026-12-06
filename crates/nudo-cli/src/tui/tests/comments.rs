@@ -201,7 +201,7 @@ fn a_click_on_a_comment_highlights_it_and_del_deletes_it_after_asking() {
 
     // Other keys for a task act on the open task.
     assert_eq!(
-        f.app.handle_key(key(KeyCode::Char(' '))),
+        f.app.handle_key(key(KeyCode::Char('x'))),
         Some(Effect::set_done(&f.app, f.today, true))
     );
     assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);

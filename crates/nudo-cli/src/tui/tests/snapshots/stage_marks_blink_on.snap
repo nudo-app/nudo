@@ -21,6 +21,6 @@ description: "100x22: `wip` and the `ci` subtask show `●` in their colours, `g
 |                                │                                                                  │|
 |                                │ ⏷ No date  1                                                     │|
 |                                │   ○ someday                                                      │|
+|                                │                                                                  │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
-| a add space done d due e edit n notes del delete → open tab view s search c completed              |
-| q quit                                                                                      ? help |
+| a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |

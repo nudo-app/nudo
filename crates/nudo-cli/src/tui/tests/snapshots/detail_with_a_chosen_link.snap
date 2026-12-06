@@ -31,4 +31,4 @@ description: "127x30: `due today` open beside the list, scrolled down to the las
 |                                                                                  │                                           │|
 |                                                                                  │ Blocked by abc100 and #abc106.            │|
 |                                                                                  ╰───────────────────────────────────────────╯|
-| esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit                ? help |
+| esc close ← tasks a add x done d due e edit n notes del delete tab view s search c completed q quit                    ? help |

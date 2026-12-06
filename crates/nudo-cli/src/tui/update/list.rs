@@ -77,9 +77,9 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             links_from_the_list(app, action == NextLink);
             None
         }
-        // Only a link chosen in the open task is followed.
-        FollowLink => None,
-        Quit | Back | ToggleSidebar | Maximize | ToggleIds | Help | FocusLeft | FocusRight => {
+        // `enter` opens the task as `→` does; a link is followed from the open task.
+        Quit | Back | ToggleSidebar | Maximize | ToggleIds | Help | FocusLeft | FocusRight
+        | FollowLink => {
             panel_key(app, action);
             None
         }
@@ -130,20 +130,17 @@ fn open_view(app: &mut App, action: Action) -> Option<Effect> {
     app.view_changed(changed)
 }
 
-/// `space`: folds or unfolds the section of a header, or marks the task done or not done.
-fn toggle_done(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Effect> {
+/// `x`: marks the task done or not done; a section header has nothing to complete.
+fn toggle_done(app: &App, row: Option<Row>, task: Option<Task>) -> Option<Effect> {
     match (row, task) {
-        (Some(Row::Section { key: section, .. }), _) => {
-            app.toggle_section(section);
-            None
-        }
+        (Some(Row::Section { .. }), _) => None,
         (_, Some(task)) => Some(Effect::set_done(app, task.id, !task.is_completed())),
         _ => None,
     }
 }
 
-/// `z`: folds or unfolds the section of a header, or the subtasks of the task; on a
-/// subtask, of its parent. A task with no subtasks in the list stays as it is.
+/// `space`: folds or unfolds the section of a header, or the subtasks of the task. A task
+/// with no subtasks in the list, a subtask included, stays as it is.
 fn fold(app: &mut App, row: Option<Row>, task: Option<Task>) {
     match (row, task) {
         (Some(Row::Section { key: section, .. }), _) => app.toggle_section(section),
@@ -265,7 +262,7 @@ fn panel_key(app: &mut App, action: Action) {
             }
             app.set_focus(Focus::Sidebar);
         }
-        Action::FocusRight => app.focus_detail(),
+        Action::FocusRight | Action::FollowLink => app.focus_detail(),
         _ => {}
     }
 }

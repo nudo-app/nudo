@@ -9,16 +9,16 @@ description: "100x20: the label picker filtered by what is typed, with a label c
 |   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ late one                                                     │|
 |   vx.y.z                       ▐     ◷ 15 Oct                                                     │|
 |   ● host:7878                  │                                                                  │|
-| ────────────────────────┌ Labels of “due today” ─────────────────────────┐                        │|
-|   Today                 │> ty                                            │                        │|
-|   Upcoming              │▌[ ]  type/ui                                   │                        │|
-|   All                   │ [✓]  priority: high                            │                        │|
-| ────────────────────────│ Create “ty”                                    │                        │|
-|   Inbox                 └ tab check · enter save · esc cancel ───────────┘                        │|
+| ─────────────────────────────  │ ⏷ Today  2                                                       │|
+|   Today                 ┌ Labels of “due today” ─────────────────────────┐                        │|
+|   Upcoming              │> xty                                           │                        │|
+|   All                   │▌Create “xty”                                   │                        │|
+| ────────────────────────└ tab check · enter save · esc cancel ───────────┘                        │|
+|   Inbox                        │   ○ next week                                                    │|
 | ─────────────────────────────  │     ◷ Sat                                                        │|
 | ▌ nudo                      5  │                                                                  │|
 |   other                     2  │ ⏷ No date  1                                                     │|
 |                                │   ○ someday                                                      │|
+|                                │                                                                  │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
-| a add space done d due e edit n notes del delete → open tab view s search c completed              |
-| q quit                                                                                      ? help |
+| a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |

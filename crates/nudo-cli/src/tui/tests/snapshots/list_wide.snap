@@ -5,16 +5,16 @@ description: "100x16: the home project's list beside the sidebar, with the logo 
 | nudo [git] (/srv/code/nudo)  [labels]                                                              |
 |                                                                                                    |
 |                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   vx.y.z                       │ ⏷ Overdue  1                                                     █|
-|   ● host:7878                  ▐   ○ late one                                                     █|
-| ───────────────────────────── │▐     ◷ 15 Oct                                                     █|
-|   Today                     3 ││                                                                  █|
-|   Upcoming                  2 ││ ⏷ Today  2                                                       █|
-|   All                       7 ││ ⏷ ○ due today                                                    █|
-| ───────────────────────────── ││   ╰──○ a subtask                                                 █|
-|   Inbox                       ││                                                                  │|
-| ───────────────────────────── ││ ⏷ Upcoming  1                                                    │|
-| ▌ nudo                      5 ││   ○ next week                                                    │|
+|   ╵╵ ╰╯ └╯ ╰╯                  │ ⏷ Overdue  1                                                     █|
+|   vx.y.z                      │▐   ○ late one                                                     █|
+|   ● host:7878                 │▐     ◷ 15 Oct                                                     █|
+| ───────────────────────────── ││                                                                  █|
+|   Today                     3 ││ ⏷ Today  2                                                       █|
+|   Upcoming                  2 ││ ⏷ ○ due today                                                    █|
+|   All                       7 ││   ╰──○ a subtask                                                 █|
+| ───────────────────────────── ││                                                                  █|
+|   Inbox                       ││ ⏷ Upcoming  1                                                    │|
+| ───────────────────────────── ││   ○ next week                                                    │|
+| ▌ nudo                      5  │     ◷ Sat                                                        │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
-| a add space done d due e edit n notes del delete → open tab view s search c completed              |
-| q quit                                                                                      ? help |
+| a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |

@@ -314,9 +314,9 @@ fn folding_a_parent_is_saved_and_unfolding_it_too() {
     let (s, parent) = with_a_subtask();
     let ran = s.run(vec![
         shows("child"),
-        press('z'),
+        press(' '),
         until("the fold saved", |io| io.states.len() == 1),
-        press('z'),
+        press(' '),
         until("the unfold saved", |io| io.states.len() == 2),
         press('q'),
     ]);
@@ -328,7 +328,7 @@ fn folding_a_parent_is_saved_and_unfolding_it_too() {
 #[test]
 fn a_fold_made_in_the_turn_that_quits_is_saved() {
     let (s, parent) = with_a_subtask();
-    let ran = s.run(vec![shows("child"), press('z'), press('q')]);
+    let ran = s.run(vec![shows("child"), press(' '), press('q')]);
     assert!(ran.result.is_ok(), "{:?}", ran.result);
     assert_eq!(ran.io.states.len(), 1);
     assert_eq!(ran.io.states[0].folded, [parent]);
@@ -339,7 +339,7 @@ fn selecting_a_folded_subtask_saves_the_unfold() {
     let (s, parent) = with_a_subtask();
     let ran = s.run(vec![
         shows("child"),
-        press('z'),
+        press(' '),
         press_key(KeyCode::Right),
         shows("SUBTASKS"),
         press_key(KeyCode::Down),
@@ -357,7 +357,7 @@ fn saving_the_sidebar_keeps_the_folds() {
     let (s, parent) = with_a_subtask();
     let ran = s.run(vec![
         shows("child"),
-        press('z'),
+        press(' '),
         until("the fold saved", |io| io.states.len() == 1),
         press('b'),
         until("the sidebar saved", |io| io.states.len() == 2),
@@ -540,7 +540,7 @@ fn a_failed_write_drops_the_keys_behind_it_and_says_so_on_the_way_out() {
     let ran = s.run(vec![
         shows("buy milk"),
         act(move |_| fail.store(true, Ordering::SeqCst)),
-        press(' '),
+        press('x'),
         press('+'),
         interrupt(),
         // All three were read: the postpone and `ctrl+c` wait behind the toggle.
@@ -628,7 +628,7 @@ fn what_the_worker_the_live_stream_and_follow_send_together_shows_in_one_frame()
         shows("buy milk"),
         // A write on its way, whose answer the worker holds back.
         act(move |_| fail.store(true, Ordering::SeqCst)),
-        press(' '),
+        press('x'),
         until("the write", move |_| count(&log, Sent::Effect) == 1),
         act(move |io| {
             set.set(io.draws);
@@ -659,7 +659,7 @@ fn the_worker_thread_ending_leaves_nothing_pending_and_says_so() {
         shows("buy milk"),
         act(move |_| stop.store(true, Ordering::SeqCst)),
         // A write, which the thread takes and leaves unanswered as it ends.
-        press(' '),
+        press('x'),
         shows(fl!("tui-write-no-answer")),
         // It would wait for the write, if that were still on its way.
         press('q'),

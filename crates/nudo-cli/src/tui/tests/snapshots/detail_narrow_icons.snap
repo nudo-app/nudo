@@ -30,5 +30,5 @@ description: "40x30: `due today` alone over the whole width with icons, the list
 | None yet. Press n to write some.       |
 |                                        |
 |                                        |
-| esc close ← tasks a add space done     |
-| d due e edit n notes del delete ? help |
+| esc close ← tasks a add x done d due   |
+| e edit n notes del delete       ? help |

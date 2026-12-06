@@ -106,11 +106,11 @@ fn sections_fold() {
 }
 
 #[test]
-fn space_toggles_done_and_right_opens_detail() {
+fn x_toggles_done_and_right_opens_detail() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     assert_eq!(
-        f.app.handle_key(key(KeyCode::Char(' '))),
+        f.app.handle_key(key(KeyCode::Char('x'))),
         Some(Effect::set_done(&f.app, f.today, true))
     );
     f.app.handle_key(key(KeyCode::Right));
@@ -134,29 +134,48 @@ fn removed_keys_do_nothing() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     let selected = f.app.list().selected();
-    for c in ['h', 'G', 'x', 'X'] {
+    for c in ['h', 'G', 'X'] {
         assert_eq!(f.app.handle_key(key(KeyCode::Char(c))), None, "{c}");
         assert_eq!(*f.app.modal(), Modal::None, "{c}");
         assert_eq!(f.app.list().selected(), selected, "{c}");
         assert_eq!(f.app.focus(), Focus::List, "{c}");
     }
 
-    f.app.handle_key(key(KeyCode::Enter));
-    assert!(!f.app.detail_open(), "enter does not open a task");
     f.app.handle_key(key(KeyCode::Home)); // the Overdue header
     f.app.handle_key(key(KeyCode::Enter));
     assert!(
         titles(&f.app).contains(&"late one".to_string()),
         "enter does not fold a section"
     );
+    f.app.handle_key(key(KeyCode::Char('x')));
+    assert!(
+        titles(&f.app).contains(&"late one".to_string()),
+        "x does not fold a section"
+    );
+}
 
+#[test]
+fn enter_opens_the_selected_task_like_right() {
+    let mut f = fixture();
     select(&mut f.app, f.today);
-    f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Enter));
-    assert!(f.app.detail_open(), "enter does not close a task");
-    f.app.handle_key(key(KeyCode::Down));
-    f.app.handle_key(key(KeyCode::Enter));
+    assert!(f.app.detail_open());
+    assert_eq!(f.app.focus(), Focus::Detail);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+}
+
+#[test]
+fn space_folds_a_parent_and_does_nothing_on_a_task_without_subtasks_or_a_subtask() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Char(' ')));
+    assert!(f.app.list().folded().contains(&f.today));
+    for task in [f.late, f.child] {
+        select(&mut f.app, task);
+        let rows = f.app.rows().to_vec();
+        assert_eq!(f.app.handle_key(key(KeyCode::Char(' '))), None);
+        assert_eq!(f.app.rows(), rows);
+    }
 }
 
 #[test]
@@ -183,6 +202,16 @@ fn j_and_k_move_in_the_list_the_open_task_and_the_sidebar() {
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     f.app.handle_key(key(KeyCode::Char('k')));
     assert_eq!(f.app.detail_subtask(), None);
+}
+
+#[test]
+fn enter_in_the_sidebar_goes_back_to_the_list_without_opening_a_task() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus(), Focus::Sidebar);
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.focus(), Focus::List);
+    assert!(!f.app.detail_open());
 }
 
 #[test]

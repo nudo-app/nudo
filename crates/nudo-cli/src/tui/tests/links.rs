@@ -649,13 +649,15 @@ fn f_in_the_list_chooses_a_link_in_the_open_task() {
 }
 
 #[test]
-fn f_and_enter_in_the_list_with_no_task_open_do_nothing() {
+fn f_in_the_list_with_no_task_open_does_nothing_and_enter_opens_the_selected_one() {
     let mut f = fixture();
     assert!(!f.app.detail_open());
     f.press(KeyCode::Char('f'));
-    assert_eq!(f.press(KeyCode::Enter), None);
     assert_eq!(f.app.focus(), Focus::List);
     assert_eq!(status(&f.app), None);
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert!(f.app.detail_open());
+    assert_eq!(f.app.focus(), Focus::Detail);
 }
 
 #[test]

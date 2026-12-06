@@ -21,6 +21,6 @@ description: "100x22: all four show `○`; `wip` and `ci` in their colours; each
 |                                │                                                                  │|
 |                                │ ⏷ No date  1                                                     │|
 |                                │   ○ someday                                                      │|
+|                                │                                                                  │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
-| a add space done d due e edit n notes del delete → open tab view s search c completed              |
-| q quit                                                                                      ? help |
+| a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |

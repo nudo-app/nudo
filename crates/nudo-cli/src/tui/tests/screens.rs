@@ -761,7 +761,7 @@ fn label_picker() {
     let picker = LabelPicker::new(f.today, "due today".into(), labels, &["bug".into()]);
     f.app.open(Modal::Labels(picker));
     f.press(KeyCode::Down);
-    f.press(KeyCode::Char(' '));
+    f.press(KeyCode::Char('x'));
     type_text(&mut f.app, "ty");
     assert_screen(
         "label_picker",

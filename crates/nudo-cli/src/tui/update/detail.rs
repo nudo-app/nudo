@@ -24,6 +24,9 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
         Action::FollowLink if app.detail().item() == Some(DetailItem::CommentButton) => {
             open_comment_input(app, open.id);
         }
+        Action::FollowLink if app.detail().link().is_none() && app.detail_subtask().is_some() => {
+            open_highlighted_subtask(app);
+        }
         Action::FollowLink => return app.follow_chosen_link(),
         Action::MoveDown => {
             let step = down(line, &Items::of(app, &open));

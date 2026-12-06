@@ -16,7 +16,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             let changed = app.step_view(step);
             app.view_changed(changed)
         }
-        Action::FocusRight | Action::Back => {
+        Action::FocusRight | Action::FollowLink | Action::Back => {
             app.set_focus(Focus::List);
             None
         }

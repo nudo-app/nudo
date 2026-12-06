@@ -5,12 +5,12 @@ description: "100x12: too short for every view: the logo block scrolls off to ke
 | nudo [git] (/srv/code/nudo)  [labels]                                                              |
 |                                                                                                    |
 |                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   Upcoming                  2  │ ⏷ Overdue  1                                                     █|
-|   All                       7  ▐   ○ late one                                                     █|
-| ─────────────────────────────  ▐     ◷ 15 Oct                                                     │|
-|   Inbox                       ││                                                                  │|
-| ───────────────────────────── ││ ⏷ Today  2                                                       │|
-| ▌ nudo                      5 ││ ⏷ ○ due today                                                    │|
+|   Today                     3  │ ⏷ Overdue  1                                                     █|
+|   Upcoming                  2  ▐   ○ late one                                                     █|
+|   All                       7  ▐     ◷ 15 Oct                                                     █|
+| ───────────────────────────── ││                                                                  │|
+|   Inbox                       ││ ⏷ Today  2                                                       │|
+| ───────────────────────────── ││ ⏷ ○ due today                                                    │|
+| ▌ nudo                      5 ││   ╰──○ a subtask                                                 │|
 |                                ╰──────────────────────────────────────────────────────────────────╯|
-| a add space done d due e edit n notes del delete → open tab view s search c completed              |
-| q quit                                                                                      ? help |
+| a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |

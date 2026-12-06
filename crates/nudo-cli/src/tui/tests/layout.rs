@@ -1277,8 +1277,8 @@ fn only_git_projects_have_the_tag() {
 fn tall(f: &Fixture) -> u16 {
     let views = f.app.views().len();
     // Logo, version, server, its separator, the views with their separators, plus borders,
-    // the header, the blank row below it and the footer's two rows at 100 columns.
-    u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 2).unwrap()
+    // the header, the blank row below it and the footer's row at 100 columns.
+    u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 1).unwrap()
 }
 
 #[test]
@@ -1412,15 +1412,15 @@ fn with_tasks(count: usize) -> Fixture {
 #[test]
 fn the_list_has_a_scrollbar_on_its_frame_that_follows_the_selection() {
     let mut f = with_tasks(30);
-    let screen = render(&mut f.app, 100, 14);
-    let rows = thumb_rows(&mut f.app, 100, 14, 99);
+    let screen = render(&mut f.app, 100, 13);
+    let rows = thumb_rows(&mut f.app, 100, 13, 99);
     assert_eq!(rows.first(), Some(&3), "starts at the top: {screen}");
     assert!(rows.len() < 8, "{screen}");
 
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&mut f.app, 100, 14);
+    let screen = render(&mut f.app, 100, 13);
     assert_eq!(
-        thumb_rows(&mut f.app, 100, 14, 99).last(),
+        thumb_rows(&mut f.app, 100, 13, 99).last(),
         Some(&10),
         "ends at the bottom: {screen}"
     );
@@ -1431,12 +1431,12 @@ fn a_list_that_fits_has_no_scrollbar() {
     // Eight rows inside the frame: eight tasks of a lone section, with no header, and no
     // room for the blank line below them, which is not something to scroll to.
     let mut f = with_tasks(8);
-    let screen = render(&mut f.app, 100, 14);
+    let screen = render(&mut f.app, 100, 13);
     assert!(screen.contains("task 7"), "{screen}");
-    assert!(thumb_rows(&mut f.app, 100, 14, 99).is_empty(), "{screen}");
+    assert!(thumb_rows(&mut f.app, 100, 13, 99).is_empty(), "{screen}");
 
     let mut f = with_tasks(9);
-    assert_ne!(thumb_rows(&mut f.app, 100, 14, 99), Vec::<u16>::new());
+    assert_ne!(thumb_rows(&mut f.app, 100, 13, 99), Vec::<u16>::new());
 }
 
 #[test]
@@ -1453,8 +1453,8 @@ fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
     let mut f = fixture();
     let views = f.app.views().len();
     // The logo, the version, the connection and its separator, the views, their separators,
-    // the frame, the header, the blank row below it and the footer's two rows.
-    let fits = u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 2).unwrap();
+    // the frame, the header, the blank row below it and the footer's row.
+    let fits = u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 1).unwrap();
     let screen = render(&mut f.app, 100, fits);
     assert!(
         thumb_rows(&mut f.app, 100, fits, view::SIDEBAR_WIDTH - 1).is_empty(),
@@ -1587,7 +1587,7 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
     use crate::tui::shared::theme::Theme;
 
     let mut f = with_tasks(30);
-    let mut terminal = Terminal::new(TestBackend::new(100, 14)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(99, 2)].fg, Theme::default().accent(), "the frame");
@@ -1820,13 +1820,13 @@ fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
     assert_eq!(footer.len(), 1, "{screen}");
     assert!(footer[0].contains("q quit"), "{screen}");
     // Not quite, two: the help never stands alone.
-    let screen = render_text(&mut f.app, 100, 30);
+    let screen = render_text(&mut f.app, 88, 30);
     let footer = footer_rows(&screen);
     assert_eq!(footer.len(), 2, "{screen}");
     assert!(footer[1].trim_start().starts_with("q quit"), "{screen}");
     // The hints go in order, one space apart.
     assert!(
-        footer[0].starts_with(" a add space done d due e edit "),
+        footer[0].starts_with(" a add x done d due e edit "),
         "{screen}"
     );
     // A short window keeps one row for it.
@@ -2058,7 +2058,7 @@ fn x_puts_the_open_task_over_the_whole_screen_and_back() {
         "{beside}"
     );
 
-    f.app.handle_key(key(KeyCode::Char('x')));
+    f.app.handle_key(key(KeyCode::Char('z')));
     assert!(f.app.detail_maximized());
     let screen = render(&mut f.app, 127, 24);
     assert!(
@@ -2069,7 +2069,7 @@ fn x_puts_the_open_task_over_the_whole_screen_and_back() {
     assert!(!screen.contains("⏷ Overdue"), "no list: {screen}");
     assert!(screen.contains('⤡'), "{screen}");
 
-    f.app.handle_key(key(KeyCode::Char('x')));
+    f.app.handle_key(key(KeyCode::Char('z')));
     assert!(!f.app.detail_maximized());
     assert_eq!(render(&mut f.app, 127, 24), beside);
 }
@@ -2083,7 +2083,7 @@ fn x_puts_the_list_over_the_whole_screen_while_a_task_is_open() {
     assert_eq!(f.app.focus(), Focus::List);
     // `x` reads the last frame, which had the detail beside the list.
     render(&mut f.app, 127, 24);
-    f.app.handle_key(key(KeyCode::Char('x')));
+    f.app.handle_key(key(KeyCode::Char('z')));
     assert!(f.app.list_maximized());
     let screen = render(&mut f.app, 127, 24);
     assert!(screen.contains("⏷ Overdue"), "{screen}");
@@ -2091,7 +2091,7 @@ fn x_puts_the_list_over_the_whole_screen_while_a_task_is_open() {
     assert!(!screen.contains("SUBTASKS"), "no detail: {screen}");
     assert!(screen.contains('⤡'), "{screen}");
 
-    f.app.handle_key(key(KeyCode::Char('x')));
+    f.app.handle_key(key(KeyCode::Char('z')));
     assert!(!f.app.list_maximized());
     let screen = render(&mut f.app, 127, 24);
     assert!(
@@ -2157,7 +2157,7 @@ fn maximized_list() -> Fixture {
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Left));
     render(&mut f.app, 127, 24);
-    f.app.handle_key(key(KeyCode::Char('x')));
+    f.app.handle_key(key(KeyCode::Char('z')));
     assert!(f.app.list_maximized());
     f
 }
@@ -2195,6 +2195,6 @@ fn x_does_nothing_on_a_panel_that_is_already_alone() {
     f.app.handle_key(key(KeyCode::Right));
     f.app.set_sidebar(false);
     render(&mut f.app, 80, 24);
-    f.app.handle_key(key(KeyCode::Char('x')));
+    f.app.handle_key(key(KeyCode::Char('z')));
     assert!(!f.app.detail_maximized());
 }

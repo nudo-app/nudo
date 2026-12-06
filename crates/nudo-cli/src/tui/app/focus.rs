@@ -80,7 +80,7 @@ impl App {
         }
     }
 
-    /// The task `key` would mark done or not done as things are now, if it is `space` on
+    /// The task `key` would mark done or not done as things are now, if it is `x` on
     /// a task; a section header, the sidebar or anything open over the panels take it
     /// otherwise.
     pub fn toggle_target(&self, key: KeyEvent) -> Option<TaskId> {
