@@ -14,7 +14,7 @@ use super::*;
 fn wide_layout_has_a_sidebar() {
     let mut f = fixture();
     let screen = render(&mut f.app, 100, 18);
-    assert!(screen.starts_with(" nudo [git]  "), "{screen}");
+    assert!(screen.starts_with(" ⚙ nudo [git]  "), "{screen}");
     // The server is in the sidebar, not in the header.
     assert!(
         !screen.lines().next().unwrap().contains("host:7878"),
@@ -677,7 +677,7 @@ fn a_narrow_header_puts_the_connection_above_the_view() {
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[0], " ○ connecting", "{screen}");
     // The view's line has room for the label filter's button.
-    assert_eq!(lines[1], " nudo [git]  [labels]", "{screen}");
+    assert_eq!(lines[1], " ⚙ nudo [git]  [labels]", "{screen}");
     assert_eq!(lines[2], "", "{screen}");
     assert_eq!(lines[3], " «", "{screen}");
     assert!(lines[4].contains("⏷ Overdue"), "{screen}");
@@ -784,14 +784,14 @@ fn the_header_never_shows_the_version() {
 fn a_narrow_header_drops_the_version_before_moving_the_connection() {
     let mut f = Fixture::standard().with_live(Live::Connecting).build();
     let title = format!("{} [git]", f.app.view_title(f.app.list().view()));
-    let width = " ".len()
+    let width = " ⚙ ".chars().count()
         + title.chars().count()
         + "  [labels]".len()
         + " ".len()
         + "○ connecting ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
-    assert!(header.starts_with(&format!(" {title}")), "{screen}");
+    assert!(header.starts_with(&format!(" ⚙ {title}")), "{screen}");
     assert!(header.ends_with("○ connecting"), "{screen}");
     assert!(!screen.contains(nudo_core::VERSION), "{screen}");
 }
@@ -1154,7 +1154,7 @@ fn the_header_shows_the_path_of_a_project_next_to_its_name() {
     let screen = render(&mut f.app, 100, 6);
     let header = screen.lines().next().unwrap();
     assert!(
-        header.starts_with(" nudo [git] (/srv/code/nudo) "),
+        header.starts_with(" ⚙ nudo [git] (/srv/code/nudo) "),
         "{screen}"
     );
     assert!(!header.contains("host:7878"), "{screen}");
@@ -1169,7 +1169,10 @@ fn a_path_that_does_not_fit_whole_moves_the_state_above() {
     let screen = render(&mut f.app, width, 6);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[0], " ○ connecting", "{screen}");
-    assert!(lines[1].starts_with(" nudo [git] (/srv/long/"), "{screen}");
+    assert!(
+        lines[1].starts_with(" ⚙ nudo [git] (/srv/long/"),
+        "{screen}"
+    );
     // Cut anyway, the path gives the label filter's button room from its end.
     assert!(lines[1].ends_with("…)  [labels]"), "cut: {screen:?}");
     // A gap and the last column stay free.
@@ -1180,7 +1183,10 @@ fn a_path_that_does_not_fit_whole_moves_the_state_above() {
     );
 
     // Just wide enough for all of it, it shares the line with the connection.
-    let width = " nudo [git] ()  [labels]".len() + path.len() + 2 + "○ connecting ".chars().count();
+    let width = " ⚙ nudo [git] ()  [labels]".chars().count()
+        + path.len()
+        + 2
+        + "○ connecting ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
@@ -1195,7 +1201,10 @@ fn a_different_server_api_gives_way_to_the_whole_path() {
     let mut f = at_path(path);
     f.app.set_live(Live::Connecting);
     f.app.set_server_api(Some(999));
-    let width = " nudo [git] ()  [labels]".len() + path.len() + 2 + "○ connecting ".chars().count();
+    let width = " ⚙ nudo [git] ()  [labels]".chars().count()
+        + path.len()
+        + 2
+        + "○ connecting ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
@@ -1239,13 +1248,13 @@ fn the_git_tag_stays_when_the_path_is_hidden_or_unknown() {
     let mut f = at_path(&format!("/srv/{}/nudo", "long/".repeat(30)));
     let screen = render(&mut f.app, 20, 6);
     // Connected, nothing on the right: one line, with the path cut away.
-    assert_eq!(screen.lines().next(), Some(" nudo [git]"), "{screen}");
+    assert_eq!(screen.lines().next(), Some(" ⚙ nudo [git]"), "{screen}");
     assert!(!screen.contains("(/srv"), "{screen}");
 
     let mut f = Fixture::standard().with_live(Live::Connected).build();
     let screen = render(&mut f.app, 100, 6);
     assert!(
-        screen.lines().next().unwrap().starts_with(" nudo [git] "),
+        screen.lines().next().unwrap().starts_with(" ⚙ nudo [git] "),
         "{screen}"
     );
 }
@@ -1264,7 +1273,7 @@ fn only_git_projects_have_the_tag() {
             .lines()
             .next()
             .unwrap()
-            .starts_with(" nudo (/srv/code/nudo) "),
+            .starts_with(" ⚙ nudo (/srv/code/nudo) "),
         "{screen}"
     );
 
@@ -1316,12 +1325,12 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     assert!(!lines[0].contains("host:7878"), "{screen}");
     assert!(!lines[0].contains(&version), "{screen}");
     assert!(lines[4].contains("╰╯"), "{screen}");
-    // The sidebar has no focus, so its frame's cells are blank.
-    assert!(lines[5].starts_with(&format!("   {version}")), "{screen}");
-    assert!(lines[6].starts_with("   ● host:7878"), "{screen}");
+    // The sidebar has no focus, so its frame is faint.
+    assert!(lines[5].starts_with(&format!("│  {version}")), "{screen}");
+    assert!(lines[6].starts_with("│  ● host:7878"), "{screen}");
     assert!(
         lines[7].starts_with(&format!(
-            " {}  ",
+            "│{} │",
             "─".repeat(view::SIDEBAR_WIDTH as usize - 3)
         )),
         "a separator below it: {screen}"
@@ -1338,11 +1347,11 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     let screen = render(&mut f.app, 100, height - 1);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(!lines[0].contains(&version), "{screen}");
-    assert!(lines[5].starts_with(&format!("   {version}")), "{screen}");
-    assert!(lines[6].starts_with("   ● host:7878"), "{screen}");
+    assert!(lines[5].starts_with(&format!("│  {version}")), "{screen}");
+    assert!(lines[6].starts_with("│  ● host:7878"), "{screen}");
     assert!(
         lines[7].starts_with(&format!(
-            " {}",
+            "│{}",
             "─".repeat(view::SIDEBAR_WIDTH as usize - 3)
         )),
         "a separator below it: {screen}"
@@ -1550,15 +1559,15 @@ fn only_the_focused_panel_has_the_thick_scrollbar() {
         thumb(&mut f.app, view::SIDEBAR_WIDTH - 1),
         view::panel::SCROLL_THUMB_THIN
     );
-    // The thin thumb stands alone in the blank column of the sidebar's hidden frame.
+    // Off the thin thumb, the column is the sidebar's faint frame.
     let rows = thumb_rows(&mut f.app, 100, 12, view::SIDEBAR_WIDTH - 1);
     let mut terminal = Terminal::new(TestBackend::new(100, 12)).unwrap();
     draw(&mut terminal, &mut f.app);
-    let column: Vec<&str> = (1..10)
+    let column: Vec<&str> = (3..10)
         .filter(|y| !rows.contains(y))
         .map(|y| terminal.backend().buffer()[(view::SIDEBAR_WIDTH - 1, y)].symbol())
         .collect();
-    assert!(column.iter().all(|cell| *cell == " "), "{column:?}");
+    assert!(column.iter().all(|cell| *cell == "│"), "{column:?}");
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus(), Focus::Sidebar);
@@ -1601,7 +1610,8 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
     );
     assert_eq!(buffer[(99, 10)].fg, Theme::default().accent());
     let sidebar = &buffer[(view::SIDEBAR_WIDTH - 1, 10)];
-    assert_eq!(sidebar.symbol(), " ", "no frame without the focus");
+    assert_eq!(sidebar.symbol(), "│", "a faint frame without the focus");
+    assert_eq!(sidebar.fg, Theme::default().separator());
 }
 
 #[test]
@@ -1693,8 +1703,9 @@ fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
     assert_eq!(lines[2], " «", "{screen}");
     assert!(lines[3].contains("⏷ Overdue"), "{screen}");
 
-    // With the sidebar's column, none.
-    assert!(!render(&mut f.app, 100, 17).contains('«'));
+    // With the sidebar's column, none: the « there is the sidebar's, which hides it.
+    render(&mut f.app, 100, 17);
+    assert!(f.app.frame_map().nav.is_none());
 
     // Wide with the sidebar hidden, a lone list has no frame: the same row.
     f.app.handle_key(key(KeyCode::Char('b')));
@@ -1709,8 +1720,8 @@ fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
     f.app.handle_key(key(KeyCode::Right));
     let screen = render(&mut f.app, 120, 21);
     let lines: Vec<&str> = screen.lines().collect();
-    // The detail has the focus, so the list's frame keeps its cells blank.
-    assert!(lines[2].starts_with("   « "), "{screen}");
+    // The detail has the focus, so the list's frame is faint.
+    assert!(lines[2].starts_with("╭─ « "), "{screen}");
     assert!(lines[3].contains("⏷ Overdue"), "{screen}");
 }
 
@@ -2136,17 +2147,16 @@ fn the_maximize_buttons_toggle_the_panel_they_sit_on() {
 fn the_fold_button_hides_the_sidebar() {
     let mut f = at_path("/srv/code/nudo");
     let screen = render(&mut f.app, 100, 20);
-    assert!(screen.contains('»'), "{screen}");
+    assert!(screen.contains('«'), "{screen}");
     let fold = f.app.frame_map().fold.expect("the fold button");
     // It crosses the sidebar's top edge, the row of the list's frame under the header's gap.
     let top = screen.lines().nth(2).unwrap_or_default();
-    assert!(top.contains('»') && top.contains('╭'), "{screen}");
+    assert!(top.contains('«') && top.contains('╭'), "{screen}");
     assert_eq!(fold.y, 2);
     click(&mut f.app, (fold.x, fold.y));
     assert!(!f.app.chrome().sidebar());
     let screen = render(&mut f.app, 100, 20);
     assert!(!screen.contains("Inbox"), "{screen}");
-    assert!(!screen.contains('»'), "{screen}");
     assert!(f.app.frame_map().fold.is_none());
 }
 
@@ -2163,13 +2173,67 @@ fn maximized_list() -> Fixture {
 }
 
 #[test]
-fn going_to_the_open_task_and_back_leaves_the_list_in_its_place() {
+fn right_and_left_go_between_the_list_and_the_task_over_the_whole_screen() {
     let mut f = maximized_list();
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.focus(), Focus::Detail);
+    assert!(f.app.detail_maximized());
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus(), Focus::List);
-    assert!(!f.app.list_maximized());
+    assert!(f.app.list_maximized());
+    f.app.handle_key(key(KeyCode::Enter));
+    assert!(f.app.detail_maximized());
+}
+
+#[test]
+fn a_double_click_on_a_task_of_a_maximized_list_opens_it_over_the_whole_screen() {
+    let mut f = maximized_list();
+    let screen = render(&mut f.app, 127, 24);
+    double_click(&mut f.app, spot(&screen, "late one"));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.late));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert!(f.app.detail_maximized());
+}
+
+#[test]
+fn the_button_back_over_a_maximized_task_goes_to_the_list_over_the_whole_screen() {
+    let mut f = maximized_detail();
+    render(&mut f.app, 127, 24);
+    let (nav, _) = f.app.frame_map().nav.expect("the button back");
+    click(&mut f.app, (nav.x, nav.y));
+    assert_eq!(f.app.focus(), Focus::List);
+    assert!(f.app.list_maximized());
+}
+
+#[test]
+fn the_button_back_from_the_sidebars_drawer_over_a_maximized_subtask_opens_its_parent() {
+    let mut f = maximized_detail();
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    f.app.handle_key(key(KeyCode::Char('b')));
+    assert_eq!(f.app.focus(), Focus::Sidebar);
+    render(&mut f.app, 127, 24);
+    let (nav, _) = f.app.frame_map().nav.expect("the button back");
+    click(&mut f.app, (nav.x, nav.y));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert!(f.app.detail_maximized());
+}
+
+#[test]
+fn left_in_a_maximized_subtask_goes_back_to_its_parent_over_the_whole_screen() {
+    let mut f = maximized_detail();
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert!(f.app.detail_maximized());
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    assert!(f.app.detail_maximized());
+    f.app.handle_key(key(KeyCode::Left));
+    assert!(f.app.list_maximized());
 }
 
 #[test]

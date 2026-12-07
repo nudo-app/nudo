@@ -479,7 +479,9 @@ fn clicking_the_nav_button_over_a_lone_detail_beside_the_sidebar_goes_back_to_th
     assert_eq!(f.app.focus(), Focus::Detail);
     let s = screen(&mut f.app, SIZE);
     assert!(!s.contains("late one"), "{s}");
-    click(&mut f.app, spot(&s, "«"));
+    // The first « on screen is the sidebar's, which hides it.
+    let (nav, _) = f.app.frame_map().nav.expect("the button back");
+    click(&mut f.app, (nav.x, nav.y));
     assert_eq!(f.app.focus(), Focus::List);
     assert!(screen(&mut f.app, SIZE).contains("late one"));
 }

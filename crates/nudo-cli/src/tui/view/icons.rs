@@ -9,10 +9,9 @@ pub const GIT: &str = "\u{e725}";
 pub const TODAY: &str = "\u{f017}";
 /// Calendar (`nf-fa-calendar`).
 pub const UPCOMING: &str = "\u{f073}";
-/// Double angle right (`nf-fa-angle_double_right`), the button that hides the sidebar.
-pub const ANGLES_RIGHT: &str = "\u{f101}";
 /// Double angle left (`nf-fa-angle_double_left`), the button that brings back what is to the
-/// left: the sidebar, or the list over a lone detail.
+/// left (the sidebar, or the list over a lone detail), the one that hides the sidebar and the
+/// one that closes the dashboard.
 pub const ANGLES_LEFT: &str = "\u{f100}";
 /// Outward arrows (`nf-fa-expand`), the button that puts the list or the open task over the whole
 /// screen.
@@ -23,6 +22,8 @@ pub const COMPRESS: &str = "\u{f066}";
 pub const ALL: &str = "\u{f03a}";
 /// Inbox tray (`nf-fa-inbox`).
 pub const INBOX: &str = "\u{f01c}";
+/// Gear (`nf-fa-cog`), the button that opens the project dashboard.
+pub const GEAR: &str = "\u{f013}";
 /// Tag (`nf-fa-tag`), the button that filters the list by labels.
 pub const TAG: &str = "\u{f02b}";
 /// Laptop (`nf-fa-laptop`), a server on this machine.

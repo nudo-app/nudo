@@ -309,7 +309,14 @@ fn panel_key(app: &mut App, action: Action) {
             }
             app.set_focus(Focus::Sidebar);
         }
-        Action::FocusRight | Action::FollowLink => app.focus_detail(),
+        Action::FocusRight | Action::FollowLink => {
+            // Over the whole screen, the task opens over the whole screen too.
+            let maximized = app.list_maximized();
+            app.focus_detail();
+            if maximized && app.focus() == Focus::Detail {
+                app.maximize(Focus::Detail);
+            }
+        }
         _ => {}
     }
 }

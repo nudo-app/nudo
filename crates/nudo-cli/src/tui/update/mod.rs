@@ -58,8 +58,9 @@ fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
 }
 
 /// A click or the wheel, against the panels of the last frame. Only with nothing open over
-/// the panels, which also lets go of a scrollbar held; the one exception is the new-task
-/// input, whose buttons can be clicked (ADR 0042). `now` is when the event arrived, to tell a
+/// the panels, which also lets go of a scrollbar held; the exceptions are the new-task
+/// input, whose buttons can be clicked (ADR 0042), and the dashboard, whose « and tabs can
+/// (ADR 0085). `now` is when the event arrived, to tell a
 /// double click.
 fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     if app.modal().is_add_input() {
@@ -70,6 +71,7 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     }
     if *app.modal() != Modal::None || app.dashboard().is_open() {
         app.end_drag();
+        mouse::dashboard(app, event);
         return None;
     }
     let effect = mouse::mouse(app, event, now);

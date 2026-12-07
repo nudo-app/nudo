@@ -86,7 +86,10 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         Layout::vertical([Constraint::Min(1), Constraint::Length(footer.height())]).areas(screen);
     if let Some(props) = dashboard_props(app) {
         // The dashboard covers the header and the panels, so nothing of them can be clicked.
-        Dashboard::new(props).render(main, frame.buffer_mut());
+        let dashboard = Dashboard::new(props);
+        map.dashboard_close = Some(dashboard.close_button(main));
+        map.dashboard_tabs = dashboard.tab_buttons(main);
+        dashboard.render(main, frame.buffer_mut());
     } else {
         let [header_area, body] =
             Layout::vertical([Constraint::Length(header.height()), Constraint::Min(1)]).areas(main);
@@ -203,6 +206,7 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
     HeaderProps {
         title: app.view_title(app.list().view()),
         git: app.view_is_git(app.list().view()),
+        dashboard: list && matches!(app.list().view(), View::Project(_)),
         path: app.view_path(app.list().view()),
         search: app.search_active().then_some(app.search().filter()),
         completed: (app.list().done() != CompletedFilter::Recent)

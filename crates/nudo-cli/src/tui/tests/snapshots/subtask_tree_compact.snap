@@ -2,7 +2,7 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "56x22: `due today` with four subtasks joined to it by tree lines, compact"
 ---
-| nudo [git] (/srv/code/nudo)  [labels]                  |
+| ⚙ nudo [git] (/srv/code/nudo)  [labels]                |
 |                                                        |
 | «                                                      |
 | ⏷ Overdue  1                                          █|

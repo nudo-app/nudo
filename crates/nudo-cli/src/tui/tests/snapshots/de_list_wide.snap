@@ -2,19 +2,19 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x16: the list beside the sidebar in German, the longest language"
 ---
-| nudo [git] (/srv/code/nudo)  [Labels]                                                              |
+| ⚙ nudo [git] (/srv/code/nudo)  [Labels]                                                            |
 |                                                                                                    |
-|                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   vx.y.z                       │ ⏷ Überfällig  1                                                  █|
-|   ● host:7878                  ▐   ○ late one                                                     █|
-| ───────────────────────────── │▐     ◷ 15. Okt                                                    █|
-|   Heute                     3 ││                                                                  █|
-|   Bald                      2 ││ ⏷ Heute  2                                                       █|
-|   Alle                      7 ││ ⏷ ○ due today                                                    █|
-| ───────────────────────────── ││   ╰──○ a subtask                                                 █|
-|   Eingang                     ││                                                                  │|
-| ───────────────────────────── ││ ⏷ Bald  1                                                        │|
-| ▌ nudo                      5 ││   ○ next week                                                    │|
-|                                ╰──────────────────────────────────────────────────────────────────╯|
+|╭────────────────────────── « ─╮╭──────────────────────────────────────────────────────────────────╮|
+|│  vx.y.z                      ││ ⏷ Überfällig  1                                                  █|
+|│  ● host:7878                 │▐   ○ late one                                                     █|
+|│───────────────────────────── │▐     ◷ 15. Okt                                                    █|
+|│  Heute                     3 ││                                                                  █|
+|│  Bald                      2 ││ ⏷ Heute  2                                                       █|
+|│  Alle                      7 ││ ⏷ ○ due today                                                    █|
+|│───────────────────────────── ││   ╰──○ a subtask                                                 █|
+|│  Eingang                     ││                                                                  │|
+|│───────────────────────────── ││ ⏷ Bald  1                                                        │|
+|│▌ nudo                      5 ││   ○ next week                                                    │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 | a neu x erledigt d fällig e ändern n Notizen del löschen → öffnen tab Ansicht s suchen c erledigte |
 | q beenden                                                                                  ? Hilfe |

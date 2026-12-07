@@ -2,7 +2,7 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "40x16: a new task's title that wraps over the footer, cut inside a long word"
 ---
-| nudo [git] (/srv/code/nudo)  [labels]  |
+| ⚙ nudo [git] (/srv/code…)  [labels]    |
 |                                        |
 | «                                      |
 | ⏷ Overdue  1                          █|

@@ -2,15 +2,15 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x12: too short for every view: the logo block scrolls off to keep the current view in sight"
 ---
-| nudo [git] (/srv/code/nudo)  [labels]                                                              |
+| ⚙ nudo [git] (/srv/code/nudo)  [labels]                                                            |
 |                                                                                                    |
-|                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   Today                     3  │ ⏷ Overdue  1                                                     █|
-|   Upcoming                  2  ▐   ○ late one                                                     █|
-|   All                       7  ▐     ◷ 15 Oct                                                     █|
-| ───────────────────────────── ││                                                                  │|
-|   Inbox                       ││ ⏷ Today  2                                                       │|
-| ───────────────────────────── ││ ⏷ ○ due today                                                    │|
-| ▌ nudo                      5 ││   ╰──○ a subtask                                                 │|
-|                                ╰──────────────────────────────────────────────────────────────────╯|
+|╭────────────────────────── « ─╮╭──────────────────────────────────────────────────────────────────╮|
+|│  Today                     3 ││ ⏷ Overdue  1                                                     █|
+|│  Upcoming                  2 │▐   ○ late one                                                     █|
+|│  All                       7 │▐     ◷ 15 Oct                                                     █|
+|│───────────────────────────── ││                                                                  │|
+|│  Inbox                       ││ ⏷ Today  2                                                       │|
+|│───────────────────────────── ││ ⏷ ○ due today                                                    │|
+|│▌ nudo                      5 ││   ╰──○ a subtask                                                 │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 | a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |

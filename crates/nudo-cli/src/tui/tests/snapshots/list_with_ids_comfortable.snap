@@ -2,23 +2,23 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x20: the list in the comfortable density, with the short id of every task and a title that wraps under it"
 ---
-| nudo [git] (/srv/code/nudo)  [labels]                                                              |
+| ⚙ nudo [git] (/srv/code/nudo)  [labels]                                                            |
 |                                                                                                    |
-|                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                  │ ⏷ Overdue  1                                                     █|
-|   ╵╵ ╰╯ └╯ ╰╯                  │▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█|
-|   vx.y.z                       ▐   ○ [abc100] late one ◷ 15 Oct                                   █|
-|   ● host:7878                  │▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█|
-| ─────────────────────────────  │ ⏷ Today  2                                                       █|
-|   Today                     3  │                                                                  █|
-|   Upcoming                  2  │ ⏷ ○ [abc101] due today                                           █|
-|   All                       7  │   │                                                              █|
-| ─────────────────────────────  │   ╰──○ [abc102] a subtask                                        █|
-|   Inbox                        │                                                                  █|
-| ─────────────────────────────  │ ⏷ Upcoming  1                                                    █|
-| ▌ nudo                      5  │                                                                  █|
-|   other                     2  │   ○ [abc103] next week, with a title long enough to wrap onto    │|
-|                                │     another line ◷ Sat                                           │|
-|                                │                                                                  │|
-|                                ╰──────────────────────────────────────────────────────────────────╯|
+|╭────────────────────────── « ─╮╭──────────────────────────────────────────────────────────────────╮|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
+|│  ╵╵ ╰╯ └╯ ╰╯                 ││▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█|
+|│  vx.y.z                      │▐   ○ [abc100] late one ◷ 15 Oct                                   █|
+|│  ● host:7878                 ││▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█|
+|│───────────────────────────── ││ ⏷ Today  2                                                       █|
+|│  Today                     3 ││                                                                  █|
+|│  Upcoming                  2 ││ ⏷ ○ [abc101] due today                                           █|
+|│  All                       7 ││   │                                                              █|
+|│───────────────────────────── ││   ╰──○ [abc102] a subtask                                        █|
+|│  Inbox                       ││                                                                  █|
+|│───────────────────────────── ││ ⏷ Upcoming  1                                                    █|
+|│▌ nudo                      5 ││                                                                  █|
+|│  other                     2 ││   ○ [abc103] next week, with a title long enough to wrap onto    │|
+|│                              ││     another line ◷ Sat                                           │|
+|│                              ││                                                                  │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 | a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |

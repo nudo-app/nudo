@@ -21,11 +21,17 @@ use crate::tui::view::project_title;
 
 /// What the header shows.
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent display flags, not a state machine"
+)]
 pub(in crate::tui) struct HeaderProps<'a> {
     /// The name of the view.
     pub title: String,
     /// The view is a project that is a git repo.
     pub git: bool,
+    /// The view is a project: a gear before its name opens its dashboard.
+    pub dashboard: bool,
     /// Where the view's project is on this machine.
     pub path: Option<&'a str>,
     /// What is being searched for, while a search is active.
@@ -113,7 +119,13 @@ impl Header {
                 props.filter.theme.dim(),
             );
         }
-        let buttons = place_buttons(&left, buttons, u16::from(!one_line));
+        let mut buttons = place_buttons(&left, buttons, u16::from(!one_line));
+        if props.dashboard {
+            // The gear is the first span, after the line's leading space; with icons the
+            // space after it is part of the button, as the terminal draws the glyph over it.
+            let wide = if props.icons { 2 } else { 1 };
+            buttons.insert(0, (u16::from(!one_line), 1, wide, HeaderButton::Dashboard));
+        }
         place_spinner(&left, &mut right, spinner, one_line, width);
         Self {
             lines: join(left, right, one_line, width),
@@ -237,7 +249,23 @@ impl Widget for Header {
 /// path goes when it fits: after the tag, so the tag stays when the path does not.
 fn view_line(props: &HeaderProps) -> (Line<'static>, usize) {
     let theme = props.filter.theme;
-    let mut left = project_title::name_and_tag(&props.title, props.git, props.icons, theme);
+    let mut left = Vec::new();
+    if props.dashboard {
+        // An icon takes the space after it too, so the name keeps its own space; the plain
+        // gear leaves just the name's.
+        let gear = if props.icons {
+            format!(" {} ", icons::GEAR)
+        } else {
+            " ⚙".to_owned()
+        };
+        left.push(Span::styled(gear, Style::new().fg(theme.accent())));
+    }
+    left.extend(project_title::name_and_tag(
+        &props.title,
+        props.git,
+        props.icons,
+        theme,
+    ));
     let path_at = left.len();
     if let Some(filter) = props.search {
         left.push(Span::styled(
@@ -344,6 +372,7 @@ mod tests {
         HeaderProps {
             title: "nudo".into(),
             git: true,
+            dashboard: false,
             path: Some("~/code/nudo"),
             search: None,
             completed: None,
@@ -532,6 +561,31 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn the_gear_lands_before_the_name_on_either_layout() {
+        for (icons, gear) in [(false, "⚙"), (true, "\u{f013} ")] {
+            let props = HeaderProps {
+                dashboard: true,
+                icons,
+                live: Live::Connecting,
+                ..props()
+            };
+            for (width, rows) in [(80, 1), (20, 2)] {
+                let header = Header::new(&props, width);
+                assert_eq!(header.height(), rows, "icons {icons} at {width}");
+                let area = Rect::new(0, 0, width, rows);
+                let (rect, which) = header.buttons(area)[0];
+                assert_eq!(which, HeaderButton::Dashboard);
+                assert_eq!((rect.x, rect.y), (1, rows - 1), "icons {icons} at {width}");
+                assert_eq!(
+                    buttons(header, width)[0].0,
+                    gear,
+                    "icons {icons} at {width}"
+                );
+            }
+        }
+    }
+
     const LABELS: &[(&str, Rgb)] = &[("bug", Rgb::new(0xd9, 0x3f, 0x0b))];
 
     #[test]
@@ -581,6 +635,7 @@ mod tests {
                 let found = buttons(Header::new(props, width), width);
                 for (text, which) in &found {
                     let expected = match which {
+                        HeaderButton::Dashboard => "⚙",
                         HeaderButton::FilterLabels => "[labels]",
                         HeaderButton::ClearLabels => "✕",
                     };

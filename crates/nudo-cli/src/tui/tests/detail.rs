@@ -29,13 +29,13 @@ fn a_wrapped_subtask_continues_under_its_id() {
         .iter()
         .position(|l| l.contains("a subtask title"))
         .unwrap_or_else(|| panic!("no subtask in:\n{screen}"));
-    // The panel's border, and the id of the subtask with the column it starts at.
-    let edge = lines[row]
-        .chars()
-        .position(|c| c == '│')
+    // The id of the subtask with the column it starts at, and the panel's border before it.
+    let id = lines[row].chars().position(|c| c == '[').expect("the id");
+    let edge = (lines[row].chars().take(id).collect::<Vec<_>>())
+        .iter()
+        .rposition(|c| *c == '│')
         .expect("the panel")
         + 1;
-    let id = lines[row].chars().position(|c| c == '[').expect("the id");
     // The line below starts under the id, not under the title.
     let below: Vec<char> = lines[row + 1].chars().collect();
     assert_eq!(
@@ -698,7 +698,10 @@ fn a_quote_in_the_notes_or_a_comment_stays_where_its_text_is() {
         };
         for text in ["quoted note", "quoted comment"] {
             let before = row(text);
-            assert!(!before.contains("││"), "{width}: {before:?} in:\n{screen}");
+            assert!(
+                !before.ends_with("││ "),
+                "{width}: {before:?} in:\n{screen}"
+            );
             // The bar of the quote has a space on each side: a box's edge would sit in the
             // margin, against the one before it.
             assert!(before.ends_with(" │ "), "{width}: {before:?} in:\n{screen}");

@@ -663,9 +663,8 @@ fn frame_corner(app: &mut App, x: u16) -> (String, ratatui::style::Color) {
 }
 
 #[test]
-fn only_the_focused_panel_shows_its_frame() {
+fn the_focused_panels_frame_is_in_the_accent_and_the_others_faint() {
     use crate::tui::shared::theme::Theme;
-    use ratatui::style::Color;
 
     let mut f = fixture();
     select(&mut f.app, f.today);
@@ -682,7 +681,7 @@ fn only_the_focused_panel_shows_its_frame() {
         ]
     };
     let shown = ("╭".to_string(), Theme::default().accent());
-    let hidden = (" ".to_string(), Color::Reset);
+    let hidden = ("╭".to_string(), Theme::default().separator());
 
     assert_eq!(
         corners(&mut f.app),
@@ -702,8 +701,7 @@ fn moving_the_focus_does_not_rewrap_the_panels() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    // Everything but the footer, which follows the focus; only the focused panel shows its
-    // frame, so frame lines count as blanks.
+    // Everything but the footer, which follows the focus; frame lines count as blanks.
     let panels = |app: &mut App| {
         let screen = render(app, 127, 20);
         screen
@@ -801,9 +799,9 @@ fn the_selection_bar_sits_on_the_frame_of_the_focused_panel() {
     let right = focused.last().unwrap();
     assert_eq!(right.symbol(), "│");
     assert_ne!(right.bg, selection);
-    // Without the focus there is no frame to reach: the bar stays in its own column.
+    // Without the focus the bar stays in its own column, off the faint frame.
     let unfocused = row(Focus::Sidebar);
-    assert_eq!(unfocused[0].symbol(), " ");
+    assert_eq!(unfocused[0].symbol(), "│");
     assert_eq!(unfocused[1].symbol(), "▌");
     assert_ne!(unfocused.last().unwrap().bg, selection);
 }

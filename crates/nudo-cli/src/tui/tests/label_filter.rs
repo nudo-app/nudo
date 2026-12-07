@@ -187,7 +187,7 @@ fn labels_that_do_not_fit_are_counted_and_keep_the_clear_button() {
     filter_by(&mut f, &names);
     let screen = f.screen();
     let header = screen.lines().nth(1).unwrap();
-    assert_eq!(header, " nudo [git]  [labels]  3 labels  ✕", "{screen}");
+    assert_eq!(header, " ⚙ nudo [git]  [labels]  3 labels  ✕", "{screen}");
     assert!(button_at(&f.app, HeaderButton::ClearLabels).is_some());
 }
 

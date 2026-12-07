@@ -1,11 +1,11 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "32x12: the dashboard in a narrow terminal: only the current tab, with its place"
+description: "32x12: the dashboard in a narrow terminal: the tabs that fit around the current one, arrows on both sides and its place"
 ---
-| nudo [git] (/srv/code/nudo)    |
-| ‹ Stats 2/5 ›                  |
-|                                |
-|                                |
+| « nudo [git] (/srv/code/nudo)  |
+|   ╭───────╮                    |
+| ‹ │ Stats │  Factory   2/5 ›   |
+|───┘       └────────────────────|
 |                                |
 |                                |
 |                                |

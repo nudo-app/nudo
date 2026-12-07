@@ -2,19 +2,19 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x16: the home project's list beside the sidebar, with the logo and the version"
 ---
-| nudo [git] (/srv/code/nudo)  [labels]                                                              |
+| ⚙ nudo [git] (/srv/code/nudo)  [labels]                                                            |
 |                                                                                                    |
-|                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   ╵╵ ╰╯ └╯ ╰╯                  │ ⏷ Overdue  1                                                     █|
-|   vx.y.z                      │▐   ○ late one                                                     █|
-|   ● host:7878                 │▐     ◷ 15 Oct                                                     █|
-| ───────────────────────────── ││                                                                  █|
-|   Today                     3 ││ ⏷ Today  2                                                       █|
-|   Upcoming                  2 ││ ⏷ ○ due today                                                    █|
-|   All                       7 ││   ╰──○ a subtask                                                 █|
-| ───────────────────────────── ││                                                                  █|
-|   Inbox                       ││ ⏷ Upcoming  1                                                    │|
-| ───────────────────────────── ││   ○ next week                                                    │|
-| ▌ nudo                      5  │     ◷ Sat                                                        │|
-|                                ╰──────────────────────────────────────────────────────────────────╯|
+|╭────────────────────────── « ─╮╭──────────────────────────────────────────────────────────────────╮|
+|│  ╵╵ ╰╯ └╯ ╰╯                 ││ ⏷ Overdue  1                                                     █|
+|│  vx.y.z                      │▐   ○ late one                                                     █|
+|│  ● host:7878                 │▐     ◷ 15 Oct                                                     █|
+|│───────────────────────────── ││                                                                  █|
+|│  Today                     3 ││ ⏷ Today  2                                                       █|
+|│  Upcoming                  2 ││ ⏷ ○ due today                                                    █|
+|│  All                       7 ││   ╰──○ a subtask                                                 █|
+|│───────────────────────────── ││                                                                  █|
+|│  Inbox                       ││ ⏷ Upcoming  1                                                    │|
+|│───────────────────────────── ││   ○ next week                                                    │|
+|│▌ nudo                      5 ││     ◷ Sat                                                        │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 | a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |

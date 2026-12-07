@@ -22,7 +22,7 @@ fn connection_row(f: &mut Fixture) -> String {
         })
         .find(|line| line.contains("host:7878"))
         .unwrap_or_else(|| panic!("no server in the sidebar:\n{screen}"))
-        .trim()
+        .trim_matches(|c: char| c == '│' || c.is_whitespace())
         .to_string()
 }
 

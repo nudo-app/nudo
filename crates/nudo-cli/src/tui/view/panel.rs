@@ -4,7 +4,6 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
-use ratatui::symbols::border;
 use ratatui::text::Line;
 use ratatui::widgets::{
     Block, BorderType, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState,
@@ -20,8 +19,8 @@ use crate::tui::view::icons;
 /// text color, to stand out from the accent color of the focused panel on any background.
 pub(in crate::tui) const SCROLL_THUMB: &str = "█";
 
-/// The thumb of a panel without the focus: a thin line alone in the blank column its hidden
-/// frame leaves. Only the focused panel gets the thick one, a second cue for the focus.
+/// The thumb of a panel without the focus: a thin line in the terminal's text color over its
+/// faint frame. Only the focused panel gets the thick one, a second cue for the focus.
 pub(in crate::tui) const SCROLL_THUMB_THIN: &str = "│";
 
 /// How the list or the detail sits on screen.
@@ -35,18 +34,19 @@ pub(in crate::tui) struct PanelProps {
     pub nav: Option<Nav>,
 }
 
-/// Draws a panel's frame and returns the area inside it. Only the focused panel shows it,
-/// in thin rounded lines of the accent color; the others keep its cells but leave them
-/// blank, so that moving the focus does not rewrap the text.
+/// Draws a panel's frame and returns the area inside it: thin rounded lines, of the accent
+/// color on the focused panel and of the faint color of the rules between tasks on the
+/// others.
 pub(super) fn panel(area: Rect, buf: &mut Buffer, focused: bool, theme: Theme) -> Rect {
-    let block = Block::new().borders(Borders::ALL);
-    let block = if focused {
-        block
-            .border_type(BorderType::Rounded)
-            .border_style(Style::new().fg(theme.accent()))
+    let color = if focused {
+        theme.accent()
     } else {
-        block.border_set(border::EMPTY)
+        theme.separator()
     };
+    let block = Block::new()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(color));
     let inner = block.inner(area);
     block.render(area, buf);
     inner
@@ -198,7 +198,7 @@ pub(super) fn button_on_frame(
 /// Draws the button that hides the sidebar at the right of its column `area`'s top edge, and
 /// returns where to click it.
 pub(super) fn fold_button(icons: bool, area: Rect, buf: &mut Buffer, theme: Theme) -> Rect {
-    let icon = if icons { icons::ANGLES_RIGHT } else { "»" };
+    let icon = if icons { icons::ANGLES_LEFT } else { "«" };
     let width = 2.min(area.width);
     let at = Rect {
         x: area.right().saturating_sub(width + 2).max(area.x),

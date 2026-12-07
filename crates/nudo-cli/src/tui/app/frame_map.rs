@@ -45,9 +45,13 @@ pub struct FrameMap {
     /// The buttons at the top right of the list and the open task that put them over the
     /// whole screen or back, with their panel.
     pub maximize: Vec<(Rect, Focus)>,
-    /// The buttons of the header: the one that opens the label filter and the one that
-    /// clears it.
+    /// The buttons of the header: the gear that opens the dashboard, the one that opens
+    /// the label filter and the one that clears it.
     pub header: Vec<(Rect, HeaderButton)>,
+    /// The button before the dashboard's title that closes it, while it is open.
+    pub dashboard_close: Option<Rect>,
+    /// The dashboard's tabs, and the `‹` and `›` beside them, with the tab each picks.
+    pub dashboard_tabs: Vec<(Rect, usize)>,
     /// The buttons of the row below the new-task input, in the order of the row, when it
     /// was drawn.
     pub add_chips: Vec<(Rect, Chip)>,
@@ -259,6 +263,8 @@ pub enum DetailButton {
 /// What a button of the header does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeaderButton {
+    /// Opens the project dashboard, as `p` does.
+    Dashboard,
     /// Opens the picker of the labels to filter the list by, as `L` does.
     FilterLabels,
     /// Clears the label filter.

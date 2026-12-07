@@ -4,21 +4,21 @@ description: "100x20: the All view with the pill of `due today`, which waits for
 ---
 | All  [labels]                                                                                      |
 |                                                                                                    |
-|                            »   ╭──────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                  │ ⏷ Overdue  1                                                     █|
-|   ╵╵ ╰╯ └╯ ╰╯                  ▐   ○ nudo › late one                                              █|
-|   vx.y.z                       ▐     ◷ 15 Oct                                                     █|
-|   ● host:7878                  │                                                                  █|
-| ─────────────────────────────  │ ⏷ Today  3                                                       █|
-|   Today                     3  │ ⏷ ○ nudo › due today                                             █|
-|   Upcoming                  2  │   │ ⏸ waiting                                                    █|
-| ▌ All                       7  │   ╰──○ a subtask                                                 █|
-| ─────────────────────────────  │   ○ other › other today                                          █|
-|   Inbox                        │     ⏸ waiting                                                    █|
-| ─────────────────────────────  │                                                                  █|
-| ▸ nudo                      5  │ ⏷ Upcoming  2                                                    │|
-|   other                     2  │   ○ other › tomorrow thing                                       │|
-|                                │     ◷ tomorrow                                                   │|
-|                                │   ○ nudo › next week                                             │|
-|                                ╰──────────────────────────────────────────────────────────────────╯|
+|╭────────────────────────── « ─╮╭──────────────────────────────────────────────────────────────────╮|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
+|│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ nudo › late one                                              █|
+|│  vx.y.z                      │▐     ◷ 15 Oct                                                     █|
+|│  ● host:7878                 ││                                                                  █|
+|│───────────────────────────── ││ ⏷ Today  3                                                       █|
+|│  Today                     3 ││ ⏷ ○ nudo › due today                                             █|
+|│  Upcoming                  2 ││   │ ⏸ waiting                                                    █|
+|│▌ All                       7 ││   ╰──○ a subtask                                                 █|
+|│───────────────────────────── ││   ○ other › other today                                          █|
+|│  Inbox                       ││     ⏸ waiting                                                    █|
+|│───────────────────────────── ││                                                                  █|
+|│▸ nudo                      5 ││ ⏷ Upcoming  2                                                    │|
+|│  other                     2 ││   ○ other › tomorrow thing                                       │|
+|│                              ││     ◷ tomorrow                                                   │|
+|│                              ││   ○ nudo › next week                                             │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 | a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |

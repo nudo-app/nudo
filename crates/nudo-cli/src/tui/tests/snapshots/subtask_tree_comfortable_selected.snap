@@ -2,7 +2,7 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "56x22: `due today` with four subtasks, the first one selected, comfortable: the tree line goes through the half lines of the selection"
 ---
-| nudo [git] (/srv/code/nudo)  [labels]                  |
+| ⚙ nudo [git] (/srv/code/nudo)  [labels]                |
 |                                                        |
 | «                                                      |
 | ⏷ Overdue  1                                          █|

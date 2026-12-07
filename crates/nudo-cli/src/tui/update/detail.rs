@@ -43,18 +43,26 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
             app.highlight_subtask(None);
         }
         Action::Bottom => app.set_detail_scroll(usize::MAX / 2),
-        Action::FocusLeft => match app.back_to_parent() {
-            Some(parent) => {
-                app.select_task(parent);
-                app.open_detail();
-                app.highlight_subtask(Some(open.id));
-            }
-            None => app.set_focus(Focus::List),
-        },
+        Action::FocusLeft => back(app, open.id),
         Action::FocusRight => open_highlighted_subtask(app),
         _ => return task_key(app, action, open),
     }
     None
+}
+
+/// ←, and the « over a task alone: back from the open task `open` to its parent, with it
+/// highlighted, when it was reached from there (see [`App::back_to_parent`]), or else to the
+/// list. Over the whole screen, either stays over the whole screen.
+pub(super) fn back(app: &mut App, open: TaskId) {
+    if let Some(parent) = app.back_to_parent() {
+        app.select_task(parent);
+        app.open_detail();
+        app.highlight_subtask(Some(open));
+    } else if app.detail_maximized() {
+        app.maximize(Focus::List);
+    } else {
+        app.set_focus(Focus::List);
+    }
 }
 
 /// Lets go of the chosen link before `esc` closes the open task, or before the arrows

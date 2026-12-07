@@ -33,7 +33,9 @@ use ratatui::layout::Position;
 use super::{modal, mouse_list};
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, LinkTo, ListText, Point, Selection, TextPanel};
-use crate::tui::app::{App, ClickTarget, DetailItem, Focus, Row, Subtasks, View};
+use crate::tui::app::{
+    App, ClickTarget, DashboardTab, DetailItem, Focus, Modal, Row, Subtasks, View,
+};
 use crate::tui::shared::effect::Effect;
 
 /// A click, a drag or the wheel. `now` is when it came, to tell a double click.
@@ -56,6 +58,26 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
             None
         }
         _ => None,
+    }
+}
+
+/// With the dashboard open and nothing over it, a press of the left button on the « before
+/// its title closes it, as `esc` does, and one on a tab, or on the `‹` or `›` beside them,
+/// shows that tab. Anything else is ignored.
+pub(super) fn dashboard(app: &mut App, event: MouseEvent) {
+    if *app.modal() != Modal::None || event.kind != MouseEventKind::Down(MouseButton::Left) {
+        return;
+    }
+    let at = Position::new(event.column, event.row);
+    if (app.frame_map().dashboard_close).is_some_and(|area| area.contains(at)) {
+        app.close_dashboard();
+        return;
+    }
+    let tab = (app.frame_map().dashboard_tabs.iter())
+        .find(|(area, _)| area.contains(at))
+        .and_then(|&(_, tab)| DashboardTab::ALL.get(tab).copied());
+    if let Some(tab) = tab {
+        app.set_dashboard_tab(tab);
     }
 }
 
@@ -146,6 +168,7 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
     }
     if let Some((_, button)) = map.header.iter().find(|(area, _)| area.contains(at)) {
         match button {
+            HeaderButton::Dashboard => app.open_dashboard(),
             HeaderButton::FilterLabels => app.open_label_filter(),
             HeaderButton::ClearLabels => {
                 app.clear_label_filter();
@@ -223,6 +246,17 @@ fn remove_label(app: &mut App, map: &FrameMap, at: Position) -> Option<Effect> {
 fn press_nav(app: &mut App, nav: Nav) {
     match nav {
         Nav::Sidebar => app.toggle_sidebar(),
+        // Over the whole screen, back goes where ← would, and stays over the whole screen:
+        // to the parent the open task was reached from, or to the list.
+        // From the sidebar's drawer, the keys go back to the task first, keeping where it
+        // was reached from, so they land where the button leads.
+        Nav::List if app.detail_maximized() => {
+            app.set_focus(Focus::Detail);
+            match app.detail().task() {
+                Some(open) => super::detail::back(app, open),
+                None => app.maximize(Focus::List),
+            }
+        }
         Nav::List => app.set_focus(Focus::List),
     }
 }
@@ -274,6 +308,12 @@ fn press_list(
         // third click starts over.
         Row::Section { key, .. } if double => {
             app.toggle_section(key);
+            return;
+        }
+        // Over the whole screen, a double click opens the task over the whole screen too.
+        Row::Task { .. } if double && app.list_maximized() => {
+            app.open_detail();
+            app.maximize(Focus::Detail);
             return;
         }
         Row::Task { .. } if beside => app.open_detail(),

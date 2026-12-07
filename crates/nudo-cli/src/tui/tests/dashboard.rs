@@ -6,6 +6,8 @@ use ratatui::crossterm::event::{MouseButton, MouseEventKind};
 use super::screens::{assert_screen, standard};
 use super::*;
 use crate::tui::app::DashboardTab;
+use crate::tui::app::frame_map::HeaderButton;
+use crate::tui::components::help::Help;
 
 fn char_key(f: &mut Fixture, c: char) -> Option<Effect> {
     f.press(KeyCode::Char(c))
@@ -117,8 +119,109 @@ fn it_opens_from_any_focus() {
     }
 }
 
+/// Where the last frame drew the dashboard's button for `tab`, its first one if there are two.
+fn tab_at(f: &Fixture, tab: usize) -> Option<(u16, u16)> {
+    (f.app.frame_map().dashboard_tabs.iter())
+        .find(|(_, t)| *t == tab)
+        .map(|(area, _)| (area.x, area.y))
+}
+
 #[test]
-fn the_mouse_is_ignored() {
+fn the_gear_before_the_projects_name_opens_it() {
+    let mut f = fixture();
+    let screen = f.screen();
+    assert!(screen.starts_with(" ⚙ nudo"), "{screen}");
+    let gear = (f.app.frame_map().header.iter())
+        .find(|(_, b)| *b == HeaderButton::Dashboard)
+        .map(|(area, _)| (area.x, area.y))
+        .expect("the gear");
+    assert_eq!(gear, (1, 0));
+    click(&mut f.app, gear);
+    assert_eq!(f.app.dashboard().project(), Some(f.nudo));
+}
+
+#[test]
+fn the_gear_shows_only_in_a_projects_view() {
+    let mut f = fixture();
+    f.app.set_view(View::Today);
+    let screen = f.screen();
+    assert!(!screen.contains('⚙'), "{screen}");
+    let header = &f.app.frame_map().header;
+    assert!(!header.iter().any(|(_, b)| *b == HeaderButton::Dashboard));
+}
+
+#[test]
+fn the_back_button_before_the_title_closes_it() {
+    let mut f = opened();
+    let screen = f.screen();
+    assert!(screen.starts_with(" « nudo"), "{screen}");
+    let back = f.app.frame_map().dashboard_close.expect("the button");
+    click(&mut f.app, (back.x, back.y));
+    assert!(!f.app.dashboard().is_open());
+}
+
+#[test]
+fn a_click_on_a_tab_shows_it_on_any_of_its_three_lines() {
+    let mut f = opened();
+    f.screen();
+    for (row, tab) in [(0, 2), (1, 4), (2, 0)] {
+        let (x, y) = tab_at(&f, tab).expect("the tab");
+        click(&mut f.app, (x, y + row));
+        assert_eq!(f.app.dashboard().tab(), DashboardTab::ALL[tab]);
+        f.screen();
+    }
+}
+
+#[test]
+fn narrow_the_arrows_go_to_the_first_tab_left_out_on_their_side() {
+    let mut f = standard(32, 12);
+    char_key(&mut f, 'p');
+    char_key(&mut f, '2');
+    f.screen();
+    let tabs = f.app.frame_map().dashboard_tabs.clone();
+    let (right, tab) = *tabs.last().unwrap();
+    assert_eq!(tab, 3, "the › goes to Settings");
+    click(&mut f.app, (right.x, right.y));
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::ALL[3]);
+    f.screen();
+    let (left, tab) = f.app.frame_map().dashboard_tabs[0];
+    assert_eq!(tab, 2, "the ‹ goes to Factory");
+    click(&mut f.app, (left.x, left.y));
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::ALL[2]);
+}
+
+#[test]
+fn a_modal_over_it_keeps_the_clicks_from_its_tabs_and_its_back_button() {
+    let mut f = opened();
+    f.screen();
+    let tab = tab_at(&f, 3).expect("the tab");
+    let back = f.app.frame_map().dashboard_close.expect("the button");
+    f.app.open(Modal::Help(Help::default()));
+    click(&mut f.app, tab);
+    click(&mut f.app, (back.x, back.y));
+    assert!(f.app.dashboard().is_open());
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::ALL[0]);
+}
+
+#[test]
+fn with_icons_the_gear_and_the_back_button_take_their_space_too() {
+    let mut f = Fixture::standard().with_icons().build();
+    f.screen();
+    let (gear, _) = *(f.app.frame_map().header.iter())
+        .find(|(_, b)| *b == HeaderButton::Dashboard)
+        .expect("the gear");
+    assert_eq!((gear.x, gear.width), (1, 2));
+    click(&mut f.app, (gear.x + 1, gear.y));
+    assert!(f.app.dashboard().is_open());
+    f.screen();
+    let back = f.app.frame_map().dashboard_close.expect("the button");
+    assert_eq!((back.x, back.width), (1, 2));
+    click(&mut f.app, (back.x + 1, back.y));
+    assert!(!f.app.dashboard().is_open());
+}
+
+#[test]
+fn the_mouse_elsewhere_is_ignored() {
     let mut f = opened();
     f.screen();
     let before = selected_title(&f.app);
@@ -222,13 +325,42 @@ fn snapshot_with_another_tab() {
 }
 
 #[test]
-fn snapshot_narrow_shows_only_the_current_tab() {
+fn snapshot_narrow_shows_the_tabs_that_fit() {
     let mut f = standard(32, 12);
     char_key(&mut f, 'p');
     char_key(&mut f, '2');
     assert_screen(
         "dashboard_narrow",
-        "the dashboard in a narrow terminal: only the current tab, with its place",
+        "the dashboard in a narrow terminal: the tabs that fit around the current one, \
+         arrows on both sides and its place",
         &mut f,
     );
+}
+
+#[test]
+fn narrow_on_the_last_tab_it_fills_to_the_left_with_no_arrow_on_the_right() {
+    let mut f = standard(32, 12);
+    char_key(&mut f, 'p');
+    char_key(&mut f, '5');
+    let screen = f.screen();
+    let tabs = screen.lines().nth(2).unwrap_or_default();
+    assert!(
+        tabs.contains("‹") && tabs.contains("Settings") && tabs.contains("About"),
+        "{screen}"
+    );
+    assert!(tabs.contains("5/5") && !tabs.contains("›"), "{screen}");
+    assert!(!tabs.contains("Factory"), "{screen}");
+}
+
+#[test]
+fn wide_every_tab_shows_with_no_arrows_or_counter() {
+    let mut f = standard(80, 12);
+    char_key(&mut f, 'p');
+    let screen = f.screen();
+    let tabs = screen.lines().nth(2).unwrap_or_default();
+    assert!(
+        tabs.contains("Labels") && tabs.contains("About"),
+        "{screen}"
+    );
+    assert!(!tabs.contains("‹") && !tabs.contains("1/5"), "{screen}");
 }
