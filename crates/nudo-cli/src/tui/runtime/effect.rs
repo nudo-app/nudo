@@ -16,7 +16,7 @@ use nudo_core::model::{
 use super::stats::StatsQuery;
 use crate::client::Client;
 use crate::error::{Error, Result};
-use crate::tui::app::{App, CompletedFilter, StatsState, View};
+use crate::tui::app::{App, CompletedFilter, ServerBackupDir, StatsState, View};
 use crate::tui::shared::effect::{DueTime, Effect, Search};
 use crate::tui::shared::undo::{Field, Undo};
 
@@ -104,6 +104,8 @@ pub enum Feedback {
     ProjectDeleted(String),
     /// The server URL was saved; the TUI keeps using the one it started with.
     ServerSaved,
+    /// The backups directory was saved, and what happened to the local nudod.
+    BackupDirSaved(crate::autostart::Applied),
 }
 
 /// What is about to be deleted, and what goes with it, counted on the server: the
@@ -201,8 +203,12 @@ impl Effect {
                 name,
                 before,
             } => reparent(client, id, parent, name, before),
-            Self::AskLabels { id, project } => ask_labels(client, id, project),
-            Self::AskProjectLabels { project } => ask_project_labels(client, project),
+            Self::AskLabels { id, project } => {
+                super::label_choices::ask_labels(client, id, project)
+            }
+            Self::AskProjectLabels { project } => {
+                super::label_choices::ask_project_labels(client, project)
+            }
             Self::SetLabels {
                 id,
                 add,
@@ -251,6 +257,7 @@ impl Effect {
                 Ok(EffectResult::default())
             }
             Self::SaveServer { url } => super::server_url::save(client, &url),
+            Self::SaveBackupDir { dir } => super::backup_dir::save(client, &dir),
         }
     }
 }
@@ -399,36 +406,6 @@ pub(in crate::tui) fn ensure_reparented(asked: Option<TaskId>, task: &Task) -> R
     } else {
         Err(Error::Invalid(fl!("tui-error-parent-unsupported")))
     }
-}
-
-fn ask_labels(client: &Client, task: TaskId, project: ProjectId) -> Result<EffectResult> {
-    let labels = client.labels(project)?;
-    Ok(EffectResult {
-        pick_labels: Some(LabelChoices {
-            task,
-            labels: labels
-                .into_iter()
-                .map(|summary| (summary.label.name, summary.label.color))
-                .collect(),
-        }),
-        ..Default::default()
-    })
-}
-
-fn ask_project_labels(client: &Client, project: Option<ProjectId>) -> Result<EffectResult> {
-    // The inbox, as when adding.
-    let id = project.map_or_else(|| client.inbox().map(|p| p.id), Ok)?;
-    let labels = client.labels(id)?;
-    Ok(EffectResult {
-        project_labels: Some(ProjectLabels {
-            project,
-            labels: labels
-                .into_iter()
-                .map(|s| (s.label.name, s.label.color, s.open_tasks))
-                .collect(),
-        }),
-        ..Default::default()
-    })
 }
 
 fn set_labels(
@@ -619,6 +596,8 @@ pub struct Load {
     project: Option<ProjectId>,
     /// The completions of the project the dashboard shows, while it is open on the Stats tab.
     stats: Option<StatsQuery>,
+    /// Whether to ask a remote server for its backups folder, for the settings tab.
+    server_backup_dir: bool,
 }
 
 impl Search {
@@ -652,6 +631,8 @@ pub struct Loaded {
     paths: Option<Vec<ProjectPath>>,
     /// The answer to [`Load::stats`], when it asked.
     stats: Option<StatsState>,
+    /// The answer to [`Load::server_backup_dir`], when it asked and the server answered.
+    server_backup_dir: Option<ServerBackupDir>,
 }
 
 impl Load {
@@ -669,6 +650,7 @@ impl Load {
                 _ => None,
             },
             stats: StatsQuery::of(app),
+            server_backup_dir: app.wants_server_backup_dir(),
         }
     }
 
@@ -699,6 +681,14 @@ impl Load {
             tasks,
             older: older_count,
             stats,
+            // The folder is a nicety too: a server that cannot say leaves the row asking.
+            server_backup_dir: if self.server_backup_dir {
+                client.backup_status().ok().map(|status| {
+                    ServerBackupDir::Known(status.dir.map(|d| d.display().to_string()))
+                })
+            } else {
+                None
+            },
             // The paths are a nicety: a server that cannot answer them leaves the app
             // with the paths it already had, and the reload goes on.
             paths: client.project_paths(&nudo_core::machine_name()).ok(),
@@ -715,6 +705,7 @@ impl Loaded {
             older: TaskCount::default(),
             paths: None,
             stats: None,
+            server_backup_dir: None,
         }
     }
 
@@ -732,6 +723,9 @@ impl Loaded {
         app.set_data(self.projects, self.tasks, self.older);
         if let Some(stats) = self.stats {
             app.set_stats(stats);
+        }
+        if let Some(dir) = self.server_backup_dir {
+            app.set_server_backup_dir(dir);
         }
     }
 }

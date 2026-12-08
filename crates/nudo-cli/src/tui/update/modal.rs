@@ -400,6 +400,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
         InputKind::EditComment(id) => app.comment_edit(id, text),
         InputKind::ProjectName(id) => Some(Effect::RenameProject(id, text)),
         InputKind::ServerUrl => Some(Effect::SaveServer { url: text }),
+        InputKind::BackupDir => Some(Effect::SaveBackupDir { dir: text }),
     }
 }
 

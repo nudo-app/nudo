@@ -2,9 +2,11 @@
 //! and the effects it runs against the server, the main-thread side of writes, the live
 //! stream, `--follow`, the settings that reload, the system's opener for links and `tui.json`.
 
+pub(in crate::tui) mod backup_dir;
 pub(in crate::tui) mod effect;
 pub(in crate::tui) mod event_loop;
 pub(in crate::tui) mod follow;
+pub(in crate::tui) mod label_choices;
 pub(in crate::tui) mod live;
 pub(in crate::tui) mod msg;
 pub(in crate::tui) mod opener;

@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 use unicode_width::UnicodeWidthStr;
 
-use crate::tui::app::App;
+use crate::tui::app::{App, ServerBackupDir};
 use crate::tui::shared::settings::Setting;
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
@@ -48,17 +48,27 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         .into_iter()
         .map(|setting| {
             let entry = snapshot.entry(setting);
+            let remote = setting == Setting::BackupDir && !app.chrome().server_is_local();
             let source = match entry.source {
+                _ if remote => fl!("tui-settings-backup-dir-remote-note"),
                 Source::Env => fl!("tui-settings-fixed-by-env", var = setting.env()),
                 Source::File => fl!("tui-settings-source-file"),
                 Source::Default => fl!("tui-settings-source-default"),
             };
             Row {
                 label: label(setting),
-                value: shown(setting, &entry.value),
+                value: if remote {
+                    match dashboard.server_backup_dir() {
+                        ServerBackupDir::Unknown => String::new(),
+                        ServerBackupDir::Known(Some(dir)) => dir.clone(),
+                        ServerBackupDir::Known(None) => fl!("tui-settings-backup-dir-off"),
+                    }
+                } else {
+                    shown(setting, &entry.value)
+                },
                 source,
                 focused: setting == focus,
-                editable: snapshot.is_editable(setting),
+                editable: snapshot.is_editable(setting) && !remote,
                 typed: setting.is_text(),
             }
         })
@@ -72,6 +82,7 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         (true, Setting::StagePill) => fl!("tui-settings-help-stage-pill"),
         (true, Setting::KeyHints) => fl!("tui-settings-help-key-hints"),
         (true, Setting::Server) => fl!("tui-settings-help-server"),
+        (true, Setting::BackupDir) => fl!("tui-settings-help-backup-dir"),
     };
     SettingsBody {
         note: fl!("tui-settings-scope"),
@@ -91,6 +102,7 @@ fn label(setting: Setting) -> String {
         Setting::StagePill => fl!("tui-settings-stage-pill"),
         Setting::KeyHints => fl!("tui-settings-key-hints"),
         Setting::Server => fl!("tui-settings-server"),
+        Setting::BackupDir => fl!("tui-settings-backup-dir"),
     }
 }
 
@@ -105,6 +117,7 @@ fn shown(setting: Setting, value: &str) -> String {
         (Setting::Icons | Setting::Blink | Setting::StagePill | Setting::KeyHints, "false") => {
             fl!("tui-settings-off")
         }
+        (Setting::BackupDir, "") => fl!("tui-settings-backup-dir-default"),
         _ => value.to_owned(),
     }
 }

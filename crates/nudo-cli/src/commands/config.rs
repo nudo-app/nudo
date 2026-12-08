@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
-use crate::autostart;
+use crate::autostart::{self, Applied};
 use crate::cli::{ConfigAction, ConfigArgs};
 use crate::client::Client;
 use crate::client_settings::Config;
@@ -152,17 +152,9 @@ fn restart_note(key: &str, config: &Config, client: &Client) -> Result<Option<St
             server = server
         )));
     }
-    if !config.autostart() {
-        // Nothing would start it again: stopping it would leave the server down.
-        return Ok(client
-            .health()
-            .is_ok()
-            .then(|| fl!("cli-config-note-restart-yourself", key = key)));
-    }
-    let was_running = autostart::stop_server(config, client)?;
-    if !was_running {
-        return Ok(None);
-    }
-    autostart::ensure_server(config, client)?;
-    Ok(Some(fl!("cli-config-restarted")))
+    Ok(match autostart::restart_local(config, client)? {
+        Applied::Restarted => Some(fl!("cli-config-restarted")),
+        Applied::RestartYourself => Some(fl!("cli-config-note-restart-yourself", key = key)),
+        Applied::NotRunning => None,
+    })
 }

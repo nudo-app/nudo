@@ -170,6 +170,11 @@ pub enum Effect {
     SaveServer {
         url: String,
     },
+    /// Saves the backups directory typed in the settings tab once the folder takes a file
+    /// (ADR 0091), and restarts the local nudod so it reads it. Empty goes back to the default.
+    SaveBackupDir {
+        dir: String,
+    },
 }
 
 impl Effect {
@@ -189,7 +194,8 @@ impl Effect {
             | Self::AskLabels { .. }
             | Self::AskProjectLabels { .. }
             | Self::SaveSetting { .. }
-            | Self::SaveServer { .. } => false,
+            | Self::SaveServer { .. }
+            | Self::SaveBackupDir { .. } => false,
             Self::SetDone { .. }
             | Self::SetLabels { .. }
             | Self::Add { .. }

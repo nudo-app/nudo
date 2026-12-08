@@ -70,6 +70,16 @@ impl DashboardTab {
     }
 }
 
+/// The backups folder of a server that is not on this machine, which only it can change.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ServerBackupDir {
+    /// Not asked yet, or the server did not answer.
+    #[default]
+    Unknown,
+    /// What `GET /backup` says: `None` while backups are off.
+    Known(Option<String>),
+}
+
 /// Whether the dashboard is open, on which project, and the tab it shows, which it keeps
 /// while it is closed for the next time.
 #[derive(Debug, Clone, Default)]
@@ -83,6 +93,8 @@ pub struct Dashboard {
     setting: usize,
     /// What the stats tab shows.
     stats: StatsState,
+    /// The backups folder of a remote server, for the settings tab.
+    server_backup_dir: ServerBackupDir,
 }
 
 impl Dashboard {
@@ -107,6 +119,11 @@ impl Dashboard {
     /// What the stats tab shows.
     pub fn stats(&self) -> &StatsState {
         &self.stats
+    }
+
+    /// The backups folder of a remote server, as it last answered.
+    pub fn server_backup_dir(&self) -> &ServerBackupDir {
+        &self.server_backup_dir
     }
 
     /// The row of the settings tab with the focus.
@@ -163,6 +180,25 @@ impl App {
             StatsState::Unsupported => false,
             StatsState::Ready(stats) => stats.project() != project,
         }
+    }
+
+    /// Takes in the backups folder a remote server answered for the settings tab.
+    pub(in crate::tui) fn set_server_backup_dir(&mut self, dir: ServerBackupDir) {
+        self.dashboard.server_backup_dir = dir;
+    }
+
+    /// Whether the reload must ask a remote server for its backups folder: the settings tab
+    /// is shown and the server is not on this machine.
+    pub(in crate::tui) fn wants_server_backup_dir(&self) -> bool {
+        self.dashboard.is_open()
+            && self.dashboard.tab == DashboardTab::Settings
+            && !self.chrome.server_is_local()
+    }
+
+    /// Whether that folder is wanted and never arrived, so a reload has to bring it.
+    pub(in crate::tui) fn dashboard_needs_server_backup_dir(&self) -> bool {
+        self.wants_server_backup_dir()
+            && self.dashboard.server_backup_dir == ServerBackupDir::Unknown
     }
 
     /// Moves the focus of the settings tab `by` rows, stopping at the first and the last.

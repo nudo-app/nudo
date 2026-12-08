@@ -26,6 +26,7 @@ fn snapshot() -> Snapshot {
         stage_pill: entry("true", Source::File),
         key_hints: entry("true", Source::Default),
         server: entry("http://127.0.0.1:8443", Source::Default),
+        backup_dir: entry("", Source::Default),
         themes: vec!["default".into(), "mono".into(), "paper".into()],
     }
 }
@@ -81,9 +82,9 @@ fn arrows_and_jk_move_the_focus_and_stop_at_the_ends() {
     for _ in 0..Setting::ALL.len() {
         f.press(KeyCode::Down);
     }
-    assert_eq!(f.app.dashboard().setting(), Setting::Server);
+    assert_eq!(f.app.dashboard().setting(), Setting::BackupDir);
     f.press(KeyCode::Char('k'));
-    assert_eq!(f.app.dashboard().setting(), Setting::KeyHints);
+    assert_eq!(f.app.dashboard().setting(), Setting::Server);
 }
 
 #[test]
@@ -378,4 +379,147 @@ fn the_server_row_shows_its_url_and_its_help() {
     assert!(f.screen().contains("http://127.0.0.1:8443"));
     focus(&mut f, Setting::Server);
     assert!(f.screen().contains("checked before saving"));
+}
+
+fn backup_input(f: &Fixture) -> Option<&crate::tui::app::Input> {
+    match f.app.modal() {
+        Modal::Input(input) if input.kind == InputKind::BackupDir => Some(input),
+        _ => None,
+    }
+}
+
+fn type_text(f: &mut Fixture, text: &str) {
+    for _ in 0..40 {
+        f.press(KeyCode::Backspace);
+    }
+    for c in text.chars() {
+        f.press(KeyCode::Char(c));
+    }
+}
+
+#[test]
+fn enter_on_the_backups_row_of_a_local_server_opens_an_input_with_the_folder() {
+    let mut snap = snapshot();
+    snap.backup_dir = entry("~/nudo-backups", Source::File);
+    let mut f = opened(snap);
+    f.app.set_server_is_local(true);
+    focus(&mut f, Setting::BackupDir);
+    assert!(f.screen().contains("~/nudo-backups"));
+    assert!(f.screen().contains("Empty goes back to backups/"));
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(backup_input(&f).unwrap().field.text(), "~/nudo-backups");
+    assert!(f.screen().contains("Backups folder"));
+}
+
+#[test]
+fn the_backups_input_sends_what_was_typed_and_an_empty_text_too() {
+    let mut f = opened(snapshot());
+    f.app.set_server_is_local(true);
+    focus(&mut f, Setting::BackupDir);
+    f.press(KeyCode::Enter);
+    type_text(&mut f, " /var/backups ");
+    assert_eq!(
+        f.press(KeyCode::Enter),
+        Some(Effect::SaveBackupDir {
+            dir: "/var/backups".into()
+        })
+    );
+    f.press(KeyCode::Enter);
+    type_text(&mut f, "");
+    assert_eq!(
+        f.press(KeyCode::Enter),
+        Some(Effect::SaveBackupDir { dir: String::new() }),
+        "an empty text goes back to the default"
+    );
+}
+
+#[test]
+fn the_unset_backups_row_shows_the_default() {
+    let mut f = opened(snapshot());
+    f.app.set_server_is_local(true);
+    assert!(f.screen().contains("backups/ next to the database"));
+}
+
+#[test]
+fn a_backups_folder_that_is_refused_reopens_the_input_with_the_reason() {
+    let mut f = opened(snapshot());
+    let effect = Effect::SaveBackupDir {
+        dir: "relative/x".into(),
+    };
+    let pending = write::begin(&mut f.app, &effect);
+    let why = Err(Error::Config("relative/x is not an absolute path.".into()));
+    assert!(write::finish(&mut f.app, &pending, why, effect.writes()).is_none());
+    assert_eq!(backup_input(&f).unwrap().field.text(), "relative/x");
+    let status = f.app.chrome().status().expect("the reason");
+    assert!(status.error);
+    assert!(status.text.contains("absolute"), "{}", status.text);
+}
+
+#[test]
+fn a_saved_backups_folder_says_what_happened_to_the_local_server() {
+    use crate::autostart::Applied;
+    use crate::tui::runtime::effect::{EffectResult, Feedback};
+    for (applied, expected) in [
+        (Applied::Restarted, "restarted"),
+        (Applied::RestartYourself, "restart the local nudod yourself"),
+        (Applied::NotRunning, "applies when nudod starts"),
+    ] {
+        let mut f = opened(snapshot());
+        let effect = Effect::SaveBackupDir { dir: "/x".into() };
+        let pending = write::begin(&mut f.app, &effect);
+        let done = Ok(EffectResult {
+            feedback: Some(Feedback::BackupDirSaved(applied)),
+            ..Default::default()
+        });
+        assert!(write::finish(&mut f.app, &pending, done, effect.writes()).is_none());
+        assert!(backup_input(&f).is_none());
+        let status = f.app.chrome().status().expect("a message");
+        assert!(!status.error);
+        assert!(status.text.contains(expected), "{}", status.text);
+    }
+}
+
+#[test]
+fn a_remote_server_shows_its_folder_read_only_and_asks_for_it() {
+    use crate::tui::app::ServerBackupDir;
+    let mut f = standard(100, 24);
+    f.app.set_server_is_local(false);
+    f.press(KeyCode::Char('p'));
+    assert_eq!(
+        f.press(KeyCode::Char('4')),
+        Some(Effect::Reload),
+        "the folder is not known yet"
+    );
+    f.app.set_settings(snapshot());
+    f.app
+        .set_server_backup_dir(ServerBackupDir::Known(Some("/srv/nudo/backups".into())));
+    focus(&mut f, Setting::BackupDir);
+    let screen = f.screen();
+    assert!(screen.contains("/srv/nudo/backups"), "{screen}");
+    assert!(screen.contains("changed where the server runs"), "{screen}");
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert!(backup_input(&f).is_none());
+    let status = f.app.chrome().status().expect("a message");
+    assert!(
+        status.text.contains("where the server runs"),
+        "{}",
+        status.text
+    );
+    assert!(
+        f.app.wants_server_backup_dir() && !f.app.dashboard_needs_server_backup_dir(),
+        "a known folder is not asked again"
+    );
+}
+
+#[test]
+fn a_backups_folder_fixed_by_the_environment_opens_no_input() {
+    let mut snap = snapshot();
+    snap.backup_dir = entry("/x", Source::Env);
+    let mut f = opened(snap);
+    f.app.set_server_is_local(true);
+    focus(&mut f, Setting::BackupDir);
+    f.press(KeyCode::Enter);
+    assert!(backup_input(&f).is_none());
+    let status = f.app.chrome().status().expect("a message");
+    assert!(status.text.contains("NUDO_BACKUP_DIR"), "{}", status.text);
 }

@@ -1,12 +1,13 @@
 //! The keys of the settings tab: `↑`/`↓` (`k`/`j`) move between rows, and `←`/`→` (`h`/`l`),
 //! `enter` and `space` change the focused one and save it at once. A row that is typed, the
-//! server URL, opens an input on `enter` instead. What is shown follows from the reload of
-//! the config file, not from the key.
+//! server URL and the backups directory, opens an input on `enter` instead. What is shown
+//! follows from the reload of the config file, not from the key.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::tui::app::{App, Input, InputKind, Modal};
 use crate::tui::shared::effect::Effect;
+use crate::tui::shared::settings::Setting;
 
 pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     match key.code {
@@ -34,7 +35,11 @@ fn type_in(app: &mut App) -> Option<Effect> {
         .entry(app.dashboard().setting())
         .value
         .clone();
-    app.open(Modal::Input(Input::new(InputKind::ServerUrl, &value)));
+    let kind = match app.dashboard().setting() {
+        Setting::BackupDir => InputKind::BackupDir,
+        _ => InputKind::ServerUrl,
+    };
+    app.open(Modal::Input(Input::new(kind, &value)));
     None
 }
 
@@ -44,6 +49,8 @@ fn blocked(app: &App) -> Option<String> {
     let snapshot = app.dashboard().settings();
     if !snapshot.editable {
         Some(fl!("tui-settings-no-config"))
+    } else if setting == Setting::BackupDir && !app.chrome().server_is_local() {
+        Some(fl!("tui-settings-backup-dir-remote"))
     } else if !snapshot.is_editable(setting) {
         Some(fl!("tui-settings-fixed-status", var = setting.env()))
     } else {

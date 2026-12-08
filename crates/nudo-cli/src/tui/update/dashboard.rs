@@ -13,8 +13,8 @@ mod settings;
 mod stats;
 
 /// A key for the dashboard. `esc`, `p` and `q` close it, `tab`, `⇧tab` and `1`-`5` switch
-/// tabs, and any other goes to the tab shown. Showing the Stats tab with nothing to show yet
-/// reloads.
+/// tabs, and any other goes to the tab shown. Showing the Stats tab with nothing to show yet,
+/// or the Settings tab of a remote server whose backups folder is not known, reloads.
 pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     app.dismiss();
     let tab = app.dashboard().tab();
@@ -33,7 +33,8 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         }
         _ => return in_tab(app, tab, key),
     }
-    app.dashboard_needs_stats().then_some(Effect::Reload)
+    (app.dashboard_needs_stats() || app.dashboard_needs_server_backup_dir())
+        .then_some(Effect::Reload)
 }
 
 fn in_tab(app: &mut App, tab: DashboardTab, key: KeyEvent) -> Option<Effect> {

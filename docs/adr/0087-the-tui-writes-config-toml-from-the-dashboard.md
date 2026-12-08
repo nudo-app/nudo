@@ -1,6 +1,6 @@
 # 0087. The TUI writes config.toml from the dashboard
 
-- Status: Accepted; amends [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md); amended by [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) (`tui.blink`, `tui.stage_pill`, `tui.key_hints`, `author`) and [0090](0090-the-settings-tab-checks-a-server-url-before-saving-it.md) (the server URL)
+- Status: Accepted; amends [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md); amended by [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) (`tui.blink`, `tui.stage_pill`, `tui.key_hints`, `author`) and [0090](0090-the-settings-tab-checks-a-server-url-before-saving-it.md) (the server URL) and [0091](0091-the-settings-tab-edits-the-backups-folder-of-a-local-nudod.md) (the backups folder of a local nudod)
 - Date: 2026-12-08
 
 ## Context

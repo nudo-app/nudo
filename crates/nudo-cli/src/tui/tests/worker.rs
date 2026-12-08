@@ -1937,6 +1937,7 @@ fn all_effects() -> Vec<Effect> {
         Effect::SaveServer {
             url: "http://x".into(),
         },
+        Effect::SaveBackupDir { dir: "/x".into() },
     ];
     for effect in &effects {
         match effect {
@@ -1966,7 +1967,8 @@ fn all_effects() -> Vec<Effect> {
             | Effect::AskDeleteProject { .. }
             | Effect::DeleteProject { .. }
             | Effect::SaveSetting { .. }
-            | Effect::SaveServer { .. } => {}
+            | Effect::SaveServer { .. }
+            | Effect::SaveBackupDir { .. } => {}
         }
     }
     effects
@@ -1986,6 +1988,7 @@ fn only_effects_that_change_something_write() {
                 | Effect::AskDeleteProject { .. }
                 | Effect::SaveSetting { .. }
                 | Effect::SaveServer { .. }
+                | Effect::SaveBackupDir { .. }
         );
         assert_eq!(effect.writes(), !reads, "{effect:?}");
     }

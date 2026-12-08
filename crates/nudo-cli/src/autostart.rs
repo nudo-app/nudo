@@ -159,6 +159,35 @@ impl Starter {
     }
 }
 
+/// What [`restart_local`] did to make the local nudod read the config again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Applied {
+    /// It was running and has been stopped and started again.
+    Restarted,
+    /// It is running but autostart is off, so nothing would start it again: the user has to.
+    RestartYourself,
+    /// It was not running, so the next start reads the new value.
+    NotRunning,
+}
+
+/// Makes a running local nudod read the config file again, by restarting it, unless
+/// autostart is off: then it is left running, since stopping it would leave the server down.
+/// The caller has checked that the server is local.
+pub fn restart_local(config: &Config, client: &Client) -> Result<Applied> {
+    if !config.autostart() {
+        return Ok(if client.health().is_ok() {
+            Applied::RestartYourself
+        } else {
+            Applied::NotRunning
+        });
+    }
+    if !stop_server(config, client)? {
+        return Ok(Applied::NotRunning);
+    }
+    ensure_server(config, client)?;
+    Ok(Applied::Restarted)
+}
+
 /// Waits for `child` on a thread, so it does not stay a zombie once it exits. In a short
 /// command the thread dies with the process and init adopts nudod.
 fn reap_in_background(mut child: Child) -> std::thread::JoinHandle<Option<ExitStatus>> {

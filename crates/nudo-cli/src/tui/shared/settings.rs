@@ -16,11 +16,13 @@ pub enum Setting {
     KeyHints,
     /// The nudo server's URL, typed in an input and checked before it is saved.
     Server,
+    /// The folder of the server's backups, typed in an input; only with a local nudod.
+    BackupDir,
 }
 
 impl Setting {
     /// Every row, in order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Theme,
         Self::Density,
         Self::Icons,
@@ -28,6 +30,7 @@ impl Setting {
         Self::StagePill,
         Self::KeyHints,
         Self::Server,
+        Self::BackupDir,
     ];
 
     /// Its key in the config file.
@@ -40,12 +43,13 @@ impl Setting {
             Self::StagePill => "tui.stage_pill",
             Self::KeyHints => "tui.key_hints",
             Self::Server => "server",
+            Self::BackupDir => "backup.dir",
         }
     }
 
     /// Whether the row is typed in an input instead of picked among a few values.
     pub const fn is_text(self) -> bool {
-        matches!(self, Self::Server)
+        matches!(self, Self::Server | Self::BackupDir)
     }
 
     /// The environment variable that wins over the file.
@@ -83,6 +87,8 @@ pub struct Snapshot {
     pub stage_pill: Entry,
     pub key_hints: Entry,
     pub server: Entry,
+    /// What `backup.dir` says here: empty when the server's default is in use.
+    pub backup_dir: Entry,
     /// The names of the themes that load.
     pub themes: Vec<String>,
 }
@@ -97,6 +103,7 @@ impl Snapshot {
             Setting::StagePill => &self.stage_pill,
             Setting::KeyHints => &self.key_hints,
             Setting::Server => &self.server,
+            Setting::BackupDir => &self.backup_dir,
         }
     }
 
@@ -108,7 +115,7 @@ impl Snapshot {
             Setting::Icons | Setting::Blink | Setting::StagePill | Setting::KeyHints => {
                 vec!["true".to_owned(), "false".to_owned()]
             }
-            Setting::Server => Vec::new(),
+            Setting::Server | Setting::BackupDir => Vec::new(),
         }
     }
 
@@ -169,6 +176,7 @@ mod tests {
                 value: "http://127.0.0.1:8443".into(),
                 source: Source::File,
             },
+            backup_dir: Entry::default(),
             themes: vec!["default".into(), "mono".into()],
         }
     }
@@ -183,7 +191,8 @@ mod tests {
             Setting::Blink => Some(Setting::StagePill),
             Setting::StagePill => Some(Setting::KeyHints),
             Setting::KeyHints => Some(Setting::Server),
-            Setting::Server => None,
+            Setting::Server => Some(Setting::BackupDir),
+            Setting::BackupDir => None,
         }
     }
 
@@ -225,6 +234,16 @@ mod tests {
         assert_eq!(Setting::Server.env(), "NUDO_SERVER");
         assert_eq!(s.stepped(Setting::Server, 1), None);
         assert!(s.is_editable(Setting::Server));
+    }
+
+    #[test]
+    fn the_backups_directory_is_typed_and_read_by_the_server() {
+        let s = snapshot();
+        assert!(Setting::BackupDir.is_text());
+        assert_eq!(Setting::BackupDir.key(), "backup.dir");
+        assert_eq!(Setting::BackupDir.env(), "NUDO_BACKUP_DIR");
+        assert_eq!(s.stepped(Setting::BackupDir, 1), None);
+        assert!(s.is_editable(Setting::BackupDir));
     }
 
     #[test]
