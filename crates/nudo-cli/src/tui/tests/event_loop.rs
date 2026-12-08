@@ -730,6 +730,9 @@ fn reloaded_settings_change_the_density_and_a_failed_reload_changes_nothing() {
                         crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
                     ),
                     icons: true,
+                    blink: true,
+                    stage_pill: true,
+                    key_hints: true,
                     tab: Box::default(),
                 })))
                 .unwrap();
@@ -771,6 +774,9 @@ fn reloaded_settings_turn_the_icons_on_and_off_and_feed_the_settings_tab() {
                 crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
             ),
             icons,
+            blink: true,
+            stage_pill: true,
+            key_hints: true,
             tab: Box::new(Snapshot {
                 editable: true,
                 theme: Entry {
@@ -833,6 +839,9 @@ fn a_reloaded_theme_restyles_the_screen_and_a_failed_reload_keeps_it() {
                     density: Density::Comfortable,
                     theme: Box::new(theme),
                     icons: true,
+                    blink: true,
+                    stage_pill: true,
+                    key_hints: true,
                     tab: Box::default(),
                 })))
                 .unwrap();
@@ -847,6 +856,37 @@ fn a_reloaded_theme_restyles_the_screen_and_a_failed_reload_keeps_it() {
             assert!(io.draws_in(Color::Magenta), "the theme stays");
             assert!(!io.draws_in(before), "the default accent did not come back");
         }),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn reloaded_settings_turn_the_key_hints_off() {
+    use crate::tui::runtime::settings::Settings;
+    use nudo_core::config::Density;
+
+    let s = session(&["buy milk"]);
+    let to_loop = s.to_loop.clone();
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(move |io| {
+            assert!(io.screen.contains("q quit"), "the hints start shown");
+            to_loop
+                .send(BgMsg::Settings(Ok(Settings {
+                    density: Density::Compact,
+                    theme: Box::new(
+                        crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
+                    ),
+                    icons: false,
+                    blink: false,
+                    stage_pill: false,
+                    key_hints: false,
+                    tab: Box::default(),
+                })))
+                .unwrap();
+        }),
+        until("the hints go", |io| !io.screen.contains("q quit")),
         press('q'),
     ]);
     assert!(ran.result.is_ok(), "{:?}", ran.result);

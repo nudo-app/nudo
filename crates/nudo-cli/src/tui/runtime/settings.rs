@@ -22,12 +22,16 @@ use crate::tui::shared::settings::{Entry, Setting, Snapshot};
 const POLL: Duration = Duration::from_millis(250);
 
 /// What the TUI takes in again while it runs.
+#[allow(clippy::struct_excessive_bools, reason = "one on/off setting each")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub density: Density,
     /// Boxed: the two resolved modes are about 700 bytes, too much for every `BgMsg`.
     pub theme: Box<Loaded>,
     pub icons: bool,
+    pub blink: bool,
+    pub stage_pill: bool,
+    pub key_hints: bool,
     /// What the dashboard's settings tab shows.
     pub tab: Box<Snapshot>,
 }
@@ -60,8 +64,19 @@ pub fn snapshot(config: &Config) -> Snapshot {
         theme: entry(Setting::Theme),
         density: entry(Setting::Density),
         icons: entry(Setting::Icons),
+        blink: entry(Setting::Blink),
+        stage_pill: entry(Setting::StagePill),
+        key_hints: entry(Setting::KeyHints),
         themes,
     }
+}
+
+/// Sets the on/off settings (icons, blink, stage pill, key hints) as `config` has them.
+pub fn apply_flags(app: &mut crate::tui::app::App, config: &Config) {
+    app.set_icons(config.tui_icons());
+    app.set_blink(config.tui_blink());
+    app.set_stage_pill(config.tui_stage_pill());
+    app.set_key_hints(config.tui_key_hints());
 }
 
 /// Writes `value` for `key` to the config file, which the watcher then reloads. A theme that
@@ -143,6 +158,9 @@ fn load() -> Result<Settings, String> {
         density,
         theme: Box::new(theme),
         icons: config.tui_icons(),
+        blink: config.tui_blink(),
+        stage_pill: config.tui_stage_pill(),
+        key_hints: config.tui_key_hints(),
         tab: Box::new(snapshot(&config)),
     })
 }
@@ -194,6 +212,9 @@ mod tests {
                 density: Density::Compact,
                 theme: Box::new(theme(&themes)),
                 icons: true,
+                blink: true,
+                stage_pill: true,
+                key_hints: true,
                 tab: Box::default(),
             },
             move || {
@@ -205,6 +226,9 @@ mod tests {
                     density: file.tui.density.unwrap_or_default(),
                     theme: Box::new(theme),
                     icons: file.tui.icons.unwrap_or(true),
+                    blink: file.tui.blink.unwrap_or(true),
+                    stage_pill: file.tui.stage_pill.unwrap_or(true),
+                    key_hints: file.tui.key_hints.unwrap_or(true),
                     tab: Box::default(),
                 })
             },
@@ -231,6 +255,22 @@ mod tests {
         let rx = watch(&dir);
         std::fs::write(dir.join("config.toml"), "[tui]\nicons = false\n").unwrap();
         assert!(!next(&rx).unwrap().icons);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn blink_stage_pill_and_key_hints_are_sent_with_the_rest() {
+        let dir = temp_dir();
+        let rx = watch(&dir);
+        std::fs::write(
+            dir.join("config.toml"),
+            "[tui]\nblink = false\nstage_pill = false\nkey_hints = false\n",
+        )
+        .unwrap();
+        let settings = next(&rx).unwrap();
+        assert!(!settings.blink);
+        assert!(!settings.stage_pill);
+        assert!(!settings.key_hints);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

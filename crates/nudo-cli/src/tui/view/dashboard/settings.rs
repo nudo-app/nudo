@@ -64,6 +64,9 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         (true, Setting::Theme) => fl!("tui-settings-help-theme"),
         (true, Setting::Density) => fl!("tui-settings-help-density"),
         (true, Setting::Icons) => fl!("tui-settings-help-icons"),
+        (true, Setting::Blink) => fl!("tui-settings-help-blink"),
+        (true, Setting::StagePill) => fl!("tui-settings-help-stage-pill"),
+        (true, Setting::KeyHints) => fl!("tui-settings-help-key-hints"),
     };
     SettingsBody {
         note: fl!("tui-settings-scope"),
@@ -79,6 +82,9 @@ fn label(setting: Setting) -> String {
         Setting::Theme => fl!("tui-settings-theme"),
         Setting::Density => fl!("tui-settings-density"),
         Setting::Icons => fl!("tui-settings-icons"),
+        Setting::Blink => fl!("tui-settings-blink"),
+        Setting::StagePill => fl!("tui-settings-stage-pill"),
+        Setting::KeyHints => fl!("tui-settings-key-hints"),
     }
 }
 
@@ -87,8 +93,12 @@ fn shown(setting: Setting, value: &str) -> String {
     match (setting, value) {
         (Setting::Density, "compact") => fl!("tui-settings-density-compact"),
         (Setting::Density, "comfortable") => fl!("tui-settings-density-comfortable"),
-        (Setting::Icons, "true") => fl!("tui-settings-on"),
-        (Setting::Icons, "false") => fl!("tui-settings-off"),
+        (Setting::Icons | Setting::Blink | Setting::StagePill | Setting::KeyHints, "true") => {
+            fl!("tui-settings-on")
+        }
+        (Setting::Icons | Setting::Blink | Setting::StagePill | Setting::KeyHints, "false") => {
+            fl!("tui-settings-off")
+        }
         _ => value.to_owned(),
     }
 }

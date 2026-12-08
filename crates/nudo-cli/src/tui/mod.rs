@@ -74,10 +74,7 @@ pub fn run(
     app.set_load_state(LoadState::Loading);
     let (detected, answer) = shared::theme::Theme::detect_terminal();
     app.set_theme(detected.restyled(&loaded));
-    app.set_icons(config.tui_icons());
-    app.set_blink(config.tui_blink());
-    app.set_stage_pill(config.tui_stage_pill());
-    app.set_key_hints(config.tui_key_hints());
+    settings::apply_flags(&mut app, config);
     let density = config.tui_density()?;
     app.set_density(density);
     let snapshot = settings::snapshot(config);
@@ -118,6 +115,9 @@ pub fn run(
             density,
             theme: Box::new(loaded.clone()),
             icons: config.tui_icons(),
+            blink: config.tui_blink(),
+            stage_pill: config.tui_stage_pill(),
+            key_hints: config.tui_key_hints(),
             tab: Box::new(snapshot.clone()),
         },
         background.sender(),

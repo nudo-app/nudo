@@ -1,6 +1,6 @@
 # 0087. The TUI writes config.toml from the dashboard
 
-- Status: Accepted; amends [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md)
+- Status: Accepted; amends [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md); amended by [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) (`tui.blink`, `tui.stage_pill`, `tui.key_hints`, `author`)
 - Date: 2026-12-08
 
 ## Context

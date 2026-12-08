@@ -19,6 +19,9 @@ fn snapshot() -> Snapshot {
         theme: entry("default", Source::Default),
         density: entry("compact", Source::File),
         icons: entry("true", Source::Default),
+        blink: entry("true", Source::Default),
+        stage_pill: entry("true", Source::File),
+        key_hints: entry("true", Source::Default),
         themes: vec!["default".into(), "mono".into(), "paper".into()],
     }
 }
@@ -71,10 +74,12 @@ fn arrows_and_jk_move_the_focus_and_stop_at_the_ends() {
     f.press(KeyCode::Char('j'));
     assert_eq!(f.app.dashboard().setting(), Setting::Density);
     f.press(KeyCode::Down);
-    f.press(KeyCode::Down);
-    assert_eq!(f.app.dashboard().setting(), Setting::Icons);
+    for _ in 0..Setting::ALL.len() {
+        f.press(KeyCode::Down);
+    }
+    assert_eq!(f.app.dashboard().setting(), Setting::KeyHints);
     f.press(KeyCode::Char('k'));
-    assert_eq!(f.app.dashboard().setting(), Setting::Density);
+    assert_eq!(f.app.dashboard().setting(), Setting::StagePill);
 }
 
 #[test]
@@ -162,4 +167,77 @@ fn icons_turn_off_with_the_settings_that_arrive() {
     assert!(f.app.chrome().icons());
     f.app.set_icons(false);
     assert!(!f.app.chrome().icons());
+}
+
+/// Presses `down` until `setting` has the focus.
+fn focus(f: &mut Fixture, setting: Setting) {
+    for _ in 0..Setting::ALL.len() {
+        if f.app.dashboard().setting() == setting {
+            return;
+        }
+        f.press(KeyCode::Down);
+    }
+    assert_eq!(f.app.dashboard().setting(), setting);
+}
+
+#[test]
+fn blink_stage_pill_and_key_hints_save_the_other_value() {
+    let mut f = opened(snapshot());
+    focus(&mut f, Setting::Blink);
+    assert_eq!(
+        f.press(KeyCode::Char(' ')),
+        Some(save("tui.blink", "false"))
+    );
+    focus(&mut f, Setting::StagePill);
+    assert_eq!(
+        f.press(KeyCode::Char(' ')),
+        Some(save("tui.stage_pill", "false"))
+    );
+    focus(&mut f, Setting::KeyHints);
+    assert_eq!(
+        f.press(KeyCode::Char(' ')),
+        Some(save("tui.key_hints", "false"))
+    );
+}
+
+#[test]
+fn a_toggle_fixed_by_the_environment_saves_nothing() {
+    let mut fixed = snapshot();
+    fixed.blink = entry("true", Source::Env);
+    fixed.stage_pill = entry("true", Source::Env);
+    fixed.key_hints = entry("true", Source::Env);
+    let mut f = opened(fixed);
+    for (setting, var) in [
+        (Setting::Blink, "NUDO_TUI_BLINK"),
+        (Setting::StagePill, "NUDO_TUI_STAGE_PILL"),
+        (Setting::KeyHints, "NUDO_TUI_KEY_HINTS"),
+    ] {
+        focus(&mut f, setting);
+        assert_eq!(f.press(KeyCode::Char(' ')), None);
+        let status = f.app.chrome().status().expect("a message");
+        assert!(status.text.contains(var), "{}", status.text);
+    }
+}
+
+#[test]
+fn the_toggles_apply_to_the_app_and_the_footer_loses_its_hints() {
+    let mut f = opened(snapshot());
+    assert!(f.screen().contains("move"));
+    f.app.set_blink(false);
+    f.app.set_stage_pill(false);
+    f.app.set_key_hints(false);
+    assert!(!f.app.chrome().stage_pill());
+    assert!(!f.app.chrome().key_hints());
+    assert!(!f.screen().contains("move"), "no footer hints");
+}
+
+#[test]
+fn the_toggles_show_their_help_when_focused() {
+    let mut f = opened(snapshot());
+    focus(&mut f, Setting::Blink);
+    assert!(f.screen().contains("symbol of tasks in a working stage"));
+    focus(&mut f, Setting::StagePill);
+    assert!(f.screen().contains("Shows the stage as a pill"));
+    focus(&mut f, Setting::KeyHints);
+    assert!(f.screen().contains("Shows at the bottom the keys"));
 }

@@ -439,6 +439,9 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
                     Ok(settings) => {
                         app.set_density(settings.density);
                         app.set_icons(settings.icons);
+                        app.set_blink(settings.blink);
+                        app.set_stage_pill(settings.stage_pill);
+                        app.set_key_hints(settings.key_hints);
                         app.set_settings(*settings.tab);
                         app.set_theme(app.chrome().theme().restyled(&settings.theme));
                         self.theme = *settings.theme;
