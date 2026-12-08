@@ -260,7 +260,7 @@ nudo edit ca7389 -l "type/bug" --unlabel ui      # labels of this project, creat
 nudo labels                                      # this project's labels with their open tasks
 nudo comment add ca7389 "Wait for the release?"  # signed as --author, NUDO_AUTHOR, `author` in the config or your system name; also: comment ls ca7389, comment edit <comment> -- <text>, comment rm <comment>… (deleted for good)
 nudo remote add ca7389 https://github.com/acme/app/pull/7  # link a task to an issue, PR or web page; --service for an unknown host
-nudo remote ls ca7389                            # also: remote rm ca7389 <link>…, remote find <url> (the task linked to it)
+nudo remote ls ca7389                            # also: remote rm ca7389 <link>…, remote find <url> (the tasks linked to it)
 nudo device add phone                            # a single-use code, as text and as a QR, to pair a new device; the server must require a token
 nudo login https://nudo.example/nudo ABCD-EFGH    # on the new device: pair it with the server (asks for the code if it is missing); saves `server` and `token`
 nudo device ls                                   # the devices with access to the server; also: device revoke <name or id> (cuts it off at once)

@@ -130,6 +130,10 @@ cli-link-state-merged = merged
 cli-link-state-deleted = deleted
 # `nudo remote add`: `$task` is the task short id, `$title` its title and `$url` the item.
 cli-linked = Linked { $task } { $title } to { $url }
+# `nudo remote find` when no task links the item.
+cli-remote-find-none = No task links that item.
+# `nudo remote add`: heading of the list of the other tasks that link the item.
+cli-linked-also = Also linked by:
 # `nudo remote rm`: `$id` is the link as the user named it.
 cli-link-detached = Unlinked { $id }
 # Same, for a link ID prefix (`nudo remote rm`).

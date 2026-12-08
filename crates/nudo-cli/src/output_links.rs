@@ -57,14 +57,26 @@ pub fn detail_links(task: &Task, style: &Style) -> Vec<String> {
     out
 }
 
-/// `nudo remote add`: the item linked and the task it was linked to.
-pub fn link_added(link: &TaskLink, task: &Task, style: &Style) -> String {
-    fl!(
+/// `nudo remote add`: the item linked and the task it was linked to, then the other tasks
+/// that link the item, if any (ADR 0094).
+pub fn link_added(link: &TaskLink, task: &Task, others: &[Task], style: &Style) -> String {
+    let mut lines = vec![fl!(
         "cli-linked",
         task = style.dim(&task.short_id()),
         title = escape_line(&task.title).into_owned(),
         url = escape_line(&link.url).into_owned()
-    )
+    )];
+    if !others.is_empty() {
+        lines.push(fl!("cli-linked-also"));
+        lines.extend(others.iter().map(|other| {
+            format!(
+                "  {}  {}",
+                style.dim(&other.short_id()),
+                escape_line(&other.title)
+            )
+        }));
+    }
+    lines.join("\n")
 }
 
 /// `nudo remote rm`: one line per link unlinked, named as the user named it.

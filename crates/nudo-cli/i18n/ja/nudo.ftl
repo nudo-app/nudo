@@ -92,6 +92,10 @@ cli-link-state-closed = クローズ
 cli-link-state-merged = マージ済み
 cli-link-state-deleted = 削除済み
 cli-linked = { $task } { $title } を { $url } にリンクしました
+# `nudo remote find` when no task links the item.
+cli-remote-find-none = この項目にリンクしているタスクはありません。
+# `nudo remote add`: heading of the list of the other tasks that link the item.
+cli-linked-also = ほかにリンクしているタスク:
 cli-link-detached = { $id } のリンクを解除しました
 error-ambiguous-link = 接頭辞 '{ $prefix }' に複数のリンクが一致します
 

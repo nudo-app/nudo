@@ -444,7 +444,8 @@ pub(crate) struct RemoteArgs {
 
 #[derive(Subcommand)]
 pub(crate) enum RemoteAction {
-    /// Link a task to an issue, a pull request or a web page, given by its URL.
+    /// Link a task to an issue, a pull request or a web page, given by its URL. Several tasks
+    /// can link the same item; the other tasks that do are named.
     Add {
         /// The task: its ID or a fragment of it.
         task: String,
@@ -470,7 +471,7 @@ pub(crate) enum RemoteAction {
         /// The task: its ID or a fragment of it.
         task: String,
     },
-    /// Find the task linked to an issue, pull request or web page, given by its URL.
+    /// Find every task linked to an issue, pull request or web page, given by its URL.
     Find {
         /// The URL of the issue, pull request or web page.
         url: String,

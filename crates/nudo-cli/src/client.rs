@@ -360,6 +360,13 @@ impl Client {
     /// The task of the oldest live link to the item at `url`, deleted or not; a
     /// `not_found` error if no task has it. For the list of every task, see
     /// [`Client::tasks_for_url`].
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "`nudo remote find` lists every task now; this keeps the route typed"
+        )
+    )]
     pub fn task_for_url(&self, url: &str, service: Option<&str>) -> Result<Task> {
         let query = LinkQuery {
             url: url.to_string(),
@@ -370,10 +377,6 @@ impl Client {
 
     /// Every task with a live link to the item at `url`, deleted or not, the oldest link
     /// first; empty if there is none. Needs `API_VERSION_SHARED_LINKS` (ADR 0094).
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "`nudo remote find` calls it from the next change")
-    )]
     pub fn tasks_for_url(&self, url: &str, service: Option<&str>) -> Result<Vec<Task>> {
         let query = LinkQuery {
             url: url.to_string(),

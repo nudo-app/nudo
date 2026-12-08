@@ -1250,15 +1250,14 @@ fn remote_links_are_added_listed_shown_found_and_removed() {
     let shown = env.json(&repo, &["show", &task]);
     assert_eq!(shown["task"]["links"], json!([link]));
 
-    // Another task links the same item with a link of its own; the oldest holder is found
-    // by the URL.
+    // Another task links the same item with a link of its own: the note names the first,
+    // and `find` lists both, the oldest link first.
     let shared = env.json(&repo, &["remote", "add", &other, url]);
     assert_ne!(shared["id"], link["id"]);
     let any_form = "https://github.com/acme/app/pulls/7";
     let found = env.json(&repo, &["remote", "find", any_form]);
-    assert_eq!(short(&found), task);
-    let line = env.ok(&repo, &["remote", "find", url]);
-    assert!(line.contains("ship it"), "{line}");
+    assert_eq!(found.as_array().unwrap().len(), 2);
+    assert_eq!(short(&found[0]), task);
 
     // A host nudo does not know needs its service.
     let unknown = "https://git.example.com/a/b/issues/3";
@@ -1283,12 +1282,60 @@ fn remote_links_are_added_listed_shown_found_and_removed() {
     let removed = env.json(&repo, &["remote", "rm", &task, &id, &short(&second)]);
     assert_eq!(removed, json!({ "detached": [id, short(&second)] }));
     assert_eq!(env.json(&repo, &["remote", "ls", &task]), json!([]));
-    assert_eq!(short(&env.json(&repo, &["remote", "find", url])), other);
+    assert_eq!(short(&env.json(&repo, &["remote", "find", url])[0]), other);
     env.json(&repo, &["remote", "rm", &other, &short(&shared)]);
-    let stderr = env.fails(&repo, &["remote", "find", url]);
-    assert!(stderr.contains("not found"), "{stderr}");
+    assert_eq!(env.json(&repo, &["remote", "find", url]), json!([]));
+    assert_eq!(
+        env.ok(&repo, &["remote", "find", url]),
+        "No task links that item.\n"
+    );
     let stderr = env.fails(&repo, &["remote", "rm", &task, &id]);
     assert!(stderr.contains("not found: link"), "{stderr}");
+}
+
+#[test]
+fn a_shared_item_is_named_by_add_and_listed_by_find() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = short(&env.json(&repo, &["add", "ship it"]));
+    let other = short(&env.json(&repo, &["add", "other"]));
+    let url = "https://github.com/acme/app/pull/7";
+
+    // Nothing links it yet.
+    assert_eq!(env.json(&repo, &["remote", "find", url]), json!([]));
+    let none = env.ok(&repo, &["remote", "find", url]);
+    assert_eq!(none, "No task links that item.\n");
+
+    // The first task has nobody to name; the second names the first.
+    let out = env.ok(&repo, &["remote", "add", &task, url]);
+    assert_eq!(out, format!("Linked {task} ship it to {url}\n"));
+    let out = env.ok(&repo, &["remote", "add", &other, url]);
+    let head = format!("Linked {other} other to {url}\n");
+    assert_eq!(out, format!("{head}Also linked by:\n  {task}  ship it\n"));
+    // The notes are not part of `--json`.
+    let link = env.json(&repo, &["remote", "add", &task, url]);
+    assert_eq!(link["remote_id"], "7");
+
+    // The service given to `add` is the one used to find the others.
+    let unknown = "https://git.example.com/a/b/issues/3";
+    let args = ["remote", "add", &task, unknown, "--service", "forgejo"];
+    env.json(&repo, &args);
+    let args = ["remote", "add", &other, unknown, "--service", "forgejo"];
+    let out = env.ok(&repo, &args);
+    assert!(
+        out.contains(&format!("Also linked by:\n  {task}  ship it")),
+        "{out}"
+    );
+
+    let found = env.json(&repo, &["remote", "find", url]);
+    let ids: Vec<String> = found.as_array().unwrap().iter().map(short).collect();
+    assert_eq!(ids, [task, other]);
+    let lines = env.ok(&repo, &["remote", "find", url]);
+    assert_eq!(lines.lines().count(), 2, "{lines}");
+    assert!(
+        lines.contains("ship it") && lines.contains("other"),
+        "{lines}"
+    );
 }
 
 #[test]
@@ -2286,7 +2333,7 @@ fn json_output_keeps_its_layout() {
     let link = json(&repo, &["remote", "add", &id, item]);
     let link = in_declaration_order::<TaskLink>(&link).short_id();
     in_declaration_order::<Vec<TaskLink>>(&json(&repo, &["remote", "ls", &id]));
-    in_declaration_order::<Task>(&json(&repo, &["remote", "find", item]));
+    in_declaration_order::<Vec<Task>>(&json(&repo, &["remote", "find", item]));
     let old = env.path("docs/notes");
     in_declaration_order::<InitOutcome>(&json(&old, &["init"]));
     in_declaration_order::<Project>(&json(&old, &["rename", "journal"]));
@@ -3602,6 +3649,7 @@ fn dependencies_need_a_server_that_knows_them() {
         &["dep", "add", "aaa", "bbb"][..],
         &["dep", "rm", "aaa", "bbb"],
         &["ls", "--all", "--unblocked"],
+        &["remote", "find", "https://github.com/acme/app/issues/1"],
     ] {
         let mut cmd = env.cmd(&dir, &[&["--json"], args].concat());
         let out = cmd.env("NUDO_SERVER", &server).output().unwrap();

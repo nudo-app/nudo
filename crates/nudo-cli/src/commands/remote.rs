@@ -1,11 +1,11 @@
 //! `nudo remote add|rm|ls|find`: a task's links to issues and pull requests (ADR 0038).
-//! They are read with their task, so `ls` asks for the task; `find` asks which task has an
+//! They are read with their task, so `ls` asks for the task; `find` asks which tasks have an
 //! item. There is no synchronisation: a link only records which item the task is about.
 
 use std::io::{self, Write};
 
 use nudo_core::Entity;
-use nudo_core::api::AddLink;
+use nudo_core::api::{API_VERSION_SHARED_LINKS, AddLink};
 use nudo_core::model::{LinkId, TaskLink, is_id_fragment};
 use serde::Serialize;
 
@@ -45,9 +45,17 @@ impl Ctx<'_> {
                 self.emit(&links, || output_links::link_list(&links, &self.style))
             }
             RemoteAction::Find { url, service } => {
-                let task = self.client.task_for_url(url, service.as_deref())?;
-                self.emit(&task, || {
-                    output::task_line(&task, self.today, 0, &self.style)
+                self.client.require_api_version(API_VERSION_SHARED_LINKS)?;
+                let tasks = self.client.tasks_for_url(url, service.as_deref())?;
+                self.emit(&tasks, || {
+                    if tasks.is_empty() {
+                        return self.style.dim(&fl!("cli-remote-find-none"));
+                    }
+                    let lines: Vec<String> = tasks
+                        .iter()
+                        .map(|task| output::task_line(task, self.today, 0, &self.style))
+                        .collect();
+                    lines.join("\n")
                 })
             }
         }
@@ -68,8 +76,23 @@ impl Ctx<'_> {
             new_remote,
         };
         let link = self.client.add_link(&task.id.to_string(), &body)?;
+        // Another task may link the item too (ADR 0094): name them. A server below that
+        // level cannot have shared it, and the note is not worth failing a link that was made.
+        let others = if self.json
+            || self
+                .client
+                .require_api_version(API_VERSION_SHARED_LINKS)
+                .is_err()
+        {
+            Vec::new()
+        } else {
+            self.client
+                .tasks_for_url(url, body.service.as_deref())
+                .map(|tasks| tasks.into_iter().filter(|t| t.id != task.id).collect())
+                .unwrap_or_default()
+        };
         self.emit(&link, || {
-            output_links::link_added(&link, &task, &self.style)
+            output_links::link_added(&link, &task, &others, &self.style)
         })
     }
 

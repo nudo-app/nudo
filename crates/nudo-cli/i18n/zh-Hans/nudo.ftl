@@ -92,6 +92,10 @@ cli-link-state-closed = 已关闭
 cli-link-state-merged = 已合并
 cli-link-state-deleted = 已删除
 cli-linked = 已将 { $task } { $title } 链接到 { $url }
+# `nudo remote find` when no task links the item.
+cli-remote-find-none = 没有任务链接该项目。
+# `nudo remote add`: heading of the list of the other tasks that link the item.
+cli-linked-also = 另外链接它的任务：
 cli-link-detached = 已取消链接 { $id }
 error-ambiguous-link = 前缀 '{ $prefix }' 匹配多个链接
 

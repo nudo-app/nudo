@@ -94,6 +94,10 @@ cli-link-state-closed = закрыт
 cli-link-state-merged = влит
 cli-link-state-deleted = удалён
 cli-linked = Задача { $task } { $title } связана с { $url }
+# `nudo remote find` when no task links the item.
+cli-remote-find-none = Ни одна задача не ссылается на этот элемент.
+# `nudo remote add`: heading of the list of the other tasks that link the item.
+cli-linked-also = Также ссылаются:
 cli-link-detached = Ссылка { $id } удалена
 error-ambiguous-link = префикс '{ $prefix }' подходит более чем одной ссылке
 
