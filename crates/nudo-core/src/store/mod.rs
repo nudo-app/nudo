@@ -26,6 +26,7 @@ use crate::model::{
 use crate::{Entity, Error, Result, TextField};
 
 mod comments;
+mod completions;
 mod dependencies;
 mod ids;
 mod labels;

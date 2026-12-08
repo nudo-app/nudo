@@ -6,12 +6,13 @@ use std::cell::Cell;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use nudo_core::api::{
-    AddComment, AddDependency, AddLink, CLIENT_HEADER, CreatePairing, Device, EditComment,
-    ErrorBody, Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest,
-    Paired, Pairing, ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest,
-    ReorderRequest, ResolveRequest, SESSION_HEADER, SearchQuery,
+    AddComment, AddDependency, AddLink, CLIENT_HEADER, CompletionHistory, CompletionsQuery,
+    CreatePairing, Device, EditComment, ErrorBody, Health, LabelsQuery, LinkPathRequest, LinkQuery,
+    MoveProjectRequest, PairRequest, Paired, Pairing, ProjectPathsQuery, ProjectsQuery,
+    RekeyProjectRequest, RenameProjectRequest, ReorderRequest, ResolveRequest, SESSION_HEADER,
+    SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -215,6 +216,20 @@ impl Client {
     /// Gives a repo project the keys of the clone at `request.identity.root`.
     pub fn rekey_project(&self, id: ProjectId, request: &RekeyProjectRequest) -> Result<Project> {
         self.post(&format!("/projects/{id}/rekey"), request)
+    }
+
+    /// The quarter hours in which the project completed tasks, from `since` on (ADR 0088).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the Stats tab (#979) is its first caller")
+    )]
+    pub fn completions(
+        &self,
+        id: ProjectId,
+        since: Option<DateTime<Utc>>,
+    ) -> Result<CompletionHistory> {
+        let query = query_string(&CompletionsQuery { since });
+        self.get(&format!("/projects/{id}/completions?{query}"))
     }
 
     pub fn rename_project(&self, id: ProjectId, request: &RenameProjectRequest) -> Result<Project> {
@@ -1349,6 +1364,32 @@ pub(crate) mod tests {
         // References stay in their path segment.
         let err = client.remove_dependency("a/b", "c/d").unwrap_err();
         assert_eq!(err.code(), "invalid");
+    }
+
+    #[test]
+    fn completions_round_trip_through_the_server() {
+        let client = nudod();
+        let project = client.init(&resolve_request("/tmp/done")).unwrap().project;
+        let task = NewTask {
+            project_id: project.id,
+            title: "t".into(),
+            ..Default::default()
+        };
+        let task = client.add_task(&task).unwrap();
+        assert_eq!(client.completions(project.id, None).unwrap().slots.len(), 0);
+        client.complete(task.id, None).unwrap();
+        let history = client.completions(project.id, None).unwrap();
+        assert_eq!(history.slots.len(), 1);
+        assert_eq!(history.slots[0].count, 1);
+        let future = Utc::now() + chrono::TimeDelta::days(1);
+        assert_eq!(
+            client
+                .completions(project.id, Some(future))
+                .unwrap()
+                .slots
+                .len(),
+            0
+        );
     }
 
     #[test]

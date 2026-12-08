@@ -5,8 +5,8 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use nudo_core::Store;
 use nudo_core::api::{
-    LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest,
-    RenameProjectRequest, ResolveRequest,
+    CompletionHistory, CompletionsQuery, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery,
+    ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ResolveRequest,
 };
 use nudo_core::model::{InitOutcome, Project, ProjectId, ProjectPath, ProjectSummary};
 
@@ -124,6 +124,17 @@ pub(crate) async fn delete_project(
 ) -> ApiResult<StatusCode> {
     writer.delete_project(id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A project's completions in UTC quarter hours (404 if it does not exist, ADR 0088).
+pub(crate) async fn completions(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<ProjectId>,
+    ApiQuery(query): ApiQuery<CompletionsQuery>,
+) -> ApiResult<Json<CompletionHistory>> {
+    let store = state.store().await;
+    store.project(id)?;
+    Ok(Json(store.completion_history(id, query.since)?))
 }
 
 /// Paths of every project on a machine. The server can't see that machine's disk: telling

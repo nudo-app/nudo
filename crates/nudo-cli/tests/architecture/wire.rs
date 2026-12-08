@@ -4,10 +4,11 @@
 use std::collections::BTreeSet;
 
 use nudo_core::api::{
-    AddComment, AddDependency, AddLink, CreatePairing, Device, EditComment, ErrorBody, Event,
-    EventEnvelope, Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest,
-    PairRequest, Paired, Pairing, ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest,
-    RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
+    AddComment, AddDependency, AddLink, CompletionHistory, CompletionSlot, CompletionsQuery,
+    CreatePairing, Device, EditComment, ErrorBody, Event, EventEnvelope, Health, LabelsQuery,
+    LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
+    ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
+    ResolveRequest, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -116,6 +117,9 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<ReorderRequest>(json!({})),
         from_query::<ProjectsQuery>(""),
         from_query::<ProjectPathsQuery>("machine=m"),
+        from_query::<CompletionsQuery>(""),
+        from_json::<CompletionHistory>(json!({})),
+        from_json::<CompletionSlot>(json!({ "start": time })),
         from_query::<SearchQuery>("q=x"),
         from_query::<LabelsQuery>(&format!("project={id}")),
         from_json::<AddComment>(json!({})),

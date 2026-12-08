@@ -50,7 +50,9 @@ pub struct Health {
 /// - 3: `POST /tasks` honours a client-chosen id (ADR 0068).
 /// - 4: `POST /projects/{id}/rekey` changes the key of a project (ADR 0071).
 /// - 5: a task has a stage, and the `stage` filter (ADR 0072).
-pub const API_VERSION: u32 = 5;
+/// - 6: `GET /projects/{id}/completions` gives a project's completions in UTC quarter hours
+///   (ADR 0088).
+pub const API_VERSION: u32 = 6;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -71,6 +73,10 @@ pub const API_VERSION_REKEY: u32 = 4;
 /// The API level that task stages need: a server below it ignores the `stage` of a task and
 /// of the filter, so a client that sets or filters by stage requires it (ADR 0072).
 pub const API_VERSION_STAGES: u32 = 5;
+
+/// The API level that a project's completion history needs: a server below it has no
+/// `GET /projects/{id}/completions` (ADR 0088).
+pub const API_VERSION_COMPLETIONS: u32 = 6;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,6 +283,33 @@ impl ReorderRequest {
 pub struct ProjectsQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub today: Option<NaiveDate>,
+}
+
+/// Query of `GET /projects/{id}/completions`: only the completions at or after `since`; the
+/// whole history without it (ADR 0088).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompletionsQuery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<DateTime<Utc>>,
+}
+
+/// Answer of `GET /projects/{id}/completions`: the quarter hours with a completion, oldest
+/// first (ADR 0088).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompletionHistory {
+    #[serde(default)]
+    pub slots: Vec<CompletionSlot>,
+}
+
+/// A UTC quarter hour and how many tasks were completed in it. Every time zone in use is a
+/// multiple of 15 minutes, so a client assigns the slot to its local day without the server
+/// knowing which day it is (ADR 0088).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompletionSlot {
+    /// Start of the quarter hour.
+    pub start: DateTime<Utc>,
+    #[serde(default)]
+    pub count: u32,
 }
 
 /// Query of `GET /projects/paths`.
