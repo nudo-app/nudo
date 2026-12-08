@@ -2,11 +2,13 @@
 //! per concern. It is a layer of [`App`] below the modals, not a [`super::Modal`], so that a
 //! tab can open an input or a question over it (ADR 0084).
 
+use std::time::{Duration, Instant};
+
 use nudo_core::model::ProjectId;
 use ratatui::crossterm::event::KeyEvent;
 
 use super::App;
-use crate::tui::shared::settings::{Setting, Snapshot};
+use crate::tui::shared::settings::{BackupValues, Setting, Snapshot};
 
 mod stats;
 pub use stats::{Stats, StatsState, heat, heat_cuts};
@@ -70,15 +72,19 @@ impl DashboardTab {
     }
 }
 
-/// The backups folder of a server that is not on this machine, which only it can change.
+/// The backup settings of a server that is not on this machine, which only it can change.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum ServerBackupDir {
+pub enum ServerBackup {
     /// Not asked yet, or the server did not answer.
     #[default]
     Unknown,
-    /// What `GET /backup` says: `None` while backups are off.
-    Known(Option<String>),
+    /// What `GET /backup` says.
+    Known(BackupValues),
 }
+
+/// How long after the last save of a server setting the local nudod restarts, so that
+/// several saves in a row restart it once (ADR 0093).
+pub const SERVER_RESTART_DELAY: Duration = Duration::from_secs(1);
 
 /// Whether the dashboard is open, on which project, and the tab it shows, which it keeps
 /// while it is closed for the next time.
@@ -94,7 +100,9 @@ pub struct Dashboard {
     /// What the stats tab shows.
     stats: StatsState,
     /// The backups folder of a remote server, for the settings tab.
-    server_backup_dir: ServerBackupDir,
+    server_backup: ServerBackup,
+    /// When the local nudod restarts to read the server settings saved since.
+    restart_at: Option<Instant>,
 }
 
 impl Dashboard {
@@ -122,8 +130,8 @@ impl Dashboard {
     }
 
     /// The backups folder of a remote server, as it last answered.
-    pub fn server_backup_dir(&self) -> &ServerBackupDir {
-        &self.server_backup_dir
+    pub fn server_backup(&self) -> &ServerBackup {
+        &self.server_backup
     }
 
     /// The row of the settings tab with the focus.
@@ -183,22 +191,43 @@ impl App {
     }
 
     /// Takes in the backups folder a remote server answered for the settings tab.
-    pub(in crate::tui) fn set_server_backup_dir(&mut self, dir: ServerBackupDir) {
-        self.dashboard.server_backup_dir = dir;
+    pub(in crate::tui) fn set_server_backup(&mut self, dir: ServerBackup) {
+        self.dashboard.server_backup = dir;
     }
 
     /// Whether the reload must ask a remote server for its backups folder: the settings tab
     /// is shown and the server is not on this machine.
-    pub(in crate::tui) fn wants_server_backup_dir(&self) -> bool {
+    pub(in crate::tui) fn wants_server_backup(&self) -> bool {
         self.dashboard.is_open()
             && self.dashboard.tab == DashboardTab::Settings
             && !self.chrome.server_is_local()
     }
 
     /// Whether that folder is wanted and never arrived, so a reload has to bring it.
-    pub(in crate::tui) fn dashboard_needs_server_backup_dir(&self) -> bool {
-        self.wants_server_backup_dir()
-            && self.dashboard.server_backup_dir == ServerBackupDir::Unknown
+    pub(in crate::tui) fn dashboard_needs_server_backup(&self) -> bool {
+        self.wants_server_backup() && self.dashboard.server_backup == ServerBackup::Unknown
+    }
+
+    /// A server setting was saved: the local nudod restarts [`SERVER_RESTART_DELAY`] after the
+    /// last of them.
+    pub(in crate::tui) fn arm_server_restart(&mut self, now: Instant) {
+        self.dashboard.restart_at = Some(now + SERVER_RESTART_DELAY);
+    }
+
+    /// How long until the restart is due, if one is waiting.
+    pub(in crate::tui) fn server_restart_wait(&self, now: Instant) -> Option<Duration> {
+        Some(self.dashboard.restart_at?.saturating_duration_since(now))
+    }
+
+    /// Whether to restart now; if so, the restart counts as asked for.
+    pub(in crate::tui) fn server_restart_due(&mut self, now: Instant) -> bool {
+        let due = self
+            .server_restart_wait(now)
+            .is_some_and(|left| left.is_zero());
+        if due {
+            self.dashboard.restart_at = None;
+        }
+        due
     }
 
     /// Moves the focus of the settings tab `by` rows, stopping at the first and the last.

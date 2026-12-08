@@ -14,6 +14,7 @@ use std::time::{Duration, SystemTime};
 
 use nudo_core::config::Density;
 
+use super::server_keys;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::theme::{Loaded, Source};
@@ -90,7 +91,11 @@ pub fn snapshot(config: &Config) -> Snapshot {
         key_hints: entry(Setting::KeyHints),
         lang: entry(Setting::Lang),
         server: entry(Setting::Server),
-        backup_dir: super::backup_dir::entry(),
+        backup_enabled: server_keys::entry(Setting::BackupEnabled),
+        backup_dir: server_keys::entry(Setting::BackupDir),
+        backup_keep: server_keys::entry(Setting::BackupKeep),
+        backup_days: server_keys::entry(Setting::BackupDays),
+        backup_delay: server_keys::entry(Setting::BackupDelay),
         author: entry(Setting::Author),
         author_default: crate::author::resolve(None, None),
         autostart: entry(Setting::Autostart),
@@ -125,7 +130,25 @@ pub fn save(key: &str, value: &str) -> Result<()> {
     if (key == Setting::Lang.key() || key == Setting::Author.key()) && value.is_empty() {
         return crate::config_file::unset(key).map(|_| ());
     }
+    // A number left empty goes back to its default, as `nudo config unset` does.
+    if Setting::of_key(key).is_some_and(Setting::is_number) {
+        let value = value.trim();
+        return if value.is_empty() {
+            crate::config_file::unset(key).map(|_| ())
+        } else {
+            crate::config_file::set(key, value)
+        };
+    }
     crate::config_file::set(key, value)
+}
+
+/// [`save`] as an effect: a server setting also asks for the local nudod to restart soon.
+pub fn save_setting(key: &str, value: &str) -> Result<super::effect::EffectResult> {
+    save(key, value)?;
+    Ok(super::effect::EffectResult {
+        server_saved: Setting::of_key(key).is_some_and(Setting::is_server),
+        ..Default::default()
+    })
 }
 
 /// The files a change in is noticed in: path, modification time and length of each.

@@ -16,8 +16,9 @@ use nudo_core::model::{
 use super::stats::StatsQuery;
 use crate::client::Client;
 use crate::error::{Error, Result};
-use crate::tui::app::{App, CompletedFilter, ServerBackupDir, StatsState, View};
+use crate::tui::app::{App, CompletedFilter, ServerBackup, StatsState, View};
 use crate::tui::shared::effect::{DueTime, Effect, Search};
+use crate::tui::shared::settings::BackupValues;
 use crate::tui::shared::undo::{Field, Undo};
 
 /// A task to select once the data is reloaded.
@@ -50,6 +51,8 @@ pub struct EffectResult {
     pub project_labels: Option<ProjectLabels>,
     /// The project is gone.
     pub left_project: Option<ProjectId>,
+    /// A setting that `nudod` reads was saved: the local one restarts soon to read it.
+    pub server_saved: bool,
 }
 
 /// What an effect that worked tells the user.
@@ -104,8 +107,8 @@ pub enum Feedback {
     ProjectDeleted(String),
     /// The server URL was saved; the TUI keeps using the one it started with.
     ServerSaved,
-    /// The backups directory was saved, and what happened to the local nudod.
-    BackupDirSaved(crate::autostart::Applied),
+    /// The local nudod was restarted to read the settings saved, or why it was not.
+    ServerRestarted(crate::autostart::Applied),
 }
 
 /// What is about to be deleted, and what goes with it, counted on the server: the
@@ -252,12 +255,10 @@ impl Effect {
             Self::RenameProject(id, name) => rename_project(client, id, name),
             Self::AskDeleteProject { id, name } => ask_delete(client, Deleting::Project(id), name),
             Self::DeleteProject { id, name } => delete_project(client, id, name),
-            Self::SaveSetting { key, value } => {
-                super::settings::save(key, &value)?;
-                Ok(EffectResult::default())
-            }
+            Self::SaveSetting { key, value } => super::settings::save_setting(key, &value),
             Self::SaveServer { url } => super::server_url::save(client, &url),
-            Self::SaveBackupDir { dir } => super::backup_dir::save(client, &dir),
+            Self::SaveBackupDir { dir } => super::backup_dir::save(&dir),
+            Self::RestartLocalServer => super::server_keys::restart(client),
         }
     }
 }
@@ -597,7 +598,7 @@ pub struct Load {
     /// The completions of the project the dashboard shows, while it is open on the Stats tab.
     stats: Option<StatsQuery>,
     /// Whether to ask a remote server for its backups folder, for the settings tab.
-    server_backup_dir: bool,
+    server_backup: bool,
 }
 
 impl Search {
@@ -631,8 +632,8 @@ pub struct Loaded {
     paths: Option<Vec<ProjectPath>>,
     /// The answer to [`Load::stats`], when it asked.
     stats: Option<StatsState>,
-    /// The answer to [`Load::server_backup_dir`], when it asked and the server answered.
-    server_backup_dir: Option<ServerBackupDir>,
+    /// The answer to [`Load::server_backup`], when it asked and the server answered.
+    server_backup: Option<ServerBackup>,
 }
 
 impl Load {
@@ -650,7 +651,7 @@ impl Load {
                 _ => None,
             },
             stats: StatsQuery::of(app),
-            server_backup_dir: app.wants_server_backup_dir(),
+            server_backup: app.wants_server_backup(),
         }
     }
 
@@ -682,9 +683,15 @@ impl Load {
             older: older_count,
             stats,
             // The folder is a nicety too: a server that cannot say leaves the row asking.
-            server_backup_dir: if self.server_backup_dir {
+            server_backup: if self.server_backup {
                 client.backup_status().ok().map(|status| {
-                    ServerBackupDir::Known(status.dir.map(|d| d.display().to_string()))
+                    ServerBackup::Known(BackupValues {
+                        enabled: status.enabled,
+                        dir: status.dir.map(|d| d.display().to_string()),
+                        keep: status.keep,
+                        days: status.days,
+                        delay_secs: status.delay_secs,
+                    })
                 })
             } else {
                 None
@@ -705,7 +712,7 @@ impl Loaded {
             older: TaskCount::default(),
             paths: None,
             stats: None,
-            server_backup_dir: None,
+            server_backup: None,
         }
     }
 
@@ -724,8 +731,8 @@ impl Loaded {
         if let Some(stats) = self.stats {
             app.set_stats(stats);
         }
-        if let Some(dir) = self.server_backup_dir {
-            app.set_server_backup_dir(dir);
+        if let Some(dir) = self.server_backup {
+            app.set_server_backup(dir);
         }
     }
 }

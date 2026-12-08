@@ -21,12 +21,13 @@ use super::live::LiveEvent;
 use super::msg::{Background, BgMsg};
 use super::state::State;
 use super::worker::{InputQueue, Worker};
+use super::write;
 use crate::error::{Error, Result};
 use crate::theme::Loaded;
 use crate::tui::app::frame_map::FrameMap;
 use crate::tui::app::{App, Focus, InputKind, Live, Modal};
 use crate::tui::shared::anim;
-use crate::tui::shared::effect::InEditor;
+use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 use crate::tui::shared::links::OpenUrl;
 use crate::tui::shared::msg::{self, Read};
@@ -99,6 +100,8 @@ pub(in crate::tui) struct Timers {
     pub reorder: Option<Duration>,
     /// Until the live notices that came are due to reload.
     pub reload: Option<Duration>,
+    /// Until the local nudod restarts for the server settings saved.
+    pub restart: Option<Duration>,
     /// Until the symbols of the blinking tasks change phase.
     pub blink: Option<Duration>,
 }
@@ -112,6 +115,7 @@ impl Timers {
             search: worker.search_wait(app, now),
             reorder: worker.reorder_wait(app, now),
             reload: reloads.wait(now),
+            restart: app.server_restart_wait(now),
             blink: app.blink_wait(now),
         }
     }
@@ -131,6 +135,7 @@ impl Timers {
             self.search,
             self.reorder,
             self.reload,
+            self.restart,
             self.blink,
         ]
         .into_iter()
@@ -463,6 +468,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         if self.reloads.due(Instant::now()) {
             worker.reload();
         }
+        Self::restart_server(app, worker);
         let quiet = self.input.elapsed();
         let refocused = self.refocused && quiet >= FOCUS_SETTLE;
         let idle = self.coloured.elapsed() >= COLOUR_CHECK && quiet >= COLOUR_CHECK;
@@ -489,6 +495,17 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             app.set_status(fl!("tui-link-open-failed", error = e.to_string()), true);
             self.redraw = true;
         }
+    }
+
+    /// Sends the restart of the local nudod once the server settings saved are a second old
+    /// (ADR 0093), if the worker is free.
+    fn restart_server(app: &mut App, worker: &mut Worker) {
+        if worker.busy() || !app.server_restart_due(Instant::now()) {
+            return;
+        }
+        let effect = Effect::RestartLocalServer;
+        let pending = write::begin(app, &effect);
+        worker.write(effect, pending, app);
     }
 
     /// Handles the input that can go through. Returns whether any did, which may have

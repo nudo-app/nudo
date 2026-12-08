@@ -14,6 +14,7 @@ use crate::tui::components::picker::Picker;
 use crate::tui::components::text_input::{Count, TextInput};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
+use crate::tui::shared::settings::Setting;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputKind {
@@ -40,6 +41,8 @@ pub enum InputKind {
     BackupDir,
     /// The comment author of the settings tab.
     Author,
+    /// A whole number of the backup settings (how many to keep, for how many days, the delay).
+    BackupNumber(Setting),
     Search,
 }
 
@@ -157,6 +160,7 @@ impl Input {
             | InputKind::ServerUrl
             | InputKind::BackupDir
             | InputKind::Author
+            | InputKind::BackupNumber(_)
             | InputKind::Search => field,
         };
         Self { kind, field }
@@ -227,6 +231,14 @@ impl Input {
             InputKind::Author => (
                 fl!("tui-prompt-author"),
                 Some(fl!("tui-prompt-author-hint")),
+            ),
+            InputKind::BackupNumber(setting) => (
+                match setting {
+                    Setting::BackupKeep => fl!("tui-prompt-backup-keep"),
+                    Setting::BackupDays => fl!("tui-prompt-backup-days"),
+                    _ => fl!("tui-prompt-backup-delay"),
+                },
+                Some(fl!("tui-prompt-backup-number-hint")),
             ),
             // Typed in the header, where `/` stands for the prompt.
             InputKind::Search => (String::new(), None),

@@ -102,6 +102,9 @@ pub fn begin(app: &mut App, effect: &Effect) -> PendingWrite {
             Effect::SaveSetting { key, value } if *key == Setting::Author.key() => {
                 Some((InputKind::Author, value.clone()))
             }
+            Effect::SaveSetting { key, value } => Setting::of_key(key)
+                .filter(|setting| setting.is_number())
+                .map(|setting| (InputKind::BackupNumber(setting), value.clone())),
             _ => None,
         },
     }
@@ -197,6 +200,9 @@ pub fn finish(
     let left_project = result.left_project;
     if let Some(id) = left_project {
         app.leave_project(id);
+    }
+    if result.server_saved {
+        app.arm_server_restart(std::time::Instant::now());
     }
     if let Some(entry) = result.undo {
         app.push_undo(entry);
@@ -297,10 +303,10 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::Done(title) => undoable(fl!("tui-task-done", title = title.as_str())),
         Feedback::Reopened(title) => undoable(fl!("tui-task-reopened", title = title.as_str())),
         Feedback::ServerSaved => fl!("tui-settings-server-saved"),
-        Feedback::BackupDirSaved(restart) => match restart {
-            Applied::Restarted => fl!("tui-settings-backup-dir-restarted"),
-            Applied::RestartYourself => fl!("tui-settings-backup-dir-restart-yourself"),
-            Applied::NotRunning => fl!("tui-settings-backup-dir-saved"),
+        Feedback::ServerRestarted(restart) => match restart {
+            Applied::Restarted => fl!("tui-settings-backup-restarted"),
+            Applied::RestartYourself => fl!("tui-settings-backup-restart-yourself"),
+            Applied::NotRunning => fl!("tui-settings-backup-saved"),
         },
         Feedback::Added(id) => fl!("tui-task-added", id = id.as_str()),
         Feedback::DueSet { date, time } => {

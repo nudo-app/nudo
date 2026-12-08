@@ -9,8 +9,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 use unicode_width::UnicodeWidthStr;
 
-use crate::tui::app::{App, ServerBackupDir};
-use crate::tui::shared::settings::Setting;
+use crate::tui::app::{App, ServerBackup};
+use crate::tui::shared::settings::{BackupValues, Setting};
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
@@ -28,6 +28,8 @@ struct Row {
     focused: bool,
     /// The row can be changed.
     editable: bool,
+    /// The row has no effect now, as backups are off, though it can be changed.
+    idle: bool,
     /// The value is typed in an input, so it is not padded to the others' width nor
     /// shown between arrows.
     typed: bool,
@@ -50,38 +52,10 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
     let dashboard = app.dashboard();
     let snapshot = dashboard.settings();
     let focus = dashboard.setting();
+    let backups_on = backups_on(app);
     let rows = Setting::ALL
         .into_iter()
-        .map(|setting| {
-            let entry = snapshot.entry(setting);
-            let fallback = setting == Setting::Author && entry.value.is_empty();
-            let remote = setting == Setting::BackupDir && !app.chrome().server_is_local();
-            let source = match entry.source {
-                _ if remote => fl!("tui-settings-backup-dir-remote-note"),
-                Source::Env => fl!("tui-settings-fixed-by-env", var = setting.env()),
-                Source::File => fl!("tui-settings-source-file"),
-                Source::Default => fl!("tui-settings-source-default"),
-            };
-            Row {
-                label: label(setting),
-                value: if remote {
-                    match dashboard.server_backup_dir() {
-                        ServerBackupDir::Unknown => String::new(),
-                        ServerBackupDir::Known(Some(dir)) => dir.clone(),
-                        ServerBackupDir::Known(None) => fl!("tui-settings-backup-dir-off"),
-                    }
-                } else if fallback {
-                    snapshot.author_default.clone()
-                } else {
-                    shown(setting, &entry.value)
-                },
-                source,
-                focused: setting == focus,
-                editable: snapshot.is_editable(setting) && !remote,
-                typed: setting.is_text(),
-                fallback,
-            }
-        })
+        .map(|setting| row(app, setting, backups_on))
         .collect();
     let help = match (snapshot.editable, focus) {
         (false, _) => fl!("tui-settings-no-config"),
@@ -93,7 +67,11 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         (true, Setting::KeyHints) => fl!("tui-settings-help-key-hints"),
         (true, Setting::Lang) => fl!("tui-settings-help-language"),
         (true, Setting::Server) => fl!("tui-settings-help-server"),
+        (true, Setting::BackupEnabled) => fl!("tui-settings-help-backup-enabled"),
         (true, Setting::BackupDir) => fl!("tui-settings-help-backup-dir"),
+        (true, Setting::BackupKeep) => fl!("tui-settings-help-backup-keep"),
+        (true, Setting::BackupDays) => fl!("tui-settings-help-backup-days"),
+        (true, Setting::BackupDelay) => fl!("tui-settings-help-backup-delay"),
         (true, Setting::Author) => fl!("tui-settings-help-author"),
         (true, Setting::Autostart) => fl!("tui-settings-help-autostart"),
     };
@@ -103,6 +81,51 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         help,
         sample: focus == Setting::Icons && snapshot.editable,
         theme: app.chrome().theme(),
+    }
+}
+
+/// Whether the server takes backups, as far as the tab can tell.
+fn backups_on(app: &App) -> bool {
+    let dashboard = app.dashboard();
+    if app.chrome().server_is_local() {
+        return dashboard.settings().backup_enabled.value != "false";
+    }
+    match dashboard.server_backup() {
+        ServerBackup::Known(values) => values.enabled,
+        ServerBackup::Unknown => true,
+    }
+}
+
+/// The row of `setting`: a server setting of a remote server shows what that server says.
+fn row(app: &App, setting: Setting, backups_on: bool) -> Row {
+    let dashboard = app.dashboard();
+    let snapshot = dashboard.settings();
+    let entry = snapshot.entry(setting);
+    let remote = setting.is_server() && !app.chrome().server_is_local();
+    let idle = !backups_on && is_backup_detail(setting);
+    let source = match entry.source {
+        _ if remote => fl!("tui-settings-backup-remote-note"),
+        _ if idle => fl!("tui-settings-backup-off-note"),
+        Source::Env => fl!("tui-settings-fixed-by-env", var = setting.env()),
+        Source::File => fl!("tui-settings-source-file"),
+        Source::Default => fl!("tui-settings-source-default"),
+    };
+    let fallback = setting == Setting::Author && entry.value.is_empty();
+    let value = match (remote, dashboard.server_backup()) {
+        (true, ServerBackup::Unknown) => String::new(),
+        (true, ServerBackup::Known(values)) => remote_value(setting, values),
+        (false, _) if fallback => snapshot.author_default.clone(),
+        (false, _) => shown(setting, &entry.value),
+    };
+    Row {
+        label: label(setting),
+        value,
+        source,
+        focused: setting == dashboard.setting(),
+        editable: snapshot.is_editable(setting) && !remote,
+        idle,
+        typed: setting.is_text(),
+        fallback,
     }
 }
 
@@ -116,9 +139,44 @@ fn label(setting: Setting) -> String {
         Setting::KeyHints => fl!("tui-settings-key-hints"),
         Setting::Lang => fl!("tui-settings-language"),
         Setting::Server => fl!("tui-settings-server"),
+        Setting::BackupEnabled => fl!("tui-settings-backup-enabled"),
         Setting::BackupDir => fl!("tui-settings-backup-dir"),
+        Setting::BackupKeep => fl!("tui-settings-backup-keep"),
+        Setting::BackupDays => fl!("tui-settings-backup-days"),
+        Setting::BackupDelay => fl!("tui-settings-backup-delay"),
         Setting::Author => fl!("tui-settings-author"),
         Setting::Autostart => fl!("tui-settings-autostart"),
+    }
+}
+
+/// The rows that mean nothing while backups are off.
+fn is_backup_detail(setting: Setting) -> bool {
+    matches!(
+        setting,
+        Setting::BackupKeep | Setting::BackupDays | Setting::BackupDelay
+    )
+}
+
+/// The value a remote server reports for a backup row: the numbers are "—" while backups
+/// are off, as the server then reports none.
+fn remote_value(setting: Setting, values: &BackupValues) -> String {
+    let number = |n: String| {
+        if values.enabled {
+            n
+        } else {
+            fl!("tui-settings-backup-none")
+        }
+    };
+    match setting {
+        Setting::BackupEnabled => shown(setting, &values.enabled.to_string()),
+        Setting::BackupDir => values
+            .dir
+            .clone()
+            .unwrap_or_else(|| fl!("tui-settings-backup-dir-off")),
+        Setting::BackupKeep => number(values.keep.to_string()),
+        Setting::BackupDays => number(values.days.to_string()),
+        Setting::BackupDelay => number(values.delay_secs.to_string()),
+        _ => String::new(),
     }
 }
 
@@ -132,6 +190,7 @@ fn shown(setting: Setting, value: &str) -> String {
             | Setting::Blink
             | Setting::StagePill
             | Setting::KeyHints
+            | Setting::BackupEnabled
             | Setting::Autostart,
             "true",
         ) => fl!("tui-settings-on"),
@@ -140,6 +199,7 @@ fn shown(setting: Setting, value: &str) -> String {
             | Setting::Blink
             | Setting::StagePill
             | Setting::KeyHints
+            | Setting::BackupEnabled
             | Setting::Autostart,
             "false",
         ) => fl!("tui-settings-off"),
@@ -150,6 +210,25 @@ fn shown(setting: Setting, value: &str) -> String {
             .map_or_else(|| tag.to_owned(), |(_, name)| (*name).to_owned()),
         (Setting::BackupDir, "") => fl!("tui-settings-backup-dir-default"),
         _ => value.to_owned(),
+    }
+}
+
+impl Row {
+    /// The styles of the label and of the value: bold when focused, dim when the row cannot
+    /// be changed, has no effect now or shows what is used while nothing is set.
+    fn styles(&self, theme: Theme) -> (Style, Style) {
+        let (label, value) = if self.focused {
+            let bold = Style::new().fg(theme.accent()).add_modifier(Modifier::BOLD);
+            (bold, Style::new().add_modifier(Modifier::BOLD))
+        } else {
+            (theme.text(), theme.text())
+        };
+        let value = if self.fallback { theme.dim() } else { value };
+        if self.editable && !self.idle {
+            (label, value)
+        } else {
+            (theme.dim(), theme.dim())
+        }
     }
 }
 
@@ -173,22 +252,8 @@ impl SettingsBody {
             let pad = |text: &str, width: usize| {
                 format!("{text}{}", " ".repeat(width.saturating_sub(text.width())))
             };
-            let (marker, label_style, value_style) = if row.focused {
-                let bold = Style::new().fg(theme.accent()).add_modifier(Modifier::BOLD);
-                ("▸ ", bold, Style::new().add_modifier(Modifier::BOLD))
-            } else {
-                ("  ", theme.text(), theme.text())
-            };
-            let value_style = if row.fallback {
-                theme.dim()
-            } else {
-                value_style
-            };
-            let (label_style, value_style) = if row.editable {
-                (label_style, value_style)
-            } else {
-                (theme.dim(), theme.dim())
-            };
+            let marker = if row.focused { "▸ " } else { "  " };
+            let (label_style, value_style) = row.styles(theme);
             let value = if row.typed {
                 format!("  {}  ", row.value)
             } else if row.focused && row.editable {

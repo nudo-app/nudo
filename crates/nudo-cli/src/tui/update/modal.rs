@@ -406,6 +406,10 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
             key: Setting::Author.key(),
             value: text,
         }),
+        InputKind::BackupNumber(setting) => Some(Effect::SaveSetting {
+            key: setting.key(),
+            value: text.trim().to_owned(),
+        }),
     }
 }
 

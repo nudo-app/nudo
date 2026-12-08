@@ -1,6 +1,6 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "80x24: the settings tab at 80x24 with the theme row focused"
+description: "80x30: the settings tab at 80x30 with the theme row focused"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 |                               ╭──────────╮                                     |
@@ -8,19 +8,25 @@ description: "80x24: the settings tab at 80x24 with the theme row focused"
 |───────────────────────────────┘          └─────────────────────────────────────|
 |  These settings apply to every project.                                        |
 |                                                                                |
-| ▸ Theme           ‹ default   ›  default                                       |
-|   Density           compact      file                                          |
-|   Icons             on           default                                       |
-|   Blink             on           default                                       |
-|   Stage pill        on           file                                          |
-|   Key hints         on           default                                       |
-|   Language          Automatic    default                                       |
-|   Server            http://127.0.0.1:8443    default                           |
-|   Backups folder        changed where the server runs                          |
-|   Comment author    Ada Lovelace    default                                    |
-|   Start nudod       on           default                                       |
+| ▸ Theme                     ‹ default   ›  default                             |
+|   Density                     compact      file                                |
+|   Icons                       on           default                             |
+|   Blink                       on           default                             |
+|   Stage pill                  on           file                                |
+|   Key hints                   on           default                             |
+|   Language                    Automatic    default                             |
+|   Server                      http://127.0.0.1:8443    default                 |
+|   Automatic backups                        changed where the server runs       |
+|   Backups folder                  changed where the server runs                |
+|   Backups to keep                 changed where the server runs                |
+|   Daily backups for (days)        changed where the server runs                |
+|   Wait before a backup (s)        changed where the server runs                |
+|   Comment author              Ada Lovelace    default                          |
+|   Start nudod                 on           default                             |
 |                                                                                |
 |  The colors of the TUI.                                                        |
+|                                                                                |
+|                                                                                |
 |                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|

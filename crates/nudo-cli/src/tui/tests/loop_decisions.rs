@@ -37,6 +37,7 @@ fn idle() -> Timers {
         search: None,
         reorder: None,
         reload: None,
+        restart: None,
         blink: None,
     }
 }
@@ -596,4 +597,13 @@ fn the_sidebar_shows_in_its_column_or_over_everything_while_focused() {
             "width {width}, shown {shown}, {focus:?}"
         );
     }
+}
+
+#[test]
+fn a_restart_waiting_for_the_server_settings_wakes_the_loop() {
+    let waiting = Timers {
+        restart: Some(ms(40)),
+        ..idle()
+    };
+    assert_eq!(waiting.wait(), ms(40));
 }

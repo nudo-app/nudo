@@ -1,6 +1,6 @@
 # 0091. The settings tab edits the backups folder of a local nudod
 
-- Status: Accepted; amends [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md)
+- Status: Accepted; amends [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md); amended by [0093](0093-the-settings-tab-edits-the-backup-settings-of-a-local-nudod.md)
 - Date: 2026-12-08
 
 ## Context

@@ -18,8 +18,16 @@ pub enum Setting {
     Lang,
     /// The nudo server's URL, typed in an input and checked before it is saved.
     Server,
+    /// Whether the server takes automatic backups.
+    BackupEnabled,
     /// The folder of the server's backups, typed in an input; only with a local nudod.
     BackupDir,
+    /// How many recent backups the server keeps, typed in an input.
+    BackupKeep,
+    /// For how many days it also keeps one a day, typed in an input.
+    BackupDays,
+    /// The seconds without changes before it takes one, typed in an input.
+    BackupDelay,
     /// The name new comments are written under, typed in an input; empty means the system
     /// user's name.
     Author,
@@ -29,7 +37,7 @@ pub enum Setting {
 
 impl Setting {
     /// Every row, in order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 15] = [
         Self::Theme,
         Self::Density,
         Self::Icons,
@@ -38,7 +46,11 @@ impl Setting {
         Self::KeyHints,
         Self::Lang,
         Self::Server,
+        Self::BackupEnabled,
         Self::BackupDir,
+        Self::BackupKeep,
+        Self::BackupDays,
+        Self::BackupDelay,
         Self::Author,
         Self::Autostart,
     ];
@@ -54,7 +66,11 @@ impl Setting {
             Self::KeyHints => "tui.key_hints",
             Self::Lang => "lang",
             Self::Server => "server",
+            Self::BackupEnabled => "backup.enabled",
             Self::BackupDir => "backup.dir",
+            Self::BackupKeep => "backup.keep",
+            Self::BackupDays => "backup.days",
+            Self::BackupDelay => "backup.delay",
             Self::Author => "author",
             Self::Autostart => "autostart",
         }
@@ -62,7 +78,40 @@ impl Setting {
 
     /// Whether the row is typed in an input instead of picked among a few values.
     pub const fn is_text(self) -> bool {
-        matches!(self, Self::Server | Self::BackupDir | Self::Author)
+        matches!(
+            self,
+            Self::Server
+                | Self::BackupDir
+                | Self::Author
+                | Self::BackupKeep
+                | Self::BackupDays
+                | Self::BackupDelay
+        )
+    }
+
+    /// Whether the row is a whole number, typed in an input.
+    pub const fn is_number(self) -> bool {
+        matches!(
+            self,
+            Self::BackupKeep | Self::BackupDays | Self::BackupDelay
+        )
+    }
+
+    /// Whether `nudod` reads the row, so a change takes a restart of the local one.
+    pub const fn is_server(self) -> bool {
+        matches!(
+            self,
+            Self::BackupEnabled
+                | Self::BackupDir
+                | Self::BackupKeep
+                | Self::BackupDays
+                | Self::BackupDelay
+        )
+    }
+
+    /// The row of this config key.
+    pub fn of_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.key() == key)
     }
 
     /// The environment variable that wins over the file.
@@ -88,6 +137,17 @@ impl Default for Entry {
     }
 }
 
+/// What `GET /backup` says about the settings of a server that is not on this machine. With
+/// backups off the server reports no folder and zeros for the numbers, so they mean nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BackupValues {
+    pub enabled: bool,
+    pub dir: Option<String>,
+    pub keep: usize,
+    pub days: u32,
+    pub delay_secs: u64,
+}
+
 /// The settings the tab shows, as the config and the themes folder say them now.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Snapshot {
@@ -102,8 +162,13 @@ pub struct Snapshot {
     /// Empty when nothing sets it: the language follows the locale.
     pub lang: Entry,
     pub server: Entry,
+    /// What `backup.enabled` says here.
+    pub backup_enabled: Entry,
     /// What `backup.dir` says here: empty when the server's default is in use.
     pub backup_dir: Entry,
+    pub backup_keep: Entry,
+    pub backup_days: Entry,
+    pub backup_delay: Entry,
     /// What `author` says: empty when nothing sets it.
     pub author: Entry,
     /// The name used when `author` is empty: the system user's.
@@ -125,7 +190,11 @@ impl Snapshot {
             Setting::KeyHints => &self.key_hints,
             Setting::Lang => &self.lang,
             Setting::Server => &self.server,
+            Setting::BackupEnabled => &self.backup_enabled,
             Setting::BackupDir => &self.backup_dir,
+            Setting::BackupKeep => &self.backup_keep,
+            Setting::BackupDays => &self.backup_days,
+            Setting::BackupDelay => &self.backup_delay,
             Setting::Author => &self.author,
             Setting::Autostart => &self.autostart,
         }
@@ -140,11 +209,17 @@ impl Snapshot {
             | Setting::Blink
             | Setting::StagePill
             | Setting::KeyHints
-            | Setting::Autostart => vec!["true".to_owned(), "false".to_owned()],
+            | Setting::Autostart
+            | Setting::BackupEnabled => vec!["true".to_owned(), "false".to_owned()],
             Setting::Lang => std::iter::once(String::new())
                 .chain(crate::i18n::LANGUAGES.map(|(tag, _)| tag.to_owned()))
                 .collect(),
-            Setting::Server | Setting::BackupDir | Setting::Author => Vec::new(),
+            Setting::Server
+            | Setting::BackupDir
+            | Setting::Author
+            | Setting::BackupKeep
+            | Setting::BackupDays
+            | Setting::BackupDelay => Vec::new(),
         }
     }
 
@@ -206,7 +281,11 @@ mod tests {
                 source: Source::File,
             },
             lang: Entry::default(),
+            backup_enabled: Entry::default(),
             backup_dir: Entry::default(),
+            backup_keep: Entry::default(),
+            backup_days: Entry::default(),
+            backup_delay: Entry::default(),
             author: Entry::default(),
             author_default: "Ada Lovelace".into(),
             autostart: Entry {
@@ -228,8 +307,12 @@ mod tests {
             Setting::StagePill => Some(Setting::KeyHints),
             Setting::KeyHints => Some(Setting::Lang),
             Setting::Lang => Some(Setting::Server),
-            Setting::Server => Some(Setting::BackupDir),
-            Setting::BackupDir => Some(Setting::Author),
+            Setting::Server => Some(Setting::BackupEnabled),
+            Setting::BackupEnabled => Some(Setting::BackupDir),
+            Setting::BackupDir => Some(Setting::BackupKeep),
+            Setting::BackupKeep => Some(Setting::BackupDays),
+            Setting::BackupDays => Some(Setting::BackupDelay),
+            Setting::BackupDelay => Some(Setting::Author),
             Setting::Author => Some(Setting::Autostart),
             Setting::Autostart => None,
         }
@@ -310,6 +393,31 @@ mod tests {
         assert_eq!(Setting::Autostart.env(), "NUDO_AUTOSTART");
         assert_eq!(s.stepped(Setting::Author, 1), None);
         assert_eq!(s.stepped(Setting::Autostart, 1).as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn the_backup_numbers_are_typed_and_the_switch_is_stepped() {
+        let mut s = snapshot();
+        for (setting, key, env) in [
+            (Setting::BackupKeep, "backup.keep", "NUDO_BACKUP_KEEP"),
+            (Setting::BackupDays, "backup.days", "NUDO_BACKUP_DAYS"),
+            (Setting::BackupDelay, "backup.delay", "NUDO_BACKUP_DELAY"),
+        ] {
+            assert!(setting.is_text() && setting.is_number() && setting.is_server());
+            assert_eq!((setting.key(), setting.env()), (key, env));
+            assert_eq!(s.stepped(setting, 1), None);
+            assert_eq!(Setting::of_key(key), Some(setting));
+        }
+        assert!(Setting::BackupEnabled.is_server() && !Setting::BackupEnabled.is_text());
+        assert_eq!(Setting::BackupEnabled.env(), "NUDO_BACKUP_ENABLED");
+        s.backup_enabled.value = "true".into();
+        assert_eq!(
+            s.stepped(Setting::BackupEnabled, 1).as_deref(),
+            Some("false")
+        );
+        assert!(!Setting::Theme.is_server() && !Setting::Server.is_server());
+        assert_eq!(Setting::of_key("tui.theme"), Some(Setting::Theme));
+        assert_eq!(Setting::of_key("nope"), None);
     }
 
     #[test]

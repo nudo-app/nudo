@@ -27,17 +27,21 @@ fn snapshot() -> Snapshot {
         key_hints: entry("true", Source::Default),
         lang: entry("", Source::Default),
         server: entry("http://127.0.0.1:8443", Source::Default),
+        backup_enabled: entry("true", Source::Default),
         backup_dir: entry("", Source::Default),
         author: entry("", Source::Default),
         author_default: "Ada Lovelace".into(),
         autostart: entry("true", Source::Default),
+        backup_keep: entry("10", Source::Default),
+        backup_days: entry("30", Source::Default),
+        backup_delay: entry("300", Source::Default),
         themes: vec!["default".into(), "mono".into(), "paper".into()],
     }
 }
 
-/// The 80x24 fixture with the settings tab open on `snapshot`.
+/// The 80x30 fixture with the settings tab open on `snapshot`.
 fn opened(snapshot: Snapshot) -> Fixture {
-    let mut f = standard(80, 24);
+    let mut f = standard(80, 30);
     f.press(KeyCode::Char('p'));
     f.press(KeyCode::Char('4'));
     f.app.set_settings(snapshot);
@@ -56,7 +60,7 @@ fn the_tab_shows_the_rows_with_their_values_and_sources() {
     let mut f = opened(snapshot());
     assert_screen(
         "dashboard_settings",
-        "the settings tab at 80x24 with the theme row focused",
+        "the settings tab at 80x30 with the theme row focused",
         &mut f,
     );
 }
@@ -466,13 +470,13 @@ fn a_saved_backups_folder_says_what_happened_to_the_local_server() {
     for (applied, expected) in [
         (Applied::Restarted, "restarted"),
         (Applied::RestartYourself, "restart the local nudod yourself"),
-        (Applied::NotRunning, "applies when nudod starts"),
+        (Applied::NotRunning, "apply when nudod starts"),
     ] {
         let mut f = opened(snapshot());
         let effect = Effect::SaveBackupDir { dir: "/x".into() };
         let pending = write::begin(&mut f.app, &effect);
         let done = Ok(EffectResult {
-            feedback: Some(Feedback::BackupDirSaved(applied)),
+            feedback: Some(Feedback::ServerRestarted(applied)),
             ..Default::default()
         });
         assert!(write::finish(&mut f.app, &pending, done, effect.writes()).is_none());
@@ -485,7 +489,8 @@ fn a_saved_backups_folder_says_what_happened_to_the_local_server() {
 
 #[test]
 fn a_remote_server_shows_its_folder_read_only_and_asks_for_it() {
-    use crate::tui::app::ServerBackupDir;
+    use crate::tui::app::ServerBackup;
+    use crate::tui::shared::settings::BackupValues;
     let mut f = standard(100, 24);
     f.app.set_server_is_local(false);
     f.press(KeyCode::Char('p'));
@@ -495,8 +500,13 @@ fn a_remote_server_shows_its_folder_read_only_and_asks_for_it() {
         "the folder is not known yet"
     );
     f.app.set_settings(snapshot());
-    f.app
-        .set_server_backup_dir(ServerBackupDir::Known(Some("/srv/nudo/backups".into())));
+    f.app.set_server_backup(ServerBackup::Known(BackupValues {
+        enabled: true,
+        dir: Some("/srv/nudo/backups".into()),
+        keep: 10,
+        days: 30,
+        delay_secs: 300,
+    }));
     focus(&mut f, Setting::BackupDir);
     let screen = f.screen();
     assert!(screen.contains("/srv/nudo/backups"), "{screen}");
@@ -510,7 +520,7 @@ fn a_remote_server_shows_its_folder_read_only_and_asks_for_it() {
         status.text
     );
     assert!(
-        f.app.wants_server_backup_dir() && !f.app.dashboard_needs_server_backup_dir(),
+        f.app.wants_server_backup() && !f.app.dashboard_needs_server_backup(),
         "a known folder is not asked again"
     );
 }

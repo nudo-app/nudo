@@ -175,6 +175,9 @@ pub enum Effect {
     SaveBackupDir {
         dir: String,
     },
+    /// Restarts the local nudod to read the settings saved in the tab (ADR 0093), once the
+    /// last of them is a second old.
+    RestartLocalServer,
 }
 
 impl Effect {
@@ -195,7 +198,8 @@ impl Effect {
             | Self::AskProjectLabels { .. }
             | Self::SaveSetting { .. }
             | Self::SaveServer { .. }
-            | Self::SaveBackupDir { .. } => false,
+            | Self::SaveBackupDir { .. }
+            | Self::RestartLocalServer => false,
             Self::SetDone { .. }
             | Self::SetLabels { .. }
             | Self::Add { .. }

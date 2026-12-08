@@ -1,41 +1,14 @@
-//! The backups directory row of the settings tab (ADR 0091): what the config says about
-//! `backup.dir`, the check of a directory typed for it, and the save, which restarts the
-//! local nudod so it reads the new value. The worker runs it, since it touches the disk and
-//! may wait for the server to stop and start.
+//! The backups directory row of the settings tab (ADR 0091): the check of a directory typed
+//! for it, and the save. The worker runs it, since it touches the disk.
 
 use std::path::PathBuf;
 
-use nudo_core::config::{Source, expand_tilde};
+use nudo_core::config::expand_tilde;
 
-use super::effect::{EffectResult, Feedback};
-use crate::autostart;
-use crate::client::Client;
-use crate::client_settings::Config;
+use super::effect::EffectResult;
 use crate::config_file;
 use crate::error::{Error, Result};
-use crate::tui::shared::settings::{Entry, Setting};
-
-/// What `backup.dir` says here: the environment over the file, and empty when neither
-/// sets it, so the server uses `backups/` next to its database.
-pub fn entry() -> Entry {
-    let key = Setting::BackupDir.key();
-    let env = nudo_core::config::key(key)
-        .and_then(|k| std::env::var(k.env).ok())
-        .filter(|v| !v.trim().is_empty());
-    if let Some(value) = env {
-        return Entry {
-            value,
-            source: Source::Env,
-        };
-    }
-    match config_file::get(key).ok().flatten() {
-        Some(value) if !value.trim().is_empty() => Entry {
-            value,
-            source: Source::File,
-        },
-        _ => Entry::default(),
-    }
-}
+use crate::tui::shared::settings::Setting;
 
 /// The folder `raw` names, made and tried, or why it can't hold backups: it must be
 /// absolute (after `~`) and UTF-8, be a folder or become one, and take a file written and
@@ -78,20 +51,17 @@ pub fn check(raw: &str) -> Result<Option<PathBuf>> {
     Ok(Some(path))
 }
 
-/// Saves what was typed as `backup.dir` once [`check`] passes (an empty text unsets it),
-/// and restarts the local nudod so it reads it.
-pub fn save(client: &Client, raw: &str) -> Result<EffectResult> {
+/// Saves what was typed as `backup.dir` once [`check`] passes (an empty text unsets it).
+/// The local nudod restarts later, once for every server setting saved close together.
+pub fn save(raw: &str) -> Result<EffectResult> {
     let key = Setting::BackupDir.key();
     if check(raw)?.is_some() {
         config_file::set(key, raw.trim())?;
     } else {
         config_file::unset(key)?;
     }
-    let restart = Config::load()
-        .and_then(|config| autostart::restart_local(&config, client))
-        .map_err(|err| err.with_hint(fl!("cli-config-saved-not-applied", key = key)))?;
     Ok(EffectResult {
-        feedback: Some(Feedback::BackupDirSaved(restart)),
+        server_saved: true,
         ..Default::default()
     })
 }

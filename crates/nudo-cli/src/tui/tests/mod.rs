@@ -265,6 +265,7 @@ mod completed;
 mod control_chars;
 mod dashboard;
 mod dashboard_settings;
+mod dashboard_settings_backup;
 mod dashboard_stats;
 mod date_buttons;
 mod deleting;

@@ -1,7 +1,7 @@
 //! The keys of the settings tab: `↑`/`↓` (`k`/`j`) move between rows, and `←`/`→` (`h`/`l`),
 //! `enter` and `space` change the focused one and save it at once. A row that is typed, the
-//! server URL, the backups directory and the author, opens an input on `enter` instead. What
-//! is shown follows from the reload of the config file, not from the key.
+//! server URL, the backups directory, the author and the backup numbers, opens an input on
+//! `enter` instead. What is shown follows from the reload of the config file, not from the key.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
@@ -38,6 +38,7 @@ fn type_in(app: &mut App) -> Option<Effect> {
     let kind = match app.dashboard().setting() {
         Setting::BackupDir => InputKind::BackupDir,
         Setting::Author => InputKind::Author,
+        setting if setting.is_number() => InputKind::BackupNumber(setting),
         _ => InputKind::ServerUrl,
     };
     app.open(Modal::Input(Input::new(kind, &value)));
@@ -50,8 +51,8 @@ fn blocked(app: &App) -> Option<String> {
     let snapshot = app.dashboard().settings();
     if !snapshot.editable {
         Some(fl!("tui-settings-no-config"))
-    } else if setting == Setting::BackupDir && !app.chrome().server_is_local() {
-        Some(fl!("tui-settings-backup-dir-remote"))
+    } else if setting.is_server() && !app.chrome().server_is_local() {
+        Some(fl!("tui-settings-backup-remote"))
     } else if !snapshot.is_editable(setting) {
         Some(fl!("tui-settings-fixed-status", var = setting.env()))
     } else {
