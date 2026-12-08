@@ -722,3 +722,11 @@ tui-settings-backup-dir-write = 无法写入 { $dir }：{ $error }
 tui-settings-language = 语言
 tui-settings-language-auto = 自动
 tui-settings-help-language = nudo 文本的语言，立即生效；自动则跟随系统区域设置（LC_ALL、LC_MESSAGES、LANG）。
+
+# Dashboard settings: comment author and nudod autostart
+tui-prompt-author = 评论作者
+tui-prompt-author-hint = 评论作者的名字；留空使用系统用户名
+tui-settings-author = 评论作者
+tui-settings-help-author = 评论使用的名字，立即生效。留空则回到系统用户名。按 Enter 输入。
+tui-settings-autostart = 启动 nudod
+tui-settings-help-autostart = nudo 需要时是否启动本地 nudod。下次打开 nudo 时生效；关闭不会停止正在运行的 nudod（nudo stop）。使用远程服务器时无效。

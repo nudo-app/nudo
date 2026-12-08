@@ -28,6 +28,9 @@ fn snapshot() -> Snapshot {
         lang: entry("", Source::Default),
         server: entry("http://127.0.0.1:8443", Source::Default),
         backup_dir: entry("", Source::Default),
+        author: entry("", Source::Default),
+        author_default: "Ada Lovelace".into(),
+        autostart: entry("true", Source::Default),
         themes: vec!["default".into(), "mono".into(), "paper".into()],
     }
 }
@@ -83,9 +86,9 @@ fn arrows_and_jk_move_the_focus_and_stop_at_the_ends() {
     for _ in 0..Setting::ALL.len() {
         f.press(KeyCode::Down);
     }
-    assert_eq!(f.app.dashboard().setting(), Setting::BackupDir);
+    assert_eq!(f.app.dashboard().setting(), Setting::Autostart);
     f.press(KeyCode::Char('k'));
-    assert_eq!(f.app.dashboard().setting(), Setting::Server);
+    assert_eq!(f.app.dashboard().setting(), Setting::Author);
 }
 
 #[test]
@@ -523,4 +526,89 @@ fn a_backups_folder_fixed_by_the_environment_opens_no_input() {
     assert!(backup_input(&f).is_none());
     let status = f.app.chrome().status().expect("a message");
     assert!(status.text.contains("NUDO_BACKUP_DIR"), "{}", status.text);
+}
+
+fn author_input(f: &Fixture) -> Option<&crate::tui::app::Input> {
+    match f.app.modal() {
+        Modal::Input(input) if input.kind == InputKind::Author => Some(input),
+        _ => None,
+    }
+}
+
+#[test]
+fn enter_on_the_author_row_opens_an_input_with_the_value_in_the_file() {
+    let mut snap = snapshot();
+    snap.author = entry("Grace", Source::File);
+    let mut f = opened(snap);
+    focus(&mut f, Setting::Author);
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(author_input(&f).unwrap().field.text(), "Grace");
+}
+
+#[test]
+fn an_unset_author_shows_the_system_name_and_opens_an_empty_input() {
+    let mut f = opened(snapshot());
+    focus(&mut f, Setting::Author);
+    assert!(f.screen().contains("Ada Lovelace"));
+    f.press(KeyCode::Enter);
+    assert_eq!(author_input(&f).unwrap().field.text(), "");
+}
+
+#[test]
+fn the_author_input_sends_the_trimmed_name_and_an_empty_or_blank_one_to_unset_it() {
+    let mut f = opened(snapshot());
+    focus(&mut f, Setting::Author);
+    f.press(KeyCode::Enter);
+    type_text(&mut f, "  Grace Hopper ");
+    assert_eq!(
+        f.press(KeyCode::Enter),
+        Some(save("author", "Grace Hopper"))
+    );
+    f.press(KeyCode::Enter);
+    type_text(&mut f, "   ");
+    assert_eq!(f.press(KeyCode::Enter), Some(save("author", "")));
+}
+
+#[test]
+fn a_refused_author_reopens_the_input_as_typed() {
+    let mut f = opened(snapshot());
+    let effect = save("author", "Grace");
+    let pending = write::begin(&mut f.app, &effect);
+    let why = Err(Error::Config("cannot write".into()));
+    assert!(write::finish(&mut f.app, &pending, why, effect.writes()).is_none());
+    assert_eq!(author_input(&f).unwrap().field.text(), "Grace");
+}
+
+#[test]
+fn an_author_fixed_by_the_environment_opens_no_input() {
+    let mut snap = snapshot();
+    snap.author = entry("Grace", Source::Env);
+    let mut f = opened(snap);
+    focus(&mut f, Setting::Author);
+    f.press(KeyCode::Enter);
+    assert!(author_input(&f).is_none());
+    let status = f.app.chrome().status().expect("a message");
+    assert!(status.text.contains("NUDO_AUTHOR"), "{}", status.text);
+}
+
+#[test]
+fn autostart_saves_the_other_value_and_says_when_it_counts() {
+    let mut f = opened(snapshot());
+    focus(&mut f, Setting::Autostart);
+    assert_eq!(
+        f.press(KeyCode::Char(' ')),
+        Some(save("autostart", "false"))
+    );
+    assert!(f.screen().contains("Whether nudo starts"));
+}
+
+#[test]
+fn autostart_fixed_by_the_environment_saves_nothing() {
+    let mut snap = snapshot();
+    snap.autostart = entry("true", Source::Env);
+    let mut f = opened(snap);
+    focus(&mut f, Setting::Autostart);
+    assert_eq!(f.press(KeyCode::Char(' ')), None);
+    let status = f.app.chrome().status().expect("a message");
+    assert!(status.text.contains("NUDO_AUTOSTART"), "{}", status.text);
 }

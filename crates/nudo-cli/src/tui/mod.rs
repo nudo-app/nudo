@@ -112,16 +112,7 @@ pub fn run(
         follow::spawn(file, background.sender());
     }
     settings::spawn_for_config(
-        settings::Settings {
-            density,
-            theme: Box::new(loaded.clone()),
-            icons: config.tui_icons(),
-            blink: config.tui_blink(),
-            stage_pill: config.tui_stage_pill(),
-            key_hints: config.tui_key_hints(),
-            lang: config.lang().map(str::to_owned),
-            tab: Box::new(snapshot.clone()),
-        },
+        settings::Settings::at_startup(config, density, loaded.clone(), snapshot.clone()),
         background.sender(),
     );
     let start_live = |tx| {

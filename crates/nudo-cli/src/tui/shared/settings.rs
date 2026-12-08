@@ -20,11 +20,16 @@ pub enum Setting {
     Server,
     /// The folder of the server's backups, typed in an input; only with a local nudod.
     BackupDir,
+    /// The name new comments are written under, typed in an input; empty means the system
+    /// user's name.
+    Author,
+    /// Whether nudo starts a local nudod when it needs one.
+    Autostart,
 }
 
 impl Setting {
     /// Every row, in order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Theme,
         Self::Density,
         Self::Icons,
@@ -34,6 +39,8 @@ impl Setting {
         Self::Lang,
         Self::Server,
         Self::BackupDir,
+        Self::Author,
+        Self::Autostart,
     ];
 
     /// Its key in the config file.
@@ -48,12 +55,14 @@ impl Setting {
             Self::Lang => "lang",
             Self::Server => "server",
             Self::BackupDir => "backup.dir",
+            Self::Author => "author",
+            Self::Autostart => "autostart",
         }
     }
 
     /// Whether the row is typed in an input instead of picked among a few values.
     pub const fn is_text(self) -> bool {
-        matches!(self, Self::Server | Self::BackupDir)
+        matches!(self, Self::Server | Self::BackupDir | Self::Author)
     }
 
     /// The environment variable that wins over the file.
@@ -95,6 +104,12 @@ pub struct Snapshot {
     pub server: Entry,
     /// What `backup.dir` says here: empty when the server's default is in use.
     pub backup_dir: Entry,
+    /// What `author` says: empty when nothing sets it.
+    pub author: Entry,
+    /// The name used when `author` is empty: the system user's.
+    pub author_default: String,
+    /// Whether nudo starts a local nudod when it needs one: `true` or `false`.
+    pub autostart: Entry,
     /// The names of the themes that load.
     pub themes: Vec<String>,
 }
@@ -111,6 +126,8 @@ impl Snapshot {
             Setting::Lang => &self.lang,
             Setting::Server => &self.server,
             Setting::BackupDir => &self.backup_dir,
+            Setting::Author => &self.author,
+            Setting::Autostart => &self.autostart,
         }
     }
 
@@ -119,13 +136,15 @@ impl Snapshot {
         match setting {
             Setting::Theme => self.themes.clone(),
             Setting::Density => Density::ALL.map(|d| d.as_str().to_owned()).to_vec(),
-            Setting::Icons | Setting::Blink | Setting::StagePill | Setting::KeyHints => {
-                vec!["true".to_owned(), "false".to_owned()]
-            }
+            Setting::Icons
+            | Setting::Blink
+            | Setting::StagePill
+            | Setting::KeyHints
+            | Setting::Autostart => vec!["true".to_owned(), "false".to_owned()],
             Setting::Lang => std::iter::once(String::new())
                 .chain(crate::i18n::LANGUAGES.map(|(tag, _)| tag.to_owned()))
                 .collect(),
-            Setting::Server | Setting::BackupDir => Vec::new(),
+            Setting::Server | Setting::BackupDir | Setting::Author => Vec::new(),
         }
     }
 
@@ -188,6 +207,12 @@ mod tests {
             },
             lang: Entry::default(),
             backup_dir: Entry::default(),
+            author: Entry::default(),
+            author_default: "Ada Lovelace".into(),
+            autostart: Entry {
+                value: "true".into(),
+                source: Source::Default,
+            },
             themes: vec!["default".into(), "mono".into()],
         }
     }
@@ -204,7 +229,9 @@ mod tests {
             Setting::KeyHints => Some(Setting::Lang),
             Setting::Lang => Some(Setting::Server),
             Setting::Server => Some(Setting::BackupDir),
-            Setting::BackupDir => None,
+            Setting::BackupDir => Some(Setting::Author),
+            Setting::Author => Some(Setting::Autostart),
+            Setting::Autostart => None,
         }
     }
 
@@ -270,6 +297,19 @@ mod tests {
         assert_eq!(Setting::BackupDir.env(), "NUDO_BACKUP_DIR");
         assert_eq!(s.stepped(Setting::BackupDir, 1), None);
         assert!(s.is_editable(Setting::BackupDir));
+    }
+
+    #[test]
+    fn the_author_is_typed_and_autostart_is_a_toggle() {
+        let s = snapshot();
+        assert!(Setting::Author.is_text());
+        assert!(!Setting::Autostart.is_text());
+        assert_eq!(Setting::Author.key(), "author");
+        assert_eq!(Setting::Author.env(), "NUDO_AUTHOR");
+        assert_eq!(Setting::Autostart.key(), "autostart");
+        assert_eq!(Setting::Autostart.env(), "NUDO_AUTOSTART");
+        assert_eq!(s.stepped(Setting::Author, 1), None);
+        assert_eq!(s.stepped(Setting::Autostart, 1).as_deref(), Some("false"));
     }
 
     #[test]

@@ -17,10 +17,10 @@ description: "80x24: the settings tab at 80x24 with the theme row focused"
 |   Language          Automatic    default                                       |
 |   Server            http://127.0.0.1:8443    default                           |
 |   Backups folder        changed where the server runs                          |
+|   Comment author    Ada Lovelace    default                                    |
+|   Start nudod       on           default                                       |
 |                                                                                |
 |  The colors of the TUI.                                                        |
-|                                                                                |
-|                                                                                |
 |                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|

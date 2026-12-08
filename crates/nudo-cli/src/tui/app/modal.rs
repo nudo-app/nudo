@@ -38,6 +38,8 @@ pub enum InputKind {
     ServerUrl,
     /// The backups directory of the settings tab.
     BackupDir,
+    /// The comment author of the settings tab.
+    Author,
     Search,
 }
 
@@ -151,9 +153,11 @@ impl Input {
             InputKind::Notes(_) | InputKind::Comment(_) | InputKind::EditComment(_) => {
                 field.multiline()
             }
-            InputKind::Due(_) | InputKind::ServerUrl | InputKind::BackupDir | InputKind::Search => {
-                field
-            }
+            InputKind::Due(_)
+            | InputKind::ServerUrl
+            | InputKind::BackupDir
+            | InputKind::Author
+            | InputKind::Search => field,
         };
         Self { kind, field }
     }
@@ -219,6 +223,10 @@ impl Input {
             InputKind::BackupDir => (
                 fl!("tui-prompt-backup-dir"),
                 Some(fl!("tui-prompt-backup-dir-hint")),
+            ),
+            InputKind::Author => (
+                fl!("tui-prompt-author"),
+                Some(fl!("tui-prompt-author-hint")),
             ),
             // Typed in the header, where `/` stands for the prompt.
             InputKind::Search => (String::new(), None),

@@ -18,6 +18,7 @@ use crate::tui::components::picker::{Destination, Picker, Purpose};
 use crate::tui::shared::at_date::{split_due, with_date_word};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::PAGE;
+use crate::tui::shared::settings::Setting;
 
 /// A key for what is open over the panels.
 pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
@@ -401,6 +402,10 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
         InputKind::ProjectName(id) => Some(Effect::RenameProject(id, text)),
         InputKind::ServerUrl => Some(Effect::SaveServer { url: text }),
         InputKind::BackupDir => Some(Effect::SaveBackupDir { dir: text }),
+        InputKind::Author => Some(Effect::SaveSetting {
+            key: Setting::Author.key(),
+            value: text,
+        }),
     }
 }
 

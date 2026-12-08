@@ -16,6 +16,10 @@ use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 
 /// One row of the tab.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "one flag per way a row looks"
+)]
 struct Row {
     label: String,
     value: String,
@@ -27,6 +31,8 @@ struct Row {
     /// The value is typed in an input, so it is not padded to the others' width nor
     /// shown between arrows.
     typed: bool,
+    /// The value is what is used while nothing is set: it shows dimmed.
+    fallback: bool,
 }
 
 /// What the settings tab shows.
@@ -48,6 +54,7 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         .into_iter()
         .map(|setting| {
             let entry = snapshot.entry(setting);
+            let fallback = setting == Setting::Author && entry.value.is_empty();
             let remote = setting == Setting::BackupDir && !app.chrome().server_is_local();
             let source = match entry.source {
                 _ if remote => fl!("tui-settings-backup-dir-remote-note"),
@@ -63,6 +70,8 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
                         ServerBackupDir::Known(Some(dir)) => dir.clone(),
                         ServerBackupDir::Known(None) => fl!("tui-settings-backup-dir-off"),
                     }
+                } else if fallback {
+                    snapshot.author_default.clone()
                 } else {
                     shown(setting, &entry.value)
                 },
@@ -70,6 +79,7 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
                 focused: setting == focus,
                 editable: snapshot.is_editable(setting) && !remote,
                 typed: setting.is_text(),
+                fallback,
             }
         })
         .collect();
@@ -84,6 +94,8 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         (true, Setting::Lang) => fl!("tui-settings-help-language"),
         (true, Setting::Server) => fl!("tui-settings-help-server"),
         (true, Setting::BackupDir) => fl!("tui-settings-help-backup-dir"),
+        (true, Setting::Author) => fl!("tui-settings-help-author"),
+        (true, Setting::Autostart) => fl!("tui-settings-help-autostart"),
     };
     SettingsBody {
         note: fl!("tui-settings-scope"),
@@ -105,6 +117,8 @@ fn label(setting: Setting) -> String {
         Setting::Lang => fl!("tui-settings-language"),
         Setting::Server => fl!("tui-settings-server"),
         Setting::BackupDir => fl!("tui-settings-backup-dir"),
+        Setting::Author => fl!("tui-settings-author"),
+        Setting::Autostart => fl!("tui-settings-autostart"),
     }
 }
 
@@ -113,12 +127,22 @@ fn shown(setting: Setting, value: &str) -> String {
     match (setting, value) {
         (Setting::Density, "compact") => fl!("tui-settings-density-compact"),
         (Setting::Density, "comfortable") => fl!("tui-settings-density-comfortable"),
-        (Setting::Icons | Setting::Blink | Setting::StagePill | Setting::KeyHints, "true") => {
-            fl!("tui-settings-on")
-        }
-        (Setting::Icons | Setting::Blink | Setting::StagePill | Setting::KeyHints, "false") => {
-            fl!("tui-settings-off")
-        }
+        (
+            Setting::Icons
+            | Setting::Blink
+            | Setting::StagePill
+            | Setting::KeyHints
+            | Setting::Autostart,
+            "true",
+        ) => fl!("tui-settings-on"),
+        (
+            Setting::Icons
+            | Setting::Blink
+            | Setting::StagePill
+            | Setting::KeyHints
+            | Setting::Autostart,
+            "false",
+        ) => fl!("tui-settings-off"),
         (Setting::Lang, "") => fl!("tui-settings-language-auto"),
         (Setting::Lang, tag) => crate::i18n::LANGUAGES
             .iter()
@@ -154,6 +178,11 @@ impl SettingsBody {
                 ("▸ ", bold, Style::new().add_modifier(Modifier::BOLD))
             } else {
                 ("  ", theme.text(), theme.text())
+            };
+            let value_style = if row.fallback {
+                theme.dim()
+            } else {
+                value_style
             };
             let (label_style, value_style) = if row.editable {
                 (label_style, value_style)

@@ -972,3 +972,11 @@ tui-settings-backup-dir-write = Cannot write in { $dir }: { $error }
 tui-settings-language = Language
 tui-settings-language-auto = Automatic
 tui-settings-help-language = Language of nudo's text, applied at once; automatic follows the locale (LC_ALL, LC_MESSAGES, LANG).
+
+# Dashboard settings: comment author and nudod autostart
+tui-prompt-author = Comment author
+tui-prompt-author-hint = name of the author of your comments; empty for your system name
+tui-settings-author = Comment author
+tui-settings-help-author = The name your comments are written under, applied at once. Empty goes back to your system user's name. Enter to type it.
+tui-settings-autostart = Start nudod
+tui-settings-help-autostart = Whether nudo starts a local nudod when it needs one. It counts the next time you open nudo; turning it off does not stop the nudod that is running (nudo stop). With a remote server it does nothing.

@@ -734,6 +734,7 @@ fn reloaded_settings_change_the_density_and_a_failed_reload_changes_nothing() {
                     stage_pill: true,
                     key_hints: true,
                     lang: None,
+                    author: String::new(),
                     tab: Box::default(),
                 })))
                 .unwrap();
@@ -779,6 +780,7 @@ fn reloaded_settings_turn_the_icons_on_and_off_and_feed_the_settings_tab() {
             stage_pill: true,
             key_hints: true,
             lang: None,
+            author: String::new(),
             tab: Box::new(Snapshot {
                 editable: true,
                 theme: Entry {
@@ -845,6 +847,7 @@ fn a_reloaded_theme_restyles_the_screen_and_a_failed_reload_keeps_it() {
                     stage_pill: true,
                     key_hints: true,
                     lang: None,
+                    author: String::new(),
                     tab: Box::default(),
                 })))
                 .unwrap();
@@ -862,6 +865,55 @@ fn a_reloaded_theme_restyles_the_screen_and_a_failed_reload_keeps_it() {
         press('q'),
     ]);
     assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn a_reloaded_author_signs_the_next_comment() {
+    use crate::tui::runtime::settings::Settings;
+    use nudo_core::config::Density;
+
+    let s = session(&[]);
+    let client = s.client.clone();
+    let to_loop = s.to_loop.clone();
+    let before = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    let seen = before.clone();
+    let task = add(&client, s.inbox, "buy milk", "");
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(move |io| {
+            *before.borrow_mut() = io.screen.clone();
+            to_loop
+                .send(BgMsg::Settings(Ok(Settings {
+                    density: Density::Comfortable,
+                    theme: Box::new(
+                        crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
+                    ),
+                    icons: true,
+                    blink: true,
+                    stage_pill: true,
+                    key_hints: true,
+                    lang: None,
+                    author: "Grace".into(),
+                    tab: Box::default(),
+                })))
+                .unwrap();
+        }),
+        // The density changes the screen, which says the message has been taken in.
+        until("the settings", move |io| io.screen != *seen.borrow()),
+        press('C'),
+        press('h'),
+        press('i'),
+        press_key(KeyCode::Enter),
+        until("the comment is saved", {
+            let client = client.clone();
+            let id = task.id.to_string();
+            move |_| client.task(&id).is_ok_and(|t| !t.comments.is_empty())
+        }),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    let comments = client.task(&task.id.to_string()).unwrap().comments;
+    assert_eq!(comments[0].author, "Grace");
 }
 
 #[test]
@@ -886,6 +938,7 @@ fn reloaded_settings_turn_the_key_hints_off() {
                     stage_pill: false,
                     key_hints: false,
                     lang: None,
+                    author: String::new(),
                     tab: Box::default(),
                 })))
                 .unwrap();

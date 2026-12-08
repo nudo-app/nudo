@@ -34,8 +34,27 @@ pub struct Settings {
     pub key_hints: bool,
     /// The `lang` setting, as the file or `NUDO_LANG` has it; `None` follows the locale.
     pub lang: Option<String>,
+    /// The name new comments are written under, resolved as at startup.
+    pub author: String,
     /// What the dashboard's settings tab shows.
     pub tab: Box<Snapshot>,
+}
+
+impl Settings {
+    /// What the TUI starts with, which only a change from is sent.
+    pub fn at_startup(config: &Config, density: Density, theme: Loaded, tab: Snapshot) -> Self {
+        Self {
+            density,
+            theme: Box::new(theme),
+            icons: config.tui_icons(),
+            blink: config.tui_blink(),
+            stage_pill: config.tui_stage_pill(),
+            key_hints: config.tui_key_hints(),
+            lang: config.lang().map(str::to_owned),
+            author: crate::author::resolve(None, config.author()),
+            tab: Box::new(tab),
+        }
+    }
 }
 
 /// What the settings tab shows for `config`: each row's value and source, whether there is a
@@ -72,6 +91,9 @@ pub fn snapshot(config: &Config) -> Snapshot {
         lang: entry(Setting::Lang),
         server: entry(Setting::Server),
         backup_dir: super::backup_dir::entry(),
+        author: entry(Setting::Author),
+        author_default: crate::author::resolve(None, None),
+        autostart: entry(Setting::Autostart),
         themes,
     }
 }
@@ -93,7 +115,14 @@ pub fn save(key: &str, value: &str) -> Result<()> {
         crate::theme::load(dir.as_deref(), Source::Name(value))
             .map_err(|e| Error::Config(e.to_string()))?;
     }
-    if key == Setting::Lang.key() && value.is_empty() {
+    // An empty value is "not set": the language follows the locale, the author is the
+    // system user's name. A name is saved trimmed.
+    let value = if key == Setting::Author.key() {
+        value.trim()
+    } else {
+        value
+    };
+    if (key == Setting::Lang.key() || key == Setting::Author.key()) && value.is_empty() {
         return crate::config_file::unset(key).map(|_| ());
     }
     crate::config_file::set(key, value)
@@ -171,6 +200,7 @@ fn load() -> Result<Settings, String> {
         stage_pill: config.tui_stage_pill(),
         key_hints: config.tui_key_hints(),
         lang: config.lang().map(str::to_owned),
+        author: crate::author::resolve(None, config.author()),
         tab: Box::new(snapshot(&config)),
     })
 }
@@ -226,6 +256,7 @@ mod tests {
                 stage_pill: true,
                 key_hints: true,
                 lang: None,
+                author: String::new(),
                 tab: Box::default(),
             },
             move || {
@@ -241,6 +272,7 @@ mod tests {
                     stage_pill: file.tui.stage_pill.unwrap_or(true),
                     key_hints: file.tui.key_hints.unwrap_or(true),
                     lang: None,
+                    author: String::new(),
                     tab: Box::default(),
                 })
             },

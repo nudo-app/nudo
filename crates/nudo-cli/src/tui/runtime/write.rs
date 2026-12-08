@@ -20,6 +20,7 @@ use crate::tui::components::confirm::Confirm;
 use crate::tui::components::label_picker::LabelPicker;
 use crate::tui::shared::dates;
 use crate::tui::shared::effect::{Effect, InEditor};
+use crate::tui::shared::settings::Setting;
 use crate::tui::shared::undo::Undo;
 use crate::tui::update::delete_question;
 
@@ -98,6 +99,9 @@ pub fn begin(app: &mut App, effect: &Effect) -> PendingWrite {
         retype: match effect {
             Effect::SaveServer { url } => Some((InputKind::ServerUrl, url.clone())),
             Effect::SaveBackupDir { dir } => Some((InputKind::BackupDir, dir.clone())),
+            Effect::SaveSetting { key, value } if *key == Setting::Author.key() => {
+                Some((InputKind::Author, value.clone()))
+            }
             _ => None,
         },
     }

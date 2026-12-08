@@ -1,7 +1,7 @@
 //! The keys of the settings tab: `↑`/`↓` (`k`/`j`) move between rows, and `←`/`→` (`h`/`l`),
 //! `enter` and `space` change the focused one and save it at once. A row that is typed, the
-//! server URL and the backups directory, opens an input on `enter` instead. What is shown
-//! follows from the reload of the config file, not from the key.
+//! server URL, the backups directory and the author, opens an input on `enter` instead. What
+//! is shown follows from the reload of the config file, not from the key.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
@@ -37,6 +37,7 @@ fn type_in(app: &mut App) -> Option<Effect> {
         .clone();
     let kind = match app.dashboard().setting() {
         Setting::BackupDir => InputKind::BackupDir,
+        Setting::Author => InputKind::Author,
         _ => InputKind::ServerUrl,
     };
     app.open(Modal::Input(Input::new(kind, &value)));
