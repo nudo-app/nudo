@@ -17,7 +17,7 @@ pub fn weekday(date: NaiveDate) -> String {
 }
 
 /// The abbreviated month, like chrono's `%b`.
-fn month(date: NaiveDate) -> String {
+pub fn month(date: NaiveDate) -> String {
     match date.month() {
         1 => fl!("tui-month-jan"),
         2 => fl!("tui-month-feb"),

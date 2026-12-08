@@ -99,6 +99,14 @@ impl Stats {
         u32::try_from(days).unwrap_or(u32::MAX)
     }
 
+    /// The tasks completed on each day from `from` to `to`, both included, zeros too.
+    pub fn daily(&self, from: NaiveDate, to: NaiveDate) -> Vec<u32> {
+        from.iter_days()
+            .take_while(|day| *day <= to)
+            .map(|day| self.completed_on(day))
+            .collect()
+    }
+
     /// The days in a row with a completion, counted back from `today`, or from yesterday
     /// while today has none yet.
     pub fn streak(&self, today: NaiveDate) -> u32 {
@@ -119,6 +127,35 @@ impl Stats {
             }
         }
         streak
+    }
+}
+
+/// The cuts between the heat levels of a heatmap: the quartiles of the days with at least one
+/// completion in `daily`. A day is at level 1 up to the first cut, 2 up to the second, 3 up to
+/// the third and 4 above it.
+pub fn heat_cuts(daily: &[u32]) -> [u32; 3] {
+    let mut busy: Vec<u32> = daily.iter().copied().filter(|n| *n > 0).collect();
+    busy.sort_unstable();
+    let Some(last) = busy.len().checked_sub(1) else {
+        return [0; 3];
+    };
+    let cut = |quarter: usize| {
+        busy[(busy.len() * quarter)
+            .div_ceil(4)
+            .saturating_sub(1)
+            .min(last)]
+    };
+    [cut(1), cut(2), cut(3)]
+}
+
+/// The heat level of a day with `count` completions: 0 for none, 1 to 4 by `cuts`.
+pub fn heat(count: u32, cuts: [u32; 3]) -> u8 {
+    match count {
+        0 => 0,
+        n if n <= cuts[0] => 1,
+        n if n <= cuts[1] => 2,
+        n if n <= cuts[2] => 3,
+        _ => 4,
     }
 }
 
@@ -227,5 +264,25 @@ mod tests {
         assert_eq!(Stats::window_start(day(2026, 12, 8)), day(2025, 12, 8));
         assert_eq!(Stats::week_start(day(2026, 12, 6)), day(2026, 11, 30));
         assert_eq!(Stats::month_start(day(2026, 12, 8)), day(2026, 12, 1));
+    }
+
+    #[test]
+    fn the_heat_levels_follow_the_quartiles_of_the_busy_days() {
+        assert_eq!(heat_cuts(&[0, 0]), [0; 3]);
+        assert_eq!(heat(0, [0; 3]), 0);
+        let daily = [0, 1, 2, 3, 4, 5, 6, 7, 8, 0];
+        let cuts = heat_cuts(&daily);
+        assert_eq!(cuts, [2, 4, 6]);
+        let levels: Vec<u8> = daily.iter().map(|n| heat(*n, cuts)).collect();
+        assert_eq!(levels, [0, 1, 1, 2, 2, 3, 3, 4, 4, 0]);
+        // A single busy day is the top of every cut.
+        assert_eq!(heat(5, heat_cuts(&[5])), 1);
+    }
+
+    #[test]
+    fn daily_lists_every_day_with_its_zeros() {
+        let s = stats(&[(day(2026, 12, 1), 2), (day(2026, 12, 3), 1)]);
+        assert_eq!(s.daily(day(2026, 12, 1), day(2026, 12, 4)), [2, 0, 1, 0]);
+        assert_eq!(s.daily(day(2026, 12, 4), day(2026, 12, 1)).len(), 0);
     }
 }

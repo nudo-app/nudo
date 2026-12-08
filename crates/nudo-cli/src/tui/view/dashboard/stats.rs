@@ -8,6 +8,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Paragraph, Widget};
 
+use super::heatmap::{self, Heatmap};
 use crate::tui::app::{App, Stats, StatsState, View};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::panel::centered_text;
@@ -33,7 +34,9 @@ pub(in crate::tui) enum StatsBody {
     Message(String, Theme),
     Cards {
         cards: Vec<Card>,
-        /// Said under the cards when nothing was ever completed.
+        /// The year of completions, under the cards when there is room.
+        heatmap: Heatmap,
+        /// Said under the heatmap when nothing was ever completed.
         empty: Option<String>,
         theme: Theme,
     },
@@ -92,6 +95,7 @@ pub(in crate::tui) fn body(app: &App) -> StatsBody {
     ];
     StatsBody::Cards {
         cards,
+        heatmap: Heatmap::new(stats, today, theme),
         empty: stats.is_empty().then(|| fl!("tui-stats-empty")),
         theme,
     }
@@ -103,6 +107,7 @@ impl StatsBody {
             Self::Message(text, theme) => centered_text(area, text.clone(), theme.dim(), buf),
             Self::Cards {
                 cards,
+                heatmap,
                 empty,
                 theme,
             } => {
@@ -116,13 +121,29 @@ impl StatsBody {
                 for (card, slot) in shown.iter().zip(slots.iter()) {
                     card.render(*slot, *theme, buf);
                 }
-                if let Some(text) = empty {
-                    let below = Rect {
-                        y: area.y + row.height,
-                        height: area.height - row.height,
-                        ..area
+                // The rows under the cards, which go to the heatmap when they are enough
+                // for it, and what is left after it is for the bars.
+                let below = Rect {
+                    y: area.y + row.height,
+                    height: area.height - row.height,
+                    ..area
+                };
+                let rest = if below.height >= heatmap::ROWS {
+                    let map = Rect {
+                        height: heatmap::ROWS,
+                        ..below
                     };
-                    centered_text(below, text.clone(), theme.dim(), buf);
+                    heatmap.render(map, buf);
+                    Rect {
+                        y: below.y + heatmap::ROWS,
+                        height: below.height - heatmap::ROWS,
+                        ..below
+                    }
+                } else {
+                    below
+                };
+                if let Some(text) = empty {
+                    centered_text(rest, text.clone(), theme.dim(), buf);
                 }
             }
         }

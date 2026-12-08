@@ -53,6 +53,28 @@ fn a_wide_screen_shows_the_six_cards() {
 }
 
 #[test]
+fn the_heatmap_shows_a_year_of_weeks_on_a_wide_screen() {
+    let mut f = on_stats(130, 40);
+    let slots = (0..300)
+        .step_by(3)
+        .map(|back| slot(back, 1 + (back % 5) as u32));
+    ready(&mut f, slots.collect());
+    assert_screen(
+        "dashboard_stats_heatmap_wide",
+        "the stats tab with a full year heatmap",
+        &mut f,
+    );
+}
+
+#[test]
+fn a_short_screen_drops_the_heatmap() {
+    let mut f = on_stats(80, 12);
+    ready(&mut f, vec![slot(0, 2)]);
+    let screen = f.screen();
+    assert!(!screen.contains("Mon"), "{screen}");
+}
+
+#[test]
 fn a_narrow_screen_drops_the_last_cards() {
     let mut f = on_stats(50, 20);
     ready(&mut f, vec![slot(0, 2)]);

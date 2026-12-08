@@ -247,7 +247,6 @@ impl Theme {
     /// at it stands in (see [`Self::background_guess`]).
     pub fn darkened(self, color: Color, fg: bool) -> Color {
         const AMOUNT: f32 = 0.78;
-        let (br, bgc, bb) = self.background_guess();
         // Only the terminal's own colors have no RGB. Its text color is not known: the faint
         // one stands in for it. Its background stays.
         let rgb = match color_rgb(color) {
@@ -258,8 +257,29 @@ impl Theme {
             },
             None => return color,
         };
+        self.toward_background(rgb, AMOUNT)
+    }
+
+    /// The color of a heatmap cell at `level` (1 to 4): the accent moved toward the background,
+    /// less the higher the level. A terminal color that has no RGB stays as the accent.
+    pub fn heat(self, level: u8) -> Color {
+        let amount = match level {
+            0 | 1 => 0.75,
+            2 => 0.5,
+            3 => 0.25,
+            _ => 0.0,
+        };
+        let Some(rgb) = color_rgb(self.styles.palette.accent) else {
+            return self.accent();
+        };
+        self.toward_background(rgb, amount)
+    }
+
+    /// `rgb` moved `amount` of the way toward the background, as this terminal shows it.
+    fn toward_background(self, rgb: Rgb, amount: f32) -> Color {
+        let (br, bgc, bb) = self.background_guess();
         let [r, g, b] = rgb.channels();
-        let to = |c: u8, t: u8| mix(c, f32::from(t), AMOUNT);
+        let to = |c: u8, t: u8| mix(c, f32::from(t), amount);
         self.fit(Color::Rgb(to(r, br), to(g, bgc), to(b, bb)))
     }
 
@@ -911,6 +931,23 @@ mod tests {
         // What the terminal told wins.
         let told = Theme::new(false, true).with_background(DARK);
         assert_eq!(told.background_guess(), DARK);
+    }
+
+    #[test]
+    fn heat_goes_from_a_faint_accent_to_the_accent_itself() {
+        let theme = Theme::new(false, true).with_background((0, 0, 0));
+        let accent = color_rgb(theme.styles.palette.accent).unwrap().channels();
+        assert_eq!(theme.heat(4), Color::Rgb(accent[0], accent[1], accent[2]));
+        let level = |n: u8| match theme.heat(n) {
+            Color::Rgb(r, g, b) => u32::from(r) + u32::from(g) + u32::from(b),
+            other => panic!("{other:?}"),
+        };
+        assert!(level(1) < level(2) && level(2) < level(3) && level(3) < level(4));
+        // Without 24-bit color it is one of the 256.
+        assert!(matches!(
+            Theme::new(false, false).heat(2),
+            Color::Indexed(_)
+        ));
     }
 
     #[test]

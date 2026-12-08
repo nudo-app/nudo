@@ -9,7 +9,7 @@ use super::App;
 use crate::tui::shared::settings::{Setting, Snapshot};
 
 mod stats;
-pub use stats::{Stats, StatsState};
+pub use stats::{Stats, StatsState, heat, heat_cuts};
 
 /// The tabs of the dashboard, in the order they show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
