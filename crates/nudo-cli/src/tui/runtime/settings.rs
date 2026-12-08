@@ -67,6 +67,7 @@ pub fn snapshot(config: &Config) -> Snapshot {
         blink: entry(Setting::Blink),
         stage_pill: entry(Setting::StagePill),
         key_hints: entry(Setting::KeyHints),
+        server: entry(Setting::Server),
         themes,
     }
 }

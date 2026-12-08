@@ -4,6 +4,9 @@ use nudo_core::config::Source;
 
 use super::screens::{assert_screen, standard};
 use super::*;
+use crate::error::Error;
+use crate::tui::app::{InputKind, Modal};
+use crate::tui::runtime::write;
 use crate::tui::shared::settings::{Entry, Setting, Snapshot};
 
 fn entry(value: &str, source: Source) -> Entry {
@@ -22,6 +25,7 @@ fn snapshot() -> Snapshot {
         blink: entry("true", Source::Default),
         stage_pill: entry("true", Source::File),
         key_hints: entry("true", Source::Default),
+        server: entry("http://127.0.0.1:8443", Source::Default),
         themes: vec!["default".into(), "mono".into(), "paper".into()],
     }
 }
@@ -77,9 +81,9 @@ fn arrows_and_jk_move_the_focus_and_stop_at_the_ends() {
     for _ in 0..Setting::ALL.len() {
         f.press(KeyCode::Down);
     }
-    assert_eq!(f.app.dashboard().setting(), Setting::KeyHints);
+    assert_eq!(f.app.dashboard().setting(), Setting::Server);
     f.press(KeyCode::Char('k'));
-    assert_eq!(f.app.dashboard().setting(), Setting::StagePill);
+    assert_eq!(f.app.dashboard().setting(), Setting::KeyHints);
 }
 
 #[test]
@@ -240,4 +244,138 @@ fn the_toggles_show_their_help_when_focused() {
     assert!(f.screen().contains("Shows the stage as a pill"));
     focus(&mut f, Setting::KeyHints);
     assert!(f.screen().contains("Shows at the bottom the keys"));
+}
+
+fn open_server_input(f: &mut Fixture) {
+    focus(f, Setting::Server);
+    assert_eq!(f.press(KeyCode::Enter), None);
+}
+
+fn server_input(f: &Fixture) -> Option<&crate::tui::app::Input> {
+    match f.app.modal() {
+        Modal::Input(input) if input.kind == InputKind::ServerUrl => Some(input),
+        _ => None,
+    }
+}
+
+#[test]
+fn enter_on_the_server_row_opens_an_input_with_the_url() {
+    let mut f = opened(snapshot());
+    open_server_input(&mut f);
+    assert_eq!(
+        server_input(&f).unwrap().field.text(),
+        "http://127.0.0.1:8443"
+    );
+    assert!(f.screen().contains("Server URL"));
+}
+
+#[test]
+fn the_other_keys_do_not_open_it_nor_save_anything() {
+    let mut f = opened(snapshot());
+    focus(&mut f, Setting::Server);
+    for code in [
+        KeyCode::Right,
+        KeyCode::Left,
+        KeyCode::Char(' '),
+        KeyCode::Char('l'),
+    ] {
+        assert_eq!(f.press(code), None);
+        assert!(server_input(&f).is_none());
+    }
+}
+
+#[test]
+fn confirming_the_input_sends_the_trimmed_url_and_an_empty_one_sends_nothing() {
+    let mut f = opened(snapshot());
+    open_server_input(&mut f);
+    for _ in 0..30 {
+        f.press(KeyCode::Backspace);
+    }
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert!(server_input(&f).is_none(), "an empty input only closes");
+    open_server_input(&mut f);
+    for _ in 0..30 {
+        f.press(KeyCode::Backspace);
+    }
+    for c in "  http://example.org:9000/ ".chars() {
+        f.press(KeyCode::Char(c));
+    }
+    assert_eq!(
+        f.press(KeyCode::Enter),
+        Some(Effect::SaveServer {
+            url: "http://example.org:9000/".into()
+        })
+    );
+    assert!(
+        server_input(&f).is_none(),
+        "the input closes while it is checked"
+    );
+}
+
+#[test]
+fn esc_closes_the_input_and_sends_nothing() {
+    let mut f = opened(snapshot());
+    open_server_input(&mut f);
+    assert_eq!(f.press(KeyCode::Esc), None);
+    assert!(server_input(&f).is_none());
+}
+
+#[test]
+fn a_server_that_is_refused_reopens_the_input_as_typed_with_the_reason() {
+    let mut f = opened(snapshot());
+    let effect = Effect::SaveServer {
+        url: "http://nope:1".into(),
+    };
+    let pending = write::begin(&mut f.app, &effect);
+    let why = Err(Error::Unreachable(
+        "nothing answers at http://nope:1".into(),
+    ));
+    assert!(write::finish(&mut f.app, &pending, why, effect.writes()).is_none());
+    assert_eq!(server_input(&f).unwrap().field.text(), "http://nope:1");
+    let status = f.app.chrome().status().expect("the reason");
+    assert!(status.error);
+    assert!(status.text.contains("nothing answers"), "{}", status.text);
+}
+
+#[test]
+fn a_server_that_passes_says_it_applies_on_restart() {
+    let mut f = opened(snapshot());
+    let effect = Effect::SaveServer {
+        url: "http://ok:1".into(),
+    };
+    let pending = write::begin(&mut f.app, &effect);
+    let done = Ok(crate::tui::runtime::effect::EffectResult {
+        feedback: Some(crate::tui::runtime::effect::Feedback::ServerSaved),
+        ..Default::default()
+    });
+    assert!(write::finish(&mut f.app, &pending, done, effect.writes()).is_none());
+    assert!(server_input(&f).is_none());
+    let status = f.app.chrome().status().expect("a message");
+    assert!(!status.error);
+    assert!(status.text.contains("restart nudo"), "{}", status.text);
+}
+
+#[test]
+fn a_server_fixed_by_the_environment_or_without_a_file_opens_no_input() {
+    let mut fixed = snapshot();
+    fixed.server = entry("http://127.0.0.1:8443", Source::Env);
+    let mut f = opened(fixed);
+    open_server_input(&mut f);
+    assert!(server_input(&f).is_none());
+    let status = f.app.chrome().status().expect("a message");
+    assert!(status.text.contains("NUDO_SERVER"), "{}", status.text);
+
+    let mut none = snapshot();
+    none.editable = false;
+    let mut f = opened(none);
+    open_server_input(&mut f);
+    assert!(server_input(&f).is_none());
+}
+
+#[test]
+fn the_server_row_shows_its_url_and_its_help() {
+    let mut f = opened(snapshot());
+    assert!(f.screen().contains("http://127.0.0.1:8443"));
+    focus(&mut f, Setting::Server);
+    assert!(f.screen().contains("checked before saving"));
 }

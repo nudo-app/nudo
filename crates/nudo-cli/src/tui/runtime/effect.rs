@@ -102,6 +102,8 @@ pub enum Feedback {
     ProjectRenamed(String),
     /// The project of this name is gone.
     ProjectDeleted(String),
+    /// The server URL was saved; the TUI keeps using the one it started with.
+    ServerSaved,
 }
 
 /// What is about to be deleted, and what goes with it, counted on the server: the
@@ -248,6 +250,7 @@ impl Effect {
                 super::settings::save(key, &value)?;
                 Ok(EffectResult::default())
             }
+            Self::SaveServer { url } => super::server_url::save(client, &url),
         }
     }
 }

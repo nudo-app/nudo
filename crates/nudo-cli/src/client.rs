@@ -117,6 +117,12 @@ impl Client {
         Self::with_timeout(server.to_string(), None, DEFAULT_TIMEOUT)
     }
 
+    /// A client for `server`, sending this one's token, that waits up to `timeout` and never
+    /// starts a server: to ask another server whether this token is good there.
+    pub(crate) fn probe(&self, server: &str, timeout: Duration) -> Self {
+        Self::with_timeout(server.to_string(), self.auth.clone(), timeout)
+    }
+
     /// The server's URL.
     pub(crate) fn server(&self) -> &str {
         &self.server

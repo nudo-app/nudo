@@ -34,6 +34,8 @@ pub enum InputKind {
     EditComment(CommentId),
     /// The name of a project.
     ProjectName(ProjectId),
+    /// The server URL of the settings tab.
+    ServerUrl,
     Search,
 }
 
@@ -147,7 +149,7 @@ impl Input {
             InputKind::Notes(_) | InputKind::Comment(_) | InputKind::EditComment(_) => {
                 field.multiline()
             }
-            InputKind::Due(_) | InputKind::Search => field,
+            InputKind::Due(_) | InputKind::ServerUrl | InputKind::Search => field,
         };
         Self { kind, field }
     }
@@ -206,6 +208,10 @@ impl Input {
                 Some(fl!("tui-prompt-notes-hint")),
             ),
             InputKind::ProjectName(_) => (fl!("tui-prompt-project-name"), None),
+            InputKind::ServerUrl => (
+                fl!("tui-prompt-server-url"),
+                Some(fl!("tui-prompt-server-url-hint")),
+            ),
             // Typed in the header, where `/` stands for the prompt.
             InputKind::Search => (String::new(), None),
         }
@@ -239,6 +245,7 @@ impl Input {
             InputKind::Add { .. }
                 | InputKind::Title(_)
                 | InputKind::ProjectName(_)
+                | InputKind::ServerUrl
                 | InputKind::Comment(_)
                 | InputKind::EditComment(_)
         ) && self.field.text().trim().is_empty()

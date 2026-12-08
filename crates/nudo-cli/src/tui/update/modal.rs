@@ -367,6 +367,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
         InputKind::Add { .. }
         | InputKind::Title(_)
         | InputKind::ProjectName(_)
+        | InputKind::ServerUrl
         | InputKind::Comment(_)
         | InputKind::EditComment(_)
             if text.trim().is_empty() =>
@@ -398,6 +399,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
         }),
         InputKind::EditComment(id) => app.comment_edit(id, text),
         InputKind::ProjectName(id) => Some(Effect::RenameProject(id, text)),
+        InputKind::ServerUrl => Some(Effect::SaveServer { url: text }),
     }
 }
 

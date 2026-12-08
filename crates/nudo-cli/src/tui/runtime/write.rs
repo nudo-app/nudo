@@ -14,7 +14,7 @@ use nudo_core::model::TaskId;
 use super::effect::{ConfirmDelete, Deleting, EffectResult, Feedback, LabelChoices, Select};
 use crate::error::{Error, Result};
 use crate::tui::app::drafts::DraftKey;
-use crate::tui::app::{App, Input, Modal, Viewpoint};
+use crate::tui::app::{App, Input, InputKind, Modal, Viewpoint};
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::label_picker::LabelPicker;
 use crate::tui::shared::dates;
@@ -65,6 +65,8 @@ pub struct PendingWrite {
     reorder: Option<(TaskId, Option<Anchor>)>,
     /// The draft of the text this write sends: dropped when it succeeds, kept when it fails.
     draft: Option<DraftKey>,
+    /// The server URL a save sends, to type again if the server there is refused.
+    server_url: Option<String>,
 }
 
 impl PendingWrite {
@@ -92,6 +94,10 @@ pub fn begin(app: &mut App, effect: &Effect) -> PendingWrite {
             .then(|| app.take_reorder_sent())
             .flatten(),
         draft: DraftKey::of_effect(effect),
+        server_url: match effect {
+            Effect::SaveServer { url } => Some(url.clone()),
+            _ => None,
+        },
     }
 }
 
@@ -230,6 +236,12 @@ fn failed(app: &mut App, pending: &PendingWrite, e: &Error, writes: bool) {
     if pending.draft.is_some() {
         why = fl!("tui-error-draft-kept", error = why);
     }
+    // A server that was refused comes back in the input, as typed, with the reason above.
+    if let Some(url) = &pending.server_url
+        && *app.modal() == Modal::None
+    {
+        app.open(Modal::Input(Input::new(InputKind::ServerUrl, url)));
+    }
     app.set_status(why, true);
 }
 
@@ -278,6 +290,7 @@ pub fn feedback_text(feedback: &Feedback) -> String {
     match feedback {
         Feedback::Done(title) => undoable(fl!("tui-task-done", title = title.as_str())),
         Feedback::Reopened(title) => undoable(fl!("tui-task-reopened", title = title.as_str())),
+        Feedback::ServerSaved => fl!("tui-settings-server-saved"),
         Feedback::Added(id) => fl!("tui-task-added", id = id.as_str()),
         Feedback::DueSet { date, time } => {
             undoable(fl!("tui-due-set", date = due_text(*date, *time)))

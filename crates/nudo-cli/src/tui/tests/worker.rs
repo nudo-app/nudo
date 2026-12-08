@@ -1934,6 +1934,9 @@ fn all_effects() -> Vec<Effect> {
             key: "tui.density",
             value: "compact".into(),
         },
+        Effect::SaveServer {
+            url: "http://x".into(),
+        },
     ];
     for effect in &effects {
         match effect {
@@ -1962,7 +1965,8 @@ fn all_effects() -> Vec<Effect> {
             | Effect::RenameProject(..)
             | Effect::AskDeleteProject { .. }
             | Effect::DeleteProject { .. }
-            | Effect::SaveSetting { .. } => {}
+            | Effect::SaveSetting { .. }
+            | Effect::SaveServer { .. } => {}
         }
     }
     effects
@@ -1981,6 +1985,7 @@ fn only_effects_that_change_something_write() {
                 | Effect::AskProjectLabels { .. }
                 | Effect::AskDeleteProject { .. }
                 | Effect::SaveSetting { .. }
+                | Effect::SaveServer { .. }
         );
         assert_eq!(effect.writes(), !reads, "{effect:?}");
     }

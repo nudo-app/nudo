@@ -129,6 +129,7 @@ What follows, good and bad, including what is not built yet.
 | [0084](0084-the-dashboard-is-a-screen-below-the-modals.md) | The dashboard is a screen below the modals | 2026-12-06 | Accepted; amended by 0085 and 0086 |
 | [0085](0085-the-dashboard-takes-clicks-on-its-own-buttons.md) | The dashboard takes clicks on its own buttons | 2026-12-07 | Accepted; amends 0084 |
 | [0086](0086-popups-and-the-search-take-the-mouse.md) | Popups and the search input take the mouse | 2026-12-08 | Accepted; amends 0042 and 0084 |
-| [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) | The TUI writes config.toml from the dashboard | 2026-12-08 | Accepted; amends 0047, amended by 0089 |
+| [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) | The TUI writes config.toml from the dashboard | 2026-12-08 | Accepted; amends 0047, amended by 0089 and 0090 |
 | [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md) | A project's completions arrive in UTC quarter hours | 2026-12-08 | Accepted |
 | [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) | The TUI also reloads blink, stage pill, key hints and author | 2026-12-08 | Accepted; amends 0047 and 0087 |
+| [0090](0090-the-settings-tab-checks-a-server-url-before-saving-it.md) | The settings tab checks a server URL before saving it | 2026-12-08 | Accepted; amends 0087 |

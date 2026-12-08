@@ -72,7 +72,7 @@ pub(crate) fn run(args: &LoginArgs, config: &Config, json: bool) -> Result<()> {
 
 /// The URL given to `nudo login`, as every request is built on it. It is a usage error if
 /// it has a query or a fragment, or is not an `http` or `https` address.
-fn server_url(raw: &str) -> Result<String> {
+pub(crate) fn server_url(raw: &str) -> Result<String> {
     let bad = || {
         Error::Usage(fl!(
             "cli-login-bad-url",

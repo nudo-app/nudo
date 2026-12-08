@@ -8,6 +8,7 @@ pub(in crate::tui) mod follow;
 pub(in crate::tui) mod live;
 pub(in crate::tui) mod msg;
 pub(in crate::tui) mod opener;
+pub(in crate::tui) mod server_url;
 pub(in crate::tui) mod settings;
 pub(in crate::tui) mod state;
 pub(in crate::tui) mod stats;

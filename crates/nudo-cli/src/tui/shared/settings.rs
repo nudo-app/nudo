@@ -14,17 +14,20 @@ pub enum Setting {
     Blink,
     StagePill,
     KeyHints,
+    /// The nudo server's URL, typed in an input and checked before it is saved.
+    Server,
 }
 
 impl Setting {
     /// Every row, in order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Theme,
         Self::Density,
         Self::Icons,
         Self::Blink,
         Self::StagePill,
         Self::KeyHints,
+        Self::Server,
     ];
 
     /// Its key in the config file.
@@ -36,7 +39,13 @@ impl Setting {
             Self::Blink => "tui.blink",
             Self::StagePill => "tui.stage_pill",
             Self::KeyHints => "tui.key_hints",
+            Self::Server => "server",
         }
+    }
+
+    /// Whether the row is typed in an input instead of picked among a few values.
+    pub const fn is_text(self) -> bool {
+        matches!(self, Self::Server)
     }
 
     /// The environment variable that wins over the file.
@@ -73,6 +82,7 @@ pub struct Snapshot {
     pub blink: Entry,
     pub stage_pill: Entry,
     pub key_hints: Entry,
+    pub server: Entry,
     /// The names of the themes that load.
     pub themes: Vec<String>,
 }
@@ -86,6 +96,7 @@ impl Snapshot {
             Setting::Blink => &self.blink,
             Setting::StagePill => &self.stage_pill,
             Setting::KeyHints => &self.key_hints,
+            Setting::Server => &self.server,
         }
     }
 
@@ -97,6 +108,7 @@ impl Snapshot {
             Setting::Icons | Setting::Blink | Setting::StagePill | Setting::KeyHints => {
                 vec!["true".to_owned(), "false".to_owned()]
             }
+            Setting::Server => Vec::new(),
         }
     }
 
@@ -153,6 +165,10 @@ mod tests {
                 value: "true".into(),
                 source: Source::Env,
             },
+            server: Entry {
+                value: "http://127.0.0.1:8443".into(),
+                source: Source::File,
+            },
             themes: vec!["default".into(), "mono".into()],
         }
     }
@@ -166,7 +182,8 @@ mod tests {
             Setting::Icons => Some(Setting::Blink),
             Setting::Blink => Some(Setting::StagePill),
             Setting::StagePill => Some(Setting::KeyHints),
-            Setting::KeyHints => None,
+            Setting::KeyHints => Some(Setting::Server),
+            Setting::Server => None,
         }
     }
 
@@ -197,6 +214,17 @@ mod tests {
         assert_eq!(s.stepped(Setting::Theme, 1), None);
         s.themes.clear();
         assert_eq!(s.stepped(Setting::Theme, 1), None);
+    }
+
+    #[test]
+    fn the_server_is_typed_and_has_nothing_to_step_to() {
+        let s = snapshot();
+        assert!(Setting::Server.is_text());
+        assert!(!Setting::Theme.is_text());
+        assert_eq!(Setting::Server.key(), "server");
+        assert_eq!(Setting::Server.env(), "NUDO_SERVER");
+        assert_eq!(s.stepped(Setting::Server, 1), None);
+        assert!(s.is_editable(Setting::Server));
     }
 
     #[test]

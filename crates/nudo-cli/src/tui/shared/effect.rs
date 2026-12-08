@@ -165,6 +165,11 @@ pub enum Effect {
         key: &'static str,
         value: String,
     },
+    /// Saves the server URL typed in the settings tab once the server there has answered as
+    /// a nudo (ADR 0090). It touches no server of the app: only the one being checked.
+    SaveServer {
+        url: String,
+    },
 }
 
 impl Effect {
@@ -183,7 +188,8 @@ impl Effect {
             | Self::AskDeleteTask { .. }
             | Self::AskLabels { .. }
             | Self::AskProjectLabels { .. }
-            | Self::SaveSetting { .. } => false,
+            | Self::SaveSetting { .. }
+            | Self::SaveServer { .. } => false,
             Self::SetDone { .. }
             | Self::SetLabels { .. }
             | Self::Add { .. }

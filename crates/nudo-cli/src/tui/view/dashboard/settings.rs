@@ -24,6 +24,9 @@ struct Row {
     focused: bool,
     /// The row can be changed.
     editable: bool,
+    /// The value is typed in an input, so it is not padded to the others' width nor
+    /// shown between arrows.
+    typed: bool,
 }
 
 /// What the settings tab shows.
@@ -56,6 +59,7 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
                 source,
                 focused: setting == focus,
                 editable: snapshot.is_editable(setting),
+                typed: setting.is_text(),
             }
         })
         .collect();
@@ -67,6 +71,7 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         (true, Setting::Blink) => fl!("tui-settings-help-blink"),
         (true, Setting::StagePill) => fl!("tui-settings-help-stage-pill"),
         (true, Setting::KeyHints) => fl!("tui-settings-help-key-hints"),
+        (true, Setting::Server) => fl!("tui-settings-help-server"),
     };
     SettingsBody {
         note: fl!("tui-settings-scope"),
@@ -85,6 +90,7 @@ fn label(setting: Setting) -> String {
         Setting::Blink => fl!("tui-settings-blink"),
         Setting::StagePill => fl!("tui-settings-stage-pill"),
         Setting::KeyHints => fl!("tui-settings-key-hints"),
+        Setting::Server => fl!("tui-settings-server"),
     }
 }
 
@@ -108,7 +114,13 @@ impl SettingsBody {
     fn lines(&self) -> Vec<Line<'static>> {
         let theme = self.theme;
         let label_width = self.rows.iter().map(|r| r.label.width()).max().unwrap_or(0);
-        let value_width = self.rows.iter().map(|r| r.value.width()).max().unwrap_or(0);
+        let value_width = self
+            .rows
+            .iter()
+            .filter(|r| !r.typed)
+            .map(|r| r.value.width())
+            .max()
+            .unwrap_or(0);
         let mut lines = vec![
             Line::styled(format!("  {}", self.note), theme.dim()),
             Line::raw(""),
@@ -128,7 +140,9 @@ impl SettingsBody {
             } else {
                 (theme.dim(), theme.dim())
             };
-            let value = if row.focused && row.editable {
+            let value = if row.typed {
+                format!("  {}  ", row.value)
+            } else if row.focused && row.editable {
                 format!("‹ {} ›", pad(&row.value, value_width))
             } else {
                 format!("  {}  ", pad(&row.value, value_width))
