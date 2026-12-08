@@ -313,7 +313,8 @@ tui-start-retry = Нажмите r, чтобы повторить, или q, ч�
 tui-start-quit = Нажмите q, чтобы выйти.
 tui-saving = Сохранение… клавиши, которые что-то меняют, ждут завершения.
 
-tui-header-labels-button = [метки]
+tui-header-labels-button = метки
+tui-header-factory-button = фабрика
 tui-header-done = выполнено: { $what }
 tui-done-recent = сегодня/вчера
 tui-done-all = все

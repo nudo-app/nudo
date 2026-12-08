@@ -310,7 +310,8 @@ tui-start-retry = Drücke r für einen neuen Versuch oder q zum Beenden.
 tui-start-quit = Drücke q zum Beenden.
 tui-saving = Wird gespeichert… Tasten, die etwas ändern, warten darauf.
 
-tui-header-labels-button = [Labels]
+tui-header-labels-button = Labels
+tui-header-factory-button = Fabrik
 tui-header-done = erledigt: { $what }
 tui-done-recent = heute/gestern
 tui-done-all = alle

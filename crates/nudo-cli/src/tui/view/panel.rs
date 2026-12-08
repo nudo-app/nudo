@@ -267,14 +267,11 @@ pub(super) fn top_line(row: Rect, buf: &mut Buffer, theme: Theme) {
     }
 }
 
-/// The factory button, `⚒` (not Nerd Font, like the `⚙` of the header) with two columns in
-/// both modes, so that a terminal that paints it wide does not cover the next column.
-const FACTORY_BUTTON: &str = "⚒ ";
-
 /// Draws the buttons that switch the factory view, choose the completed tasks, filter the
-/// list by labels and search it at the right of `row`, the top edge of the list, before the
-/// room of the button that maximizes it, with a blank before the first and after the last,
-/// and returns where to click them. Those that do not fit go, from the first. The factory
+/// list by labels and search it centered on `row`, the top edge of the list, between the
+/// buttons at its ends, with a blank before the first and after the last,
+/// and returns where to click them. Without icons each one is its name in a box, and when the
+/// names do not all fit, its key; those that still do not fit go, from the first. The factory
 /// view lists no completed task, so it has no button for them (ADR 0097).
 pub(super) fn list_buttons(
     icons: bool,
@@ -283,48 +280,83 @@ pub(super) fn list_buttons(
     buf: &mut Buffer,
     theme: Theme,
 ) -> Vec<(Rect, HeaderButton)> {
-    let done = if icons {
-        format!("{} ", icons::DONE_FILTER)
-    } else {
-        format!("[{}]", fl!("tui-hint-completed"))
-    };
-    let (labels, search) = if icons {
-        (format!("{} ", icons::TAG), format!("{} ", icons::SEARCH))
-    } else {
-        (
-            fl!("tui-header-labels-button"),
-            format!("[{}]", fl!("tui-hint-search")),
-        )
-    };
-    let mut buttons = vec![(FACTORY_BUTTON.to_string(), HeaderButton::Factory)];
+    // Each button: its icon, or its name in a box; when the names do not all fit, the key
+    // that does the same in a box.
+    let mut buttons = vec![(
+        icons::FACTORY,
+        fl!("tui-header-factory-button"),
+        "v",
+        HeaderButton::Factory,
+    )];
     if !factory {
-        buttons.push((done, HeaderButton::CycleDone));
+        buttons.push((
+            icons::DONE_FILTER,
+            fl!("tui-hint-completed"),
+            "c",
+            HeaderButton::CycleDone,
+        ));
     }
-    buttons.push((labels, HeaderButton::FilterLabels));
-    buttons.push((search, HeaderButton::Search));
+    buttons.push((
+        icons::TAG,
+        fl!("tui-header-labels-button"),
+        "l",
+        HeaderButton::FilterLabels,
+    ));
+    buttons.push((
+        icons::SEARCH,
+        fl!("tui-hint-search"),
+        "s",
+        HeaderButton::Search,
+    ));
     if row.height == 0 {
         return Vec::new();
     }
     // From the right: the corner, a `─`, the maximize button's two columns and its blank
-    // (five columns, `maximize_button`), then a `─` and the blank after the last button.
-    let last_end = row.right().saturating_sub(7);
-    let mut end = last_end;
-    let mut drawn = Vec::new();
-    for (text, which) in buttons.into_iter().rev() {
-        let width = to_u16(text.width());
-        let Some(x) = end.checked_sub(width).filter(|x| *x >= row.x + 4) else {
-            break;
+    // (five columns, `maximize_button`), then three `─` and the blank after the last button.
+    let last_end = row.right().saturating_sub(9);
+    let room = usize::from(last_end.saturating_sub(row.x + 4));
+    let names: usize = buttons.iter().map(|(_, name, ..)| name.width() + 3).sum();
+    let short = names.saturating_sub(1) > room;
+    let buttons = buttons.into_iter().map(|(icon, name, key, which)| {
+        let text = match (icons, short) {
+            (true, _) => format!("{icon} "),
+            (false, false) => format!(" {name} "),
+            (false, true) => format!(" {key} "),
         };
+        (text, which)
+    });
+    let mut buttons: Vec<_> = buttons.collect();
+    // The width of the buttons with a blank between each two.
+    let total = |buttons: &[(String, HeaderButton)]| {
+        let widths: usize = buttons.iter().map(|(text, _)| text.width() + 1).sum();
+        to_u16(widths.saturating_sub(1))
+    };
+    while !buttons.is_empty() && usize::from(total(&buttons)) > room {
+        buttons.remove(0);
+    }
+    if buttons.is_empty() {
+        return Vec::new();
+    }
+    // Centered on the panel, but never over the buttons at either end.
+    let width = total(&buttons);
+    let centered = (row.x + row.width / 2).saturating_sub(width / 2);
+    let mut x = centered.clamp(row.x + 4, last_end - width);
+    buf[(x - 1, row.y)].set_symbol(" ");
+    let mut drawn = Vec::new();
+    for (text, which) in buttons {
+        let width = to_u16(text.width());
         let at = Rect::new(x, row.y, width, 1);
-        buf[(x - 1, row.y)].set_symbol(" ");
         let on = which == HeaderButton::Factory && factory;
         let color = if on { theme.warning() } else { theme.accent() };
-        Paragraph::new(Line::styled(text, Style::new().fg(color))).render(at, buf);
+        let style = if icons {
+            Style::new().fg(color)
+        } else {
+            Style::new().fg(color).bg(theme.selection_bg())
+        };
+        Paragraph::new(Line::styled(text, style)).render(at, buf);
+        buf[(x + width, row.y)].set_symbol(" ");
         drawn.push((at, which));
-        end = x - 1;
-    }
-    if !drawn.is_empty() {
-        buf[(last_end, row.y)].set_symbol(" ");
+        x += width + 1;
     }
     drawn
 }

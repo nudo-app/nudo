@@ -1735,7 +1735,7 @@ fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
 }
 
 #[test]
-fn a_lone_list_has_an_accent_line_above_it_with_its_buttons_at_the_right() {
+fn a_lone_list_has_an_accent_line_above_it_with_its_buttons_centered() {
     use crate::tui::app::frame_map::HeaderButton;
 
     let mut f = fixture();
@@ -1749,10 +1749,16 @@ fn a_lone_list_has_an_accent_line_above_it_with_its_buttons_at_the_right() {
     assert!(row.ends_with("──────"), "{row}");
     assert_eq!(buffer[(4, 2)].fg, Theme::default().accent());
     assert_eq!(buffer[(59, 2)].fg, Theme::default().accent());
-    // Before the room of the button that maximizes, the list's buttons.
-    let buttons_text = "⚒  [completed] [labels] [search]";
+    // The list's buttons, each in a box, centered on the line.
+    let buttons_text = " factory   completed   labels   search ";
     let at = row.find(buttons_text).expect(&row);
-    assert_eq!(row[at..].chars().count(), buttons_text.chars().count() + 7);
+    let start = row[..at].chars().count();
+    let end = start + buttons_text.chars().count();
+    assert!(start.abs_diff(60 - end) <= 1, "{row}");
+    assert_eq!(
+        buffer[(u16::try_from(start).unwrap(), 2)].bg,
+        Theme::default().selection_bg()
+    );
     let buttons: Vec<HeaderButton> = f
         .app
         .frame_map()
@@ -1764,17 +1770,17 @@ fn a_lone_list_has_an_accent_line_above_it_with_its_buttons_at_the_right() {
     assert_eq!(
         buttons,
         [
-            HeaderButton::Search,
-            HeaderButton::FilterLabels,
-            HeaderButton::CycleDone,
             HeaderButton::Factory,
+            HeaderButton::CycleDone,
+            HeaderButton::FilterLabels,
+            HeaderButton::Search,
         ]
     );
-    // A narrow list keeps those that fit, from the right.
+    // A narrow list shows every button by its key.
     let screen = render(&mut f.app, 30, 15);
     let row = screen.lines().find(|l| l.starts_with(" «")).unwrap();
-    assert!(row.contains("[labels] [search]"), "{screen}");
-    assert!(!row.contains("[completed]"), "{screen}");
+    assert!(row.contains(" v   c   l   s "), "{screen}");
+    assert!(!row.contains("labels"), "{screen}");
 }
 
 #[test]

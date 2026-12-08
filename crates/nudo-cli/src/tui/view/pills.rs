@@ -106,7 +106,7 @@ pub(super) fn stage_to_show(task: &Task) -> Option<Stage> {
 
 /// The mark before a stage's name without icons, telling it is set automatically and not a
 /// label; with icons, [`icons::AUTO`] takes its place.
-pub(super) const AUTO_MARK: &str = "⚙";
+pub(super) const AUTO_MARK: &str = "ϟ";
 
 /// The pill of a stage: its translated name after an automatic mark (a bolt with icons,
 /// [`AUTO_MARK`] without), as bare text with no padding in the stage's colour, or in the quiet

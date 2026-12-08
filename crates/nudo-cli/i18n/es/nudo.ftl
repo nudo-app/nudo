@@ -308,7 +308,8 @@ tui-start-retry = Pulsa r para reintentar o q para salir.
 tui-start-quit = Pulsa q para salir.
 tui-saving = Guardando… las teclas que cambian algo esperan a que termine.
 
-tui-header-labels-button = [etiquetas]
+tui-header-labels-button = etiquetas
+tui-header-factory-button = fábrica
 tui-header-done = completadas: { $what }
 tui-done-recent = hoy/ayer
 tui-done-all = todas

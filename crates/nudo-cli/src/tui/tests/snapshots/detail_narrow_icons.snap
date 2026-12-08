@@ -2,7 +2,8 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "40x30: `due today` alone over the whole width with icons, the list button as an icon"
 ---
-| nudo  (/srv/code/nudo)  done: today   |
+|   nudo  (/srv/code/nudo)             |
+| done: today                            |
 |                                        |
 |   ────────────────────────────────────|
 |                                        |
@@ -21,12 +22,11 @@ description: "40x30: `due today` alone over the whole width with icons, the list
 |                                       █|
 |╭───────────────╮                      █|
 |│ SUBTASKS  0/1 ╰───────────────────── █|
-|                                       █|
-|  ○ a subtask                          █|
+|                                        |
+|  ○ a subtask                           |
 |                                        |
 |╭───────╮                               |
 |│ NOTES ╰─────────────────────────────  |
-|                                        |
 |                                        |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  esc close  ← tasks  a add  x done     |

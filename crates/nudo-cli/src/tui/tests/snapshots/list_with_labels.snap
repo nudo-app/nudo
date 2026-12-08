@@ -4,7 +4,7 @@ description: "100x20: the All view with label pills after the due date and the p
 ---
 | All                                                                                done: today ✕   |
 |                                                                                                    |
-|╭────────────────────────── « ─╮╭─────────────────────────── ⚒  [completed] [labels] [search] ─────╮|
+|╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
 |│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ nudo › late one                                              █|
 |│  vx.y.z                      │▐     ◷ 15 Oct  bug   priority: high                               █|

@@ -4,7 +4,7 @@ description: "100x60: the help popup over the list"
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
-|╭────────────────────────── « ─╮╭─────────────────────────── ⚒  [completed] [labels] [search] ─────╮|
+|╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     │|
 |│  vx.y.z                      │▐     ◷ 15 Oct                                                     │|

@@ -118,7 +118,7 @@ What follows, good and bad, including what is not built yet.
 | [0073](0073-the-theme-says-which-stages-blink.md) | The theme says which stages blink | 2026-12-03 | Accepted; amends 0072; amended by 0081 |
 | [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md) | Automatic pills are square, and a task shows its stage as one | 2026-12-03 | Accepted; amends 0072; amended by 0076 |
 | [0075](0075-pill-text-is-black-or-white-by-apca.md) | Pill text is black or white by APCA | 2026-12-03 | Accepted; amends 0029 |
-| [0076](0076-automatic-marks-are-text-and-the-project-leads-the-title.md) | Automatic marks are text, and the project leads the title | 2026-12-05 | Accepted; amends 0074 |
+| [0076](0076-automatic-marks-are-text-and-the-project-leads-the-title.md) | Automatic marks are text, and the project leads the title | 2026-12-05 | Accepted; amends 0074, amended by 0098 |
 | [0077](0077-a-highlighted-comment-has-a-faint-background.md) | A highlighted comment has a faint background, and its byline is a plain line | 2026-12-06 | Accepted; amends 0030, 0045 and 0061 |
 | [0078](0078-the-code-of-the-notes-is-lavender.md) | The code of the notes is lavender | 2026-12-06 | Accepted; amends 0055 |
 | [0079](0079-links-are-underlined-with-dots.md) | Links are underlined with dots | 2026-12-06 | Accepted |
@@ -139,4 +139,5 @@ What follows, good and bad, including what is not built yet.
 | [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md) | Remote links: every known forge, any web URL, and several tasks per item | 2026-12-08 | Accepted; amends 0038, 0039 and 0046 |
 | [0095](0095-project-keys-use-the-forges-repo-path.md) | Project keys use the forge's repo path | 2026-12-08 | Accepted; amends 0010, 0023 and 0071 |
 | [0096](0096-the-detail-shows-the-comments-oldest-first.md) | The detail shows the comments oldest first, the newest at the end | 2026-12-08 | Accepted; amends 0077 and 0030 |
-| [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072 |
+| [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072, amended by 0098 |
+| [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) | The list's buttons and the stage marks are quieter | 2026-12-08 | Accepted; amends 0097 and 0076 |

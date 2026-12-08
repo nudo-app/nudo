@@ -305,7 +305,8 @@ tui-start-retry = 按 r 重试，或按 q 退出。
 tui-start-quit = 按 q 退出。
 tui-saving = 正在保存…会更改内容的按键需等待完成。
 
-tui-header-labels-button = [标签]
+tui-header-labels-button = 标签
+tui-header-factory-button = 工厂
 tui-header-done = 已完成：{ $what }
 tui-done-recent = 今天/昨天
 tui-done-all = 全部

@@ -5,7 +5,7 @@ description: "40x16: the narrow list in Japanese, two cells per character"
 | ⚙ nudo [git] (/srv/code/nudo)          |
 | 完了：今日 ✕                           |
 |                                        |
-| «  ⚒  [完了済み] [ラベル] [検索] ──────|
+| «  ────────  v   c   l   s  ───────────|
 | ⏷ 期限切れ  1                         █|
 |▌  ○ late one                          █|
 |▌    ◷ 10月15日                        █|

@@ -1,4 +1,4 @@
-//! The factory view (ADR 0097): `v` or the ⚒ button group the list by stage.
+//! The factory view (ADR 0097): `v` or the factory button group the list by stage.
 
 use nudo_core::model::Stage;
 
@@ -177,17 +177,24 @@ fn the_button_switches_the_factory_and_the_completed_filter_button_goes_while_it
 }
 
 #[test]
-fn the_button_is_two_columns_with_and_without_icons() {
+fn the_button_is_a_factory_icon_with_icons_and_its_name_without() {
+    let factory_rect = |f: &Fixture| {
+        f.app
+            .frame_map()
+            .header
+            .iter()
+            .find(|(_, b)| *b == HeaderButton::Factory)
+            .map(|(r, _)| *r)
+    };
     let mut f = Fixture::standard().with_icons().build();
     let screen = render(&mut f.app, 100, 20);
-    assert!(screen.contains("⚒  "), "{screen}");
-    let rect = f
-        .app
-        .frame_map()
-        .header
-        .iter()
-        .find(|(_, b)| *b == HeaderButton::Factory);
-    assert_eq!(rect.map(|(r, _)| r.width), Some(2));
+    assert!(screen.contains("\u{f275} "), "{screen}");
+    assert_eq!(factory_rect(&f).map(|r| r.width), Some(2));
+
+    let mut f = Fixture::standard().build();
+    let screen = render(&mut f.app, 100, 20);
+    assert!(screen.contains(" factory "), "{screen}");
+    assert_eq!(factory_rect(&f).map(|r| r.width), Some(9));
 }
 
 #[test]
@@ -231,14 +238,15 @@ fn the_factory_is_remembered_by_the_app_and_loading_wins_over_the_headers() {
 }
 
 #[test]
-fn a_header_has_the_color_of_its_stage() {
+fn every_header_has_the_same_neutral_color() {
     let mut f = fixture();
     f.press(KeyCode::Char('v'));
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
-    let theme = Theme::default();
-    let wip = theme.stage(Stage::Wip).fg.unwrap_or(theme.accent());
-    let (x, y) = spot(&buffer_text(buffer), "in progress");
-    assert_eq!(buffer[(x, y)].fg, wip);
+    let neutral = Theme::default().soft_text();
+    for title in ["open", "in progress", "needs input"] {
+        let (x, y) = spot(&buffer_text(buffer), title);
+        assert_eq!(buffer[(x, y)].fg, neutral, "{title}");
+    }
 }

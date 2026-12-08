@@ -305,7 +305,8 @@ tui-start-retry = r で再試行、q で終了します。
 tui-start-quit = q で終了します。
 tui-saving = 保存中… 変更を行うキーは完了を待ちます。
 
-tui-header-labels-button = [ラベル]
+tui-header-labels-button = ラベル
+tui-header-factory-button = ファクトリー
 tui-header-done = 完了：{ $what }
 tui-done-recent = 今日/昨日
 tui-done-all = すべて

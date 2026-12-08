@@ -198,7 +198,7 @@ nudo config set tui.icons false   # or NUDO_TUI_ICONS=false
 
 `tui.blink` is on by default: the symbol of a task in a stage the theme marks `blink = true` (`wip`, `on-review` and `ci` in the default theme) alternates `○` and `●` in the stage colour, every half second and all in sync. Set `tui.blink` to false (or `NUDO_TUI_BLINK=false`) for a steady `○`.
 
-`tui.stage_pill` is on by default: a task in a stage shows its name after a bolt (with `tui.icons`) or `⚙`, as text in the stage colour with no box, first among its pills (before the date, `waiting` and the labels), in the list and under the subtasks of the detail. It never blinks, and a completed task has none. Set `tui.stage_pill` to false (or `NUDO_TUI_STAGE_PILL=false`) to keep only the symbol.
+`tui.stage_pill` is on by default: a task in a stage shows its name after a bolt (with `tui.icons`) or `ϟ`, as text in the stage colour with no box, first among its pills (before the date, `waiting` and the labels), in the list and under the subtasks of the detail. It never blinks, and a completed task has none. Set `tui.stage_pill` to false (or `NUDO_TUI_STAGE_PILL=false`) to keep only the symbol.
 
 `tui.key_hints` is on by default: the footer shows the keys that do something now, with `? help` at the right. Set `tui.key_hints` to false (or `NUDO_TUI_KEY_HINTS=false`) to hide them and give their row to the list; `?` still opens the help, and messages, errors, inputs and confirmations still show at the bottom.
 

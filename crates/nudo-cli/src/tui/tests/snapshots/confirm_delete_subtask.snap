@@ -2,7 +2,7 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x30: the question before deleting the subtask highlighted in the detail"
 ---
-| nudo [git] (/srv/code/nudo)                                                          done: today   |
+| ⚙ nudo [git] (/srv/code/nudo)                                                        done: today   |
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭─ « ──────────────────────────────────────────────────────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││                                                                  │|

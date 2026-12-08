@@ -31,6 +31,8 @@ pub const TAG: &str = "\u{f02b}";
 pub const DONE_FILTER: &str = "\u{f046}";
 /// Magnifying glass (`nf-fa-search`), the button that searches the list.
 pub const SEARCH: &str = "\u{f002}";
+/// Factory (`nf-fa-industry`), the button that switches the factory view.
+pub const FACTORY: &str = "\u{f275}";
 /// Laptop (`nf-fa-laptop`), a server on this machine.
 pub const LOCAL: &str = "\u{f109}";
 /// Server (`nf-fa-server`), before the warning that the server speaks another API level.

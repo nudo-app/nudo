@@ -2,7 +2,7 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "28x34: `due today` alone in 28 columns, less than a panel: drawn at 32 and cut at the right edge"
 ---
-| nudo [git] (/srv/code…)    |
+| ⚙ nudo [git] (/srv/co…)    |
 | done: today                |
 |                            |
 | «  ────────────────────────|

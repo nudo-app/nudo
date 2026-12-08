@@ -4,7 +4,7 @@ description: "127x36: `due today` open beside the list, one dependency with a ti
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                                                 done: today ✕   |
 |                                                                                                                               |
-|╭────────────────────────── « ─╮╭───────── ⚒  [completed] [labels] [search] ─ ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
+|╭────────────────────────── « ─╮╭────────────────  v   c   l   s  ─────────── ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                   ││                                           │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 ││   ○ A dependency whose title is long enough to ││ ○ due today                               █|
 |│  vx.y.z                      ││     wrap inside its own cell of the table      ││╭───────────┬────────────────────────────╮ █|

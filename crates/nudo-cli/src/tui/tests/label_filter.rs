@@ -162,7 +162,7 @@ fn the_list_s_edge_has_the_button_and_the_header_the_labels_always() {
     give_labels(&mut f.app, f.late, &[("bug", "d93f0b")]);
     let screen = f.screen();
     let edge = screen.lines().nth(2).unwrap();
-    assert!(edge.contains("[labels]"), "{screen}");
+    assert!(edge.contains(" l "), "the short form: {screen}");
     let (_, y) = button_at(&f.app, HeaderButton::FilterLabels).expect("the button");
     assert_eq!(y, 2, "on the list's top edge: {screen}");
     assert!(button_at(&f.app, HeaderButton::ClearLabels).is_none());
@@ -174,13 +174,14 @@ fn the_list_s_edge_has_the_button_and_the_header_the_labels_always() {
     assert!(button_at(&f.app, HeaderButton::ClearLabels).is_some());
     assert!(button_at(&f.app, HeaderButton::RemoveLabel(0)).is_some());
 
-    // The open task alone in a narrow window: the labels show, but not the buttons.
+    // The open task alone in a narrow window: the labels show, but not their buttons; the
+    // dashboard's gear stays.
     f.focus(Focus::Detail);
     let screen = f.screen();
     assert!(screen.contains(" bug "), "{screen}");
-    assert!(!screen.contains("[labels]"), "{screen}");
     assert!(!screen.contains('✕'), "{screen}");
-    assert_eq!(f.app.frame_map().header, []);
+    let header: Vec<_> = f.app.frame_map().header.iter().map(|(_, b)| *b).collect();
+    assert_eq!(header, [HeaderButton::Dashboard]);
 }
 
 #[test]

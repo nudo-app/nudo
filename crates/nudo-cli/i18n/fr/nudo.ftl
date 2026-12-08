@@ -310,7 +310,8 @@ tui-start-retry = Appuyez sur r pour réessayer ou sur q pour quitter.
 tui-start-quit = Appuyez sur q pour quitter.
 tui-saving = Enregistrement… les touches qui modifient quelque chose attendent la fin.
 
-tui-header-labels-button = [étiquettes]
+tui-header-labels-button = étiquettes
+tui-header-factory-button = usine
 tui-header-done = terminées : { $what }
 tui-done-recent = aujourd'hui/hier
 tui-done-all = toutes

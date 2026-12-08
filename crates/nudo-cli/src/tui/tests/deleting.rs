@@ -441,9 +441,10 @@ fn selection_drawn(app: &mut App) -> bool {
     draw(&mut terminal, app);
     let bg = app.chrome().theme().selection_bg();
     let buffer = terminal.backend().buffer();
-    // Right of the sidebar, which marks its current view the same way.
+    // Right of the sidebar, which marks its current view the same way, and below the list's
+    // top edge, whose written buttons have that background too.
     let area = buffer.area;
-    (view::SIDEBAR_WIDTH..area.width).any(|x| (0..area.height).any(|y| buffer[(x, y)].bg == bg))
+    (view::SIDEBAR_WIDTH..area.width).any(|x| (3..area.height).any(|y| buffer[(x, y)].bg == bg))
 }
 
 /// `due today` open in the detail and deleted, with its subtask.

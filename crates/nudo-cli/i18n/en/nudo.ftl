@@ -381,8 +381,10 @@ tui-start-retry = Press r to try again, or q to quit.
 tui-start-quit = Press q to quit.
 tui-saving = Saving… keys that change something wait for it.
 
-# List's top edge: the button that opens the label filter, without `tui.icons`.
-tui-header-labels-button = [labels]
+# List's top edge, without `tui.icons`: the button that opens the label filter, and the
+# one that switches the factory view (tasks grouped by stage). Each is drawn in a box.
+tui-header-labels-button = labels
+tui-header-factory-button = factory
 # Header, among the filters: which completed tasks the list shows (see the
 # `tui-done-*` messages).
 tui-header-done = done: { $what }

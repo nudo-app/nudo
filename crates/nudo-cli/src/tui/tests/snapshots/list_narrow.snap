@@ -5,7 +5,7 @@ description: "40x16: the list alone, too narrow for the sidebar, and the header 
 | ⚙ nudo [git] (/srv/code/nudo)          |
 | done: today ✕                          |
 |                                        |
-| «  [completed] [labels] [search] ──────|
+| «  ────────  v   c   l   s  ───────────|
 | ⏷ Overdue  1                          █|
 |▌  ○ late one                          █|
 |▌    ◷ 15 Oct                          █|

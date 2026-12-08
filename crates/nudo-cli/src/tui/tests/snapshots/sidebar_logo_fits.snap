@@ -4,7 +4,7 @@ description: "100x20: the least height that shows the logo above the views, with
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
-|╭────────────────────────── « ─╮╭─────────────────────────── ⚒  [completed] [labels] [search] ─────╮|
+|╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
 |│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     █|
 |│  vx.y.z                      │▐     ◷ 15 Oct                                                     █|

@@ -162,8 +162,11 @@ fn unmarked_row_text(
         SectionKey::Overdue => theme.danger(),
         SectionKey::Today => theme.warning(),
         SectionKey::CompletedToday => theme.success(),
-        SectionKey::Stage(stage) => theme.stage(stage).fg.unwrap_or(theme.accent()),
-        SectionKey::Completed | SectionKey::CompletedResults | SectionKey::Yesterday => faded,
+        SectionKey::Stage(_) => theme.soft_text(),
+        SectionKey::Completed
+        | SectionKey::CompletedResults
+        | SectionKey::Yesterday
+        | SectionKey::NoDate => faded,
         _ => theme.accent(),
     };
     let icon = match key {
@@ -605,6 +608,24 @@ mod tests {
             color(SectionKey::Yesterday, "Completed yesterday"),
             Some(theme.dim_color())
         );
+    }
+
+    #[test]
+    fn the_no_date_header_is_dimmed_and_bold() {
+        let tasks = Tasks::default();
+        let theme = Theme::default();
+        let header = Row::Section {
+            key: SectionKey::NoDate,
+            title: "No date".into(),
+            count: 1,
+            more: 0,
+            collapsed: false,
+        };
+        let mut rows = ListRows::new(tasks.context(false), 30);
+        let text = row_text(&mut rows, &header, Some(SectionKey::NoDate), false);
+        let style = text.lines[0].spans[0].style;
+        assert_eq!(style.fg, Some(theme.dim_color()));
+        assert!(style.add_modifier.contains(ratatui::style::Modifier::BOLD));
     }
 
     #[test]
