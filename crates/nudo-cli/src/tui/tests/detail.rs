@@ -463,7 +463,7 @@ fn local(date: &str, time: &str) -> chrono::DateTime<chrono::Utc> {
 }
 
 #[test]
-fn comments_follow_the_notes_newest_first() {
+fn comments_follow_the_notes_oldest_first() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
@@ -485,10 +485,10 @@ fn comments_follow_the_notes_newest_first() {
     let order = [
         "the notes",
         "COMMENTS  2",
-        "today 09:05",
-        "a second one",
         "15 Oct 12:00",
         "the first comment",
+        "today 09:05",
+        "a second one",
     ]
     .map(|text| spot(&screen, text).1);
     assert!(order.is_sorted(), "{order:?}: {screen}");

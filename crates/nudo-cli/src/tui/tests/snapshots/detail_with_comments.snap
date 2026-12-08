@@ -31,6 +31,11 @@ description: "127x52: `due today` open beside the list, with two comments after 
 |│                              ││                                                ││╭─────────────╮                            │|
 |│                              ││                                                │││ COMMENTS  2 ╰─────────────── + comment ──│|
 |│                              ││                                                ││                                           │|
+|│                              ││                                                ││ 17 Oct 12:00                         ✎  ✕ │|
+|│                              ││                                                ││ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │|
+|│                              ││                                                ││ Should this wait for the release?         │|
+|│                              ││                                                ││                                           │|
+|│                              ││                                                ││                                           │|
 |│                              ││                                                ││ today 09:05                          ✎  ✕ │|
 |│                              ││                                                ││ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │|
 |│                              ││                                                ││ Not really:                               │|
@@ -39,11 +44,6 @@ description: "127x52: `due today` open beside the list, with two comments after 
 |│                              ││                                                ││ • and nudo ships it with a long line that │|
 |│                              ││                                                ││   has to wrap under the bullet of its     │|
 |│                              ││                                                ││   item                                    │|
-|│                              ││                                                ││                                           │|
-|│                              ││                                                ││                                           │|
-|│                              ││                                                ││ 17 Oct 12:00                         ✎  ✕ │|
-|│                              ││                                                ││ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │|
-|│                              ││                                                ││ Should this wait for the release?         │|
 |│                              ││                                                ││                                           │|
 |│                              ││                                                ││                                           │|
 |│                              ││                                                ││                                           │|

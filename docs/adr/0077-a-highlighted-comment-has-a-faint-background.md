@@ -1,6 +1,6 @@
 # 0077. A highlighted comment has a faint background, and its byline is a plain line
 
-- Status: Accepted; amends [0030](0030-task-comments.md), [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) and [0061](0061-a-highlighted-comment-is-marked-by-a-thin-bar.md)
+- Status: Accepted; amends [0030](0030-task-comments.md), [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) and [0061](0061-a-highlighted-comment-is-marked-by-a-thin-bar.md); point 8 amended by [0096](0096-the-detail-shows-the-comments-oldest-first.md)
 - Date: 2026-12-06
 
 ## Context

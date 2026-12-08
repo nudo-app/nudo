@@ -27,7 +27,8 @@ pub enum DetailItem {
 }
 
 /// A comment the last frame had at the top of the comments in sight, to keep it where it is
-/// when comments appear above it (newest first, a new one comes in at the top).
+/// when what is above it changes (a comment deleted or edited from another client, the notes
+/// growing or shrinking).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommentAnchor {
     pub comment: CommentId,
@@ -303,7 +304,7 @@ impl App {
     }
 
     /// Highlights `comment`, just added to `task`, if that is still the open task: the next
-    /// frame brings it into sight, at the top of the comments, newest first.
+    /// frame brings it into sight, coming in from below, at the end of the comments.
     pub fn highlight_new_comment(&mut self, task: TaskId, comment: CommentId) {
         if self.detail.task() == Some(task) {
             self.detail.highlight(Some(DetailItem::Comment(comment)));

@@ -70,7 +70,7 @@ pub(super) struct CommentsProps<'a> {
     pub icons: bool,
 }
 
-/// The task's comments, newest first, on lines `width` columns wide, under a tab, each one
+/// The task's comments, oldest first, the newest at the end, on lines `width` columns wide, under a tab, each one
 /// between two lines of padding, then a rule with a button that adds a comment, to go from
 /// the detail's line `first` on. Each line comes with the comment it shows, if any; the
 /// tab's lines show the button that adds a comment when it fits. Where the buttons are, and
@@ -108,8 +108,7 @@ pub(super) fn comment_lines(props: &CommentsProps, width: usize, first: usize) -
         })
         .collect();
     let mut links = Vec::new();
-    // Newest first.
-    for comment in comments.iter().rev() {
+    for comment in comments {
         let item = Some(DetailItem::Comment(comment.id));
         let (rows, comment_links, spots) = one_comment(props, comment, width);
         let ids = hyperlink::count(&links);
@@ -586,9 +585,9 @@ mod tests {
         assert_eq!(texts[8], "");
         let rules = texts.iter().filter(|t| t.starts_with('╌')).count();
         assert_eq!(rules, 2, "one under each byline, none between comments");
-        // Newest first: the second comment comes before the first.
-        assert_eq!(laid.lines[3].1, Some(DetailItem::Comment(t.comments[1].id)));
-        assert_eq!(laid.lines[8].1, Some(DetailItem::Comment(t.comments[0].id)));
+        // Oldest first: the first comment comes before the second.
+        assert_eq!(laid.lines[3].1, Some(DetailItem::Comment(t.comments[0].id)));
+        assert_eq!(laid.lines[8].1, Some(DetailItem::Comment(t.comments[1].id)));
     }
 
     #[test]

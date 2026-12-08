@@ -110,18 +110,18 @@ fn the_arrows_go_through_the_subtasks_the_add_button_and_the_comments_and_back()
     press_drawn(&mut f.app, KeyCode::Down);
     assert_eq!(f.app.detail().item(), Some(DetailItem::CommentButton));
     press_drawn(&mut f.app, KeyCode::Down);
-    // The comments are shown newest first, and the arrows follow.
-    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
+    // The comments are shown oldest first, and the arrows follow.
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
     assert_eq!(f.app.detail_subtask(), None);
     press_drawn(&mut f.app, KeyCode::Down);
-    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
     // Past the last one, it scrolls, and the highlight stays.
     press_drawn(&mut f.app, KeyCode::Down);
-    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
 
     // And back up: the comments, the button, the subtask, then nothing.
     press_drawn(&mut f.app, KeyCode::Up);
-    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
     press_drawn(&mut f.app, KeyCode::Up);
     assert_eq!(f.app.detail().item(), Some(DetailItem::CommentButton));
     press_drawn(&mut f.app, KeyCode::Up);
@@ -687,7 +687,7 @@ fn the_add_button_below_the_last_comment_shows_once_the_tabs_is_out_of_sight() {
     let bodies: Vec<String> = (1..=20).map(|i| format!("comment {i:02}")).collect();
     let bodies: Vec<&str> = bodies.iter().map(String::as_str).collect();
     open_with_comments(&mut f, &bodies);
-    // At the end, the tab is out of sight and the button below the oldest comment shows.
+    // At the end, the tab is out of sight and the button below the newest comment shows.
     f.app.handle_key(key(KeyCode::End));
     let screen = render(&mut f.app, W, H);
     assert!(
@@ -698,8 +698,8 @@ fn the_add_button_below_the_last_comment_shows_once_the_tabs_is_out_of_sight() {
     let [(col, row)] = buttons[..] else {
         panic!("{buttons:?} in:\n{screen}");
     };
-    let oldest = spot(&screen, "comment 01").1;
-    assert!(oldest < row, "{screen}");
+    let newest = spot(&screen, "comment 20").1;
+    assert!(newest < row, "{screen}");
     assert_eq!(click(&mut f.app, (col + 2, row)), None);
     assert!(commenting_on(&f.app, f.today));
 }
@@ -720,7 +720,7 @@ fn twenty_comments(f: &mut Fixture) {
 }
 
 #[test]
-fn a_comment_that_arrives_above_the_screen_does_not_move_what_is_read() {
+fn a_comment_deleted_from_outside_above_the_screen_does_not_move_what_is_read() {
     let mut f = fixture();
     twenty_comments(&mut f);
     f.app.handle_key(key(KeyCode::Right));
@@ -733,37 +733,56 @@ fn a_comment_that_arrives_above_the_screen_does_not_move_what_is_read() {
         !before.contains("COMMENTS"),
         "scrolled past the tab: {before}"
     );
-    let row = spot(&before, "comment 12").1;
+    let row = spot(&before, "comment 05").1;
     let scroll = f.app.detail_scroll();
-    arrives_from_elsewhere(&mut f, "arrived");
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.comments.remove(0);
+    set_tasks(&mut f.app, tasks);
     let after = render(&mut f.app, W, H);
-    assert_eq!(spot(&after, "comment 12").1, row, "{after}");
+    assert_eq!(spot(&after, "comment 05").1, row, "{after}");
     assert!(
-        f.app.detail_scroll() > scroll,
-        "the scroll took the new lines in"
+        f.app.detail_scroll() < scroll,
+        "the scroll followed the lines that went"
     );
-    // Another one, and the next frames, change nothing either.
-    arrives_from_elsewhere(&mut f, "arrived too");
-    assert_eq!(spot(&render(&mut f.app, W, H), "comment 12").1, row);
-    assert_eq!(spot(&render(&mut f.app, W, H), "comment 12").1, row);
+    assert_eq!(spot(&render(&mut f.app, W, H), "comment 05").1, row);
 }
 
 #[test]
-fn a_comment_that_arrives_with_the_tab_in_sight_comes_in_at_the_top() {
+fn a_comment_that_arrives_halfway_through_reading_does_not_move_the_scroll() {
+    let mut f = fixture();
+    twenty_comments(&mut f);
+    f.app.handle_key(key(KeyCode::Right));
+    render(&mut f.app, W, H);
+    for _ in 0..3 {
+        press_drawn(&mut f.app, KeyCode::PageDown);
+    }
+    let before = render(&mut f.app, W, H);
+    let row = spot(&before, "comment 05").1;
+    let scroll = f.app.detail_scroll();
+    arrives_from_elsewhere(&mut f, "arrived");
+    let after = render(&mut f.app, W, H);
+    assert_eq!(f.app.detail_scroll(), scroll);
+    assert_eq!(spot(&after, "comment 05").1, row, "{after}");
+    arrives_from_elsewhere(&mut f, "arrived too");
+    assert_eq!(f.app.detail_scroll(), scroll);
+    assert_eq!(spot(&render(&mut f.app, W, H), "comment 05").1, row);
+}
+
+#[test]
+fn a_comment_that_arrives_with_the_tab_in_sight_lands_at_the_end_and_nothing_moves() {
     let mut f = fixture();
     twenty_comments(&mut f);
     f.app.handle_key(key(KeyCode::Right));
     let before = render(&mut f.app, W, H);
     assert!(before.contains("COMMENTS"), "{before}");
     let tab = spot(&before, "COMMENTS").1;
+    let first = spot(&before, "comment 01").1;
     arrives_from_elsewhere(&mut f, "arrived");
     let after = render(&mut f.app, W, H);
     assert_eq!(f.app.detail_scroll(), Some(0));
     assert_eq!(spot(&after, "COMMENTS").1, tab, "{after}");
-    assert!(
-        spot(&after, "arrived").1 < spot(&after, "comment 20").1,
-        "{after}"
-    );
+    assert_eq!(spot(&after, "comment 01").1, first, "{after}");
 }
 
 #[test]
@@ -788,14 +807,14 @@ fn a_comment_added_here_is_brought_into_sight_wherever_the_detail_is_scrolled() 
     f.app.highlight_new_comment(f.today, id);
     let screen = render(&mut f.app, W, H);
     assert!(screen.contains("added here"), "{screen}");
-    // It shows at the top, under the comment's byline: the view moved up to it, instead of
-    // keeping what the reader had on the same rows (which the new lines would push down).
+    // It comes in from below, with the minimum scroll: the view moved down to it, and the
+    // comment ends in the lower half of the screen.
     let row = screen
         .lines()
         .position(|l| l.contains("added here"))
         .unwrap();
-    assert!(row < 10, "row {row}: {screen}");
-    assert!(f.app.detail_scroll() < before, "{screen}");
+    assert!(row > screen.lines().count() / 2, "row {row}: {screen}");
+    assert!(f.app.detail_scroll() > before, "{screen}");
 }
 
 #[test]
@@ -829,8 +848,8 @@ fn clicking_edit_opens_the_comment_in_the_input() {
     f.app.handle_key(key(KeyCode::Left));
     let screen = render(&mut f.app, W, H);
     let edits = spots(&screen, "✎");
-    // Newest first: the second button is the older comment's.
-    assert_eq!(click(&mut f.app, (edits[1].0, edits[1].1)), None);
+    // Oldest first: the first button is the older comment's.
+    assert_eq!(click(&mut f.app, (edits[0].0, edits[0].1)), None);
     assert!(editing(&f.app, ids[0], "first comment"), "{screen}");
     assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
     assert_eq!(f.app.focus(), Focus::Detail);
@@ -870,9 +889,9 @@ fn clicking_delete_asks_first() {
     let Modal::Confirm(question) = f.app.modal() else {
         panic!("{:?}", f.app.modal());
     };
-    // Newest first: the first button is the newer comment's.
-    assert_eq!(*question.on_yes(), Effect::DeleteComment(ids[1]));
-    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
+    // Oldest first: the first button is the older comment's.
+    assert_eq!(*question.on_yes(), Effect::DeleteComment(ids[0]));
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
 }
 
 #[test]

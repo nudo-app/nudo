@@ -136,3 +136,4 @@ What follows, good and bad, including what is not built yet.
 | [0091](0091-the-settings-tab-edits-the-backups-folder-of-a-local-nudod.md) | The settings tab edits the backups folder of a local nudod | 2026-12-08 | Accepted; amends 0087, amended by 0093 |
 | [0092](0092-the-tui-changes-its-language-while-it-is-open.md) | The TUI changes its language while it is open | 2026-12-08 | Accepted; amends 0047 and 0087 |
 | [0093](0093-the-settings-tab-edits-the-backup-settings-of-a-local-nudod.md) | The settings tab edits the backup settings of a local nudod | 2026-12-08 | Accepted; amends 0087 and 0091 |
+| [0096](0096-the-detail-shows-the-comments-oldest-first.md) | The detail shows the comments oldest first, the newest at the end | 2026-12-08 | Accepted; amends 0077 and 0030 |
