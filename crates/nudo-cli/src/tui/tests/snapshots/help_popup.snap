@@ -4,21 +4,20 @@ description: "100x60: the help popup over the list"
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
-|╭────────────────────────── « ─╮╭────────────────────────────── [completed] [labels] [search] ─────╮|
+|╭────────────────────────── « ─╮╭─────────────────────────── ⚒  [completed] [labels] [search] ─────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     │|
 |│  vx.y.z                      │▐     ◷ 15 Oct                                                     │|
 |│  ● host:7878                 ││                                                                  │|
 |│───────────────────────────── ││ ⏷ Today  2                                                       │|
-|│  Today                     3 ││ ⏷ ○ due today                                                    │|
-|│  Upcoming                                                                                        │|
-|│  All                keys                                                 esc                     │|
-|│───────────────────                                                                               │|
-|│  Inbox              ↑ ↓ j k   move (open task: subtasks, scroll)                                 │|
-|│───────────────────  ← → enter move focus, open task or subtask                                   │|
-|│▌ nudo               home end  top / bottom                                                       │|
-|│  other              tab ⇧tab  next / prev view                                                   │|
-|│                     1 2 3 4   Today Upcoming All Inbox                                           │|
+|│  Today                                                                                           │|
+|│  Upcoming           keys                                                 esc                     │|
+|│  All                                                                                             │|
+|│───────────────────  ↑ ↓ j k   move (open task: subtasks, scroll)                                 │|
+|│  Inbox              ← → enter move focus, open task or subtask                                   │|
+|│───────────────────  home end  top / bottom                                                       │|
+|│▌ nudo               tab ⇧tab  next / prev view                                                   │|
+|│  other              1 2 3 4   Today Upcoming All Inbox                                           │|
 |│                     0         starting project                                                   │|
 |│                     esc       close task, clear search                                           │|
 |│                     f F       choose a link; enter follows it                                    │|
@@ -43,6 +42,7 @@ description: "100x60: the help popup over the list"
 |│                     J K       move task down / up                                                │|
 |│                     u         undo last change                                                   │|
 |│                     c         done: today/yesterday, all, none…                                  │|
+|│                     v         factory view: tasks grouped by stage                               │|
 |│                     s /       search (esc clears)                                                │|
 |│                     r         reload                                                             │|
 |│                     b         show / hide sidebar                                                │|

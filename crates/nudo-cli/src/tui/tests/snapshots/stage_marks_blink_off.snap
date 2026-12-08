@@ -4,7 +4,7 @@ description: "100x22: all four show `○`; `wip` and `ci` in their colours; each
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
-|╭────────────────────────── « ─╮╭────────────────────────────── [completed] [labels] [search] ─────╮|
+|╭────────────────────────── « ─╮╭─────────────────────────── ⚒  [completed] [labels] [search] ─────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
 |│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     █|
 |│  vx.y.z                      │▐     ⚙ in progress ◷ 15 Oct                                       █|

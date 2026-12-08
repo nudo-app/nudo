@@ -276,6 +276,7 @@ mod detail_clicks;
 mod drafts;
 mod effects;
 mod event_loop;
+mod factory;
 mod fake_io;
 mod focus;
 mod folding;

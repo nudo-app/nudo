@@ -74,8 +74,8 @@ pub(in crate::tui) trait Io {
     fn open_url(&mut self, url: &OpenUrl) -> Result<()>;
     /// Opens the notes of a task or a comment in the editor; returns the text if it changed.
     fn edit_in_editor(&mut self, app: &App, what: InEditor) -> Result<Option<String>>;
-    /// Remembers what the UI keeps between runs: the sidebar, the short ids and the
-    /// folded tasks.
+    /// Remembers what the UI keeps between runs: the sidebar, the short ids, the
+    /// factory view and the folded tasks.
     fn save_state(&mut self, state: &State);
     /// The local date.
     fn today(&self) -> NaiveDate;
@@ -297,6 +297,7 @@ fn remembered(app: &App) -> State {
     State {
         sidebar: app.chrome().sidebar(),
         ids: app.chrome().ids(),
+        factory: app.list().factory(),
         folded,
     }
 }
@@ -307,6 +308,7 @@ fn unchanged(saved: &State, app: &App) -> bool {
     let folded = app.list().folded();
     saved.sidebar == app.chrome().sidebar()
         && saved.ids == app.chrome().ids()
+        && saved.factory == app.list().factory()
         && saved.folded.len() == folded.len()
         && saved.folded.iter().all(|id| folded.contains(id))
 }

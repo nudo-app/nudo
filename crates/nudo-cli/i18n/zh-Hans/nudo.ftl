@@ -308,6 +308,8 @@ tui-done-all = 全部
 tui-done-none = 无
 tui-done-today = 今天
 tui-done-shown = 显示的已完成任务：{ $what }
+tui-factory-on = 工厂视图：按阶段显示任务
+tui-factory-off = 常规视图
 
 ## TUI: connection and header
 
@@ -601,6 +603,7 @@ tui-help-delete = 删除（侧栏：项目）
 tui-help-reorder = 任务下移 / 上移
 tui-help-undo = 撤销上一次更改
 tui-help-cycle-done = 已完成：今天/昨天、全部、无…
+tui-help-factory = 工厂视图：按阶段分组任务
 tui-help-search = 搜索（esc 清除）
 tui-help-reload = 重新加载
 tui-help-sidebar = 显示 / 隐藏侧栏

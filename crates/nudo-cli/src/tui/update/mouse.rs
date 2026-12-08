@@ -179,6 +179,7 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
                 app.clear_label_filter();
             }
             HeaderButton::ClearSearch => app.set_filter(String::new()),
+            HeaderButton::Factory => app.toggle_factory(),
             HeaderButton::CycleDone => {
                 let reload = app.cycle_done() && app.list().done() == CompletedFilter::All;
                 return reload.then_some(Effect::Reload);

@@ -96,6 +96,8 @@ actions! {
     /// Takes back the last change made in this session.
     Undo,
     CycleDone,
+    /// Switches the factory view: the list grouped by stage.
+    ToggleFactory,
     Search,
     Reload,
     ToggleSidebar,
@@ -293,6 +295,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('c')], CycleDone, Writes::No)
         .help("c", || fl!("tui-help-cycle-done"))
         .hint("c", || fl!("tui-hint-completed")),
+    bind(&[Char('v')], ToggleFactory, Writes::No).help("v", || fl!("tui-help-factory")),
     bind(&[Char('s'), Char('/')], Search, Writes::No)
         .help("s /", || fl!("tui-help-search"))
         .hint("s", || fl!("tui-hint-search")),

@@ -111,10 +111,12 @@ impl<'a> TaskList<'a> {
     /// The short text the list centers instead of rows: it is loading, or there is nothing
     /// to show.
     fn empty_text(&self) -> Option<String> {
-        if !self.rows.is_empty() {
+        let loading = *self.load == LoadState::Loading;
+        // The factory view has its headers before the first load brings any task.
+        if !self.rows.is_empty() && !loading {
             return None;
         }
-        Some(if *self.load == LoadState::Loading {
+        Some(if loading {
             fl!("tui-loading")
         } else if !self.searching {
             fl!("tui-empty-list")

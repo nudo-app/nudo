@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// Where a task is in its working life. A task has one stage at a time, or none; it is
 /// independent of the `blocked` that dependencies derive (ADR 0059).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "json-schema", schemars(extend("x-nudo-unknown" = "unknown")))]
@@ -24,6 +24,18 @@ pub enum Stage {
 }
 
 impl Stage {
+    /// The stages this build knows, in the order of the flow; `Unknown` is not one of them.
+    /// The one place of that order, until each project configures its own stages.
+    pub const ALL: [Self; 7] = [
+        Self::Open,
+        Self::Refinement,
+        Self::Ready,
+        Self::Wip,
+        Self::OnReview,
+        Self::Ci,
+        Self::NeedsInput,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Open => "open",
@@ -58,25 +70,21 @@ mod tests {
 
     use super::*;
 
-    const ALL: [Stage; 7] = [
-        Stage::Open,
-        Stage::Refinement,
-        Stage::Ready,
-        Stage::Wip,
-        Stage::OnReview,
-        Stage::Ci,
-        Stage::NeedsInput,
-    ];
-
     #[test]
     fn a_stage_parses_what_it_writes_and_is_kebab_case_on_the_wire() {
-        for stage in ALL {
+        for stage in Stage::ALL {
             assert_eq!(Stage::parse(stage.as_str()), Some(stage));
             assert_eq!(serde_json::to_value(stage).unwrap(), json!(stage.as_str()));
         }
         assert_eq!(Stage::parse("unknown"), None);
         assert_eq!(Stage::parse("On-Review"), None);
         assert_eq!(Stage::Unknown.as_str(), "unknown");
+    }
+
+    #[test]
+    fn the_stages_are_ordered_as_the_flow_with_unknown_last() {
+        assert!(Stage::ALL.windows(2).all(|w| w[0] < w[1]));
+        assert!(Stage::ALL.iter().all(|s| *s < Stage::Unknown));
     }
 
     #[test]

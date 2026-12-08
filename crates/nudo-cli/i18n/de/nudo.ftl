@@ -313,6 +313,8 @@ tui-done-all = alle
 tui-done-none = keine
 tui-done-today = heute
 tui-done-shown = Erledigte Aufgaben angezeigt: { $what }
+tui-factory-on = Fabrikansicht: Aufgaben nach Phase
+tui-factory-off = Übliche Ansicht
 
 ## TUI: connection and header
 
@@ -630,6 +632,7 @@ tui-help-delete = löschen (Seitenleiste: Projekt)
 tui-help-reorder = Aufgabe nach unten / oben
 tui-help-undo = letzte Änderung rückgängig
 tui-help-cycle-done = erledigt: heute/gestern, alle, keine…
+tui-help-factory = Fabrikansicht: Aufgaben nach Phase gruppiert
 tui-help-search = suchen (esc leert)
 tui-help-reload = neu laden
 tui-help-sidebar = Seitenleiste ein- / ausblenden

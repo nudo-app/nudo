@@ -4,7 +4,7 @@ description: "100x16: the list with the short id of every task, before its title
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
-|╭────────────────────────── « ─╮╭────────────────────────────── [completed] [labels] [search] ─────╮|
+|╭────────────────────────── « ─╮╭─────────────────────────── ⚒  [completed] [labels] [search] ─────╮|
 |│───────────────────────────── ││ ⏷ Overdue  1                                                     █|
 |│  Today                     3 │▐   ○ [abc100] late one                                            █|
 |│  Upcoming                  2 │▐     ◷ 15 Oct                                                     █|

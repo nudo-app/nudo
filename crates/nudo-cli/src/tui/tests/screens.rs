@@ -255,6 +255,29 @@ fn detail_with_a_stage() {
 }
 
 #[test]
+fn factory_view() {
+    use nudo_core::model::Stage;
+
+    let mut f = standard_with_icons(100, 26);
+    let mut tasks = f.app.data().tasks().to_vec();
+    for (id, stage) in [
+        (f.late, Stage::Wip),
+        (f.today, Stage::Wip),
+        (f.later, Stage::Ready),
+    ] {
+        tasks.iter_mut().find(|t| t.id == id).unwrap().stage = Some(stage);
+    }
+    set_tasks(&mut f.app, tasks);
+    f.press(KeyCode::Char('v'));
+    assert!(f.app.list().factory());
+    assert_screen(
+        "factory_view",
+        "the factory view with icons: a section per stage, with its count, and no completed filter button",
+        &mut f,
+    );
+}
+
+#[test]
 fn the_stage_row_has_the_bolt_of_the_stage_pill_with_icons() {
     let mut f = standard(127, 34);
     f.app.set_icons(true);

@@ -287,7 +287,8 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
             Modal::Input(input) if input.kind == InputKind::Search => Some(input.field.cursor()),
             _ => None,
         },
-        completed: (app.list().done() != CompletedFilter::Hidden)
+        // The factory view lists no completed task: the filter has nothing to say there.
+        completed: (app.list().done() != CompletedFilter::Hidden && !app.list().factory())
             .then(|| app.list().done().label()),
         filter: FilterProps {
             labels: app.label_filter().labels(),

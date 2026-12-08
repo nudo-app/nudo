@@ -313,6 +313,8 @@ tui-done-all = todas
 tui-done-none = nenhuma
 tui-done-today = hoje
 tui-done-shown = Tarefas concluídas exibidas: { $what }
+tui-factory-on = Visão de fábrica: tarefas por etapa
+tui-factory-off = Visão habitual
 
 ## TUI: connection and header
 
@@ -638,6 +640,7 @@ tui-help-delete = excluir (lateral: projeto)
 tui-help-reorder = baixar / subir tarefa
 tui-help-undo = desfazer a última alteração
 tui-help-cycle-done = concluídas: hoje/ontem, todas, nenhuma…
+tui-help-factory = visão de fábrica: tarefas agrupadas por etapa
 tui-help-search = buscar (esc limpa)
 tui-help-reload = recarregar
 tui-help-sidebar = mostrar / ocultar barra lateral

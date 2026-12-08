@@ -1750,11 +1750,9 @@ fn a_lone_list_has_an_accent_line_above_it_with_its_buttons_at_the_right() {
     assert_eq!(buffer[(4, 2)].fg, Theme::default().accent());
     assert_eq!(buffer[(59, 2)].fg, Theme::default().accent());
     // Before the room of the button that maximizes, the list's buttons.
-    let at = row.find("[completed] [labels] [search]").expect(&row);
-    assert_eq!(
-        row[at..].chars().count(),
-        "[completed] [labels] [search]".len() + 7
-    );
+    let buttons_text = "⚒  [completed] [labels] [search]";
+    let at = row.find(buttons_text).expect(&row);
+    assert_eq!(row[at..].chars().count(), buttons_text.chars().count() + 7);
     let buttons: Vec<HeaderButton> = f
         .app
         .frame_map()
@@ -1769,6 +1767,7 @@ fn a_lone_list_has_an_accent_line_above_it_with_its_buttons_at_the_right() {
             HeaderButton::Search,
             HeaderButton::FilterLabels,
             HeaderButton::CycleDone,
+            HeaderButton::Factory,
         ]
     );
     // A narrow list keeps those that fit, from the right.

@@ -308,6 +308,8 @@ tui-done-all = すべて
 tui-done-none = なし
 tui-done-today = 今日
 tui-done-shown = 表示する完了タスク：{ $what }
+tui-factory-on = ファクトリービュー：ステージ別のタスク
+tui-factory-off = 通常のビュー
 
 ## TUI: connection and header
 
@@ -601,6 +603,7 @@ tui-help-delete = 削除（サイドバー：プロジェクト）
 tui-help-reorder = タスクを下へ / 上へ
 tui-help-undo = 直前の変更を取り消す
 tui-help-cycle-done = 完了済み：今日/昨日、すべて、なし…
+tui-help-factory = ファクトリービュー：ステージ別にタスクをグループ化
 tui-help-search = 検索（esc で解除）
 tui-help-reload = 再読み込み
 tui-help-sidebar = サイドバーの表示 / 非表示

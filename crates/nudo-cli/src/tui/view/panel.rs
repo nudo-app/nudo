@@ -267,35 +267,41 @@ pub(super) fn top_line(row: Rect, buf: &mut Buffer, theme: Theme) {
     }
 }
 
-/// Draws the buttons that choose the completed tasks, filter the list by labels and search
-/// it at the right of `row`, the top edge of the list, before the room of the button that
-/// maximizes it, with a blank before the first and after the last, and returns where to
-/// click them. Those that do not fit go, from the first.
+/// The factory button, `⚒` (not Nerd Font, like the `⚙` of the header) with two columns in
+/// both modes, so that a terminal that paints it wide does not cover the next column.
+const FACTORY_BUTTON: &str = "⚒ ";
+
+/// Draws the buttons that switch the factory view, choose the completed tasks, filter the
+/// list by labels and search it at the right of `row`, the top edge of the list, before the
+/// room of the button that maximizes it, with a blank before the first and after the last,
+/// and returns where to click them. Those that do not fit go, from the first. The factory
+/// view lists no completed task, so it has no button for them (ADR 0097).
 pub(super) fn list_buttons(
     icons: bool,
+    factory: bool,
     row: Rect,
     buf: &mut Buffer,
     theme: Theme,
 ) -> Vec<(Rect, HeaderButton)> {
-    let buttons = if icons {
-        [
-            (format!("{} ", icons::DONE_FILTER), HeaderButton::CycleDone),
-            (format!("{} ", icons::TAG), HeaderButton::FilterLabels),
-            (format!("{} ", icons::SEARCH), HeaderButton::Search),
-        ]
+    let done = if icons {
+        format!("{} ", icons::DONE_FILTER)
     } else {
-        [
-            (
-                format!("[{}]", fl!("tui-hint-completed")),
-                HeaderButton::CycleDone,
-            ),
-            (fl!("tui-header-labels-button"), HeaderButton::FilterLabels),
-            (
-                format!("[{}]", fl!("tui-hint-search")),
-                HeaderButton::Search,
-            ),
-        ]
+        format!("[{}]", fl!("tui-hint-completed"))
     };
+    let (labels, search) = if icons {
+        (format!("{} ", icons::TAG), format!("{} ", icons::SEARCH))
+    } else {
+        (
+            fl!("tui-header-labels-button"),
+            format!("[{}]", fl!("tui-hint-search")),
+        )
+    };
+    let mut buttons = vec![(FACTORY_BUTTON.to_string(), HeaderButton::Factory)];
+    if !factory {
+        buttons.push((done, HeaderButton::CycleDone));
+    }
+    buttons.push((labels, HeaderButton::FilterLabels));
+    buttons.push((search, HeaderButton::Search));
     if row.height == 0 {
         return Vec::new();
     }
@@ -311,7 +317,9 @@ pub(super) fn list_buttons(
         };
         let at = Rect::new(x, row.y, width, 1);
         buf[(x - 1, row.y)].set_symbol(" ");
-        Paragraph::new(Line::styled(text, Style::new().fg(theme.accent()))).render(at, buf);
+        let on = which == HeaderButton::Factory && factory;
+        let color = if on { theme.warning() } else { theme.accent() };
+        Paragraph::new(Line::styled(text, Style::new().fg(color))).render(at, buf);
         drawn.push((at, which));
         end = x - 1;
     }

@@ -284,6 +284,8 @@ pub enum HeaderButton {
     Search,
     /// Clears the search.
     ClearSearch,
+    /// Switches the factory view, as `v` does.
+    Factory,
     /// Shows the next way of listing completed tasks, as `c` does.
     CycleDone,
     /// Hides the completed tasks, which takes their filter off the header.

@@ -195,7 +195,13 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
             },
             ..row
         };
-        let buttons = list_buttons(app.chrome().icons(), edge, buf, app.chrome().theme());
+        let buttons = list_buttons(
+            app.chrome().icons(),
+            app.list().factory(),
+            edge,
+            buf,
+            app.chrome().theme(),
+        );
         map.header.extend(buttons);
     }
 }

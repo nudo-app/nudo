@@ -87,6 +87,7 @@ pub fn run(
     app.set_sidebar(remembered.sidebar);
     app.set_ids(remembered.ids);
     app.set_folded(remembered.folded);
+    app.set_factory(remembered.factory);
 
     // Before `try_init`, which chains its own restoring hook onto this one.
     let original = forward_panic_hook();

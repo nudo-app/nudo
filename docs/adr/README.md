@@ -138,3 +138,4 @@ What follows, good and bad, including what is not built yet.
 | [0093](0093-the-settings-tab-edits-the-backup-settings-of-a-local-nudod.md) | The settings tab edits the backup settings of a local nudod | 2026-12-08 | Accepted; amends 0087 and 0091 |
 | [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md) | Remote links: every known forge, any web URL, and several tasks per item | 2026-12-08 | Accepted; amends 0038, 0039 and 0046 |
 | [0096](0096-the-detail-shows-the-comments-oldest-first.md) | The detail shows the comments oldest first, the newest at the end | 2026-12-08 | Accepted; amends 0077 and 0030 |
+| [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072 |

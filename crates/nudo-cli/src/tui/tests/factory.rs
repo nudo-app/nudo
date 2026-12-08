@@ -1,0 +1,244 @@
+//! The factory view (ADR 0097): `v` or the ⚒ button group the list by stage.
+
+use nudo_core::model::Stage;
+
+use super::labels::give_labels;
+use super::*;
+use crate::tui::app::LoadState;
+use crate::tui::app::frame_map::HeaderButton;
+use crate::tui::shared::theme::Theme;
+
+/// Gives each task the stage, reloading as the worker does.
+fn stage_tasks(app: &mut App, stages: &[(TaskId, Stage)]) {
+    let mut tasks = app.data().tasks().to_vec();
+    for (id, stage) in stages {
+        tasks.iter_mut().find(|t| t.id == *id).unwrap().stage = Some(*stage);
+    }
+    set_tasks(app, tasks);
+}
+
+fn counts(app: &App) -> Vec<(Stage, usize)> {
+    sections(app)
+        .into_iter()
+        .map(|(key, n)| match key {
+            SectionKey::Stage(stage) => (stage, n),
+            other => panic!("not a stage: {other:?}"),
+        })
+        .collect()
+}
+
+fn status(app: &App) -> Option<&str> {
+    app.chrome().status().map(|s| s.text.as_str())
+}
+
+fn button(app: &App, which: HeaderButton) -> Option<(u16, u16)> {
+    app.frame_map()
+        .header
+        .iter()
+        .find(|(_, b)| *b == which)
+        .map(|(rect, _)| (rect.x, rect.y))
+}
+
+#[test]
+fn the_factory_always_shows_the_seven_stages_with_zero() {
+    let mut f = fixture();
+    assert_eq!(f.press(KeyCode::Char('v')), None);
+    assert!(f.app.list().factory());
+    assert_eq!(
+        counts(&f.app),
+        Stage::ALL.iter().map(|s| (*s, 0)).collect::<Vec<_>>()
+    );
+    assert!(titles(&f.app).is_empty(), "no task has a stage");
+    assert!(status(&f.app).is_some_and(|s| s.contains("Factory")));
+    // Back to the usual list.
+    f.press(KeyCode::Char('v'));
+    assert!(!f.app.list().factory());
+    assert!(
+        sections(&f.app)
+            .iter()
+            .all(|(k, _)| !matches!(k, SectionKey::Stage(_)))
+    );
+    assert_eq!(status(&f.app), Some("Usual view"));
+}
+
+#[test]
+fn tasks_go_in_their_stage_in_the_order_of_the_flow_and_those_without_one_stay_out() {
+    let mut f = fixture();
+    stage_tasks(
+        &mut f.app,
+        &[
+            (f.late, Stage::Wip),
+            (f.today, Stage::Wip),
+            (f.later, Stage::Open),
+        ],
+    );
+    f.press(KeyCode::Char('v'));
+    let counts = counts(&f.app);
+    assert_eq!(counts[0], (Stage::Open, 1));
+    assert_eq!(counts[3], (Stage::Wip, 2));
+    assert_eq!(counts.len(), 7);
+    // `due today` has a subtask that is in no stage: it is out, with no parent to nest under.
+    assert!(!titles(&f.app).contains(&"a subtask".to_string()));
+    assert!(!titles(&f.app).contains(&"someday".to_string()));
+}
+
+#[test]
+fn a_subtask_nests_only_under_a_parent_in_the_same_stage() {
+    let mut f = fixture();
+    stage_tasks(&mut f.app, &[(f.today, Stage::Wip), (f.child, Stage::Wip)]);
+    f.press(KeyCode::Char('v'));
+    assert_eq!(titles(&f.app), ["due today", "  a subtask"]);
+
+    stage_tasks(&mut f.app, &[(f.child, Stage::Ready)]);
+    assert_eq!(titles(&f.app), ["a subtask", "due today"]);
+    let counts = counts(&f.app);
+    assert_eq!(counts[2], (Stage::Ready, 1));
+    assert_eq!(counts[3], (Stage::Wip, 1));
+}
+
+#[test]
+fn unknown_shows_last_and_only_when_a_task_has_it() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('v'));
+    assert!(counts(&f.app).iter().all(|(s, _)| *s != Stage::Unknown));
+    stage_tasks(&mut f.app, &[(f.later, Stage::Unknown)]);
+    assert_eq!(counts(&f.app).last(), Some(&(Stage::Unknown, 1)));
+    assert_eq!(counts(&f.app).len(), 8);
+}
+
+#[test]
+fn the_counters_count_after_the_label_filter() {
+    let mut f = fixture();
+    stage_tasks(
+        &mut f.app,
+        &[(f.late, Stage::Ready), (f.later, Stage::Ready)],
+    );
+    give_labels(&mut f.app, f.late, &[("bug", "ff0000")]);
+    f.press(KeyCode::Char('v'));
+    assert_eq!(counts(&f.app)[2], (Stage::Ready, 2));
+    f.press(KeyCode::Char('l'));
+    type_text(&mut f.app, "bug");
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Tab);
+    f.press(KeyCode::Enter);
+    assert_eq!(counts(&f.app)[2], (Stage::Ready, 1));
+    assert_eq!(counts(&f.app)[0], (Stage::Open, 0));
+}
+
+#[test]
+fn the_selection_walks_the_empty_headers_and_folding_one_changes_nothing_else() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('v'));
+    assert_eq!(f.app.list().selected(), 0);
+    f.press(KeyCode::Down);
+    assert_eq!(f.app.list().selected(), 1);
+    let before = f.app.rows().len();
+    f.press(KeyCode::Enter);
+    assert_eq!(
+        f.app.rows().len(),
+        before,
+        "an empty section has nothing to hide"
+    );
+    assert!(f.app.selected_task().is_none());
+}
+
+#[test]
+fn the_detail_keeps_the_open_task_when_the_selection_rests_on_a_header() {
+    let mut f = fixture();
+    stage_tasks(&mut f.app, &[(f.today, Stage::Wip)]);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Left);
+    assert!(f.app.open_task().is_some());
+    f.press(KeyCode::Char('v'));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+    f.press(KeyCode::Up);
+    assert!(f.app.selected_task().is_none(), "the header is selected");
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+}
+
+#[test]
+fn the_button_switches_the_factory_and_the_completed_filter_button_goes_while_it_is_on() {
+    let mut f = fixture();
+    render(&mut f.app, 100, 20);
+    assert!(button(&f.app, HeaderButton::CycleDone).is_some());
+    let spot = button(&f.app, HeaderButton::Factory).expect("the button");
+    assert_eq!(click(&mut f.app, spot), None);
+    assert!(f.app.list().factory());
+    render(&mut f.app, 100, 20);
+    assert!(button(&f.app, HeaderButton::CycleDone).is_none());
+    assert!(button(&f.app, HeaderButton::FilterLabels).is_some());
+    assert!(button(&f.app, HeaderButton::Search).is_some());
+    let spot = button(&f.app, HeaderButton::Factory).expect("the button");
+    click(&mut f.app, spot);
+    assert!(!f.app.list().factory());
+    render(&mut f.app, 100, 20);
+    assert!(button(&f.app, HeaderButton::CycleDone).is_some());
+}
+
+#[test]
+fn the_button_is_two_columns_with_and_without_icons() {
+    let mut f = Fixture::standard().with_icons().build();
+    let screen = render(&mut f.app, 100, 20);
+    assert!(screen.contains("⚒  "), "{screen}");
+    let rect = f
+        .app
+        .frame_map()
+        .header
+        .iter()
+        .find(|(_, b)| *b == HeaderButton::Factory);
+    assert_eq!(rect.map(|(r, _)| r.width), Some(2));
+}
+
+#[test]
+fn a_search_stays_flat_and_lists_only_tasks_with_a_stage() {
+    let mut f = fixture();
+    stage_tasks(&mut f.app, &[(f.today, Stage::Wip)]);
+    f.press(KeyCode::Char('3'));
+    f.press(KeyCode::Char('v'));
+    searched_for(&mut f, "d");
+    found(&mut f.app, &["due today", "late one"]);
+    assert_eq!(titles(&f.app), ["due today"]);
+    assert!(
+        sections(&f.app)
+            .iter()
+            .all(|(k, _)| !matches!(k, SectionKey::Stage(_)))
+    );
+}
+
+#[test]
+fn the_factory_does_not_load_older_completed_tasks() {
+    let mut f = fixture();
+    f.show_done(CompletedFilter::All);
+    set_older(&mut f.app, older(500, &[(f.nudo, 500)]));
+    assert!(f.app.near_the_end(), "the usual list asks for more");
+    f.press(KeyCode::Char('v'));
+    assert!(!f.app.near_the_end());
+}
+
+#[test]
+fn the_factory_is_remembered_by_the_app_and_loading_wins_over_the_headers() {
+    let mut f = fixture();
+    f.app.set_factory(true);
+    assert!(f.app.list().factory());
+    f.app.set_load_state(LoadState::Loading);
+    let screen = render(&mut f.app, 100, 20);
+    assert!(screen.contains("Loading"), "{screen}");
+    assert!(!screen.contains("open  0"), "{screen}");
+    f.app.set_load_state(LoadState::Ready);
+    let screen = render(&mut f.app, 100, 20);
+    assert!(screen.contains("open  0"), "{screen}");
+}
+
+#[test]
+fn a_header_has_the_color_of_its_stage() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('v'));
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let buffer = terminal.backend().buffer();
+    let theme = Theme::default();
+    let wip = theme.stage(Stage::Wip).fg.unwrap_or(theme.accent());
+    let (x, y) = spot(&buffer_text(buffer), "in progress");
+    assert_eq!(buffer[(x, y)].fg, wip);
+}

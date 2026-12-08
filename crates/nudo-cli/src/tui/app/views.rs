@@ -2,6 +2,8 @@
 
 use nudo_core::model::ProjectId;
 
+use super::App;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum View {
     /// Overdue and due today, every project.
@@ -48,5 +50,19 @@ impl CompletedFilter {
             Self::Hidden => fl!("tui-done-none"),
             Self::Today => fl!("tui-done-today"),
         }
+    }
+}
+
+impl App {
+    /// Lists no completed task, which takes their filter off the header.
+    pub(in crate::tui) fn reset_done(&mut self) {
+        if self.list.done() == CompletedFilter::Hidden {
+            return;
+        }
+        let rows = self.list.set_done(CompletedFilter::Hidden, &self.data);
+        self.rows_changed(rows);
+        self.follow_selection();
+        let what = CompletedFilter::Hidden.label();
+        self.set_status(fl!("tui-done-shown", what = what), false);
     }
 }

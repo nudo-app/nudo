@@ -389,6 +389,8 @@ tui-done-none = none
 tui-done-today = today
 # Footer notice after pressing `c`; `$what` is one of the `tui-done-*` messages.
 tui-done-shown = Completed tasks shown: { $what }
+tui-factory-on = Factory view: tasks by stage
+tui-factory-off = Usual view
 
 ## TUI: connection and header
 
@@ -828,6 +830,7 @@ tui-help-reorder = move task down / up
 tui-help-undo = undo last change
 # Key `c`: which completed tasks to show.
 tui-help-cycle-done = done: today/yesterday, all, none…
+tui-help-factory = factory view: tasks grouped by stage
 tui-help-search = search (esc clears)
 tui-help-reload = reload
 tui-help-sidebar = show / hide sidebar

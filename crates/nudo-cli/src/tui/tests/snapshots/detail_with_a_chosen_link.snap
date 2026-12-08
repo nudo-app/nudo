@@ -4,7 +4,7 @@ description: "127x30: `due today` open beside the list, scrolled down to the las
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                                                 done: today ✕   |
 |                                                                                                                               |
-|╭────────────────────────── « ─╮╭──────────── [completed] [labels] [search] ─ ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
+|╭────────────────────────── « ─╮╭───────── ⚒  [completed] [labels] [search] ─ ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                   ││                                           │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 ││   ○ late one                                   ││  ○ a subtask                              │|
 |│  vx.y.z                      ││     ◷ 15 Oct                                   ││                                           │|

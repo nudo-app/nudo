@@ -13,6 +13,8 @@ pub struct State {
     pub sidebar: bool,
     /// Whether the tasks show their short id.
     pub ids: bool,
+    /// Whether the list is the factory view, grouped by stage.
+    pub factory: bool,
     /// The tasks whose subtasks are folded, sorted so that the file is stable.
     pub folded: Vec<TaskId>,
 }
@@ -22,6 +24,7 @@ impl Default for State {
         Self {
             sidebar: true,
             ids: false,
+            factory: false,
             folded: Vec::new(),
         }
     }
@@ -74,6 +77,7 @@ mod tests {
             State {
                 sidebar: false,
                 ids: false,
+                factory: false,
                 folded: Vec::new()
             }
         );
@@ -91,6 +95,17 @@ mod tests {
     }
 
     #[test]
+    fn a_file_without_the_factory_loads_with_the_usual_list() {
+        let dir = std::env::temp_dir().join(format!("nudo-no-factory-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("tui.json");
+        std::fs::write(&file, r#"{"sidebar": true, "ids": true}"#).unwrap();
+        let state = load_from(&file);
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(!state.factory);
+    }
+
+    #[test]
     fn the_state_round_trips_through_its_file() {
         let dir = std::env::temp_dir().join(format!("nudo-state-{}", std::process::id()));
         let file = dir.join("nested").join("tui.json");
@@ -98,6 +113,7 @@ mod tests {
         let state = State {
             sidebar: false,
             ids: true,
+            factory: true,
             folded: vec![TaskId::default()],
         };
         save_to(&file, &state);

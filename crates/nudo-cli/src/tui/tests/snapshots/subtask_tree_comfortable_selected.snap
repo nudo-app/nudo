@@ -4,7 +4,7 @@ description: "56x22: `due today` with four subtasks, the first one selected, com
 ---
 | ⚙ nudo [git] (/srv/code/nudo)          done: today ✕   |
 |                                                        |
-| «  ─────────────── [completed] [labels] [search] ──────|
+| «  ──────────── ⚒  [completed] [labels] [search] ──────|
 | ⏷ Overdue  1                                          █|
 |                                                       █|
 |   ○ late one ◷ 15 Oct                                 █|

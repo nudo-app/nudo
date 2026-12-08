@@ -4,7 +4,7 @@ description: "127x34: `due today` open beside the list in the comfortable densit
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                                                 done: today ✕   |
 |                                                                                                                               |
-|╭────────────────────────── « ─╮╭──────────── [completed] [labels] [search] ─ ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
+|╭────────────────────────── « ─╮╭───────── ⚒  [completed] [labels] [search] ─ ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                   ││                                           │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 ││                                                ││ ○ due today  type/feature   ui            │|
 |│  vx.y.z                      ││   ○ late one ◷ 15 Oct  bug   priority: high    ││╭───────────┬─────────────────────────────╮│|

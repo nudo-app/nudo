@@ -4,7 +4,7 @@ description: "100x16: the input of a new task, with its title typed"
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
-|╭────────────────────────── « ─╮╭────────────────────────────── [completed] [labels] [search] ─────╮|
+|╭────────────────────────── « ─╮╭─────────────────────────── ⚒  [completed] [labels] [search] ─────╮|
 |│───────────────────────────── ││ ⏷ Overdue  1                                                     █|
 |│  Today                     3 │▐   ○ late one                                                     █|
 |│  Upcoming                  2 │▐     ◷ 15 Oct                                                     █|

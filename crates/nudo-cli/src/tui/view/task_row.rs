@@ -162,6 +162,7 @@ fn unmarked_row_text(
         SectionKey::Overdue => theme.danger(),
         SectionKey::Today => theme.warning(),
         SectionKey::CompletedToday => theme.success(),
+        SectionKey::Stage(stage) => theme.stage(stage).fg.unwrap_or(theme.accent()),
         SectionKey::Completed | SectionKey::CompletedResults | SectionKey::Yesterday => faded,
         _ => theme.accent(),
     };

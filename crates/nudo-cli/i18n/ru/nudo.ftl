@@ -316,6 +316,8 @@ tui-done-all = все
 tui-done-none = нет
 tui-done-today = сегодня
 tui-done-shown = Показаны выполненные задачи: { $what }
+tui-factory-on = Вид фабрики: задачи по этапам
+tui-factory-off = Обычный вид
 
 ## TUI: connection and header
 
@@ -645,6 +647,7 @@ tui-help-delete = удалить (панель: проект)
 tui-help-reorder = задачу вниз / вверх
 tui-help-undo = отменить последнее изменение
 tui-help-cycle-done = выполненные: сегодня/вчера, все, нет…
+tui-help-factory = вид фабрики: задачи по этапам
 tui-help-search = поиск (esc сбрасывает)
 tui-help-reload = перезагрузить
 tui-help-sidebar = показать / скрыть боковую панель

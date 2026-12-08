@@ -70,6 +70,10 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
         ReorderDown | ReorderUp => reorder(app, &task?, action == ReorderDown),
         Undo => undo(app),
         CycleDone => cycle_done(app),
+        ToggleFactory => {
+            app.toggle_factory();
+            None
+        }
         Search => {
             let input = Input::new(InputKind::Search, app.search().filter());
             app.open(Modal::Input(input));

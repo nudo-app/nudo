@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use chrono::{Datelike, Days, Local, NaiveDate};
-use nudo_core::model::{ProjectId, Task, TaskId};
+use nudo_core::model::{ProjectId, Stage, Task, TaskId};
 
 use super::data::{Data, Results, RowsStale};
 use super::label_filter::LabelFilter;
@@ -24,6 +24,7 @@ use super::{CompletedFilter, View};
 use crate::tui::shared::dates;
 use grouped::Grouped;
 
+mod factory;
 mod folds;
 mod grouped;
 mod siblings;
@@ -50,6 +51,8 @@ pub enum SectionKey {
     /// The completed results of a search. Folded on its own, so that folding Completed
     /// cannot hide what a search found.
     CompletedResults,
+    /// The tasks in a stage, in the factory view.
+    Stage(Stage),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -129,6 +132,8 @@ pub struct ListView {
     done: CompletedFilter,
     /// The labels a task must have to show, in every view.
     labels: LabelFilter,
+    /// The factory view: grouped by stage, in every view.
+    factory: bool,
     collapsed: HashSet<(View, SectionKey)>,
     /// The tasks whose subtasks are folded, in every view.
     folded: HashSet<TaskId>,
@@ -153,6 +158,7 @@ impl ListView {
             view,
             done: CompletedFilter::DEFAULT,
             labels: LabelFilter::default(),
+            factory: false,
             collapsed: HashSet::new(),
             folded: HashSet::new(),
             today,
@@ -475,7 +481,8 @@ impl ListView {
     /// end of the list to load the next page of completed tasks, if they show and there
     /// is one.
     pub(super) fn near_the_end(&self, data: &Data, reach: usize) -> bool {
-        self.done == CompletedFilter::All
+        !self.factory
+            && self.done == CompletedFilter::All
             && self.older_not_loaded(data) > 0
             && self.selected.max(reach) + LOAD_AHEAD >= self.rows.len()
     }
@@ -515,7 +522,7 @@ impl ListView {
     /// Whether the view lists a task under `done`. Completed tasks show in every view but
     /// Upcoming, whatever their due date.
     fn shown(&self, task: &Task, done: CompletedFilter) -> bool {
-        self.shows_under(task, self.view, done)
+        !self.factory_hides(task) && self.shows_under(task, self.view, done)
     }
 
     /// Whether `view` lists a task under `done`, whatever the search, the label filter and
@@ -584,6 +591,9 @@ impl ListView {
     /// and a completed one only to its project, whatever its due date, and be one of those
     /// that `c` shows.
     fn in_results(&self, task: &Task) -> bool {
+        if self.factory_hides(task) {
+            return false;
+        }
         // The completed ones are those that `c` shows, as in the list.
         if task.is_completed() && self.done_section(task, self.done).is_none() {
             return false;
@@ -596,6 +606,9 @@ impl ListView {
     }
 
     fn section_of(&self, task: &Task) -> SectionKey {
+        if let Some(key) = self.stage_section(task) {
+            return key;
+        }
         if task.is_completed() {
             return self
                 .done_section(task, self.done)
@@ -621,6 +634,7 @@ impl ListView {
             }
             SectionKey::CompletedToday => fl!("tui-section-completed-today"),
             SectionKey::Yesterday => fl!("tui-section-yesterday"),
+            SectionKey::Stage(stage) => crate::i18n::stage_name(stage),
             SectionKey::Date(d) if Some(d) == self.today.checked_add_days(Days::new(1)) => {
                 fl!("tui-section-tomorrow")
             }
@@ -698,10 +712,14 @@ impl ListView {
             .iter()
             .filter(|t| self.shown(t, self.done) && self.labels.passes(t, data))
             .collect();
-        let ids: HashSet<TaskId> = shown.iter().map(|t| t.id).collect();
+        let by_id = Self::by_id(&shown);
         let mut grouped = Grouped::default();
+        self.seed_stages(&mut grouped);
         for task in shown {
-            match task.parent_id.filter(|p| ids.contains(p)) {
+            let parent = task
+                .parent_id
+                .filter(|p| by_id.get(p).is_some_and(|p| self.nests_under(task, p)));
+            match parent {
                 Some(parent) => grouped.children.entry(parent).or_default().push(task),
                 None => grouped
                     .sections

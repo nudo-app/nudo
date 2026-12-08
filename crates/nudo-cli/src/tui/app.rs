@@ -48,6 +48,7 @@ mod data;
 mod detail;
 pub(in crate::tui) mod drafts;
 mod effects;
+mod factory;
 mod focus;
 mod folds;
 pub(in crate::tui) mod frame_map;
@@ -717,18 +718,6 @@ impl App {
             && !self.list_maximized()
             && (self.detail_maximized()
                 || (self.focus() == Focus::Detail && !self.frame_map().beside))
-    }
-
-    /// Lists no completed task, which takes their filter off the header.
-    pub(in crate::tui) fn reset_done(&mut self) {
-        if self.list.done() == CompletedFilter::Hidden {
-            return;
-        }
-        let rows = self.list.set_done(CompletedFilter::Hidden, &self.data);
-        self.rows_changed(rows);
-        self.follow_selection();
-        let what = CompletedFilter::Hidden.label();
-        self.set_status(fl!("tui-done-shown", what = what), false);
     }
 
     /// Whether a view mixes projects (so each task shows its project).
