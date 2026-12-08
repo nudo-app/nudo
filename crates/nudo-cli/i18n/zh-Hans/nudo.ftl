@@ -698,3 +698,7 @@ tui-settings-help-server = nudo 服务器的地址。保存前会先检查，TUI
 tui-settings-server-saved = 服务器已保存。重启 nudo 后生效。
 tui-settings-server-not-nudo = { $url } 有响应，但它不是 nudo 服务器。
 tui-settings-server-needs-pairing = 此服务器要求配对：nudo login { $url } <代码>
+
+# The Stats tab's bars of completed tasks.
+tui-stats-chart-weeks = 每周
+tui-stats-chart-months = 每月

@@ -727,3 +727,7 @@ tui-settings-help-server = Die Adresse des nudo-Servers. Sie wird vor dem Speich
 tui-settings-server-saved = Server gespeichert. Gilt nach einem Neustart von nudo.
 tui-settings-server-not-nudo = { $url } antwortet, ist aber kein nudo-Server.
 tui-settings-server-needs-pairing = Dieser Server verlangt eine Kopplung: nudo login { $url } <Code>
+
+# The Stats tab's bars of completed tasks.
+tui-stats-chart-weeks = Pro Woche
+tui-stats-chart-months = Pro Monat

@@ -16,6 +16,7 @@ use crate::tui::view::{icons, project_title};
 
 mod settings;
 pub(in crate::tui) use settings::{SettingsBody, body as settings_body};
+mod bars;
 mod heatmap;
 mod stats;
 pub(in crate::tui) use stats::{StatsBody, body as stats_body};

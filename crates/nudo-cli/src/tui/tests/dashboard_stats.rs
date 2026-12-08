@@ -75,6 +75,29 @@ fn a_short_screen_drops_the_heatmap() {
 }
 
 #[test]
+fn a_narrow_screen_keeps_only_the_weekly_bars() {
+    let mut f = on_stats(44, 30);
+    ready(&mut f, vec![slot(0, 2), slot(8, 1)]);
+    let screen = f.screen();
+    assert!(screen.contains("Per week") && !screen.contains("Per month"));
+    assert_screen(
+        "dashboard_stats_bars_narrow",
+        "the stats tab with only the weekly bars",
+        &mut f,
+    );
+}
+
+#[test]
+fn a_project_without_history_has_no_bars_and_a_short_screen_drops_them() {
+    let mut f = on_stats(100, 30);
+    ready(&mut f, vec![]);
+    assert!(!f.screen().contains("Per week"));
+    let mut f = on_stats(100, 19);
+    ready(&mut f, vec![slot(0, 2)]);
+    assert!(!f.screen().contains("Per week"));
+}
+
+#[test]
 fn a_narrow_screen_drops_the_last_cards() {
     let mut f = on_stats(50, 20);
     ready(&mut f, vec![slot(0, 2)]);

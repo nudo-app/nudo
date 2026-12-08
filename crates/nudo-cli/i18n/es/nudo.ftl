@@ -733,3 +733,7 @@ tui-settings-help-server = La dirección del servidor de nudo. Se comprueba ante
 tui-settings-server-saved = Servidor guardado. Se aplica al reiniciar nudo.
 tui-settings-server-not-nudo = { $url } responde, pero no es un servidor de nudo.
 tui-settings-server-needs-pairing = Este servidor pide emparejar: nudo login { $url } <código>
+
+# The Stats tab's bars of completed tasks.
+tui-stats-chart-weeks = Por semana
+tui-stats-chart-months = Por mes

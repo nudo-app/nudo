@@ -742,3 +742,7 @@ tui-settings-help-server = Адрес сервера nudo. Он проверяе
 tui-settings-server-saved = Сервер сохранён. Применится после перезапуска nudo.
 tui-settings-server-not-nudo = { $url } отвечает, но это не сервер nudo.
 tui-settings-server-needs-pairing = Этот сервер требует сопряжения: nudo login { $url } <код>
+
+# The Stats tab's bars of completed tasks.
+tui-stats-chart-weeks = По неделям
+tui-stats-chart-months = По месяцам

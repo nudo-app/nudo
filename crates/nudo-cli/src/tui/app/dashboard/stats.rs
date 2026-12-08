@@ -107,6 +107,42 @@ impl Stats {
             .collect()
     }
 
+    /// The tasks completed in each of the last `count` weeks, Monday to Sunday, the oldest
+    /// first and the current one last (it ends today), each with its Monday.
+    pub fn week_totals(&self, today: NaiveDate, count: usize) -> Vec<(NaiveDate, u32)> {
+        let monday = Self::week_start(today);
+        (0..count)
+            .rev()
+            .map(|back| {
+                let start = monday
+                    .checked_sub_days(Days::new(back as u64 * 7))
+                    .unwrap_or(NaiveDate::MIN);
+                let end = start.checked_add_days(Days::new(6)).unwrap_or(start);
+                (start, self.completed_between(start, end.min(today)))
+            })
+            .collect()
+    }
+
+    /// The tasks completed in each of the last `count` months, the oldest first and the
+    /// current one last (it ends today), each with its first day.
+    pub fn month_totals(&self, today: NaiveDate, count: usize) -> Vec<(NaiveDate, u32)> {
+        let this = Self::month_start(today);
+        (0..count)
+            .rev()
+            .map(|back| {
+                let start = u32::try_from(back)
+                    .ok()
+                    .and_then(|back| this.checked_sub_months(Months::new(back)))
+                    .unwrap_or(NaiveDate::MIN);
+                let end = start
+                    .checked_add_months(Months::new(1))
+                    .and_then(|next| next.pred_opt())
+                    .unwrap_or(start);
+                (start, self.completed_between(start, end.min(today)))
+            })
+            .collect()
+    }
+
     /// The days in a row with a completion, counted back from `today`, or from yesterday
     /// while today has none yet.
     pub fn streak(&self, today: NaiveDate) -> u32 {
@@ -277,6 +313,48 @@ mod tests {
         assert_eq!(levels, [0, 1, 1, 2, 2, 3, 3, 4, 4, 0]);
         // A single busy day is the top of every cut.
         assert_eq!(heat(5, heat_cuts(&[5])), 1);
+    }
+
+    #[test]
+    fn the_weeks_run_monday_to_sunday_across_the_year_boundary() {
+        // Friday 2027-01-01: its Monday is 2026-12-28.
+        let today = day(2027, 1, 1);
+        let s = stats(&[
+            (day(2026, 12, 20), 9),
+            (day(2026, 12, 27), 1),
+            (day(2026, 12, 28), 2),
+            (day(2027, 1, 1), 3),
+        ]);
+        let weeks = s.week_totals(today, 3);
+        assert_eq!(
+            weeks,
+            [
+                (day(2026, 12, 14), 9),
+                (day(2026, 12, 21), 1),
+                (day(2026, 12, 28), 5)
+            ]
+        );
+        assert_eq!(s.week_totals(today, 0).len(), 0);
+    }
+
+    #[test]
+    fn the_months_span_the_year_boundary_and_leap_days() {
+        let today = day(2028, 3, 10);
+        let s = stats(&[
+            (day(2027, 12, 31), 1),
+            (day(2028, 1, 1), 2),
+            (day(2028, 2, 29), 4),
+            (day(2028, 3, 10), 8),
+        ]);
+        assert_eq!(
+            s.month_totals(today, 4),
+            [
+                (day(2027, 12, 1), 1),
+                (day(2028, 1, 1), 2),
+                (day(2028, 2, 1), 4),
+                (day(2028, 3, 1), 8)
+            ]
+        );
     }
 
     #[test]

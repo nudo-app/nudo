@@ -275,6 +275,15 @@ impl Theme {
         self.toward_background(rgb, amount)
     }
 
+    /// The accent half way to the background: the bars of the past, with the current one in
+    /// the accent. A terminal color that has no RGB stays as the accent.
+    pub fn faded_accent(self) -> Color {
+        let Some(rgb) = color_rgb(self.styles.palette.accent) else {
+            return self.accent();
+        };
+        self.toward_background(rgb, 0.5)
+    }
+
     /// `rgb` moved `amount` of the way toward the background, as this terminal shows it.
     fn toward_background(self, rgb: Rgb, amount: f32) -> Color {
         let (br, bgc, bb) = self.background_guess();
