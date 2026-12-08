@@ -173,6 +173,9 @@ fn the_popup_shows_the_input_and_the_matches() {
     type_text(&mut f.app, "o");
     let screen = render(&mut f.app, 80, 20);
     assert!(screen.contains("Go to project"), "{screen}");
-    assert!(screen.contains("> o"), "{screen}");
-    assert!(screen.contains("enter open · esc cancel"), "{screen}");
+    assert!(
+        screen.lines().any(|l| l.trim_end().ends_with("  o")),
+        "{screen}"
+    );
+    assert!(screen.contains("enter open   esc cancel"), "{screen}");
 }

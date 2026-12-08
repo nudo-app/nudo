@@ -565,8 +565,14 @@ tui-label-filter-hint = Leertaste markieren · enter filtern · esc abbrechen
 tui-label-filter-hint-typed = ↓ wählen · enter filtern · esc abbrechen
 tui-label-filter-none = Keine Labels zum Filtern
 
-tui-help-title = Tasten · beliebige Taste schließt
-tui-help-title-scroll = Tasten · ↑↓ scrollen · andere schließt
+# The `esc` at the right of a popup's heading.
+tui-popup-esc = esc
+# Heading of the help popup.
+tui-help-heading = Tasten
+# Keys at the foot of the help popup when everything fits.
+tui-help-hint = esc schließen
+# Keys at the foot of the help popup when it scrolls.
+tui-help-hint-scroll = ↑↓ scrollen · esc schließen
 
 ## TUI: key hints in the footer
 

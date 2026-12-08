@@ -738,10 +738,14 @@ tui-label-filter-hint-typed = ↓ choose · enter filter · esc cancel
 # Label filter picker: no task the view can show has labels.
 tui-label-filter-none = No labels to filter by
 
-# Title of the help popup when everything fits.
-tui-help-title = keys · any key closes
-# Title of the help popup when it scrolls.
-tui-help-title-scroll = keys · ↑↓ scroll · other keys close
+# The `esc` at the right of a popup's heading.
+tui-popup-esc = esc
+# Heading of the help popup.
+tui-help-heading = keys
+# Keys at the foot of the help popup when everything fits.
+tui-help-hint = esc close
+# Keys at the foot of the help popup when it scrolls.
+tui-help-hint-scroll = ↑↓ scroll · esc close
 
 ## TUI: key hints in the footer
 

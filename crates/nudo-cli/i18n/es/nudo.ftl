@@ -571,8 +571,14 @@ tui-label-filter-hint = espacio marcar · enter filtrar · esc cancelar
 tui-label-filter-hint-typed = ↓ elegir · enter filtrar · esc cancelar
 tui-label-filter-none = No hay etiquetas por las que filtrar
 
-tui-help-title = teclas · cualquier tecla cierra
-tui-help-title-scroll = teclas · ↑↓ desplazar · otra tecla cierra
+# The `esc` at the right of a popup's heading.
+tui-popup-esc = esc
+# Heading of the help popup.
+tui-help-heading = teclas
+# Keys at the foot of the help popup when everything fits.
+tui-help-hint = esc cerrar
+# Keys at the foot of the help popup when it scrolls.
+tui-help-hint-scroll = ↑↓ desplazar · esc cerrar
 
 ## TUI: key hints in the footer
 

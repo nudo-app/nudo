@@ -536,8 +536,14 @@ tui-label-filter-hint = 空格 勾选 · enter 筛选 · esc 取消
 tui-label-filter-hint-typed = ↓ 选择 · enter 筛选 · esc 取消
 tui-label-filter-none = 没有可筛选的标签
 
-tui-help-title = 按键 · 任意键关闭
-tui-help-title-scroll = 按键 · ↑↓ 滚动 · 其他键关闭
+# The `esc` at the right of a popup's heading.
+tui-popup-esc = esc
+# Heading of the help popup.
+tui-help-heading = 按键
+# Keys at the foot of the help popup when everything fits.
+tui-help-hint = esc 关闭
+# Keys at the foot of the help popup when it scrolls.
+tui-help-hint-scroll = ↑↓ 滚动 · esc 关闭
 
 ## TUI: key hints in the footer
 

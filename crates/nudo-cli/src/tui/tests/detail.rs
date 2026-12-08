@@ -295,14 +295,14 @@ fn help_wraps_long_descriptions() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
     let screen = render(&mut f.app, 30, 200);
-    assert!(screen.contains("any key closes"), "{screen}");
+    assert!(screen.contains("esc close"), "{screen}");
     super::language::assert_help_is_whole(&screen);
     // A continuation row has no key: it starts at the description column.
-    let indent = format!("│{}", " ".repeat(11));
+    let indent = " ".repeat(12);
     assert!(
         screen
             .lines()
-            .any(|l| l.starts_with(&indent) && !l.trim_matches(['│', ' ']).is_empty()),
+            .any(|l| l.starts_with(&indent) && !l.trim().is_empty()),
         "{screen}"
     );
 
@@ -346,8 +346,8 @@ fn help_scrolls_when_it_does_not_fit() {
     assert!(screen.contains("quit"), "{screen}");
 
     // A taller window brings the offset back, and any key closes the help again.
-    let screen = render(&mut f.app, 60, 38);
-    assert!(screen.contains("any key closes"), "{screen}");
+    let screen = render(&mut f.app, 60, 80);
+    assert!(screen.contains("esc close"), "{screen}");
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(*f.app.modal(), Modal::None);
@@ -364,14 +364,14 @@ fn help_scrolls_when_it_does_not_fit() {
 fn help_and_detail_render() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
-    assert!(render(&mut f.app, 100, 38).contains("keys · any key closes"));
+    assert!(render(&mut f.app, 100, 80).contains("esc close"));
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(*f.app.modal(), Modal::None, "any key closes help");
 
     f.app.handle_key(key(KeyCode::Char('?')));
-    let screen = render(&mut f.app, 127, 40);
+    let screen = render(&mut f.app, 127, 80);
     for (keys, what) in crate::tui::shared::keymap::help_rows() {
-        assert!(screen.contains(&format!(" {keys:<10}{what}")), "{screen}");
+        assert!(screen.contains(&format!("{keys:<10}{what}")), "{screen}");
     }
     f.app.handle_key(key(KeyCode::Esc));
 

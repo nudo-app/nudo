@@ -280,7 +280,7 @@ fn the_popup_shows_the_task_and_the_selected_project_in_a_short_window() {
     assert!(screen.contains("Move “late one”"), "{screen}");
     assert!(screen.contains("project 19"), "{screen}");
     assert!(!screen.contains("project 02"), "{screen}");
-    assert!(screen.contains("enter move · esc cancel"), "{screen}");
+    assert!(screen.contains("enter move   esc cancel"), "{screen}");
 }
 
 #[test]

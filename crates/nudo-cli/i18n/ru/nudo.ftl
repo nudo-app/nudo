@@ -580,8 +580,14 @@ tui-label-filter-hint = пробел отметить · enter фильтр · e
 tui-label-filter-hint-typed = ↓ выбрать · enter фильтр · esc отмена
 tui-label-filter-none = Нет меток для фильтра
 
-tui-help-title = клавиши · любая закрывает
-tui-help-title-scroll = клавиши · ↑↓ прокрутка · другая закрывает
+# The `esc` at the right of a popup's heading.
+tui-popup-esc = esc
+# Heading of the help popup.
+tui-help-heading = клавиши
+# Keys at the foot of the help popup when everything fits.
+tui-help-hint = esc закрыть
+# Keys at the foot of the help popup when it scrolls.
+tui-help-hint-scroll = ↑↓ прокрутка · esc закрыть
 
 ## TUI: key hints in the footer
 

@@ -8,14 +8,13 @@ use nudo_core::model::{ProjectId, TaskId, short_id};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Style;
 use ratatui::text::Line;
-use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
-use unicode_width::UnicodeWidthStr;
+use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 
-use super::{Outcome, POPUP_WIDTH, popup_area, with_selection_bar};
+use super::Outcome;
+use super::panel::{PAD, Panel, PanelAreas};
 use crate::tui::shared::keymap::PAGE_LINES;
-use crate::tui::shared::text::{to_u16, truncate};
+use crate::tui::shared::text::{to_u16, truncate, wrap};
 use crate::tui::shared::theme::Theme;
 
 /// Where the picker can send a task. The variants are in the order the popup lists them.
@@ -233,94 +232,89 @@ impl Picker {
         self.scroll = scroll;
     }
 
-    /// Draws the popup in the middle of `area`: the query on its first row, with the
-    /// terminal cursor after it, and the matches under it, scrolled to keep the selection
-    /// in view. Returns the first row it showed.
+    /// Draws the popup in the middle of `area` on its own surface with no frame: the title,
+    /// the query with the terminal cursor after it, the matches under it, scrolled to keep
+    /// the selection in view and the selected one across the popup's whole width, the note,
+    /// and the keys at the bottom. Returns the first row it showed and the popup.
     pub fn render(&self, frame: &mut Frame, area: Rect, theme: Theme) -> (usize, Rect) {
         let matches = &self.matched;
         let selected = self.selected.min(matches.len().saturating_sub(1));
-        let room = (POPUP_WIDTH.min(area.width) as usize).saturating_sub(4);
+        let room = Panel::room(area);
         let note = self
             .note
             .as_deref()
             .map_or_else(Vec::new, |n| wrap(n, room));
-        let popup = popup_area(area, matches.len().max(1) + 1 + note.len());
+        let (title, hint) = self.titles(room);
+        let panel = Panel {
+            heading: &title,
+            subtitle: None,
+            search: Some(&self.query),
+            hint: &hint,
+        };
+        let PanelAreas {
+            popup,
+            body,
+            cursor,
+            ..
+        } = panel.render(
+            area,
+            frame.buffer_mut(),
+            theme,
+            matches.len().max(1) + note.len(),
+        );
+        let pad = " ".repeat(usize::from(PAD));
         let items: Vec<ListItem> = if matches.is_empty() {
             vec![ListItem::new(Line::styled(
-                format!(" {}", fl!("tui-picker-no-match")),
-                Style::new().dim(),
+                format!("{pad}{}", fl!("tui-picker-no-match")),
+                theme.dim(),
             ))]
         } else {
             matches
                 .iter()
-                .enumerate()
-                .map(|(i, (_, name))| {
-                    let row = Line::raw(format!(" {}", truncate(name.as_str(), room)));
-                    ListItem::new(if i == selected {
-                        with_selection_bar(row.into(), theme)
-                    } else {
-                        row.into()
-                    })
-                })
+                .map(|(_, name)| ListItem::new(format!("{pad}{}", truncate(name.as_str(), room))))
                 .collect()
         };
-        let (title, bottom) = self.titles(room);
-        let block = Block::bordered()
-            .border_style(Style::new().fg(theme.accent()))
-            .title(title)
-            .title_bottom(bottom);
-        let inner = block.inner(popup);
         let list = List::new(items).highlight_style(theme.selection());
         let mut state = ListState::default()
             .with_offset(self.scroll)
             .with_selected((!matches.is_empty()).then_some(selected));
-        frame.render_widget(Clear, popup);
-        frame.render_widget(block, popup);
-        let [input, rows, note_area] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Min(0),
-            Constraint::Length(to_u16(note.len())),
-        ])
-        .areas(inner);
-        let typed = format!("> {}", self.query);
-        let cursor = input.x.saturating_add(to_u16(typed.width()));
-        frame.render_widget(Paragraph::new(typed), input);
-        frame.set_cursor_position((cursor.min(input.right().saturating_sub(1)), input.y));
+        let [rows, note_area] =
+            Layout::vertical([Constraint::Min(0), Constraint::Length(to_u16(note.len()))])
+                .areas(body);
         frame.render_stateful_widget(list, rows, &mut state);
         let lines: Vec<Line> = (note.into_iter())
-            .map(|row| Line::styled(format!(" {row}"), Style::new().dim()))
+            .map(|row| Line::styled(row, theme.dim()))
             .collect();
+        let note_area = Rect {
+            x: note_area.x + PAD,
+            width: to_u16(room),
+            ..note_area
+        };
         frame.render_widget(Paragraph::new(lines), note_area);
+        if let Some(cursor) = cursor {
+            frame.set_cursor_position(cursor);
+        }
         (state.offset(), popup)
     }
 
-    /// The popup's title and the hint on its bottom border; the title of a task to move
-    /// is cut to fit `room` columns with the rest of the title.
+    /// The popup's title and the keys for its foot; the title of a task to move is cut to
+    /// fit `room` columns with the rest of the title.
     fn titles(&self, room: usize) -> (String, String) {
         match &self.purpose {
             Purpose::Move { title, .. } => (
-                format!(
-                    " {} ",
-                    fl!(
-                        "tui-picker-move-title",
-                        title = truncate(title, room.saturating_sub(7))
-                    )
+                fl!(
+                    "tui-picker-move-title",
+                    title = truncate(title, room.saturating_sub(12))
                 ),
-                format!(" {} ", fl!("tui-picker-move-hint")),
+                fl!("tui-picker-move-hint"),
             ),
-            Purpose::Goto => (
-                format!(" {} ", fl!("tui-picker-goto-title")),
-                format!(" {} ", fl!("tui-picker-goto-hint")),
-            ),
+            Purpose::Goto => (fl!("tui-picker-goto-title"), fl!("tui-picker-goto-hint")),
             Purpose::DependOn { title, .. } => (
-                format!(
-                    " {} ",
-                    fl!(
-                        "tui-picker-depend-title",
-                        title = truncate(title, room.saturating_sub(7))
-                    )
+                fl!(
+                    "tui-picker-depend-title",
+                    title = truncate(title, room.saturating_sub(12))
                 ),
-                format!(" {} ", fl!("tui-picker-depend-hint")),
+                fl!("tui-picker-depend-hint"),
             ),
         }
     }
@@ -331,22 +325,6 @@ impl Picker {
         self.selected = 0;
         self.scroll = 0;
     }
-}
-
-/// `text` broken at spaces into rows of at most `room` columns; a word wider than that is
-/// cut by [`truncate`].
-fn wrap(text: &str, room: usize) -> Vec<String> {
-    let mut rows: Vec<String> = Vec::new();
-    for word in text.split_whitespace() {
-        match rows.last_mut() {
-            Some(row) if row.width() + 1 + word.width() <= room => {
-                row.push(' ');
-                row.push_str(word);
-            }
-            _ => rows.push(truncate(word, room)),
-        }
-    }
-    rows
 }
 
 /// How well `query` matches `name`, ignoring case and accents: `None` unless the query
@@ -412,6 +390,7 @@ mod tests {
     use ratatui::backend::TestBackend;
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::layout::Position;
+    use unicode_width::UnicodeWidthStr;
 
     use super::*;
 
@@ -494,7 +473,7 @@ mod tests {
     fn the_note_is_drawn_under_the_list_and_is_no_row() {
         let (picker, targets) = numbered(2);
         let mut picker = picker.with_note("because".into());
-        let (screen, _) = draw(&mut picker, 40, 10);
+        let (screen, _) = draw(&mut picker, 40, 14);
         let rows: Vec<&str> = screen.lines().collect();
         let last = rows.iter().position(|r| r.contains("project 01")).unwrap();
         assert!(rows[last + 1].contains("because"), "{screen}");
@@ -813,9 +792,52 @@ mod tests {
         let (mut p, _) = picker(&["Inbox", "nudo", "other"]);
         let (screen, _) = draw(&mut p, 60, 16);
         assert!(screen.contains("Go to project"), "{screen}");
-        assert!(screen.contains("enter open · esc cancel"), "{screen}");
-        assert!(screen.contains("▌Inbox"), "{screen}");
-        assert!(screen.contains(" nudo"), "{screen}");
+        assert!(screen.contains("enter open   esc cancel"), "{screen}");
+        assert!(screen.contains("Inbox"), "{screen}");
+        assert!(screen.contains("nudo"), "{screen}");
+        assert!(!screen.contains('>'), "{screen}");
+        assert!(!screen.contains(['│', '┌', '└']), "{screen}");
+    }
+
+    /// The picker drawn alone on a `width` × `height` screen, as the buffer and the popup.
+    fn buffer_of(picker: &Picker, width: u16, height: u16) -> (ratatui::buffer::Buffer, Rect) {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        let mut popup = Rect::default();
+        terminal
+            .draw(|frame| popup = picker.render(frame, frame.area(), Theme::default()).1)
+            .unwrap();
+        (terminal.backend().buffer().clone(), popup)
+    }
+
+    #[test]
+    fn the_popup_is_sixty_columns_wide_or_the_screen() {
+        let (p, _) = picker(&["Inbox", "nudo"]);
+        assert_eq!(buffer_of(&p, 100, 20).1.width, 60);
+        assert_eq!(buffer_of(&p, 40, 20).1.width, 40);
+    }
+
+    #[test]
+    fn the_selection_fills_the_popup_row_and_the_others_do_not() {
+        let (p, _) = picker(&["Inbox", "nudo"]);
+        let (buf, popup) = buffer_of(&p, 80, 20);
+        let theme = Theme::default();
+        let first = (popup.y..popup.bottom())
+            .find(|&y| buf[(popup.x + super::PAD, y)].symbol() == "I")
+            .expect("the first row");
+        for x in popup.x..popup.right() {
+            assert_eq!(buf[(x, first)].bg, theme.selection_bg(), "x = {x}");
+            assert_eq!(buf[(x, first + 1)].bg, theme.popup(), "x = {x}");
+        }
+    }
+
+    #[test]
+    fn the_note_is_dimmed_and_inside_the_padding() {
+        let (p, _) = numbered(1);
+        let p = p.with_note("because".into());
+        let (buf, popup) = buffer_of(&p, 80, 20);
+        let (x, y) = (popup.x + super::PAD, popup.y + 6);
+        assert_eq!(buf[(x, y)].symbol(), "b");
+        assert_eq!(buf[(x, y)].fg, Theme::default().dim_color());
     }
 
     #[test]
@@ -830,7 +852,7 @@ mod tests {
         assert!(screen.contains("Move “a task title"), "{screen}");
         assert!(screen.contains("…”"), "{screen}");
         assert!(!screen.contains(&title), "{screen}");
-        assert!(screen.contains("enter move · esc cancel"), "{screen}");
+        assert!(screen.contains("enter move   esc cancel"), "{screen}");
     }
 
     #[test]
@@ -839,7 +861,7 @@ mod tests {
         let (_, before) = draw(&mut p, 60, 16);
         type_text(&mut p, "中文");
         let (screen, after) = draw(&mut p, 60, 16);
-        assert!(screen.contains("> 中文"), "{screen}");
+        assert!(screen.contains("中文"), "{screen}");
         assert_eq!(after.x, before.x + 4);
     }
 
@@ -848,7 +870,7 @@ mod tests {
         let (mut p, _) = picker(&["Inbox", "nudo"]);
         type_text(&mut p, "zzz");
         let (screen, _) = draw(&mut p, 60, 16);
-        assert!(screen.contains("> zzz"), "{screen}");
+        assert!(screen.contains("zzz"), "{screen}");
         assert!(screen.contains("No match"), "{screen}");
         assert!(!screen.contains("Inbox"), "{screen}");
     }
@@ -858,13 +880,14 @@ mod tests {
         let (mut p, _) = numbered(20);
         press(&mut p, KeyCode::End);
         let (screen, _) = draw(&mut p, 80, 12);
-        assert!(screen.contains("▌project 19"), "{screen}");
+        assert!(screen.contains("project 19"), "{screen}");
         assert!(!screen.contains("project 00"), "{screen}");
         // The scroll is kept: going up one row does not move the list.
         press(&mut p, KeyCode::Up);
         let (again, _) = draw(&mut p, 80, 12);
-        assert!(again.contains("▌project 18"), "{again}");
-        assert!(again.contains(" project 19"), "{again}");
+        assert!(again.contains("project 18"), "{again}");
+        assert!(again.contains("project 19"), "{again}");
+        assert!(!again.contains("project 00"), "{again}");
     }
 
     #[test]

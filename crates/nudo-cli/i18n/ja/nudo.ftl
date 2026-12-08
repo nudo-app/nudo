@@ -536,8 +536,14 @@ tui-label-filter-hint = space で選択 · enter で絞り込み · esc でキ�
 tui-label-filter-hint-typed = ↓ で選択 · enter で絞り込み · esc でキャンセル
 tui-label-filter-none = 絞り込めるラベルがありません
 
-tui-help-title = キー · 任意のキーで閉じる
-tui-help-title-scroll = キー · ↑↓ でスクロール · 他のキーで閉じる
+# The `esc` at the right of a popup's heading.
+tui-popup-esc = esc
+# Heading of the help popup.
+tui-help-heading = キー
+# Keys at the foot of the help popup when everything fits.
+tui-help-hint = esc で閉じる
+# Keys at the foot of the help popup when it scrolls.
+tui-help-hint-scroll = ↑↓ でスクロール · esc で閉じる
 
 ## TUI: key hints in the footer
 

@@ -1,0 +1,271 @@
+//! The frame the popups share: no border, a surface of its own ([`Theme::popup`]), a bold
+//! heading with a faint `esc` at the right, an optional subtitle and search field, the
+//! popup's own rows, and its keys on the bottom row, all two columns in from the edges.
+//! The popup draws its rows in the area this hands back.
+
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect};
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Clear, Paragraph, Widget};
+use unicode_width::UnicodeWidthStr;
+
+use crate::tui::shared::text::{split_hints, to_u16, truncate};
+use crate::tui::shared::theme::Theme;
+
+/// Width of a popup, as far as the screen allows.
+pub(in crate::tui) const PANEL_WIDTH: u16 = 60;
+
+/// Columns between a popup's edges and its text.
+pub(in crate::tui) const PAD: u16 = 2;
+
+/// What goes around a popup's rows.
+pub(in crate::tui) struct Panel<'a> {
+    pub heading: &'a str,
+    /// Under the heading, wrapped to two rows at most.
+    pub subtitle: Option<&'a str>,
+    /// What is typed, when the popup has a search field.
+    pub search: Option<&'a str>,
+    /// The keys at the foot, such as «enter save · esc cancel».
+    pub hint: &'a str,
+}
+
+/// Where a drawn panel put things.
+pub(in crate::tui) struct PanelAreas {
+    pub popup: Rect,
+    /// The rows' area: the popup's full width, so a selection fills the row. Text goes
+    /// [`PAD`] columns in, `room` wide.
+    pub body: Rect,
+    pub room: usize,
+    /// Where the terminal cursor goes after the search text, unless the screen is too
+    /// short for the search row.
+    pub cursor: Option<Position>,
+}
+
+impl Panel<'_> {
+    /// Columns of text in a popup on a screen of this size.
+    pub fn room(area: Rect) -> usize {
+        usize::from(PANEL_WIDTH.min(area.width).saturating_sub(2 * PAD))
+    }
+
+    /// The rows around the body: a padding row, the heading, the subtitle, a blank row,
+    /// the search field and a blank row when there is one, and below the body a blank
+    /// row, the keys and a padding row.
+    pub fn chrome(&self, area: Rect) -> usize {
+        let subtitle = self.subtitle_rows(Self::room(area)).len();
+        1 + 1 + subtitle + 1 + if self.search.is_some() { 2 } else { 0 } + 3
+    }
+
+    fn subtitle_rows(&self, room: usize) -> Vec<String> {
+        self.subtitle
+            .map_or_else(Vec::new, |s| wrap_words(s, room, 2))
+    }
+
+    /// Draws the panel centered in `area`, tall enough for `body_rows` rows as far as the
+    /// screen allows, and clears what is under it.
+    pub fn render(
+        &self,
+        area: Rect,
+        buf: &mut Buffer,
+        theme: Theme,
+        body_rows: usize,
+    ) -> PanelAreas {
+        let width = PANEL_WIDTH.min(area.width);
+        let room = Self::room(area);
+        let esc = fl!("tui-popup-esc");
+        let heading = truncate(self.heading, room.saturating_sub(esc.width() + 2));
+        let subtitle = self.subtitle_rows(room);
+        let height = to_u16(self.chrome(area) + body_rows).min(area.height);
+        let popup = Rect {
+            x: area.x + (area.width - width) / 2,
+            y: area.y + (area.height - height) / 2,
+            width,
+            height,
+        };
+        Clear.render(popup, buf);
+        buf.set_style(popup, Style::new().bg(theme.popup()));
+        let line_at = |row: usize| Rect {
+            x: popup.x + PAD,
+            y: popup.y + to_u16(row),
+            width: to_u16(room),
+            height: 1,
+        };
+        let fits = |row: usize| row < usize::from(popup.height);
+        let mut row = 1;
+        if fits(row) {
+            let at = line_at(row);
+            Paragraph::new(Line::styled(
+                heading,
+                theme.text().add_modifier(Modifier::BOLD),
+            ))
+            .render(at, buf);
+            let esc_width = to_u16(esc.width());
+            let esc_at = Rect {
+                x: at.right().saturating_sub(esc_width),
+                width: esc_width,
+                ..at
+            };
+            Paragraph::new(Line::styled(esc, theme.dim())).render(esc_at, buf);
+        }
+        row += 1;
+        for line in subtitle {
+            if fits(row) {
+                Paragraph::new(Line::styled(line, theme.dim())).render(line_at(row), buf);
+            }
+            row += 1;
+        }
+        row += 1;
+        let mut cursor = None;
+        if let Some(query) = self.search {
+            let input = line_at(row);
+            if fits(row) {
+                let typed = if query.is_empty() {
+                    Line::styled(fl!("tui-hint-search"), theme.dim())
+                } else {
+                    Line::styled(query.to_string(), theme.text())
+                };
+                Paragraph::new(typed).render(input, buf);
+                let x = input.x.saturating_add(to_u16(query.width()));
+                cursor = Some(Position::new(
+                    x.min(input.right().saturating_sub(1)),
+                    input.y,
+                ));
+            }
+            row += 2;
+        }
+        let visible = usize::from(popup.height).saturating_sub(row + 3);
+        let body = Rect {
+            x: popup.x,
+            y: popup.y + to_u16(row),
+            width: popup.width,
+            height: to_u16(visible),
+        };
+        let keys_row = usize::from(popup.height).saturating_sub(2);
+        if keys_row > row {
+            Paragraph::new(key_hints(self.hint, theme)).render(line_at(keys_row), buf);
+        }
+        PanelAreas {
+            popup,
+            body,
+            room,
+            cursor,
+        }
+    }
+}
+
+/// `text` in lines of up to `width` columns, broken between words, at most `max` of them;
+/// the last one ends in `…` when the text goes on.
+pub(super) fn wrap_words(text: &str, width: usize, max: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let wanted = if line.is_empty() {
+            word.width()
+        } else {
+            line.width() + 1 + word.width()
+        };
+        if wanted > width && !line.is_empty() {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    if lines.len() > max {
+        let rest = lines.split_off(max - 1).join(" ");
+        lines.push(truncate(&format!("{rest} …"), width));
+        lines.truncate(max);
+    }
+    lines.into_iter().map(|l| truncate(&l, width)).collect()
+}
+
+/// The keys of a popup's foot, such as «space check · enter save»: each key in the text's
+/// color and what it does faint, a wide gap between them.
+pub(super) fn key_hints(hint: &str, theme: Theme) -> Line<'static> {
+    let mut spans = Vec::new();
+    for (i, (key, what)) in split_hints(hint).enumerate() {
+        if i > 0 {
+            spans.push(Span::raw("   "));
+        }
+        spans.push(Span::styled(
+            key.to_string(),
+            theme.text().add_modifier(Modifier::BOLD),
+        ));
+        if !what.is_empty() {
+            spans.push(Span::styled(format!(" {what}"), theme.dim()));
+        }
+    }
+    Line::from(spans)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn panel<'a>(search: Option<&'a str>, subtitle: Option<&'a str>) -> Panel<'a> {
+        Panel {
+            heading: "Heading",
+            subtitle,
+            search,
+            hint: "enter ok · esc cancel",
+        }
+    }
+
+    fn text(buf: &Buffer, y: u16) -> String {
+        (0..buf.area.width)
+            .map(|x| buf[(x, y)].symbol())
+            .collect::<String>()
+    }
+
+    #[test]
+    fn esc_is_at_the_right_of_the_heading_and_the_hints_two_rows_from_the_bottom() {
+        let area = Rect::new(0, 0, 80, 30);
+        let mut buf = Buffer::empty(area);
+        let areas = panel(None, None).render(area, &mut buf, Theme::default(), 3);
+        let popup = areas.popup;
+        let heading = text(&buf, popup.y + 1);
+        assert!(heading.contains("Heading"), "{heading}");
+        assert!(heading.trim_end().ends_with("esc"), "{heading}");
+        let hints = text(&buf, popup.bottom() - 2);
+        assert!(hints.contains("enter ok"), "{hints}");
+        assert_eq!(areas.body.height, 3);
+        assert_eq!(areas.body.width, popup.width);
+        assert!(areas.cursor.is_none());
+    }
+
+    #[test]
+    fn the_popup_is_sixty_columns_wide_or_the_screen_and_centered() {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 100, 30));
+        let wide = panel(None, None).render(buf.area, &mut buf, Theme::default(), 1);
+        assert_eq!((wide.popup.width, wide.popup.x), (PANEL_WIDTH, 20));
+        assert_eq!(wide.room, 56);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 30, 30));
+        let narrow = panel(None, None).render(buf.area, &mut buf, Theme::default(), 1);
+        assert_eq!((narrow.popup.width, narrow.popup.x), (30, 0));
+    }
+
+    #[test]
+    fn a_search_field_puts_the_cursor_after_the_text() {
+        let area = Rect::new(0, 0, 80, 30);
+        let mut buf = Buffer::empty(area);
+        let areas = panel(Some("abc"), Some("sub")).render(area, &mut buf, Theme::default(), 2);
+        let cursor = areas.cursor.unwrap();
+        assert_eq!(cursor.x, areas.popup.x + PAD + 3);
+        assert!(text(&buf, cursor.y).contains("abc"));
+        assert!(text(&buf, areas.popup.y + 2).contains("sub"));
+    }
+
+    #[test]
+    fn a_tiny_screen_draws_without_panic_and_without_a_cursor() {
+        let area = Rect::new(0, 0, 10, 5);
+        let mut buf = Buffer::empty(area);
+        let areas =
+            panel(Some("x"), Some("a long subtitle")).render(area, &mut buf, Theme::default(), 20);
+        assert!(areas.popup.height <= 5);
+        assert!(areas.cursor.is_none());
+    }
+}

@@ -6,17 +6,17 @@ description: "100x20: the move picker of a task with subtasks: only projects, an
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭────────────────────────────── [completed] [labels] [search] ─────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
-|│  ╵╵ ╰╯ └╯ ╰╯                 ││   ○ late one                                                     █|
-|│  vx.y.z                      ││     ◷ 15 Oct                                                     █|
-|│  ● host:7878           ┌ Move “due today” ──────────────────────────────┐                        █|
-|│────────────────────────│>                                               │                        █|
-|│  Today                 │▌Project: Inbox                                 │                        █|
-|│  Upcoming              │ Project: other                                 │                        █|
-|│  All                   │ Has subtasks, so it cannot go under another    │                        █|
-|│────────────────────────│ task                                           │                        █|
-|│  Inbox                 └ enter move · esc cancel ───────────────────────┘                        █|
-|│───────────────────────────── ││     ◷ Sat                                                        █|
-|│▌ nudo                      5 ││                                                                  │|
+|│  ╵╵ ╰╯ └╯ ╰╯                                                                                     █|
+|│  vx.y.z             Move “due today”                                     esc                     █|
+|│  ● host:7878                                                                                     █|
+|│───────────────────  search                                                                       █|
+|│  Today                                                                                           █|
+|│  Upcoming           Project: Inbox                                                               █|
+|│  All                Project: other                                                               █|
+|│───────────────────  Has subtasks, so it cannot go under another task                             █|
+|│  Inbox                                                                                           █|
+|│───────────────────  enter move   esc cancel                                                      █|
+|│▌ nudo                                                                                            │|
 |│  other                     2 ││ ⏷ No date  1                                                     │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|

@@ -1,42 +1,64 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x38: the help popup over the list"
+description: "100x60: the help popup over the list"
 ---
-| ⚙ nudo [git] (/srv/code/┌ keys · any key closes ─────────────────────────┐         done: today ✕   |
-|                         │ ↑ ↓ j k   move (open task: subtasks, scroll)   │                         |
-|╭────────────────────────│ ← → enter move focus, open task or subtask     │ [labels] [search] ─────╮|
-|│  ╭╮ ╷╷ ┌╮ ╭╮           │ home end  top / bottom                         │                        │|
-|│  ╵╵ ╰╯ └╯ ╰╯           │ tab ⇧tab  next / prev view                     │                        │|
-|│  vx.y.z                │ 1 2 3 4   Today Upcoming All Inbox             │                        │|
-|│  ● host:7878           │ 0         starting project                     │                        │|
-|│────────────────────────│ esc       close task, clear search             │                        │|
-|│  Today                 │ f F       choose a link; enter follows it      │                        │|
-|│  Upcoming              │ -         back after following a link          │                        │|
-|│  All                   │ x         complete / reopen                    │                        │|
-|│────────────────────────│ o         hand to agents / take back           │                        │|
-|│  Inbox                 │ space     fold subtasks or section (click ⏵ ⏷) │                        │|
-|│────────────────────────│ a         add task or subtask (title @fri: due)│                        │|
-|│▌ nudo                  │ e         edit title or comment (sidebar: name)│                        │|
-|│  other                 │ d         due: today, fri, +3d…                │                        │|
-|│                        │ t         due today                            │                        │|
-|│                        │ +         postpone one day                     │                        │|
-|│                        │ n         quick notes (several lines: $EDITOR) │                        │|
-|│                        │ N         notes in $EDITOR                     │                        │|
-|│                        │ C         add a comment                        │                        │|
-|│                        │ m         move to a task or project            │                        │|
-|│                        │ D         depend on another task               │                        │|
-|│                        │ L         add or remove labels (also l)        │                        │|
-|│                        │ l         filter by labels (esc clears)        │                        │|
-|│                        │ g         go to a project                      │                        │|
-|│                        │ del bksp  delete (sidebar: project)            │                        │|
-|│                        │ J K       move task down / up                  │                        │|
-|│                        │ u         undo last change                     │                        │|
-|│                        │ c         done: today/yesterday, all, none…    │                        │|
-|│                        │ s /       search (esc clears)                  │                        │|
-|│                        │ r         reload                               │                        │|
-|│                        │ b         show / hide sidebar                  │                        │|
-|│                        │ z         panel full screen / back             │                        │|
-|╰────────────────────────│ i         show / hide short ids                │────────────────────────╯|
-|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄│ p         open the project dashboard           │▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  a add  x done  d due  e│ q         quit                                 │arch  c completed        |
-|  q quit                 └────────────────────────────────────────────────┘                  ? help |
+| ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
+|                                                                                                    |
+|╭────────────────────────── « ─╮╭────────────────────────────── [completed] [labels] [search] ─────╮|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     │|
+|│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     │|
+|│  vx.y.z                      │▐     ◷ 15 Oct                                                     │|
+|│  ● host:7878                 ││                                                                  │|
+|│───────────────────────────── ││ ⏷ Today  2                                                       │|
+|│  Today                     3 ││ ⏷ ○ due today                                                    │|
+|│  Upcoming                                                                                        │|
+|│  All                keys                                                 esc                     │|
+|│───────────────────                                                                               │|
+|│  Inbox              ↑ ↓ j k   move (open task: subtasks, scroll)                                 │|
+|│───────────────────  ← → enter move focus, open task or subtask                                   │|
+|│▌ nudo               home end  top / bottom                                                       │|
+|│  other              tab ⇧tab  next / prev view                                                   │|
+|│                     1 2 3 4   Today Upcoming All Inbox                                           │|
+|│                     0         starting project                                                   │|
+|│                     esc       close task, clear search                                           │|
+|│                     f F       choose a link; enter follows it                                    │|
+|│                     -         back after following a link                                        │|
+|│                     x         complete / reopen                                                  │|
+|│                     o         hand to agents / take back                                         │|
+|│                     space     fold subtasks or section (click ⏵ ⏷)                               │|
+|│                     a         add task or subtask (title @fri: due)                              │|
+|│                     e         edit title or comment (sidebar: name)                              │|
+|│                     d         due: today, fri, +3d…                                              │|
+|│                     t         due today                                                          │|
+|│                     +         postpone one day                                                   │|
+|│                     n         quick notes (several lines: $EDITOR)                               │|
+|│                     N         notes in $EDITOR                                                   │|
+|│                     C         add a comment                                                      │|
+|│                     m         move to a task or project                                          │|
+|│                     D         depend on another task                                             │|
+|│                     L         add or remove labels (also l)                                      │|
+|│                     l         filter by labels (esc clears)                                      │|
+|│                     g         go to a project                                                    │|
+|│                     del bksp  delete (sidebar: project)                                          │|
+|│                     J K       move task down / up                                                │|
+|│                     u         undo last change                                                   │|
+|│                     c         done: today/yesterday, all, none…                                  │|
+|│                     s /       search (esc clears)                                                │|
+|│                     r         reload                                                             │|
+|│                     b         show / hide sidebar                                                │|
+|│                     z         panel full screen / back                                           │|
+|│                     i         show / hide short ids                                              │|
+|│                     p         open the project dashboard                                         │|
+|│                     q         quit                                                               │|
+|│                                                                                                  │|
+|│                     esc close                                                                    │|
+|│                                                                                                  │|
+|│                              ││                                                                  │|
+|│                              ││                                                                  │|
+|│                              ││                                                                  │|
+|│                              ││                                                                  │|
+|│                              ││                                                                  │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  a add  x done  d due  e edit  n notes  del delete  → open  tab view  s search  c completed        |
+|  q quit                                                                                     ? help |

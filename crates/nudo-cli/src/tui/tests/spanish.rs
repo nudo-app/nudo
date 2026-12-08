@@ -68,21 +68,19 @@ fn the_help_and_pickers_are_in_spanish() {
     speak("es");
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
-    let screen = render(&mut f.app, 60, 40);
-    assert!(
-        screen.contains("teclas · cualquier tecla cierra"),
-        "{screen}"
-    );
+    let screen = render(&mut f.app, 60, 80);
+    assert!(screen.contains("teclas"), "{screen}");
+    assert!(screen.contains("esc cerrar"), "{screen}");
     f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Char('g')));
     let screen = render(&mut f.app, 60, 16);
     assert!(screen.contains("Ir a un proyecto"), "{screen}");
-    assert!(screen.contains("enter abrir · esc cancelar"), "{screen}");
+    assert!(screen.contains("enter abrir   esc cancelar"), "{screen}");
     f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Char('m')));
     let screen = render(&mut f.app, 60, 16);
     assert!(screen.contains("Mover “"), "{screen}");
-    assert!(screen.contains("enter mover · esc cancelar"), "{screen}");
+    assert!(screen.contains("enter mover   esc cancelar"), "{screen}");
 }
 
 #[test]

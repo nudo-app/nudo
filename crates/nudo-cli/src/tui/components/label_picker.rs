@@ -11,16 +11,16 @@ use nudo_core::model::{MAX_LABEL_CHARS, Rgb, TaskId};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, Paragraph, Widget};
-use unicode_width::UnicodeWidthStr;
+use ratatui::widgets::{Paragraph, Widget};
 
 use super::Outcome;
+use super::panel::{PAD, Panel, PanelAreas};
 use super::picker::rank_words;
 use crate::tui::shared::keymap::PAGE_LINES;
 use crate::tui::shared::pill;
-use crate::tui::shared::text::{split_hints, to_u16, truncate};
+use crate::tui::shared::text::{to_u16, truncate};
 use crate::tui::shared::theme::Theme;
 
 /// What the picker asks for: the labels to put on the task and to take off it, by name.
@@ -389,99 +389,33 @@ impl LabelPicker {
         theme: Theme,
         rounded: bool,
     ) -> (usize, Rect, Rect) {
-        /// Columns between the popup's edges and its text.
-        const PAD: u16 = 2;
         let rows = self.rows();
         let selected = self.selected.min(rows.len().saturating_sub(1));
-        let width = LABEL_POPUP_WIDTH.min(area.width);
-        let room = usize::from(width.saturating_sub(2 * PAD));
         let toggles = self.space_toggles(rows.get(selected).copied());
         let (heading, subtitle, hint) = self.texts(toggles);
-        let esc = "esc";
-        let heading = truncate(&heading, room.saturating_sub(esc.len() + 2));
-        let subtitle = subtitle.map_or_else(Vec::new, |s| wrap_words(&s, room, 2));
-        // Above the rows: a padding row, the heading, the subtitle, a blank row, the input
-        // and a blank row; below them, a blank row, the keys and a padding row.
-        let above = 1 + 1 + subtitle.len() + 3;
-        let below = 3;
-        let wanted = above + rows.len().max(1) + below;
-        let height = to_u16(wanted).min(area.height);
-        let popup = Rect {
-            x: area.x + (area.width - width) / 2,
-            y: area.y + (area.height - height) / 2,
-            width,
-            height,
+        let panel = Panel {
+            heading: &heading,
+            subtitle: subtitle.as_deref(),
+            search: Some(&self.query),
+            hint: &hint,
         };
-        let surface = theme.popup();
-        let base = Style::new().bg(surface);
-        frame.render_widget(Clear, popup);
-        frame.buffer_mut().set_style(popup, base);
-        let line_at = |row: usize| Rect {
-            x: popup.x + PAD,
-            y: popup.y + to_u16(row),
-            width: to_u16(room),
-            height: 1,
-        };
-        let fits = |row: usize| row < usize::from(popup.height);
-        let buf = frame.buffer_mut();
-        let mut row = 1;
-        if fits(row) {
-            let at = line_at(row);
-            Paragraph::new(Line::styled(
-                heading,
-                theme.text().add_modifier(Modifier::BOLD),
-            ))
-            .render(at, buf);
-            let esc_at = Rect {
-                x: at.right().saturating_sub(to_u16(esc.len())),
-                width: to_u16(esc.len()),
-                ..at
-            };
-            Paragraph::new(Line::styled(esc, theme.dim())).render(esc_at, buf);
-        }
-        row += 1;
-        for line in subtitle {
-            if fits(row) {
-                Paragraph::new(Line::styled(line, theme.dim())).render(line_at(row), buf);
-            }
-            row += 1;
-        }
-        row += 1;
-        let input = line_at(row);
-        let input_fits = fits(row);
-        if input_fits {
-            let typed = if self.query.is_empty() {
-                Line::styled(fl!("tui-hint-search"), theme.dim())
-            } else {
-                Line::styled(self.query.clone(), theme.text())
-            };
-            Paragraph::new(typed).render(input, buf);
-        }
-        row += 2;
-        let visible = usize::from(popup.height).saturating_sub(row + below);
-        let list = Rect {
-            x: popup.x,
-            y: popup.y + to_u16(row),
-            width: popup.width,
-            height: to_u16(visible),
-        };
-        let offset = self.offset(selected, rows.len(), visible);
+        let PanelAreas {
+            popup,
+            body: list,
+            room,
+            cursor,
+        } = panel.render(area, frame.buffer_mut(), theme, rows.len().max(1));
+        let offset = self.offset(selected, rows.len(), usize::from(list.height));
         self.draw_rows(
-            buf,
+            frame.buffer_mut(),
             (&rows, selected, offset),
             list,
             (PAD, room),
             (theme, rounded),
         );
-        let keys_row = usize::from(popup.height).saturating_sub(2);
-        if keys_row > row {
-            Paragraph::new(key_hints(&hint, theme)).render(line_at(keys_row), buf);
-        }
         // On a screen too short for the input's row, there is nowhere to put the cursor.
-        if input_fits {
-            let typed = self.query.width();
-            let cursor = input.x.saturating_add(to_u16(typed));
-            frame.set_cursor_position((cursor.min(input.right().saturating_sub(1)), input.y));
+        if let Some(cursor) = cursor {
+            frame.set_cursor_position(cursor);
         }
         (offset, popup, list)
     }
@@ -598,58 +532,6 @@ impl LabelPicker {
         self.toggled = false;
         self.scroll = 0;
     }
-}
-
-/// Width of the popup, as far as the screen allows.
-const LABEL_POPUP_WIDTH: u16 = 60;
-
-/// `text` in lines of up to `width` columns, broken between words, at most `max` of them;
-/// the last one ends in `…` when the text goes on.
-fn wrap_words(text: &str, width: usize, max: usize) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    let mut line = String::new();
-    for word in text.split_whitespace() {
-        let wanted = if line.is_empty() {
-            word.width()
-        } else {
-            line.width() + 1 + word.width()
-        };
-        if wanted > width && !line.is_empty() {
-            lines.push(std::mem::take(&mut line));
-        }
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        line.push_str(word);
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    if lines.len() > max {
-        let rest = lines.split_off(max - 1).join(" ");
-        lines.push(truncate(&format!("{rest} …"), width));
-        lines.truncate(max);
-    }
-    lines.into_iter().map(|l| truncate(&l, width)).collect()
-}
-
-/// The keys of a popup's foot, such as «space check · enter save»: each key in the text's
-/// color and what it does faint, a wide gap between them.
-fn key_hints(hint: &str, theme: Theme) -> Line<'static> {
-    let mut spans = Vec::new();
-    for (i, (key, what)) in split_hints(hint).enumerate() {
-        if i > 0 {
-            spans.push(Span::raw("   "));
-        }
-        spans.push(Span::styled(
-            key.to_string(),
-            theme.text().add_modifier(Modifier::BOLD),
-        ));
-        if !what.is_empty() {
-            spans.push(Span::styled(format!(" {what}"), theme.dim()));
-        }
-    }
-    Line::from(spans)
 }
 
 #[cfg(test)]

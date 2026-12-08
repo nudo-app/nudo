@@ -9,9 +9,10 @@ use ratatui::crossterm::event::KeyEvent;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Clear, Paragraph, Widget};
+use ratatui::widgets::{Paragraph, Widget};
 
-use super::{Outcome, POPUP_WIDTH, popup_area};
+use super::Outcome;
+use super::panel::{PAD, Panel, PanelAreas};
 use crate::tui::shared::keymap::{self, Action, PAGE_LINES};
 use crate::tui::shared::text::{to_u16, wrap};
 use crate::tui::shared::theme::Theme;
@@ -63,52 +64,50 @@ impl Help {
     /// Draws the popup in the middle of `area`, scrolled as far as the keys took it and
     /// the window allows, and returns how far that is.
     pub fn render(&self, area: Rect, buf: &mut Buffer, theme: Theme) -> (HelpScroll, Rect) {
-        // A leading space and the key padded to `KEY_COLUMN` come before each description.
+        // The key, padded to `KEY_COLUMN`, comes before each description.
         const KEY_COLUMN: usize = 10;
-        let indent = 1 + KEY_COLUMN;
-        let width = POPUP_WIDTH.min(area.width) as usize;
-        // Two columns for the borders.
-        let room = width.saturating_sub(2 + indent).max(1);
+        let room = Panel::room(area);
+        let text_room = room.saturating_sub(KEY_COLUMN).max(1);
         let mut lines: Vec<Line> = Vec::new();
         for (k, what) in keymap::help_rows() {
-            let mut rows = wrap(&what, room).into_iter();
-            let key = Span::styled(
-                format!(" {k:<KEY_COLUMN$}"),
-                Style::new().fg(theme.accent()),
-            );
+            let mut rows = wrap(&what, text_room).into_iter();
+            let key = Span::styled(format!("{k:<KEY_COLUMN$}"), Style::new().fg(theme.accent()));
             lines.push(Line::from(vec![
                 key,
                 Span::raw(rows.next().unwrap_or_default()),
             ]));
             for row in rows {
                 lines.push(Line::from(vec![
-                    Span::raw(" ".repeat(indent)),
+                    Span::raw(" ".repeat(KEY_COLUMN)),
                     Span::raw(row),
                 ]));
             }
         }
-        let popup = popup_area(area, lines.len());
-        let height = popup.height;
-        // The borders take two rows. A window resized while the help is open may leave the
-        // offset past the end.
-        let last = lines
-            .len()
-            .saturating_sub(height.saturating_sub(2) as usize);
-        let offset = self.scroll.offset.min(last);
-        let title = if last == 0 {
-            format!(" {} ", fl!("tui-help-title"))
-        } else {
-            format!(" {} ", fl!("tui-help-title-scroll"))
+        let heading = fl!("tui-help-heading");
+        let (close, scroll) = (fl!("tui-help-hint"), fl!("tui-help-hint-scroll"));
+        let mut panel = Panel {
+            heading: &heading,
+            subtitle: None,
+            search: None,
+            hint: &close,
         };
-        Clear.render(popup, buf);
+        // Whether it scrolls decides the hint, which the panel needs before it is drawn.
+        let available = usize::from(area.height).saturating_sub(panel.chrome(area));
+        if lines.len() > available {
+            panel.hint = &scroll;
+        }
+        let PanelAreas { popup, body, .. } = panel.render(area, buf, theme, lines.len());
+        // A window resized while the help is open may leave the offset past the end.
+        let last = lines.len().saturating_sub(usize::from(body.height));
+        let offset = self.scroll.offset.min(last);
+        let text = Rect {
+            x: body.x + PAD,
+            width: to_u16(room),
+            ..body
+        };
         Paragraph::new(lines)
             .scroll((to_u16(offset), 0))
-            .block(
-                Block::bordered()
-                    .border_style(Style::new().fg(theme.accent()))
-                    .title(title),
-            )
-            .render(popup, buf);
+            .render(text, buf);
         (HelpScroll { offset, last }, popup)
     }
 }
@@ -157,7 +156,7 @@ mod tests {
     fn a_help_that_does_not_fit_says_it_scrolls_and_starts_at_the_top() {
         let mut help = Help::default();
         let screen = draw(&mut help, 60, 12);
-        assert!(screen.contains(&fl!("tui-help-title-scroll")), "{screen}");
+        assert!(screen.contains("↑↓ scroll"), "{screen}");
         let (first, _) = first_and_last();
         assert!(screen.contains(word(&first)), "{screen}");
     }
@@ -214,10 +213,10 @@ mod tests {
         press(&mut help, KeyCode::End);
         assert!(help.scroll.offset > 0);
 
-        let screen = draw(&mut help, 60, 40);
+        let screen = draw(&mut help, 60, 80);
         assert_eq!(help.scroll.offset, 0);
-        assert!(screen.contains(&fl!("tui-help-title")), "{screen}");
-        assert!(!screen.contains(&fl!("tui-help-title-scroll")), "{screen}");
+        assert!(screen.contains("esc close"), "{screen}");
+        assert!(!screen.contains("↑↓ scroll"), "{screen}");
         assert_eq!(press(&mut help, KeyCode::Down), Outcome::Cancel);
     }
 
@@ -241,7 +240,32 @@ mod tests {
         let mut help = Help::default();
         let screen = draw(&mut help, 120, 60);
         for (keys, what) in keymap::help_rows() {
-            assert!(screen.contains(&format!(" {keys:<10}{what}")), "{screen}");
+            assert!(screen.contains(&format!("{keys:<10}{what}")), "{screen}");
         }
+    }
+
+    #[test]
+    fn it_has_no_border_and_is_sixty_columns_wide() {
+        let mut help = Help::default();
+        let screen = draw(&mut help, 100, 60);
+        assert!(!screen.contains(['│', '┌', '└', '─']), "{screen}");
+        let area = Rect::new(0, 0, 100, 60);
+        let mut buf = Buffer::empty(area);
+        let (_, popup) = help.render(area, &mut buf, Theme::default());
+        assert_eq!(popup.width, 60);
+        let (_, popup) = help.render(Rect::new(0, 0, 40, 60), &mut buf, Theme::default());
+        assert_eq!(popup.width, 40);
+    }
+
+    #[test]
+    fn the_heading_has_esc_and_the_hint_is_on_the_bottom_row() {
+        let mut help = Help::default();
+        let screen = draw(&mut help, 100, 60);
+        let rows: Vec<&str> = screen.lines().collect();
+        let heading = rows.iter().find(|r| r.contains("keys")).unwrap();
+        assert!(heading.trim_end().ends_with("esc"), "{screen}");
+        let hint = rows.iter().rposition(|r| r.contains("esc close")).unwrap();
+        let last = rows.iter().rposition(|r| !r.trim().is_empty()).unwrap();
+        assert_eq!(hint, last, "{screen}");
     }
 }

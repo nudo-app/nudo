@@ -307,7 +307,7 @@ pub(super) fn help_rows_fit() {
     f.app.handle_key(key(KeyCode::Char('?')));
     assert!(matches!(f.app.modal(), Modal::Help(_)));
     let screen = render(&mut f.app, 60, 44);
-    assert!(screen.contains(&fl!("tui-help-title")), "{screen}");
+    assert!(screen.contains(&fl!("tui-help-heading")), "{screen}");
     // Narrower than the popup, descriptions wrap instead of being cut.
     let screen = render(&mut f.app, 30, 200);
     assert_help_is_whole(&screen);
@@ -338,7 +338,10 @@ pub(super) fn pickers_fit() {
     f.app.handle_key(key(KeyCode::Char('g')));
     let screen = render(&mut f.app, 60, 16);
     assert!(screen.contains(&fl!("tui-picker-goto-title")), "{screen}");
-    assert!(screen.contains(&fl!("tui-picker-goto-hint")), "{screen}");
+    assert!(
+        screen.contains(&fl!("tui-picker-goto-hint").replace(" · ", "   ")),
+        "{screen}"
+    );
     assert!(screen.contains(&fl!("inbox-name")), "{screen}");
     each_size(&mut f.app, |width, _, screen| {
         assert_fits(screen, width, "goto");
@@ -346,7 +349,10 @@ pub(super) fn pickers_fit() {
     f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Char('m')));
     let screen = render(&mut f.app, 60, 16);
-    assert!(screen.contains(&fl!("tui-picker-move-hint")), "{screen}");
+    assert!(
+        screen.contains(&fl!("tui-picker-move-hint").replace(" · ", "   ")),
+        "{screen}"
+    );
     each_size(&mut f.app, |width, _, screen| {
         assert_fits(screen, width, "move");
     });
