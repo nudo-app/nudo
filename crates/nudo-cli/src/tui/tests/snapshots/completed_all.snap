@@ -1,10 +1,10 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x28: every completed task, done today, yesterday and before"
+description: "100x31: every completed task, done today, yesterday and before"
 ---
-| ⚙ nudo [git] (/srv/code/nudo)  done: all  [labels]                                                 |
+| ⚙ nudo [git] (/srv/code/nudo)                                                        done: all ✕   |
 |                                                                                                    |
-|╭────────────────────────── « ─╮╭──────────────────────────────────────────────────────────────────╮|
+|╭────────────────────────── « ─╮╭────────────────────────────── [completed] [labels] [search] ─────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     │|
 |│  vx.y.z                      │▐     ◷ 15 Oct                                                     │|
@@ -28,5 +28,8 @@ description: "100x28: every completed task, done today, yesterday and before"
 |│                              ││                                                                  │|
 |│                              ││ ⏷ Completed  1                                                   │|
 |│                              ││   ◉ finished                                                     │|
+|│                              ││                                                                  │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
-| a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  a add  x done  d due  e edit  n notes  del delete  → open  tab view  s search  c completed        |
+|  q quit                                                                                     ? help |

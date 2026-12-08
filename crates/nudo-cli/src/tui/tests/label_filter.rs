@@ -1,6 +1,7 @@
-//! Filtering the list by labels: `L` or the header's button opens a picker of the labels
-//! the view can show, a task must have every label checked, the labels show in the header,
-//! and `esc`, the header's `✕` or unchecking them all clear the filter.
+//! Filtering the list by labels: `l` or the button on the list's top edge opens a picker
+//! of the labels the view can show, a task must have every label checked, the labels show
+//! in the header, where a click on one takes it off, and `esc`, the header's `✕` or
+//! unchecking them all clear the filter.
 
 use super::labels::give_labels;
 use super::*;
@@ -14,11 +15,13 @@ fn picker_rows(app: &App) -> Vec<String> {
     }
 }
 
-/// Filters the list by these labels with the keys: `L`, then each name typed and checked.
+/// Filters the list by these labels with the keys: `l`, then each name typed, chosen with
+/// the arrow and checked.
 fn filter_by(f: &mut Fixture, names: &[&str]) {
-    assert_eq!(f.press(KeyCode::Char('L')), None);
+    assert_eq!(f.press(KeyCode::Char('l')), None);
     for name in names {
         type_text(&mut f.app, name);
+        f.press(KeyCode::Down);
         f.press(KeyCode::Tab);
         for _ in name.chars() {
             f.press(KeyCode::Backspace);
@@ -65,11 +68,11 @@ fn labelled() -> Fixture {
 #[test]
 fn l_lists_the_labels_of_the_view_once_each() {
     let mut f = labelled();
-    f.press(KeyCode::Char('L'));
+    f.press(KeyCode::Char('l'));
     assert_eq!(picker_rows(&f.app), ["[ ] bug", "[ ] ui"], "the project's");
     f.press(KeyCode::Esc);
     f.press(KeyCode::Char('3'));
-    f.press(KeyCode::Char('L'));
+    f.press(KeyCode::Char('l'));
     assert_eq!(
         picker_rows(&f.app),
         ["[ ] bug", "[ ] ops", "[ ] ui"],
@@ -136,8 +139,9 @@ fn esc_clears_the_search_then_the_filter() {
 fn unchecking_every_label_clears_the_filter() {
     let mut f = labelled();
     filter_by(&mut f, &["bug"]);
-    f.press(KeyCode::Char('L'));
+    f.press(KeyCode::Char('l'));
     assert_eq!(picker_rows(&f.app), ["[x] bug", "[ ] ui"]);
+    f.press(KeyCode::Down);
     f.press(KeyCode::Char(' '));
     f.press(KeyCode::Enter);
     assert!(f.app.label_filter().is_empty());
@@ -147,48 +151,71 @@ fn unchecking_every_label_clears_the_filter() {
 #[test]
 fn filtering_never_waits_for_the_writes() {
     let mut f = labelled();
-    assert!(!f.app.key_may_write(key(KeyCode::Char('L'))));
-    f.press(KeyCode::Char('L'));
+    assert!(!f.app.key_may_write(key(KeyCode::Char('l'))));
+    f.press(KeyCode::Char('l'));
     assert!(!f.app.key_may_write(key(KeyCode::Enter)));
 }
 
 #[test]
-fn the_header_shows_the_button_with_the_list_and_the_labels_always() {
+fn the_list_s_edge_has_the_button_and_the_header_the_labels_always() {
     let mut f = Fixture::standard().with_size(50, 20).build();
     give_labels(&mut f.app, f.late, &[("bug", "d93f0b")]);
     let screen = f.screen();
-    assert!(screen.contains("[labels]"), "{screen}");
-    assert!(button_at(&f.app, HeaderButton::FilterLabels).is_some());
+    let edge = screen.lines().nth(2).unwrap();
+    assert!(edge.contains("[labels]"), "{screen}");
+    let (_, y) = button_at(&f.app, HeaderButton::FilterLabels).expect("the button");
+    assert_eq!(y, 2, "on the list's top edge: {screen}");
     assert!(button_at(&f.app, HeaderButton::ClearLabels).is_none());
+    assert!(button_at(&f.app, HeaderButton::RemoveLabel(0)).is_none());
 
     filter_by(&mut f, &["bug"]);
     let screen = f.screen();
-    assert!(screen.contains("[labels]  bug   ✕"), "{screen}");
+    assert!(screen.contains(" bug  ✕"), "{screen}");
     assert!(button_at(&f.app, HeaderButton::ClearLabels).is_some());
+    assert!(button_at(&f.app, HeaderButton::RemoveLabel(0)).is_some());
 
     // The open task alone in a narrow window: the labels show, but not the buttons.
     f.focus(Focus::Detail);
     let screen = f.screen();
-    let header = screen.lines().next().unwrap();
-    assert!(header.starts_with(" nudo [git]  bug "), "{screen}");
-    assert!(
-        !header.contains("[labels]") && !header.contains('✕'),
-        "{screen}"
-    );
+    assert!(screen.contains(" bug "), "{screen}");
+    assert!(!screen.contains("[labels]"), "{screen}");
+    assert!(!screen.contains('✕'), "{screen}");
     assert_eq!(f.app.frame_map().header, []);
 }
 
 #[test]
-fn labels_that_do_not_fit_are_counted_and_keep_the_clear_button() {
+fn labels_that_do_not_fit_flow_below_the_name_with_the_clear_button() {
     let mut f = Fixture::standard().with_size(40, 20).build();
     let names = ["alpha-long-label", "beta-long-label", "gamma-long-label"];
     let labels: Vec<(&str, &str)> = names.iter().map(|n| (*n, "d93f0b")).collect();
     give_labels(&mut f.app, f.late, &labels);
     filter_by(&mut f, &names);
     let screen = f.screen();
-    let header = screen.lines().nth(1).unwrap();
-    assert_eq!(header, " ⚙ nudo [git]  [labels]  3 labels  ✕", "{screen}");
-    assert!(button_at(&f.app, HeaderButton::ClearLabels).is_some());
+    let lines: Vec<&str> = screen.lines().collect();
+    assert_eq!(lines[1], "  alpha-long-label   beta-long-label", "{screen}");
+    assert_eq!(lines[2], "  gamma-long-label  ✕  done: today ✕", "{screen}");
+    assert_eq!(
+        button_at(&f.app, HeaderButton::ClearLabels).map(|(_, y)| y),
+        Some(2)
+    );
+    assert!(!screen.contains("3 labels"), "{screen}");
+}
+
+#[test]
+fn a_click_on_a_label_in_the_header_takes_it_off_the_filter() {
+    let mut f = labelled();
+    filter_by(&mut f, &["bug", "ui"]);
+    assert_eq!(titles(&f.app), ["late one"]);
+    f.screen();
+    let ui = button_at(&f.app, HeaderButton::RemoveLabel(1)).expect("the pill of ui");
+    assert_eq!(click(&mut f.app, ui), None);
+    assert_eq!(f.app.label_filter().names(), ["bug"]);
+    assert_eq!(titles(&f.app), ["late one", "next week"]);
+    f.screen();
+    let bug = button_at(&f.app, HeaderButton::RemoveLabel(0)).expect("the pill of bug");
+    assert_eq!(click(&mut f.app, bug), None);
+    assert!(f.app.label_filter().is_empty());
+    assert_eq!(titles(&f.app).len(), 5);
 }
 
 #[test]
@@ -198,6 +225,7 @@ fn the_header_s_buttons_open_and_clear_the_filter() {
     let filter = button_at(&f.app, HeaderButton::FilterLabels).expect("the button");
     assert_eq!(click(&mut f.app, filter), None);
     assert_eq!(picker_rows(&f.app), ["[ ] bug", "[ ] ui"]);
+    f.press(KeyCode::Down);
     f.press(KeyCode::Char(' '));
     f.press(KeyCode::Enter);
     assert_eq!(titles(&f.app), ["late one", "next week"]);
@@ -227,16 +255,19 @@ fn with_icons_the_button_is_a_tag_and_the_labels_round_pills() {
 }
 
 #[test]
-fn l_works_from_the_sidebar_and_the_open_task() {
+fn l_works_from_the_sidebar_but_not_from_the_open_task() {
     let mut f = labelled();
     f.focus(Focus::Sidebar);
-    assert_eq!(f.press(KeyCode::Char('L')), None);
+    assert_eq!(f.press(KeyCode::Char('l')), None);
     assert_eq!(picker_rows(&f.app), ["[ ] bug", "[ ] ui"]);
-    f.press(KeyCode::Esc);
-    f.focus(Focus::Detail);
-    assert_eq!(f.press(KeyCode::Char('L')), None);
-    assert_eq!(picker_rows(&f.app), ["[ ] bug", "[ ] ui"]);
+    f.press(KeyCode::Down);
     f.press(KeyCode::Char(' '));
     f.press(KeyCode::Enter);
     assert_eq!(titles(&f.app), ["late one", "next week"]);
+    // With the open task in focus, `l` is about its labels (see `labels_editing`).
+    f.focus(Focus::Detail);
+    assert!(matches!(
+        f.press(KeyCode::Char('l')),
+        Some(Effect::AskLabels { .. })
+    ));
 }

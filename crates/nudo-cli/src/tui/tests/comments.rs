@@ -853,7 +853,16 @@ fn clicking_delete_asks_first() {
     let ids = open_with_comments(&mut f, &["first comment", "second comment"]);
     f.app.handle_key(key(KeyCode::Left));
     let screen = render(&mut f.app, W, H);
-    let (col, row) = spots(&screen, "✕")[0];
+    // The header's `✕` that hides completed tasks comes first: skip it.
+    let header = &f.app.frame_map().header;
+    let (col, row) = spots(&screen, "✕")
+        .into_iter()
+        .find(|(x, y)| {
+            !header
+                .iter()
+                .any(|(r, _)| r.contains(ratatui::layout::Position::new(*x, *y)))
+        })
+        .expect("a delete button");
     assert_eq!(click(&mut f.app, (col, row)), None);
     let Modal::Confirm(question) = f.app.modal() else {
         panic!("{:?}", f.app.modal());

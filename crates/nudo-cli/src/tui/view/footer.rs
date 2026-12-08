@@ -10,7 +10,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
 
-use super::hints::{footer_hints, hints};
+use super::hints::{footer_hints, hints, text_hints};
 use super::pills::Pill;
 use crate::tui::app::{AddDraft, Chip, HintContext, Input, InputKind, Modal, Status};
 use crate::tui::components::text_input::InputDrawn;
@@ -79,22 +79,27 @@ impl Footer {
         };
         match props.modal {
             // The popup of labels is drawn over the panels; the input stays in the footer.
-            Modal::Input(input) | Modal::AddLabels { input, .. } => match props.status {
-                // A failed save leaves the input open: the error goes above it.
-                Some(Status {
-                    text, error: true, ..
-                }) if max_rows > 1 => below(
-                    status_lines(text, text_width, 1, props.theme.danger()),
-                    input_footer(props, input, text_width, max_rows - 1),
-                ),
-                // A slow save leaves it open too: say why the next `enter` waits. No other
-                // message shows here, so none can stand in for this one.
-                _ if props.slow_write && max_rows > 1 => below(
-                    status_lines(&fl!("tui-saving"), text_width, 1, props.theme.warning()),
-                    input_footer(props, input, text_width, max_rows - 1),
-                ),
-                _ => input_footer(props, input, text_width, max_rows),
-            },
+            // The search is typed in the header.
+            Modal::Input(input) | Modal::AddLabels { input, .. }
+                if input.kind != InputKind::Search =>
+            {
+                match props.status {
+                    // A failed save leaves the input open: the error goes above it.
+                    Some(Status {
+                        text, error: true, ..
+                    }) if max_rows > 1 => below(
+                        status_lines(text, text_width, 1, props.theme.danger()),
+                        input_footer(props, input, text_width, max_rows - 1),
+                    ),
+                    // A slow save leaves it open too: say why the next `enter` waits. No other
+                    // message shows here, so none can stand in for this one.
+                    _ if props.slow_write && max_rows > 1 => below(
+                        status_lines(&fl!("tui-saving"), text_width, 1, props.theme.warning()),
+                        input_footer(props, input, text_width, max_rows - 1),
+                    ),
+                    _ => input_footer(props, input, text_width, max_rows),
+                }
+            }
             Modal::Confirm(confirm) => plain(confirm.lines(text_width, max_rows, props.theme)),
             _ => plain(match props.status {
                 Some(Status { text, error, .. }) => {
@@ -115,6 +120,10 @@ impl Footer {
                 ),
                 // The hints are switched off: the footer takes no row.
                 None if !props.key_hints => Vec::new(),
+                // The search typed in the header takes every key but these.
+                None if matches!(props.modal, Modal::Input(i) if i.kind == InputKind::Search) => {
+                    text_hints(width, max_rows, &fl!("tui-search-hint"), props.theme)
+                }
                 None => match &props.dashboard_hints {
                     // `?` does nothing in the dashboard yet, so no `? help` there.
                     Some(keys) => hints(width, max_rows, keys.clone(), false, props.theme),

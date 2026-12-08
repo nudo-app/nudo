@@ -13,6 +13,17 @@ use crate::theme::{
 
 pub use crate::theme::GLOW_LEN;
 
+/// `c` moved `amount` (0 to 1) of the way toward `target`.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "rounded and clamped to 0..=255 just before the cast"
+)]
+fn mix(c: u8, target: f32, amount: f32) -> u8 {
+    let c = f32::from(c);
+    (c + (target - c) * amount).round().clamp(0.0, 255.0) as u8
+}
+
 /// What the terminal looks like and can show, and the theme it is drawn with; the default
 /// theme for a dark terminal with 256 colors by default.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -200,6 +211,56 @@ impl Theme {
             (c + (target - c) * amount).round().clamp(0.0, 255.0) as u8
         };
         Some(Color::Rgb(mix(r), mix(g), mix(b)))
+    }
+
+    /// The terminal's background, or the theme's guess at it when the terminal did not tell
+    /// it: the background its popup surface's fixed color is `amount` off, which is the one
+    /// the theme was drawn for. A theme whose fixed color is not known as RGB (or whose
+    /// amount is the whole way) leaves a usual one for the mode.
+    fn background_guess(self) -> (u8, u8, u8) {
+        if let Some(background) = self.background {
+            return background;
+        }
+        let popup = &self.styles.surfaces.popup;
+        let fixed = popup.fallback.or(popup.fallback_256).and_then(color_rgb);
+        match fixed {
+            Some(rgb) if popup.amount < 1.0 => {
+                let target = if self.light { 0.0 } else { 255.0 };
+                // `mix` the other way: the color it moved from to land on `c`.
+                let from = |c: u8| mix(c, target, popup.amount / (popup.amount - 1.0));
+                let [r, g, b] = rgb.channels();
+                (from(r), from(g), from(b))
+            }
+            _ if self.light => (250, 250, 250),
+            _ => (30, 32, 38),
+        }
+    }
+
+    /// Background of the popups and of the footer's band: a shade off the terminal's.
+    pub fn popup(self) -> Color {
+        self.background_of(&self.styles.surfaces.popup)
+    }
+
+    /// `color` most of the way to the terminal's background, for what a popup covers, by a
+    /// fixed share. The terminal's own text color, which is not known, becomes the faint
+    /// one; its own background stays. Without the terminal's background, the theme's guess
+    /// at it stands in (see [`Self::background_guess`]).
+    pub fn darkened(self, color: Color, fg: bool) -> Color {
+        const AMOUNT: f32 = 0.78;
+        let (br, bgc, bb) = self.background_guess();
+        // Only the terminal's own colors have no RGB. Its text color is not known: the faint
+        // one stands in for it. Its background stays.
+        let rgb = match color_rgb(color) {
+            Some(rgb) => rgb,
+            None if fg => match color_rgb(self.styles.palette.dim) {
+                Some(rgb) => rgb,
+                None => return self.styles.palette.dim,
+            },
+            None => return color,
+        };
+        let [r, g, b] = rgb.channels();
+        let to = |c: u8, t: u8| mix(c, f32::from(t), AMOUNT);
+        self.fit(Color::Rgb(to(r, br), to(g, bgc), to(b, bb)))
     }
 
     /// The background of `surface`: moved off the terminal's own when it told its
@@ -786,5 +847,80 @@ mod tests {
             base.restyled(&default).styles_ptr(),
             base.styles_ptr()
         ));
+    }
+
+    #[test]
+    fn darkened_moves_a_color_most_of_the_way_to_the_terminal_s_background() {
+        let theme = Theme::new(false, true).with_background((0, 0, 0));
+        assert_eq!(
+            theme.darkened(Color::Rgb(200, 100, 50), true),
+            Color::Rgb(44, 22, 11)
+        );
+        assert_eq!(
+            theme.darkened(Color::Rgb(200, 100, 50), false),
+            Color::Rgb(44, 22, 11)
+        );
+        // Toward a light background on a light terminal.
+        let light = Theme::new(true, true).with_background((250, 250, 250));
+        assert_eq!(
+            light.darkened(Color::Rgb(0, 0, 0), true),
+            Color::Rgb(195, 195, 195)
+        );
+    }
+
+    #[test]
+    fn darkened_turns_the_terminal_s_own_text_faint_and_keeps_its_background() {
+        let theme = Theme::new(false, true).with_background((0, 0, 0));
+        assert_eq!(
+            theme.darkened(Color::Reset, true),
+            theme.darkened(theme.styles.palette.dim, true)
+        );
+        assert_eq!(theme.darkened(Color::Reset, false), Color::Reset);
+    }
+
+    #[test]
+    fn darkened_knows_the_rgb_of_an_indexed_color() {
+        let theme = Theme::new(false, true).with_background((0, 0, 0));
+        // 196 is pure red in the color cube.
+        assert_eq!(
+            theme.darkened(Color::Indexed(196), false),
+            Color::Rgb(56, 0, 0)
+        );
+        assert_eq!(theme.darkened(Color::Red, true), Color::Rgb(45, 0, 0));
+    }
+
+    #[test]
+    fn darkened_without_truecolor_is_the_nearest_of_the_256() {
+        let theme = Theme::new(false, false).with_background((0, 0, 0));
+        assert_eq!(
+            theme.darkened(Color::Rgb(200, 100, 50), true),
+            Color::Indexed(nearest_256(Rgb::new(44, 22, 11)))
+        );
+    }
+
+    #[test]
+    fn without_the_terminal_s_background_darkened_goes_to_the_theme_s_guess() {
+        // The default popup's fixed colors are 0.06 off these.
+        assert_eq!(Theme::new(false, true).background_guess(), (31, 32, 38));
+        assert_eq!(Theme::new(true, true).background_guess(), (250, 250, 250));
+        let theme = Theme::new(false, true);
+        assert_eq!(
+            theme.darkened(Color::Rgb(255, 255, 255), false),
+            Color::Rgb(80, 81, 86)
+        );
+        // What the terminal told wins.
+        let told = Theme::new(false, true).with_background(DARK);
+        assert_eq!(told.background_guess(), DARK);
+    }
+
+    #[test]
+    fn the_popup_surface_is_the_theme_s() {
+        // With the terminal's background, 0.06 of the way toward white.
+        let told = Theme::new(false, true).with_background((0, 0, 0));
+        assert_eq!(told.popup(), Color::Rgb(15, 15, 15));
+        // Without it, the theme's fixed colors.
+        assert_eq!(Theme::new(false, true).popup(), Color::Rgb(44, 45, 51));
+        assert_eq!(Theme::new(true, true).popup(), Color::Rgb(235, 235, 235));
+        assert_eq!(Theme::new(false, false).popup(), Color::Indexed(236));
     }
 }

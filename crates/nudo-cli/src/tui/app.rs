@@ -691,17 +691,14 @@ impl App {
         self.list.yesterday()
     }
 
-    /// Moves to the next way of showing completed tasks, skipping those that would not
-    /// change the list. Returns whether it moved to another one. It does nothing while
-    /// the detail is alone: the filter is the list's, and the detail lists every subtask.
+    /// Moves to the next way of showing completed tasks, even one that leaves the list as
+    /// it is. Returns whether it moved to another one. It does nothing while the detail is
+    /// alone on screen: the filter is the list's, and the detail lists every subtask.
     pub fn cycle_done(&mut self) -> bool {
-        // A lone detail has no list to change; a list over the whole screen has.
-        if self.detail_open() && !self.frame_map().beside && !self.list_maximized() {
+        if self.detail_alone() {
             return false;
         }
-        let Some((next, rows)) = self.list.cycle_done(&self.data) else {
-            return false;
-        };
+        let (next, rows) = self.list.cycle_done(&self.data);
         if next == CompletedFilter::All {
             self.data.first_older_page();
         }
@@ -709,6 +706,28 @@ impl App {
         self.follow_selection();
         self.set_status(fl!("tui-done-shown", what = next.label()), false);
         true
+    }
+
+    /// Whether the open task takes the screen without the list, as the last frame laid it
+    /// out: put over the whole screen with `z`, or in focus with no room beside the list.
+    /// A task left open behind the list (`←` on a narrow terminal) is not.
+    fn detail_alone(&self) -> bool {
+        self.detail_open()
+            && !self.list_maximized()
+            && (self.detail_maximized()
+                || (self.focus() == Focus::Detail && !self.frame_map().beside))
+    }
+
+    /// Lists no completed task, which takes their filter off the header.
+    pub(in crate::tui) fn reset_done(&mut self) {
+        if self.list.done() == CompletedFilter::Hidden {
+            return;
+        }
+        let rows = self.list.set_done(CompletedFilter::Hidden, &self.data);
+        self.rows_changed(rows);
+        self.follow_selection();
+        let what = CompletedFilter::Hidden.label();
+        self.set_status(fl!("tui-done-shown", what = what), false);
     }
 
     /// Whether a view mixes projects (so each task shows its project).

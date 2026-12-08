@@ -2,9 +2,9 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x38: the help popup over the list"
 ---
-| ⚙ nudo [git] (/srv/code/┌ keys · any key closes ─────────────────────────┐                         |
+| ⚙ nudo [git] (/srv/code/┌ keys · any key closes ─────────────────────────┐         done: today ✕   |
 |                         │ ↑ ↓ j k   move (open task: subtasks, scroll)   │                         |
-|╭────────────────────────│ ← → enter move focus, open task or subtask     │────────────────────────╮|
+|╭────────────────────────│ ← → enter move focus, open task or subtask     │ [labels] [search] ─────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮           │ home end  top / bottom                         │                        │|
 |│  ╵╵ ╰╯ └╯ ╰╯           │ tab ⇧tab  next / prev view                     │                        │|
 |│  vx.y.z                │ 1 2 3 4   Today Upcoming All Inbox             │                        │|
@@ -25,18 +25,18 @@ description: "100x38: the help popup over the list"
 |│                        │ C         add a comment                        │                        │|
 |│                        │ m         move to a task or project            │                        │|
 |│                        │ D         depend on another task               │                        │|
-|│                        │ l         add or remove labels                 │                        │|
-|│                        │ L         filter by labels (esc clears)        │                        │|
+|│                        │ L         add or remove labels (also l)        │                        │|
+|│                        │ l         filter by labels (esc clears)        │                        │|
 |│                        │ g         go to a project                      │                        │|
 |│                        │ del bksp  delete (sidebar: project)            │                        │|
 |│                        │ J K       move task down / up                  │                        │|
 |│                        │ u         undo last change                     │                        │|
-|│                        │ c         done: all, none, today…              │                        │|
+|│                        │ c         done: today/yesterday, all, none…    │                        │|
 |│                        │ s /       search (esc clears)                  │                        │|
 |│                        │ r         reload                               │                        │|
 |│                        │ b         show / hide sidebar                  │                        │|
 |│                        │ z         panel full screen / back             │                        │|
-|│                        │ i         show / hide short ids                │                        │|
-|│                        │ p         open the project dashboard           │                        │|
-|╰────────────────────────│ q         quit                                 │────────────────────────╯|
-| a add x done d due e edi└────────────────────────────────────────────────┘mpleted q quit    ? help |
+|╰────────────────────────│ i         show / hide short ids                │────────────────────────╯|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄│ p         open the project dashboard           │▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  a add  x done  d due  e│ q         quit                                 │arch  c completed        |
+|  q quit                 └────────────────────────────────────────────────┘                  ? help |

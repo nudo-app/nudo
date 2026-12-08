@@ -15,11 +15,13 @@ use nudo_core::model::{ProjectId, Task, TaskId};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
 
-use super::app::{App, CompletedFilter, DashboardTab, Focus, Modal, View};
+use super::app::{App, CompletedFilter, DashboardTab, Focus, InputKind, Modal, View};
 use crate::tui::app::frame_map::FrameMap;
 use crate::tui::shared::anim;
+use crate::tui::shared::theme::Theme;
 use dashboard::{Dashboard, DashboardProps};
 use detail::DetailPane;
 use footer::{Footer, FooterProps};
@@ -77,13 +79,25 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     let panels = Panels::new(app, screen.width);
     let header = Header::new(&header_props(app, panels.list()), screen.width);
     let footer = Footer::new(
-        &footer_props(app, panels.room_beside),
+        // A detail put over the whole screen leaves the list nothing beside it for `c`.
+        &footer_props(app, panels.room_beside && !app.detail_maximized()),
         screen.width,
         footer::max_rows(screen.height),
     );
     map.input = footer.input();
-    let [main, footer_area] =
-        Layout::vertical([Constraint::Min(1), Constraint::Length(footer.height())]).areas(screen);
+    // The footer sits on a band of its own color, which starts half a row above it, to set
+    // it off the panels.
+    let band = match footer.height() {
+        0 => 0,
+        rows => rows + 1,
+    };
+    let [main, band_area] =
+        Layout::vertical([Constraint::Min(1), Constraint::Length(band)]).areas(screen);
+    let footer_area = Rect {
+        y: band_area.y.saturating_add(1).min(band_area.bottom()),
+        height: band_area.height.saturating_sub(1),
+        ..band_area
+    };
     if let Some(props) = dashboard_props(app) {
         // The dashboard covers the header and the panels, so nothing of them can be clicked.
         let dashboard = Dashboard::new(props);
@@ -94,6 +108,9 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         let [header_area, body] =
             Layout::vertical([Constraint::Length(header.height()), Constraint::Min(1)]).areas(main);
         map.header = header.buttons(header_area);
+        if let Some((x, y)) = header.cursor(header_area) {
+            frame.set_cursor_position((x, y));
+        }
         header.render(header_area, frame.buffer_mut());
         panels::draw_body(app, &panels, &mut map, body, frame.buffer_mut());
     }
@@ -103,17 +120,42 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         frame.set_cursor_position((x, footer_area.y + row));
     }
     map.add_chips = footer.chips(footer_area);
+    let surface = app.chrome().theme().popup();
+    frame
+        .buffer_mut()
+        .set_style(footer_area, ratatui::style::Style::new().bg(surface));
+    // The row above is half of it: its lower half takes the band's color, so the band
+    // starts half a row above the text.
+    if band_area.height > 0 {
+        let style = ratatui::style::Style::new().fg(surface);
+        for x in band_area.left()..band_area.right() {
+            frame.buffer_mut()[(x, band_area.y)]
+                .set_symbol("▄")
+                .set_style(style);
+        }
+    }
     footer.render(footer_area, frame.buffer_mut());
+    let theme = app.chrome().theme();
+    // A popup darkens what is behind it, which it holds the keys of.
+    if app.modal().is_popup() {
+        dim_behind(frame.buffer_mut(), screen, theme);
+    }
     match app.modal() {
         Modal::Help(help) => {
-            map.help_scroll = Some(help.render(screen, frame.buffer_mut(), app.chrome().theme()));
+            let (scroll, popup) = help.render(screen, frame.buffer_mut(), theme);
+            map.help_scroll = Some(scroll);
+            map.popup = Some(popup);
         }
         Modal::Pick(picker) => {
-            map.picker_scroll = Some(picker.render(frame, screen, app.chrome().theme()));
+            let (first, popup) = picker.render(frame, screen, theme);
+            map.picker_scroll = Some(first);
+            map.popup = Some(popup);
         }
         Modal::Labels(picker) | Modal::AddLabels { picker, .. } => {
-            let (theme, icons) = (app.chrome().theme(), app.chrome().icons());
-            map.picker_scroll = Some(picker.render(frame, screen, theme, icons));
+            let (first, popup, rows) = picker.render(frame, screen, theme, app.chrome().icons());
+            map.picker_scroll = Some(first);
+            map.popup = Some(popup);
+            map.popup_rows = Some(rows);
         }
         _ => {}
     }
@@ -200,6 +242,25 @@ pub(in crate::tui) fn draw_detail(
     }
 }
 
+/// Darkens every cell of `area`, for a popup over it: the colors go most of the way to
+/// the terminal's background (see [`Theme::darkened`]), and bold, reversed and blinking
+/// text lose those.
+fn dim_behind(buf: &mut Buffer, area: Rect, theme: Theme) {
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            let cell = &mut buf[(x, y)];
+            let (fg, bg) = (
+                theme.darkened(cell.fg, true),
+                theme.darkened(cell.bg, false),
+            );
+            cell.set_fg(fg).set_bg(bg);
+            // Bold and reversed text would stand out of the dark.
+            cell.modifier
+                .remove(Modifier::BOLD | Modifier::REVERSED | Modifier::SLOW_BLINK);
+        }
+    }
+}
+
 /// What the header shows of the view, the search, the label filter (its buttons only when
 /// the `list` is on screen) and the connection.
 fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
@@ -208,8 +269,15 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
         git: app.view_is_git(app.list().view()),
         dashboard: list && matches!(app.list().view(), View::Project(_)),
         path: app.view_path(app.list().view()),
-        search: app.search_active().then_some(app.search().filter()),
-        completed: (app.list().done() != CompletedFilter::Recent)
+        search: match app.modal() {
+            Modal::Input(input) if input.kind == InputKind::Search => Some(input.field.text()),
+            _ => app.search_active().then_some(app.search().filter()),
+        },
+        search_cursor: match app.modal() {
+            Modal::Input(input) if input.kind == InputKind::Search => Some(input.field.cursor()),
+            _ => None,
+        },
+        completed: (app.list().done() != CompletedFilter::Hidden)
             .then(|| app.list().done().label()),
         filter: FilterProps {
             labels: app.label_filter().labels(),
@@ -321,5 +389,41 @@ fn footer_props(app: &App, beside: bool) -> FooterProps<'_> {
         add_target,
         theme: app.chrome().theme(),
         icons: app.chrome().icons(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::buffer::Buffer;
+    use ratatui::layout::Rect;
+    use ratatui::style::{Color, Modifier, Style};
+
+    use super::dim_behind;
+    use crate::tui::shared::theme::Theme;
+
+    #[test]
+    fn behind_a_popup_every_cell_is_darkened_and_loses_its_weight() {
+        let theme = Theme::new(false, true).with_background((0, 0, 0));
+        let area = Rect::new(0, 0, 2, 1);
+        let mut buf = Buffer::empty(area);
+        let style = Style::new()
+            .fg(Color::Rgb(200, 100, 50))
+            .bg(Color::Rgb(100, 100, 100))
+            .add_modifier(Modifier::BOLD | Modifier::REVERSED);
+        buf.set_style(area, style);
+        buf[(1, 0)].set_fg(Color::Reset).set_bg(Color::Reset);
+        dim_behind(&mut buf, area, theme);
+        let cell = &buf[(0, 0)];
+        assert_eq!(cell.fg, theme.darkened(Color::Rgb(200, 100, 50), true));
+        assert_eq!(cell.bg, theme.darkened(Color::Rgb(100, 100, 100), false));
+        assert!(
+            !cell
+                .modifier
+                .intersects(Modifier::BOLD | Modifier::REVERSED)
+        );
+        // The terminal's own colors: its text faint, its background as it is.
+        let cell = &buf[(1, 0)];
+        assert_eq!(cell.fg, theme.darkened(Color::Reset, true));
+        assert_eq!(cell.bg, Color::Reset);
     }
 }

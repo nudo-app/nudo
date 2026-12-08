@@ -26,6 +26,11 @@ pub const INBOX: &str = "\u{f01c}";
 pub const GEAR: &str = "\u{f013}";
 /// Tag (`nf-fa-tag`), the button that filters the list by labels.
 pub const TAG: &str = "\u{f02b}";
+/// Checked box (`nf-fa-check_square_o`), the button that changes which completed tasks the
+/// list shows.
+pub const DONE_FILTER: &str = "\u{f046}";
+/// Magnifying glass (`nf-fa-search`), the button that searches the list.
+pub const SEARCH: &str = "\u{f002}";
 /// Laptop (`nf-fa-laptop`), a server on this machine.
 pub const LOCAL: &str = "\u{f109}";
 /// Server (`nf-fa-server`), before the warning that the server speaks another API level.

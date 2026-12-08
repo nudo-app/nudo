@@ -142,16 +142,15 @@ fn pasted_text_in_the_search_searches_for_it() {
 }
 
 #[test]
-fn clicks_wait_for_what_is_open_over_the_panels_to_close() {
+fn a_click_over_a_popup_closes_it_and_only_the_next_one_reaches_the_panels() {
     let mut f = fixture();
     let at = spot(&f.screen(), "next week");
     let selected = f.app.list().selected();
     f.press(KeyCode::Char('?'));
     assert_eq!(f.update(click_msg(at)), None);
     assert_eq!(f.app.list().selected(), selected);
-    assert!(matches!(f.app.modal(), Modal::Help(_)));
+    assert_eq!(*f.app.modal(), Modal::None);
 
-    f.press(KeyCode::Esc);
     assert_eq!(f.update(click_msg(at)), None);
     assert_eq!(selected_title(&f.app).as_deref(), Some("next week"));
 }

@@ -10,7 +10,7 @@ use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use super::select::{DetailText, ListText};
-use super::{App, Chip, CommentAnchor, DetailItem, Focus, Modal, View};
+use super::{App, Chip, CommentAnchor, DetailItem, Focus, InputKind, Modal, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
 
@@ -45,8 +45,9 @@ pub struct FrameMap {
     /// The buttons at the top right of the list and the open task that put them over the
     /// whole screen or back, with their panel.
     pub maximize: Vec<(Rect, Focus)>,
-    /// The buttons of the header: the gear that opens the dashboard, the one that opens
-    /// the label filter and the one that clears it.
+    /// The buttons of the header and of the list's top edge: the gear that opens the
+    /// dashboard, those that search, filter by labels and choose the completed tasks, and
+    /// those that clear each.
     pub header: Vec<(Rect, HeaderButton)>,
     /// The button before the dashboard's title that closes it, while it is open.
     pub dashboard_close: Option<Rect>,
@@ -72,6 +73,10 @@ pub struct FrameMap {
     pub picker_scroll: Option<usize>,
     /// How far the help popup is scrolled and can be, when it was drawn.
     pub help_scroll: Option<HelpScroll>,
+    /// The popup open over the panels, when one is: a click outside it closes it.
+    pub popup: Option<Rect>,
+    /// Where the rows of the popup of labels are, when it is open.
+    pub popup_rows: Option<Rect>,
     /// The scrollbars on screen, for the mouse to drag. A panel whose lines fit has none.
     pub scrollbars: Vec<PanelScroll>,
 }
@@ -106,12 +111,18 @@ impl App {
     }
 
     /// Whether a mouse event would write as things are now: a press on a label's pill in
-    /// the open task, which takes that label off it. With something open over the panels
-    /// the mouse does nothing.
+    /// the open task, which takes that label off it, with nothing open over the panels or
+    /// with the search input open, which a press closes before it acts (ADR 0086). Over
+    /// anything else open the mouse writes nothing.
     pub fn mouse_may_write(&self, event: MouseEvent) -> bool {
         let at = Position::new(event.column, event.row);
+        let open = match &self.modal {
+            Modal::None => true,
+            Modal::Input(input) => input.kind == InputKind::Search && !self.dashboard.is_open(),
+            _ => false,
+        };
         event.kind == MouseEventKind::Down(MouseButton::Left)
-            && self.modal == Modal::None
+            && open
             && self
                 .frame_map
                 .detail_labels
@@ -269,6 +280,16 @@ pub enum HeaderButton {
     FilterLabels,
     /// Clears the label filter.
     ClearLabels,
+    /// Opens the search, as `s` does.
+    Search,
+    /// Clears the search.
+    ClearSearch,
+    /// Shows the next way of listing completed tasks, as `c` does.
+    CycleDone,
+    /// Hides the completed tasks, which takes their filter off the header.
+    ResetDone,
+    /// Takes the label at this place off the filter.
+    RemoveLabel(usize),
 }
 
 /// A panel on screen, and what each of its visible lines stands for.

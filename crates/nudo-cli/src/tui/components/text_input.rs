@@ -98,7 +98,6 @@ impl TextInput {
     }
 
     /// Cursor position as a byte offset.
-    #[cfg(test)]
     pub fn cursor(&self) -> usize {
         self.cursor
     }

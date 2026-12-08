@@ -2,24 +2,23 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "127x30: `due today` open beside the list, scrolled down to the last link in its notes, chosen with F (shown reversed)"
 ---
-| ⚙ nudo [git] (/srv/code/nudo)  [labels]                                                                                       |
+| ⚙ nudo [git] (/srv/code/nudo)                                                                                 done: today ✕   |
 |                                                                                                                               |
-|╭────────────────────────── « ─╮╭──────────────────────────────────────────── ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
+|╭────────────────────────── « ─╮╭──────────── [completed] [labels] [search] ─ ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                   ││                                           │|
-|│  ╵╵ ╰╯ └╯ ╰╯                 ││   ○ late one                                   │││ SUBTASKS  0/1 ╰───────────────────────── │|
-|│  vx.y.z                      ││     ◷ 15 Oct                                   ││                                           │|
-|│  ● host:7878                 ││                                                ││  ○ a subtask                              │|
-|│───────────────────────────── ││ ⏷ Today  2                                     ││                                           │|
-|│  Today                     3 ││▌⏷ ○ due today ≡                                ││╭───────╮                                  │|
-|│  Upcoming                  2 ││   ╰──○ a subtask                               │││ NOTES ╰───────────────────────────────── │|
-|│  All                       7 ││                                                ││                                           │|
-|│───────────────────────────── ││ ⏷ Upcoming  1                                  ││ Line 1 of the notes.                      │|
-|│  Inbox                       ││   ○ next week                                  ││                                           █|
-|│───────────────────────────── ││     ◷ Sat                                      ││ Line 2 of the notes.                      █|
-|│▌ nudo                      5 ││                                                ││                                           █|
-|│  other                     2 ││ ⏷ No date  1                                   ││ Line 3 of the notes.                      █|
-|│                              ││   ○ someday                                    ││                                           █|
-|│                              ││                                                ││ Line 4 of the notes.                      █|
+|│  ╵╵ ╰╯ └╯ ╰╯                 ││   ○ late one                                   ││                                           │|
+|│  vx.y.z                      ││     ◷ 15 Oct                                   ││  ○ a subtask                              │|
+|│  ● host:7878                 ││                                                ││                                           │|
+|│───────────────────────────── ││ ⏷ Today  2                                     ││╭───────╮                                  │|
+|│  Today                     3 ││▌⏷ ○ due today ≡                                │││ NOTES ╰───────────────────────────────── │|
+|│  Upcoming                  2 ││   ╰──○ a subtask                               ││                                           │|
+|│  All                       7 ││                                                ││ Line 1 of the notes.                      │|
+|│───────────────────────────── ││ ⏷ Upcoming  1                                  ││                                           │|
+|│  Inbox                       ││   ○ next week                                  ││ Line 2 of the notes.                      █|
+|│───────────────────────────── ││     ◷ Sat                                      ││                                           █|
+|│▌ nudo                      5 ││                                                ││ Line 3 of the notes.                      █|
+|│  other                     2 ││ ⏷ No date  1                                   ││                                           █|
+|│                              ││   ○ someday                                    ││ Line 4 of the notes.                      █|
 |│                              ││                                                ││                                           █|
 |│                              ││                                                ││ Line 5 of the notes.                      █|
 |│                              ││                                                ││                                           █|
@@ -31,4 +30,5 @@ description: "127x30: `due today` open beside the list, scrolled down to the las
 |│                              ││                                                ││                                           │|
 |│                              ││                                                ││ Blocked by abc100 and #abc106.            │|
 |╰──────────────────────────────╯╰────────────────────────────────────────────────╯╰───────────────────────────────────────────╯|
-| esc close ← tasks a add x done d due e edit n notes del delete tab view s search c completed q quit                    ? help |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  esc close  ← tasks  a add  x done  d due  e edit  n notes  del delete  tab view  s search  c completed  q quit        ? help |

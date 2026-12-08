@@ -2,17 +2,17 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "40x14: the narrow list with icons, the sidebar button as an icon"
 ---
-|   nudo  (/srv/code/nudo)            |
+|   nudo  (/srv/code/nudo)             |
+| done: today ✕                          |
 |                                        |
-|                                       |
+|   ────────────────────       ──────|
 | ⏷  Overdue  1                        █|
 |▌  ○ late one                          █|
 |▌    ⏰ 15 Oct                         █|
-|                                       █|
-| ⏷  Today  2                          █|
+|                                        |
+| ⏷  Today  2                           |
 | ⏷ ○ due today                          |
 |   ╰──○ a subtask                       |
-|                                        |
-| ⏷  Upcoming  1                        |
-| a add x done d due e edit n notes      |
-| del delete → open tab view      ? help |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  a add  x done  d due  e edit  n notes |
+|  del delete  → open  tab view   ? help |

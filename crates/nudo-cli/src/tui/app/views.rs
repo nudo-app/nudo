@@ -17,22 +17,27 @@ pub enum View {
 /// every subtask of the open task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompletedFilter {
+    /// Only today's: the list opens with it.
+    Today,
     /// Today's and yesterday's, each in their own section.
     Recent,
     /// Also the older ones, in a Completed section loaded a page at a time.
     All,
     Hidden,
-    /// Only today's.
-    Today,
+}
+
+impl CompletedFilter {
+    /// The one the list opens with.
+    pub const DEFAULT: Self = Self::Today;
 }
 
 impl CompletedFilter {
     pub(in crate::tui) fn next(self) -> Self {
         match self {
+            Self::Today => Self::Recent,
             Self::Recent => Self::All,
             Self::All => Self::Hidden,
             Self::Hidden => Self::Today,
-            Self::Today => Self::Recent,
         }
     }
 

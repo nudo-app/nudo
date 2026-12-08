@@ -2,9 +2,9 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x16: the results of searching all projects for `to`, with the search open"
 ---
-| All  /to  [labels]                                                                                 |
+| All                                                                         /to ✕  done: today ✕   |
 |                                                                                                    |
-|╭────────────────────────── « ─╮╭──────────────────────────────────────────────────────────────────╮|
+|╭────────────────────────── « ─╮╭────────────────────────────── [completed] [labels] [search] ─────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 │▐   ○ nudo › due today                                             │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 │▐     ◷ today                                                      │|
 |│  vx.y.z                      ││   ○ other › other today                                          │|
@@ -15,6 +15,6 @@ description: "100x16: the results of searching all projects for `to`, with the s
 |│▌ All                       7 ││                                                                  │|
 |│───────────────────────────── ││                                                                  │|
 |│  Inbox                       ││                                                                  │|
-|│───────────────────────────── ││                                                                  │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
-| Search: to                                                                                         |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  enter keep  esc clear  ↑↓ results                                                                 |

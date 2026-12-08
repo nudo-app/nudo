@@ -206,6 +206,7 @@ pub(super) struct SurfacesFile {
     pub pill_done: Option<SurfaceFile>,
     pub separator: Option<SurfaceFile>,
     pub comment_selected: Option<SurfaceFile>,
+    pub popup: Option<SurfaceFile>,
     /// Accepted and ignored: the byline of a comment is no longer on a band (ADR 0077), and
     /// themes written before that still set this.
     pub comment_header: Option<SurfaceFile>,
@@ -397,6 +398,7 @@ impl ThemeFile {
             pill_done: SurfaceFile::under(p.pill_done, c.pill_done),
             separator: SurfaceFile::under(p.separator, c.separator),
             comment_selected: SurfaceFile::under(p.comment_selected, c.comment_selected),
+            popup: SurfaceFile::under(p.popup, c.popup),
             comment_header: SurfaceFile::under(p.comment_header, c.comment_header),
         };
         Self {

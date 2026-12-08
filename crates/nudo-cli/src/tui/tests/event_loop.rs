@@ -209,7 +209,9 @@ fn a_place_followed_opens_its_project() {
     let (set, before) = (loads.clone(), loads.clone());
     let ran = s.run(vec![
         shows("buy milk"),
-        // Every completed task shown, which another view has to load.
+        // Every completed task shown (today's and yesterday's, then all), which another
+        // view has to load.
+        press('c'),
         press('c'),
         shows("done long ago"),
         act(move |_| {

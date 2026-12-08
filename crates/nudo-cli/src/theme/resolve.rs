@@ -64,6 +64,12 @@ fn surfaces(file: &SurfacesFile, light: bool) -> Result<Surfaces, String> {
         pill_done: get(&file.pill_done, "pill_done", true)?,
         separator: get(&file.separator, "separator", false)?,
         comment_selected: get(&file.comment_selected, "comment_selected", false)?,
+        // Newer than the other surfaces: a theme written before it keeps working with the
+        // default theme's.
+        popup: match &file.popup {
+            Some(_) => get(&file.popup, "popup", false)?,
+            None => super::default_styles(light).surfaces.popup,
+        },
     })
 }
 

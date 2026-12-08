@@ -6,7 +6,7 @@ use nudo_core::model::{
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use super::App;
+use super::{App, Focus};
 use crate::tui::components::confirm::{self, Confirm};
 use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::LabelPicker;
@@ -206,7 +206,8 @@ impl Input {
                 Some(fl!("tui-prompt-notes-hint")),
             ),
             InputKind::ProjectName(_) => (fl!("tui-prompt-project-name"), None),
-            InputKind::Search => (fl!("tui-prompt-search"), None),
+            // Typed in the header, where `/` stands for the prompt.
+            InputKind::Search => (String::new(), None),
         }
     }
 
@@ -278,6 +279,14 @@ pub enum Modal {
 }
 
 impl Modal {
+    /// Whether it is a popup over the panels: the help or a picker.
+    pub fn is_popup(&self) -> bool {
+        matches!(
+            self,
+            Self::Help(_) | Self::Pick(_) | Self::Labels(_) | Self::AddLabels { .. }
+        )
+    }
+
     /// Whether it is the new-task input, the one input that has buttons to click.
     pub fn is_add_input(&self) -> bool {
         matches!(
@@ -303,12 +312,25 @@ impl App {
     pub fn key_may_write(&self, key: KeyEvent) -> bool {
         match &self.modal {
             Modal::None if self.dashboard.is_open() => self.dashboard.tab().key_may_write(key),
-            Modal::None => keymap::action(key).is_some_and(Action::may_write),
+            Modal::None => self.key_action(key).is_some_and(Action::may_write),
             Modal::Help(_) => false,
             Modal::Input(input) => input.may_write(key),
             Modal::Pick(_) => key.code == KeyCode::Enter,
             Modal::Labels(picker) | Modal::AddLabels { picker, .. } => picker.may_write(key),
             Modal::Confirm(_) => confirm::is_yes(key),
+        }
+    }
+
+    /// The action of `key` with nothing open over the panels. With the open task in focus,
+    /// as when it takes the whole screen, `l` is about that task: it chooses its labels, as
+    /// `L` does, on the highlighted subtask if there is one, and waits for the writes
+    /// before it as `L` does.
+    pub fn key_action(&self, key: KeyEvent) -> Option<Action> {
+        match keymap::action(key)? {
+            Action::FilterLabels if self.focus() == Focus::Detail && self.detail_open() => {
+                Some(Action::EditLabels)
+            }
+            action => Some(action),
         }
     }
 

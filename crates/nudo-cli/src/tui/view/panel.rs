@@ -10,7 +10,10 @@ use ratatui::widgets::{
     StatefulWidget, Widget,
 };
 
-use crate::tui::app::frame_map::{Nav, PanelScroll, ScrollPanel};
+use unicode_width::UnicodeWidthStr;
+
+use crate::tui::app::frame_map::{HeaderButton, Nav, PanelScroll, ScrollPanel};
+use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 
@@ -250,6 +253,72 @@ pub(super) fn maximize_button(
     ))
     .render(at, buf);
     at
+}
+
+/// The top line of a lone panel, the same as a frame's top edge, in `row`; it leaves room
+/// for the button at its start.
+pub(super) fn top_line(row: Rect, buf: &mut Buffer, theme: Theme) {
+    if row.height == 0 {
+        return;
+    }
+    let style = Style::new().fg(theme.accent());
+    for x in row.x.saturating_add(4)..row.right() {
+        buf[(x, row.y)].set_symbol("─").set_style(style);
+    }
+}
+
+/// Draws the buttons that choose the completed tasks, filter the list by labels and search
+/// it at the right of `row`, the top edge of the list, before the room of the button that
+/// maximizes it, with a blank before the first and after the last, and returns where to
+/// click them. Those that do not fit go, from the first.
+pub(super) fn list_buttons(
+    icons: bool,
+    row: Rect,
+    buf: &mut Buffer,
+    theme: Theme,
+) -> Vec<(Rect, HeaderButton)> {
+    let buttons = if icons {
+        [
+            (format!("{} ", icons::DONE_FILTER), HeaderButton::CycleDone),
+            (format!("{} ", icons::TAG), HeaderButton::FilterLabels),
+            (format!("{} ", icons::SEARCH), HeaderButton::Search),
+        ]
+    } else {
+        [
+            (
+                format!("[{}]", fl!("tui-hint-completed")),
+                HeaderButton::CycleDone,
+            ),
+            (fl!("tui-header-labels-button"), HeaderButton::FilterLabels),
+            (
+                format!("[{}]", fl!("tui-hint-search")),
+                HeaderButton::Search,
+            ),
+        ]
+    };
+    if row.height == 0 {
+        return Vec::new();
+    }
+    // From the right: the corner, a `─`, the maximize button's two columns and its blank
+    // (five columns, `maximize_button`), then a `─` and the blank after the last button.
+    let last_end = row.right().saturating_sub(7);
+    let mut end = last_end;
+    let mut drawn = Vec::new();
+    for (text, which) in buttons.into_iter().rev() {
+        let width = to_u16(text.width());
+        let Some(x) = end.checked_sub(width).filter(|x| *x >= row.x + 4) else {
+            break;
+        };
+        let at = Rect::new(x, row.y, width, 1);
+        buf[(x - 1, row.y)].set_symbol(" ");
+        Paragraph::new(Line::styled(text, Style::new().fg(theme.accent()))).render(at, buf);
+        drawn.push((at, which));
+        end = x - 1;
+    }
+    if !drawn.is_empty() {
+        buf[(last_end, row.y)].set_symbol(" ");
+    }
+    drawn
 }
 
 /// Draws the button for `nav` at the start of `row`, after the margin, and returns where to

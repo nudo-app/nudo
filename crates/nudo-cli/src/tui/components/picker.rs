@@ -236,7 +236,7 @@ impl Picker {
     /// Draws the popup in the middle of `area`: the query on its first row, with the
     /// terminal cursor after it, and the matches under it, scrolled to keep the selection
     /// in view. Returns the first row it showed.
-    pub fn render(&self, frame: &mut Frame, area: Rect, theme: Theme) -> usize {
+    pub fn render(&self, frame: &mut Frame, area: Rect, theme: Theme) -> (usize, Rect) {
         let matches = &self.matched;
         let selected = self.selected.min(matches.len().saturating_sub(1));
         let room = (POPUP_WIDTH.min(area.width) as usize).saturating_sub(4);
@@ -291,7 +291,7 @@ impl Picker {
             .map(|row| Line::styled(format!(" {row}"), Style::new().dim()))
             .collect();
         frame.render_widget(Paragraph::new(lines), note_area);
-        state.offset()
+        (state.offset(), popup)
     }
 
     /// The popup's title and the hint on its bottom border; the title of a task to move
@@ -465,7 +465,7 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         let mut scroll = 0;
         terminal
-            .draw(|frame| scroll = picker.render(frame, frame.area(), Theme::default()))
+            .draw(|frame| scroll = picker.render(frame, frame.area(), Theme::default()).0)
             .unwrap();
         picker.drawn(scroll);
         let cursor = terminal.get_cursor_position().unwrap();

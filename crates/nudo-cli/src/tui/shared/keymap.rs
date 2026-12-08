@@ -275,10 +275,10 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('D')], Depend, Writes::Maybe)
         .help("D", || fl!("tui-help-depend"))
         .on_subtask(),
-    bind(&[Char('l')], EditLabels, Writes::Maybe)
-        .help("l", || fl!("tui-help-labels"))
+    bind(&[Char('L')], EditLabels, Writes::Maybe)
+        .help("L", || fl!("tui-help-labels"))
         .on_subtask(),
-    bind(&[Char('L')], FilterLabels, Writes::No).help("L", || fl!("tui-help-label-filter")),
+    bind(&[Char('l')], FilterLabels, Writes::No).help("l", || fl!("tui-help-label-filter")),
     bind(&[Char('g')], Goto, Writes::Maybe).help("g", || fl!("tui-help-goto")),
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     bind(&[KeyCode::Delete, Backspace], Delete, Writes::Maybe)
@@ -431,7 +431,7 @@ mod tests {
                 Char('C'),
                 Char('m'),
                 Char('D'),
-                Char('l'),
+                Char('L'),
                 Char('J'),
                 Char('K'),
                 KeyCode::Delete,

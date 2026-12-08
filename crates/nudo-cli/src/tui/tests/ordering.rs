@@ -111,6 +111,8 @@ fn upcoming_view_lists_days_soonest_first() {
 fn other_sections_keep_their_place() {
     let mut f = fixture_with_recent_work();
     f.app.handle_key(key(KeyCode::Char('c')));
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     let keys: Vec<_> = sections(&f.app).into_iter().map(|(k, _)| k).collect();
     assert_eq!(
         keys,

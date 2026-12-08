@@ -194,7 +194,7 @@ fn in_sidebar(app: &App) -> (u16, u16) {
 fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     let (many, _) = with_many_projects();
     let mut f = many.at_view(View::Today).build();
-    render(&mut f.app, 100, 9);
+    render(&mut f.app, 100, 10);
     let at = in_sidebar(&f.app);
     let wheel = |app: &mut App, kind| app.handle_mouse(mouse(kind, at), std::time::Instant::now());
     // Two notches, three lines each.
@@ -203,7 +203,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     }
     // Wherever the focus is.
     assert_eq!(f.app.focus(), Focus::List);
-    let screen = sidebar_of(&render(&mut f.app, 100, 9));
+    let screen = sidebar_of(&render(&mut f.app, 100, 10));
     assert_eq!(f.app.list().view(), View::Today);
     assert!(
         !screen.contains("Today"),
@@ -215,10 +215,10 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     for _ in 0..100 {
         wheel(&mut f.app, MouseEventKind::ScrollDown);
     }
-    let screen = sidebar_of(&render(&mut f.app, 100, 9));
+    let screen = sidebar_of(&render(&mut f.app, 100, 10));
     assert!(screen.contains("p11"), "{screen}");
     wheel(&mut f.app, MouseEventKind::ScrollUp);
-    let screen = sidebar_of(&render(&mut f.app, 100, 9));
+    let screen = sidebar_of(&render(&mut f.app, 100, 10));
     // Three lines up from the end.
     assert!(
         screen.contains("p06") && !screen.contains("p09"),
@@ -228,7 +228,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     // The next view comes back into sight.
     f.focus(Focus::Sidebar);
     f.app.handle_key(key(KeyCode::Down));
-    let screen = sidebar_of(&render(&mut f.app, 100, 9));
+    let screen = sidebar_of(&render(&mut f.app, 100, 10));
     assert!(screen.contains("▐  Upcoming"), "{screen}");
 }
 
@@ -287,11 +287,12 @@ fn moving_up_keeps_the_scroll_until_the_top_edge() {
     // Connected, the header and the label filter's button take one line.
     f.app.set_live(Live::Connected);
     f.app.handle_key(key(KeyCode::End));
-    // Three list rows: the header, the blank row, the button and the footer take the rest.
-    let screen = render(&mut f.app, 40, 7);
+    // Three list rows: the header, the blank row, the top line, and the footer with the
+    // row above it take the rest.
+    let screen = render(&mut f.app, 40, 8);
     assert!(screen.contains("someday"), "{screen}");
     f.app.handle_key(key(KeyCode::Up));
-    let screen = render(&mut f.app, 40, 7);
+    let screen = render(&mut f.app, 40, 8);
     assert!(screen.contains("someday"), "{screen}");
     assert!(!screen.contains("Upcoming"), "{screen}");
 }
@@ -306,7 +307,11 @@ fn sections_are_separated_by_a_blank_line() {
     let today = lines.iter().position(|l| l.contains("⏷ Today")).unwrap();
     assert_eq!(lines[today - 1], "", "{screen}");
     assert_eq!(lines[1], "", "a blank row below the header: {screen}");
-    assert_eq!(lines[2], " «", "only the button below it: {screen}");
+    assert!(
+        lines[2].starts_with(" «  "),
+        "the button below it: {screen}"
+    );
+    assert!(lines[2].ends_with('─'), "on the top line: {screen}");
     assert!(
         lines[3].contains("⏷ Overdue"),
         "no gap above the first: {screen}"
@@ -319,8 +324,8 @@ fn the_end_of_the_list_leaves_a_blank_line() {
     // Connected, the header and the label filter's button take one line.
     f.app.set_live(Live::Connected);
     f.app.handle_key(key(KeyCode::End));
-    // The footer takes two rows.
-    let screen = render_text(&mut f.app, 40, 8);
+    // The footer takes two rows, and the row above it one.
+    let screen = render_text(&mut f.app, 40, 9);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[4].contains("someday"), "{screen}");
     assert_eq!(lines[5], "", "{screen}");
@@ -673,20 +678,21 @@ fn the_icons_setting_tells_the_header_state_of_the_connection() {
 #[test]
 fn a_narrow_header_puts_the_connection_above_the_view() {
     let mut f = fixture();
-    let screen = render(&mut f.app, 28, 12);
+    let screen = render(&mut f.app, 24, 14);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[0], " ○ connecting", "{screen}");
-    // The view's line has room for the label filter's button.
-    assert_eq!(lines[1], " ⚙ nudo [git]  [labels]", "{screen}");
-    assert_eq!(lines[2], "", "{screen}");
-    assert_eq!(lines[3], " «", "{screen}");
-    assert!(lines[4].contains("⏷ Overdue"), "{screen}");
+    assert_eq!(lines[1], " ⚙ nudo [git]", "{screen}");
+    // The completed filter goes on a line of its own.
+    assert_eq!(lines[2], " done: today ✕", "{screen}");
+    assert_eq!(lines[3], "", "{screen}");
+    assert!(lines[4].starts_with(" «"), "{screen}");
+    assert!(lines[5].contains("⏷ Overdue"), "{screen}");
 }
 
 #[test]
 fn due_dates_are_left_out_when_the_section_says_them() {
     let mut f = fixture();
-    let screen = render(&mut f.app, 40, 20);
+    let screen = render(&mut f.app, 40, 24);
     let line = |text: &str| {
         screen
             .lines()
@@ -784,11 +790,8 @@ fn the_header_never_shows_the_version() {
 fn a_narrow_header_drops_the_version_before_moving_the_connection() {
     let mut f = Fixture::standard().with_live(Live::Connecting).build();
     let title = format!("{} [git]", f.app.view_title(f.app.list().view()));
-    let width = " ⚙ ".chars().count()
-        + title.chars().count()
-        + "  [labels]".len()
-        + " ".len()
-        + "○ connecting ".chars().count();
+    let width =
+        " ⚙ ".chars().count() + title.chars().count() + " ".len() + "○ connecting ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.starts_with(&format!(" ⚙ {title}")), "{screen}");
@@ -809,15 +812,17 @@ fn a_narrow_header_keeps_the_server_api() {
 }
 
 #[test]
-fn a_long_view_puts_the_server_api_with_the_connection() {
+fn a_long_search_goes_below_the_view_and_leaves_the_server_api_beside_it() {
     let mut f = Fixture::standard()
         .with_live(Live::Connected)
         .with_server_api(999)
         .build();
     searched_for(&mut f, &"x".repeat(60));
-    let screen = render(&mut f.app, 60, 6);
-    let header = screen.lines().next().unwrap();
-    assert_eq!(header.trim_end(), " ⚠ server newer", "{screen}");
+    let screen = render(&mut f.app, 60, 8);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(lines[0].starts_with(" ⚙ nudo [git]"), "{screen}");
+    assert!(lines[0].ends_with("⚠ server newer"), "{screen}");
+    assert!(lines[1].starts_with(" /xxxx"), "{screen}");
 }
 
 #[test]
@@ -1173,9 +1178,8 @@ fn a_path_that_does_not_fit_whole_moves_the_state_above() {
         lines[1].starts_with(" ⚙ nudo [git] (/srv/long/"),
         "{screen}"
     );
-    // Cut anyway, the path gives the label filter's button room from its end.
-    assert!(lines[1].ends_with("…)  [labels]"), "cut: {screen:?}");
-    // A gap and the last column stay free.
+    // Cut to the end of the line, but for a gap and the last column.
+    assert!(lines[1].ends_with("…)"), "cut: {screen:?}");
     assert_eq!(
         lines[1].chars().count(),
         usize::from(width) - 2,
@@ -1183,10 +1187,8 @@ fn a_path_that_does_not_fit_whole_moves_the_state_above() {
     );
 
     // Just wide enough for all of it, it shares the line with the connection.
-    let width = " ⚙ nudo [git] ()  [labels]".chars().count()
-        + path.len()
-        + 2
-        + "○ connecting ".chars().count();
+    let width =
+        " ⚙ nudo [git] ()".chars().count() + path.len() + 2 + "○ connecting ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
@@ -1201,10 +1203,8 @@ fn a_different_server_api_gives_way_to_the_whole_path() {
     let mut f = at_path(path);
     f.app.set_live(Live::Connecting);
     f.app.set_server_api(Some(999));
-    let width = " ⚙ nudo [git] ()  [labels]".chars().count()
-        + path.len()
-        + 2
-        + "○ connecting ".chars().count();
+    let width =
+        " ⚙ nudo [git] ()".chars().count() + path.len() + 2 + "○ connecting ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
@@ -1286,8 +1286,9 @@ fn only_git_projects_have_the_tag() {
 fn tall(f: &Fixture) -> u16 {
     let views = f.app.views().len();
     // Logo, version, server, its separator, the views with their separators, plus borders,
-    // the header, the blank row below it and the footer's row at 100 columns.
-    u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 1).unwrap()
+    // the header, the blank row below it, the footer's two rows at 100 columns and the row
+    // above them.
+    u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 2 + 1).unwrap()
 }
 
 #[test]
@@ -1421,15 +1422,15 @@ fn with_tasks(count: usize) -> Fixture {
 #[test]
 fn the_list_has_a_scrollbar_on_its_frame_that_follows_the_selection() {
     let mut f = with_tasks(30);
-    let screen = render(&mut f.app, 100, 13);
-    let rows = thumb_rows(&mut f.app, 100, 13, 99);
+    let screen = render(&mut f.app, 100, 15);
+    let rows = thumb_rows(&mut f.app, 100, 15, 99);
     assert_eq!(rows.first(), Some(&3), "starts at the top: {screen}");
     assert!(rows.len() < 8, "{screen}");
 
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&mut f.app, 100, 13);
+    let screen = render(&mut f.app, 100, 15);
     assert_eq!(
-        thumb_rows(&mut f.app, 100, 13, 99).last(),
+        thumb_rows(&mut f.app, 100, 15, 99).last(),
         Some(&10),
         "ends at the bottom: {screen}"
     );
@@ -1440,12 +1441,12 @@ fn a_list_that_fits_has_no_scrollbar() {
     // Eight rows inside the frame: eight tasks of a lone section, with no header, and no
     // room for the blank line below them, which is not something to scroll to.
     let mut f = with_tasks(8);
-    let screen = render(&mut f.app, 100, 13);
+    let screen = render(&mut f.app, 100, 15);
     assert!(screen.contains("task 7"), "{screen}");
-    assert!(thumb_rows(&mut f.app, 100, 13, 99).is_empty(), "{screen}");
+    assert!(thumb_rows(&mut f.app, 100, 15, 99).is_empty(), "{screen}");
 
     let mut f = with_tasks(9);
-    assert_ne!(thumb_rows(&mut f.app, 100, 13, 99), Vec::<u16>::new());
+    assert_ne!(thumb_rows(&mut f.app, 100, 15, 99), Vec::<u16>::new());
 }
 
 #[test]
@@ -1462,8 +1463,9 @@ fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
     let mut f = fixture();
     let views = f.app.views().len();
     // The logo, the version, the connection and its separator, the views, their separators,
-    // the frame, the header, the blank row below it and the footer's row.
-    let fits = u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 1).unwrap();
+    // the frame, the header, the blank row below it, the footer's two rows and the one above
+    // them.
+    let fits = u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 2 + 1).unwrap();
     let screen = render(&mut f.app, 100, fits);
     assert!(
         thumb_rows(&mut f.app, 100, fits, view::SIDEBAR_WIDTH - 1).is_empty(),
@@ -1488,17 +1490,17 @@ fn the_open_task_has_a_scrollbar_only_when_it_does_not_fit() {
     let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
     set_tasks(&mut f.app, tasks);
-    let screen = render(&mut f.app, 127, 22);
+    let screen = render(&mut f.app, 127, 23);
     assert_eq!(
-        thumb_rows(&mut f.app, 127, 22, 126).first(),
+        thumb_rows(&mut f.app, 127, 23, 126).first(),
         Some(&4),
         "{screen}"
     );
 
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&mut f.app, 127, 22);
+    let screen = render(&mut f.app, 127, 23);
     assert_eq!(
-        thumb_rows(&mut f.app, 127, 21, 126).last(),
+        thumb_rows(&mut f.app, 127, 22, 126).last(),
         Some(&18),
         "{screen}"
     );
@@ -1563,7 +1565,8 @@ fn only_the_focused_panel_has_the_thick_scrollbar() {
     let rows = thumb_rows(&mut f.app, 100, 12, view::SIDEBAR_WIDTH - 1);
     let mut terminal = Terminal::new(TestBackend::new(100, 12)).unwrap();
     draw(&mut terminal, &mut f.app);
-    let column: Vec<&str> = (3..10)
+    // Above the frame's bottom edge and the footer's band.
+    let column: Vec<&str> = (3..8)
         .filter(|y| !rows.contains(y))
         .map(|y| terminal.backend().buffer()[(view::SIDEBAR_WIDTH - 1, y)].symbol())
         .collect();
@@ -1596,7 +1599,7 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
     use crate::tui::shared::theme::Theme;
 
     let mut f = with_tasks(30);
-    let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(100, 15)).unwrap();
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(99, 2)].fg, Theme::default().accent(), "the frame");
@@ -1657,11 +1660,12 @@ fn left_or_b_show_the_sidebar_over_the_whole_width_of_a_narrow_window() {
         let lines: Vec<&str> = screen.lines().collect();
         assert!(screen.contains("Inbox"), "{screen}");
         assert!(!screen.contains("late one"), "no tasks: {screen}");
-        // Without a frame: a blank row below the header, as above the list, and the
-        // views right at the start of the line.
+        // Without a frame: a blank row below the header (two lines: the completed filter
+        // goes below the name), as above the list, and the views right at the start of the
+        // line.
         assert!(!screen.contains('│'), "{screen}");
-        assert_eq!(lines[1].trim(), "", "{screen}");
-        assert!(!lines[2].starts_with('╭'), "{screen}");
+        assert_eq!(lines[2].trim(), "", "{screen}");
+        assert!(!lines[3].starts_with('╭'), "{screen}");
         assert!(
             lines
                 .iter()
@@ -1700,7 +1704,7 @@ fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
     let screen = render(&mut f.app, 40, 15);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[1], "", "{screen}");
-    assert_eq!(lines[2], " «", "{screen}");
+    assert!(lines[2].starts_with(" «  "), "{screen}");
     assert!(lines[3].contains("⏷ Overdue"), "{screen}");
 
     // With the sidebar's column, none: the « there is the sidebar's, which hides it.
@@ -1711,7 +1715,7 @@ fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
     f.app.handle_key(key(KeyCode::Char('b')));
     let screen = render(&mut f.app, 100, 17);
     let lines: Vec<&str> = screen.lines().collect();
-    assert_eq!(lines[2], " «", "{screen}");
+    assert!(lines[2].starts_with(" «  ─"), "{screen}");
     assert!(lines[3].contains("⏷ Overdue"), "{screen}");
 
     // Beside the detail, the button crosses the top edge of the list's frame and the list
@@ -1726,14 +1730,112 @@ fn the_nav_button_shows_only_while_the_sidebar_is_hidden() {
 }
 
 #[test]
+fn a_lone_list_has_an_accent_line_above_it_with_its_buttons_at_the_right() {
+    use crate::tui::app::frame_map::HeaderButton;
+
+    let mut f = fixture();
+    f.app.set_live(Live::Connected);
+    let mut terminal = Terminal::new(TestBackend::new(60, 15)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let buffer = terminal.backend().buffer();
+    let row: String = (0..60).map(|x| buffer[(x, 2)].symbol()).collect();
+    // The button first, then the line, from the fifth column to the end.
+    assert!(row.starts_with(" «  ─"), "{row}");
+    assert!(row.ends_with("──────"), "{row}");
+    assert_eq!(buffer[(4, 2)].fg, Theme::default().accent());
+    assert_eq!(buffer[(59, 2)].fg, Theme::default().accent());
+    // Before the room of the button that maximizes, the list's buttons.
+    let at = row.find("[completed] [labels] [search]").expect(&row);
+    assert_eq!(
+        row[at..].chars().count(),
+        "[completed] [labels] [search]".len() + 7
+    );
+    let buttons: Vec<HeaderButton> = f
+        .app
+        .frame_map()
+        .header
+        .iter()
+        .filter(|(rect, _)| rect.y == 2)
+        .map(|(_, b)| *b)
+        .collect();
+    assert_eq!(
+        buttons,
+        [
+            HeaderButton::Search,
+            HeaderButton::FilterLabels,
+            HeaderButton::CycleDone,
+        ]
+    );
+    // A narrow list keeps those that fit, from the right.
+    let screen = render(&mut f.app, 30, 15);
+    let row = screen.lines().find(|l| l.starts_with(" «")).unwrap();
+    assert!(row.contains("[labels] [search]"), "{screen}");
+    assert!(!row.contains("[completed]"), "{screen}");
+}
+
+#[test]
+fn the_list_s_buttons_search_filter_and_cycle_the_completed_tasks() {
+    use crate::tui::app::frame_map::HeaderButton;
+
+    let mut f = fixture();
+    render(&mut f.app, 60, 15);
+    let at = |app: &App, which: HeaderButton| {
+        let (rect, _) = app
+            .frame_map()
+            .header
+            .iter()
+            .find(|(_, b)| *b == which)
+            .unwrap();
+        (rect.x, rect.y)
+    };
+    assert_eq!(
+        {
+            let spot = at(&f.app, HeaderButton::CycleDone);
+            click(&mut f.app, spot)
+        },
+        None
+    );
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    assert_eq!(
+        {
+            let spot = at(&f.app, HeaderButton::CycleDone);
+            click(&mut f.app, spot)
+        },
+        Some(Effect::Reload),
+        "all of them need the older ones"
+    );
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
+    render(&mut f.app, 60, 15);
+    assert_eq!(
+        {
+            let spot = at(&f.app, HeaderButton::Search);
+            click(&mut f.app, spot)
+        },
+        None
+    );
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.kind == InputKind::Search));
+    f.press(KeyCode::Esc);
+    render(&mut f.app, 60, 15);
+    assert_eq!(
+        {
+            let spot = at(&f.app, HeaderButton::FilterLabels);
+            click(&mut f.app, spot)
+        },
+        None
+    );
+    assert!(matches!(f.app.modal(), Modal::Labels(_)));
+}
+
+#[test]
 fn the_nav_button_shows_over_a_lone_detail() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     let screen = render(&mut f.app, 40, 20);
     let lines: Vec<&str> = screen.lines().collect();
-    assert_eq!(lines[1], "", "{screen}");
-    assert_eq!(lines[2], " «", "{screen}");
+    // Below the header's two lines and the blank row, on the top line.
+    assert_eq!(lines[2], "", "{screen}");
+    assert!(lines[3].starts_with(" «  ─"), "{screen}");
     assert!(!screen.contains('☰'), "{screen}");
     assert!(screen.contains("due today"), "{screen}");
 }
@@ -1789,19 +1891,20 @@ fn beside_the_list_the_title_sits_one_row_under_the_frames_top_edge() {
     // Over the whole width the title keeps its place, with no frame.
     let screen = render(&mut f.app, 40, 20);
     let lines: Vec<&str> = screen.lines().collect();
-    assert_eq!(lines[2], " «", "no frame: {screen}");
-    assert_eq!(lines[3], "", "{screen}");
-    assert!(lines[4].starts_with(" ○ due today"), "{screen}");
+    // The header takes two lines: the completed filter goes below the name.
+    assert!(lines[3].starts_with(" «  ─"), "no frame: {screen}");
+    assert_eq!(lines[4], "", "{screen}");
+    assert!(lines[5].starts_with(" ○ due today"), "{screen}");
 }
 
-/// The footer of a screen whose list ends before it, so that a blank row sets them apart.
+/// The footer of a screen: the rows below the half row that starts its band.
 fn footer_rows(screen: &str) -> Vec<&str> {
     let lines: Vec<&str> = screen.lines().collect();
-    let blank = lines
+    let band = lines
         .iter()
-        .rposition(|l| l.is_empty())
+        .rposition(|l| l.starts_with('▄'))
         .unwrap_or_else(|| panic!("{screen}"));
-    lines[blank + 1..].to_vec()
+    lines[band + 1..].to_vec()
 }
 
 #[test]
@@ -1820,9 +1923,9 @@ fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
         );
         for row in &footer {
             assert!(row.chars().count() < width as usize, "{width}: {row:?}");
-            // One space between hints; only the help is set apart.
+            // Two spaces between hints; only the help is set apart.
             let hints = row.trim_end_matches("? help").trim();
-            assert!(!hints.contains("  "), "{width}: {row:?}");
+            assert!(!hints.contains("   "), "{width}: {row:?}");
         }
     }
     // Wide enough for every hint, one row.
@@ -1831,17 +1934,17 @@ fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
     assert_eq!(footer.len(), 1, "{screen}");
     assert!(footer[0].contains("q quit"), "{screen}");
     // Not quite, two: the help never stands alone.
-    let screen = render_text(&mut f.app, 88, 30);
+    let screen = render_text(&mut f.app, 108, 30);
     let footer = footer_rows(&screen);
     assert_eq!(footer.len(), 2, "{screen}");
     assert!(footer[1].trim_start().starts_with("q quit"), "{screen}");
-    // The hints go in order, one space apart.
+    // The hints go in order, two spaces apart.
     assert!(
-        footer[0].starts_with(" a add x done d due e edit "),
+        footer[0].starts_with("  a add  x done  d due  e edit  "),
         "{screen}"
     );
     // A short window keeps one row for it.
-    let screen = render_text(&mut f.app, 40, 5);
+    let screen = render_text(&mut f.app, 40, 7);
     assert!(
         screen.lines().last().unwrap().ends_with("? help"),
         "{screen}"

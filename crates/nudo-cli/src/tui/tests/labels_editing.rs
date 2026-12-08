@@ -1,4 +1,5 @@
-//! Putting labels on a task and taking them off: `l` opens a picker of its project's labels,
+//! Putting labels on a task and taking them off: `L` (or `l` with the open task in focus)
+//! opens a picker of its project's labels,
 //! a click on a pill in the detail takes that label off, and `u` takes either back.
 
 use std::ops::Range;
@@ -33,12 +34,12 @@ fn picker_rows(app: &App) -> Vec<String> {
     }
 }
 
-/// Presses `l` on the selected task, and answers the effect it asks for with `labels` as
+/// Presses `L` on the selected task, and answers the effect it asks for with `labels` as
 /// the labels of its project, as the worker does.
 fn open_picker(app: &mut App, labels: &[(&str, &str)]) {
     let effect = app
-        .handle_key(key(KeyCode::Char('l')))
-        .expect("`l` asks for the labels");
+        .handle_key(key(KeyCode::Char('L')))
+        .expect("`L` asks for the labels");
     let Effect::AskLabels { id, .. } = effect else {
         panic!("{effect:?}");
     };
@@ -64,11 +65,11 @@ fn answer(app: &mut App, pending: &PendingWrite, task: TaskId, labels: &[(&str, 
 }
 
 #[test]
-fn l_asks_for_the_labels_of_the_task_s_project() {
+fn shift_l_asks_for_the_labels_of_the_task_s_project() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     assert_eq!(
-        f.app.handle_key(key(KeyCode::Char('l'))),
+        f.app.handle_key(key(KeyCode::Char('L'))),
         Some(Effect::AskLabels {
             id: f.today,
             project: f.nudo
@@ -82,11 +83,50 @@ fn l_asks_for_the_labels_of_the_task_s_project() {
         }
         .writes()
     );
-    assert!(f.app.key_may_write(key(KeyCode::Char('l'))));
+    assert!(f.app.key_may_write(key(KeyCode::Char('L'))));
 }
 
 #[test]
-fn l_acts_on_the_highlighted_subtask_and_does_nothing_in_the_sidebar() {
+fn shift_l_acts_on_the_highlighted_subtask_and_does_nothing_in_the_sidebar() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.focus(Focus::Detail);
+    f.press(KeyCode::Down);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    assert_eq!(
+        f.press(KeyCode::Char('L')),
+        Some(Effect::AskLabels {
+            id: f.child,
+            project: f.nudo
+        })
+    );
+    f.focus(Focus::Sidebar);
+    assert_eq!(f.press(KeyCode::Char('L')), None);
+    assert_eq!(*f.app.modal(), Modal::None);
+}
+
+#[test]
+fn l_with_the_open_task_in_focus_chooses_its_labels() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.focus(Focus::Detail);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    assert_eq!(
+        f.press(KeyCode::Char('l')),
+        Some(Effect::AskLabels {
+            id: f.today,
+            project: f.nudo
+        })
+    );
+    // With the list in focus, `l` filters the list instead.
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    assert_eq!(f.press(KeyCode::Char('l')), None);
+    assert!(matches!(f.app.modal(), Modal::Labels(_)));
+}
+
+#[test]
+fn l_on_the_open_task_acts_on_the_highlighted_subtask_as_shift_l_does() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.focus(Focus::Detail);
@@ -99,8 +139,17 @@ fn l_acts_on_the_highlighted_subtask_and_does_nothing_in_the_sidebar() {
             project: f.nudo
         })
     );
-    f.focus(Focus::Sidebar);
-    assert_eq!(f.press(KeyCode::Char('l')), None);
+}
+
+#[test]
+fn l_on_the_open_task_waits_for_the_writes_before_it_as_shift_l_does() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    // In the list it only opens the filter, which reads nothing a write could change.
+    assert!(!f.app.key_may_write(key(KeyCode::Char('l'))));
+    f.focus(Focus::Detail);
+    assert!(f.app.key_may_write(key(KeyCode::Char('l'))));
+    assert!(f.app.key_may_write(key(KeyCode::Char('L'))));
 }
 
 #[test]
@@ -111,12 +160,14 @@ fn the_picker_opens_with_the_task_s_labels_checked_and_saves_the_change() {
     open_picker(&mut f.app, &[("bug", "d93f0b"), ("type/ui", "fbca04")]);
     assert_eq!(picker_rows(&f.app), ["[x] bug", "[ ] type/ui"]);
     let screen = f.screen();
-    assert!(screen.contains("Labels of “due today”"), "{screen}");
-    assert!(screen.contains("[✓]  bug"), "{screen}");
+    assert!(screen.contains("Labels"), "{screen}");
+    assert!(screen.contains("due today"), "{screen}");
+    assert!(screen.contains("✓  bug"), "{screen}");
 
     // Only `enter` may write.
     assert!(!f.app.key_may_write(key(KeyCode::Char(' '))));
     assert!(f.app.key_may_write(key(KeyCode::Enter)));
+    assert_eq!(f.press(KeyCode::Down), None);
     assert_eq!(f.press(KeyCode::Char(' ')), None);
     assert_eq!(f.press(KeyCode::Down), None);
     assert_eq!(f.press(KeyCode::Char(' ')), None);
@@ -142,7 +193,9 @@ fn a_picker_that_changes_nothing_sends_nothing() {
     assert_eq!(*f.app.modal(), Modal::None);
 
     open_picker(&mut f.app, &[("bug", "d93f0b")]);
+    f.press(KeyCode::Down);
     f.press(KeyCode::Char(' '));
+    assert_eq!(picker_rows(&f.app), ["[x] bug"]);
     assert_eq!(f.press(KeyCode::Esc), None, "esc drops what was checked");
     assert_eq!(*f.app.modal(), Modal::None);
 }
@@ -167,7 +220,7 @@ fn the_picker_does_not_open_once_the_user_moved_on() {
     let mut f = fixture();
     let ask = |f: &mut Fixture| {
         select(&mut f.app, f.today);
-        let asked = f.press(KeyCode::Char('l')).unwrap();
+        let asked = f.press(KeyCode::Char('L')).unwrap();
         write::begin(&mut f.app, &asked)
     };
     let pending = ask(&mut f);
@@ -338,9 +391,10 @@ fn labels_chosen_in_the_picker_are_saved_and_u_takes_them_back() {
     let mut app = on_project(&s);
     select(&mut app, task.id);
 
-    let asked = app.handle_key(key(KeyCode::Char('l'))).unwrap();
+    let asked = app.handle_key(key(KeyCode::Char('L'))).unwrap();
     run(&s, &mut app, |_| asked);
     assert_eq!(picker_rows(&app), ["[ ] bug"]);
+    app.handle_key(key(KeyCode::Down));
     app.handle_key(key(KeyCode::Char(' ')));
     type_text(&mut app, "wip");
     let save = app.handle_key(key(KeyCode::Enter)).unwrap();
@@ -356,7 +410,7 @@ fn labels_chosen_in_the_picker_are_saved_and_u_takes_them_back() {
         })
     );
     // The new label is listed from now on, in the server's color for it.
-    let asked = app.handle_key(key(KeyCode::Char('l'))).unwrap();
+    let asked = app.handle_key(key(KeyCode::Char('L'))).unwrap();
     run(&s, &mut app, |_| asked);
     assert_eq!(picker_rows(&app), ["[x] bug", "[x] wip"]);
     app.handle_key(key(KeyCode::Esc));

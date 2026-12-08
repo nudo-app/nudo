@@ -151,7 +151,7 @@ impl ListView {
     pub(super) fn new(view: View, today: NaiveDate) -> Self {
         Self {
             view,
-            done: CompletedFilter::Recent,
+            done: CompletedFilter::DEFAULT,
             labels: LabelFilter::default(),
             collapsed: HashSet::new(),
             folded: HashSet::new(),
@@ -282,19 +282,12 @@ impl ListView {
         self.refresh(data)
     }
 
-    /// Moves to the next way of showing completed tasks, skipping those that would not
-    /// change the list. Returns the one it moved to, if any.
-    pub(super) fn cycle_done(&mut self, data: &Data) -> Option<(CompletedFilter, RowsChanged)> {
-        let current = self.done_shown(self.done, data);
-        let mut next = self.done.next();
-        while next != self.done {
-            if self.done_shown(next, data) != current {
-                self.done = next;
-                return Some((next, self.refresh(data)));
-            }
-            next = next.next();
-        }
-        None
+    /// Moves to the next way of showing completed tasks, even one that leaves the list as
+    /// it is: an empty one says as much as a full one. Returns the one it moved to.
+    pub(super) fn cycle_done(&mut self, data: &Data) -> (CompletedFilter, RowsChanged) {
+        let next = self.done.next();
+        self.done = next;
+        (next, self.refresh(data))
     }
 
     /// Shows completed tasks as `done`.
@@ -565,21 +558,6 @@ impl ListView {
         self.older_in_view(data).saturating_sub(loaded as u64)
     }
 
-    /// What the list would show of completed tasks under `done`: the loaded ones, and
-    /// whether older ones (maybe not loaded yet) would appear.
-    pub(super) fn done_shown(&self, done: CompletedFilter, data: &Data) -> (HashSet<TaskId>, bool) {
-        let loaded = data
-            .tasks()
-            .iter()
-            .filter(|t| t.is_completed() && self.shown(t, done))
-            .map(|t| t.id)
-            .collect();
-        (
-            loaded,
-            done == CompletedFilter::All && self.older_in_view(data) > 0,
-        )
-    }
-
     fn in_view(&self, task: &Task, view: View) -> bool {
         match view {
             View::Today => task.due_date.is_some_and(|d| d <= self.today),
@@ -597,8 +575,13 @@ impl ListView {
     }
 
     /// Whether a search shows the task in the view: an open one must belong to the view,
-    /// and a completed one only to its project, whatever its due date.
+    /// and a completed one only to its project, whatever its due date, and be one of those
+    /// that `c` shows.
     fn in_results(&self, task: &Task) -> bool {
+        // The completed ones are those that `c` shows, as in the list.
+        if task.is_completed() && self.done_section(task, self.done).is_none() {
+            return false;
+        }
         match self.view {
             View::Project(id) if task.is_completed() => task.project_id == id,
             _ if task.is_completed() => true,
@@ -1083,28 +1066,30 @@ mod tests {
     }
 
     #[test]
-    fn cycling_the_completed_filter_skips_the_ones_that_show_the_same() {
-        use CompletedFilter::{Hidden, Today};
+    fn cycling_the_completed_filter_goes_through_all_four_from_today() {
+        use CompletedFilter::{All, Hidden, Recent, Today};
 
         let s = setup();
-        let (mut list, data) = s.list(View::Project(s.p));
-        assert!(list.cycle_done(&data).is_none(), "nothing completed");
-
         let mut done = task("done today", s.p, None, None);
         done.completed_at = Some(local_noon(TODAY));
         let mut tasks = s.tasks.clone();
         tasks.push(done);
+        let (mut list, _) = s.list(View::Project(s.p));
         let data = s.reload(&mut list, tasks);
-        assert_eq!(list.done(), CompletedFilter::Recent);
+        assert_eq!(list.done(), Today);
         assert!(shown(&list, &data).contains(&"done today".to_string()));
-        // All shows the same as Recent: only today's are loaded, and none is older.
+        // Every one comes in turn, even those that show the same as the one before.
         let mut seen = Vec::new();
-        for _ in 0..3 {
-            let (next, rows) = list.cycle_done(&data).expect("another filter");
+        for _ in 0..4 {
+            let (next, rows) = list.cycle_done(&data);
             no_detail(rows);
             seen.push(next);
         }
-        assert_eq!(seen, [Hidden, Today, Hidden]);
+        assert_eq!(seen, [Recent, All, Hidden, Today]);
+        for _ in 0..3 {
+            no_detail(list.cycle_done(&data).1);
+        }
+        assert_eq!(list.done(), Hidden);
         assert!(!shown(&list, &data).contains(&"done today".to_string()));
     }
 
@@ -1177,9 +1162,7 @@ mod tests {
         };
         let mut list = ListView::new(View::Project(s.p), day(TODAY));
         no_detail(list.rebuild(data.replace(s.projects.clone(), tasks, older), &data));
-        let (done, rows) = list.cycle_done(&data).expect("older tasks to show");
-        no_detail(rows);
-        assert_eq!(done, CompletedFilter::All);
+        no_detail(list.set_done(CompletedFilter::All, &data));
         assert_eq!(
             list.rows().len(),
             30,

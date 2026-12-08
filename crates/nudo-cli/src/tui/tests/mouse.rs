@@ -318,7 +318,7 @@ fn a_click_in_a_scrolled_list_finds_the_row_under_it() {
     for _ in 0..6 {
         f.app.handle_key(key(KeyCode::Down));
     }
-    let s = render(&mut f.app, 100, 10);
+    let s = render(&mut f.app, 100, 11);
     assert!(f.app.scroll().list > 0, "{s}");
     click(&mut f.app, spot(&s, "next week"));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later), "{s}");
@@ -386,18 +386,85 @@ fn the_wheel_over_the_list_leaves_the_focus_in_the_sidebar() {
 }
 
 #[test]
-fn the_mouse_does_nothing_over_a_popup_or_an_input() {
+fn a_click_outside_a_popup_closes_it_and_does_nothing_else() {
     let mut f = fixture();
     let view = f.app.list().view();
     let s = screen(&mut f.app, WIDE);
     f.app.handle_key(key(KeyCode::Char('?')));
     assert!(matches!(f.app.modal(), Modal::Help(_)));
-    assert_eq!(click(&mut f.app, spot(&s, "other")), None);
-    assert_eq!(f.app.list().view(), view);
-    assert!(matches!(f.app.modal(), Modal::Help(_)));
-
-    f.app.handle_key(key(KeyCode::Esc));
+    screen(&mut f.app, WIDE);
+    let popup = f.app.frame_map().popup.expect("the popup is drawn");
+    let other = spot(&s, "other");
+    assert!(!popup.contains(ratatui::layout::Position::new(other.0, other.1)));
+    // As `esc` does: the popup closes, and the click goes no further.
+    assert_eq!(click(&mut f.app, other), None);
     assert_eq!(*f.app.modal(), Modal::None);
+    assert_eq!(f.app.list().view(), view);
+
+    // A click inside it leaves it open.
+    f.app.handle_key(key(KeyCode::Char('?')));
+    screen(&mut f.app, WIDE);
+    let popup = f.app.frame_map().popup.expect("the popup is drawn");
+    assert_eq!(click(&mut f.app, (popup.x + 2, popup.y + 2)), None);
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
+    f.app.handle_key(key(KeyCode::Esc));
+}
+
+#[test]
+fn the_wheel_moves_through_a_popup() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('?')));
+    screen(&mut f.app, (127, 16));
+    let scroll = f.app.frame_map().help_scroll.expect("the help is drawn");
+    assert_eq!(scroll.offset, 0);
+    assert!(scroll.last > 0, "the help does not fit");
+    let popup = f.app.frame_map().popup.unwrap();
+    let inside = (popup.x + 2, popup.y + 2);
+    for _ in 0..3 {
+        f.app
+            .handle_mouse(mouse(MouseEventKind::ScrollDown, inside), Instant::now());
+    }
+    screen(&mut f.app, (127, 16));
+    let down = f.app.frame_map().help_scroll.unwrap().offset;
+    assert!(down > 0);
+    f.app
+        .handle_mouse(mouse(MouseEventKind::ScrollUp, inside), Instant::now());
+    screen(&mut f.app, (127, 16));
+    assert!(f.app.frame_map().help_scroll.unwrap().offset < down);
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
+}
+
+#[test]
+fn a_click_on_a_row_of_the_label_filter_checks_it() {
+    let mut f = fixture();
+    super::labels::give_labels(&mut f.app, f.late, &[("bug", "d93f0b"), ("ui", "fbca04")]);
+    f.app.handle_key(key(KeyCode::Char('l')));
+    let s = screen(&mut f.app, WIDE);
+    let rows = f.app.frame_map().popup_rows.expect("the rows are drawn");
+    // The second row of the popup, the one of `ui`.
+    let line = s.lines().nth(usize::from(rows.y + 1)).unwrap();
+    assert!(line.contains(" ui "), "{s}");
+    let ui = (rows.x + 6, rows.y + 1);
+    assert_eq!(click(&mut f.app, ui), None);
+    let Modal::Labels(picker) = f.app.modal() else {
+        panic!("{:?}", f.app.modal());
+    };
+    assert_eq!(picker.shown(), ["[ ] bug", "[x] ui"]);
+    // A click elsewhere in the popup checks nothing.
+    let popup = f.app.frame_map().popup.unwrap();
+    assert_eq!(click(&mut f.app, (popup.x + 1, popup.y)), None);
+    let Modal::Labels(picker) = f.app.modal() else {
+        panic!("{:?}", f.app.modal());
+    };
+    assert_eq!(picker.shown(), ["[ ] bug", "[x] ui"]);
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(f.app.label_filter().names(), ["ui"]);
+}
+
+#[test]
+fn the_mouse_does_nothing_over_an_input() {
+    let mut f = fixture();
+    let s = screen(&mut f.app, WIDE);
     f.app.handle_key(key(KeyCode::Char('a')));
     assert!(matches!(f.app.modal(), Modal::Input(_)));
     let selected = f.app.list().selected();

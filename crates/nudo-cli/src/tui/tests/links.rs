@@ -251,6 +251,19 @@ fn a_link_to_a_hidden_recent_completed_task_shows_the_recent_ones() {
 }
 
 #[test]
+fn a_link_to_a_hidden_task_completed_today_shows_only_today_s() {
+    let built = Fixture::standard()
+        .with_done(CompletedFilter::Hidden)
+        .build();
+    let mut f = with_recent_work(built);
+    let done = id_of(&f.app, "done here today");
+    open_naming(f.today, &[done], &mut f);
+    assert_eq!(click_link(done, &mut f), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Today);
+    assert!(opened(&f.app, done));
+}
+
+#[test]
 fn a_link_to_an_older_completed_task_shows_them_all_and_reloads() {
     let mut f = fixture();
     let finished = id_of(&f.app, "finished");
@@ -419,6 +432,11 @@ fn going_back_with_no_link_followed_says_so() {
     assert_eq!(status(&f.app), Some("No task link to go back from"));
 }
 
+/// The fixture listing every completed task, so that a completed hit of any day shows.
+fn every_completed() -> Fixture {
+    Fixture::standard().with_done(CompletedFilter::All).build()
+}
+
 /// A search whose hits are `due today`, whose notes name `target`, and `target`, a
 /// completed task: `finished` if `loaded`, or else an older one of `project` that only
 /// the search knows. The Completed section of the results is folded if `fold`. Returns
@@ -491,12 +509,12 @@ fn a_short_id_that_is_the_text_of_a_web_link_is_not_followed() {
 #[test]
 fn a_link_to_a_search_hit_in_a_folded_section_keeps_the_search() {
     for loaded in [true, false] {
-        let mut f = fixture();
+        let mut f = every_completed();
         let nudo = f.nudo;
         let target = searched_with_completed_hit(&mut f, loaded, nudo, true);
         assert_eq!(click_link(target, &mut f), None, "loaded: {loaded}");
         assert!(f.app.searched(), "loaded: {loaded}");
-        assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+        assert_eq!(f.app.list().done(), CompletedFilter::All);
         assert!(opened(&f.app, target), "loaded: {loaded}");
         assert_eq!(status(&f.app), None);
     }
@@ -504,7 +522,7 @@ fn a_link_to_a_search_hit_in_a_folded_section_keeps_the_search() {
 
 #[test]
 fn a_link_to_a_search_hit_shown_opens_it_inside_the_search() {
-    let mut f = fixture();
+    let mut f = every_completed();
     let nudo = f.nudo;
     let target = searched_with_completed_hit(&mut f, false, nudo, false);
     assert_eq!(click_link(target, &mut f), None);
@@ -514,14 +532,14 @@ fn a_link_to_a_search_hit_shown_opens_it_inside_the_search() {
 
 #[test]
 fn a_link_to_a_task_only_a_search_found_that_it_cannot_show_moves_nothing() {
-    let mut f = fixture();
+    let mut f = every_completed();
     let other = f.other;
     // A completed task of another project: the results of this project leave it out.
     let target = searched_with_completed_hit(&mut f, false, other, false);
     assert_eq!(click_link(target, &mut f), None);
     assert!(f.app.searched());
     assert_eq!(f.app.list().view(), View::Project(f.nudo));
-    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     assert!(opened(&f.app, f.today));
     assert_eq!(status(&f.app), Some("That task is no longer here"));
 }
@@ -690,7 +708,7 @@ fn a_link_to_an_old_completed_subtask_changes_no_filter_and_reloads_nothing() {
     let sub = id_of(&f.app, "sub old");
     open_naming(f.late, &[sub], &mut f);
     assert_eq!(click_link(sub, &mut f), None);
-    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    assert_eq!(f.app.list().done(), CompletedFilter::DEFAULT);
     assert!(opened(&f.app, f.today));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(sub));
 }

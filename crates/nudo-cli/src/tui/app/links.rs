@@ -266,17 +266,18 @@ impl App {
     }
 
     /// Shows the completed tasks a completed task is among, if the list does not: the
-    /// recent ones if that is enough, or else all of them, which needs a reload.
+    /// narrowest way that shows it, today's, then the recent ones, or else all of them,
+    /// which needs a reload. Each shows what the one before it does, so one the list does
+    /// not show already is always wider than the list's.
     fn show_done_of(&mut self, task: &Task) -> bool {
         let view = self.list.view();
         if self.list.shows_under(task, view, self.list.done()) {
             return false;
         }
-        let done = if self.list.shows_under(task, view, CompletedFilter::Recent) {
-            CompletedFilter::Recent
-        } else {
-            CompletedFilter::All
-        };
+        let done = [CompletedFilter::Today, CompletedFilter::Recent]
+            .into_iter()
+            .find(|&done| self.list.shows_under(task, view, done))
+            .unwrap_or(CompletedFilter::All);
         self.widen_done(done)
     }
 

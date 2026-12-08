@@ -2,9 +2,9 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "127x34: `due today` open beside the list, with its subtask and notes"
 ---
-| ⚙ nudo [git] (/srv/code/nudo)  [labels]                                                                                       |
+| ⚙ nudo [git] (/srv/code/nudo)                                                                                 done: today ✕   |
 |                                                                                                                               |
-|╭────────────────────────── « ─╮╭──────────────────────────────────────────── ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
+|╭────────────────────────── « ─╮╭──────────── [completed] [labels] [search] ─ ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                   ││                                           │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 ││   ○ late one                                   ││ ○ due today                               █|
 |│  vx.y.z                      ││     ◷ 15 Oct                                   ││╭───────────┬────────────────────────────╮ █|
@@ -30,9 +30,9 @@ description: "127x34: `due today` open beside the list, with its subtask and not
 |│                              ││                                                ││                                           █|
 |│                              ││                                                ││ • the first point                         █|
 |│                              ││                                                ││ • the second point                        █|
-|│                              ││                                                ││ • a third point, long enough to wrap onto █|
-|│                              ││                                                ││   the next row of the detail panel        █|
+|│                              ││                                                ││ • a third point, long enough to wrap onto │|
+|│                              ││                                                ││   the next row of the detail panel        │|
 |│                              ││                                                ││                                           │|
-|│                              ││                                                ││╭─────────────╮                            │|
 |╰──────────────────────────────╯╰────────────────────────────────────────────────╯╰───────────────────────────────────────────╯|
-| esc close ← tasks a add x done d due e edit n notes del delete tab view s search c completed q quit                    ? help |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  esc close  ← tasks  a add  x done  d due  e edit  n notes  del delete  tab view  s search  c completed  q quit        ? help |

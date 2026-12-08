@@ -1,11 +1,14 @@
 //! The key hints of the footer: which keys do something now, and how many fit.
 
-use ratatui::style::Style;
+use std::borrow::Cow;
+
+use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::{Focus, HintContext, Target};
 use crate::tui::shared::keymap::{self, Action};
+use crate::tui::shared::text::split_hints;
 use crate::tui::shared::theme::Theme;
 
 /// Rows the key hints may take, however many more the footer has.
@@ -97,18 +100,18 @@ fn hint_label(action: Action, what: String, context: HintContext) -> String {
     }
 }
 
-/// The columns a hint takes, with the space before it.
+/// The columns a hint takes, with the two spaces before it.
 fn cells(key: &str, what: &str) -> usize {
-    key.width() + what.width() + 2
+    key.width() + what.width() + 3
 }
 
 /// Key hints that fit the footer, in order on up to two rows, with `? help` always on the
 /// right of the last one when `with_help`: the help lists every key, so it is the one hint
 /// that must not be dropped. A space goes before each hint, and one more after the help.
-pub(super) fn hints(
+pub(super) fn hints<K: Into<Cow<'static, str>> + AsRef<str>>(
     width: u16,
     max_rows: usize,
-    all: Vec<(&'static str, String)>,
+    all: Vec<(K, String)>,
     with_help: bool,
     theme: Theme,
 ) -> Vec<Line<'static>> {
@@ -119,12 +122,15 @@ pub(super) fn hints(
     } else {
         0
     };
-    let widths: Vec<usize> = all.iter().map(|(key, what)| cells(key, what)).collect();
+    let widths: Vec<usize> = (all.iter())
+        .map(|(key, what)| cells(key.as_ref(), what))
+        .collect();
     let counts = layout_hint_rows(&widths, width, max_rows.clamp(1, HINT_ROWS), help_width);
 
-    let hint = |key: &'static str, what: &str| {
+    let hint = |key: Cow<'static, str>, what: &str| {
         [
-            Span::styled(format!(" {key}"), Style::new().fg(theme.accent())),
+            Span::raw("  "),
+            Span::styled(key, theme.text().add_modifier(Modifier::BOLD)),
             Span::styled(format!(" {what}"), theme.dim()),
         ]
     };
@@ -135,19 +141,36 @@ pub(super) fn hints(
         .enumerate()
         .map(|(i, count)| {
             let row: Vec<_> = all.by_ref().take(count).collect();
-            let taken: usize = row.iter().map(|(key, what)| cells(key, what)).sum();
+            let taken: usize = (row.iter())
+                .map(|(key, what)| cells(key.as_ref(), what))
+                .sum();
             let mut spans: Vec<Span<'static>> = row
                 .into_iter()
-                .flat_map(|(key, what)| hint(key, &what))
+                .flat_map(|(key, what)| hint(key.into(), &what))
                 .collect();
             if with_help && i == last && help_width <= width {
                 spans.push(Span::raw(" ".repeat(width - help_width - taken)));
-                spans.extend(hint(help_key, &help_what));
+                spans.extend(hint(help_key.into(), &help_what));
                 spans.push(Span::raw(" "));
             }
             Line::from(spans)
         })
         .collect()
+}
+
+/// Hints the catalog writes as one text, `key what · key what` (see [`split_hints`]), laid
+/// out as the others are, without the help: those of the search being typed, which takes
+/// every other key.
+pub(super) fn text_hints(
+    width: u16,
+    max_rows: usize,
+    text: &str,
+    theme: Theme,
+) -> Vec<Line<'static>> {
+    let all: Vec<(String, String)> = split_hints(text)
+        .map(|(key, what)| (key.to_string(), what.to_string()))
+        .collect();
+    hints(width, max_rows, all, false, theme)
 }
 
 /// How many of the hints `widths` columns wide go on each row of a footer `width` columns

@@ -306,16 +306,11 @@ tui-start-quit = Appuyez sur q pour quitter.
 tui-saving = Enregistrement… les touches qui modifient quelque chose attendent la fin.
 
 tui-header-labels-button = [étiquettes]
-tui-header-labels-count =
-    { $count } { $count ->
-        [one] étiquette
-       *[other] étiquettes
-    }
 tui-header-done = terminées : { $what }
-tui-done-recent = d'aujourd'hui et d'hier
+tui-done-recent = aujourd'hui/hier
 tui-done-all = toutes
 tui-done-none = aucune
-tui-done-today = d'aujourd'hui
+tui-done-today = aujourd'hui
 tui-done-shown = Tâches terminées affichées : { $what }
 
 ## TUI: connection and header
@@ -458,7 +453,6 @@ tui-prompt-comment = Commentaire
 tui-prompt-edit-comment = Modifier le commentaire
 tui-prompt-notes-hint = enter enregistre, alt+enter ou ctrl+j pour une nouvelle ligne
 tui-prompt-project-name = Nom du projet
-tui-prompt-search = Recherche
 
 tui-elsewhere-created =
     +{ $count } { $count ->
@@ -567,16 +561,16 @@ tui-picker-goto-title = Aller à un projet
 tui-picker-goto-hint = enter ouvrir · esc annuler
 tui-picker-depend-title = Faire dépendre « { $title } » de
 tui-picker-depend-hint = enter ajouter · esc annuler
-tui-labels-title = Étiquettes de « { $title } »
+tui-labels-heading = Étiquettes
 tui-labels-hint = espace cocher · enter enregistrer · esc annuler
-tui-labels-hint-typed = tab cocher · enter enregistrer · esc annuler
+tui-labels-hint-typed = ↓ choisir · enter enregistrer · esc annuler
 tui-labels-draft-hint = espace cocher · enter valider · esc annuler
-tui-labels-draft-hint-typed = tab cocher · enter valider · esc annuler
+tui-labels-draft-hint-typed = ↓ choisir · enter valider · esc annuler
 tui-labels-create = Créer « { $name } »
 tui-labels-none = Aucune étiquette dans ce projet : tapez-en une
 tui-label-filter-title = Filtrer par étiquettes
 tui-label-filter-hint = espace cocher · enter filtrer · esc annuler
-tui-label-filter-hint-typed = tab cocher · enter filtrer · esc annuler
+tui-label-filter-hint-typed = ↓ choisir · enter filtrer · esc annuler
 tui-label-filter-none = Aucune étiquette pour filtrer
 
 tui-help-title = touches · toute touche ferme
@@ -601,6 +595,7 @@ tui-hint-notes = notes
 tui-hint-delete = suppr.
 tui-hint-completed = terminées
 tui-hint-search = chercher
+tui-search-hint = enter garder · esc effacer · ↑↓ résultats
 tui-hint-quit = quitter
 tui-hint-help = aide
 tui-hint-parent = parent
@@ -629,13 +624,13 @@ tui-help-notes-editor = notes dans $EDITOR
 tui-help-comment = ajouter un commentaire
 tui-help-move-task = déplacer vers tâche ou projet
 tui-help-depend = dépendre d'une autre tâche
-tui-help-labels = ajouter ou retirer des étiquettes
+tui-help-labels = ajouter/retirer des étiquettes (aussi l)
 tui-help-label-filter = filtrer par étiquettes (esc le retire)
 tui-help-goto = aller à un projet
 tui-help-delete = supprimer (latérale : projet)
 tui-help-reorder = descendre / monter la tâche
 tui-help-undo = annuler le dernier changement
-tui-help-cycle-done = terminées : toutes, aucune, du jour…
+tui-help-cycle-done = terminées : aujourd'hui/hier, toutes, aucune…
 tui-help-search = chercher (esc efface)
 tui-help-reload = recharger
 tui-help-sidebar = afficher / masquer la barre latérale

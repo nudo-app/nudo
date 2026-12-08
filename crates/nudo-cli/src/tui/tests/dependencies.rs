@@ -358,7 +358,10 @@ fn the_parent_has_no_delete_button() {
     select(&mut f.app, f.child);
     f.press(KeyCode::Right);
     let screen = render(&mut f.app, W, H);
-    assert!(!screen.contains('✕'), "{screen}");
+    // The panels, below the header and its `✕` that hides completed tasks.
+    let panels: Vec<&str> = screen.lines().skip_while(|l| !l.contains('╭')).collect();
+    assert!(!panels.is_empty(), "{screen}");
+    assert!(!panels.concat().contains('✕'), "{screen}");
 }
 
 #[test]

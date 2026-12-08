@@ -146,7 +146,7 @@ fn mask_version(screen: &str) -> String {
 
 #[test]
 fn list_wide() {
-    let mut f = standard(100, 16);
+    let mut f = standard(100, 19);
     assert!(f.app.chrome().sidebar_fits() && f.app.chrome().sidebar());
     assert_eq!(f.app.list().view(), View::Project(f.nudo));
     assert_screen(
@@ -857,7 +857,7 @@ fn new_task_input_narrow() {
 
 #[test]
 fn completed_all() {
-    let mut f = with_recent_work(standard(100, 28));
+    let mut f = with_recent_work(standard(100, 31));
     // The work just added has random ids and times of its own.
     pin_tasks(&mut f);
     f.show_done(CompletedFilter::All);
@@ -958,16 +958,17 @@ fn detail_narrow_icons() {
 
 /// The height at which the sidebar shows the logo, the version, the connection, a separator
 /// and every view: the views with their separators and the logo's rows, plus the frame, the
-/// header and the footer.
+/// header, the blank row below it, the footer's two rows and the row above them.
 fn sidebar_logo_height(views: usize) -> u16 {
-    u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 2).unwrap()
+    u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 2 + 1).unwrap()
 }
 
 #[test]
 fn sidebar_logo_short() {
     let views = standard(100, 16).app.views().len();
-    // The views with their separators, plus the frame, the header and the footer.
-    let mut f = standard(100, u16::try_from(views + 2 + 2 + 2).unwrap());
+    // The views with their separators, plus the frame, the header, the footer's two rows
+    // and the row above them.
+    let mut f = standard(100, u16::try_from(views + 2 + 2 + 2 + 1).unwrap());
     assert_screen(
         "sidebar_logo_short",
         "too short for every view: the logo block scrolls off to keep the current view in sight",
@@ -979,10 +980,11 @@ fn sidebar_logo_short() {
 fn sidebar_logo_fits() {
     let views = standard(100, 16).app.views().len();
     // The logo's rows, the version, the connection, one separator and the views, plus the
-    // frame, the header and the footer's two rows.
+    // frame, the header, the blank row below it, the footer's two rows and the row above
+    // them.
     let mut f = standard(
         100,
-        u16::try_from(2 + 1 + 1 + 1 + (views + 2) + 2 + 1 + 2).unwrap(),
+        u16::try_from(2 + 1 + 1 + 1 + (views + 2) + 2 + 1 + 1 + 2 + 1).unwrap(),
     );
     assert_screen(
         "sidebar_logo_fits",

@@ -1,6 +1,6 @@
 # 0084. The dashboard is a screen below the modals
 
-- Status: Accepted, amended by 0085 (the dashboard takes clicks on its « and its tabs); departs from the "add a popup or mode" golden path (UC2) of ARCHITECTURE.md
+- Status: Accepted, amended by 0085 (the dashboard takes clicks on its « and its tabs) and 0086 (popups take the mouse); departs from the "add a popup or mode" golden path (UC2) of ARCHITECTURE.md
 - Date: 2026-12-06
 
 ## Context

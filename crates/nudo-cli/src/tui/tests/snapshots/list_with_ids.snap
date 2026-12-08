@@ -2,19 +2,19 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x16: the list with the short id of every task, before its title"
 ---
-| ⚙ nudo [git] (/srv/code/nudo)  [labels]                                                            |
+| ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
-|╭────────────────────────── « ─╮╭──────────────────────────────────────────────────────────────────╮|
-|│  ╵╵ ╰╯ └╯ ╰╯                 ││ ⏷ Overdue  1                                                     █|
-|│  vx.y.z                      │▐   ○ [abc100] late one                                            █|
-|│  ● host:7878                 │▐     ◷ 15 Oct                                                     █|
-|│───────────────────────────── ││                                                                  █|
-|│  Today                     3 ││ ⏷ Today  2                                                       █|
-|│  Upcoming                  2 ││ ⏷ ○ [abc101] due today                                           █|
-|│  All                       7 ││   ╰──○ [abc102] a subtask                                        █|
-|│───────────────────────────── ││                                                                  █|
-|│  Inbox                       ││ ⏷ Upcoming  1                                                    │|
-|│───────────────────────────── ││   ○ [abc103] next week                                           │|
-|│▌ nudo                      5 ││     ◷ Sat                                                        │|
+|╭────────────────────────── « ─╮╭────────────────────────────── [completed] [labels] [search] ─────╮|
+|│  ● host:7878                 ││ ⏷ Overdue  1                                                     █|
+|│───────────────────────────── │▐   ○ [abc100] late one                                            █|
+|│  Today                     3 │▐     ◷ 15 Oct                                                     █|
+|│  Upcoming                  2 ││                                                                  █|
+|│  All                       7 ││ ⏷ Today  2                                                       █|
+|│───────────────────────────── ││ ⏷ ○ [abc101] due today                                           │|
+|│  Inbox                       ││   ╰──○ [abc102] a subtask                                        │|
+|│───────────────────────────── ││                                                                  │|
+|│▌ nudo                      5 ││ ⏷ Upcoming  1                                                    │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
-| a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  a add  x done  d due  e edit  n notes  del delete  → open  tab view  s search  c completed        |
+|  q quit                                                                                     ? help |

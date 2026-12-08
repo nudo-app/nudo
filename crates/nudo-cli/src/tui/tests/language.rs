@@ -357,9 +357,15 @@ pub(super) fn input_footers_keep_room(typed: &str) {
         type_text(&mut f.app, typed);
         assert_input_footer_fits(name, &mut f.app, typed);
     }
+    // The search is typed in the header instead.
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('s')));
+    assert!(matches!(f.app.modal(), Modal::Input(_)));
+    type_text(&mut f.app, typed);
+    assert_search_fits(&mut f.app, typed);
 }
 
-/// Every input, open, with its name.
+/// Every input typed in the footer, open, with its name.
 fn input_cases() -> Vec<(&'static str, Fixture)> {
     let open = |keys: &[KeyCode]| {
         let mut f = fixture();
@@ -374,7 +380,6 @@ fn input_cases() -> Vec<(&'static str, Fixture)> {
         ("title", open(&[KeyCode::Char('e')])),
         ("due", open(&[KeyCode::Char('d')])),
         ("notes", open(&[KeyCode::Char('n')])),
-        ("search", open(&[KeyCode::Char('s')])),
         ("rename", open(&[KeyCode::Left, KeyCode::Char('e')])),
         ("subtask", {
             let mut f = in_detail();
@@ -439,15 +444,33 @@ pub(super) fn date_buttons_parse() {
 /// shown, and past the narrowest sizes the typed text is on the screen, which means the
 /// prompt left room for it.
 fn assert_input_footer_fits(name: &str, app: &mut App, typed: &str) {
+    assert_input_fits(name, app, typed, |screen, height| {
+        last_rows(screen, footer_rows(height)).join("\n")
+    });
+}
+
+/// The search with `typed` in it fits every size, and past the narrowest sizes the typed
+/// text is in the header, where it is typed.
+fn assert_search_fits(app: &mut App, typed: &str) {
+    assert_input_fits("search", app, typed, |screen, _| {
+        let header = screen.lines().take_while(|l| !l.trim().is_empty());
+        header.collect::<Vec<_>>().join("\n")
+    });
+}
+
+/// The input `name` with `typed` in it fits every size, with or without a slow write
+/// shown, and past the narrowest sizes `typed` is in the part of the screen that `part`
+/// picks out of it (given its height).
+fn assert_input_fits(name: &str, app: &mut App, typed: &str, part: impl Fn(&str, u16) -> String) {
     for slow in [false, true] {
         app.set_slow_write(slow);
         for width in WIDTHS {
             for height in HEIGHTS {
                 let screen = render(app, width, height);
                 assert_fits(&screen, width, name);
-                let footer = last_rows(&screen, footer_rows(height)).join("\n");
+                let shown = part(&screen, height);
                 assert!(
-                    width < 40 || footer.contains(typed),
+                    width < 40 || shown.contains(typed),
                     "{name} at {width}x{height} (slow write: {slow}):\n{screen}"
                 );
             }

@@ -69,6 +69,14 @@ amount = 0.04
 fallback = { dark = "#2c3038", light = "#e8ebf0" }
 fallback_256 = { dark = 237, light = 254 }
 
+# The background of the popups and of the band of the footer, a shade off the terminal's.
+# Its `fallback` is also how far off the terminal's background it is taken to be when the
+# terminal did not tell it, for what a popup darkens behind it.
+[surfaces.popup]
+amount = 0.06
+fallback = { dark = "#2c2d33", light = "#ebebeb" }
+fallback_256 = { dark = 236, light = 255 }
+
 [markdown]
 heading = { fg = "accent", bold = true }
 url = { dark = { fg = 75, underlined = true }, light = { fg = 26, underlined = true } }

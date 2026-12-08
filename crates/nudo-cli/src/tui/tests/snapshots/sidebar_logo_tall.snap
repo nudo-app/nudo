@@ -1,10 +1,10 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x18: room for the logo, the version, the connection, a separator and every view"
+description: "100x20: room for the logo, the version, the connection, a separator and every view"
 ---
-| ⚙ nudo [git] (/srv/code/nudo)  [labels]                                                            |
+| ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
-|╭────────────────────────── « ─╮╭──────────────────────────────────────────────────────────────────╮|
+|╭────────────────────────── « ─╮╭────────────────────────────── [completed] [labels] [search] ─────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
 |│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     █|
 |│  vx.y.z                      │▐     ◷ 15 Oct                                                     █|
@@ -19,4 +19,6 @@ description: "100x18: room for the logo, the version, the connection, a separato
 |│▌ nudo                      5 ││                                                                  │|
 |│  other                     2 ││ ⏷ No date  1                                                     │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
-| a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  a add  x done  d due  e edit  n notes  del delete  → open  tab view  s search  c completed        |
+|  q quit                                                                                     ? help |

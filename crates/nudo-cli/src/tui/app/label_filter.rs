@@ -109,6 +109,15 @@ impl App {
         self.set_status(fl!("tui-label-filter-set", labels = shown), false);
     }
 
+    /// Takes the label at `index` off the filter.
+    pub(in crate::tui) fn remove_from_label_filter(&mut self, index: usize) {
+        let mut names = self.label_filter().names();
+        if index < names.len() {
+            names.remove(index);
+            self.set_label_filter(&names);
+        }
+    }
+
     /// Shows every task again. Returns whether there was a filter to clear.
     pub(in crate::tui) fn clear_label_filter(&mut self) -> bool {
         if self.label_filter().is_empty() {

@@ -34,7 +34,8 @@ use super::{modal, mouse_list};
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, LinkTo, ListText, Point, Selection, TextPanel};
 use crate::tui::app::{
-    App, ClickTarget, DashboardTab, DetailItem, Focus, Modal, Row, Subtasks, View,
+    App, ClickTarget, CompletedFilter, DashboardTab, DetailItem, Focus, Input, InputKind, Modal,
+    Row, Subtasks, View,
 };
 use crate::tui::shared::effect::Effect;
 
@@ -172,6 +173,17 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
             HeaderButton::FilterLabels => app.open_label_filter(),
             HeaderButton::ClearLabels => {
                 app.clear_label_filter();
+            }
+            HeaderButton::ClearSearch => app.set_filter(String::new()),
+            HeaderButton::CycleDone => {
+                let reload = app.cycle_done() && app.list().done() == CompletedFilter::All;
+                return reload.then_some(Effect::Reload);
+            }
+            HeaderButton::ResetDone => app.reset_done(),
+            HeaderButton::RemoveLabel(i) => app.remove_from_label_filter(*i),
+            HeaderButton::Search => {
+                let input = Input::new(InputKind::Search, app.search().filter());
+                app.open(Modal::Input(input));
             }
         }
         return None;

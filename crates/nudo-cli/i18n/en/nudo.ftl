@@ -376,22 +376,16 @@ tui-start-retry = Press r to try again, or q to quit.
 tui-start-quit = Press q to quit.
 tui-saving = Saving… keys that change something wait for it.
 
-# Header: the button that opens the label filter, without `tui.icons`.
+# List's top edge: the button that opens the label filter, without `tui.icons`.
 tui-header-labels-button = [labels]
-# Header: the labels the list is filtered by, counted when their pills do not fit.
-tui-header-labels-count =
-    { $count } { $count ->
-        [one] label
-       *[other] labels
-    }
-# Header, next to the view's name: which completed tasks the list shows (see the
+# Header, among the filters: which completed tasks the list shows (see the
 # `tui-done-*` messages).
 tui-header-done = done: { $what }
 # Which completed tasks the list shows; follows "done:" in the header.
-tui-done-recent = today's and yesterday's
+tui-done-recent = today/yesterday
 tui-done-all = all
 tui-done-none = none
-tui-done-today = today's
+tui-done-today = today
 # Footer notice after pressing `c`; `$what` is one of the `tui-done-*` messages.
 tui-done-shown = Completed tasks shown: { $what }
 
@@ -580,7 +574,6 @@ tui-prompt-comment = Comment
 tui-prompt-edit-comment = Edit comment
 tui-prompt-notes-hint = enter saves, alt+enter or ctrl+j for a new line
 tui-prompt-project-name = Project name
-tui-prompt-search = Search
 
 # Footer notice about changes made elsewhere (another client); several are joined with
 # commas. `$count` tasks were created in project `$name`.
@@ -721,26 +714,27 @@ tui-picker-goto-hint = enter open · esc cancel
 # Title of the picker that adds a dependency; `$title` is the task that will depend on the one chosen.
 tui-picker-depend-title = Make “{ $title }” depend on
 tui-picker-depend-hint = enter add · esc cancel
-# Title of the picker that chooses a task's labels; `$title` is the task's title.
-tui-labels-title = Labels of “{ $title }”
-# Label picker: `space` (or `tab`) checks a label, `enter` saves.
+# Heading of the label picker, above the task's title.
+tui-labels-heading = Labels
+# Format of the label picker's hints (this one and those below): items are split on " · ", and each into its key and what it does on its first space, so keep both.
+# Label picker once an arrow chose a row: `space` (or `tab`) checks it, `enter` saves.
 tui-labels-hint = space check · enter save · esc cancel
-# Label picker hint while `space` types a space (text typed, no arrow used): only `tab` checks.
-tui-labels-hint-typed = tab check · enter save · esc cancel
-# Label popup opened from the new-task input: `space` (or `tab`) checks a label, `enter` takes them back.
+# Label picker hint before an arrow chooses a row, while `space` types a space: `↓` chooses one.
+tui-labels-hint-typed = ↓ choose · enter save · esc cancel
+# Label popup opened from the new-task input, once an arrow chose a row: `space` (or `tab`) checks it, `enter` takes them back.
 tui-labels-draft-hint = space check · enter done · esc cancel
-# Same while `space` types a space: only `tab` checks.
-tui-labels-draft-hint-typed = tab check · enter done · esc cancel
+# Same before an arrow chooses a row, while `space` types a space.
+tui-labels-draft-hint-typed = ↓ choose · enter done · esc cancel
 # Label picker: the row that creates a label of the name typed, `$name`.
 tui-labels-create = Create “{ $name }”
 # Label picker: the task's project has no labels and nothing is typed.
 tui-labels-none = No labels in this project yet: type one
 # Title of the picker that chooses the labels to filter the list by.
 tui-label-filter-title = Filter by labels
-# Label filter picker: a task must have every label checked.
+# Label filter picker: a task must have every label checked. Same format as the label picker's hints: items split on " · ", key and what it does on the first space.
 tui-label-filter-hint = space check · enter filter · esc cancel
-# Label filter picker hint while `space` types a space: only `tab` checks.
-tui-label-filter-hint-typed = tab check · enter filter · esc cancel
+# Label filter picker hint before an arrow chooses a row, while `space` types a space.
+tui-label-filter-hint-typed = ↓ choose · enter filter · esc cancel
 # Label filter picker: no task the view can show has labels.
 tui-label-filter-none = No labels to filter by
 
@@ -786,6 +780,8 @@ tui-hint-delete = delete
 tui-hint-completed = completed
 # Footer hint on `s`: search the tasks.
 tui-hint-search = search
+# Footer hints while the search is typed in the header: `enter` keeps what is searched for, `esc` clears it, the arrows move through the results. Items are split on " · ", and each into its key and what it does on its first space.
+tui-search-hint = enter keep · esc clear · ↑↓ results
 # Footer hint on `q`: quit.
 tui-hint-quit = quit
 # Footer hint on `?`: open the help popup.
@@ -819,14 +815,14 @@ tui-help-notes-editor = notes in $EDITOR
 tui-help-comment = add a comment
 tui-help-move-task = move to a task or project
 tui-help-depend = depend on another task
-tui-help-labels = add or remove labels
+tui-help-labels = add or remove labels (also l)
 tui-help-label-filter = filter by labels (esc clears)
 tui-help-goto = go to a project
 tui-help-delete = delete (sidebar: project)
 tui-help-reorder = move task down / up
 tui-help-undo = undo last change
 # Key `c`: which completed tasks to show.
-tui-help-cycle-done = done: all, none, today…
+tui-help-cycle-done = done: today/yesterday, all, none…
 tui-help-search = search (esc clears)
 tui-help-reload = reload
 tui-help-sidebar = show / hide sidebar

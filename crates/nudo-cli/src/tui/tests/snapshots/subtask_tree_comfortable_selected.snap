@@ -2,9 +2,9 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "56x22: `due today` with four subtasks, the first one selected, comfortable: the tree line goes through the half lines of the selection"
 ---
-| ⚙ nudo [git] (/srv/code/nudo)  [labels]                |
+| ⚙ nudo [git] (/srv/code/nudo)          done: today ✕   |
 |                                                        |
-| «                                                      |
+| «  ─────────────── [completed] [labels] [search] ──────|
 | ⏷ Overdue  1                                          █|
 |                                                       █|
 |   ○ late one ◷ 15 Oct                                 █|
@@ -15,12 +15,12 @@ description: "56x22: `due today` with four subtasks, the first one selected, com
 |   │                                                   █|
 |   ├──○ a subtask                                      █|
 |▗▄▄│▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█|
-|▌  ├──○ Bump version                                   █|
-|▝▀▀│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█|
+|▌  ├──○ Bump version                                    |
+|▝▀▀│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
 |   ├──○ Test the release on the host and check that     |
 |   │    the update comes through ◷ Thu                  |
 |   │  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌  |
 |   ╰──○ Announce                                        |
-|                                                        |
-| a add x done d due e edit n notes del delete → open    |
-| tab view s search c completed q quit            ? help |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  a add  x done  d due  e edit  n notes  del delete     |
+|  → open  tab view  s search  c completed        ? help |

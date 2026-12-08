@@ -10,6 +10,13 @@ pub(in crate::tui) fn grapheme_width(g: &str) -> usize {
     UnicodeWidthStr::width(g)
 }
 
+/// The items of a hint the catalog writes as one text, such as «space check · enter save»:
+/// split on ` · `, then each into its key and what it does on its first space.
+pub(in crate::tui) fn split_hints(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    text.split(" · ")
+        .map(|item| item.split_once(' ').unwrap_or((item, "")))
+}
+
 /// A count of columns or rows as a screen coordinate, saturating at `u16::MAX`: ratatui
 /// clips whatever falls past the area it draws in.
 pub(in crate::tui) fn to_u16(n: usize) -> u16 {

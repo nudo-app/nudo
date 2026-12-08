@@ -3,8 +3,9 @@ source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "28x34: `due today` alone in 28 columns, less than a panel: drawn at 32 and cut at the right edge"
 ---
 | nudo [git] (/srv/code…)    |
+| done: today                |
 |                            |
-| «                          |
+| «  ────────────────────────|
 |                            |
 | ○ due today                |
 |╭───────────┬───────────────|
@@ -31,8 +32,7 @@ description: "28x34: `due today` alone in 28 columns, less than a panel: drawn a
 |╭───────────────╮           |
 |│ SUBTASKS  0/1 ╰───────────|
 |                            |
-|  ○ a subtask               |
 |                            |
-|                            |
-| esc close ← tasks a add    |
-| x done d due e edit ? help |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  esc close  ← tasks  a add |
+|  x done  d due      ? help |

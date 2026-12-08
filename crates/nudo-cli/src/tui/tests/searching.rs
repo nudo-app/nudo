@@ -1,4 +1,5 @@
-//! Search over every task of the view on the server, whatever `c` shows.
+//! Search over every task of the view on the server: open ones whatever `c` shows, and
+//! completed ones as `c` shows them in the list.
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
@@ -19,6 +20,11 @@ fn old_done(title: &str, project: ProjectId) -> Task {
     task
 }
 
+/// The fixture listing every completed task, so that the old ones a search finds show.
+fn fixture_all() -> Fixture {
+    Fixture::standard().with_done(CompletedFilter::All).build()
+}
+
 fn searches(requests: &Receiver<Request>) -> Vec<Search> {
     requests
         .try_iter()
@@ -30,23 +36,30 @@ fn searches(requests: &Receiver<Request>) -> Vec<Search> {
 }
 
 #[test]
-fn completed_tasks_show_under_every_way_of_showing_them() {
-    for presses in 0..3 {
-        let mut f = fixture();
-        for _ in 0..presses {
-            f.app.handle_key(key(KeyCode::Char('c')));
-        }
-        let done = f.app.list().done();
+fn completed_results_show_as_c_shows_completed_tasks() {
+    use CompletedFilter::{All, Hidden, Recent, Today};
+
+    for (done, expected) in [
+        (Today, &["report today"][..]),
+        (Recent, &["report today", "report yesterday"]),
+        (All, &["report today", "report yesterday", "old report"]),
+        (Hidden, &[]),
+    ] {
+        let mut f = Fixture::standard().with_done(done).build();
+        let mut today = task("report today", f.nudo, None, None);
+        today.completed_at = Some(local_noon(TODAY));
+        let mut yesterday = task("report yesterday", f.nudo, None, None);
+        yesterday.completed_at = Some(local_noon("2026-10-18"));
         let old = old_done("old report", f.nudo);
         search(&mut f, "report");
-        found_tasks(&mut f.app, vec![old]);
-        assert_eq!(titles(&f.app), ["old report"], "{done:?}");
+        found_tasks(&mut f.app, vec![today, yesterday, old]);
+        assert_eq!(titles(&f.app), expected, "{done:?}");
     }
 }
 
 #[test]
 fn completed_tasks_show_in_upcoming() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     f.app.handle_key(key(KeyCode::Char('2')));
     assert_eq!(f.app.list().view(), View::Upcoming);
     search(&mut f, "fin");
@@ -69,7 +82,7 @@ fn open_tasks_must_belong_to_the_view() {
 
 #[test]
 fn a_project_view_leaves_out_other_projects() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     let other = old_done("other project", f.other);
     let mine = old_done("my project", f.nudo);
     search(&mut f, "project");
@@ -79,7 +92,7 @@ fn a_project_view_leaves_out_other_projects() {
 
 #[test]
 fn open_tasks_keep_the_ranking_and_completed_ones_go_last_the_newest_first() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     f.app.handle_key(key(KeyCode::Char('3')));
     let older = old_done("older", f.nudo);
     let mut newer = old_done("newer", f.nudo);
@@ -120,7 +133,7 @@ fn a_subtask_shows_on_its_own_even_next_to_its_parent() {
 
 #[test]
 fn folding_completed_does_not_hide_results() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     f.app.fold_section(SectionKey::Completed);
     search(&mut f, "fin");
     found(&mut f.app, &["finished"]);
@@ -129,7 +142,7 @@ fn folding_completed_does_not_hide_results() {
 
 #[test]
 fn a_result_that_is_not_loaded_can_be_opened_and_acted_on() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     let old = old_done("old report", f.nudo);
     let id = old.id;
     search(&mut f, "report");
@@ -163,7 +176,7 @@ fn a_result_shows_what_a_reload_knows_of_it() {
 
 #[test]
 fn subtasks_of_a_result_are_asked_for_once_per_reload() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     let old = old_done("old report", f.nudo);
     let id = old.id;
     let mut sub = old_done("old step", f.nudo);
@@ -208,7 +221,7 @@ fn result_with_a_subtask_open(f: &mut Fixture) -> (TaskId, Task) {
 
 #[test]
 fn subtasks_of_a_result_go_through_the_worker_one_at_a_time() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     let (id, sub) = result_with_a_subtask_open(&mut f);
     let (mut worker, requests, responses) = fake_channels();
     worker.poll(&mut f.app);
@@ -245,7 +258,7 @@ fn subtasks_of_a_result_go_through_the_worker_one_at_a_time() {
 
 #[test]
 fn subtasks_that_cannot_be_asked_for_say_why() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     result_with_a_subtask_open(&mut f);
     let (mut worker, requests, _responses) = fake_channels();
     drop(requests);
@@ -263,7 +276,7 @@ fn subtasks_that_cannot_be_asked_for_say_why() {
 
 #[test]
 fn clearing_a_search_leaves_a_result_that_is_not_loaded() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     let old = old_done("old report", f.nudo);
     let id = old.id;
     search(&mut f, "report");
@@ -279,19 +292,21 @@ fn clearing_a_search_leaves_a_result_that_is_not_loaded() {
 }
 
 #[test]
-fn c_during_a_search_changes_nothing_until_it_is_cleared() {
-    let mut f = fixture();
-    let before = f.app.list().done();
-    let shown = titles(&f.app);
+fn c_during_a_search_hides_and_shows_the_completed_results() {
+    let mut f = fixture_all();
     search(&mut f, "fin");
     f.app.handle_key(key(KeyCode::Enter));
-    found(&mut f.app, &["finished"]);
+    found(&mut f.app, &["finished", "someday"]);
+    assert_eq!(titles(&f.app), ["someday", "finished"]);
     f.app.handle_key(key(KeyCode::Char('c')));
-    assert_ne!(f.app.list().done(), before, "c is still taken");
-    assert_eq!(titles(&f.app), ["finished"]);
-    f.app.handle_key(key(KeyCode::Esc));
-    assert_eq!(f.app.search().filter(), "");
-    assert_ne!(titles(&f.app), shown, "and applies once it is cleared");
+    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
+    assert_eq!(titles(&f.app), ["someday"], "the open ones stay");
+    // Back to the old ones, the result comes back without searching again.
+    for _ in 0..3 {
+        f.app.handle_key(key(KeyCode::Char('c')));
+    }
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
+    assert_eq!(titles(&f.app), ["someday", "finished"]);
 }
 
 #[test]
@@ -334,7 +349,7 @@ fn a_view_of_another_project_does_not_show_old_results() {
 
 #[test]
 fn an_error_keeps_the_results_and_shows_in_the_footer() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     search(&mut f, "fin");
     found(&mut f.app, &["finished"]);
     let search = Search::of(&f.app).unwrap();
@@ -573,7 +588,7 @@ fn subtasks_still_reorder_under_their_parent_in_the_detail() {
 
 #[test]
 fn a_subtask_known_only_through_the_search_moves_at_once() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     let parent = old_done("old parent", f.nudo);
     let a = task("first step", f.nudo, None, Some(parent.id));
     let b = task("second step", f.nudo, None, Some(parent.id));
@@ -626,7 +641,7 @@ fn a_reload_takes_out_a_result_that_is_gone() {
 
 #[test]
 fn a_reload_keeps_older_results_it_does_not_bring() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     let old = old_done("old report", f.nudo);
     search(&mut f, "report");
     found_tasks(&mut f.app, vec![old]);
@@ -640,6 +655,8 @@ fn a_filter_of_spaces_is_no_search() {
     let mut f = fixture();
     set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
     f.app.handle_key(key(KeyCode::Char('c')));
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     search(&mut f, " ");
     f.app.handle_key(key(KeyCode::Enter));
     assert!(!f.app.hint_context(true).filtered, "nothing to clear");
@@ -683,6 +700,8 @@ fn a_result_newer_than_the_last_reload_shows() {
 fn a_reload_that_brings_less_keeps_older_results() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('c')));
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     let old = old_done("old report", f.nudo);
     let id = old.id;
     let mut tasks = f.app.data().tasks().to_vec();
@@ -692,8 +711,7 @@ fn a_reload_that_brings_less_keeps_older_results() {
     f.app.handle_key(key(KeyCode::Enter));
     found(&mut f.app, &["old report"]);
 
-    // `c` leaves "all", so the next reload brings no older page.
-    f.app.handle_key(key(KeyCode::Char('c')));
+    // The next reload brings it no longer, as when it falls off the pages loaded.
     let tasks = f.app.data().tasks().iter().filter(|t| t.id != id);
     let tasks: Vec<Task> = tasks.cloned().collect();
     set_tasks(&mut f.app, tasks);
@@ -702,7 +720,7 @@ fn a_reload_that_brings_less_keeps_older_results() {
 
 #[test]
 fn midnight_keeps_a_result_that_reloads_stop_bringing() {
-    let mut f = fixture();
+    let mut f = fixture_all();
     let mut task = task("recent report", f.nudo, None, None);
     task.completed_at = Some(local_noon("2026-10-18"));
     let id = task.id;
@@ -946,5 +964,135 @@ fn up_and_down_in_the_open_search_move_through_the_results() {
             assert_eq!((input.field.text(), input.field.cursor()), ("e", 1));
         }
         other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn the_search_is_typed_in_the_header_with_a_faint_word_while_empty() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('s'));
+    let mut terminal = Terminal::new(TestBackend::new(100, 20)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let screen = render(&mut f.app, 100, 20);
+    let header = screen.lines().next().unwrap();
+    assert!(
+        header.contains(&format!("/{}", fl!("tui-hint-search"))),
+        "{screen}"
+    );
+    // The cursor waits right after the slash, in the header.
+    let at = header.find('/').unwrap();
+    let cursor = terminal.get_cursor_position().unwrap();
+    assert_eq!(
+        (cursor.x, cursor.y),
+        (u16::try_from(header[..at].chars().count() + 1).unwrap(), 0)
+    );
+    type_text(&mut f.app, "late");
+    let screen = render(&mut f.app, 100, 20);
+    let header = screen.lines().next().unwrap();
+    assert!(header.contains("/late"), "{screen}");
+    assert!(!header.contains(&fl!("tui-hint-search")), "{screen}");
+    // The footer has no input: it tells the keys of the search, not those of the list,
+    // which all type into it.
+    let footer: Vec<&str> = screen.lines().skip_while(|l| !l.starts_with('▄')).collect();
+    assert!(footer.len() > 1, "{screen}");
+    let footer = footer.concat();
+    assert!(!footer.contains("late"), "{screen}");
+    assert!(
+        footer.contains("enter keep") && footer.contains("results"),
+        "{screen}"
+    );
+    assert!(!footer.contains("? help"), "{screen}");
+    // Once it is left, the list's hints are back.
+    f.app.handle_key(key(KeyCode::Enter));
+    let screen = render(&mut f.app, 100, 20);
+    assert!(screen.contains("? help"), "{screen}");
+}
+
+#[test]
+fn a_click_leaves_the_search_input_keeping_the_search_and_then_acts() {
+    let mut f = fixture();
+    let s = render(&mut f.app, 100, 20);
+    let at = spot(&s, "next week");
+    f.press(KeyCode::Char('s'));
+    type_text(&mut f.app, "e");
+    found(&mut f.app, &["someday", "next week"]);
+    assert!(crate::tui::runtime::event_loop::wants_mouse(&f.app));
+    let s = render(&mut f.app, 100, 20);
+    let at_hit = spot(&s, "next week");
+    assert_ne!(at, at_hit);
+    click(&mut f.app, at_hit);
+    assert_eq!(*f.app.modal(), Modal::None);
+    assert_eq!(f.app.search().filter(), "e");
+    assert_eq!(selected_title(&f.app).as_deref(), Some("next week"));
+}
+
+#[test]
+fn the_wheel_scrolls_the_list_under_the_search_input() {
+    let mut f = Fixture::standard().with_size(100, 12).build();
+    f.press(KeyCode::Char('s'));
+    let s = render(&mut f.app, 100, 12);
+    let at = spot(&s, "Overdue");
+    for _ in 0..3 {
+        f.app
+            .handle_mouse(mouse(MouseEventKind::ScrollDown, at), Instant::now());
+    }
+    assert!(f.app.scroll().list > 0);
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.kind == InputKind::Search));
+}
+
+#[test]
+fn the_header_s_search_reopens_the_input_and_its_cross_clears_it() {
+    use crate::tui::app::frame_map::HeaderButton;
+
+    let mut f = fixture();
+    searched_for(&mut f, "late");
+    found(&mut f.app, &["late one"]);
+    render(&mut f.app, 100, 20);
+    let button = |app: &App, which: HeaderButton| {
+        let (area, _) = app
+            .frame_map()
+            .header
+            .iter()
+            .find(|(area, b)| *b == which && area.y == 0)
+            .unwrap_or_else(|| panic!("no {which:?}"));
+        (area.x, area.y)
+    };
+    let search = button(&f.app, HeaderButton::Search);
+    assert_eq!(click(&mut f.app, search), None);
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "late"));
+    f.press(KeyCode::Enter);
+    render(&mut f.app, 100, 20);
+    let clear = button(&f.app, HeaderButton::ClearSearch);
+    assert_eq!(click(&mut f.app, clear), None);
+    assert_eq!(f.app.search().filter(), "");
+    assert!(!f.app.search_active());
+}
+
+/// The `✕` clears the search as `esc` does: the task the search had selected stays
+/// selected, rather than the first one.
+#[test]
+fn the_search_s_cross_keeps_the_selection_as_esc_does() {
+    use crate::tui::app::frame_map::HeaderButton;
+
+    for by_click in [false, true] {
+        let mut f = fixture();
+        searched_for(&mut f, "next");
+        found(&mut f.app, &["next week"]);
+        assert_eq!(selected_title(&f.app).as_deref(), Some("next week"));
+        render(&mut f.app, 100, 20);
+        if by_click {
+            let (area, _) = *(f.app.frame_map().header.iter())
+                .find(|(_, b)| *b == HeaderButton::ClearSearch)
+                .expect("the cross is drawn");
+            assert_eq!(click(&mut f.app, (area.x, area.y)), None);
+        } else {
+            f.press(KeyCode::Esc);
+        }
+        assert_eq!(f.app.search().filter(), "", "by click: {by_click}");
+        assert_eq!(
+            selected_title(&f.app).as_deref(),
+            Some("next week"),
+            "by click: {by_click}"
+        );
     }
 }

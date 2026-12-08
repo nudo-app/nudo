@@ -177,7 +177,7 @@ fn input_key(app: &mut App, mut input: Input, key: KeyEvent) -> Option<Effect> {
         app.open(Modal::Input(input));
         return None;
     }
-    // While searching, the arrows (and a mouse wheel) move through the results.
+    // While searching, the arrows move through the results.
     if input.kind == InputKind::Search
         && let Some(delta) = search_step(key.code)
     {

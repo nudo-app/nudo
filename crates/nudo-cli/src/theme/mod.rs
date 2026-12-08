@@ -76,6 +76,8 @@ pub struct Surfaces {
     pub separator: Surface,
     /// The background of the highlighted comment in the detail.
     pub comment_selected: Surface,
+    /// The background of the popups and of the footer's band.
+    pub popup: Surface,
 }
 
 /// The styles of the markdown of notes and comments, and of its tables.
@@ -289,6 +291,24 @@ mod tests {
     use ratatui::style::Modifier;
 
     #[test]
+    fn a_standalone_theme_without_the_popup_surface_takes_the_default_one() {
+        let section = "[surfaces.popup]\namount = 0.06\nfallback = { dark = \"#2c2d33\", light = \"#ebebeb\" }\nfallback_256 = { dark = 236, light = 255 }\n";
+        assert!(
+            DEFAULT.contains(section),
+            "the default theme sets the popup surface"
+        );
+        let older = DEFAULT.replace(section, "");
+        let file = parse(&older).expect("the default theme without the popup surface parses");
+        for light in [false, true] {
+            let styles = resolve::resolve(&file, light).expect("it still resolves");
+            assert_eq!(
+                styles.surfaces.popup.amount,
+                default_styles(light).surfaces.popup.amount
+            );
+        }
+    }
+
+    #[test]
     fn the_skill_carries_the_default_theme_as_it_is() {
         assert_eq!(
             include_str!("../../../../skills/nudo/default-theme.toml"),
@@ -313,6 +333,66 @@ mod tests {
         }
     }
 
+    /// The surfaces of the default theme, written out as [`expected`] does.
+    fn expected_surfaces(light: bool) -> Surfaces {
+        fn pick<T>(light: bool, dark: T, lt: T) -> T {
+            if light { lt } else { dark }
+        }
+        let surface = |amount, fallback, fallback_256, fallback_fg| Surface {
+            amount,
+            fallback,
+            fallback_256,
+            fallback_fg,
+        };
+        let idx = |d, l| Some(Color::Indexed(pick(light, d, l)));
+        Surfaces {
+            selection: surface(
+                0.14,
+                Some(pick(
+                    light,
+                    Color::Rgb(58, 63, 74),
+                    Color::Rgb(218, 222, 230),
+                )),
+                idx(238, 252),
+                None,
+            ),
+            highlight: surface(
+                0.20,
+                Some(pick(
+                    light,
+                    Color::Rgb(28, 62, 78),
+                    Color::Rgb(255, 240, 190),
+                )),
+                idx(23, 229),
+                None,
+            ),
+            pill: surface(0.34, None, Some(Color::Gray), None),
+            pill_faint: surface(0.26, None, Some(Color::DarkGray), None),
+            pill_done: surface(0.08, None, idx(236, 254), idx(244, 245)),
+            separator: surface(0.18, None, idx(238, 252), None),
+            comment_selected: surface(
+                0.04,
+                Some(pick(
+                    light,
+                    Color::Rgb(44, 48, 56),
+                    Color::Rgb(232, 235, 240),
+                )),
+                idx(237, 254),
+                None,
+            ),
+            popup: surface(
+                0.06,
+                Some(pick(
+                    light,
+                    Color::Rgb(44, 45, 51),
+                    Color::Rgb(235, 235, 235),
+                )),
+                idx(236, 255),
+                None,
+            ),
+        }
+    }
+
     /// Today's values, written out, so a change to `default.toml` is a visible change.
     fn expected(light: bool) -> Styles {
         fn pick<T>(light: bool, dark: T, lt: T) -> T {
@@ -327,13 +407,6 @@ mod tests {
             Color::Rgb(87, 105, 247),
         ));
         let success = pick(light, Color::Rgb(0, 0xd7, 0x5f), Color::Rgb(0, 0xaf, 0));
-        let surface = |amount, fallback, fallback_256, fallback_fg| Surface {
-            amount,
-            fallback,
-            fallback_256,
-            fallback_fg,
-        };
-        let idx = |d, l| Some(Color::Indexed(pick(light, d, l)));
         Styles {
             palette: Palette {
                 accent,
@@ -344,42 +417,7 @@ mod tests {
                 success,
                 glow: pick(light, [231, 195, 159, 123, 87], [17, 19, 21, 27, 33]),
             },
-            surfaces: Surfaces {
-                selection: surface(
-                    0.14,
-                    Some(pick(
-                        light,
-                        Color::Rgb(58, 63, 74),
-                        Color::Rgb(218, 222, 230),
-                    )),
-                    idx(238, 252),
-                    None,
-                ),
-                highlight: surface(
-                    0.20,
-                    Some(pick(
-                        light,
-                        Color::Rgb(28, 62, 78),
-                        Color::Rgb(255, 240, 190),
-                    )),
-                    idx(23, 229),
-                    None,
-                ),
-                pill: surface(0.34, None, Some(Color::Gray), None),
-                pill_faint: surface(0.26, None, Some(Color::DarkGray), None),
-                pill_done: surface(0.08, None, idx(236, 254), idx(244, 245)),
-                separator: surface(0.18, None, idx(238, 252), None),
-                comment_selected: surface(
-                    0.04,
-                    Some(pick(
-                        light,
-                        Color::Rgb(44, 48, 56),
-                        Color::Rgb(232, 235, 240),
-                    )),
-                    idx(237, 254),
-                    None,
-                ),
-            },
+            surfaces: expected_surfaces(light),
             markdown: Markdown {
                 heading: Style::new().fg(accent).add_modifier(Modifier::BOLD),
                 url: Style::new().fg(link).add_modifier(Modifier::UNDERLINED),

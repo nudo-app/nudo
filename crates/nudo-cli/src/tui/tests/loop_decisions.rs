@@ -543,9 +543,20 @@ fn the_mouse_is_captured_only_on_the_panels_with_data() {
     assert!(!wants_mouse(&f.app));
     f.app.set_load_state(LoadState::Ready);
 
+    // A popup captures it, so that a click outside it closes it and the wheel moves
+    // through it.
     f.app.handle_key(key(KeyCode::Char('?')));
     assert!(matches!(f.app.modal(), Modal::Help(_)));
+    assert!(wants_mouse(&f.app));
+    f.app.set_load_state(LoadState::Loading);
     assert!(!wants_mouse(&f.app));
+    f.app.set_load_state(LoadState::Ready);
+    f.app.handle_key(key(KeyCode::Esc));
+
+    // The search, typed in the header, leaves the panels to the mouse.
+    f.app.handle_key(key(KeyCode::Char('s')));
+    assert!(matches!(f.app.modal(), Modal::Input(_)));
+    assert!(wants_mouse(&f.app));
     f.app.handle_key(key(KeyCode::Esc));
 
     // The new-task input captures it for its buttons (ADR 0042); the others do not.

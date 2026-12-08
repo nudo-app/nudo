@@ -196,9 +196,14 @@ fn a_modal_over_it_keeps_the_clicks_from_its_tabs_and_its_back_button() {
     f.screen();
     let tab = tab_at(&f, 3).expect("the tab");
     let back = f.app.frame_map().dashboard_close.expect("the button");
+    // A click outside the popup only closes it, as `esc` does.
     f.app.open(Modal::Help(Help::default()));
     click(&mut f.app, tab);
+    assert_eq!(*f.app.modal(), Modal::None);
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::ALL[0]);
+    f.app.open(Modal::Help(Help::default()));
     click(&mut f.app, (back.x, back.y));
+    assert_eq!(*f.app.modal(), Modal::None);
     assert!(f.app.dashboard().is_open());
     assert_eq!(f.app.dashboard().tab(), DashboardTab::ALL[0]);
 }

@@ -309,18 +309,11 @@ tui-start-quit = Нажмите q, чтобы выйти.
 tui-saving = Сохранение… клавиши, которые что-то меняют, ждут завершения.
 
 tui-header-labels-button = [метки]
-tui-header-labels-count =
-    { $count } { $count ->
-        [one] метка
-        [few] метки
-        [many] меток
-       *[other] метки
-    }
 tui-header-done = выполнено: { $what }
-tui-done-recent = за сегодня и вчера
+tui-done-recent = сегодня/вчера
 tui-done-all = все
 tui-done-none = нет
-tui-done-today = за сегодня
+tui-done-today = сегодня
 tui-done-shown = Показаны выполненные задачи: { $what }
 
 ## TUI: connection and header
@@ -463,7 +456,6 @@ tui-prompt-comment = Комментарий
 tui-prompt-edit-comment = Изменить комментарий
 tui-prompt-notes-hint = enter сохраняет, alt+enter или ctrl+j — новая строка
 tui-prompt-project-name = Название проекта
-tui-prompt-search = Поиск
 
 tui-elsewhere-created =
     +{ $count } { $count ->
@@ -576,16 +568,16 @@ tui-picker-goto-title = Перейти к проекту
 tui-picker-goto-hint = enter открыть · esc отмена
 tui-picker-depend-title = «{ $title }» зависит от
 tui-picker-depend-hint = enter добавить · esc отмена
-tui-labels-title = Метки «{ $title }»
+tui-labels-heading = Метки
 tui-labels-hint = пробел отметить · enter сохранить · esc отмена
-tui-labels-hint-typed = tab отметить · enter сохранить · esc отмена
+tui-labels-hint-typed = ↓ выбрать · enter сохранить · esc отмена
 tui-labels-draft-hint = пробел отметить · enter готово · esc отмена
-tui-labels-draft-hint-typed = tab отметить · enter готово · esc отмена
+tui-labels-draft-hint-typed = ↓ выбрать · enter готово · esc отмена
 tui-labels-create = Создать «{ $name }»
 tui-labels-none = В этом проекте ещё нет меток: введите название
 tui-label-filter-title = Фильтр по меткам
 tui-label-filter-hint = пробел отметить · enter фильтр · esc отмена
-tui-label-filter-hint-typed = tab отметить · enter фильтр · esc отмена
+tui-label-filter-hint-typed = ↓ выбрать · enter фильтр · esc отмена
 tui-label-filter-none = Нет меток для фильтра
 
 tui-help-title = клавиши · любая закрывает
@@ -610,6 +602,7 @@ tui-hint-notes = заметки
 tui-hint-delete = удалить
 tui-hint-completed = готовые
 tui-hint-search = поиск
+tui-search-hint = enter оставить · esc очистить · ↑↓ результаты
 tui-hint-quit = выход
 tui-hint-help = справка
 tui-hint-parent = родитель
@@ -638,13 +631,13 @@ tui-help-notes-editor = заметки в $EDITOR
 tui-help-comment = добавить комментарий
 tui-help-move-task = переместить в задачу или проект
 tui-help-depend = зависеть от другой задачи
-tui-help-labels = добавить или убрать метки
+tui-help-labels = добавить или убрать метки (и l)
 tui-help-label-filter = фильтр по меткам (esc снимает)
 tui-help-goto = перейти к проекту
 tui-help-delete = удалить (панель: проект)
 tui-help-reorder = задачу вниз / вверх
 tui-help-undo = отменить последнее изменение
-tui-help-cycle-done = выполненные: все, нет, за сегодня…
+tui-help-cycle-done = выполненные: сегодня/вчера, все, нет…
 tui-help-search = поиск (esc сбрасывает)
 tui-help-reload = перезагрузить
 tui-help-sidebar = показать / скрыть боковую панель

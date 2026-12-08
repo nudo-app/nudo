@@ -2,9 +2,9 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "127x34: `due today` open beside the list, its notes with links the terminal opens (their text only), a bare URL, a relative link with its address beside it, an image and a link text that wraps"
 ---
-| ⚙ nudo [git] (/srv/code/nudo)  [labels]                                                                                       |
+| ⚙ nudo [git] (/srv/code/nudo)                                                                                 done: today ✕   |
 |                                                                                                                               |
-|╭────────────────────────── « ─╮╭──────────────────────────────────────────── ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
+|╭────────────────────────── « ─╮╭──────────── [completed] [labels] [search] ─ ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                   ││                                           │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 ││   ○ late one                                   ││ ○ due today                               █|
 |│  vx.y.z                      ││     ◷ 15 Oct                                   ││╭───────────┬────────────────────────────╮ █|
@@ -30,9 +30,9 @@ description: "127x34: `due today` open beside the list, its notes with links the
 |│                              ││                                                ││ and                                       █|
 |│                              ││                                                ││ the plan ./plan.md.                       █|
 |│                              ││                                                ││                                           █|
-|│                              ││                                                ││ a picture and a link text long enough to  █|
-|│                              ││                                                ││ wrap onto the next row of the detail.     █|
+|│                              ││                                                ││ a picture and a link text long enough to  │|
+|│                              ││                                                ││ wrap onto the next row of the detail.     │|
 |│                              ││                                                ││                                           │|
-|│                              ││                                                ││╭─────────────╮                            │|
 |╰──────────────────────────────╯╰────────────────────────────────────────────────╯╰───────────────────────────────────────────╯|
-| esc close ← tasks a add x done d due e edit n notes del delete tab view s search c completed q quit                    ? help |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  esc close  ← tasks  a add  x done  d due  e edit  n notes  del delete  tab view  s search  c completed  q quit        ? help |

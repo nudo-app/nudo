@@ -469,7 +469,7 @@ fn a_completed_task_offers_undone() {
         .data()
         .tasks()
         .iter()
-        .find(|t| t.title == "done here yesterday")
+        .find(|t| t.title == "done here today")
         .unwrap()
         .id;
     select(&mut f.app, done);
@@ -738,7 +738,7 @@ fn a_lone_panel_has_no_frame() {
     press(&mut f, KeyCode::Esc);
     press(&mut f, KeyCode::Left);
     assert_eq!(f.app.focus(), Focus::Sidebar);
-    let screen = render(&mut f.app, 40, 12);
+    let screen = render(&mut f.app, 40, 16);
     assert!(screen.contains("Today"), "{screen}");
     // The logo has corners of its own, but no sides.
     assert!(!screen.contains('│'), "{screen}");

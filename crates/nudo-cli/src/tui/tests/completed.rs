@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::app::frame_map::HeaderButton;
 
 #[test]
 fn completed_tasks_show_on_request() {
@@ -8,6 +9,9 @@ fn completed_tasks_show_on_request() {
             .iter()
             .any(|(k, _)| *k == SectionKey::Completed)
     );
+    // Today's and yesterday's are loaded already; all of them need the older ones.
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Effect::Reload)
@@ -17,11 +21,22 @@ fn completed_tasks_show_on_request() {
 }
 
 #[test]
-fn recent_work_shows_by_default() {
+fn todays_work_shows_by_default() {
     let mut f = fixture_with_recent_work();
-    // The starting project: today's work in its own section, yesterday's last.
+    assert_eq!(f.app.list().done(), CompletedFilter::DEFAULT);
+    assert_eq!(CompletedFilter::DEFAULT, CompletedFilter::Today);
+    // The starting project: today's work in its own section, and nothing of yesterday's.
     assert_eq!(titles(&f.app)[1..3], ["due today", "  a subtask"]);
     assert!(titles(&f.app).contains(&"done here today".to_string()));
+    assert_eq!(
+        sections(&f.app).last(),
+        Some(&(SectionKey::CompletedToday, 1))
+    );
+    assert!(!titles(&f.app).contains(&"done here yesterday".to_string()));
+
+    // `c` adds yesterday's, last.
+    f.app.cycle_done();
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
     assert_eq!(sections(&f.app).last(), Some(&(SectionKey::Yesterday, 1)));
     assert!(
         !sections(&f.app)
@@ -58,7 +73,12 @@ fn c_cycles_through_completed_tasks() {
             .collect();
         keys
     };
+    assert_eq!(done_sections(&f.app), [CompletedToday]);
+    assert!(render(&mut f.app, 60, 30).contains("done: today"));
+    f.app.cycle_done();
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
     assert_eq!(done_sections(&f.app), [CompletedToday, Yesterday]);
+    assert!(render(&mut f.app, 60, 30).contains("done: today/yesterday"));
     f.app.cycle_done();
     assert_eq!(f.app.list().done(), CompletedFilter::All);
     assert_eq!(
@@ -69,26 +89,28 @@ fn c_cycles_through_completed_tasks() {
     f.app.cycle_done();
     assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
     assert_eq!(done_sections(&f.app), []);
+    // Hidden, the header says nothing of completed tasks.
+    assert!(!render(&mut f.app, 60, 30).contains("done:"));
     f.app.cycle_done();
     assert_eq!(f.app.list().done(), CompletedFilter::Today);
     assert_eq!(done_sections(&f.app), [CompletedToday]);
-    f.app.cycle_done();
-    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
-    assert_eq!(done_sections(&f.app), [CompletedToday, Yesterday]);
 }
 
 #[test]
-fn c_skips_steps_that_change_nothing() {
-    // Nothing done today or yesterday: only "all" and "none" differ.
-    let mut f = fixture();
-    assert!(f.app.cycle_done());
-    assert_eq!(f.app.list().done(), CompletedFilter::All);
-    assert!(f.app.cycle_done());
-    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
-    assert!(f.app.cycle_done());
-    assert_eq!(f.app.list().done(), CompletedFilter::All);
+fn c_goes_through_every_step_even_those_that_change_nothing() {
+    use CompletedFilter::{All, Hidden, Recent, Today};
 
-    // No completed task at all: c does nothing.
+    // Nothing done today or yesterday: only "all" shows a completed task, yet every step
+    // comes, as an empty list says as much as a full one.
+    let mut f = fixture();
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        assert!(f.app.cycle_done());
+        seen.push(f.app.list().done());
+    }
+    assert_eq!(seen, [Recent, All, Hidden, Today]);
+
+    // No completed task at all: still every step.
     let mut f = fixture();
     let open: Vec<Task> = f
         .app
@@ -99,28 +121,35 @@ fn c_skips_steps_that_change_nothing() {
         .cloned()
         .collect();
     set_tasks(&mut f.app, open);
-    assert!(!f.app.cycle_done());
-    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        assert!(f.app.cycle_done());
+        seen.push(f.app.list().done());
+    }
+    assert_eq!(seen, [Recent, All, Hidden, Today]);
 }
 
 #[test]
 fn c_reloads_only_to_show_all() {
     let mut f = fixture();
-    f.app.cycle_done();
-    assert_eq!(f.app.list().done(), CompletedFilter::All);
-    // Hiding completed tasks filters what is loaded.
     assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
-    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Effect::Reload)
     );
     assert_eq!(f.app.list().done(), CompletedFilter::All);
+    // Hiding completed tasks filters what is loaded.
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Today);
 }
 
 #[test]
 fn only_a_view_change_reloads_completed_tasks() {
     let mut f = fixture();
+    f.app.cycle_done();
     f.app.cycle_done();
     assert_eq!(f.app.list().done(), CompletedFilter::All);
     assert_eq!(
@@ -132,7 +161,7 @@ fn only_a_view_change_reloads_completed_tasks() {
 
     // Recent work is always loaded.
     let mut f = fixture();
-    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    assert_eq!(f.app.list().done(), CompletedFilter::Today);
     assert_eq!(f.app.handle_key(key(KeyCode::Char('3'))), None);
     assert_eq!(f.app.handle_key(key(KeyCode::Tab)), None);
 }
@@ -142,6 +171,7 @@ fn completed_loads_a_page_at_a_time() {
     let mut f = fixture();
     // The server has many more older completed tasks than the one loaded.
     set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
+    f.press(KeyCode::Char('c'));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Effect::Reload)
@@ -206,19 +236,16 @@ fn c_counts_older_tasks_that_are_not_loaded() {
         .cloned()
         .collect();
     set_tasks(&mut f.app, open);
-    assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
-    assert_eq!(
-        f.app.list().done(),
-        CompletedFilter::Recent,
-        "nothing completed at all"
-    );
-
     set_older(&mut f.app, older(3, &[(f.nudo, 3)]));
+    // Nothing completed is loaded: today's and yesterday's need no reload.
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Effect::Reload)
     );
     assert_eq!(f.app.list().done(), CompletedFilter::All);
+    assert_eq!(f.app.older_not_loaded(), 3);
 }
 
 #[test]
@@ -226,6 +253,8 @@ fn reaching_the_end_loads_the_next_page() {
     let mut f = fixture();
     set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
     f.app.handle_key(key(KeyCode::Char('c')));
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     assert_eq!(f.app.data().older_limit(), 100);
     // The fixture's list is short: any move is within ten rows of the end.
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Effect::Reload));
@@ -258,6 +287,8 @@ fn headers_show_one_count_and_completed_today_has_its_own() {
 #[test]
 fn completed_today_goes_before_completed_yesterday_most_recent_first() {
     let mut f = fixture_with_recent_work();
+    f.app.cycle_done();
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
     let mut tasks = f.app.data().tasks().to_vec();
     let mut later = task("done later today", f.nudo, None, None);
     later.completed_at = Some(local_noon(TODAY) + chrono::Duration::hours(3));
@@ -311,6 +342,7 @@ const EVERY_SUBTASK: [&str; 4] = ["a subtask", "sub today", "sub yesterday", "su
 #[test]
 fn the_detail_lists_every_subtask_under_any_filter() {
     for done in [
+        CompletedFilter::Today,
         CompletedFilter::Recent,
         CompletedFilter::All,
         CompletedFilter::Hidden,
@@ -336,7 +368,7 @@ fn c_beside_the_list_still_changes_the_list() {
     f.resize(127, 40);
     f.screen();
     assert!(f.app.cycle_done());
-    assert_eq!(f.app.list().done(), CompletedFilter::All);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
     assert_eq!(subtask_titles(&f, parent), EVERY_SUBTASK);
 }
 
@@ -349,12 +381,12 @@ fn c_does_nothing_while_the_detail_is_alone() {
     f.screen();
     assert_eq!(f.app.focus(), Focus::Detail);
     assert!(!f.app.cycle_done());
-    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    assert_eq!(f.app.list().done(), CompletedFilter::DEFAULT);
     assert_eq!(subtask_titles(&f, parent), EVERY_SUBTASK);
 }
 
 #[test]
-fn c_with_an_open_task_and_nothing_to_change_does_nothing() {
+fn c_with_an_open_task_beside_and_nothing_completed_still_moves_on() {
     let mut f = fixture();
     let open: Vec<Task> = f
         .app
@@ -365,10 +397,13 @@ fn c_with_an_open_task_and_nothing_to_change_does_nothing() {
         .cloned()
         .collect();
     set_tasks(&mut f.app, open);
+    f.resize(127, 40);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
+    f.screen();
     assert!(f.app.detail_open());
-    assert!(!f.app.cycle_done());
+    assert!(f.app.frame_map().beside);
+    assert!(f.app.cycle_done());
     assert_eq!(f.app.list().done(), CompletedFilter::Recent);
 }
 
@@ -386,4 +421,79 @@ fn the_arrows_reach_old_completed_subtasks() {
     }
     let expected = EVERY_SUBTASK.map(|t| Some(t.to_string()));
     assert_eq!(reached, expected);
+}
+
+/// Where the header drew `button` in the last frame.
+fn header_button(app: &App, button: crate::tui::app::frame_map::HeaderButton) -> (u16, u16) {
+    let (area, _) = app
+        .frame_map()
+        .header
+        .iter()
+        .find(|(_, b)| *b == button)
+        .unwrap_or_else(|| panic!("no {button:?}"));
+    (area.x, area.y)
+}
+
+#[test]
+fn the_header_shows_the_completed_filter_unless_it_hides_them() {
+    use crate::tui::app::frame_map::HeaderButton;
+
+    let mut f = fixture();
+    let screen = render(&mut f.app, 100, 20);
+    let header = screen.lines().next().unwrap();
+    assert!(header.contains("done: today ✕"), "{screen}");
+    // A click on it moves it on, as `c` does.
+    let cycle = header_button(&f.app, HeaderButton::CycleDone);
+    assert_eq!(click(&mut f.app, cycle), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    let screen = render(&mut f.app, 100, 20);
+    assert!(screen.contains("done: today/yesterday ✕"), "{screen}");
+    // Its `✕` hides them, and the filter leaves the header.
+    let reset = header_button(&f.app, HeaderButton::ResetDone);
+    assert_eq!(click(&mut f.app, reset), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
+    let screen = render(&mut f.app, 100, 20);
+    assert!(!screen.contains("done:"), "{screen}");
+    assert!(
+        !f.app.frame_map().header.iter().any(|(area, b)| area.y == 0
+            && matches!(b, HeaderButton::CycleDone | HeaderButton::ResetDone)),
+        "only the list's own button is left"
+    );
+    // The list's button brings them back.
+    let cycle = header_button(&f.app, HeaderButton::CycleDone);
+    assert_eq!(click(&mut f.app, cycle), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Today);
+}
+
+/// On a narrow terminal, a task left open behind the list (`←` from it) leaves the list on
+/// screen: `c` and the button change its completed tasks; over the lone detail they do not.
+#[test]
+fn c_changes_the_list_alone_on_screen_with_a_task_open_behind_it() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    render(&mut f.app, 60, 24);
+    assert!(!f.app.frame_map().beside, "no room beside");
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    render(&mut f.app, 60, 24);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
+    assert_eq!(
+        f.app.list().done(),
+        CompletedFilter::Today,
+        "the detail is alone"
+    );
+
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus(), Focus::List);
+    assert!(f.app.detail_open(), "still open, behind the list");
+    render(&mut f.app, 60, 24);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    // The button does the same.
+    render(&mut f.app, 60, 24);
+    let (area, _) = *(f.app.frame_map().header.iter())
+        .find(|(_, b)| *b == HeaderButton::CycleDone)
+        .expect("the button is drawn");
+    assert_eq!(click(&mut f.app, (area.x, area.y)), Some(Effect::Reload));
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
 }

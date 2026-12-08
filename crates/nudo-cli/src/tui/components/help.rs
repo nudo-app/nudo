@@ -62,7 +62,7 @@ impl Help {
 
     /// Draws the popup in the middle of `area`, scrolled as far as the keys took it and
     /// the window allows, and returns how far that is.
-    pub fn render(&self, area: Rect, buf: &mut Buffer, theme: Theme) -> HelpScroll {
+    pub fn render(&self, area: Rect, buf: &mut Buffer, theme: Theme) -> (HelpScroll, Rect) {
         // A leading space and the key padded to `KEY_COLUMN` come before each description.
         const KEY_COLUMN: usize = 10;
         let indent = 1 + KEY_COLUMN;
@@ -109,7 +109,7 @@ impl Help {
                     .title(title),
             )
             .render(popup, buf);
-        HelpScroll { offset, last }
+        (HelpScroll { offset, last }, popup)
     }
 }
 
@@ -132,7 +132,7 @@ mod tests {
     fn draw(help: &mut Help, width: u16, height: u16) -> String {
         let area = Rect::new(0, 0, width, height);
         let mut buf = Buffer::empty(area);
-        let scroll = help.render(area, &mut buf, Theme::default());
+        let (scroll, _) = help.render(area, &mut buf, Theme::default());
         help.drawn(scroll);
         (0..height)
             .map(|y| (0..width).map(|x| buf[(x, y)].symbol()).collect::<String>())

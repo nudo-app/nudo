@@ -105,7 +105,7 @@ fn a_short_sidebar_keeps_the_connection_in_sight_above_the_first_view() {
         .build();
     // Four rows, on the first view: its own line is in sight, with the separator and the
     // connection above it, and the logo scrolled off.
-    let screen = render(&mut f.app, 100, 9);
+    let screen = render(&mut f.app, 100, 10);
     assert!(screen.contains("▌ Today"), "{screen}");
     assert!(screen.contains("● host:7878"), "{screen}");
     assert!(!screen.contains("╭╮ ╷╷ ┌╮ ╭╮"), "{screen}");

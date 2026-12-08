@@ -306,13 +306,8 @@ tui-start-quit = Drücke q zum Beenden.
 tui-saving = Wird gespeichert… Tasten, die etwas ändern, warten darauf.
 
 tui-header-labels-button = [Labels]
-tui-header-labels-count =
-    { $count } { $count ->
-        [one] Label
-       *[other] Labels
-    }
 tui-header-done = erledigt: { $what }
-tui-done-recent = heute und gestern
+tui-done-recent = heute/gestern
 tui-done-all = alle
 tui-done-none = keine
 tui-done-today = heute
@@ -450,7 +445,6 @@ tui-prompt-comment = Kommentar
 tui-prompt-edit-comment = Kommentar ändern
 tui-prompt-notes-hint = enter speichert, alt+enter oder ctrl+j für neue Zeile
 tui-prompt-project-name = Projektname
-tui-prompt-search = Suche
 
 tui-elsewhere-created =
     +{ $count } { $count ->
@@ -559,16 +553,16 @@ tui-picker-goto-title = Gehe zu Projekt
 tui-picker-goto-hint = enter öffnen · esc abbrechen
 tui-picker-depend-title = „{ $title }“ abhängig machen von
 tui-picker-depend-hint = enter hinzufügen · esc abbrechen
-tui-labels-title = Labels von „{ $title }“
+tui-labels-heading = Labels
 tui-labels-hint = Leertaste markieren · enter speichern · esc abbrechen
-tui-labels-hint-typed = Tab markieren · enter sichern · esc abbrechen
-tui-labels-draft-hint = Leertaste wählen · enter fertig · esc zurück
-tui-labels-draft-hint-typed = Tab wählen · enter fertig · esc zurück
+tui-labels-hint-typed = ↓ wählen · enter speichern · esc abbrechen
+tui-labels-draft-hint = Leertaste markieren · enter fertig · esc zurück
+tui-labels-draft-hint-typed = ↓ wählen · enter fertig · esc zurück
 tui-labels-create = „{ $name }“ anlegen
 tui-labels-none = Noch keine Labels in diesem Projekt: tippe eines
 tui-label-filter-title = Nach Labels filtern
 tui-label-filter-hint = Leertaste markieren · enter filtern · esc abbrechen
-tui-label-filter-hint-typed = Tab markieren · enter filtern · esc abbrechen
+tui-label-filter-hint-typed = ↓ wählen · enter filtern · esc abbrechen
 tui-label-filter-none = Keine Labels zum Filtern
 
 tui-help-title = Tasten · beliebige Taste schließt
@@ -593,6 +587,7 @@ tui-hint-notes = Notizen
 tui-hint-delete = löschen
 tui-hint-completed = erledigte
 tui-hint-search = suchen
+tui-search-hint = enter behalten · esc löschen · ↑↓ Treffer
 tui-hint-quit = beenden
 tui-hint-help = Hilfe
 tui-hint-parent = Eltern
@@ -621,13 +616,13 @@ tui-help-notes-editor = Notizen in $EDITOR
 tui-help-comment = Kommentar hinzufügen
 tui-help-move-task = in Aufgabe/Projekt verschieben
 tui-help-depend = von Aufgabe abhängig machen
-tui-help-labels = Labels hinzufügen oder entfernen
+tui-help-labels = Labels hinzufügen/entfernen (auch l)
 tui-help-label-filter = nach Labels filtern (esc hebt auf)
 tui-help-goto = zu einem Projekt gehen
 tui-help-delete = löschen (Seitenleiste: Projekt)
 tui-help-reorder = Aufgabe nach unten / oben
 tui-help-undo = letzte Änderung rückgängig
-tui-help-cycle-done = erledigt: alle, keine, heute…
+tui-help-cycle-done = erledigt: heute/gestern, alle, keine…
 tui-help-search = suchen (esc leert)
 tui-help-reload = neu laden
 tui-help-sidebar = Seitenleiste ein- / ausblenden

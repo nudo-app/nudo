@@ -506,6 +506,8 @@ fn a_page_is_asked_for_once_until_it_arrives() {
     let mut f = fixture();
     set_older(&mut f.app, older(450, &[(f.nudo, 440)]));
     f.app.handle_key(key(KeyCode::Char('c')));
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Effect::Reload));
     assert_eq!(f.app.data().older_limit(), 200);
     assert_eq!(f.app.handle_key(key(KeyCode::Up)), None);
@@ -522,6 +524,7 @@ fn a_page_is_asked_for_once_until_it_arrives() {
 fn a_page_that_failed_is_asked_for_on_the_next_move() {
     let mut w = Fake::new();
     set_older(&mut w.f.app, older(450, &[(w.f.nudo, 440)]));
+    w.f.app.handle_key(key(KeyCode::Char('c')));
     w.f.app.handle_key(key(KeyCode::Char('c')));
     assert_eq!(w.f.app.handle_key(key(KeyCode::Down)), Some(Effect::Reload));
 
@@ -696,6 +699,24 @@ fn a_key_reads_what_the_write_before_it_left() {
     assert_eq!(s.queue.waiting(), 1, "the second one waits");
     s.pump();
     assert_eq!(s.server_tasks()[0].due_date, Some(day("2026-10-21")));
+}
+
+/// `l` on the open task asks for its labels as `L` does: after a write, it waits for it.
+#[test]
+fn l_on_the_open_task_waits_for_the_write_before_it() {
+    let mut s = session(&["task"]);
+    s.press(KeyCode::Right);
+    assert_eq!(s.app.focus(), Focus::Detail);
+    s.press(KeyCode::Char('+'));
+    assert!(s.worker.busy());
+    s.press(KeyCode::Char('l'));
+    assert_eq!(s.queue.waiting(), 1, "`l` waits");
+    s.pump();
+    assert!(
+        matches!(s.app.modal(), Modal::Labels(_)),
+        "{:?}",
+        s.app.modal()
+    );
 }
 
 #[test]
@@ -2516,6 +2537,27 @@ fn only_a_press_on_a_pill_may_write() {
     assert!(!s.app.mouse_may_write(at(drag, pills[0])));
     s.press(KeyCode::Char('?'));
     assert!(!s.app.mouse_may_write(at(press, pills[0])));
+    s.press(KeyCode::Esc);
+    // The search input leaves the panels to the mouse: a press closes it, then acts.
+    s.press(KeyCode::Char('s'));
+    assert!(matches!(s.app.modal(), Modal::Input(_)));
+    assert!(s.app.mouse_may_write(at(press, pills[0])));
+    assert!(!s.app.mouse_may_write(at(press, (0, 0))));
+}
+
+/// A click on a pill with the search input open waits for the write before it, as one with
+/// nothing open does.
+#[test]
+fn a_click_on_a_pill_with_the_search_open_waits_for_a_key_s_write() {
+    let (mut s, id, pills) = labelled_session();
+    s.press(KeyCode::Char('+'));
+    assert!(s.worker.busy());
+    s.press(KeyCode::Char('s'));
+    s.click(pills[0]);
+    assert_eq!(s.queue.waiting(), 1, "the click waits");
+    s.pump();
+    assert_eq!(s.labels_of(id), ["ui"]);
+    assert_eq!(*s.app.modal(), Modal::None);
 }
 
 /// The ids of the tasks marked done or not done since the last look.

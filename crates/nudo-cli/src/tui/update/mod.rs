@@ -14,11 +14,12 @@
 use std::time::Instant;
 
 use nudo_core::model::Task;
-use ratatui::crossterm::event::{KeyEvent, MouseEvent};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseEvent, MouseEventKind};
+use ratatui::layout::Position;
 
-use super::app::{App, Focus, Modal, Row, is_interrupt};
+use super::app::{App, Focus, InputKind, Modal, Row, is_interrupt};
 use crate::tui::shared::effect::Effect;
-use crate::tui::shared::keymap::{self, Action};
+use crate::tui::shared::keymap::Action;
 use crate::tui::shared::msg::Msg;
 
 mod dashboard;
@@ -58,16 +59,51 @@ fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
 }
 
 /// A click or the wheel, against the panels of the last frame. Only with nothing open over
-/// the panels, which also lets go of a scrollbar held; the exceptions are the new-task
-/// input, whose buttons can be clicked (ADR 0042), and the dashboard, whose « and tabs can
-/// (ADR 0085). `now` is when the event arrived, to tell a
-/// double click.
+/// the panels; anything open also lets go of a scrollbar held. The exceptions are the
+/// new-task input, whose buttons can be clicked (ADR 0042); the dashboard, whose « and tabs
+/// can (ADR 0085); a popup, which a press outside closes, a press on a row of labels
+/// checks, and the wheel moves through; and the search input, which a press leaves before
+/// it acts and the wheel scrolls under (ADR 0086). `now` is when the event arrived, to
+/// tell a double click.
 fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     if app.modal().is_add_input() {
         // A scrollbar held when the input opened is let go of, as with any other modal.
         app.end_drag();
         mouse::add_row(app, event);
         return None;
+    }
+    // A popup takes the mouse: a press outside it closes it, as `esc` does, and the wheel
+    // moves through it, as the arrows do.
+    if app.modal().is_popup() {
+        app.end_drag();
+        let at = Position::new(event.column, event.row);
+        let key = match event.kind {
+            MouseEventKind::Down(_) if app.frame_map().popup.is_some_and(|p| p.contains(at)) => {
+                click_label_row(app, at);
+                return None;
+            }
+            MouseEventKind::Down(_) => KeyCode::Esc,
+            MouseEventKind::ScrollDown => KeyCode::Down,
+            MouseEventKind::ScrollUp => KeyCode::Up,
+            _ => return None,
+        };
+        return dispatch_key(app, KeyEvent::from(key));
+    }
+    // The search is typed in the header, and leaves the panels to the mouse: a press keeps
+    // what is searched for and leaves the input; the wheel scrolls under it.
+    if let Modal::Input(input) = app.modal()
+        && input.kind == InputKind::Search
+        && !app.dashboard().is_open()
+    {
+        match event.kind {
+            MouseEventKind::Down(_) => {
+                app.take_modal();
+            }
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                return mouse::mouse(app, event, now);
+            }
+            _ => return None,
+        }
     }
     if *app.modal() != Modal::None || app.dashboard().is_open() {
         app.end_drag();
@@ -77,6 +113,26 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     let effect = mouse::mouse(app, event, now);
     app.sync_detail();
     effect
+}
+
+/// A press inside the popup of labels on one of its rows checks or unchecks it. Where its
+/// rows are comes from the last frame.
+fn click_label_row(app: &mut App, at: Position) {
+    let Some(rows) = app.frame_map().popup_rows.filter(|r| r.contains(at)) else {
+        return;
+    };
+    let index = usize::from(at.y - rows.y) + app.frame_map().picker_scroll.unwrap_or(0);
+    match app.take_modal() {
+        Modal::Labels(mut picker) => {
+            picker.click(index);
+            app.open(Modal::Labels(picker));
+        }
+        Modal::AddLabels { input, mut picker } => {
+            picker.click(index);
+            app.open(Modal::AddLabels { input, picker });
+        }
+        other => app.open(other),
+    }
 }
 
 /// `ctrl+c` ends the session whatever is open; otherwise what is open over the panels takes
@@ -96,7 +152,7 @@ fn dispatch_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
 /// A key with nothing open over the panels. One that moves the selection near the end of
 /// the list may also ask for the next page of completed tasks.
 fn normal_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
-    let action = keymap::action(key);
+    let action = app.key_action(key);
     match by_focus(app, action) {
         None if action.is_some_and(Action::moves) => load_more_near_the_end(app),
         effect => effect,

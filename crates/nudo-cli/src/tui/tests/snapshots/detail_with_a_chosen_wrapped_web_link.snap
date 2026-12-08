@@ -2,9 +2,9 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "127x30: `due today` open beside the list, its notes naming a task and then a web link that wraps over three rows, chosen with f twice (shown reversed on every row)"
 ---
-| ⚙ nudo [git] (/srv/code/nudo)  [labels]                                                                                       |
+| ⚙ nudo [git] (/srv/code/nudo)                                                                                 done: today ✕   |
 |                                                                                                                               |
-|╭────────────────────────── « ─╮╭──────────────────────────────────────────── ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
+|╭────────────────────────── « ─╮╭──────────── [completed] [labels] [search] ─ ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                   ││                                           │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 ││   ○ late one                                   ││ ○ due today                               █|
 |│  vx.y.z                      ││     ◷ 15 Oct                                   ││╭───────────┬────────────────────────────╮ █|
@@ -26,9 +26,9 @@ description: "127x30: `due today` open beside the list, its notes naming a task 
 |│                              ││                                                ││╭───────╮                                  █|
 |│                              ││                                                │││ NOTES ╰───────────────────────────────── █|
 |│                              ││                                                ││                                           █|
-|│                              ││                                                ││ Before abc100, a web link with text long  █|
+|│                              ││                                                ││ Before abc100, a web link with text long  │|
 |│                              ││                                                ││ enough to wrap onto the next row of the   │|
 |│                              ││                                                ││ detail, then the rest.                    │|
-|│                              ││                                                ││                                           │|
 |╰──────────────────────────────╯╰────────────────────────────────────────────────╯╰───────────────────────────────────────────╯|
-| esc close ← tasks a add x done d due e edit n notes del delete tab view s search c completed q quit                    ? help |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  esc close  ← tasks  a add  x done  d due  e edit  n notes  del delete  tab view  s search  c completed  q quit        ? help |

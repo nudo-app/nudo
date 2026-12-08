@@ -36,7 +36,9 @@ pub(in crate::tui) struct HeaderProps<'a> {
     pub path: Option<&'a str>,
     /// What is being searched for, while a search is active.
     pub search: Option<&'a str>,
-    /// Which completed tasks show, when not the usual ones.
+    /// Where the cursor is in the search, as a byte offset, while it is being typed.
+    pub search_cursor: Option<usize>,
+    /// Which completed tasks show, unless they are hidden.
     pub completed: Option<String>,
     /// The label filter, and its buttons.
     pub filter: FilterProps<'a>,
@@ -57,22 +59,24 @@ pub(in crate::tui) struct Header {
     lines: Vec<Line<'static>>,
     /// Where each button is: its row, its first column and its width.
     buttons: Vec<(u16, u16, u16, HeaderButton)>,
+    /// Where the cursor of the search being typed is: its column and its row.
+    cursor: Option<(u16, u16)>,
 }
 
 impl Header {
     /// The view on the left, and the connection on the right, after a warning when the
     /// server's version differs. The warning takes whatever room is left, so it never
-    /// decides the layout; when the view, with the label filter's part and its project's
-    /// whole path, and the connection do not fit on one line, the connection goes above the
-    /// view. The label filter's part then takes the first of its ways to show that fits
-    /// (see [`header_filter::variants`]), and the path follows the name, cut to what the
-    /// rest of its line leaves, always with a gap. The spinner takes what is left after all
-    /// that, so the height is the same with it and without it.
+    /// decides the layout; when the view, with its project's whole path, and the connection
+    /// do not fit on one line, the connection goes above the view. The path follows the
+    /// name, cut to what the rest of its line leaves, always with a gap. What the list is
+    /// searched and filtered by goes at the right of the view's line when it fits there,
+    /// and else flows on lines of its own below (see [`header_filter::pieces`]). The
+    /// spinner takes what is left after all that, so the height is the same with it and
+    /// without it.
     pub(in crate::tui) fn new(props: &HeaderProps, width: u16) -> Self {
         let width = usize::from(width);
         let (mut left, path_at) = view_line(props);
-        let variants = header_filter::variants(&props.filter, props.icons);
-        let full = left.width() + variants.first().map_or(0, header_filter::width);
+        let full = left.width();
         let mut right = connection_line(props);
         let mut warning = version_warning(props.server_api, props.icons, props.filter.theme);
         // Connected and idle, the warning alone is what the right side says, so it decides
@@ -99,12 +103,6 @@ impl Header {
         if let Some(warning) = warning.filter(|w| taken + w.width() <= width) {
             right.spans.insert(0, warning);
         }
-        let room = width.saturating_sub(1 + if one_line { right.width() } else { 0 });
-        let segment = variants
-            .into_iter()
-            .find(|v| left.width() + header_filter::width(v) <= room)
-            .unwrap_or_default();
-        let buttons = append(&mut left, segment);
         // The spinner is laid out last, in what the rest leaves: it never decides between one
         // line and two, so that the header keeps its height while requests come and go.
         let spinner = spinner(props);
@@ -119,17 +117,24 @@ impl Header {
                 props.filter.theme.dim(),
             );
         }
-        let mut buttons = place_buttons(&left, buttons, u16::from(!one_line));
+        let mut buttons = Vec::new();
         if props.dashboard {
             // The gear is the first span, after the line's leading space; with icons the
             // space after it is part of the button, as the terminal draws the glyph over it.
             let wide = if props.icons { 2 } else { 1 };
-            buttons.insert(0, (u16::from(!one_line), 1, wide, HeaderButton::Dashboard));
+            buttons.push((u16::from(!one_line), 1, wide, HeaderButton::Dashboard));
         }
+        let (below, mut cursor) =
+            place_filters(props, (&mut left, &right), &mut buttons, one_line, width);
         place_spinner(&left, &mut right, spinner, one_line, width);
+        let mut lines = join(left, right, one_line, width);
+        if let Some(laid) = below {
+            cursor = put_below(&mut lines, &mut buttons, laid);
+        }
         Self {
-            lines: join(left, right, one_line, width),
+            lines,
             buttons,
+            cursor,
         }
     }
 
@@ -143,24 +148,98 @@ impl Header {
             .collect()
     }
 
+    /// Where the cursor of the search being typed goes once it is drawn in `area`.
+    pub(in crate::tui) fn cursor(&self, area: Rect) -> Option<(u16, u16)> {
+        let (x, row) = self.cursor?;
+        (row < area.height).then(|| {
+            (
+                (area.x + x).min(area.right().saturating_sub(1)),
+                area.y + row,
+            )
+        })
+    }
+
     /// Rows it takes.
     pub(in crate::tui) fn height(&self) -> u16 {
         to_u16(self.lines.len())
     }
 }
 
-/// Puts the label filter's part at the end of `left`, and returns its buttons by their
-/// place from the end of the line, which the path does not move.
-fn append(left: &mut Line<'static>, segment: header_filter::Segment) -> Vec<(usize, HeaderButton)> {
-    let mut buttons = Vec::new();
-    for (span, button) in segment {
-        left.spans.push(span);
-        if let Some(button) = button {
-            buttons.push((left.spans.len() - 1, button));
-        }
+/// What the list is searched and filtered by goes at the right of the view's line, `left`,
+/// when it fits there on `one_line` with the `right` side, a gap off the rest and one column
+/// off the edge: their buttons go to `buttons`, and the cursor of the search being typed is
+/// returned. Else they are returned laid out on lines of their own, to go below the view.
+fn place_filters(
+    props: &HeaderProps,
+    (left, right): (&mut Line<'static>, &Line),
+    buttons: &mut Vec<(u16, u16, u16, HeaderButton)>,
+    one_line: bool,
+    width: usize,
+) -> (Option<header_filter::Laid>, Option<(u16, u16)>) {
+    let pieces = header_filter::pieces(props, None);
+    if pieces.is_empty() {
+        return (None, None);
     }
-    let len = left.spans.len();
-    buttons.into_iter().map(|(i, b)| (len - i, b)).collect()
+    let filters = header_filter::one_line_width(&pieces);
+    let beside_room = left.width() + 2 + filters + SPINNER_COLS + right_gap(right);
+    if one_line && beside_room < width {
+        let offset = width - 1 - SPINNER_COLS - right_gap(right) - filters;
+        return (None, put_beside(left, buttons, pieces, offset));
+    }
+    // On lines of their own they flow, a piece at a time, one column off each edge; a
+    // search wider than a line shows the part around its cursor.
+    let room = width.saturating_sub(2);
+    let pieces = header_filter::pieces(props, Some(room));
+    let laid = header_filter::lay_out(pieces, 1, width.saturating_sub(1));
+    (Some(laid), None)
+}
+
+/// Puts the filters' `pieces` at the end of `left`, from column `offset`, which leaves the
+/// spinner its columns, shown or not, so that they never move for it. Adds their buttons, on
+/// the first row, to `buttons`, and returns where the cursor of the search being typed is.
+fn put_beside(
+    left: &mut Line<'static>,
+    buttons: &mut Vec<(u16, u16, u16, HeaderButton)>,
+    pieces: Vec<header_filter::Piece>,
+    offset: usize,
+) -> Option<(u16, u16)> {
+    let laid = header_filter::lay_out(pieces, 0, usize::MAX);
+    left.spans
+        .push(Span::raw(" ".repeat(offset.saturating_sub(left.width()))));
+    left.spans
+        .extend(laid.lines.into_iter().flat_map(|l| l.spans));
+    let offset = to_u16(offset);
+    buttons.extend(
+        laid.buttons
+            .into_iter()
+            .map(|(_, x, w, which)| (0, offset + x, w, which)),
+    );
+    laid.caret.map(|(x, _)| (offset + x, 0))
+}
+
+/// Puts the filters, `laid` out on lines of their own, below `lines`. Adds their buttons to
+/// `buttons`, and returns where the cursor of the search being typed is.
+fn put_below(
+    lines: &mut Vec<Line<'static>>,
+    buttons: &mut Vec<(u16, u16, u16, HeaderButton)>,
+    laid: header_filter::Laid,
+) -> Option<(u16, u16)> {
+    let first = to_u16(lines.len());
+    buttons.extend(
+        laid.buttons
+            .into_iter()
+            .map(|(row, x, w, which)| (first + row, x, w, which)),
+    );
+    lines.extend(laid.lines);
+    laid.caret.map(|(x, row)| (x, first + row))
+}
+
+/// Columns the right side takes on the view's line, with the gap before it.
+fn right_gap(right: &Line) -> usize {
+    match right.width() {
+        0 => 0,
+        w => w + 2,
+    }
 }
 
 /// The room a path gets out of `room`. One that has to be cut leaves the spinner's columns
@@ -201,23 +280,6 @@ fn place_spinner(
     }
 }
 
-/// Where the buttons of `left`, by their place from its end, are on its `row`: their first
-/// column and their width.
-fn place_buttons(
-    left: &Line,
-    buttons: Vec<(usize, HeaderButton)>,
-    row: u16,
-) -> Vec<(u16, u16, u16, HeaderButton)> {
-    buttons
-        .into_iter()
-        .map(|(from_end, which)| {
-            let at = left.spans.len() - from_end;
-            let x: usize = left.spans[..at].iter().map(Span::width).sum();
-            (row, to_u16(x), to_u16(left.spans[at].width()), which)
-        })
-        .collect()
-}
-
 /// The view and the connection on one line `width` columns wide, or the connection above
 /// the view.
 fn join(
@@ -245,8 +307,9 @@ impl Widget for Header {
     }
 }
 
-/// The view's name, its git tag, the search and which completed tasks show, and where its
-/// path goes when it fits: after the tag, so the tag stays when the path does not.
+/// The view's name and its git tag, and where its path goes when it fits: after the tag, so
+/// the tag stays when the path does not. The search and the filters are
+/// [`header_filter::pieces`].
 fn view_line(props: &HeaderProps) -> (Line<'static>, usize) {
     let theme = props.filter.theme;
     let mut left = Vec::new();
@@ -267,18 +330,6 @@ fn view_line(props: &HeaderProps) -> (Line<'static>, usize) {
         theme,
     ));
     let path_at = left.len();
-    if let Some(filter) = props.search {
-        left.push(Span::styled(
-            format!("  /{filter}"),
-            Style::new().fg(theme.warning()),
-        ));
-    }
-    if let Some(completed) = &props.completed {
-        left.push(Span::styled(
-            format!("  {}", fl!("tui-header-done", what = completed.as_str())),
-            theme.dim(),
-        ));
-    }
     (Line::from(left), path_at)
 }
 
@@ -375,6 +426,7 @@ mod tests {
             dashboard: false,
             path: Some("~/code/nudo"),
             search: None,
+            search_cursor: None,
             completed: None,
             filter: FilterProps {
                 labels: &[],
@@ -453,6 +505,7 @@ mod tests {
                         server_api,
                         path: Some(long),
                         search: Some("abc"),
+                        search_cursor: None,
                         filter: FilterProps {
                             buttons: true,
                             ..props().filter
@@ -589,7 +642,7 @@ mod tests {
     const LABELS: &[(&str, Rgb)] = &[("bug", Rgb::new(0xd9, 0x3f, 0x0b))];
 
     #[test]
-    fn the_buttons_land_on_their_cells_after_the_path_on_either_layout() {
+    fn the_filter_s_buttons_land_on_their_cells_beside_the_name_or_below_it() {
         let labels: Vec<(String, Rgb)> = LABELS.iter().map(|(n, c)| ((*n).into(), *c)).collect();
         let props = HeaderProps {
             filter: FilterProps {
@@ -602,16 +655,21 @@ mod tests {
             ..props()
         };
         let expected = [
-            ("[labels]".to_string(), HeaderButton::FilterLabels),
+            (" bug ".to_string(), HeaderButton::RemoveLabel(0)),
             ("✕".to_string(), HeaderButton::ClearLabels),
         ];
         let one = Header::new(&props, 80);
         assert_eq!(one.height(), 1);
+        let row = text(Header::new(&props, 80), 80).remove(0);
+        // At the right, before the state, leaving the spinner its columns.
+        assert!(row.ends_with(" bug  ✕     ○ connecting"), "{row}");
         assert_eq!(buttons(one, 80), expected);
+        // Too narrow for the state beside the name: the state goes above and the filter
+        // below, one column in.
         let two = Header::new(&props, 45);
         assert_eq!(two.height(), 2);
         let rows = text(Header::new(&props, 45), 45);
-        assert_eq!(rows[1], " nudo [git] (~/code/nu…)  [labels]  bug   ✕");
+        assert_eq!(rows[1], "  bug  ✕");
         assert_eq!(buttons(two, 45), expected);
     }
 
@@ -636,8 +694,11 @@ mod tests {
                 for (text, which) in &found {
                     let expected = match which {
                         HeaderButton::Dashboard => "⚙",
-                        HeaderButton::FilterLabels => "[labels]",
-                        HeaderButton::ClearLabels => "✕",
+                        HeaderButton::RemoveLabel(_) => " bug ",
+                        HeaderButton::ClearLabels
+                        | HeaderButton::ClearSearch
+                        | HeaderButton::ResetDone => "✕",
+                        other => panic!("{other:?} is not a button of the header"),
                     };
                     assert_eq!(text, expected, "at {width}");
                 }
@@ -647,44 +708,35 @@ mod tests {
     }
 
     #[test]
-    fn without_a_filter_the_button_never_goes_once_it_shows() {
+    fn without_a_filter_the_header_has_no_filter_buttons() {
         let long = "~/code/a-rather-long-path/nudo";
         for path in [None, Some("~/code/nudo"), Some(long)] {
             let props = with_filter(&[], path);
-            let shown = buttons_by_width(&props);
-            let first = shown.iter().position(|(_, b)| !b.is_empty()).unwrap();
-            // As soon as the name and the button fit, with a gap.
-            let needed = " nudo [git]  [labels]".len() + 1;
-            assert_eq!(shown[first].0, u16::try_from(needed).unwrap(), "{path:?}");
-            for (width, found) in &shown[first..] {
-                assert_eq!(found, &[HeaderButton::FilterLabels], "{path:?} at {width}");
+            for (width, found) in buttons_by_width(&props) {
+                assert!(found.is_empty(), "{path:?} at {width}: {found:?}");
             }
+            assert_eq!(Header::new(&props, 30).height(), 1, "{path:?}");
         }
     }
 
     #[test]
-    fn with_a_filter_the_clear_button_stays_down_to_the_name_and_it() {
+    fn with_a_filter_its_buttons_show_at_every_width() {
         let labels: Vec<(String, Rgb)> = LABELS.iter().map(|(n, c)| ((*n).into(), *c)).collect();
         let props = with_filter(&labels, Some("~/code/nudo"));
-        let shown = buttons_by_width(&props);
-        let first = shown.iter().position(|(_, b)| !b.is_empty()).unwrap();
-        let needed = " nudo [git]  ✕".chars().count() + 1;
-        assert_eq!(shown[first].0, u16::try_from(needed).unwrap());
-        let mut open = false;
-        for (width, found) in &shown[first..] {
-            assert!(found.contains(&HeaderButton::ClearLabels), "at {width}");
-            // The button that opens the filter goes first, and comes back to stay.
-            let opens = found.contains(&HeaderButton::FilterLabels);
-            assert!(opens || !open, "at {width}");
-            open = opens;
-            // One label is narrower as a pill than counted.
-            let line = text(Header::new(&props, *width), *width).join("\n");
+        for (width, found) in buttons_by_width(&props) {
+            assert_eq!(
+                found,
+                [HeaderButton::RemoveLabel(0), HeaderButton::ClearLabels],
+                "at {width}"
+            );
+            // A label never gives way to how many there are.
+            let line = text(Header::new(&props, width), width).join("\n");
             assert!(!line.contains("1 label"), "at {width}: {line}");
         }
     }
 
     #[test]
-    fn labels_that_do_not_fit_are_counted() {
+    fn filters_that_do_not_fit_flow_onto_more_lines_a_whole_piece_at_a_time() {
         let names = ["alpha-long-label", "beta-long-label", "gamma-long-label"];
         let labels: Vec<(String, Rgb)> = names.iter().map(|n| ((*n).into(), LABELS[0].1)).collect();
         // Connecting, the state takes the first line.
@@ -693,20 +745,196 @@ mod tests {
             ..with_filter(&labels, None)
         };
         let rows = text(Header::new(&props, 40), 40);
-        assert_eq!(rows[1], " nudo [git]  [labels]  3 labels  ✕");
-        let rows = text(Header::new(&props, 30), 30);
-        assert_eq!(rows[1], " nudo [git]  3 labels  ✕");
+        assert_eq!(
+            rows,
+            [
+                " nudo [git]                ○ connecting",
+                "  alpha-long-label   beta-long-label",
+                "  gamma-long-label  ✕",
+            ]
+        );
+        // The search and the completed filter flow with the labels.
+        let props = HeaderProps {
+            search: Some("milk"),
+            completed: Some("all".into()),
+            ..with_filter(&labels, Some("~/code/nudo"))
+        };
+        let header = Header::new(&props, 60);
+        let area = Rect::new(0, 0, 60, header.height());
+        let found: Vec<HeaderButton> = header.buttons(area).into_iter().map(|(_, b)| b).collect();
+        assert_eq!(
+            found,
+            [
+                HeaderButton::Search,
+                HeaderButton::ClearSearch,
+                HeaderButton::RemoveLabel(0),
+                HeaderButton::RemoveLabel(1),
+                HeaderButton::RemoveLabel(2),
+                HeaderButton::ClearLabels,
+                HeaderButton::CycleDone,
+                HeaderButton::ResetDone,
+            ]
+        );
+        let rows = text(Header::new(&props, 60), 60);
+        assert_eq!(
+            rows,
+            [
+                " nudo [git] (~/code/nudo)",
+                " /milk ✕   alpha-long-label   beta-long-label",
+                "  gamma-long-label  ✕  done: all ✕",
+            ]
+        );
+        // Wide enough, they all go on the name's line.
+        let rows = text(Header::new(&props, 140), 140);
+        assert_eq!(rows.len(), 1);
+        assert!(
+            rows[0].ends_with(
+                "/milk ✕   alpha-long-label   beta-long-label   gamma-long-label  ✕  done: all ✕"
+            ),
+            "{rows:?}"
+        );
     }
 
     #[test]
-    fn a_search_and_the_completed_filter_follow_the_name() {
+    fn a_search_and_the_completed_filter_go_at_the_right_of_the_name() {
         let props = HeaderProps {
             search: Some("milk"),
+            search_cursor: None,
             completed: Some("all".into()),
             path: None,
             ..props()
         };
         let line = text(Header::new(&props, 60), 60).remove(0);
-        assert!(line.starts_with(" nudo [git]  /milk  "), "{line}");
+        assert!(line.starts_with(" nudo [git]  "), "{line}");
+        // Without the list on screen, they have no buttons.
+        assert!(line.ends_with("  /milk  done: all"), "{line}");
+        assert_eq!(
+            Header::new(&props, 60).buttons(Rect::new(0, 0, 60, 1)),
+            Vec::new()
+        );
+        // The name of the filter is faint, its value in the text's color.
+        let mut buf = Buffer::empty(Rect::new(0, 0, 60, 1));
+        Header::new(&props, 60).render(buf.area, &mut buf);
+        let at = line.find("done").unwrap();
+        let value = line.find("all").unwrap();
+        let theme = Theme::default();
+        assert_eq!(buf[(to_u16(at), 0)].fg, theme.dim().fg.unwrap());
+        assert_eq!(
+            buf[(to_u16(value), 0)].fg,
+            theme.text().fg.unwrap_or_default()
+        );
+    }
+
+    #[test]
+    fn the_completed_filter_is_a_button_that_cycles_with_one_that_resets_it() {
+        let props = HeaderProps {
+            completed: Some("today".into()),
+            path: None,
+            ..with_filter(&[], None)
+        };
+        let found = buttons(Header::new(&props, 60), 60);
+        assert_eq!(
+            found,
+            [
+                ("done: today".to_string(), HeaderButton::CycleDone),
+                ("✕".to_string(), HeaderButton::ResetDone),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_search_being_typed_puts_the_cursor_in_it_and_a_faint_word_when_empty() {
+        let props = HeaderProps {
+            search: Some(""),
+            search_cursor: Some(0),
+            path: None,
+            ..with_filter(&[], None)
+        };
+        let header = Header::new(&props, 60);
+        let area = Rect::new(0, 3, 60, header.height());
+        let (x, y) = header.cursor(area).expect("a cursor");
+        let line = text(Header::new(&props, 60), 60).remove(0);
+        let placeholder = format!("/{} ✕", fl!("tui-hint-search"));
+        assert!(line.ends_with(&placeholder), "{line}");
+        // Right after the slash, on the header's row.
+        assert_eq!((usize::from(x), y), (line.find('/').unwrap() + 1, 3));
+        // With text, the cursor follows it and the faint word goes.
+        let props = HeaderProps {
+            search: Some("milk"),
+            search_cursor: Some(2),
+            ..props
+        };
+        let header = Header::new(&props, 60);
+        let (x, _) = header.cursor(Rect::new(0, 0, 60, 1)).expect("a cursor");
+        let line = text(Header::new(&props, 60), 60).remove(0);
+        assert!(line.ends_with("/milk ✕"), "{line}");
+        assert_eq!(usize::from(x), line.find('/').unwrap() + 3);
+        // A search that is not being typed has no cursor.
+        let props = HeaderProps {
+            search_cursor: None,
+            ..props
+        };
+        assert!(
+            Header::new(&props, 60)
+                .cursor(Rect::new(0, 0, 60, 1))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_search_wider_than_a_narrow_header_shows_the_part_around_its_cursor() {
+        let long = "a long search that goes on far past the width of the header";
+        let props = HeaderProps {
+            search: Some(long),
+            search_cursor: Some(long.len()),
+            path: None,
+            ..with_filter(&[], None)
+        };
+        let header = Header::new(&props, 40);
+        let area = Rect::new(0, 0, 40, header.height());
+        let (x, y) = header.cursor(area).expect("a cursor");
+        let lines = text(Header::new(&props, 40), 40);
+        let line = &lines[usize::from(y)];
+        // The end of it, where the cursor is, with a `…` for what is cut before it, and the
+        // `✕` still on screen.
+        assert!(line.contains("/…"), "{lines:?}");
+        assert!(line.contains("of the header ✕"), "{lines:?}");
+        assert!(line.width() <= 40, "{lines:?}");
+        // The cursor is right after the last character, not clamped onto the `✕`.
+        let end = line.find(" ✕").unwrap();
+        assert_eq!(usize::from(x), line[..end].width());
+        let clear = header.buttons(area);
+        assert!(
+            clear.iter().any(|(_, b)| *b == HeaderButton::ClearSearch),
+            "{clear:?}"
+        );
+
+        // With the cursor at the start, the start shows, cut after it.
+        let props = HeaderProps {
+            search_cursor: Some(0),
+            ..props
+        };
+        let header = Header::new(&props, 40);
+        let (x, y) = header.cursor(area).expect("a cursor");
+        let lines = text(Header::new(&props, 40), 40);
+        let line = &lines[usize::from(y)];
+        assert!(line.contains("/a long search"), "{lines:?}");
+        assert!(line.contains("… ✕"), "{lines:?}");
+        assert_eq!(usize::from(x), line.find('/').unwrap() + 1);
+
+        // Far into it, both sides are cut and the cursor stays on its character.
+        let at = long.find("width").unwrap();
+        let props = HeaderProps {
+            search_cursor: Some(at),
+            ..props
+        };
+        let header = Header::new(&props, 40);
+        let (x, y) = header.cursor(area).expect("a cursor");
+        let lines = text(Header::new(&props, 40), 40);
+        let line = &lines[usize::from(y)];
+        assert!(line.contains("/…") && line.contains("… ✕"), "{lines:?}");
+        let column = usize::from(x);
+        let cell: String = line.chars().skip(column).take(1).collect();
+        assert_eq!(cell, "w", "{lines:?}");
     }
 }

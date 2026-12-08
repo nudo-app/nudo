@@ -5,7 +5,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use unicode_width::UnicodeWidthStr;
 
-use super::panel::{PanelProps, fold_button, maximize_button, nav_button};
+use super::panel::{PanelProps, fold_button, list_buttons, maximize_button, nav_button, top_line};
 use super::{SIDEBAR_WIDTH, draw_detail, draw_list, draw_sidebar};
 use crate::tui::app::frame_map::{FrameMap, Nav};
 use crate::tui::app::{App, Focus};
@@ -176,6 +176,7 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
         // A row between the header and the list, like the one above the views, which
         // holds the button.
         let [top, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
+        top_line(top, buf, app.chrome().theme());
         if let Some(nav) = nav {
             map.nav = Some((
                 nav_button(nav, app.chrome().icons(), top, buf, app.chrome().theme()),
@@ -186,6 +187,17 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
     };
     let row = top.unwrap_or(main);
     draw_list_and_detail(app, panels, map, main, row, (framed, nav), buf);
+    if panels.list() {
+        let edge = Rect {
+            width: match panels.detail {
+                DetailAt::Beside => main.width.saturating_sub(detail_width(main.width)),
+                _ => main.width,
+            },
+            ..row
+        };
+        let buttons = list_buttons(app.chrome().icons(), edge, buf, app.chrome().theme());
+        map.header.extend(buttons);
+    }
 }
 
 /// The list and the open task in `main`, beside each other or one of them alone, `framed`

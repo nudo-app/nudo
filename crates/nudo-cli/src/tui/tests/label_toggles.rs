@@ -485,9 +485,10 @@ fn space_and_a_click_open_the_popup_with_the_text_kept_and_esc_brings_it_back_as
     assert_eq!(input.field.text(), "buy milk");
     assert_eq!(picker.checked(), ["bug"]);
     let screen = render(&mut f.app, SIZE.0, SIZE.1);
-    assert!(screen.contains("[✓]  bug"), "{screen}");
+    assert!(screen.contains("✓  bug"), "{screen}");
     assert!(screen.contains("enter done"), "{screen}");
-    assert!(!crate::tui::runtime::event_loop::wants_mouse(&f.app));
+    // A popup takes the mouse, so that a click outside it closes it.
+    assert!(crate::tui::runtime::event_loop::wants_mouse(&f.app));
     assert!(!f.app.key_may_write(key(KeyCode::Enter)));
 
     press(&mut f, KeyCode::Down);
@@ -509,7 +510,8 @@ fn enter_hands_the_checked_labels_back_and_they_go_with_the_task() {
     type_and_draw(&mut f, "buy milk");
     to_more(&mut f);
     press(&mut f, KeyCode::Char(' '));
-    // Down to `docs` and check it, then `enter` only saves.
+    // Down to `docs` (the first arrow selects `bug`) and check it, then `enter` only saves.
+    press(&mut f, KeyCode::Down);
     press(&mut f, KeyCode::Down);
     press(&mut f, KeyCode::Char(' '));
     assert_eq!(press(&mut f, KeyCode::Enter), None);
@@ -642,4 +644,72 @@ fn enter_in_a_popup_over_a_restored_input_keeps_the_restored_labels() {
     press(&mut f, KeyCode::Enter);
     assert_eq!(draft(&f).chosen, ["bug"]);
     assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "keep me"));
+}
+
+/// The popup of labels open over the new-task input, as the «more…» button opens it.
+fn add_labels_shown(f: &Fixture) -> Vec<String> {
+    match f.app.modal() {
+        Modal::AddLabels { picker, .. } => picker.shown(),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn a_click_outside_the_popup_over_the_input_goes_back_to_the_input_and_one_on_a_row_checks_it() {
+    let mut f = adding(&[("bug", 3), ("docs", 1)]);
+    type_and_draw(&mut f, "buy milk");
+    to_more(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    render(&mut f.app, SIZE.0, SIZE.1);
+    let rows = f.app.frame_map().popup_rows.expect("the rows are drawn");
+    // A click on the second row checks `docs`.
+    assert_eq!(click(&mut f.app, (rows.x + 6, rows.y + 1)), None);
+    assert_eq!(add_labels_shown(&f), ["[ ] bug", "[x] docs"]);
+    // A click outside does what `esc` does: back to the input, which stays open with its
+    // text, and the popup's checks are dropped.
+    render(&mut f.app, SIZE.0, SIZE.1);
+    let popup = f.app.frame_map().popup.expect("the popup is drawn");
+    assert!(popup.x > 0);
+    assert_eq!(click(&mut f.app, (0, popup.y)), None);
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "buy milk"));
+    assert_eq!(draft(&f).chosen, Vec::<String>::new());
+}
+
+#[test]
+fn a_click_on_a_row_of_a_scrolled_popup_checks_the_row_under_it() {
+    let mut f = offered_many(16, 40);
+    to_more(&mut f);
+    f.app.handle_key(key(KeyCode::Char(' ')));
+    // Down past the rows in view, so that the popup scrolls.
+    for _ in 0..20 {
+        f.app.handle_key(key(KeyCode::Down));
+        render(&mut f.app, SIZE.0, 16);
+    }
+    let scroll = f.app.frame_map().picker_scroll.expect("the popup is drawn");
+    assert!(scroll > 0, "the popup scrolled");
+    let rows = f.app.frame_map().popup_rows.expect("the rows are drawn");
+    let screen = render(&mut f.app, SIZE.0, 16);
+    let line = screen.lines().nth(usize::from(rows.y)).unwrap();
+    let name = format!("label-{scroll:02}");
+    assert!(line.contains(&name), "{name}: {screen}");
+    assert_eq!(click(&mut f.app, (rows.x + 6, rows.y)), None);
+    let checked = match f.app.modal() {
+        Modal::AddLabels { picker, .. } => picker.checked(),
+        other => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(checked, [name]);
+}
+
+#[test]
+fn a_click_on_the_row_that_creates_a_label_creates_it_checked() {
+    let mut f = adding(&[("bug", 3)]);
+    to_more(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    type_and_draw(&mut f, "fresh");
+    let rows = f.app.frame_map().popup_rows.expect("the rows are drawn");
+    assert_eq!(add_labels_shown(&f), ["+ fresh"]);
+    assert_eq!(click(&mut f.app, (rows.x + 4, rows.y)), None);
+    assert_eq!(add_labels_shown(&f), ["[ ] bug", "[x] fresh"]);
+    assert_eq!(press(&mut f, KeyCode::Enter), None);
+    assert_eq!(draft(&f).chosen, ["fresh"]);
 }

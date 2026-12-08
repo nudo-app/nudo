@@ -2,9 +2,9 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x16: the list alone after `b`, with the button that shows the sidebar"
 ---
-| ⚙ nudo [git] (/srv/code/nudo)  [labels]                                                            |
+| ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
-| «                                                                                                  |
+| «  ─────────────────────────────────────────────────────────── [completed] [labels] [search] ──────|
 | ⏷ Overdue  1                                                                                      █|
 |▌  ○ late one                                                                                      █|
 |▌    ◷ 15 Oct                                                                                      █|
@@ -12,9 +12,9 @@ description: "100x16: the list alone after `b`, with the button that shows the s
 | ⏷ Today  2                                                                                        █|
 | ⏷ ○ due today                                                                                     █|
 |   ╰──○ a subtask                                                                                  █|
-|                                                                                                   █|
-| ⏷ Upcoming  1                                                                                     █|
-|   ○ next week                                                                                     █|
-|     ◷ Sat                                                                                          |
 |                                                                                                    |
-| a add x done d due e edit n notes del delete → open tab view s search c completed q quit    ? help |
+| ⏷ Upcoming  1                                                                                      |
+|   ○ next week                                                                                      |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  a add  x done  d due  e edit  n notes  del delete  → open  tab view  s search  c completed        |
+|  q quit                                                                                     ? help |
