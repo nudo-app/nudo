@@ -811,6 +811,27 @@ fn an_empty_view_says_no_task_matches_while_the_search_waits() {
 }
 
 #[test]
+fn the_empty_search_message_is_centered_in_the_list() {
+    let mut f = fixture();
+    set_tasks(&mut f.app, Vec::new());
+    search(&mut f, "zzz");
+    let shown = render(&mut f.app, 80, 24);
+    let message = fl!("tui-empty-search");
+    let (row, line) = shown
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains(&message))
+        .expect("the message shows");
+    // Vertically in the middle of the screen, and not against the list's left edge.
+    assert!((9..=14).contains(&row), "row {row}");
+    let at = line
+        .chars()
+        .take_while(|c| !message.starts_with(*c))
+        .count();
+    assert!(at > 3, "column {at}");
+}
+
+#[test]
 fn a_task_the_search_does_not_find_leaves_the_selection_alone() {
     let mut f = fixture();
     search(&mut f, "e");

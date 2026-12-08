@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 use super::panel::{
-    PanelProps, PanelScrollbar, bar_against_frame, button_on_frame, gap_owner, panel,
+    PanelProps, PanelScrollbar, bar_against_frame, button_on_frame, centered_text, gap_owner, panel,
 };
 use super::row_layout::{ListItem, ListRows, RowContext};
 use super::task_row::{Branch, row_text_and_title};
@@ -66,12 +66,14 @@ impl<'a> TaskList<'a> {
             buf,
             self.context.theme,
         );
-        let (lines, scrollbar, texts) = match self.message(area) {
-            Some((message, at)) => {
-                message.render(at, buf);
-                (Vec::new(), None, Vec::new())
-            }
-            None => self.render_rows(outer, area, buf, top),
+        let (lines, scrollbar, texts) = if let Some((message, at)) = self.message(area) {
+            message.render(at, buf);
+            (Vec::new(), None, Vec::new())
+        } else if let Some(text) = self.empty_text() {
+            centered_text(area, text, self.context.theme.dim(), buf);
+            (Vec::new(), None, Vec::new())
+        } else {
+            self.render_rows(outer, area, buf, top)
         };
         ListMap {
             rows: PanelMap {
@@ -85,39 +87,40 @@ impl<'a> TaskList<'a> {
         }
     }
 
-    /// What the list says instead of rows, and where: why the first load failed, or that it
-    /// is loading, or that there is nothing to show.
+    /// Why the first load failed, with where to draw it.
     fn message(&self, area: Rect) -> Option<(Paragraph<'a>, Rect)> {
         let theme = self.context.theme;
-        if let LoadState::Failed(why) | LoadState::Stopped(why) = self.load {
-            let mut lines: Vec<Line> = why
-                .lines()
-                .map(|line| Line::styled(line, Style::new().fg(theme.danger())))
-                .collect();
-            let hint = if matches!(self.load, LoadState::Stopped(_)) {
-                fl!("tui-start-quit")
-            } else {
-                fl!("tui-start-retry")
-            };
-            lines.push(Line::styled(hint, theme.dim()));
-            // The margin of the empty list, on every wrapped line too.
-            let inner = area.inner(Margin::new(1, 0));
-            return Some((Paragraph::new(lines).wrap(Wrap { trim: false }), inner));
-        }
+        let (LoadState::Failed(why) | LoadState::Stopped(why)) = self.load else {
+            return None;
+        };
+        let mut lines: Vec<Line> = why
+            .lines()
+            .map(|line| Line::styled(line, Style::new().fg(theme.danger())))
+            .collect();
+        let hint = if matches!(self.load, LoadState::Stopped(_)) {
+            fl!("tui-start-quit")
+        } else {
+            fl!("tui-start-retry")
+        };
+        lines.push(Line::styled(hint, theme.dim()));
+        // The margin of the empty list, on every wrapped line too.
+        let inner = area.inner(Margin::new(1, 0));
+        Some((Paragraph::new(lines).wrap(Wrap { trim: false }), inner))
+    }
+
+    /// The short text the list centers instead of rows: it is loading, or there is nothing
+    /// to show.
+    fn empty_text(&self) -> Option<String> {
         if !self.rows.is_empty() {
             return None;
         }
-        let message = if *self.load == LoadState::Loading {
+        Some(if *self.load == LoadState::Loading {
             fl!("tui-loading")
         } else if !self.searching {
             fl!("tui-empty-list")
         } else {
             fl!("tui-empty-search")
-        };
-        Some((
-            Paragraph::new(Line::styled(format!(" {message}"), theme.dim())),
-            area,
-        ))
+        })
     }
 
     /// The rows laid out to fit `area`, and where the selected one is among them. Alone, the
@@ -851,7 +854,13 @@ mod tests {
             assert_eq!(map.rows.lines, []);
             screen(&buf)
         };
-        assert_eq!(draw(LoadState::Loading)[0], " Loading…");
+        let loading = draw(LoadState::Loading);
+        assert_eq!(loading[0], "", "{loading:?}");
+        assert_eq!(
+            loading[1],
+            format!("{}Loading…", " ".repeat(11)),
+            "{loading:?}"
+        );
         let failed = draw(LoadState::Failed("refused".into()));
         assert_eq!(failed[0], " refused");
         assert!(failed[1].starts_with(" Press r"), "{failed:?}");

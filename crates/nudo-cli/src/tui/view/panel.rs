@@ -2,12 +2,12 @@
 //! against it, the scrollbar in its last column and the buttons across its top edge.
 
 use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
+use ratatui::layout::{Alignment, Rect};
 use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::{
     Block, BorderType, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState,
-    StatefulWidget, Widget,
+    StatefulWidget, Widget, Wrap,
 };
 
 use unicode_width::UnicodeWidthStr;
@@ -343,12 +343,53 @@ pub(super) fn nav_button(nav: Nav, icons: bool, row: Rect, buf: &mut Buffer, the
     area
 }
 
+/// Draws `text` in the middle of `area`, horizontally and vertically. It wraps in a narrow
+/// area instead of being cut; if it is taller than the area it starts at the top and is clipped.
+pub(in crate::tui) fn centered_text(area: Rect, text: String, style: Style, buf: &mut Buffer) {
+    let paragraph = Paragraph::new(text)
+        .style(style)
+        .alignment(Alignment::Center)
+        .wrap(Wrap { trim: true });
+    let height = to_u16(paragraph.line_count(area.width)).min(area.height);
+    let at = Rect {
+        y: area.y + (area.height - height) / 2,
+        height,
+        ..area
+    };
+    paragraph.render(at, buf);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn column(buf: &Buffer, x: u16) -> String {
         (0..buf.area.height).map(|y| buf[(x, y)].symbol()).collect()
+    }
+
+    fn rows(buf: &Buffer) -> Vec<String> {
+        (0..buf.area.height)
+            .map(|y| {
+                let row: String = (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect();
+                row.trim_end().to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn centered_text_sits_in_the_middle_and_wraps_when_narrow() {
+        let draw = |area: Rect, text: &str| {
+            let mut buf = Buffer::empty(area);
+            centered_text(area, text.into(), Style::new(), &mut buf);
+            rows(&buf)
+        };
+        let wide = draw(Rect::new(0, 0, 10, 5), "abcd");
+        assert_eq!(wide, ["", "", "   abcd", "", ""]);
+        let narrow = draw(Rect::new(0, 0, 6, 5), "ab cd ef");
+        assert_eq!(narrow, ["", " ab cd", "  ef", "", ""]);
+        let tiny = draw(Rect::new(0, 0, 6, 1), "ab cd ef");
+        assert_eq!(tiny, [" ab cd"]);
+        assert_eq!(draw(Rect::new(0, 0, 6, 0), "x"), Vec::<String>::new());
     }
 
     #[test]

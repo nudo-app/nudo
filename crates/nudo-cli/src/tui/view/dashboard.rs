@@ -2,7 +2,7 @@
 //! title on top, the tabs under it and the body of the tab shown filling the rest.
 
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Alignment, Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
@@ -10,6 +10,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
+use crate::tui::view::panel::centered_text;
 use crate::tui::view::{icons, project_title};
 
 /// Columns the title leaves free after the path: its " ()" and the last column.
@@ -233,15 +234,7 @@ impl Widget for Dashboard<'_> {
         Paragraph::new(self.props.title_line(width)).render(title, buf);
         Paragraph::new(self.props.tab_lines(width).to_vec()).render(tabs, buf);
         // Every tab is empty for now: the text goes in the middle of the body.
-        let middle = Rect {
-            y: body.y + body.height / 2,
-            height: body.height.min(1),
-            ..body
-        };
-        Paragraph::new(self.empty)
-            .style(self.props.theme.dim())
-            .alignment(Alignment::Center)
-            .render(middle, buf);
+        centered_text(body, self.empty, self.props.theme.dim(), buf);
     }
 }
 
