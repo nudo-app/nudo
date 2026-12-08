@@ -154,13 +154,17 @@ impl Store {
 }
 
 /// Registers the source of `item` for `project`, unless it is registered already: only
-/// when its repo is a key of that project, or when the user asked for it.
+/// when its repo is a key of that project, or when the user asked for it. A web link has no
+/// remote behind it, so it registers nothing (ADR 0094, point 3).
 fn register_source(
     conn: &Connection,
     item: &RemoteItem,
     project: ProjectId,
     asked: bool,
 ) -> Result<()> {
+    if item.is_web() {
+        return Ok(());
+    }
     let own = asked || project_by_any_key(conn, item.repo_key())?.is_some_and(|p| p.id == project);
     if own {
         // `source` is the key: a source already registered keeps its project.
@@ -374,6 +378,27 @@ mod tests {
                 ("github:github.com/y/baz".into(), project),
             ]
         );
+    }
+
+    #[test]
+    fn a_web_link_is_linked_and_registers_no_source_even_when_asked() {
+        let (mut store, task) = store_with_task("t");
+        let url = "https://Acme.atlassian.net/browse/CB-6015#c1";
+        let linked = store.link_task(task, url, None, true).unwrap();
+        assert!(linked.created);
+        let link = linked.link;
+        assert_eq!(link.source, "web:acme.atlassian.net");
+        assert_eq!(link.kind, LinkKind::Link);
+        assert_eq!(link.remote_id, "acme.atlassian.net/browse/CB-6015");
+        assert_eq!(link.state, LinkState::Unknown);
+        assert_eq!(remotes(&store), []);
+        // Any form of the URL finds the task and is the same link.
+        let again = "https://acme.atlassian.net/browse/CB-6015/";
+        assert_eq!(
+            store.task_for_url(again, None).unwrap().map(|t| t.id),
+            Some(task)
+        );
+        assert!(!store.link_task(task, again, None, false).unwrap().created);
     }
 
     #[test]

@@ -31,6 +31,7 @@ Map<String, dynamic> _$TaskLinkToJson(_TaskLink instance) => <String, dynamic>{
 const _$LinkKindEnumMap = {
   LinkKind.issue: 'issue',
   LinkKind.pullRequest: 'pull_request',
+  LinkKind.link: 'link',
   LinkKind.unknown: 'unknown',
 };
 

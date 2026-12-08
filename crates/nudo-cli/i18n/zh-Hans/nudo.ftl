@@ -86,6 +86,7 @@ cli-links-heading = 链接
 cli-no-links = 没有链接。
 cli-link-kind-issue = 议题
 cli-link-kind-pull-request = 拉取请求
+cli-link-kind-link = 网页
 cli-link-state-open = 打开
 cli-link-state-closed = 已关闭
 cli-link-state-merged = 已合并

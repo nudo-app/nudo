@@ -1,6 +1,6 @@
 # 0046. The detail shows remote links as short references
 
-- Status: Accepted; amends [0038](0038-remote-links-named-by-the-forge.md) and [0039](0039-remote-links-registration-idempotence-and-wrapping.md)
+- Status: Accepted, amended by [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md); amends [0038](0038-remote-links-named-by-the-forge.md) and [0039](0039-remote-links-registration-idempotence-and-wrapping.md)
 - Date: 2026-11-16
 
 ## Context

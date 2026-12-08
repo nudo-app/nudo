@@ -86,6 +86,7 @@ cli-links-heading = リンク
 cli-no-links = リンクはありません。
 cli-link-kind-issue = issue
 cli-link-kind-pull-request = プルリクエスト
+cli-link-kind-link = Webページ
 cli-link-state-open = オープン
 cli-link-state-closed = クローズ
 cli-link-state-merged = マージ済み

@@ -96,6 +96,15 @@ fn link(kind: &str, state: &str) -> Value {
     })
 }
 
+/// A web link (ADR 0094): `link` kind, a `web:` source and no state.
+fn web_link() -> Value {
+    json!({
+        "id": id(5), "short_id": short(5), "source": "web:acme.atlassian.net", "kind": "link",
+        "remote_id": "acme.atlassian.net/browse/CB-6015",
+        "url": "https://acme.atlassian.net/browse/CB-6015", "title": "", "state": "",
+    })
+}
+
 fn task_ref(n: u32, completed_at: &Value) -> Value {
     json!({
         "id": id(n), "short_id": short(n), "project_id": id(1), "title": "Other",
@@ -148,6 +157,7 @@ fn tasks() -> Vec<(&'static str, Value)> {
         ("label", exact::<Label>(label())),
         ("task_link_issue", exact::<TaskLink>(link("issue", "open"))),
         ("task_link_manual", exact::<TaskLink>(link("issue", ""))),
+        ("task_link_web", exact::<TaskLink>(web_link())),
         (
             "unknown_task_link",
             unknown::<TaskLink>(link("discussion", "draft")),

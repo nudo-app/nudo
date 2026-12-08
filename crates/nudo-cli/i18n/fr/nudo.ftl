@@ -87,6 +87,7 @@ cli-links-heading = Liens
 cli-no-links = Aucun lien.
 cli-link-kind-issue = ticket
 cli-link-kind-pull-request = pull request
+cli-link-kind-link = page web
 cli-link-state-open = ouvert
 cli-link-state-closed = fermé
 cli-link-state-merged = fusionné

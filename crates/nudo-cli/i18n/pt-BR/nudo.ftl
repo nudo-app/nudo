@@ -87,6 +87,7 @@ cli-links-heading = Links
 cli-no-links = Sem links.
 cli-link-kind-issue = issue
 cli-link-kind-pull-request = pull request
+cli-link-kind-link = página web
 cli-link-state-open = aberto
 cli-link-state-closed = fechado
 cli-link-state-merged = mesclado

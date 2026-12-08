@@ -3,13 +3,15 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-/// What a remote item is. GitHub and Forgejo number issues and pull requests in one
+/// What a linked remote item is. GitHub and Forgejo number issues and pull requests in one
 /// sequence, Bitbucket does not, so the same number can be two items (ADR 0038).
 enum LinkKind {
   @JsonValue('issue')
   issue('issue'),
   @JsonValue('pull_request')
   pullRequest('pull_request'),
+  @JsonValue('link')
+  link('link'),
   @JsonValue('unknown')
   unknown('unknown');
 

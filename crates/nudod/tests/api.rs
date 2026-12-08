@@ -832,6 +832,27 @@ async fn links_are_added_found_by_url_and_unlinked() {
 }
 
 #[tokio::test]
+async fn a_web_page_is_linked_and_found_by_any_form_of_its_url() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "t", None).await;
+    let uri = format!("/tasks/{}/links", task["id"].as_str().unwrap());
+
+    let body = json!({ "url": "https://acme.atlassian.net/browse/CB-6015#c1" });
+    let (status, link) = call(&app, "POST", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{link}");
+    assert_eq!(link["source"], "web:acme.atlassian.net");
+    assert_eq!(link["kind"], "link");
+    assert_eq!(link["remote_id"], "acme.atlassian.net/browse/CB-6015");
+    assert_eq!(link["state"], "");
+
+    let find = "/links?url=https%3A%2F%2FACME.atlassian.net%2Fbrowse%2FCB-6015%2F";
+    let (status, found) = call(&app, "GET", find, None).await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found["id"], task["id"]);
+}
+
+#[tokio::test]
 async fn link_errors_map_to_http_statuses() {
     let app = app(None);
     let project_id = project(&app).await;

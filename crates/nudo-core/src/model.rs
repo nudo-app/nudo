@@ -1425,7 +1425,7 @@ mod tests {
 
     #[test]
     fn link_kinds_and_states_read_and_write_their_text() {
-        for kind in [LinkKind::Issue, LinkKind::PullRequest] {
+        for kind in [LinkKind::Issue, LinkKind::PullRequest, LinkKind::Link] {
             assert_eq!(LinkKind::parse(kind.as_str()), Some(kind));
             assert_eq!(serde_json::to_value(kind).unwrap(), json!(kind.as_str()));
         }

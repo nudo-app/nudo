@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// What a remote item is. GitHub and Forgejo number issues and pull requests in one
+/// What a linked remote item is. GitHub and Forgejo number issues and pull requests in one
 /// sequence, Bitbucket does not, so the same number can be two items (ADR 0038).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -12,6 +12,8 @@ pub enum LinkKind {
     Issue,
     /// A pull request, or a GitLab merge request.
     PullRequest,
+    /// A web page that is no forge item, with no remote behind it (ADR 0094).
+    Link,
     /// What a kind this build does not know reads as. Last: serde only takes `other` on
     /// the last variant. `parse` never gives it, so in the database it stays corrupt.
     #[serde(other)]
@@ -23,6 +25,7 @@ impl LinkKind {
         match self {
             Self::Issue => "issue",
             Self::PullRequest => "pull_request",
+            Self::Link => "link",
             Self::Unknown => "unknown",
         }
     }
@@ -31,6 +34,7 @@ impl LinkKind {
         match s {
             "issue" => Some(Self::Issue),
             "pull_request" => Some(Self::PullRequest),
+            "link" => Some(Self::Link),
             _ => None,
         }
     }

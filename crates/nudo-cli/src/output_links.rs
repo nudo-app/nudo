@@ -12,6 +12,7 @@ pub fn link_line(link: &TaskLink, style: &Style) -> String {
     let kind = match link.kind {
         LinkKind::Issue => fl!("cli-link-kind-issue"),
         LinkKind::PullRequest => fl!("cli-link-kind-pull-request"),
+        LinkKind::Link => fl!("cli-link-kind-link"),
         LinkKind::Unknown => String::new(),
     };
     let state = match link.state {
@@ -92,6 +93,17 @@ mod tests {
             title: title.into(),
             state,
         }
+    }
+
+    #[test]
+    fn a_web_link_is_named_a_web_page() {
+        let mut web = link(0x00ab_c123, LinkState::Unknown, "");
+        web.kind = LinkKind::Link;
+        web.url = "https://acme.atlassian.net/browse/CB-6015".into();
+        assert_eq!(
+            link_line(&web, &Style::plain()),
+            "abc123  web page  https://acme.atlassian.net/browse/CB-6015"
+        );
     }
 
     #[test]

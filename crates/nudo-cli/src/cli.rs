@@ -76,7 +76,7 @@ pub(crate) enum Command {
     Theme(ThemeArgs),
     /// Add, list, edit or delete the comments of a task.
     Comment(CommentArgs),
-    /// A task's links to issues and pull requests.
+    /// A task's links to issues, pull requests and web pages.
     Remote(RemoteArgs),
     /// What a task waits for: `nudo dep add A B` makes A depend on B.
     Dep(DepArgs),
@@ -444,16 +444,16 @@ pub(crate) struct RemoteArgs {
 
 #[derive(Subcommand)]
 pub(crate) enum RemoteAction {
-    /// Link a task to an issue or pull request, given by its URL.
+    /// Link a task to an issue, a pull request or a web page, given by its URL.
     Add {
         /// The task: its ID or a fragment of it.
         task: String,
-        /// The URL of the issue or pull request.
+        /// The URL of the issue, pull request or web page.
         url: String,
         /// Also register the item's repo as a remote of the task's project.
         #[arg(long)]
         new_remote: bool,
-        /// The forge, for a host nudo does not know: forgejo, github, gitlab...
+        /// The forge, for a host nudo does not know: forgejo, github, gitlab... or web for a page.
         #[arg(long)]
         service: Option<String>,
     },
@@ -470,11 +470,11 @@ pub(crate) enum RemoteAction {
         /// The task: its ID or a fragment of it.
         task: String,
     },
-    /// Find the task linked to an issue or pull request, given by its URL.
+    /// Find the task linked to an issue, pull request or web page, given by its URL.
     Find {
-        /// The URL of the issue or pull request.
+        /// The URL of the issue, pull request or web page.
         url: String,
-        /// The forge, for a host nudo does not know: forgejo, github, gitlab...
+        /// The forge, for a host nudo does not know: forgejo, github, gitlab... or web for a page.
         #[arg(long)]
         service: Option<String>,
     },

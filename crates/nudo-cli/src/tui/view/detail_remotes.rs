@@ -3,7 +3,7 @@
 //! reference (`issues/588`) beside the label, in the link colour, bulleted when there are
 //! several, with the state the remote last reported.
 
-use nudo_core::model::{LinkState, Task, TaskLink};
+use nudo_core::model::{LinkKind, LinkState, Task, TaskLink};
 use nudo_core::remote::item_reference;
 use ratatui::style::Style;
 use ratatui::text::Span;
@@ -91,7 +91,7 @@ impl PendingLinks {
 
 /// The short reference of the link's item, or its address when the URL names no item.
 fn reference(link: &TaskLink) -> String {
-    item_reference(&link.url).unwrap_or_else(|| link.url.clone())
+    item_reference(link).unwrap_or_else(|| link.url.clone())
 }
 
 /// ` · <state>` for a state the remote reported; nothing while it is unknown.
@@ -106,15 +106,17 @@ fn state_text(state: LinkState) -> Option<String> {
     Some(format!(" · {name}"))
 }
 
-/// Whether the links say something the task's own state does not: it is done and some link
-/// is still open, or it is open, every link's state is known and none is open, and one is
-/// closed or merged.
+/// Whether the links of forge items say something the task's own state does not: it is done
+/// and some link is still open, or it is open, every link's state is known and none is open,
+/// and one is closed or merged.
 fn disagrees(task: &Task) -> bool {
-    let states = || task.links.iter().map(|l| l.state);
+    // A web link has no remote state to disagree with (ADR 0094, point 9).
+    let links = || task.links.iter().filter(|l| l.kind != LinkKind::Link);
+    let states = || links().map(|l| l.state);
     if task.is_completed() {
         return states().any(|s| s == LinkState::Open);
     }
-    !task.links.is_empty()
+    links().next().is_some()
         && states().all(|s| s != LinkState::Unknown && s != LinkState::Open)
         && states().any(|s| matches!(s, LinkState::Closed | LinkState::Merged))
 }
@@ -244,6 +246,38 @@ mod tests {
         let t = with(vec![remote_link(URL, "x", LinkState::Open)], false);
         let (lines, _) = remote_lines(&t, 60, 0, Theme::default());
         assert_eq!(text(&lines[0]), "remote   issues/1 · open");
+    }
+
+    /// A web link, as `nudo remote add` makes it from `url`.
+    fn web_link(url: &str) -> TaskLink {
+        let mut link = remote_link(url, "", LinkState::Unknown);
+        link.source = "web:acme.atlassian.net".into();
+        link.kind = LinkKind::Link;
+        link
+    }
+
+    #[test]
+    fn a_web_link_shows_the_last_segment_of_its_path() {
+        let t = with(
+            vec![web_link("https://acme.atlassian.net/browse/CB-6015")],
+            false,
+        );
+        let (lines, links) = remote_lines(&t, 60, 0, Theme::default());
+        assert_eq!(text(&lines[0]), "remote   CB-6015");
+        assert_eq!(links.len(), 1);
+    }
+
+    #[test]
+    fn a_web_link_does_not_silence_the_disagreement_of_the_forge_links() {
+        let closed = remote_link(URL, "x", LinkState::Closed);
+        let web = web_link("https://acme.atlassian.net/browse/CB-6015");
+        assert!(disagrees(&with(vec![closed.clone(), web.clone()], false)));
+        assert!(!disagrees(&with(vec![web.clone()], false)));
+        assert!(!disagrees(&with(vec![web], true)));
+        assert!(disagrees(&with(
+            vec![remote_link(URL, "x", LinkState::Open)],
+            true
+        )));
     }
 
     #[test]

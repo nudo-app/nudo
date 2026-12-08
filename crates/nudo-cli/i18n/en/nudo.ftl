@@ -122,6 +122,7 @@ cli-no-links = No links.
 # What a link is, in `nudo remote ls` and `nudo show`.
 cli-link-kind-issue = issue
 cli-link-kind-pull-request = pull request
+cli-link-kind-link = web page
 # The state of a link's item, when it is known.
 cli-link-state-open = open
 cli-link-state-closed = closed

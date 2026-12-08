@@ -172,7 +172,7 @@ fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Ef
                     l.kind == LinkKind::Issue
                         && matches!(l.state, LinkState::Open | LinkState::Unknown)
                 })
-                .map(|l| item_reference(&l.url).unwrap_or_else(|| l.url.clone()));
+                .map(|l| item_reference(l).unwrap_or_else(|| l.url.clone()));
             Some(Stage::Open)
         }
         Some(other) => {
