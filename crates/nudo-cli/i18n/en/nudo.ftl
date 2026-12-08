@@ -896,3 +896,8 @@ tui-dashboard-tab-about = About
 tui-dashboard-empty = Pending
 tui-dashboard-hint-tabs = tabs
 tui-dashboard-hint-close = close
+
+# Drafts of the notes and comment inputs.
+tui-draft-kept = Draft kept; open it again to continue
+tui-draft-restored = Draft restored
+tui-error-draft-kept = { $error }; the text is kept as a draft

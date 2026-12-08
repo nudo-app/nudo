@@ -688,3 +688,8 @@ tui-dashboard-tab-about = О программе
 tui-dashboard-empty = В планах
 tui-dashboard-hint-tabs = вкладки
 tui-dashboard-hint-close = закрыть
+
+# Drafts of the notes and comment inputs.
+tui-draft-kept = Черновик сохранён; откройте его снова, чтобы продолжить
+tui-draft-restored = Черновик восстановлен
+tui-error-draft-kept = { $error }; текст сохранён как черновик

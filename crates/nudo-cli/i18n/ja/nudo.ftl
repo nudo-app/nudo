@@ -644,3 +644,8 @@ tui-dashboard-tab-about = 情報
 tui-dashboard-empty = 未実装
 tui-dashboard-hint-tabs = タブ
 tui-dashboard-hint-close = 閉じる
+
+# Drafts of the notes and comment inputs.
+tui-draft-kept = 下書きを保存しました。開き直すと続きから書けます
+tui-draft-restored = 下書きを復元しました
+tui-error-draft-kept = { $error }。テキストは下書きとして保存されています

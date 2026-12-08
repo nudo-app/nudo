@@ -5,6 +5,7 @@ use nudo_core::model::ProjectId;
 use nudo_core::project::ProjectIdentity;
 
 use super::App;
+use super::drafts::Drafts;
 use crate::tui::shared::undo::{self, Undo};
 
 /// Of the first load. Nothing else on screen means anything until it is `Ready`.
@@ -36,6 +37,8 @@ pub struct Session {
     home_project: Option<ProjectId>,
     /// The place `--follow` moved to last, waiting for data and for nothing being typed.
     followed: Option<ProjectIdentity>,
+    /// The text of the notes and comment inputs closed with `esc` or whose write failed.
+    drafts: Drafts,
 }
 
 impl Session {
@@ -46,6 +49,7 @@ impl Session {
             undo: Vec::new(),
             home_project,
             followed: None,
+            drafts: Drafts::default(),
         }
     }
 
@@ -66,6 +70,14 @@ impl Session {
     /// The changes that `u` can revert, newest last.
     pub fn undo(&self) -> &[Undo] {
         &self.undo
+    }
+
+    pub fn drafts(&self) -> &Drafts {
+        &self.drafts
+    }
+
+    pub(super) fn drafts_mut(&mut self) -> &mut Drafts {
+        &mut self.drafts
     }
 
     pub fn home_project(&self) -> Option<ProjectId> {

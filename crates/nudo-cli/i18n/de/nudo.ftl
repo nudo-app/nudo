@@ -673,3 +673,8 @@ tui-dashboard-tab-about = Über
 tui-dashboard-empty = Ausstehend
 tui-dashboard-hint-tabs = Tabs
 tui-dashboard-hint-close = schließen
+
+# Drafts of the notes and comment inputs.
+tui-draft-kept = Entwurf gespeichert; öffne ihn erneut, um weiterzumachen
+tui-draft-restored = Entwurf wiederhergestellt
+tui-error-draft-kept = { $error }; der Text bleibt als Entwurf erhalten

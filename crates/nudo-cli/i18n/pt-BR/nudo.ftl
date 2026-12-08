@@ -681,3 +681,8 @@ tui-dashboard-tab-about = Sobre
 tui-dashboard-empty = Pendente
 tui-dashboard-hint-tabs = abas
 tui-dashboard-hint-close = fechar
+
+# Drafts of the notes and comment inputs.
+tui-draft-kept = Rascunho guardado; abra de novo para continuar
+tui-draft-restored = Rascunho restaurado
+tui-error-draft-kept = { $error }; o texto fica guardado como rascunho

@@ -8,6 +8,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
 use crate::error::Error;
+use crate::tui::app::drafts::DraftKey;
 use crate::tui::app::{App, Chip, Input, InputKind, Modal, View};
 use crate::tui::components::Outcome;
 use crate::tui::components::confirm::Confirm;
@@ -191,9 +192,20 @@ fn input_key(app: &mut App, mut input: Input, key: KeyEvent) -> Option<Effect> {
             if input.kind == InputKind::Search {
                 app.set_filter(String::new());
             }
+            app.keep_draft(&input);
             None
         }
-        Outcome::Submit(text) => submit(app, input, text),
+        Outcome::Submit(text) => {
+            let draft = DraftKey::of(&input.kind);
+            let effect = submit(app, input, text.clone());
+            // The text stays until the write succeeds (`PendingWrite`).
+            match (draft, &effect) {
+                (Some(key), Some(_)) => app.store_draft(key, text),
+                (Some(key), None) => app.drop_draft(key),
+                (None, _) => {}
+            }
+            effect
+        }
         Outcome::Consumed | Outcome::Ignored => {
             if input.kind == InputKind::Search && input.field.text() != before {
                 app.search_typed(input.field.text().to_string());

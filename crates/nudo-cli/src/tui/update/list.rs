@@ -9,6 +9,7 @@ use nudo_core::remote::item_reference;
 
 use super::Selected;
 use crate::i18n::stage_name;
+use crate::tui::app::drafts::DraftKey;
 use crate::tui::app::{
     AddDraft, App, CompletedFilter, Focus, Input, InputKind, Modal, Row, SectionKey, View,
 };
@@ -233,8 +234,11 @@ fn edit(app: &mut App, action: Action, task: &Task) -> Option<Effect> {
         }
         // Notes that already span lines were written in an editor, and an inline input
         // would be a poor place to change them.
-        Action::EditNotes if !task.notes_md.contains(['\n', '\r']) => {
-            Input::new(InputKind::Notes(task.id), &task.notes_md)
+        // A draft is reopened in the input whatever its lines.
+        Action::EditNotes
+            if !task.notes_md.contains(['\n', '\r']) || app.has_draft(DraftKey::Notes(task.id)) =>
+        {
+            app.input_with_draft(InputKind::Notes(task.id), &task.notes_md)
         }
         Action::EditNotes | Action::EditNotesExternal => {
             return Some(Effect::EditInEditor(InEditor::Notes(task.id)));

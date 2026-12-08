@@ -9,6 +9,7 @@ use crate::tui::app::frame_map::ScrollPanel;
 
 use super::undo::{press_u, run, server, session, status};
 use super::*;
+use crate::tui::app::drafts::DraftKey;
 
 /// Room for the detail beside the list.
 const W: u16 = 127;
@@ -62,6 +63,8 @@ fn c_in_the_list_opens_the_input_of_a_comment_on_the_selected_task() {
         })
     );
     assert_eq!(*f.app.modal(), Modal::None);
+    // The write succeeded, which drops the draft.
+    f.app.drop_draft(DraftKey::Comment(f.late));
 
     // Nothing typed, or only spaces: it closes and writes nothing.
     f.app.handle_key(key(KeyCode::Char('C')));

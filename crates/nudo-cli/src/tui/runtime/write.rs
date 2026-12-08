@@ -13,6 +13,7 @@ use nudo_core::model::TaskId;
 
 use super::effect::{ConfirmDelete, Deleting, EffectResult, Feedback, LabelChoices, Select};
 use crate::error::{Error, Result};
+use crate::tui::app::drafts::DraftKey;
 use crate::tui::app::{App, Input, Modal, Viewpoint};
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::label_picker::LabelPicker;
@@ -62,6 +63,8 @@ pub struct PendingWrite {
     undo: Option<(Undo, usize)>,
     /// The task a reorder moves, and where it was before, to put it back if it fails.
     reorder: Option<(TaskId, Option<Anchor>)>,
+    /// The draft of the text this write sends: dropped when it succeeds, kept when it fails.
+    draft: Option<DraftKey>,
 }
 
 impl PendingWrite {
@@ -88,6 +91,7 @@ pub fn begin(app: &mut App, effect: &Effect) -> PendingWrite {
         reorder: matches!(effect, Effect::Reorder(..))
             .then(|| app.take_reorder_sent())
             .flatten(),
+        draft: DraftKey::of_effect(effect),
     }
 }
 
@@ -101,10 +105,19 @@ pub fn from_editor(
     edit: impl FnOnce(&App, InEditor) -> Result<Option<String>>,
 ) -> Option<Effect> {
     match edit(app, what) {
-        Ok(text) => text.and_then(|text| match what {
-            InEditor::Notes(id) => Some(Effect::SetNotes(id, text)),
-            InEditor::Comment(id) => app.comment_edit(id, text.trim_end().to_owned()),
-        }),
+        Ok(text) => text
+            .and_then(|text| match what {
+                InEditor::Notes(id) => Some(Effect::SetNotes(id, text)),
+                InEditor::Comment(id) => app.comment_edit(id, text.trim_end().to_owned()),
+            })
+            // The editor's text is kept like an input's, until the write succeeds.
+            .inspect(|effect| match effect {
+                Effect::SetNotes(id, text) => app.store_draft(DraftKey::Notes(*id), text.clone()),
+                Effect::EditComment { id, body } => {
+                    app.store_draft(DraftKey::EditComment(*id), body.clone());
+                }
+                _ => {}
+            }),
         Err(e) => {
             app.set_status(e.localized(), true);
             None
@@ -157,6 +170,9 @@ pub fn finish(
             return None;
         }
     };
+    if let Some(key) = pending.draft {
+        app.drop_draft(key);
+    }
     if let Some(confirm) = result.confirm_delete {
         ask_or_tell_dropped(app, pending, confirm);
     }
@@ -206,11 +222,14 @@ fn failed(app: &mut App, pending: &PendingWrite, e: &Error, writes: bool) {
         .added
         .as_ref()
         .is_some_and(|added| app.restore_added(added, &pending.viewpoint));
-    let why = if restored {
+    let mut why = if restored {
         reason(e, writes)
     } else {
         failure(pending, e, writes)
     };
+    if pending.draft.is_some() {
+        why = fl!("tui-error-draft-kept", error = why);
+    }
     app.set_status(why, true);
 }
 

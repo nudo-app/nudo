@@ -681,3 +681,8 @@ tui-dashboard-tab-about = À propos
 tui-dashboard-empty = À venir
 tui-dashboard-hint-tabs = onglets
 tui-dashboard-hint-close = fermer
+
+# Drafts of the notes and comment inputs.
+tui-draft-kept = Brouillon conservé ; rouvrez-le pour continuer
+tui-draft-restored = Brouillon restauré
+tui-error-draft-kept = { $error } ; le texte est conservé comme brouillon

@@ -644,3 +644,8 @@ tui-dashboard-tab-about = 关于
 tui-dashboard-empty = 待完成
 tui-dashboard-hint-tabs = 标签页
 tui-dashboard-hint-close = 关闭
+
+# Drafts of the notes and comment inputs.
+tui-draft-kept = 草稿已保留；再次打开即可继续
+tui-draft-restored = 草稿已恢复
+tui-error-draft-kept = { $error }；文本已保留为草稿

@@ -679,3 +679,8 @@ tui-dashboard-tab-about = Acerca de
 tui-dashboard-empty = Pendiente
 tui-dashboard-hint-tabs = pestañas
 tui-dashboard-hint-close = cerrar
+
+# Drafts of the notes and comment inputs.
+tui-draft-kept = Borrador guardado; ábrelo de nuevo para continuar
+tui-draft-restored = Borrador recuperado
+tui-error-draft-kept = { $error }; el texto se guarda como borrador

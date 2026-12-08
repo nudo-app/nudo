@@ -6,8 +6,9 @@
 use nudo_core::model::{CommentId, Task, TaskId};
 
 use super::Selected;
+use crate::tui::app::drafts::DraftKey;
 use crate::tui::app::frame_map::DetailButton;
-use crate::tui::app::{App, DetailItem, Focus, Input, InputKind, Modal};
+use crate::tui::app::{App, DetailItem, Focus, InputKind, Modal};
 use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::keymap::{Action, PAGE_LINES};
 use crate::tui::update::delete_question;
@@ -290,10 +291,11 @@ fn comment_key(app: &mut App, action: Action) -> Result<Option<Effect>, Action> 
 /// notes do, else in the input.
 fn edit_comment(app: &mut App, id: CommentId) -> Option<Effect> {
     let comment = app.comment(id)?;
-    if comment.body_md.contains(['\n', '\r']) {
+    if comment.body_md.contains(['\n', '\r']) && !app.has_draft(DraftKey::EditComment(id)) {
         return Some(Effect::EditInEditor(InEditor::Comment(id)));
     }
-    let input = Input::new(InputKind::EditComment(id), &comment.body_md);
+    let body = comment.body_md.clone();
+    let input = app.input_with_draft(InputKind::EditComment(id), &body);
     app.open(Modal::Input(input));
     None
 }
@@ -307,7 +309,8 @@ fn ask_delete_comment(app: &mut App, id: CommentId) {
 
 /// Opens the input of a new comment on `task`.
 pub(super) fn open_comment_input(app: &mut App, task: TaskId) {
-    app.open(Modal::Input(Input::new(InputKind::Comment(task), "")));
+    let input = app.input_with_draft(InputKind::Comment(task), "");
+    app.open(Modal::Input(input));
 }
 
 /// A click on a button among the comments: it does what the key does, with the comment of

@@ -13,6 +13,7 @@ use ratatui::crossterm::event::{
 use ratatui::layout::Rect;
 use uuid::Uuid;
 
+use super::app::drafts::DraftKey;
 use super::app::{App, CompletedFilter, Focus, InputKind, Live, Modal, Row, SectionKey, View};
 use super::components::confirm::Confirm;
 use super::update::update;
@@ -260,6 +261,7 @@ mod dependencies;
 mod detail;
 mod detail_alone;
 mod detail_clicks;
+mod drafts;
 mod effects;
 mod event_loop;
 mod fake_io;

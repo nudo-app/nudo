@@ -1,6 +1,7 @@
 use nudo_core::model::MAX_TITLE_CHARS;
 
 use super::*;
+use crate::tui::app::drafts::DraftKey;
 
 #[test]
 fn adding_a_task_and_a_subtask() {
@@ -698,6 +699,8 @@ fn only_the_end_of_the_notes_is_trimmed() {
         Some(Effect::SetNotes(f.later, "  - item\n\n    indented".into()))
     );
 
+    // The write succeeded, which drops the draft.
+    f.app.drop_draft(DraftKey::Notes(f.later));
     // Nothing but whitespace clears the notes.
     let later = f.later;
     with_notes(&mut f, later, "x");

@@ -46,6 +46,7 @@ mod chrome;
 mod dashboard;
 mod data;
 mod detail;
+pub(in crate::tui) mod drafts;
 mod effects;
 mod focus;
 mod folds;
