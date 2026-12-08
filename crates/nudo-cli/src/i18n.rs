@@ -97,6 +97,21 @@ pub fn count_parts(open: u64, completed: u64) -> String {
     parts.join(", ")
 }
 
+/// The catalogs bundled in `i18n/`, each as its tag and its name in its own language, in the
+/// order the settings tab offers them. The names are proper names that the language picker
+/// shows whatever the language in use (a reader who cannot read the current one must still
+/// find theirs), so they are never translated: the one exception to the `fl!` rule.
+pub const LANGUAGES: [(&str, &str); 8] = [
+    ("de", "Deutsch"),
+    ("en", "English"),
+    ("es", "Español"),
+    ("fr", "Français"),
+    ("ja", "日本語"),
+    ("pt-BR", "Português (Brasil)"),
+    ("ru", "Русский"),
+    ("zh-Hans", "简体中文"),
+];
+
 /// Selects the language from `NUDO_LANG`, the `lang` setting and the locale
 /// variables. Never fails: a language that is not bundled means English.
 pub fn init(config_lang: Option<&str>) {
@@ -164,6 +179,23 @@ pub fn normalize(raw: &str) -> Option<LanguageIdentifier> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_listed_language_has_a_catalog_and_every_catalog_is_listed() {
+        for (tag, _) in LANGUAGES {
+            assert!(
+                Localizations::get(&format!("{tag}/nudo.ftl")).is_some(),
+                "{tag} has no catalog"
+            );
+            assert_eq!(normalize(tag).unwrap().to_string(), tag);
+        }
+        let catalogs: std::collections::BTreeSet<_> = Localizations::iter()
+            .filter_map(|path| path.split_once('/').map(|(dir, _)| dir.to_owned()))
+            .collect();
+        let listed: std::collections::BTreeSet<_> =
+            LANGUAGES.iter().map(|(tag, _)| (*tag).to_owned()).collect();
+        assert_eq!(catalogs, listed);
+    }
 
     fn norm(raw: &str) -> Option<String> {
         normalize(raw).map(|l| l.to_string())

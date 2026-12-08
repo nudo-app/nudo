@@ -25,6 +25,7 @@ fn snapshot() -> Snapshot {
         blink: entry("true", Source::Default),
         stage_pill: entry("true", Source::File),
         key_hints: entry("true", Source::Default),
+        lang: entry("", Source::Default),
         server: entry("http://127.0.0.1:8443", Source::Default),
         backup_dir: entry("", Source::Default),
         themes: vec!["default".into(), "mono".into(), "paper".into()],

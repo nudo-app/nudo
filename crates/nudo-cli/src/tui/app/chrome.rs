@@ -113,6 +113,8 @@ pub struct Chrome {
     key_hints: bool,
     /// Room between the rows of the list (the `tui.density` setting).
     density: Density,
+    /// The `lang` setting the text was last translated for.
+    lang: Option<String>,
     /// The name new comments are written under, resolved by `tui::run` (ADR 0040).
     author: String,
     status: Option<Status>,
@@ -136,6 +138,7 @@ impl Chrome {
             stage_pill: false,
             key_hints: true,
             density: Density::default(),
+            lang: None,
             author: String::new(),
             status: None,
             server: Server {
@@ -273,6 +276,15 @@ impl Chrome {
 
     pub(super) fn set_key_hints(&mut self, key_hints: bool) {
         self.key_hints = key_hints;
+    }
+
+    /// Notes the `lang` setting; whether it is another one than before.
+    pub(super) fn set_lang(&mut self, lang: Option<String>) -> bool {
+        if self.lang == lang {
+            return false;
+        }
+        self.lang = lang;
+        true
     }
 
     pub(super) fn set_blink(&mut self, blink: bool) {
@@ -430,6 +442,18 @@ impl Chrome {
 }
 
 impl App {
+    /// The `lang` setting. When it is another one than before, selects the language again
+    /// ([`crate::i18n::init`]) and rebuilds what is stored already translated, the titles of
+    /// the list's sections; the rest is translated as each frame is drawn.
+    pub fn set_lang(&mut self, lang: Option<&str>) {
+        if !self.chrome.set_lang(lang.map(str::to_owned)) {
+            return;
+        }
+        crate::i18n::init(lang);
+        let rows = self.list.retranslate(&self.data);
+        self.rows_changed(rows);
+    }
+
     /// The `tui.stage_pill` setting.
     pub fn set_stage_pill(&mut self, stage_pill: bool) {
         self.chrome.set_stage_pill(stage_pill);

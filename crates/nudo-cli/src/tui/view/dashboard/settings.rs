@@ -81,6 +81,7 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         (true, Setting::Blink) => fl!("tui-settings-help-blink"),
         (true, Setting::StagePill) => fl!("tui-settings-help-stage-pill"),
         (true, Setting::KeyHints) => fl!("tui-settings-help-key-hints"),
+        (true, Setting::Lang) => fl!("tui-settings-help-language"),
         (true, Setting::Server) => fl!("tui-settings-help-server"),
         (true, Setting::BackupDir) => fl!("tui-settings-help-backup-dir"),
     };
@@ -101,6 +102,7 @@ fn label(setting: Setting) -> String {
         Setting::Blink => fl!("tui-settings-blink"),
         Setting::StagePill => fl!("tui-settings-stage-pill"),
         Setting::KeyHints => fl!("tui-settings-key-hints"),
+        Setting::Lang => fl!("tui-settings-language"),
         Setting::Server => fl!("tui-settings-server"),
         Setting::BackupDir => fl!("tui-settings-backup-dir"),
     }
@@ -117,6 +119,11 @@ fn shown(setting: Setting, value: &str) -> String {
         (Setting::Icons | Setting::Blink | Setting::StagePill | Setting::KeyHints, "false") => {
             fl!("tui-settings-off")
         }
+        (Setting::Lang, "") => fl!("tui-settings-language-auto"),
+        (Setting::Lang, tag) => crate::i18n::LANGUAGES
+            .iter()
+            .find(|(known, _)| *known == tag)
+            .map_or_else(|| tag.to_owned(), |(_, name)| (*name).to_owned()),
         (Setting::BackupDir, "") => fl!("tui-settings-backup-dir-default"),
         _ => value.to_owned(),
     }

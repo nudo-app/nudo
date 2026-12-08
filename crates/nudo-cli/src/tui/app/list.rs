@@ -236,6 +236,12 @@ impl ListView {
         self.refresh(data)
     }
 
+    /// Rebuilds the rows, whose section titles are stored already translated, after the
+    /// language changed.
+    pub(super) fn retranslate(&mut self, data: &Data) -> RowsChanged {
+        self.refresh(data)
+    }
+
     /// Shows a view from its first task. Returns whether it is another view.
     pub(super) fn set_view(&mut self, view: View, data: &Data) -> (bool, RowsChanged) {
         let changed = self.view != view;

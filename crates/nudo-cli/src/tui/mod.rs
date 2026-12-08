@@ -77,6 +77,7 @@ pub fn run(
     settings::apply_flags(&mut app, config);
     let density = config.tui_density()?;
     app.set_density(density);
+    app.set_lang(config.lang());
     let snapshot = settings::snapshot(config);
     app.set_settings(snapshot.clone());
     app.set_author(crate::author::resolve(None, config.author()));
@@ -118,6 +119,7 @@ pub fn run(
             blink: config.tui_blink(),
             stage_pill: config.tui_stage_pill(),
             key_hints: config.tui_key_hints(),
+            lang: config.lang().map(str::to_owned),
             tab: Box::new(snapshot.clone()),
         },
         background.sender(),

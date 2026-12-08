@@ -32,6 +32,8 @@ pub struct Settings {
     pub blink: bool,
     pub stage_pill: bool,
     pub key_hints: bool,
+    /// The `lang` setting, as the file or `NUDO_LANG` has it; `None` follows the locale.
+    pub lang: Option<String>,
     /// What the dashboard's settings tab shows.
     pub tab: Box<Snapshot>,
 }
@@ -67,6 +69,7 @@ pub fn snapshot(config: &Config) -> Snapshot {
         blink: entry(Setting::Blink),
         stage_pill: entry(Setting::StagePill),
         key_hints: entry(Setting::KeyHints),
+        lang: entry(Setting::Lang),
         server: entry(Setting::Server),
         backup_dir: super::backup_dir::entry(),
         themes,
@@ -82,12 +85,16 @@ pub fn apply_flags(app: &mut crate::tui::app::App, config: &Config) {
 }
 
 /// Writes `value` for `key` to the config file, which the watcher then reloads. A theme that
-/// does not load is refused, since the next start would fail on it (ADR 0047).
+/// does not load is refused, since the next start would fail on it (ADR 0047). An empty
+/// language is "automatic": the key is removed.
 pub fn save(key: &str, value: &str) -> Result<()> {
     if key == Setting::Theme.key() {
         let dir = nudo_core::config::themes_dir();
         crate::theme::load(dir.as_deref(), Source::Name(value))
             .map_err(|e| Error::Config(e.to_string()))?;
+    }
+    if key == Setting::Lang.key() && value.is_empty() {
+        return crate::config_file::unset(key).map(|_| ());
     }
     crate::config_file::set(key, value)
 }
@@ -163,6 +170,7 @@ fn load() -> Result<Settings, String> {
         blink: config.tui_blink(),
         stage_pill: config.tui_stage_pill(),
         key_hints: config.tui_key_hints(),
+        lang: config.lang().map(str::to_owned),
         tab: Box::new(snapshot(&config)),
     })
 }
@@ -217,6 +225,7 @@ mod tests {
                 blink: true,
                 stage_pill: true,
                 key_hints: true,
+                lang: None,
                 tab: Box::default(),
             },
             move || {
@@ -231,6 +240,7 @@ mod tests {
                     blink: file.tui.blink.unwrap_or(true),
                     stage_pill: file.tui.stage_pill.unwrap_or(true),
                     key_hints: file.tui.key_hints.unwrap_or(true),
+                    lang: None,
                     tab: Box::default(),
                 })
             },

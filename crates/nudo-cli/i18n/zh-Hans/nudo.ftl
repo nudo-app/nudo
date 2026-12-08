@@ -717,3 +717,8 @@ tui-settings-backup-dir-not-utf8 = { $dir } 不是有效的 UTF-8。
 tui-settings-backup-dir-relative = { $dir } 不是绝对路径。
 tui-settings-backup-dir-create = 无法创建 { $dir }：{ $error }
 tui-settings-backup-dir-write = 无法写入 { $dir }：{ $error }
+
+# Dashboard settings: language
+tui-settings-language = 语言
+tui-settings-language-auto = 自动
+tui-settings-help-language = nudo 文本的语言，立即生效；自动则跟随系统区域设置（LC_ALL、LC_MESSAGES、LANG）。

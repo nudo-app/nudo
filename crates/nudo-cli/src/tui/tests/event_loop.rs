@@ -733,6 +733,7 @@ fn reloaded_settings_change_the_density_and_a_failed_reload_changes_nothing() {
                     blink: true,
                     stage_pill: true,
                     key_hints: true,
+                    lang: None,
                     tab: Box::default(),
                 })))
                 .unwrap();
@@ -777,6 +778,7 @@ fn reloaded_settings_turn_the_icons_on_and_off_and_feed_the_settings_tab() {
             blink: true,
             stage_pill: true,
             key_hints: true,
+            lang: None,
             tab: Box::new(Snapshot {
                 editable: true,
                 theme: Entry {
@@ -842,6 +844,7 @@ fn a_reloaded_theme_restyles_the_screen_and_a_failed_reload_keeps_it() {
                     blink: true,
                     stage_pill: true,
                     key_hints: true,
+                    lang: None,
                     tab: Box::default(),
                 })))
                 .unwrap();
@@ -882,6 +885,7 @@ fn reloaded_settings_turn_the_key_hints_off() {
                     blink: false,
                     stage_pill: false,
                     key_hints: false,
+                    lang: None,
                     tab: Box::default(),
                 })))
                 .unwrap();

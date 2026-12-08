@@ -297,6 +297,7 @@ mod scrollbar_drag;
 mod searching;
 mod selecting;
 mod server;
+mod settings_language;
 mod sidebar_connection;
 mod spanish;
 mod sync;

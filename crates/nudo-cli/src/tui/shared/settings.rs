@@ -14,6 +14,8 @@ pub enum Setting {
     Blink,
     StagePill,
     KeyHints,
+    /// The language of nudo's text; empty means "automatic", from the locale.
+    Lang,
     /// The nudo server's URL, typed in an input and checked before it is saved.
     Server,
     /// The folder of the server's backups, typed in an input; only with a local nudod.
@@ -22,13 +24,14 @@ pub enum Setting {
 
 impl Setting {
     /// Every row, in order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Theme,
         Self::Density,
         Self::Icons,
         Self::Blink,
         Self::StagePill,
         Self::KeyHints,
+        Self::Lang,
         Self::Server,
         Self::BackupDir,
     ];
@@ -42,6 +45,7 @@ impl Setting {
             Self::Blink => "tui.blink",
             Self::StagePill => "tui.stage_pill",
             Self::KeyHints => "tui.key_hints",
+            Self::Lang => "lang",
             Self::Server => "server",
             Self::BackupDir => "backup.dir",
         }
@@ -86,6 +90,8 @@ pub struct Snapshot {
     pub blink: Entry,
     pub stage_pill: Entry,
     pub key_hints: Entry,
+    /// Empty when nothing sets it: the language follows the locale.
+    pub lang: Entry,
     pub server: Entry,
     /// What `backup.dir` says here: empty when the server's default is in use.
     pub backup_dir: Entry,
@@ -102,6 +108,7 @@ impl Snapshot {
             Setting::Blink => &self.blink,
             Setting::StagePill => &self.stage_pill,
             Setting::KeyHints => &self.key_hints,
+            Setting::Lang => &self.lang,
             Setting::Server => &self.server,
             Setting::BackupDir => &self.backup_dir,
         }
@@ -115,6 +122,9 @@ impl Snapshot {
             Setting::Icons | Setting::Blink | Setting::StagePill | Setting::KeyHints => {
                 vec!["true".to_owned(), "false".to_owned()]
             }
+            Setting::Lang => std::iter::once(String::new())
+                .chain(crate::i18n::LANGUAGES.map(|(tag, _)| tag.to_owned()))
+                .collect(),
             Setting::Server | Setting::BackupDir => Vec::new(),
         }
     }
@@ -176,6 +186,7 @@ mod tests {
                 value: "http://127.0.0.1:8443".into(),
                 source: Source::File,
             },
+            lang: Entry::default(),
             backup_dir: Entry::default(),
             themes: vec!["default".into(), "mono".into()],
         }
@@ -190,7 +201,8 @@ mod tests {
             Setting::Icons => Some(Setting::Blink),
             Setting::Blink => Some(Setting::StagePill),
             Setting::StagePill => Some(Setting::KeyHints),
-            Setting::KeyHints => Some(Setting::Server),
+            Setting::KeyHints => Some(Setting::Lang),
+            Setting::Lang => Some(Setting::Server),
             Setting::Server => Some(Setting::BackupDir),
             Setting::BackupDir => None,
         }
@@ -214,6 +226,20 @@ mod tests {
         assert_eq!(s.stepped(Setting::Icons, 1).as_deref(), Some("false"));
         assert_eq!(s.stepped(Setting::Blink, 1).as_deref(), Some("false"));
         assert_eq!(s.stepped(Setting::StagePill, 1).as_deref(), Some("true"));
+    }
+
+    #[test]
+    fn the_language_goes_from_automatic_through_the_catalogs_and_back() {
+        let mut s = snapshot();
+        assert_eq!(Setting::Lang.key(), "lang");
+        assert_eq!(Setting::Lang.env(), "NUDO_LANG");
+        assert_eq!(s.choices(Setting::Lang).len(), 9);
+        assert_eq!(s.stepped(Setting::Lang, 1).as_deref(), Some("de"));
+        assert_eq!(s.stepped(Setting::Lang, -1).as_deref(), Some("zh-Hans"));
+        s.lang.value = "zh-Hans".into();
+        assert_eq!(s.stepped(Setting::Lang, 1).as_deref(), Some(""));
+        s.lang.value = "es".into();
+        assert_eq!(s.stepped(Setting::Lang, 1).as_deref(), Some("fr"));
     }
 
     #[test]

@@ -717,3 +717,8 @@ tui-settings-backup-dir-not-utf8 = { $dir } は有効な UTF-8 ではありま�
 tui-settings-backup-dir-relative = { $dir } は絶対パスではありません。
 tui-settings-backup-dir-create = { $dir } を作成できません: { $error }
 tui-settings-backup-dir-write = { $dir } に書き込めません: { $error }
+
+# Dashboard settings: language
+tui-settings-language = 言語
+tui-settings-language-auto = 自動
+tui-settings-help-language = nudo の表示言語です。すぐに反映されます。自動ではロケール（LC_ALL、LC_MESSAGES、LANG）に従います。

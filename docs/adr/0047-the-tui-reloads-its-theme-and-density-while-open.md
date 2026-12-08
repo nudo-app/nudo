@@ -1,6 +1,6 @@
 # 0047. The TUI reloads its theme and its density while it is open
 
-- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); amended by [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) (`tui.icons` reloads too) and [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) (`tui.blink`, `tui.stage_pill`, `tui.key_hints`, `author`)
+- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); amended by [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) (`tui.icons` reloads too) and [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) (`tui.blink`, `tui.stage_pill`, `tui.key_hints`, `author`) and [0092](0092-the-tui-changes-its-language-while-it-is-open.md) (`lang`)
 - Date: 2026-11-17
 
 ## Context
