@@ -8,13 +8,13 @@ description: "40x16: a new task's title that wraps over the footer, cut inside a
 | «  [completed] [labels] [search] ──────|
 | ⏷ Overdue  1                          █|
 |▌  ○ late one                          █|
-|▌    ◷ 15 Oct                          █|
+|▌    ◷ 15 Oct                           |
 |                                        |
 | ⏷ Today  2                             |
 | ⏷ ○ due today                          |
-|   ╰──○ a subtask                       |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 | New task (61/230): Read https://example|
 | .com/releases/2026/notes-for-the-next-o|
 | ne                                     |
 |  @today   @tomorrow   @+2d   @monday   |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

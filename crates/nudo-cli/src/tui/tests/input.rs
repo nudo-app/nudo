@@ -160,7 +160,7 @@ fn due_dates_and_delete_confirmation() {
 
 /// The last `rows` lines of the screen.
 fn tail(screen: &str, rows: usize) -> Vec<&str> {
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = without_band_end(screen);
     lines[lines.len() - rows..].to_vec()
 }
 
@@ -184,9 +184,9 @@ fn long_input_wraps_and_the_cursor_follows() {
             " access to the api"
         ]
     );
-    assert_eq!(cursor(&mut f.app, 30, 10), (18, 9));
+    assert_eq!(cursor(&mut f.app, 30, 10), (18, 8));
     f.app.handle_key(key(KeyCode::Home));
-    assert_eq!(cursor(&mut f.app, 30, 10), (20, 8));
+    assert_eq!(cursor(&mut f.app, 30, 10), (20, 7));
 }
 
 #[test]
@@ -194,21 +194,21 @@ fn up_and_down_move_by_the_rows_of_a_wrapped_title() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
     type_text(&mut f.app, "configure access to the api");
-    assert_eq!(cursor(&mut f.app, 30, 10), (18, 9));
+    assert_eq!(cursor(&mut f.app, 30, 10), (18, 8));
     // No position on the first row is as far left as the cursor: it goes to the first.
     f.app.handle_key(key(KeyCode::Up));
-    assert_eq!(cursor(&mut f.app, 30, 10), (20, 8));
+    assert_eq!(cursor(&mut f.app, 30, 10), (20, 7));
     // From the first row, it goes to the start of the text, which is there already.
     f.app.handle_key(key(KeyCode::Up));
-    assert_eq!(cursor(&mut f.app, 30, 10), (20, 8));
+    assert_eq!(cursor(&mut f.app, 30, 10), (20, 7));
     // The column it started from is kept.
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(cursor(&mut f.app, 30, 10), (18, 9));
+    assert_eq!(cursor(&mut f.app, 30, 10), (18, 8));
     f.app.handle_key(key(KeyCode::Left));
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(
         cursor(&mut f.app, 30, 10),
-        (18, 9),
+        (18, 8),
         "the last row goes to the end"
     );
     match f.app.handle_key(key(KeyCode::Enter)) {
@@ -230,8 +230,8 @@ fn the_list_gives_up_rows_to_a_long_input() {
 
 /// Rows of input at the bottom of the screen, once the text fills the footer.
 fn footer_rows(screen: &str) -> usize {
-    screen
-        .lines()
+    without_band_end(screen)
+        .iter()
         .rev()
         .take_while(|l| l.contains("word"))
         .count()
@@ -246,24 +246,27 @@ fn input_past_the_tallest_footer_scrolls_rows_with_the_cursor() {
     // The end stays in view, with the hidden start marked.
     let screen = render(&mut f.app, 24, 9);
     assert!(tail(&screen, 3)[0].starts_with('…'), "{screen}");
-    assert!(screen.lines().last().unwrap().ends_with("w39"), "{screen}");
+    assert!(
+        without_band_end(&screen).last().unwrap().ends_with("w39"),
+        "{screen}"
+    );
     let (_, bottom) = cursor(&mut f.app, 24, 9);
-    assert_eq!(bottom, 8);
+    assert_eq!(bottom, 7);
     // Moving up does not scroll until the cursor reaches the top row.
     let end = render(&mut f.app, 24, 9);
-    while cursor(&mut f.app, 24, 9).1 > 6 {
+    while cursor(&mut f.app, 24, 9).1 > 5 {
         f.app.handle_key(key(KeyCode::Left));
     }
     assert_eq!(render(&mut f.app, 24, 9), end);
     while render(&mut f.app, 24, 9) == end {
         f.app.handle_key(key(KeyCode::Left));
     }
-    assert_eq!(cursor(&mut f.app, 24, 9).1, 6);
+    assert_eq!(cursor(&mut f.app, 24, 9).1, 5);
     f.app.handle_key(key(KeyCode::Home));
     let screen = render(&mut f.app, 24, 9);
     assert!(tail(&screen, 3)[0].starts_with(" New task"), "{screen}");
     assert!(tail(&screen, 3)[2].starts_with('…'), "{screen}");
-    assert_eq!(cursor(&mut f.app, 24, 9), (21, 6));
+    assert_eq!(cursor(&mut f.app, 24, 9), (21, 5));
 }
 
 #[test]
@@ -298,7 +301,11 @@ fn delete_confirmation_shortens_a_huge_title_but_not_the_keys() {
 
     // Too narrow for anything else, the answer is what stays.
     let screen = render(&mut f.app, 20, 5);
-    assert_eq!(screen.lines().last(), Some(" open)? y/n"), "{screen}");
+    assert_eq!(
+        without_band_end(&screen).last(),
+        Some(&" open)? y/n"),
+        "{screen}"
+    );
 }
 
 #[test]
@@ -493,11 +500,8 @@ fn long_prompts_shorten_when_narrow() {
     let mut f = fixture();
     select(&mut f.app, f.later);
     f.app.handle_key(key(KeyCode::Char('d')));
-    let footer = render(&mut f.app, 40, 10)
-        .lines()
-        .last()
-        .unwrap()
-        .to_string();
+    let screen = render(&mut f.app, 40, 10);
+    let footer = without_band_end(&screen).last().unwrap().to_string();
     assert!(footer.starts_with(" Due: "), "{footer:?}");
 }
 
@@ -823,7 +827,10 @@ fn a_long_note_scrolls_with_the_cursor() {
     f.app.handle_paste(&text.join("\n"));
     let screen = render(&mut f.app, 40, 12);
     assert!(
-        screen.lines().last().unwrap().ends_with("line 11"),
+        without_band_end(&screen)
+            .last()
+            .unwrap()
+            .ends_with("line 11"),
         "{screen}"
     );
     assert!(tail(&screen, 4)[0].starts_with('…'), "{screen}");

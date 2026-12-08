@@ -74,7 +74,7 @@ fn no_match_leaves_the_list_empty_and_enter_does_nothing() {
     assert_eq!(names(&f.app), Vec::<String>::new());
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
     assert!(matches!(f.app.modal(), Modal::Pick(_)));
-    let screen = render(&mut f.app, 80, 20);
+    let screen = render(&mut f.app, 80, 21);
     assert!(screen.contains("No match"), "{screen}");
 }
 
@@ -153,7 +153,7 @@ fn a_reload_while_it_is_open_shows_projects_renamed_or_deleted_meanwhile() {
     assert_eq!(names(&f.app), ["Inbox", "nudo", "renamed"]);
     type_text(&mut f.app, "ren");
     assert_eq!(names(&f.app), ["renamed"]);
-    let screen = render(&mut f.app, 80, 20);
+    let screen = render(&mut f.app, 80, 21);
     assert!(screen.contains("renamed"), "{screen}");
     f.app.handle_key(key(KeyCode::Enter));
     assert_eq!(f.app.list().view(), View::Project(f.other));
@@ -171,7 +171,7 @@ fn the_popup_shows_the_input_and_the_matches() {
     let mut f = fixture();
     open_goto(&mut f.app);
     type_text(&mut f.app, "o");
-    let screen = render(&mut f.app, 80, 20);
+    let screen = render(&mut f.app, 80, 21);
     assert!(screen.contains("Go to project"), "{screen}");
     assert!(
         screen.lines().any(|l| l.trim_end().ends_with("  o")),

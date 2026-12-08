@@ -59,7 +59,7 @@ fn a_click_in_a_scrolled_sidebar_finds_the_view_under_it() {
     let ids: Vec<ProjectId> = extra.iter().map(|p| p.project.id).collect();
     let mut f = Fixture::standard().with_projects(extra).build();
     f.app.open_view(View::Project(ids[11]));
-    let s = render(&mut f.app, 100, 8);
+    let s = render(&mut f.app, 100, 9);
     assert!(f.app.scroll().sidebar > 0, "{s}");
     click(&mut f.app, spot(&s, "p10"));
     assert_eq!(f.app.list().view(), View::Project(ids[10]));
@@ -318,7 +318,7 @@ fn a_click_in_a_scrolled_list_finds_the_row_under_it() {
     for _ in 0..6 {
         f.app.handle_key(key(KeyCode::Down));
     }
-    let s = render(&mut f.app, 100, 11);
+    let s = render(&mut f.app, 100, 12);
     assert!(f.app.scroll().list > 0, "{s}");
     click(&mut f.app, spot(&s, "next week"));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later), "{s}");

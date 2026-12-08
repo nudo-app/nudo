@@ -19,7 +19,7 @@ use crate::tui::shared::keymap;
 
 const IN_LANGUAGE: &str = "NUDO_TEST_LANGUAGE";
 pub(super) const WIDTHS: [u16; 4] = [20, 30, 40, 60];
-pub(super) const HEIGHTS: [u16; 3] = [6, 10, 16];
+pub(super) const HEIGHTS: [u16; 3] = [7, 10, 16];
 
 /// Runs the ignored tests of `module` (a `module_path!()`) in a child process that speaks
 /// `lang`.
@@ -141,7 +141,7 @@ macro_rules! language_layout_tests {
 }
 
 pub(super) fn last_rows(screen: &str, rows: usize) -> Vec<String> {
-    let all: Vec<&str> = screen.lines().collect();
+    let all = without_band_end(screen);
     all[all.len().saturating_sub(rows)..]
         .iter()
         .map(ToString::to_string)
@@ -500,7 +500,9 @@ pub(super) fn delete_question_keeps_its_answer() {
             for height in HEIGHTS {
                 let screen = render(&mut app, width, height);
                 assert!(
-                    screen.trim_end().ends_with("y/n"),
+                    without_band_end(&screen)
+                        .last()
+                        .is_some_and(|l| l.trim_end().ends_with("y/n")),
                     "{width}x{height}:\n{screen}"
                 );
                 assert_fits(&screen, width, "delete");

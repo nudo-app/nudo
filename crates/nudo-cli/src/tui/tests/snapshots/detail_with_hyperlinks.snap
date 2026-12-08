@@ -29,10 +29,10 @@ description: "127x34: `due today` open beside the list, its notes with links the
 |│                              ││                                                ││ See the docs, https://example.com/bare    █|
 |│                              ││                                                ││ and                                       █|
 |│                              ││                                                ││ the plan ./plan.md.                       █|
-|│                              ││                                                ││                                           █|
+|│                              ││                                                ││                                           │|
 |│                              ││                                                ││ a picture and a link text long enough to  │|
 |│                              ││                                                ││ wrap onto the next row of the detail.     │|
-|│                              ││                                                ││                                           │|
 |╰──────────────────────────────╯╰────────────────────────────────────────────────╯╰───────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  esc close  ← tasks  a add  x done  d due  e edit  n notes  del delete  tab view  s search  c completed  q quit        ? help |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

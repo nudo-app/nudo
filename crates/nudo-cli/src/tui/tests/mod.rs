@@ -28,6 +28,15 @@ use polled_worker::{PolledWorker, fake_channels};
 
 const TODAY: &str = "2026-10-19";
 
+/// The rows of a screen above the half row of padding the footer band ends with.
+fn without_band_end(screen: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = screen.lines().collect();
+    if lines.last().is_some_and(|l| l.starts_with('▀')) {
+        lines.pop();
+    }
+    lines
+}
+
 fn day(s: &str) -> NaiveDate {
     s.parse().unwrap()
 }

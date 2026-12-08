@@ -292,7 +292,7 @@ fn another_project_is_the_one_the_view_shows() {
 fn the_footer_lists_the_dashboards_keys_and_no_help() {
     let mut f = opened();
     let screen = f.screen();
-    let last = screen.lines().last().unwrap();
+    let last = *without_band_end(&screen).last().unwrap();
     assert!(last.contains("tab") && last.contains("esc"), "{last}");
     assert!(!last.contains('?'), "{last}");
 }

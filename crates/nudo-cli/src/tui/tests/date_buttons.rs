@@ -49,7 +49,7 @@ fn due_of(effect: Option<Effect>) -> (String, Option<chrono::NaiveDate>) {
 fn the_row_is_below_the_input_with_the_words_it_writes() {
     let mut f = adding("buy milk");
     let screen = render(&mut f.app, SIZE.0, SIZE.1);
-    let rows: Vec<&str> = screen.lines().collect();
+    let rows = without_band_end(&screen);
     let last = rows.last().unwrap();
     for word in ["@today", "@tomorrow", "@+2d", "@monday"] {
         assert!(last.contains(word), "{word} in:\n{screen}");

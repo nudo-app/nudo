@@ -28,7 +28,7 @@ fn the_sidebar_shows_the_translated_inbox_and_views() {
 fn the_main_screen_has_spanish_text() {
     speak("es");
     let mut f = fixture();
-    for height in [10, 16] {
+    for height in [11, 16] {
         let screen = render(&mut f.app, 100, height);
         assert!(screen.contains("⏷ Vencidas"), "{screen}");
         assert!(screen.contains("ayuda"), "{screen}");

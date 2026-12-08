@@ -303,7 +303,7 @@ fn a_section_header_keeps_the_last_task_open() {
     press(&mut f, KeyCode::Up);
     assert!(f.app.selected_task().is_none(), "on the Today header");
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
-    assert!(render(&mut f.app, 127, 21).contains("SUBTASKS  0/1"));
+    assert!(render(&mut f.app, 127, 22).contains("SUBTASKS  0/1"));
 
     // The keys of the panel reach that task even with a header selected.
     press(&mut f, KeyCode::Right);
@@ -363,7 +363,7 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     let mut f = Fixture::standard().with_sidebar(false).build();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    let screen = render(&mut f.app, 100, 22);
+    let screen = render(&mut f.app, 100, 23);
     assert!(
         screen.contains("SUBTASKS") && screen.contains("⏷ Overdue"),
         "{screen}"
@@ -371,7 +371,7 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Left);
     assert_eq!(f.app.focus(), Focus::Sidebar);
-    let screen = render(&mut f.app, 100, 20);
+    let screen = render(&mut f.app, 100, 21);
     assert!(!screen.contains("SUBTASKS"), "{screen}");
     assert!(screen.contains("⏷ Overdue"), "{screen}");
 }
@@ -380,7 +380,10 @@ fn without_room_for_both_only_the_focused_panel_shows() {
 fn the_footer_follows_the_focus() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    let footer = |app: &mut App| render(app, 140, 10).lines().last().unwrap().to_string();
+    let footer = |app: &mut App| {
+        let screen = render(app, 140, 10);
+        without_band_end(&screen).last().unwrap().to_string()
+    };
 
     let line = footer(&mut f.app);
     assert!(line.contains("→ open"), "{line}");
@@ -511,11 +514,8 @@ fn a_list_of_hidden_completed_tasks_offers_no_task_key() {
     set_tasks(&mut f.app, vec![only]);
     f.show_done(CompletedFilter::Hidden);
 
-    let line = render(&mut f.app, 140, 10)
-        .lines()
-        .last()
-        .unwrap()
-        .to_string();
+    let screen = render(&mut f.app, 140, 10);
+    let line = without_band_end(&screen).last().unwrap().to_string();
 
     for hint in ["x", "d due", "e edit", "n notes", "del delete", "→ open"] {
         assert!(!line.contains(hint), "{hint}: {line}");
@@ -656,7 +656,7 @@ fn the_task_keys_come_back_when_a_task_is_selected() {
 /// The top-left corner of the frame at column `x`, below the header and the blank row, with
 /// its color.
 fn frame_corner(app: &mut App, x: u16) -> (String, ratatui::style::Color) {
-    let mut terminal = Terminal::new(TestBackend::new(127, 20)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(127, 21)).unwrap();
     draw(&mut terminal, app);
     let cell = &terminal.backend().buffer()[(x, 2)];
     (cell.symbol().to_string(), cell.fg)
@@ -703,7 +703,7 @@ fn moving_the_focus_does_not_rewrap_the_panels() {
     press(&mut f, KeyCode::Right);
     // Everything but the footer, which follows the focus; frame lines count as blanks.
     let panels = |app: &mut App| {
-        let screen = render(app, 127, 20);
+        let screen = render(app, 127, 21);
         screen
             .lines()
             .take(19)
@@ -778,10 +778,10 @@ fn the_selection_bar_sits_on_the_frame_of_the_focused_panel() {
     let selection = f.app.chrome().theme().selection_bg();
     let mut row = |focus: Focus| {
         f.focus(focus);
-        let mut terminal = Terminal::new(TestBackend::new(127, 20)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(127, 21)).unwrap();
         draw(&mut terminal, &mut f.app);
         let buffer = terminal.backend().buffer().clone();
-        let y = (0..20)
+        let y = (0..21)
             .find(|&y| {
                 let line: String = (0..127).map(|x| buffer[(x, y)].symbol()).collect();
                 line.contains(&title)

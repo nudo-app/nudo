@@ -10,7 +10,11 @@ fn in_sidebar() -> Fixture {
 
 fn footer(app: &mut App, width: u16) -> String {
     let screen = render(app, width, 24);
-    let rows: Vec<_> = screen.lines().rev().take(4).collect();
+    let rows: Vec<_> = without_band_end(&screen)
+        .into_iter()
+        .rev()
+        .take(4)
+        .collect();
     rows.into_iter().rev().collect::<Vec<_>>().join("\n")
 }
 

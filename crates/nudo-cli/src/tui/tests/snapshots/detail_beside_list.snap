@@ -29,10 +29,10 @@ description: "127x34: `due today` open beside the list, with its subtask and not
 |│                              ││                                                ││ Notes with bold and code in them.         █|
 |│                              ││                                                ││                                           █|
 |│                              ││                                                ││ • the first point                         █|
-|│                              ││                                                ││ • the second point                        █|
+|│                              ││                                                ││ • the second point                        │|
 |│                              ││                                                ││ • a third point, long enough to wrap onto │|
 |│                              ││                                                ││   the next row of the detail panel        │|
-|│                              ││                                                ││                                           │|
 |╰──────────────────────────────╯╰────────────────────────────────────────────────╯╰───────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  esc close  ← tasks  a add  x done  d due  e edit  n notes  del delete  tab view  s search  c completed  q quit        ? help |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

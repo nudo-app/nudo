@@ -87,17 +87,18 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         footer::max_rows(screen.height),
     );
     map.input = footer.input();
-    // The footer sits on a band of its own color, which starts half a row above it, to set
-    // it off the panels.
+    // The footer sits on a band of its own color, which starts half a row above it and ends
+    // half a row below it, to set it off the panels and center the text.
     let band = match footer.height() {
         0 => 0,
-        rows => rows + 1,
+        rows => rows + 2,
     };
     let [main, band_area] =
         Layout::vertical([Constraint::Min(1), Constraint::Length(band)]).areas(screen);
     let footer_area = Rect {
         y: band_area.y.saturating_add(1).min(band_area.bottom()),
-        height: band_area.height.saturating_sub(1),
+        // On a short screen the text wins over the bottom padding.
+        height: footer.height().min(band_area.height.saturating_sub(1)),
         ..band_area
     };
     if let Some(props) = dashboard_props(app) {
@@ -133,6 +134,15 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         for x in band_area.left()..band_area.right() {
             frame.buffer_mut()[(x, band_area.y)]
                 .set_symbol("▄")
+                .set_style(style);
+        }
+    }
+    // Below the text goes the same: the upper half of the last row takes the band's color.
+    if footer_area.bottom() < band_area.bottom() {
+        let style = ratatui::style::Style::new().fg(surface);
+        for x in band_area.left()..band_area.right() {
+            frame.buffer_mut()[(x, band_area.bottom() - 1)]
+                .set_symbol("▀")
                 .set_style(style);
         }
     }

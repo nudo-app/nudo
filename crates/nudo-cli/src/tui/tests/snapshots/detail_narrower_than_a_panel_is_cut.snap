@@ -32,7 +32,7 @@ description: "28x34: `due today` alone in 28 columns, less than a panel: drawn a
 |╭───────────────╮           |
 |│ SUBTASKS  0/1 ╰───────────|
 |                            |
-|                            |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  esc close  ← tasks  a add |
 |  x done  d due      ? help |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

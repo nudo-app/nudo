@@ -5,16 +5,16 @@ description: "100x16: the list beside the sidebar in German, the longest languag
 | ⚙ nudo [git] (/srv/code/nudo)                                                  erledigt: heute ✕   |
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭────────────────────────────── [erledigte] [Labels] [suchen] ─────╮|
-|│  ● host:7878                 ││ ⏷ Überfällig  1                                                  █|
-|│───────────────────────────── │▐   ○ late one                                                     █|
-|│  Heute                     3 │▐     ◷ 15. Okt                                                    █|
-|│  Bald                      2 ││                                                                  █|
-|│  Alle                      7 ││ ⏷ Heute  2                                                       █|
-|│───────────────────────────── ││ ⏷ ○ due today                                                    │|
-|│  Eingang                     ││   ╰──○ a subtask                                                 │|
-|│───────────────────────────── ││                                                                  │|
-|│▌ nudo                      5 ││ ⏷ Bald  1                                                        │|
+|│───────────────────────────── ││ ⏷ Überfällig  1                                                  █|
+|│  Heute                     3 │▐   ○ late one                                                     █|
+|│  Bald                      2 │▐     ◷ 15. Okt                                                    █|
+|│  Alle                      7 ││                                                                  █|
+|│───────────────────────────── ││ ⏷ Heute  2                                                       │|
+|│  Eingang                     ││ ⏷ ○ due today                                                    │|
+|│───────────────────────────── ││   ╰──○ a subtask                                                 │|
+|│▌ nudo                      5 ││                                                                  │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  a neu  x erledigt  d fällig  e ändern  n Notizen  del löschen  → öffnen  tab Ansicht  s suchen    |
 |  c erledigte  q beenden                                                                    ? Hilfe |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|
