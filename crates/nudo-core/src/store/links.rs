@@ -335,6 +335,44 @@ mod tests {
     }
 
     #[test]
+    fn an_azure_pull_request_registers_its_source_after_one_new_client_resolve() {
+        let (mut store, _) = store_with_task("t");
+        // An old client created the project under the SSH key; the new one sends the
+        // repo path of ADR 0094 as the key and the old key as an alias.
+        let identity = ProjectIdentity {
+            key: "ssh.dev.azure.com/v3/acme/app/mobile".into(),
+            aliases: Vec::new(),
+            name: "mobile".into(),
+            kind: ProjectKind::Git,
+            root: "/src/mobile".into(),
+        };
+        let project = store.resolve_project(&identity, "laptop").unwrap().id;
+        let task = add_task(&mut store, project, "in mobile");
+        let new_client = ProjectIdentity {
+            key: "dev.azure.com/acme/app/mobile".into(),
+            aliases: vec![identity.key.clone()],
+            ..identity
+        };
+        assert_eq!(
+            store.resolve_project(&new_client, "laptop").unwrap().id,
+            project
+        );
+
+        store
+            .link_task(
+                task,
+                "https://dev.azure.com/acme/app/_git/mobile/pullrequest/5",
+                None,
+                false,
+            )
+            .unwrap();
+        assert_eq!(
+            remotes(&store),
+            [("azure:dev.azure.com/acme/app/mobile".into(), project)]
+        );
+    }
+
+    #[test]
     fn a_repo_of_another_project_or_of_none_is_linked_but_not_registered() {
         let (mut store, task) = store_with_task("t");
         other_project(&mut store);

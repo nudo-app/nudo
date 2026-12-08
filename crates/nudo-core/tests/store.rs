@@ -3583,6 +3583,43 @@ fn a_remote_that_changes_at_the_same_path_leaves_the_old_key_as_an_alias() {
 }
 
 #[test]
+fn an_old_and_a_new_client_find_one_project_for_a_known_forge_remote() {
+    const NEW: &str = "dev.azure.com/acme/app/mobile";
+    const OLD: &str = "ssh.dev.azure.com/v3/acme/app/mobile";
+
+    // An old client creates the project; a new one finds it through the old key, without
+    // rekeying it.
+    let mut store = Store::open_in_memory().unwrap();
+    let old = store
+        .resolve_project(&git_identity(OLD, "/src/mobile"), MACHINE)
+        .unwrap();
+    let new = store
+        .resolve_project(
+            &with_aliases(git_identity(NEW, "/home/x/mobile"), &[OLD]),
+            "server",
+        )
+        .unwrap();
+    assert_eq!(new.id, old.id);
+    assert_eq!(new.key, OLD);
+    assert_eq!(store.list_projects(None).unwrap().len(), 1);
+
+    // A new client creates it; an old one finds it through the old key it stored.
+    let mut store = Store::open_in_memory().unwrap();
+    let new = store
+        .resolve_project(
+            &with_aliases(git_identity(NEW, "/src/mobile"), &[OLD]),
+            MACHINE,
+        )
+        .unwrap();
+    assert_eq!(new.key, NEW);
+    let old = store
+        .resolve_project(&git_identity(OLD, "/home/x/mobile"), "server")
+        .unwrap();
+    assert_eq!(old.id, new.id);
+    assert_eq!(store.list_projects(None).unwrap().len(), 1);
+}
+
+#[test]
 fn a_path_key_is_not_kept_when_the_repo_gains_a_remote() {
     let mut store = Store::open_in_memory().unwrap();
     let project = store

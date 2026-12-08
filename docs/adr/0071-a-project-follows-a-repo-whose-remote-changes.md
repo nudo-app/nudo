@@ -1,6 +1,6 @@
 # 0071. A project follows a repo whose remote changes
 
-- Status: Accepted; amends [0014](0014-moved-projects-repaired-with-nudo-link.md) and [0023](0023-identify-a-repo-by-all-its-remotes.md)
+- Status: Accepted; amends [0014](0014-moved-projects-repaired-with-nudo-link.md) and [0023](0023-identify-a-repo-by-all-its-remotes.md), amended by [0095](0095-project-keys-use-the-forges-repo-path.md)
 - Date: 2026-11-29
 
 ## Context

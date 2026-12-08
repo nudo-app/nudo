@@ -176,6 +176,55 @@ fn ssh_aliases_are_mapped_to_the_real_host() {
 }
 
 #[test]
+fn a_remote_of_a_known_forge_is_keyed_by_its_repo_path_with_the_old_key_as_an_alias() {
+    let tmp = TempDir::new().unwrap();
+    let ssh = tmp.path().join("ssh");
+    let https = tmp.path().join("https");
+    let plain = tmp.path().join("plain");
+    init_repo(&ssh, Some("git@ssh.dev.azure.com:v3/Acme/app/mobile"));
+    init_repo(
+        &https,
+        Some("https://acme@dev.azure.com/acme/app/_git/mobile"),
+    );
+    init_repo(&plain, Some("git@github.com:o/r.git"));
+
+    let via_ssh = resolve(&ssh);
+    assert_eq!(via_ssh.key, "dev.azure.com/acme/app/mobile");
+    assert_eq!(via_ssh.aliases, ["ssh.dev.azure.com/v3/acme/app/mobile"]);
+    let via_https = resolve(&https);
+    assert_eq!(via_https.key, via_ssh.key);
+    assert_eq!(via_https.aliases, ["dev.azure.com/acme/app/_git/mobile"]);
+    // A key that needs no rewriting has no alias.
+    let plain = resolve(&plain);
+    assert_eq!(plain.key, "github.com/o/r");
+    assert_eq!(plain.aliases, Vec::<String>::new());
+}
+
+#[test]
+fn without_origin_the_keys_come_before_the_old_keys() {
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("both");
+    init_repo(&repo, None);
+    git(
+        &repo,
+        &[
+            "remote",
+            "add",
+            "az",
+            "git@ssh.dev.azure.com:v3/acme/app/mobile",
+        ],
+    );
+    git(&repo, &["remote", "add", "fj", "git@forgejo:xleon/foo.git"]);
+
+    let id = resolve(&repo);
+    assert_eq!(id.key, "dev.azure.com/acme/app/mobile");
+    assert_eq!(
+        id.aliases,
+        ["forgejo/xleon/foo", "ssh.dev.azure.com/v3/acme/app/mobile"]
+    );
+}
+
+#[test]
 fn repo_without_remote_uses_its_root_path() {
     let tmp = TempDir::new().unwrap();
     let repo = tmp.path().join("local-only");

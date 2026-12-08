@@ -1,6 +1,6 @@
 # 0010. Project identity from the repo root and its remote
 
-- Status: Accepted, amended by [0023](0023-identify-a-repo-by-all-its-remotes.md)
+- Status: Accepted, amended by [0023](0023-identify-a-repo-by-all-its-remotes.md) and [0095](0095-project-keys-use-the-forges-repo-path.md)
 - Date: 2026-10-19
 
 ## Context

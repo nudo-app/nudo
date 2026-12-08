@@ -10,12 +10,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::Result;
 use crate::model::ProjectKind;
+use crate::remote::repo_key;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectIdentity {
     /// Stable key: normalized remote (`forgejo.example.com/xleon/foo`) or absolute path.
     pub key: String,
-    /// More keys of the same repo: its other remotes, when none is called `origin`.
+    /// More keys of the same repo: the key a known forge's remote had before ADR 0095 wrote
+    /// it as the forge's repo path, so that a project created by an older client is found,
+    /// and its other remotes, when none is called `origin`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
     pub name: String,
@@ -67,7 +70,7 @@ pub fn resolve_with(
 /// up in that project.
 fn remote_keys(root: &Path, ssh_host: &impl Fn(&str) -> Option<String>) -> Vec<String> {
     let names = git(root, &["remote"]).unwrap_or_default();
-    let mut remotes: Vec<(&str, String)> = names
+    let mut remotes: Vec<(&str, String, Option<String>)> = names
         .lines()
         .filter_map(|name| {
             let url = git(root, &["config", "--get", &format!("remote.{name}.url")])?;
@@ -77,18 +80,27 @@ fn remote_keys(root: &Path, ssh_host: &impl Fn(&str) -> Option<String>) -> Vec<S
             } else {
                 remote.host
             };
-            let key = format!("{}/{}", host.to_lowercase(), remote.path.to_lowercase());
-            Some((name, key))
+            let legacy = format!("{}/{}", host.to_lowercase(), remote.path.to_lowercase());
+            let key = repo_key(&host, &remote.path).unwrap_or_else(|| legacy.clone());
+            let legacy = (legacy != key).then_some(legacy);
+            Some((name, key, legacy))
         })
         .collect();
-    if let Some(origin) = remotes.iter().position(|(name, _)| *name == "origin") {
-        return vec![remotes.swap_remove(origin).1];
+    if let Some(origin) = remotes.iter().position(|(name, ..)| *name == "origin") {
+        let (_, key, legacy) = remotes.swap_remove(origin);
+        return std::iter::once(key).chain(legacy).collect();
     }
     if remotes.len() > 1 {
-        remotes.retain(|(name, _)| *name != "upstream");
+        remotes.retain(|(name, ..)| *name != "upstream");
     }
+    // The keys first, so that the first of them is the project's key; then the legacy ones.
     let mut keys: Vec<String> = Vec::new();
-    for (_, key) in remotes {
+    let legacies: Vec<Option<String>> = remotes.iter().map(|r| r.2.clone()).collect();
+    for key in remotes
+        .into_iter()
+        .map(|r| r.1)
+        .chain(legacies.into_iter().flatten())
+    {
         if !keys.contains(&key) {
             keys.push(key);
         }

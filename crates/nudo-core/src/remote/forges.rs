@@ -58,6 +58,9 @@ const fn issue(pattern: &'static [Seg], marker: &'static str, own: bool) -> Shap
     }
 }
 
+/// The canonical host of Azure DevOps, which every other host of the forge is rewritten to.
+pub(super) const AZURE_HOST: &str = "dev.azure.com";
+
 /// How a host and the path after it are rewritten to the forge's canonical form.
 #[derive(Clone, Copy)]
 enum Canon {
@@ -371,6 +374,17 @@ fn find<'a>(
     None
 }
 
+/// `host` and `segments` in the canonical form of the forge `service`, as its rows write
+/// the source of an item; `None` for a service that is not in the table.
+pub(super) fn canonical_of(
+    service: &str,
+    host: &str,
+    segments: &[&str],
+) -> Option<(String, Vec<String>)> {
+    let forge = rows_of_service(service).next()?;
+    Some(canonical(forge.canon, host, segments))
+}
+
 fn canonical(canon: Canon, host: &str, segments: &[&str]) -> (String, Vec<String>) {
     let owned = || segments.iter().map(ToString::to_string).collect();
     match canon {
@@ -384,10 +398,7 @@ fn canonical(canon: Canon, host: &str, segments: &[&str]) -> (String, Vec<String
                     all => all,
                 };
                 let path = std::iter::once(org).chain(rest.iter().copied());
-                (
-                    "dev.azure.com".to_string(),
-                    path.map(String::from).collect(),
-                )
+                (AZURE_HOST.to_string(), path.map(String::from).collect())
             }
             None => (host.to_string(), owned()),
         },

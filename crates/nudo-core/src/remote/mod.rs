@@ -3,7 +3,10 @@
 //! identity. `forges` holds the table of forges, `web` the identity of any other URL.
 
 mod forges;
+mod key;
 mod web;
+
+pub use key::repo_key;
 
 use crate::model::{LinkKind, TaskLink};
 use crate::{Error, Result};
