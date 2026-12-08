@@ -7,6 +7,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::detail::{DetailLine, DetailPane, selected_line};
+use super::detail_labels::SubtaskPills;
 use super::detail_section::{SECTION_LEAD, section_header};
 use super::panel::{dashed_rule, gap_owner, half_line};
 use super::row_layout::{ids_width, row_marks};
@@ -99,13 +100,23 @@ impl DetailPane<'_> {
         scroll.max(bottom.saturating_sub(height)).min(top)
     }
 
-    /// The labels of a subtask as pills after its title, in `room` columns: only in the
+    /// What the pills of this detail's subtasks depend on.
+    fn subtask_pills(&self) -> SubtaskPills {
+        SubtaskPills {
+            theme: self.theme,
+            icons: self.icons,
+            stage: self.stage_pill,
+            today: self.today,
+        }
+    }
+
+    /// The pills of a subtask after its title, in `room` columns: only in the
     /// comfortable density, and only when they all fit.
     fn inline_labels(&self, sub: &Task, room: usize) -> Option<Vec<Span<'static>>> {
         if self.density != Density::Comfortable {
             return None;
         }
-        detail_labels::subtask_inline_pills(sub, self.theme, self.icons, self.stage_pill, room)
+        detail_labels::subtask_inline_pills(sub, &self.subtask_pills(), room)
     }
 
     /// The lines of a subtask's labels under its title: none when they `follow` it.
@@ -113,7 +124,7 @@ impl DetailPane<'_> {
         if follow {
             return Vec::new();
         }
-        detail_labels::subtask_label_lines(sub, self.theme, self.icons, self.stage_pill, width)
+        detail_labels::subtask_label_lines(sub, &self.subtask_pills(), width)
     }
 
     /// A subtask's title, wrapped after its check, the lines after the first under its id,

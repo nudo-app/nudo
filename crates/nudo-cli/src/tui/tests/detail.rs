@@ -708,3 +708,65 @@ fn a_quote_in_the_notes_or_a_comment_stays_where_its_text_is() {
         }
     }
 }
+
+/// The detail of `due today` with its subtask "a subtask" waiting for "late one", due
+/// `due`, in `density`.
+fn subtask_pills_screen(density: nudo_core::config::Density, due: Option<&str>) -> String {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    super::dependencies::depend(&mut tasks, f.child, f.late);
+    let sub = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    sub.due_date = due.map(|d| d.parse().unwrap());
+    set_tasks(&mut f.app, tasks);
+    f.app.set_density(density);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    render(&mut f.app, 127, 44)
+}
+
+#[test]
+fn a_blocked_subtask_shows_waiting_after_its_date_inline_in_comfortable() {
+    let screen = subtask_pills_screen(nudo_core::config::Density::Comfortable, Some("2026-10-24"));
+    let line = screen
+        .lines()
+        .find(|l| l.contains("○ a subtask"))
+        .unwrap_or_else(|| panic!("no subtask in:\n{screen}"));
+    let (date, waiting) = (line.find("Sat"), line.find("waiting"));
+    assert!(date.is_some() && waiting.is_some(), "{screen}");
+    assert!(date < waiting, "{screen}");
+}
+
+#[test]
+fn a_blocked_subtask_shows_waiting_below_its_title_in_compact() {
+    let screen = subtask_pills_screen(nudo_core::config::Density::Compact, None);
+    let lines: Vec<&str> = screen.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.contains("○ a subtask"))
+        .unwrap_or_else(|| panic!("no subtask in:\n{screen}"));
+    assert!(!lines[at].contains("waiting"), "{screen}");
+    assert!(lines[at + 1].contains("waiting"), "{screen}");
+}
+
+#[test]
+fn a_completed_subtask_shows_neither_its_date_nor_waiting() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    super::dependencies::depend(&mut tasks, f.child, f.late);
+    let sub = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    sub.due_date = Some("2026-10-24".parse().unwrap());
+    sub.completed_at = Some(sub.created_at);
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let screen = render(&mut f.app, 127, 44);
+    let line = screen
+        .lines()
+        .find(|l| l.contains("a subtask") && l.contains('✓'))
+        .or_else(|| screen.lines().rfind(|l| l.contains("a subtask")))
+        .unwrap_or_else(|| panic!("no subtask in:\n{screen}"));
+    assert!(
+        !line.contains("waiting") && !line.contains("Sat"),
+        "{screen}"
+    );
+}

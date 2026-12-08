@@ -2,12 +2,13 @@
 //! title, and where each of the open task's pills is on screen, so that a click on one
 //! takes its label off the task.
 
+use chrono::NaiveDate;
 use nudo_core::config::Density;
 use nudo_core::model::Task;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
-use super::pills::{Pill, label_pills, stage_pill_of, stage_to_show};
+use super::pills::{Pill, due_label, label_pills, stage_pill_of, stage_to_show, waiting_pill};
 use super::row_layout::{PillLine, wrapped_pills};
 use crate::tui::shared::text::{Join, to_u16};
 use crate::tui::shared::theme::Theme;
@@ -116,48 +117,67 @@ pub(super) fn title_with_labels(
     (title, spots, Some((at, plain)))
 }
 
-/// A subtask's pills: its stage first when `stage` says to show it, then its labels.
-fn subtask_pills(task: &Task, icons: bool, theme: Theme, stage: bool) -> Vec<Pill> {
-    let stage = stage_to_show(task).filter(|_| stage);
-    stage
-        .map(|stage| stage_pill_of(stage, icons, theme))
+/// What a subtask's pills depend on besides the subtask itself.
+#[derive(Clone, Copy)]
+pub(super) struct SubtaskPills {
+    pub(super) theme: Theme,
+    pub(super) icons: bool,
+    /// Whether the stage pill is shown.
+    pub(super) stage: bool,
+    /// The client's today, for the due date.
+    pub(super) today: NaiveDate,
+}
+
+impl SubtaskPills {
+    /// A subtask's pills, in the list's order: its stage when `stage` says to show it, its
+    /// due date in full (none on a completed one), "waiting" when an open dependency blocks
+    /// it, then its labels.
+    fn of(&self, task: &Task) -> Vec<Pill> {
+        let Self {
+            theme,
+            icons,
+            stage,
+            today,
+        } = *self;
+        let stage = stage_to_show(task).filter(|_| stage);
+        let due = task
+            .due_date
+            .filter(|_| !task.is_completed())
+            .map(|due| due_label(due, task.due_time, today, icons, theme));
+        stage
+            .map(|stage| stage_pill_of(stage, icons, theme))
+            .into_iter()
+            .chain(due)
+            .chain(task.is_blocked().then(|| waiting_pill(theme)))
+            .chain(label_pills(task, theme))
+            .collect()
+    }
+}
+
+/// A subtask's pills (see [`SubtaskPills`]), wrapped on lines `width` columns wide and
+/// lined up with its title: none when it has none. They cannot be clicked off.
+pub(super) fn subtask_label_lines(
+    task: &Task,
+    pills: &SubtaskPills,
+    width: usize,
+) -> Vec<(Line<'static>, Join)> {
+    pill_lines_at(&pills.of(task), pills.icons, width, SUBTASK_INDENT)
         .into_iter()
-        .chain(label_pills(task, theme))
+        .map(|(line, _)| (line, Join::Break))
         .collect()
 }
 
-/// A subtask's pills (its stage when `stage` is set, and its labels), wrapped on lines
-/// `width` columns wide and lined up with its title: none when it has none. They cannot be
-/// clicked off.
-pub(super) fn subtask_label_lines(
-    task: &Task,
-    theme: Theme,
-    icons: bool,
-    stage: bool,
-    width: usize,
-) -> Vec<(Line<'static>, Join)> {
-    pill_lines_at(
-        &subtask_pills(task, icons, theme, stage),
-        icons,
-        width,
-        SUBTASK_INDENT,
-    )
-    .into_iter()
-    .map(|(line, _)| (line, Join::Break))
-    .collect()
-}
-
-/// A subtask's pills (its stage when `stage` is set, and its labels) to follow its title on
-/// its last line, a space before each, when all of them fit in `room` columns; `None` when
-/// it has none or one does not fit, so that they all go below the title.
+/// A subtask's pills (see [`SubtaskPills`]) to follow its title on its last line, a space
+/// before each, when all of them fit in `room` columns; `None` when it has none or one does
+/// not fit, so that they all go below the title.
 pub(super) fn subtask_inline_pills(
     task: &Task,
-    theme: Theme,
-    icons: bool,
-    stage: bool,
+    pills: &SubtaskPills,
     room: usize,
 ) -> Option<Vec<Span<'static>>> {
-    let pills: Vec<Vec<Span<'static>>> = subtask_pills(task, icons, theme, stage)
+    let icons = pills.icons;
+    let pills: Vec<Vec<Span<'static>>> = pills
+        .of(task)
         .iter()
         .map(|pill| pill.spans(icons))
         .collect();
