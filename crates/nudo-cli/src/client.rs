@@ -357,14 +357,29 @@ impl Client {
         self.delete(&format!("/tasks/{task}/links/{link}"))
     }
 
-    /// The task that has the item at `url`, deleted or not; a `not_found` error if the
-    /// item is free.
+    /// The task of the oldest live link to the item at `url`, deleted or not; a
+    /// `not_found` error if no task has it. For the list of every task, see
+    /// [`Client::tasks_for_url`].
     pub fn task_for_url(&self, url: &str, service: Option<&str>) -> Result<Task> {
         let query = LinkQuery {
             url: url.to_string(),
             service: service.map(str::to_string),
         };
         self.get(&format!("/links?{}", query_string(&query)))
+    }
+
+    /// Every task with a live link to the item at `url`, deleted or not, the oldest link
+    /// first; empty if there is none. Needs `API_VERSION_SHARED_LINKS` (ADR 0094).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "`nudo remote find` calls it from the next change")
+    )]
+    pub fn tasks_for_url(&self, url: &str, service: Option<&str>) -> Result<Vec<Task>> {
+        let query = LinkQuery {
+            url: url.to_string(),
+            service: service.map(str::to_string),
+        };
+        self.get(&format!("/links/tasks?{}", query_string(&query)))
     }
 
     /// The labels of a project, by name, with their open tasks.
@@ -1298,14 +1313,24 @@ pub(crate) mod tests {
         let found = client.task_for_url(&item.url, None).unwrap();
         assert_eq!(found.id, task.id);
 
-        // On another task: refused.
-        let err = client.add_link(&other.short_id(), &item).unwrap_err();
-        assert_eq!(err.code(), "link_taken");
+        // On another task: its own link, and both are found.
+        let shared = client.add_link(&other.short_id(), &item).unwrap();
+        assert_ne!(shared.id, link.id);
+        let found = client.tasks_for_url(&item.url, None).unwrap();
+        let ids: Vec<_> = found.iter().map(|t| t.id).collect();
+        assert_eq!(ids, [task.id, other.id]);
 
         client
             .detach_link(&task.short_id(), &link.short_id())
             .unwrap();
         assert_eq!(client.task(&task.short_id()).unwrap().links, []);
+        let found = client.tasks_for_url(&item.url, None).unwrap();
+        assert_eq!(found.iter().map(|t| t.id).collect::<Vec<_>>(), [other.id]);
+        assert_eq!(client.task_for_url(&item.url, None).unwrap().id, other.id);
+        client
+            .detach_link(&other.short_id(), &shared.short_id())
+            .unwrap();
+        assert_eq!(client.tasks_for_url(&item.url, None).unwrap(), []);
         let err = client.task_for_url(&item.url, None).unwrap_err();
         assert_eq!(err.code(), "not_found");
         let err = client.detach_link(&task.short_id(), &link.short_id());

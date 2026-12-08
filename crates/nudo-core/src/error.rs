@@ -187,10 +187,6 @@ pub enum Error {
     #[error("a project named '{name}' already has key '{key}' (it has no path on this machine)")]
     ProjectExists { key: String, name: String },
 
-    /// The remote item is linked to another task, which still holds it (ADR 0038, point 5).
-    #[error("the item is already linked to task {}", crate::model::short_id(.task))]
-    LinkTaken { task: crate::model::TaskId },
-
     /// The dependency would close a cycle: `depends_on` already waits for `task`, directly
     /// or through other tasks, deleted ones included (ADR 0059, point 4).
     #[error(
@@ -304,7 +300,6 @@ impl Error {
             Self::NestedProject { .. } => "nested_project",
             Self::PathTaken { .. } => "path_taken",
             Self::ProjectExists { .. } => "project_exists",
-            Self::LinkTaken { .. } => "link_taken",
             Self::DependencyCycle { .. } => "dependency_cycle",
         }
     }
@@ -519,14 +514,6 @@ mod tests {
             assert_eq!(entity.as_str(), name);
         }
         assert_eq!(Entity::ProjectPath.to_string(), "project path");
-    }
-
-    #[test]
-    fn a_taken_link_names_the_task_that_holds_it() {
-        let task = crate::model::TaskId::from_uuid(uuid::Uuid::from_u128(0x00ab_c123));
-        let err = Error::LinkTaken { task };
-        assert_eq!(err.code(), "link_taken");
-        assert_eq!(err.to_string(), "the item is already linked to task abc123");
     }
 
     #[test]

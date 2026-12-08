@@ -133,7 +133,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 6);
+    assert_eq!(body["api_version"], 7);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -799,11 +799,11 @@ async fn links_are_added_found_by_url_and_unlinked() {
     assert_eq!(status, StatusCode::OK, "{same}");
     assert_eq!(same["id"], link["id"]);
 
-    // On another task: 409 `link_taken`.
+    // On another task: its own link, with 201.
     let other_uri = format!("/tasks/{other_short}/links");
-    let (status, err) = call(&app, "POST", &other_uri, Some(again)).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{err}");
-    assert_eq!(err["code"], "link_taken");
+    let (status, shared) = call(&app, "POST", &other_uri, Some(again)).await;
+    assert_eq!(status, StatusCode::CREATED, "{shared}");
+    assert_ne!(shared["id"], link["id"]);
 
     // Links come with their task, and the task is found by any form of the URL.
     let (_, read) = call(&app, "GET", &format!("/tasks/{short}"), None).await;
@@ -812,6 +812,12 @@ async fn links_are_added_found_by_url_and_unlinked() {
     let (status, found) = call(&app, "GET", find, None).await;
     assert_eq!(status, StatusCode::OK, "{found}");
     assert_eq!(found["id"], task["id"]);
+    // Every task of the item, the oldest link first.
+    let all = "/links/tasks?url=https%3A%2F%2Fgithub.com%2Facme%2Fapp%2Fpulls%2F7";
+    let (status, found) = call(&app, "GET", all, None).await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    let ids: Vec<_> = found.as_array().unwrap().iter().map(|t| &t["id"]).collect();
+    assert_eq!(ids, [&task["id"], &other["id"]]);
 
     // Unlinking by a fragment, only among the task's own links.
     let fragment = &link["id"].as_str().unwrap()[26..];
@@ -822,13 +828,22 @@ async fn links_are_added_found_by_url_and_unlinked() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, read) = call(&app, "GET", &format!("/tasks/{short}"), None).await;
     assert_eq!(read["links"], json!([]));
-    // Free again: no tombstone is found, and the other task can take it.
+    // The other task keeps its link: no tombstone is found, and `GET /links` answers it.
+    let (_, found) = call(&app, "GET", all, None).await;
+    assert_eq!(found.as_array().unwrap().len(), 1);
+    assert_eq!(found[0]["id"], other["id"]);
+    let (status, found) = call(&app, "GET", find, None).await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found["id"], other["id"]);
+    // Once it is detached too, nobody has it: `[]` and 404.
+    let shared_id = shared["id"].as_str().unwrap();
+    let (status, _) = call(&app, "DELETE", &format!("{other_uri}/{shared_id}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, found) = call(&app, "GET", all, None).await;
+    assert_eq!((status, &found), (StatusCode::OK, &json!([])));
     let (status, err) = call(&app, "GET", find, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{err}");
     assert_eq!(err["code"], "not_found");
-    let taken = json!({ "url": "https://github.com/acme/app/pull/7" });
-    let (status, _) = call(&app, "POST", &other_uri, Some(taken)).await;
-    assert_eq!(status, StatusCode::CREATED);
 }
 
 #[tokio::test]

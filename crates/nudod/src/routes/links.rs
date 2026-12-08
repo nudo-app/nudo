@@ -1,5 +1,5 @@
-//! Remote link routes: link a task to an issue or pull request, unlink it, and find the
-//! task that has an item (ADR 0038, ADR 0039). Links are read with their task, so there
+//! Remote link routes: link a task to an issue, a pull request or a web page, unlink it,
+//! and find the tasks that have an item (ADR 0038, 0039, 0094). Links are read with their task, so there
 //! is no route to list them. Both writes announce the task as `task_updated`.
 
 use axum::Json;
@@ -45,7 +45,8 @@ pub(crate) async fn delete_link(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The task that has the item at the URL, deleted or not; 404 if the item is free.
+/// The task of the oldest live link to the item at the URL, deleted or not; 404 if no
+/// task has it. Kept for clients that predate [`tasks_for_url`].
 pub(crate) async fn task_for_url(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<LinkQuery>,
@@ -53,11 +54,26 @@ pub(crate) async fn task_for_url(
     let task = state
         .store()
         .await
-        .task_for_url(&query.url, query.service.as_deref())?;
+        .tasks_for_url(&query.url, query.service.as_deref())?
+        .into_iter()
+        .next();
     task.map(Json).ok_or_else(|| {
         ApiError::from(nudo_core::Error::not_found(
             nudo_core::Entity::Link,
             &query.url,
         ))
     })
+}
+
+/// Every task with a live link to the item at the URL, deleted or not, the oldest link
+/// first: `[]` when there is none, never 404.
+pub(crate) async fn tasks_for_url(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<LinkQuery>,
+) -> ApiResult<Json<Vec<Task>>> {
+    let tasks = state
+        .store()
+        .await
+        .tasks_for_url(&query.url, query.service.as_deref())?;
+    Ok(Json(tasks))
 }

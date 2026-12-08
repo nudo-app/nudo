@@ -29,7 +29,7 @@ enum NudoApiExceptionKind {
   /// was looked up.
   notFound,
 
-  /// 409 (`ambiguous`, `nested_project`, `path_taken`, `project_exists`, `link_taken`,
+  /// 409 (`ambiguous`, `nested_project`, `path_taken`, `project_exists`,
   /// `dependency_cycle`).
   conflict,
 

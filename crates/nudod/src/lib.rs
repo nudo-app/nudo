@@ -269,6 +269,7 @@ pub fn router(state: AppState) -> Router {
             delete(dependencies::remove_dependency),
         )
         .route("/links", get(links::task_for_url))
+        .route("/links/tasks", get(links::tasks_for_url))
         .route("/labels", get(labels::list_labels))
         .route("/search", get(tasks::search))
         .route("/events", get(events::events))

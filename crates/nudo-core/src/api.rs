@@ -52,7 +52,9 @@ pub struct Health {
 /// - 5: a task has a stage, and the `stage` filter (ADR 0072).
 /// - 6: `GET /projects/{id}/completions` gives a project's completions in UTC quarter hours
 ///   (ADR 0088).
-pub const API_VERSION: u32 = 6;
+/// - 7: several tasks can link the same item, and `GET /links/tasks` finds them all
+///   (ADR 0094).
+pub const API_VERSION: u32 = 7;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -77,6 +79,10 @@ pub const API_VERSION_STAGES: u32 = 5;
 /// The API level that a project's completion history needs: a server below it has no
 /// `GET /projects/{id}/completions` (ADR 0088).
 pub const API_VERSION_COMPLETIONS: u32 = 6;
+
+/// The API level that shared links need: a server below it has no `GET /links/tasks`, and
+/// answers `link_taken` when a second task links an item (ADR 0094).
+pub const API_VERSION_SHARED_LINKS: u32 = 7;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -44,7 +44,6 @@ void main() {
       (409, 'nested_project', NudoApiExceptionKind.conflict),
       (409, 'path_taken', NudoApiExceptionKind.conflict),
       (409, 'project_exists', NudoApiExceptionKind.conflict),
-      (409, 'link_taken', NudoApiExceptionKind.conflict),
       (409, 'dependency_cycle', NudoApiExceptionKind.conflict),
       (429, 'too_many_attempts', NudoApiExceptionKind.tooManyAttempts),
       (405, 'method_not_allowed', NudoApiExceptionKind.badResponse),

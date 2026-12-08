@@ -1,6 +1,7 @@
-//! Links of tasks to issues and pull requests of forges (ADR 0038, amended by 0039). A
-//! remote item belongs to one task for good: detaching a link leaves its row as a
-//! tombstone, and linking the item again reuses that row. The live links travel inside
+//! Links of tasks to issues, pull requests and web pages (ADR 0038, amended by 0039 and
+//! 0094). Several tasks can link the same item, each with its own row; a task links it
+//! once: detaching a link leaves its row as a tombstone, and linking the item again from
+//! the same task reuses that row. The live links travel inside
 //! their task, read with one query per listing, and go with it when it is purged or its
 //! project is deleted (`ON DELETE CASCADE`). Linking and detaching leave the task's
 //! `updated_at` alone, as comments do.
@@ -32,11 +33,11 @@ impl Store {
     /// [`parse_item_url`] for `service`).
     ///
     /// - An item that the task already has gives back its link, unchanged.
-    /// - An item that another task holds fails with [`Error::LinkTaken`], even if that
-    ///   task is in the trash: restoring it brings its links back.
-    /// - An item whose link was detached is linked again in the same row, as if new: the
-    ///   remote's state is forgotten (the tombstone has heard no events) and its time is
-    ///   now.
+    /// - An item that other tasks hold gets a row of its own for this task (ADR 0094,
+    ///   point 4): a link, live or detached, of another task is never taken over.
+    /// - An item whose link the task detached is linked again in the same row, as if new:
+    ///   the remote's state is forgotten (the tombstone has heard no events) and its time
+    ///   is now.
     ///
     /// The item's source is registered for the task's project, so that a sync imports
     /// from it, only if it is not registered yet and its repo is a key of the project or
@@ -51,28 +52,25 @@ impl Store {
         let item = parse_item_url(url, service)?;
         let project = self.live_task(task)?.project_id;
         let tx = self.conn.transaction()?;
-        let existing: Option<(LinkId, TaskId, bool)> = tx
+        let existing: Option<(LinkId, bool)> = tx
             .query_row(
-                "SELECT id, task_id, detached_at IS NOT NULL FROM task_links
-                 WHERE source = ?1 AND kind = ?2 AND remote_id = ?3",
-                params![item.source, item.kind, item.remote_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                "SELECT id, detached_at IS NOT NULL FROM task_links
+                 WHERE task_id = ?1 AND source = ?2 AND kind = ?3 AND remote_id = ?4",
+                params![task, item.source, item.kind, item.remote_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;
         let now = Utc::now();
         let (id, created) = match existing {
-            Some((_, holder, false)) if holder != task => {
-                return Err(Error::LinkTaken { task: holder });
-            }
-            Some((id, _, false)) => (id, false),
-            Some((id, _, true)) => {
+            Some((id, false)) => (id, false),
+            Some((id, true)) => {
                 tx.execute(
                     "UPDATE task_links
-                     SET task_id = ?2, url = ?3, title = '', state = '', state_at = NULL,
-                         completed_task_at = NULL, created_at = ?4, updated_at = ?4,
+                     SET url = ?2, title = '', state = '', state_at = NULL,
+                         completed_task_at = NULL, created_at = ?3, updated_at = ?3,
                          detached_at = NULL
                      WHERE id = ?1",
-                    params![id, task, url, now],
+                    params![id, url, now],
                 )?;
                 (id, true)
             }
@@ -109,21 +107,23 @@ impl Store {
         Ok(link)
     }
 
-    /// The task with a live link to the item at `url`, deleted or not; `None` if the item
-    /// is free, which it is again once its link is detached. The item is found by the
-    /// identity derived from the URL, so any form of it finds the link.
-    pub fn task_for_url(&self, url: &str, service: Option<&str>) -> Result<Option<Task>> {
+    /// The tasks with a live link to the item at `url`, deleted or not, the oldest link
+    /// first; empty if no task has it, as it is again once every link is detached. The
+    /// item is found by the identity derived from the URL, so any form of it finds the
+    /// links.
+    pub fn tasks_for_url(&self, url: &str, service: Option<&str>) -> Result<Vec<Task>> {
         let item = parse_item_url(url, service)?;
-        let holder: Option<TaskId> = self
-            .conn
-            .query_row(
-                "SELECT task_id FROM task_links
-                 WHERE source = ?1 AND kind = ?2 AND remote_id = ?3 AND detached_at IS NULL",
-                params![item.source, item.kind, item.remote_id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        holder.map(|id| self.task(id)).transpose()
+        let mut stmt = self.conn.prepare(
+            "SELECT task_id FROM task_links
+             WHERE source = ?1 AND kind = ?2 AND remote_id = ?3 AND detached_at IS NULL
+             ORDER BY created_at, id",
+        )?;
+        let holders = stmt
+            .query_map(params![item.source, item.kind, item.remote_id], |r| {
+                r.get::<_, TaskId>(0)
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        holders.into_iter().map(|id| self.task(id)).collect()
     }
 
     /// The live link of `task` named by `reference`, as [`Self::find_comment`] finds
@@ -394,10 +394,8 @@ mod tests {
         assert_eq!(remotes(&store), []);
         // Any form of the URL finds the task and is the same link.
         let again = "https://acme.atlassian.net/browse/CB-6015/";
-        assert_eq!(
-            store.task_for_url(again, None).unwrap().map(|t| t.id),
-            Some(task)
-        );
+        let found = store.tasks_for_url(again, None).unwrap();
+        assert_eq!(found.iter().map(|t| t.id).collect::<Vec<_>>(), [task]);
         assert!(!store.link_task(task, again, None, false).unwrap().created);
     }
 
@@ -420,38 +418,64 @@ mod tests {
     }
 
     #[test]
-    fn an_item_another_task_holds_is_taken_even_from_the_trash() {
+    fn an_item_another_task_holds_gets_a_row_of_its_own_even_from_the_trash() {
         let (mut store, holder) = store_with_task("holder");
         let project = store.task(holder).unwrap().project_id;
         let other = add_task(&mut store, project, "other");
-        link(&mut store, holder, OWN);
-        let taken = store.link_task(other, OWN, Some("forgejo"), false);
-        assert!(
-            matches!(taken, Err(Error::LinkTaken { task }) if task == holder),
-            "{taken:?}"
-        );
+        let first = link(&mut store, holder, OWN);
+        let second = store.link_task(other, OWN, Some("forgejo"), false).unwrap();
+        assert!(second.created);
+        assert_ne!(second.link.id, first.id);
+        assert_eq!(rows(&store), 2);
         store.delete_task(holder).unwrap();
-        let taken = store.link_task(other, OWN, Some("forgejo"), false);
-        assert!(matches!(taken, Err(Error::LinkTaken { .. })), "{taken:?}");
-        assert_eq!(store.task(other).unwrap().links, []);
+        let third = add_task(&mut store, project, "third");
+        assert!(link_created(&mut store, third, OWN));
+        assert_eq!(store.task(other).unwrap().links, vec![second.link]);
+        assert_eq!(rows(&store), 3);
+    }
+
+    fn link_created(store: &mut Store, task: TaskId, url: &str) -> bool {
+        store
+            .link_task(task, url, Some("forgejo"), false)
+            .unwrap()
+            .created
     }
 
     #[test]
-    fn an_item_written_with_leading_zeros_is_taken_by_its_task() {
+    fn an_item_written_with_leading_zeros_is_the_item_of_each_task() {
         let (mut store, holder) = store_with_task("holder");
         let project = store.task(holder).unwrap().project_id;
         let other = add_task(&mut store, project, "other");
         link(&mut store, holder, "https://forgejo/xleon/foo/issues/12");
-        let taken = store.link_task(
-            other,
-            "https://forgejo/xleon/foo/issues/012",
-            Some("forgejo"),
-            false,
+        let zeros = "https://forgejo/xleon/foo/issues/012";
+        assert!(link_created(&mut store, other, zeros));
+        assert!(!link_created(&mut store, other, zeros));
+        assert_eq!(rows(&store), 2);
+        let found = store.tasks_for_url(zeros, Some("forgejo")).unwrap();
+        assert_eq!(
+            found.iter().map(|t| t.id).collect::<Vec<_>>(),
+            [holder, other]
         );
-        assert!(
-            matches!(taken, Err(Error::LinkTaken { task }) if task == holder),
-            "{taken:?}"
-        );
+    }
+
+    #[test]
+    fn a_detached_link_of_another_task_is_never_taken_over() {
+        let (mut store, first) = store_with_task("first");
+        let project = store.task(first).unwrap().project_id;
+        let second = add_task(&mut store, project, "second");
+        let old = link(&mut store, first, OWN);
+        store.detach_link(first, &old.short_id()).unwrap();
+        let fresh = store
+            .link_task(second, OWN, Some("forgejo"), false)
+            .unwrap();
+        assert!(fresh.created);
+        assert_ne!(fresh.link.id, old.id);
+        assert_eq!(rows(&store), 2);
+        // The first task still has its tombstone, and linking again reuses it.
+        assert_eq!(store.task(first).unwrap().links, []);
+        let again = link(&mut store, first, OWN);
+        assert_eq!(again.id, old.id);
+        assert_eq!(rows(&store), 2);
     }
 
     #[test]
@@ -473,10 +497,8 @@ mod tests {
 
     #[test]
     fn a_detached_item_is_linked_again_in_its_row_with_its_state_forgotten() {
-        let (mut store, first) = store_with_task("first");
-        let project = store.task(first).unwrap().project_id;
-        let second = add_task(&mut store, project, "second");
-        let old = link(&mut store, first, OWN);
+        let (mut store, task) = store_with_task("t");
+        let old = link(&mut store, task, OWN);
         // What a sync would have written.
         store
             .conn
@@ -486,19 +508,17 @@ mod tests {
                 params![Utc::now()],
             )
             .unwrap();
-        let detached = store.detach_link(first, &old.short_id()).unwrap();
+        let detached = store.detach_link(task, &old.short_id()).unwrap();
         assert_eq!((detached.id, detached.state), (old.id, LinkState::Closed));
-        assert_eq!(store.task(first).unwrap().links, []);
+        assert_eq!(store.task(task).unwrap().links, []);
 
         let url = "https://forgejo/xleon/foo/issues/1#again";
-        let relinked = store
-            .link_task(second, url, Some("forgejo"), false)
-            .unwrap();
+        let relinked = store.link_task(task, url, Some("forgejo"), false).unwrap();
         assert!(relinked.created);
         let link = relinked.link;
         assert_eq!((link.id, link.url.as_str()), (old.id, url));
         assert_eq!((link.title.as_str(), link.state), ("", LinkState::Unknown));
-        assert_eq!(store.task(second).unwrap().links, vec![link]);
+        assert_eq!(store.task(task).unwrap().links, vec![link]);
         let cleared: (Option<String>, Option<String>, Option<String>) = store
             .conn
             .query_row(
@@ -560,22 +580,41 @@ mod tests {
     #[test]
     fn a_detached_link_finds_no_task_and_is_not_sent() {
         let (mut store, task) = store_with_task("t");
-        assert!(store.task_for_url(OWN, Some("forgejo")).unwrap().is_none());
+        assert_eq!(store.tasks_for_url(OWN, Some("forgejo")).unwrap(), []);
         let linked = link(&mut store, task, OWN);
         let found = store
-            .task_for_url("https://FORGEJO/xleon/foo/issues/1/", Some("forgejo"))
-            .unwrap()
+            .tasks_for_url("https://FORGEJO/xleon/foo/issues/1/", Some("forgejo"))
             .unwrap();
-        assert_eq!((found.id, found.links.len()), (task, 1));
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].id, found[0].links.len()), (task, 1));
         // The same number as a pull request is another item.
         let pull = "https://forgejo/xleon/foo/pulls/1";
-        assert!(store.task_for_url(pull, Some("forgejo")).unwrap().is_none());
+        assert_eq!(store.tasks_for_url(pull, Some("forgejo")).unwrap(), []);
 
         store.detach_link(task, &linked.short_id()).unwrap();
-        assert!(store.task_for_url(OWN, Some("forgejo")).unwrap().is_none());
+        assert_eq!(store.tasks_for_url(OWN, Some("forgejo")).unwrap(), []);
         assert_eq!(store.task(task).unwrap().links, []);
-        let bad = store.task_for_url("https://forgejo/x", Some("forgejo"));
+        let bad = store.tasks_for_url("https://forgejo/x", Some("forgejo"));
         assert!(matches!(bad, Err(Error::Invalid(_))), "{bad:?}");
+    }
+
+    #[test]
+    fn every_task_with_a_live_link_is_found_oldest_link_first_and_deleted_included() {
+        let (mut store, first) = store_with_task("first");
+        let project = store.task(first).unwrap().project_id;
+        let second = add_task(&mut store, project, "second");
+        let third = add_task(&mut store, project, "third");
+        link(&mut store, first, OWN);
+        link(&mut store, second, OWN);
+        let gone = link(&mut store, third, OWN);
+        store.delete_task(first).unwrap();
+        store.detach_link(third, &gone.short_id()).unwrap();
+        let found = store.tasks_for_url(OWN, Some("forgejo")).unwrap();
+        assert_eq!(
+            found.iter().map(|t| t.id).collect::<Vec<_>>(),
+            [first, second]
+        );
+        assert!(found[0].deleted_at.is_some());
     }
 
     #[test]
@@ -598,8 +637,8 @@ mod tests {
         let linked = link(&mut store, task, OWN);
         store.delete_task(task).unwrap();
         // A task in the trash keeps holding the item.
-        let holder = store.task_for_url(OWN, Some("forgejo")).unwrap().unwrap();
-        assert!(holder.deleted_at.is_some());
+        let holders = store.tasks_for_url(OWN, Some("forgejo")).unwrap();
+        assert!(holders[0].deleted_at.is_some());
         assert_eq!(store.restore_task(task).unwrap().links, vec![linked]);
     }
 
@@ -630,16 +669,19 @@ mod tests {
     }
 
     #[test]
-    fn an_item_has_one_row_whatever_its_task() {
+    fn a_task_has_one_row_per_item_but_tasks_can_share_it() {
         let (mut store, task) = store_with_task("t");
         link(&mut store, task, OWN);
-        let duplicate = store.conn.execute(
-            "INSERT INTO task_links (id, task_id, source, kind, remote_id, url, created_at,
-                                     updated_at)
-             SELECT 'other', task_id, source, kind, remote_id, url, created_at, updated_at
-             FROM task_links",
-            [],
-        );
+        let insert = |store: &Store, id: &str, task: TaskId| {
+            store.conn.execute(
+                "INSERT INTO task_links (id, task_id, source, kind, remote_id, url, created_at,
+                                         updated_at)
+                 SELECT ?1, ?2, source, kind, remote_id, url, created_at, updated_at
+                 FROM task_links WHERE id != ?1 LIMIT 1",
+                params![id, task],
+            )
+        };
+        let duplicate = insert(&store, "other", task);
         assert!(
             matches!(
                 duplicate,
@@ -648,6 +690,10 @@ mod tests {
             ),
             "{duplicate:?}"
         );
+        let project = store.task(task).unwrap().project_id;
+        let other = add_task(&mut store, project, "other");
+        assert_eq!(insert(&store, "other", other).unwrap(), 1);
+        assert_eq!(rows(&store), 2);
     }
 
     #[test]

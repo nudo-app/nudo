@@ -86,7 +86,6 @@ fn core_parts(err: &Error) -> (StatusCode, &'static str, String) {
         | Error::NestedProject { .. }
         | Error::PathTaken { .. }
         | Error::ProjectExists { .. }
-        | Error::LinkTaken { .. }
         | Error::DependencyCycle { .. } => StatusCode::CONFLICT,
         Error::Invalid(_) | Error::Rejected(_) | Error::ControlCharacter { .. } => {
             StatusCode::BAD_REQUEST
@@ -270,7 +269,6 @@ mod tests {
             Error::NestedProject { .. } => (StatusCode::CONFLICT, "nested_project"),
             Error::PathTaken { .. } => (StatusCode::CONFLICT, "path_taken"),
             Error::ProjectExists { .. } => (StatusCode::CONFLICT, "project_exists"),
-            Error::LinkTaken { .. } => (StatusCode::CONFLICT, "link_taken"),
             Error::DependencyCycle { .. } => (StatusCode::CONFLICT, "dependency_cycle"),
             Error::Invalid(_) | Error::Rejected(_) => (StatusCode::BAD_REQUEST, "invalid"),
             Error::ControlCharacter { .. } => (StatusCode::BAD_REQUEST, "control_character"),
@@ -314,9 +312,6 @@ mod tests {
             Error::ProjectExists {
                 key: "k".into(),
                 name: "n".into(),
-            },
-            Error::LinkTaken {
-                task: TaskId::now_v7(),
             },
             Error::DependencyCycle {
                 task: TaskId::now_v7(),

@@ -1,11 +1,11 @@
-//! The sync state rule of remote links (ADR 0038, point 6): what a remote item's new
-//! state does to the task that links it. Only transitions count: a task that every live
-//! link has closed is completed once, and one that the sync completed is reopened when a
+//! The sync state rule of remote links (ADR 0038, point 6, amended by 0094): what a remote
+//! item's new state does to each task that links it. Only transitions count: a task that
+//! every live link has closed is completed once, and one that the sync completed is reopened when a
 //! link opens again. A task that the user completes or reopens in between is left alone.
 //! Nothing here is reachable over HTTP: a transport calls [`Store::apply_remote_state`].
 
 use chrono::{DateTime, Utc};
-use rusqlite::{OptionalExtension, Transaction, params};
+use rusqlite::{Transaction, params};
 
 use super::Store;
 use crate::Result;
@@ -13,20 +13,21 @@ use crate::model::{LinkId, LinkState, Task, TaskId};
 use crate::remote::RemoteItem;
 
 impl Store {
-    /// Records that the remote `item` is in `state` as of `at` and applies the rule to its
-    /// task. Returns the task if the rule completed or reopened it, so that a transport can
-    /// announce it.
+    /// Records that the remote `item` is in `state` as of `at` and applies the rule to the
+    /// task of each of its live links (ADR 0094, point 6). Returns the tasks that the rule
+    /// completed or reopened, so that a transport can announce them.
     ///
-    /// Nothing happens (`Ok(None)`) when the item has no link or its link is detached, and
-    /// when `at` is not after the last event heard. An event with the state the link
-    /// already has only refreshes `state_at`: the rule is not evaluated, so a task the
-    /// user reopened stays open. A task in the trash gets its link updated and nothing
-    /// else.
+    /// Each live row of the item is handled on its own: nothing happens to a row when `at`
+    /// is not after the last event it heard, and an event with the state the row already
+    /// has only refreshes its `state_at` (the rule is not evaluated, so a task the user
+    /// reopened stays open). Detached links are never touched; an item with no live link
+    /// gives an empty list. A task in the trash gets its link updated and nothing else.
     ///
-    /// - Completes the task if no live link is `open` and one is `closed` or `merged`. The
-    ///   time is `at`, but not before the task was created and not after now. A task that is
-    ///   already completed is left as is, and then the link stores no `completed_task_at`.
-    /// - On a transition to `open`, reopens the task if any live link stored the
+    /// - Completes a task if none of its live links is `open` and one is `closed` or
+    ///   `merged`. The time is `at`, but not before the task was created and not after now.
+    ///   A task that is already completed is left as is, and then the link stores no
+    ///   `completed_task_at`.
+    /// - On a transition to `open`, reopens a task if any of its live links stored the
     ///   completion that the task still has, and forgets those stored completions.
     ///
     /// It does not use [`Store::complete_task_at`]: that one refuses an `at` ahead of the
@@ -36,60 +37,59 @@ impl Store {
         item: &RemoteItem,
         state: LinkState,
         at: DateTime<Utc>,
-    ) -> Result<Option<Task>> {
+    ) -> Result<Vec<Task>> {
         let tx = self.conn.transaction()?;
-        let row: Option<Heard> = tx
-            .query_row(
-                "SELECT id, task_id, state, state_at, detached_at IS NOT NULL FROM task_links
-                 WHERE source = ?1 AND kind = ?2 AND remote_id = ?3",
-                params![item.source, item.kind, item.remote_id],
-                |r| {
-                    Ok(Heard {
-                        link: r.get(0)?,
-                        task: r.get(1)?,
-                        stored: LinkState::parse(&r.get::<_, String>(2)?),
-                        state_at: r.get(3)?,
-                        detached: r.get(4)?,
-                    })
-                },
-            )
-            .optional()?;
-        let Some(Heard {
+        let rows: Vec<Heard> = {
+            let mut stmt = tx.prepare(
+                "SELECT id, task_id, state, state_at FROM task_links
+                 WHERE source = ?1 AND kind = ?2 AND remote_id = ?3 AND detached_at IS NULL
+                 ORDER BY created_at, id",
+            )?;
+            stmt.query_map(params![item.source, item.kind, item.remote_id], |r| {
+                Ok(Heard {
+                    link: r.get(0)?,
+                    task: r.get(1)?,
+                    stored: LinkState::parse(&r.get::<_, String>(2)?),
+                    state_at: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?
+        };
+        let now = Utc::now();
+        let mut changed = Vec::new();
+        for Heard {
             link,
             task,
             stored,
             state_at,
-            detached,
-        }) = row
-        else {
-            return Ok(None);
-        };
-        if detached || state_at.is_some_and(|last| at <= last) {
-            return Ok(None);
-        }
-        if stored == state {
+        } in rows
+        {
+            if state_at.is_some_and(|last| at <= last) {
+                continue;
+            }
+            if stored == state {
+                tx.execute(
+                    "UPDATE task_links SET state_at = ?2 WHERE id = ?1",
+                    params![link, at],
+                )?;
+                continue;
+            }
             tx.execute(
-                "UPDATE task_links SET state_at = ?2 WHERE id = ?1",
-                params![link, at],
+                "UPDATE task_links SET state = ?2, state_at = ?3, updated_at = ?4
+                 WHERE id = ?1",
+                params![link, state.as_str(), at, now],
             )?;
-            tx.commit()?;
-            return Ok(None);
+            let touched = if state == LinkState::Open {
+                reopen(&tx, task, now)?
+            } else {
+                complete(&tx, task, link, at, now)?
+            };
+            if touched {
+                changed.push(task);
+            }
         }
-        let now = Utc::now();
-        tx.execute(
-            "UPDATE task_links SET state = ?2, state_at = ?3, updated_at = ?4 WHERE id = ?1",
-            params![link, state.as_str(), at, now],
-        )?;
-        let changed = if state == LinkState::Open {
-            reopen(&tx, task, now)?
-        } else {
-            complete(&tx, task, link, at, now)?
-        };
         tx.commit()?;
-        if changed {
-            return self.task(task).map(Some);
-        }
-        Ok(None)
+        changed.into_iter().map(|task| self.task(task)).collect()
     }
 }
 
@@ -99,7 +99,6 @@ struct Heard {
     task: TaskId,
     stored: LinkState,
     state_at: Option<DateTime<Utc>>,
-    detached: bool,
 }
 
 /// Completes the live task if the rule says so, and `link` remembers it did.
@@ -206,6 +205,7 @@ mod tests {
         store
             .apply_remote_state(&item(n), state, at)
             .unwrap()
+            .first()
             .map(|t| t.completed_at.is_some())
     }
 
@@ -359,6 +359,79 @@ mod tests {
         assert_eq!(state, "closed");
         // An item nobody links.
         assert_eq!(apply(&mut store, 9, LinkState::Closed, secs(40)), None);
+    }
+
+    #[test]
+    fn two_tasks_on_one_item_follow_the_rule_each_on_its_own_links() {
+        let (mut store, alone) = store_with_task("alone");
+        let project = store.task(alone).unwrap().project_id;
+        let busy = store
+            .add_task(&NewTask {
+                project_id: project,
+                title: "busy".into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .id;
+        link(&mut store, alone, 1);
+        link(&mut store, busy, 1);
+        link(&mut store, busy, 2);
+        assert_eq!(apply(&mut store, 2, LinkState::Open, secs(100)), None);
+
+        // The item closes: the task with nothing else open completes, the other does not.
+        let changed = store
+            .apply_remote_state(&item(1), LinkState::Closed, secs(90))
+            .unwrap();
+        assert_eq!(changed.iter().map(|t| t.id).collect::<Vec<_>>(), [alone]);
+        assert!(done(&store, alone).is_some());
+        assert_eq!(done(&store, busy), None);
+        // Both rows heard the event.
+        let states: Vec<String> = store
+            .conn
+            .prepare("SELECT state FROM task_links WHERE remote_id = '1'")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(states, ["closed", "closed"]);
+
+        // The other pull request merges: now the second task completes too.
+        let changed = store
+            .apply_remote_state(&item(2), LinkState::Merged, secs(80))
+            .unwrap();
+        assert_eq!(changed.iter().map(|t| t.id).collect::<Vec<_>>(), [busy]);
+
+        // The item opens again: each task reopens from its own stored completion.
+        let changed = store
+            .apply_remote_state(&item(1), LinkState::Open, secs(70))
+            .unwrap();
+        assert_eq!(changed.len(), 2);
+        assert_eq!(done(&store, alone), None);
+        assert_eq!(done(&store, busy), None);
+    }
+
+    #[test]
+    fn a_detached_link_of_one_task_does_not_stop_the_event_for_the_other() {
+        let (mut store, left) = store_with_task("left");
+        let project = store.task(left).unwrap().project_id;
+        let kept = store
+            .add_task(&NewTask {
+                project_id: project,
+                title: "kept".into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .id;
+        link(&mut store, left, 1);
+        link(&mut store, kept, 1);
+        let id = store.task(left).unwrap().links[0].id.to_string();
+        store.detach_link(left, &id).unwrap();
+        let changed = store
+            .apply_remote_state(&item(1), LinkState::Closed, secs(50))
+            .unwrap();
+        assert_eq!(changed.iter().map(|t| t.id).collect::<Vec<_>>(), [kept]);
+        assert_eq!(done(&store, left), None);
     }
 
     #[test]

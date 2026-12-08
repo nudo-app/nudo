@@ -1250,9 +1250,10 @@ fn remote_links_are_added_listed_shown_found_and_removed() {
     let shown = env.json(&repo, &["show", &task]);
     assert_eq!(shown["task"]["links"], json!([link]));
 
-    // Another task can't take the item; its holder is found by the URL.
-    let stderr = env.fails(&repo, &["remote", "add", &other, url]);
-    assert!(stderr.contains(&task), "{stderr}");
+    // Another task links the same item with a link of its own; the oldest holder is found
+    // by the URL.
+    let shared = env.json(&repo, &["remote", "add", &other, url]);
+    assert_ne!(shared["id"], link["id"]);
     let any_form = "https://github.com/acme/app/pulls/7";
     let found = env.json(&repo, &["remote", "find", any_form]);
     assert_eq!(short(&found), task);
@@ -1282,6 +1283,8 @@ fn remote_links_are_added_listed_shown_found_and_removed() {
     let removed = env.json(&repo, &["remote", "rm", &task, &id, &short(&second)]);
     assert_eq!(removed, json!({ "detached": [id, short(&second)] }));
     assert_eq!(env.json(&repo, &["remote", "ls", &task]), json!([]));
+    assert_eq!(short(&env.json(&repo, &["remote", "find", url])), other);
+    env.json(&repo, &["remote", "rm", &other, &short(&shared)]);
     let stderr = env.fails(&repo, &["remote", "find", url]);
     assert!(stderr.contains("not found"), "{stderr}");
     let stderr = env.fails(&repo, &["remote", "rm", &task, &id]);
