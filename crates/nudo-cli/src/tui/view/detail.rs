@@ -10,13 +10,13 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 use super::detail_comments::{self, ButtonSpot, CommentsProps, LaidComments};
 use super::detail_deps::Unloaded;
 use super::detail_labels::{self, LabelSpot};
 use super::detail_links::{self, links_in};
 use super::detail_margin::{Edge, on_screen_lines, reach_the_margin, tab_edges};
+use super::detail_paint;
 use super::detail_section::{SECTION_LEAD, section_header};
 use super::detail_table::{HeaderTable, is_boxed};
 use super::hyperlink::{self, Hyperlink};
@@ -29,9 +29,9 @@ use crate::tui::app::{CommentAnchor, DetailItem};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::links::TaskRefs;
-use crate::tui::shared::text::{Join, to_u16, wrap_spans_spaced};
+use crate::tui::shared::text::{Join, wrap_spans_spaced};
 use crate::tui::shared::theme::Theme;
-use crate::tui::view::{markdown, markdown_inline};
+use crate::tui::view::{markdown_cache, markdown_inline};
 
 /// Width of a field's label column in the task detail.
 pub(in crate::tui) const LABEL_WIDTH: usize = 9;
@@ -171,19 +171,13 @@ impl DetailPane<'_> {
         let refs = self.link_refs();
         let links = links_in(&lines, &refs, &hyperlinks, self.theme.markdown().task_link);
         let rows = text_rows(&lines, title_text.as_ref());
-        let paragraph = Paragraph::new(
-            lines
-                .iter()
-                .map(|(line, _)| line.clone())
-                .collect::<Vec<_>>(),
-        )
-        .wrap(Wrap { trim: false });
-        let total = paragraph.line_count(inner.width);
+        let fits = detail_paint::all_fit(&lines, inner.width);
+        let total = detail_paint::rows(&lines, fits, inner.width);
         let last = total.saturating_sub(inner.height as usize);
         let height = usize::from(inner.height);
         let in_step = total == rows.len();
         let (chosen, scroll) = self.scroll_to(&links, [&ids, &clicks], last, height, in_step);
-        paragraph.scroll((to_u16(scroll), 0)).render(inner, buf);
+        detail_paint::paint(&lines, fits, inner, scroll, buf);
         let buttons = detail_comments::one_add_button(buttons, inner, scroll, buf);
         // A scrollbar on the frame keeps the right margin, a cell between it and the boxes.
         let right = framed && total <= height;
@@ -314,14 +308,8 @@ impl DetailPane<'_> {
             ..inner
         };
         let laid = self.lines(wide.width as usize);
-        let total = Paragraph::new(
-            laid.lines
-                .iter()
-                .map(|(line, _)| line.clone())
-                .collect::<Vec<_>>(),
-        )
-        .wrap(Wrap { trim: false })
-        .line_count(wide.width);
+        let fits = detail_paint::all_fit(&laid.lines, wide.width);
+        let total = detail_paint::rows(&laid.lines, fits, wide.width);
         if total <= usize::from(wide.height) {
             return (wide, laid);
         }
@@ -470,12 +458,12 @@ impl DetailPane<'_> {
             ));
             return (lines, Vec::new());
         }
-        let rendered = markdown::render_rows(notes, width, self.theme, &self.refs);
+        let rendered = markdown_cache::render_rows(notes, width, self.theme, &self.refs);
         let row = first + lines.len();
-        let links = (rendered.links.into_iter())
-            .map(|link| link.shifted(row, 0, 0))
+        let links = (rendered.links.iter())
+            .map(|link| link.clone().shifted(row, 0, 0))
             .collect();
-        lines.extend(rendered.rows);
+        lines.extend(rendered.rows.iter().cloned());
         (lines, links)
     }
 }
@@ -535,6 +523,63 @@ mod tests {
                 framed: false,
                 nav: None,
             },
+        }
+    }
+
+    /// A task with about 15,000 characters of notes, comments and subtasks, like a real one.
+    fn heavy_task() -> (Task, Vec<Task>) {
+        let mut parent = task(1, "A task with a long history", Some("2026-10-20"));
+        let section = "## A section of the notes\n\nSome **bold** text, `inline code`, a [link](https://example.com/a/b) \
+            and a bare URL https://example.com/path/to/something that wraps over the width of the detail, \
+            with enough words to take several lines of the screen.\n\n- the first item of a list\n- the second \
+            item, a longer one that wraps over more than one line of the detail\n- [ ] a task item\n\n\
+            ```rust\nfn main() {\n    println!(\"hello\");\n}\n```\n\n> a quote that goes on for a while\n\n";
+        parent.notes_md = section.repeat(15_000 / section.len() + 1);
+        let at = parent.created_at;
+        parent.comments = (0..6)
+            .map(|n| nudo_core::model::Comment {
+                id: nudo_core::model::CommentId::from_uuid(uuid::Uuid::from_u128(500 + n)),
+                task_id: parent.id,
+                body_md: section.repeat(2),
+                author: "someone".into(),
+                created_at: at,
+            })
+            .collect();
+        let subtasks = (0..8)
+            .map(|n| task(10 + n, &format!("Sub-task number {n}"), None))
+            .collect();
+        (parent, subtasks)
+    }
+
+    /// Measures a frame of the detail while scrolling it: `cargo test --release -p nudo-cli
+    /// frame_time -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    #[expect(
+        clippy::print_stderr,
+        reason = "a benchmark whose output is its timing"
+    )]
+    fn frame_time_of_a_heavy_detail() {
+        let (parent, subtasks) = heavy_task();
+        let area = Rect::new(0, 0, 100, 40);
+        for framed in [false, true] {
+            let mut times = Vec::new();
+            for frame in 0..60 {
+                let mut detail = pane(&parent, subtasks.iter().collect());
+                detail.scroll = frame * 3;
+                detail.panel.framed = framed;
+                let mut buf = Buffer::empty(area);
+                let start = std::time::Instant::now();
+                detail.render(area, &mut buf);
+                times.push(start.elapsed());
+            }
+            times.sort();
+            eprintln!(
+                "framed={framed}: median {:?}, p90 {:?}, max {:?}",
+                times[times.len() / 2],
+                times[times.len() * 9 / 10],
+                times[times.len() - 1]
+            );
         }
     }
 

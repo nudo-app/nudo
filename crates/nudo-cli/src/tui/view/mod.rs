@@ -42,6 +42,7 @@ mod detail_fields;
 mod detail_labels;
 mod detail_links;
 mod detail_margin;
+mod detail_paint;
 mod detail_remotes;
 mod detail_section;
 mod detail_subtasks;
@@ -56,6 +57,7 @@ mod list;
 mod list_gaps;
 mod logo;
 pub(in crate::tui) mod markdown;
+mod markdown_cache;
 mod markdown_code;
 pub(in crate::tui) mod markdown_inline;
 mod markdown_table;
@@ -203,15 +205,13 @@ pub(in crate::tui) fn draw_detail(
     let Some(task) = app.open_task() else {
         return;
     };
+    let all = app.subtasks(task.id);
     let detail = DetailPane {
         task,
         project: app.project_name(task.project_id),
         parent: task.parent_id.and_then(|id| app.task(id)),
-        subtasks: app.subtasks(task.id),
-        subtask_counts: {
-            let all = app.subtasks(task.id);
-            (all.iter().filter(|t| t.is_completed()).count(), all.len())
-        },
+        subtask_counts: (all.iter().filter(|t| t.is_completed()).count(), all.len()),
+        subtasks: all,
         highlighted: app.detail().item(),
         refs: app.task_refs(task),
         unloaded: detail_deps::unloaded(app, task),

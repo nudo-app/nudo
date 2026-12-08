@@ -24,7 +24,7 @@ use crate::tui::shared::dates;
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16, truncate};
 use crate::tui::shared::theme::Theme;
-use crate::tui::view::markdown;
+use crate::tui::view::markdown_cache;
 
 /// Between a comment's author and its date.
 const SEPARATOR: &str = " · ";
@@ -356,11 +356,11 @@ fn one_comment(props: &CommentsProps, comment: &Comment, width: usize) -> OneCom
     let mut lines = vec![(Line::raw(""), Join::Layout)];
     lines.extend(byline.into_iter().map(|line| (line, Join::Break)));
     lines.push((rule, Join::Layout));
-    let body = markdown::render_rows(&comment.body_md, width, props.theme, props.refs);
-    let links = (body.links.into_iter())
-        .map(|link| link.shifted(lines.len(), 0, 0))
+    let body = markdown_cache::render_rows(&comment.body_md, width, props.theme, props.refs);
+    let links = (body.links.iter())
+        .map(|link| link.clone().shifted(lines.len(), 0, 0))
         .collect();
-    lines.extend(body.rows);
+    lines.extend(body.rows.iter().cloned());
     lines.push((Line::raw(""), Join::Layout));
     (lines, links, spots)
 }
