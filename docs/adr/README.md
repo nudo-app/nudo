@@ -129,3 +129,4 @@ What follows, good and bad, including what is not built yet.
 | [0084](0084-the-dashboard-is-a-screen-below-the-modals.md) | The dashboard is a screen below the modals | 2026-12-06 | Accepted; amended by 0085 and 0086 |
 | [0085](0085-the-dashboard-takes-clicks-on-its-own-buttons.md) | The dashboard takes clicks on its own buttons | 2026-12-07 | Accepted; amends 0084 |
 | [0086](0086-popups-and-the-search-take-the-mouse.md) | Popups and the search input take the mouse | 2026-12-08 | Accepted; amends 0042 and 0084 |
+| [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) | The TUI writes config.toml from the dashboard | 2026-12-08 | Accepted; amends 0047 |

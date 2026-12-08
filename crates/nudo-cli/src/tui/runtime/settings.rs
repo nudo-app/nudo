@@ -15,7 +15,9 @@ use std::time::{Duration, SystemTime};
 use nudo_core::config::Density;
 
 use crate::client_settings::Config;
+use crate::error::{Error, Result};
 use crate::theme::{Loaded, Source};
+use crate::tui::shared::settings::{Entry, Setting, Snapshot};
 
 const POLL: Duration = Duration::from_millis(250);
 
@@ -25,6 +27,52 @@ pub struct Settings {
     pub density: Density,
     /// Boxed: the two resolved modes are about 700 bytes, too much for every `BgMsg`.
     pub theme: Box<Loaded>,
+    pub icons: bool,
+    /// What the dashboard's settings tab shows.
+    pub tab: Box<Snapshot>,
+}
+
+/// What the settings tab shows for `config`: each row's value and source, whether there is a
+/// file to write to, and the themes that load, the one in use among them.
+pub fn snapshot(config: &Config) -> Snapshot {
+    let entry = |setting: Setting| {
+        let (value, source) = config.effective(setting.key(), None);
+        Entry {
+            value: value.unwrap_or_default(),
+            source,
+        }
+    };
+    let dir = nudo_core::config::themes_dir();
+    let current = config.tui_theme();
+    let mut themes: Vec<String> = crate::theme::list(dir.as_deref())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|t| t.name)
+        .filter(|name| {
+            name == current || crate::theme::load(dir.as_deref(), Source::Name(name)).is_ok()
+        })
+        .collect();
+    if !themes.iter().any(|name| name == current) {
+        themes.push(current.to_owned());
+    }
+    Snapshot {
+        editable: nudo_core::config::path().is_some(),
+        theme: entry(Setting::Theme),
+        density: entry(Setting::Density),
+        icons: entry(Setting::Icons),
+        themes,
+    }
+}
+
+/// Writes `value` for `key` to the config file, which the watcher then reloads. A theme that
+/// does not load is refused, since the next start would fail on it (ADR 0047).
+pub fn save(key: &str, value: &str) -> Result<()> {
+    if key == Setting::Theme.key() {
+        let dir = nudo_core::config::themes_dir();
+        crate::theme::load(dir.as_deref(), Source::Name(value))
+            .map_err(|e| Error::Config(e.to_string()))?;
+    }
+    crate::config_file::set(key, value)
 }
 
 /// The files a change in is noticed in: path, modification time and length of each.
@@ -94,6 +142,8 @@ fn load() -> Result<Settings, String> {
     Ok(Settings {
         density,
         theme: Box::new(theme),
+        icons: config.tui_icons(),
+        tab: Box::new(snapshot(&config)),
     })
 }
 
@@ -143,6 +193,8 @@ mod tests {
             Settings {
                 density: Density::Compact,
                 theme: Box::new(theme(&themes)),
+                icons: true,
+                tab: Box::default(),
             },
             move || {
                 let text = std::fs::read_to_string(&read).unwrap_or_default();
@@ -152,6 +204,8 @@ mod tests {
                 Ok(Settings {
                     density: file.tui.density.unwrap_or_default(),
                     theme: Box::new(theme),
+                    icons: file.tui.icons.unwrap_or(true),
+                    tab: Box::default(),
                 })
             },
             tx,
@@ -169,6 +223,15 @@ mod tests {
             BgMsg::Settings(result) => result,
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn the_icons_setting_is_sent_with_the_rest() {
+        let dir = temp_dir();
+        let rx = watch(&dir);
+        std::fs::write(dir.join("config.toml"), "[tui]\nicons = false\n").unwrap();
+        assert!(!next(&rx).unwrap().icons);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

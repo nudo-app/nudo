@@ -1,0 +1,173 @@
+//! What the dashboard's settings tab shows and edits: the rows ([`Setting`]) and what the
+//! config says about each ([`Snapshot`]). A new row is a [`Setting`] variant, with its key,
+//! its place in [`Snapshot::entry`] and, if it picks among a few values, its
+//! [`Snapshot::choices`].
+
+use nudo_core::config::{Density, Source};
+
+/// A row of the settings tab, in the order they show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setting {
+    Theme,
+    Density,
+    Icons,
+}
+
+impl Setting {
+    /// Every row, in order.
+    pub const ALL: [Self; 3] = [Self::Theme, Self::Density, Self::Icons];
+
+    /// Its key in the config file.
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Theme => "tui.theme",
+            Self::Density => "tui.density",
+            Self::Icons => "tui.icons",
+        }
+    }
+
+    /// The environment variable that wins over the file.
+    pub fn env(self) -> &'static str {
+        nudo_core::config::key(self.key()).map_or("", |k| k.env)
+    }
+}
+
+/// What is in use for one setting, and where it came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// As the config file writes it.
+    pub value: String,
+    pub source: Source,
+}
+
+impl Default for Entry {
+    fn default() -> Self {
+        Self {
+            value: String::new(),
+            source: Source::Default,
+        }
+    }
+}
+
+/// The settings the tab shows, as the config and the themes folder say them now.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Snapshot {
+    /// There is a config file to write to.
+    pub editable: bool,
+    pub theme: Entry,
+    pub density: Entry,
+    pub icons: Entry,
+    /// The names of the themes that load.
+    pub themes: Vec<String>,
+}
+
+impl Snapshot {
+    pub fn entry(&self, setting: Setting) -> &Entry {
+        match setting {
+            Setting::Theme => &self.theme,
+            Setting::Density => &self.density,
+            Setting::Icons => &self.icons,
+        }
+    }
+
+    /// The values the row can take, in order.
+    pub fn choices(&self, setting: Setting) -> Vec<String> {
+        match setting {
+            Setting::Theme => self.themes.clone(),
+            Setting::Density => Density::ALL.map(|d| d.as_str().to_owned()).to_vec(),
+            Setting::Icons => vec!["true".to_owned(), "false".to_owned()],
+        }
+    }
+
+    /// Whether the tab can change the row: not when the environment fixes it or there is
+    /// no file.
+    pub fn is_editable(&self, setting: Setting) -> bool {
+        self.editable && self.entry(setting).source != Source::Env
+    }
+
+    /// The value `step` places on from the current one (`1` next, `-1` previous), wrapping
+    /// around; `None` when the row has nothing else to take.
+    pub fn stepped(&self, setting: Setting, step: isize) -> Option<String> {
+        let choices = self.choices(setting);
+        let current = &self.entry(setting).value;
+        let len = isize::try_from(choices.len()).ok().filter(|n| *n > 0)?;
+        let at = choices
+            .iter()
+            .position(|c| c == current)
+            .and_then(|i| isize::try_from(i).ok())
+            .unwrap_or(0);
+        let to = usize::try_from((at + step).rem_euclid(len)).ok()?;
+        choices.into_iter().nth(to).filter(|v| v != current)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snapshot() -> Snapshot {
+        Snapshot {
+            editable: true,
+            theme: Entry {
+                value: "default".into(),
+                source: Source::Default,
+            },
+            density: Entry {
+                value: "comfortable".into(),
+                source: Source::File,
+            },
+            icons: Entry {
+                value: "true".into(),
+                source: Source::Env,
+            },
+            themes: vec!["default".into(), "mono".into()],
+        }
+    }
+
+    /// The row after `setting`: an exhaustive match, so that a new variant has to be placed
+    /// here, and the test below then fails until it is in [`Setting::ALL`] too.
+    fn after(setting: Setting) -> Option<Setting> {
+        match setting {
+            Setting::Theme => Some(Setting::Density),
+            Setting::Density => Some(Setting::Icons),
+            Setting::Icons => None,
+        }
+    }
+
+    #[test]
+    fn all_lists_every_row_once_in_order() {
+        let mut walked = vec![Setting::ALL[0]];
+        while let Some(next) = after(*walked.last().unwrap()) {
+            walked.push(next);
+        }
+        assert_eq!(walked, Setting::ALL);
+    }
+
+    #[test]
+    fn stepping_wraps_in_both_directions() {
+        let s = snapshot();
+        assert_eq!(s.stepped(Setting::Theme, 1).as_deref(), Some("mono"));
+        assert_eq!(s.stepped(Setting::Theme, -1).as_deref(), Some("mono"));
+        assert_eq!(s.stepped(Setting::Density, 1).as_deref(), Some("compact"));
+        assert_eq!(s.stepped(Setting::Icons, 1).as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn a_row_with_one_value_has_nothing_to_step_to() {
+        let mut s = snapshot();
+        s.themes = vec!["default".into()];
+        assert_eq!(s.stepped(Setting::Theme, 1), None);
+        s.themes.clear();
+        assert_eq!(s.stepped(Setting::Theme, 1), None);
+    }
+
+    #[test]
+    fn the_environment_and_a_missing_file_fix_a_row() {
+        let mut s = snapshot();
+        assert!(s.is_editable(Setting::Theme));
+        assert!(!s.is_editable(Setting::Icons));
+        s.editable = false;
+        assert!(!s.is_editable(Setting::Theme));
+        assert_eq!(Setting::Icons.env(), "NUDO_TUI_ICONS");
+    }
+}

@@ -255,6 +255,7 @@ mod comments;
 mod completed;
 mod control_chars;
 mod dashboard;
+mod dashboard_settings;
 mod date_buttons;
 mod deleting;
 mod dependencies;

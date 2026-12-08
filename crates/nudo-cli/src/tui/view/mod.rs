@@ -304,6 +304,8 @@ fn dashboard_props(app: &App) -> Option<DashboardProps<'_>> {
         current: app.dashboard().tab().index(),
         theme: app.chrome().theme(),
         icons: app.chrome().icons(),
+        settings: (app.dashboard().tab() == DashboardTab::Settings)
+            .then(|| dashboard::settings_body(app)),
     })
 }
 
@@ -384,7 +386,10 @@ fn footer_props(app: &App, beside: bool) -> FooterProps<'_> {
         slow_write: app.chrome().slow_write(),
         ready: app.session().is_ready(),
         hints: app.hint_context(beside),
-        dashboard_hints: app.dashboard().is_open().then(dashboard::hints),
+        dashboard_hints: app
+            .dashboard()
+            .is_open()
+            .then(|| dashboard::hints(app.dashboard().tab())),
         key_hints: app.chrome().key_hints(),
         add_target,
         theme: app.chrome().theme(),

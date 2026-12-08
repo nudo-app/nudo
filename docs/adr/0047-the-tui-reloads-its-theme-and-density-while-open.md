@@ -1,6 +1,6 @@
 # 0047. The TUI reloads its theme and its density while it is open
 
-- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md)
+- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); amended by [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) (`tui.icons` reloads too)
 - Date: 2026-11-17
 
 ## Context

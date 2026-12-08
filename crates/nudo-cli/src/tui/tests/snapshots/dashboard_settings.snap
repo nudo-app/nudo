@@ -1,0 +1,28 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "80x24: the settings tab at 80x24 with the theme row focused"
+---
+| « nudo [git] (/srv/code/nudo)                                                  |
+|                               ╭──────────╮                                     |
+|   Labels    Stats    Factory  │ Settings │  About                              |
+|───────────────────────────────┘          └─────────────────────────────────────|
+|  These settings apply to every project.                                        |
+|                                                                                |
+| ▸ Theme    ‹ default ›  default                                                |
+|   Density    compact    file                                                   |
+|   Icons      on         default                                                |
+|                                                                                |
+|  The colors of the TUI.                                                        |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  tab tabs  ↑↓ move  ←→ change  esc close                                       |

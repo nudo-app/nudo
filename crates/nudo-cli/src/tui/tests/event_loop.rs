@@ -729,6 +729,8 @@ fn reloaded_settings_change_the_density_and_a_failed_reload_changes_nothing() {
                     theme: Box::new(
                         crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
                     ),
+                    icons: true,
+                    tab: Box::default(),
                 })))
                 .unwrap();
         }),
@@ -747,6 +749,55 @@ fn reloaded_settings_change_the_density_and_a_failed_reload_changes_nothing() {
             );
             assert_ne!(rows(&io.screen), rows(&c3.borrow()), "still comfortable");
         }),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn reloaded_settings_turn_the_icons_on_and_off_and_feed_the_settings_tab() {
+    use crate::tui::runtime::settings::Settings;
+    use crate::tui::shared::settings::{Entry, Snapshot};
+    use crate::tui::view::icons;
+    use nudo_core::config::{Density, Source};
+
+    let s = session(&["buy milk"]);
+    let to_loop = s.to_loop.clone();
+    let (on, off, tab) = (to_loop.clone(), to_loop.clone(), to_loop);
+    let settings = |icons, theme: &str| {
+        BgMsg::Settings(Ok(Settings {
+            density: Density::Compact,
+            theme: Box::new(
+                crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
+            ),
+            icons,
+            tab: Box::new(Snapshot {
+                editable: true,
+                theme: Entry {
+                    value: theme.into(),
+                    source: Source::File,
+                },
+                themes: vec![theme.into()],
+                ..Snapshot::default()
+            }),
+        }))
+    };
+    let (with, without, shown) = (
+        settings(true, "default"),
+        settings(false, "default"),
+        settings(false, "midnight"),
+    );
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(move |_| on.send(with).unwrap()),
+        until("the icons", |io| io.screen.contains(icons::GEAR)),
+        act(move |_| off.send(without).unwrap()),
+        until("no icons", |io| !io.screen.contains(icons::GEAR)),
+        act(move |_| tab.send(shown).unwrap()),
+        press('p'),
+        press('4'),
+        shows("midnight"),
+        press('q'),
         press('q'),
     ]);
     assert!(ran.result.is_ok(), "{:?}", ran.result);
@@ -781,6 +832,8 @@ fn a_reloaded_theme_restyles_the_screen_and_a_failed_reload_keeps_it() {
                 .send(BgMsg::Settings(Ok(Settings {
                     density: Density::Comfortable,
                     theme: Box::new(theme),
+                    icons: true,
+                    tab: Box::default(),
                 })))
                 .unwrap();
         }),

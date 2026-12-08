@@ -11,6 +11,7 @@ pub(in crate::tui) mod links;
 pub(in crate::tui) mod live;
 pub(in crate::tui) mod msg;
 pub(in crate::tui) mod pill;
+pub(in crate::tui) mod settings;
 pub(in crate::tui) mod text;
 pub(in crate::tui) mod theme;
 pub(in crate::tui) mod undo;

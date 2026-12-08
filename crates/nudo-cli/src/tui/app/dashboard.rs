@@ -6,6 +6,7 @@ use nudo_core::model::ProjectId;
 use ratatui::crossterm::event::KeyEvent;
 
 use super::App;
+use crate::tui::shared::settings::{Setting, Snapshot};
 
 /// The tabs of the dashboard, in the order they show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -73,6 +74,10 @@ pub struct Dashboard {
     /// The project it was opened on; `None` while it is closed.
     open: Option<ProjectId>,
     tab: DashboardTab,
+    /// What the settings tab shows, as the config says it now.
+    settings: Snapshot,
+    /// The row of the settings tab with the focus, in [`Setting::ALL`].
+    setting: usize,
 }
 
 impl Dashboard {
@@ -87,6 +92,16 @@ impl Dashboard {
 
     pub fn tab(&self) -> DashboardTab {
         self.tab
+    }
+
+    /// What the settings tab shows.
+    pub fn settings(&self) -> &Snapshot {
+        &self.settings
+    }
+
+    /// The row of the settings tab with the focus.
+    pub fn setting(&self) -> Setting {
+        Setting::ALL[self.setting.min(Setting::ALL.len() - 1)]
     }
 }
 
@@ -108,6 +123,17 @@ impl App {
 
     pub(in crate::tui) fn set_dashboard_tab(&mut self, tab: DashboardTab) {
         self.dashboard.tab = tab;
+    }
+
+    /// Takes in what the config says now, which the settings tab shows.
+    pub(in crate::tui) fn set_settings(&mut self, settings: Snapshot) {
+        self.dashboard.settings = settings;
+    }
+
+    /// Moves the focus of the settings tab `by` rows, stopping at the first and the last.
+    pub(in crate::tui) fn move_setting(&mut self, by: isize) {
+        let last = Setting::ALL.len() - 1;
+        self.dashboard.setting = self.dashboard.setting.saturating_add_signed(by).min(last);
     }
 
     /// Closes the dashboard when its project was deleted, here or from another client.

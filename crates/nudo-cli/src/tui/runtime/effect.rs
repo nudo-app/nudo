@@ -243,6 +243,10 @@ impl Effect {
             Self::RenameProject(id, name) => rename_project(client, id, name),
             Self::AskDeleteProject { id, name } => ask_delete(client, Deleting::Project(id), name),
             Self::DeleteProject { id, name } => delete_project(client, id, name),
+            Self::SaveSetting { key, value } => {
+                super::settings::save(key, &value)?;
+                Ok(EffectResult::default())
+            }
         }
     }
 }

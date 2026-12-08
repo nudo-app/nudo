@@ -80,6 +80,8 @@ pub fn run(
     app.set_key_hints(config.tui_key_hints());
     let density = config.tui_density()?;
     app.set_density(density);
+    let snapshot = settings::snapshot(config);
+    app.set_settings(snapshot.clone());
     app.set_author(crate::author::resolve(None, config.author()));
     app.set_server_is_local(crate::autostart::is_local(config.server()));
     app.set_over_ssh(opener::over_ssh(|var| std::env::var_os(var)));
@@ -115,6 +117,8 @@ pub fn run(
         settings::Settings {
             density,
             theme: Box::new(loaded.clone()),
+            icons: config.tui_icons(),
+            tab: Box::new(snapshot.clone()),
         },
         background.sender(),
     );

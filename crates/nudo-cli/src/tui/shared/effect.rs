@@ -159,6 +159,12 @@ pub enum Effect {
         id: ProjectId,
         name: String,
     },
+    /// Writes one setting of the dashboard's settings tab to the config file. It touches
+    /// no server: the TUI takes the new value in when the watcher reloads the file.
+    SaveSetting {
+        key: &'static str,
+        value: String,
+    },
 }
 
 impl Effect {
@@ -168,7 +174,7 @@ impl Effect {
     /// [`EffectResult::left_project`](crate::tui::runtime::effect::EffectResult::left_project).
     /// Asking to delete a task only counts its subtasks. The input queue carries out a
     /// reload and the editor itself. Every effect is listed, so a new one has to say whether
-    /// it writes.
+    /// it writes. A saved setting goes to the config file, not the server.
     pub fn writes(&self) -> bool {
         match self {
             Self::Reload
@@ -176,7 +182,8 @@ impl Effect {
             | Self::AskDeleteProject { .. }
             | Self::AskDeleteTask { .. }
             | Self::AskLabels { .. }
-            | Self::AskProjectLabels { .. } => false,
+            | Self::AskProjectLabels { .. }
+            | Self::SaveSetting { .. } => false,
             Self::SetDone { .. }
             | Self::SetLabels { .. }
             | Self::Add { .. }

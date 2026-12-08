@@ -8,10 +8,14 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
 
+use crate::tui::app::DashboardTab;
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::panel::centered_text;
 use crate::tui::view::{icons, project_title};
+
+mod settings;
+pub(in crate::tui) use settings::{SettingsBody, body as settings_body};
 
 /// Columns the title leaves free after the path: its " ()" and the last column.
 const PATH_MARGIN: usize = 5;
@@ -34,6 +38,8 @@ pub(in crate::tui) struct DashboardProps<'a> {
     pub current: usize,
     pub theme: Theme,
     pub icons: bool,
+    /// The body of the settings tab, when it is the one shown.
+    pub settings: Option<SettingsBody>,
 }
 
 impl DashboardProps<'_> {
@@ -233,17 +239,24 @@ impl Widget for Dashboard<'_> {
         let width = usize::from(area.width);
         Paragraph::new(self.props.title_line(width)).render(title, buf);
         Paragraph::new(self.props.tab_lines(width).to_vec()).render(tabs, buf);
+        if let Some(settings) = &self.props.settings {
+            settings.render(body, buf);
+            return;
+        }
         // Every tab is empty for now: the text goes in the middle of the body.
         centered_text(body, self.empty, self.props.theme.dim(), buf);
     }
 }
 
 /// The footer's keys while the dashboard is open.
-pub(in crate::tui) fn hints() -> Vec<(&'static str, String)> {
-    vec![
-        ("tab", fl!("tui-dashboard-hint-tabs")),
-        ("esc", fl!("tui-dashboard-hint-close")),
-    ]
+pub(in crate::tui) fn hints(tab: DashboardTab) -> Vec<(&'static str, String)> {
+    let mut hints = vec![("tab", fl!("tui-dashboard-hint-tabs"))];
+    if tab == DashboardTab::Settings {
+        hints.push(("↑↓", fl!("tui-dashboard-hint-move")));
+        hints.push(("←→", fl!("tui-dashboard-hint-change")));
+    }
+    hints.push(("esc", fl!("tui-dashboard-hint-close")));
+    hints
 }
 
 #[cfg(test)]
@@ -262,6 +275,7 @@ mod tests {
             current,
             theme: Theme::default(),
             icons: false,
+            settings: None,
         }
     }
 

@@ -1930,6 +1930,10 @@ fn all_effects() -> Vec<Effect> {
             id: project,
             name: "x".into(),
         },
+        Effect::SaveSetting {
+            key: "tui.density",
+            value: "compact".into(),
+        },
     ];
     for effect in &effects {
         match effect {
@@ -1957,7 +1961,8 @@ fn all_effects() -> Vec<Effect> {
             | Effect::Undo { .. }
             | Effect::RenameProject(..)
             | Effect::AskDeleteProject { .. }
-            | Effect::DeleteProject { .. } => {}
+            | Effect::DeleteProject { .. }
+            | Effect::SaveSetting { .. } => {}
         }
     }
     effects
@@ -1975,6 +1980,7 @@ fn only_effects_that_change_something_write() {
                 | Effect::AskLabels { .. }
                 | Effect::AskProjectLabels { .. }
                 | Effect::AskDeleteProject { .. }
+                | Effect::SaveSetting { .. }
         );
         assert_eq!(effect.writes(), !reads, "{effect:?}");
     }
