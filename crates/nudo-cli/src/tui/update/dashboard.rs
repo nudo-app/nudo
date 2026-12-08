@@ -13,12 +13,16 @@ mod settings;
 mod stats;
 
 /// A key for the dashboard. `esc`, `p` and `q` close it, `tab`, `⇧tab` and `1`-`5` switch
-/// tabs, and any other goes to the tab shown.
+/// tabs, and any other goes to the tab shown. Showing the Stats tab with nothing to show yet
+/// reloads.
 pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     app.dismiss();
     let tab = app.dashboard().tab();
     match key.code {
-        KeyCode::Esc | KeyCode::Char('p' | 'q') => app.close_dashboard(),
+        KeyCode::Esc | KeyCode::Char('p' | 'q') => {
+            app.close_dashboard();
+            return None;
+        }
         KeyCode::Tab => app.set_dashboard_tab(tab.next()),
         KeyCode::BackTab => app.set_dashboard_tab(tab.prev()),
         KeyCode::Char(c @ '1'..='5') => {
@@ -29,7 +33,7 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         }
         _ => return in_tab(app, tab, key),
     }
-    None
+    app.dashboard_needs_stats().then_some(Effect::Reload)
 }
 
 fn in_tab(app: &mut App, tab: DashboardTab, key: KeyEvent) -> Option<Effect> {

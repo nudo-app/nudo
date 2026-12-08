@@ -718,3 +718,14 @@ tui-settings-help-theme = Цвета TUI.
 tui-settings-help-density = Сколько места список оставляет между строками.
 tui-settings-help-icons = Значки Nerd Font. Если ниже вы видите квадраты, установите Nerd Font и выберите её в терминале или отключите значки.
 tui-settings-icons-sample = Пример:
+
+tui-stats-card-today = Сегодня
+tui-stats-card-open = Открыто
+tui-stats-card-week = На этой неделе
+tui-stats-card-month = В этом месяце
+tui-stats-card-active-days = Активные дни
+tui-stats-card-streak = Серия
+tui-stats-overdue = просрочено: { $count }
+tui-stats-loading = Загрузка…
+tui-stats-unsupported = На сервере нет статистики; обновите nudod
+tui-stats-empty = Пока нет выполненных задач

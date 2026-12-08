@@ -1,0 +1,28 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "80x24: the stats tab before the first answer"
+---
+| « nudo [git] (/srv/code/nudo)                                                  |
+|           ╭───────╮                                                            |
+|   Labels  │ Stats │  Factory    Settings    About                              |
+|───────────┘       └────────────────────────────────────────────────────────────|
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                    Loading…                                    |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  tab tabs  esc close                                                           |

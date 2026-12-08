@@ -8,6 +8,9 @@ use ratatui::crossterm::event::KeyEvent;
 use super::App;
 use crate::tui::shared::settings::{Setting, Snapshot};
 
+mod stats;
+pub use stats::{Stats, StatsState};
+
 /// The tabs of the dashboard, in the order they show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DashboardTab {
@@ -78,6 +81,8 @@ pub struct Dashboard {
     settings: Snapshot,
     /// The row of the settings tab with the focus, in [`Setting::ALL`].
     setting: usize,
+    /// What the stats tab shows.
+    stats: StatsState,
 }
 
 impl Dashboard {
@@ -97,6 +102,11 @@ impl Dashboard {
     /// What the settings tab shows.
     pub fn settings(&self) -> &Snapshot {
         &self.settings
+    }
+
+    /// What the stats tab shows.
+    pub fn stats(&self) -> &StatsState {
+        &self.stats
     }
 
     /// The row of the settings tab with the focus.
@@ -128,6 +138,31 @@ impl App {
     /// Takes in what the config says now, which the settings tab shows.
     pub(in crate::tui) fn set_settings(&mut self, settings: Snapshot) {
         self.dashboard.settings = settings;
+    }
+
+    /// Takes in what the server answered for the stats tab.
+    pub(in crate::tui) fn set_stats(&mut self, stats: StatsState) {
+        self.dashboard.stats = stats;
+    }
+
+    /// The project whose stats the reload must bring: the one the dashboard shows, while it
+    /// is open on the Stats tab.
+    pub(in crate::tui) fn stats_project(&self) -> Option<ProjectId> {
+        let open = self.dashboard.open?;
+        (self.dashboard.tab == DashboardTab::Stats).then_some(open)
+    }
+
+    /// Whether the Stats tab is shown with nothing to show yet, so that a reload has to
+    /// bring it: it was never loaded, or it is of another project.
+    pub(in crate::tui) fn dashboard_needs_stats(&self) -> bool {
+        let Some(project) = self.stats_project() else {
+            return false;
+        };
+        match &self.dashboard.stats {
+            StatsState::Loading => true,
+            StatsState::Unsupported => false,
+            StatsState::Ready(stats) => stats.project() != project,
+        }
     }
 
     /// Moves the focus of the settings tab `by` rows, stopping at the first and the last.

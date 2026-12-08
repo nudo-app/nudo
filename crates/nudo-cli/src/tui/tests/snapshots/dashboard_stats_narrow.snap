@@ -1,0 +1,24 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "50x20: the stats tab with three cards"
+---
+| « nudo [git] (/srv/code/nudo)                    |
+|   ╭───────╮                                      |
+| ‹ │ Stats │  Factory    Settings    About   2/5  |
+|───┘       └──────────────────────────────────────|
+|╭ Today ────────╮╭ Open ────────╮╭ This week ────╮|
+|│       2       ││       5      ││       2       │|
+|╰───────────────╯╰──────────────╯╰───────────────╯|
+|                                                  |
+|                                                  |
+|                                                  |
+|                                                  |
+|                                                  |
+|                                                  |
+|                                                  |
+|                                                  |
+|                                                  |
+|                                                  |
+|                                                  |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  tab tabs  esc close                             |

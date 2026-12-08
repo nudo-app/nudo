@@ -1,0 +1,231 @@
+//! What the dashboard's Stats tab counts: the tasks a project completed on each local day,
+//! out of the quarter hours the server gives (ADR 0088). Everything here is pure: the time
+//! zone and "today" come from the caller, which is the client.
+
+use std::collections::BTreeMap;
+
+use chrono::{Datelike, Days, Months, NaiveDate, TimeZone};
+use nudo_core::api::CompletionHistory;
+use nudo_core::model::ProjectId;
+
+/// The tasks a project completed on each local day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stats {
+    project: ProjectId,
+    days: BTreeMap<NaiveDate, u32>,
+}
+
+/// What the Stats tab has to show.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum StatsState {
+    /// Nothing has come yet.
+    #[default]
+    Loading,
+    /// The server is too old to have the route.
+    Unsupported,
+    Ready(Stats),
+}
+
+impl Stats {
+    /// The first day the Stats tab needs completions from: the oldest of the Monday 52 weeks
+    /// before this week's and day 1 of the month 11 months ago, which are what the heatmap and
+    /// the monthly bars reach back to.
+    pub fn window_start(today: NaiveDate) -> NaiveDate {
+        let monday = Self::week_start(today);
+        let weeks = monday
+            .checked_sub_days(Days::new(52 * 7))
+            .unwrap_or(NaiveDate::MIN);
+        let months = Self::month_start(today)
+            .checked_sub_months(Months::new(11))
+            .unwrap_or(NaiveDate::MIN);
+        weeks.min(months)
+    }
+
+    /// The Monday of the week of `day`.
+    pub fn week_start(day: NaiveDate) -> NaiveDate {
+        let back = u64::from(day.weekday().num_days_from_monday());
+        day.checked_sub_days(Days::new(back)).unwrap_or(day)
+    }
+
+    /// The first day of the month of `day`.
+    pub fn month_start(day: NaiveDate) -> NaiveDate {
+        day.with_day(1).unwrap_or(day)
+    }
+
+    /// The completions of `project` in `history`, each on the day its quarter hour starts in
+    /// `tz`. Every zone in use is a multiple of 15 minutes, so a slot never straddles two days.
+    pub fn from_history<Tz: TimeZone>(
+        project: ProjectId,
+        history: &CompletionHistory,
+        tz: &Tz,
+    ) -> Self {
+        let mut days = BTreeMap::new();
+        for slot in &history.slots {
+            let day = slot.start.with_timezone(tz).date_naive();
+            *days.entry(day).or_insert(0u32) += slot.count;
+        }
+        Self { project, days }
+    }
+
+    /// The project these are of.
+    pub fn project(&self) -> ProjectId {
+        self.project
+    }
+
+    /// Whether no task was ever completed in the window.
+    pub fn is_empty(&self) -> bool {
+        self.days.values().all(|&n| n == 0)
+    }
+
+    /// The tasks completed on `day`.
+    pub fn completed_on(&self, day: NaiveDate) -> u32 {
+        self.days.get(&day).copied().unwrap_or(0)
+    }
+
+    /// The tasks completed from `from` to `to`, both included.
+    pub fn completed_between(&self, from: NaiveDate, to: NaiveDate) -> u32 {
+        if from > to {
+            return 0;
+        }
+        self.days.range(from..=to).map(|(_, n)| n).sum()
+    }
+
+    /// The days from `from` to `to`, both included, with at least one completion.
+    pub fn active_days(&self, from: NaiveDate, to: NaiveDate) -> u32 {
+        if from > to {
+            return 0;
+        }
+        let days = self.days.range(from..=to).filter(|(_, n)| **n > 0).count();
+        u32::try_from(days).unwrap_or(u32::MAX)
+    }
+
+    /// The days in a row with a completion, counted back from `today`, or from yesterday
+    /// while today has none yet.
+    pub fn streak(&self, today: NaiveDate) -> u32 {
+        let mut day = if self.completed_on(today) > 0 {
+            today
+        } else {
+            match today.pred_opt() {
+                Some(yesterday) => yesterday,
+                None => return 0,
+            }
+        };
+        let mut streak = 0;
+        while self.completed_on(day) > 0 {
+            streak += 1;
+            match day.pred_opt() {
+                Some(before) => day = before,
+                None => break,
+            }
+        }
+        streak
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{DateTime, FixedOffset, Utc};
+    use nudo_core::api::CompletionSlot;
+
+    use super::*;
+
+    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    fn slot(at: &str, count: u32) -> CompletionSlot {
+        CompletionSlot {
+            start: at.parse::<DateTime<Utc>>().unwrap(),
+            count,
+        }
+    }
+
+    fn stats(days: &[(NaiveDate, u32)]) -> Stats {
+        Stats {
+            project: ProjectId::now_v7(),
+            days: days.iter().copied().collect(),
+        }
+    }
+
+    #[test]
+    fn a_slot_lands_on_the_local_day_of_each_zone_at_the_midnight_border() {
+        let history = CompletionHistory {
+            slots: vec![
+                slot("2026-12-07T23:45:00Z", 1),
+                slot("2026-12-08T00:00:00Z", 2),
+            ],
+        };
+        let id = ProjectId::now_v7();
+        let utc = Stats::from_history(id, &history, &Utc);
+        assert_eq!(utc.completed_on(day(2026, 12, 7)), 1);
+        assert_eq!(utc.completed_on(day(2026, 12, 8)), 2);
+        // At +01:00 both are on the 8th; at -05:00 both are on the 7th.
+        let east = FixedOffset::east_opt(3600).unwrap();
+        let east = Stats::from_history(id, &history, &east);
+        assert_eq!(east.completed_on(day(2026, 12, 8)), 3);
+        assert_eq!(east.completed_on(day(2026, 12, 7)), 0);
+        let west = FixedOffset::west_opt(5 * 3600).unwrap();
+        let west = Stats::from_history(id, &history, &west);
+        assert_eq!(west.completed_on(day(2026, 12, 7)), 3);
+        assert_eq!(west.project(), id);
+    }
+
+    #[test]
+    fn slots_of_a_day_add_up() {
+        let history = CompletionHistory {
+            slots: vec![
+                slot("2026-12-08T09:00:00Z", 1),
+                slot("2026-12-08T09:15:00Z", 4),
+            ],
+        };
+        let stats = Stats::from_history(ProjectId::now_v7(), &history, &Utc);
+        assert_eq!(stats.completed_on(day(2026, 12, 8)), 5);
+        assert!(!stats.is_empty());
+        assert!(
+            Stats::from_history(ProjectId::now_v7(), &CompletionHistory::default(), &Utc)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_streak_counts_back_from_today_or_from_yesterday() {
+        let today = day(2026, 12, 8);
+        let both = stats(&[
+            (day(2026, 12, 8), 1),
+            (day(2026, 12, 7), 2),
+            (day(2026, 12, 5), 1),
+        ]);
+        assert_eq!(both.streak(today), 2);
+        // Today has none yet: the streak is still alive from yesterday.
+        let yesterday = stats(&[(day(2026, 12, 7), 2), (day(2026, 12, 6), 1)]);
+        assert_eq!(yesterday.streak(today), 2);
+        // Yesterday was missed too: it is over.
+        let over = stats(&[(day(2026, 12, 6), 1)]);
+        assert_eq!(over.streak(today), 0);
+        assert_eq!(stats(&[]).streak(today), 0);
+    }
+
+    #[test]
+    fn totals_and_active_days_cover_both_ends() {
+        let s = stats(&[
+            (day(2026, 12, 1), 2),
+            (day(2026, 12, 3), 1),
+            (day(2026, 12, 8), 4),
+        ]);
+        assert_eq!(s.completed_between(day(2026, 12, 1), day(2026, 12, 8)), 7);
+        assert_eq!(s.completed_between(day(2026, 12, 2), day(2026, 12, 7)), 1);
+        assert_eq!(s.completed_between(day(2026, 12, 8), day(2026, 12, 1)), 0);
+        assert_eq!(s.active_days(day(2026, 12, 1), day(2026, 12, 8)), 3);
+        assert_eq!(s.active_days(day(2026, 12, 4), day(2026, 12, 7)), 0);
+        assert_eq!(s.active_days(day(2026, 12, 8), day(2026, 12, 1)), 0);
+    }
+
+    #[test]
+    fn the_window_reaches_the_oldest_of_the_weeks_and_the_months() {
+        // Tuesday 2026-12-08: its Monday is the 7th; 52 weeks before is 2025-12-08.
+        // Eleven months before day 1 is 2026-01-01, which is later.
+        assert_eq!(Stats::window_start(day(2026, 12, 8)), day(2025, 12, 8));
+        assert_eq!(Stats::week_start(day(2026, 12, 6)), day(2026, 11, 30));
+        assert_eq!(Stats::month_start(day(2026, 12, 8)), day(2026, 12, 1));
+    }
+}

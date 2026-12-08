@@ -674,3 +674,14 @@ tui-settings-help-theme = TUI の色。
 tui-settings-help-density = リストの行間の広さ。
 tui-settings-help-icons = Nerd Font のアイコン。下に四角が見える場合は、Nerd Font をインストールしてターミナルで選ぶか、アイコンをオフにしてください。
 tui-settings-icons-sample = サンプル:
+
+tui-stats-card-today = 今日
+tui-stats-card-open = 未完了
+tui-stats-card-week = 今週
+tui-stats-card-month = 今月
+tui-stats-card-active-days = 活動日
+tui-stats-card-streak = 連続日数
+tui-stats-overdue = 期限切れ { $count }
+tui-stats-loading = 読み込み中…
+tui-stats-unsupported = サーバーに統計がありません。nudod を更新してください
+tui-stats-empty = 完了したタスクはまだありません

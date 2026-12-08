@@ -703,3 +703,14 @@ tui-settings-help-theme = Die Farben der TUI.
 tui-settings-help-density = Wie viel Platz die Liste zwischen den Zeilen lässt.
 tui-settings-help-icons = Nerd-Font-Symbole. Siehst du unten Kästchen, installiere eine Nerd Font und wähle sie im Terminal, oder schalte die Symbole aus.
 tui-settings-icons-sample = Beispiel:
+
+tui-stats-card-today = Heute
+tui-stats-card-open = Offen
+tui-stats-card-week = Diese Woche
+tui-stats-card-month = Dieser Monat
+tui-stats-card-active-days = Aktive Tage
+tui-stats-card-streak = Serie
+tui-stats-overdue = { $count } überfällig
+tui-stats-loading = Lädt …
+tui-stats-unsupported = Der Server hat keine Statistiken; aktualisiere nudod
+tui-stats-empty = Noch keine Aufgabe erledigt

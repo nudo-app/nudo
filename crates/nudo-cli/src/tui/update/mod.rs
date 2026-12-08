@@ -107,8 +107,7 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     }
     if *app.modal() != Modal::None || app.dashboard().is_open() {
         app.end_drag();
-        mouse::dashboard(app, event);
-        return None;
+        return mouse::dashboard(app, event);
     }
     let effect = mouse::mouse(app, event, now);
     app.sync_detail();

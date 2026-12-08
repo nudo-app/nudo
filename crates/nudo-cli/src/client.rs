@@ -219,10 +219,6 @@ impl Client {
     }
 
     /// The quarter hours in which the project completed tasks, from `since` on (ADR 0088).
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the Stats tab (#979) is its first caller")
-    )]
     pub fn completions(
         &self,
         id: ProjectId,

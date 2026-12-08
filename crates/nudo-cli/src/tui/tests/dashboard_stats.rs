@@ -1,0 +1,191 @@
+//! The dashboard's Stats tab: when it asks for the completions, and its cards.
+
+use chrono::{Days, Local};
+use nudo_core::api::{CompletionHistory, CompletionSlot};
+
+use super::screens::{assert_screen, standard};
+use super::*;
+use crate::tui::app::frame_map::HeaderButton;
+use crate::tui::app::{DashboardTab, Stats, StatsState};
+use crate::tui::runtime::effect::Load;
+use crate::tui::runtime::stats::StatsQuery;
+
+/// `count` completions at noon, `back` days before today.
+fn slot(back: u64, count: u32) -> CompletionSlot {
+    let noon = local_noon(TODAY) - chrono::TimeDelta::days(i64::try_from(back).unwrap());
+    CompletionSlot { start: noon, count }
+}
+
+/// The fixture with the Stats tab shown and nothing loaded for it yet.
+fn on_stats(width: u16, height: u16) -> Fixture {
+    let mut f = standard(width, height);
+    assert_eq!(f.press(KeyCode::Char('p')), None);
+    assert_eq!(f.press(KeyCode::Char('2')), Some(Effect::Reload));
+    f
+}
+
+fn ready(f: &mut Fixture, slots: Vec<CompletionSlot>) {
+    let stats = Stats::from_history(f.nudo, &CompletionHistory { slots }, &Local);
+    f.app.set_stats(StatsState::Ready(stats));
+}
+
+#[test]
+fn the_cards_show_the_numbers_of_the_project() {
+    let mut f = on_stats(80, 24);
+    // Today twice, yesterday, and two days ago, and one a month back.
+    ready(
+        &mut f,
+        vec![slot(0, 2), slot(1, 1), slot(2, 1), slot(40, 3)],
+    );
+    assert_eq!(f.app.today(), day(TODAY));
+    assert_screen("dashboard_stats", "the stats tab with its cards", &mut f);
+}
+
+#[test]
+fn a_wide_screen_shows_the_six_cards() {
+    let mut f = on_stats(120, 40);
+    ready(&mut f, vec![slot(0, 2), slot(1, 1)]);
+    assert_screen(
+        "dashboard_stats_wide",
+        "the stats tab with six cards",
+        &mut f,
+    );
+}
+
+#[test]
+fn a_narrow_screen_drops_the_last_cards() {
+    let mut f = on_stats(50, 20);
+    ready(&mut f, vec![slot(0, 2)]);
+    assert_screen(
+        "dashboard_stats_narrow",
+        "the stats tab with three cards",
+        &mut f,
+    );
+}
+
+#[test]
+fn a_project_without_completions_shows_zeros_and_says_so() {
+    let mut f = on_stats(80, 24);
+    ready(&mut f, vec![]);
+    assert_screen(
+        "dashboard_stats_empty",
+        "the stats tab of a project with no history",
+        &mut f,
+    );
+}
+
+#[test]
+fn before_the_first_answer_it_says_it_is_loading() {
+    let mut f = on_stats(80, 24);
+    assert_screen(
+        "dashboard_stats_loading",
+        "the stats tab before the first answer",
+        &mut f,
+    );
+}
+
+#[test]
+fn an_old_server_says_to_update_it() {
+    let mut f = on_stats(80, 24);
+    f.app.set_stats(StatsState::Unsupported);
+    assert_screen(
+        "dashboard_stats_unsupported",
+        "the stats tab with an old nudod",
+        &mut f,
+    );
+    // It does not ask again every time the tab is shown.
+    f.press(KeyCode::Char('1'));
+    assert_eq!(f.press(KeyCode::Char('2')), None);
+}
+
+#[test]
+fn the_overdue_tasks_show_next_to_the_open_ones() {
+    let mut f = on_stats(100, 24);
+    ready(&mut f, vec![]);
+    let nudo = f.nudo;
+    edit_projects(&mut f.app, |projects| {
+        for p in projects.iter_mut().filter(|p| p.project.id == nudo) {
+            p.overdue_tasks = 2;
+        }
+    });
+    ready(&mut f, vec![]);
+    let screen = f.screen();
+    assert!(screen.contains("· 2 overdue"), "{screen}");
+}
+
+#[test]
+fn every_way_in_reloads_while_there_is_nothing_to_show() {
+    // `p` with the tab kept.
+    let mut f = on_stats(80, 24);
+    f.press(KeyCode::Esc);
+    assert_eq!(f.press(KeyCode::Char('p')), Some(Effect::Reload));
+    // `tab` and `shift+tab`.
+    f.press(KeyCode::Char('1'));
+    assert_eq!(f.press(KeyCode::Tab), Some(Effect::Reload));
+    f.press(KeyCode::Char('3'));
+    assert_eq!(f.press(KeyCode::BackTab), Some(Effect::Reload));
+    // A click on its tab.
+    f.press(KeyCode::Char('1'));
+    f.screen();
+    let at = (f.app.frame_map().dashboard_tabs.iter())
+        .find(|(_, t)| *t == DashboardTab::Stats.index())
+        .map(|(area, _)| (area.x, area.y))
+        .expect("the stats tab");
+    assert_eq!(click(&mut f.app, at), Some(Effect::Reload));
+    // The gear.
+    f.press(KeyCode::Esc);
+    f.screen();
+    let gear = (f.app.frame_map().header.iter())
+        .find(|(_, b)| *b == HeaderButton::Dashboard)
+        .map(|(area, _)| (area.x, area.y))
+        .expect("the gear");
+    assert_eq!(click(&mut f.app, gear), Some(Effect::Reload));
+}
+
+#[test]
+fn once_loaded_the_entries_do_not_reload() {
+    let mut f = on_stats(80, 24);
+    ready(&mut f, vec![]);
+    f.press(KeyCode::Esc);
+    assert_eq!(f.press(KeyCode::Char('p')), None);
+    f.press(KeyCode::Char('1'));
+    assert_eq!(f.press(KeyCode::Char('2')), None);
+}
+
+#[test]
+fn another_project_has_nothing_to_show_until_it_is_loaded() {
+    let mut f = on_stats(80, 24);
+    ready(&mut f, vec![slot(0, 1)]);
+    f.press(KeyCode::Esc);
+    f.app.set_view(View::Project(f.other));
+    assert_eq!(f.press(KeyCode::Char('p')), Some(Effect::Reload));
+    assert!(f.screen().contains("Loading"));
+}
+
+#[test]
+fn only_the_stats_tab_asks_the_server_for_completions() {
+    let mut f = standard(80, 24);
+    assert_eq!(StatsQuery::of(&f.app), None);
+    f.press(KeyCode::Char('p'));
+    assert_eq!(StatsQuery::of(&f.app), None);
+    let without = Load::of(&f.app);
+    f.press(KeyCode::Char('2'));
+    assert!(StatsQuery::of(&f.app).is_some());
+    assert_ne!(
+        Load::of(&f.app),
+        without,
+        "the reload on Stats carries the request"
+    );
+    // With the answer in, live events and the day change keep asking.
+    ready(&mut f, vec![]);
+    assert!(StatsQuery::of(&f.app).is_some());
+    f.press(KeyCode::Char('1'));
+    assert_eq!(Load::of(&f.app), without);
+}
+
+#[test]
+fn the_window_starts_before_the_oldest_day_the_tab_draws() {
+    let today = day(TODAY);
+    let start = Stats::window_start(today);
+    assert!(start <= today.checked_sub_days(Days::new(52 * 7)).unwrap());
+}

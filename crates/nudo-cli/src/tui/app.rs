@@ -71,7 +71,7 @@ mod views;
 
 use changes::Changes;
 pub use chrome::{Chrome, Live, Status};
-pub use dashboard::{Dashboard, DashboardTab};
+pub use dashboard::{Dashboard, DashboardTab, Stats, StatsState};
 pub use data::Data;
 use data::RowsStale;
 pub use detail::{CommentAnchor, Detail, DetailItem};

@@ -13,9 +13,10 @@ use nudo_core::model::{
     Task, TaskCount, TaskFilter, TaskId, TaskPatch, short_id,
 };
 
+use super::stats::StatsQuery;
 use crate::client::Client;
 use crate::error::{Error, Result};
-use crate::tui::app::{App, CompletedFilter, View};
+use crate::tui::app::{App, CompletedFilter, StatsState, View};
 use crate::tui::shared::effect::{DueTime, Effect, Search};
 use crate::tui::shared::undo::{Field, Undo};
 
@@ -613,6 +614,8 @@ pub struct Load {
     older_limit: Option<u64>,
     /// The project of the view, which that page is limited to, if there is a page.
     project: Option<ProjectId>,
+    /// The completions of the project the dashboard shows, while it is open on the Stats tab.
+    stats: Option<StatsQuery>,
 }
 
 impl Search {
@@ -644,6 +647,8 @@ pub struct Loaded {
     older: TaskCount,
     /// Only the header needs them, so a server that can't answer costs just the path.
     paths: Option<Vec<ProjectPath>>,
+    /// The answer to [`Load::stats`], when it asked.
+    stats: Option<StatsState>,
 }
 
 impl Load {
@@ -660,6 +665,7 @@ impl Load {
                 View::Project(id) if older_limit.is_some() => Some(id),
                 _ => None,
             },
+            stats: StatsQuery::of(app),
         }
     }
 
@@ -684,10 +690,12 @@ impl Load {
             older.limit = Some(limit);
             tasks.extend(client.tasks(&older)?);
         }
+        let stats = StatsQuery::answer(self.stats.as_ref(), client, &projects)?;
         Ok(Loaded {
             projects,
             tasks,
             older: older_count,
+            stats,
             // The paths are a nicety: a server that cannot answer them leaves the app
             // with the paths it already had, and the reload goes on.
             paths: client.project_paths(&nudo_core::machine_name()).ok(),
@@ -703,6 +711,7 @@ impl Loaded {
             tasks,
             older: TaskCount::default(),
             paths: None,
+            stats: None,
         }
     }
 
@@ -718,5 +727,8 @@ impl Loaded {
             app.set_paths(paths);
         }
         app.set_data(self.projects, self.tasks, self.older);
+        if let Some(stats) = self.stats {
+            app.set_stats(stats);
+        }
     }
 }

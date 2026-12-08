@@ -674,3 +674,14 @@ tui-settings-help-theme = TUI 的颜色。
 tui-settings-help-density = 列表行与行之间留多少空间。
 tui-settings-help-icons = 图标使用 Nerd Font。如果下面显示为方框，请安装 Nerd Font 并在终端中选用，或关闭图标。
 tui-settings-icons-sample = 示例：
+
+tui-stats-card-today = 今天
+tui-stats-card-open = 未完成
+tui-stats-card-week = 本周
+tui-stats-card-month = 本月
+tui-stats-card-active-days = 活跃天数
+tui-stats-card-streak = 连续天数
+tui-stats-overdue = { $count } 项逾期
+tui-stats-loading = 加载中…
+tui-stats-unsupported = 服务器没有统计数据；请更新 nudod
+tui-stats-empty = 尚无已完成的任务

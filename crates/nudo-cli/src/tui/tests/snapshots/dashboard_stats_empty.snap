@@ -1,0 +1,28 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "80x24: the stats tab of a project with no history"
+---
+| « nudo [git] (/srv/code/nudo)                                                  |
+|           ╭───────╮                                                            |
+|   Labels  │ Stats │  Factory    Settings    About                              |
+|───────────┘       └────────────────────────────────────────────────────────────|
+|╭ Today ───────╮╭ Open ────────╮╭ This week ───╮╭ This month ──╮╭ Active days ─╮|
+|│       0      ││       5      ││       0      ││       0      ││     0/19     │|
+|╰──────────────╯╰──────────────╯╰──────────────╯╰──────────────╯╰──────────────╯|
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                             No tasks completed yet                             |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  tab tabs  esc close                                                           |

@@ -16,6 +16,8 @@ use crate::tui::view::{icons, project_title};
 
 mod settings;
 pub(in crate::tui) use settings::{SettingsBody, body as settings_body};
+mod stats;
+pub(in crate::tui) use stats::{StatsBody, body as stats_body};
 
 /// Columns the title leaves free after the path: its " ()" and the last column.
 const PATH_MARGIN: usize = 5;
@@ -40,6 +42,8 @@ pub(in crate::tui) struct DashboardProps<'a> {
     pub icons: bool,
     /// The body of the settings tab, when it is the one shown.
     pub settings: Option<SettingsBody>,
+    /// The body of the stats tab, when it is the one shown.
+    pub stats: Option<StatsBody>,
 }
 
 impl DashboardProps<'_> {
@@ -243,6 +247,10 @@ impl Widget for Dashboard<'_> {
             settings.render(body, buf);
             return;
         }
+        if let Some(stats) = &self.props.stats {
+            stats.render(body, buf);
+            return;
+        }
         // Every tab is empty for now: the text goes in the middle of the body.
         centered_text(body, self.empty, self.props.theme.dim(), buf);
     }
@@ -276,6 +284,7 @@ mod tests {
             theme: Theme::default(),
             icons: false,
             settings: None,
+            stats: None,
         }
     }
 

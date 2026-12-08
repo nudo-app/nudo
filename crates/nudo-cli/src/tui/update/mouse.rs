@@ -64,22 +64,23 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
 
 /// With the dashboard open and nothing over it, a press of the left button on the « before
 /// its title closes it, as `esc` does, and one on a tab, or on the `‹` or `›` beside them,
-/// shows that tab. Anything else is ignored.
-pub(super) fn dashboard(app: &mut App, event: MouseEvent) {
+/// shows that tab, which reloads when it is Stats with nothing to show yet. Anything else is
+/// ignored.
+pub(super) fn dashboard(app: &mut App, event: MouseEvent) -> Option<Effect> {
     if *app.modal() != Modal::None || event.kind != MouseEventKind::Down(MouseButton::Left) {
-        return;
+        return None;
     }
     let at = Position::new(event.column, event.row);
     if (app.frame_map().dashboard_close).is_some_and(|area| area.contains(at)) {
         app.close_dashboard();
-        return;
+        return None;
     }
     let tab = (app.frame_map().dashboard_tabs.iter())
         .find(|(area, _)| area.contains(at))
         .and_then(|&(_, tab)| DashboardTab::ALL.get(tab).copied());
-    if let Some(tab) = tab {
-        app.set_dashboard_tab(tab);
-    }
+    let tab = tab?;
+    app.set_dashboard_tab(tab);
+    app.dashboard_needs_stats().then_some(Effect::Reload)
 }
 
 /// A press of the left button on a button of the row below the new-task input applies it, as
@@ -169,7 +170,10 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
     }
     if let Some((_, button)) = map.header.iter().find(|(area, _)| area.contains(at)) {
         match button {
-            HeaderButton::Dashboard => app.open_dashboard(),
+            HeaderButton::Dashboard => {
+                app.open_dashboard();
+                return app.dashboard_needs_stats().then_some(Effect::Reload);
+            }
             HeaderButton::FilterLabels => app.open_label_filter(),
             HeaderButton::ClearLabels => {
                 app.clear_label_filter();

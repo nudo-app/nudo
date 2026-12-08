@@ -306,6 +306,7 @@ fn dashboard_props(app: &App) -> Option<DashboardProps<'_>> {
         icons: app.chrome().icons(),
         settings: (app.dashboard().tab() == DashboardTab::Settings)
             .then(|| dashboard::settings_body(app)),
+        stats: (app.dashboard().tab() == DashboardTab::Stats).then(|| dashboard::stats_body(app)),
     })
 }
 
