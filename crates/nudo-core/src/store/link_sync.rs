@@ -126,7 +126,7 @@ fn complete(
     }
     let when = at.max(created_at).min(now);
     let done = tx.execute(
-        "UPDATE tasks SET completed_at = ?2, stage = NULL, updated_at = ?3
+        "UPDATE tasks SET completed_at = ?2, completed_from = stage, stage = NULL, updated_at = ?3
          WHERE id = ?1 AND completed_at IS NULL",
         params![task, when, now],
     )?;
@@ -162,7 +162,7 @@ fn reopen(tx: &Transaction, task: TaskId, now: DateTime<Utc>) -> Result<bool> {
         return Ok(false);
     }
     tx.execute(
-        "UPDATE tasks SET completed_at = NULL, updated_at = ?2 WHERE id = ?1",
+        "UPDATE tasks SET completed_at = NULL, completed_from = NULL, updated_at = ?2 WHERE id = ?1",
         params![task, now],
     )?;
     tx.execute(
@@ -258,8 +258,32 @@ mod tests {
             Some(true)
         );
         assert_eq!(store.task(task).unwrap().stage, None);
+        assert_eq!(
+            store.task(task).unwrap().completed_from,
+            Some(Stage::OnReview)
+        );
         assert_eq!(apply(&mut store, 1, LinkState::Open, secs(50)), Some(false));
         assert_eq!(store.task(task).unwrap().stage, None);
+    }
+
+    #[test]
+    fn reopening_from_the_forge_clears_where_the_task_was_completed_from() {
+        let (mut store, task) = store_with_task("t");
+        link(&mut store, task, 1);
+        store
+            .update_task(
+                task,
+                TaskPatch {
+                    stage: Some(Some(Stage::Wip)),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        apply(&mut store, 1, LinkState::Merged, secs(100));
+        assert_eq!(store.task(task).unwrap().completed_from, Some(Stage::Wip));
+        assert_eq!(apply(&mut store, 1, LinkState::Open, secs(50)), Some(false));
+        assert_eq!(done(&store, task), None);
+        assert_eq!(store.task(task).unwrap().completed_from, None);
     }
 
     #[test]

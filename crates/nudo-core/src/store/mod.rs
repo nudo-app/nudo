@@ -95,7 +95,11 @@ type SqlArgs = Vec<Box<dyn rusqlite::ToSql>>;
 
 /// Qualified with `t.`, so queries select them `FROM tasks t`.
 const TASK_COLS: &str = "t.id, t.project_id, t.parent_id, t.title, t.notes_md, t.due_date, \
-                         t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at, t.due_time, t.stage";
+                         t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at, t.due_time, t.stage, t.completed_from";
+
+/// How many columns [`TASK_COLS`] has: a query that selects something after them reads it at
+/// this index.
+const TASK_COL_COUNT: usize = 14;
 
 /// The database. Its connection starts every `Connection::transaction` as `IMMEDIATE`
 /// (see [`Store::init`]), so a transaction that reads and then writes takes the write lock
@@ -223,6 +227,7 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
         deleted_at: r.get(10)?,
         due_time: r.get(11)?,
         stage: r.get(12)?,
+        completed_from: r.get(13)?,
         labels: Vec::new(),
         comments: Vec::new(),
         links: Vec::new(),
@@ -356,8 +361,13 @@ mod testing {
 
 #[cfg(test)]
 mod tests {
-    use super::{Store, embedded};
+    use super::{Store, TASK_COL_COUNT, TASK_COLS, embedded};
     use crate::Error;
+
+    #[test]
+    fn the_task_column_count_is_the_number_of_task_columns() {
+        assert_eq!(TASK_COLS.split(',').count(), TASK_COL_COUNT);
+    }
     use crate::model::Stage;
 
     const ORPHAN_SESSION: &str =

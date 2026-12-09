@@ -22,6 +22,7 @@
         }
       ],
       "completed_at": "2026-11-09T10:20:30.123456Z",
+      "completed_from": "ci",
       "created_at": "2026-11-09T00:00:00Z",
       "deleted_at": "2026-11-09T10:20:30.123456Z",
       "depends_on": [

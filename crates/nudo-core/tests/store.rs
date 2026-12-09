@@ -4,8 +4,8 @@ use chrono::{Days, NaiveDate, NaiveTime, TimeDelta, Utc};
 use nudo_core::api::Anchor;
 use nudo_core::model::{
     DueFilter, MAX_NOTES_CHARS, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN,
-    NewTask, Project, ProjectId, ProjectKind, StatusFilter, Task, TaskFilter, TaskId, TaskPatch,
-    short_id,
+    NewTask, Project, ProjectId, ProjectKind, Stage, StatusFilter, Task, TaskFilter, TaskId,
+    TaskPatch, short_id,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Rejection, Store, TextField};
@@ -3786,4 +3786,83 @@ fn rekey_to_a_key_the_project_already_has_is_refused() {
         "{result:?}"
     );
     assert_eq!(store.project_paths(MACHINE).unwrap().len(), 1);
+}
+
+fn in_stage(store: &mut Store, id: TaskId, stage: Stage) {
+    store
+        .update_task(
+            id,
+            TaskPatch {
+                stage: Some(Some(stage)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+}
+
+#[test]
+fn completing_keeps_the_stage_in_completed_from_and_reopening_clears_it() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "t", None);
+    assert_eq!(store.task(id).unwrap().completed_from, None);
+
+    in_stage(&mut store, id, Stage::OnReview);
+    let done = store.complete_task(id).unwrap();
+    assert_eq!(done.stage, None);
+    assert_eq!(done.completed_from, Some(Stage::OnReview));
+    // Completing again keeps it, though the stage is already gone.
+    let again = store.complete_task(id).unwrap();
+    assert_eq!(again.completed_from, Some(Stage::OnReview));
+    // So does replacing the completion time.
+    let moved = store
+        .complete_task_at(id, Utc::now() - TimeDelta::hours(1))
+        .unwrap();
+    assert_eq!(moved.completed_from, Some(Stage::OnReview));
+
+    let reopened = store.uncomplete_task(id).unwrap();
+    assert_eq!(reopened.completed_from, None);
+    assert_eq!(reopened.stage, None);
+}
+
+#[test]
+fn complete_task_at_keeps_the_stage_of_an_open_task_and_a_task_without_one_has_none() {
+    let (mut store, project) = store_with_project();
+    let staged = add(&mut store, &project, "a", None);
+    in_stage(&mut store, staged, Stage::Wip);
+    let done = store
+        .complete_task_at(staged, Utc::now() - TimeDelta::hours(1))
+        .unwrap();
+    assert_eq!(done.completed_from, Some(Stage::Wip));
+
+    let plain = add(&mut store, &project, "b", None);
+    assert_eq!(store.complete_task(plain).unwrap().completed_from, None);
+}
+
+#[test]
+fn search_still_returns_the_snippet_with_completed_from_in_the_task() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "Deploy", None);
+    store
+        .update_task(
+            id,
+            TaskPatch {
+                notes_md: Some("Push the Docker image.".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    in_stage(&mut store, id, Stage::Ci);
+    store.complete_task(id).unwrap();
+    let all = TaskFilter {
+        status: StatusFilter::All,
+        ..Default::default()
+    };
+    let hits = store.search("docker", &all).unwrap();
+    assert_eq!(
+        hits[0].snippet.as_deref(),
+        Some("Push the **Docker** image.")
+    );
+    assert_eq!(hits[0].task.completed_from, Some(Stage::Ci));
+    let hits = store.search("deploy", &all).unwrap();
+    assert_eq!(hits[0].snippet, None);
 }

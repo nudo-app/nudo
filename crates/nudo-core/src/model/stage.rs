@@ -49,6 +49,13 @@ impl Stage {
         }
     }
 
+    /// Whether a task completed from this stage was finished in the factory: it was being
+    /// worked on, reviewed or checked, not waiting for the user or still to be refined
+    /// (ADR 0099). The single source of that rule.
+    pub fn finished_in_factory(self) -> bool {
+        matches!(self, Self::Wip | Self::OnReview | Self::Ci)
+    }
+
     /// The stage written `s`; `None` for any other text, `unknown` included.
     pub fn parse(s: &str) -> Option<Self> {
         match s {
@@ -69,6 +76,16 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn only_the_stages_of_work_in_progress_finish_in_the_factory() {
+        let finished: Vec<Stage> = Stage::ALL
+            .into_iter()
+            .filter(|s| s.finished_in_factory())
+            .collect();
+        assert_eq!(finished, [Stage::Wip, Stage::OnReview, Stage::Ci]);
+        assert!(!Stage::Unknown.finished_in_factory());
+    }
 
     #[test]
     fn a_stage_parses_what_it_writes_and_is_kebab_case_on_the_wire() {

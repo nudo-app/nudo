@@ -4,6 +4,7 @@
     "blocks": [],
     "comments": [],
     "completed_at": null,
+    "completed_from": null,
     "created_at": "2026-11-09T00:00:00Z",
     "deleted_at": null,
     "depends_on": [],

@@ -431,6 +431,11 @@ pub struct Task {
     /// (ADR 0072). Missing from an older server's tasks.
     #[serde(default)]
     pub stage: Option<Stage>,
+    /// The stage it had when it was completed, kept after `stage` is cleared; cleared when
+    /// it is reopened (ADR 0099). Missing from an older server's tasks, and from tasks
+    /// completed before it existed.
+    #[serde(default)]
+    pub completed_from: Option<Stage>,
     pub completed_at: Option<DateTime<Utc>>,
     pub position: f64,
     pub created_at: DateTime<Utc>,
@@ -489,6 +494,7 @@ struct TaskWire<'a> {
     due_date: &'a Option<NaiveDate>,
     due_time: &'a Option<NaiveTime>,
     stage: &'a Option<Stage>,
+    completed_from: &'a Option<Stage>,
     completed_at: &'a Option<DateTime<Utc>>,
     position: f64,
     created_at: &'a DateTime<Utc>,
@@ -514,6 +520,7 @@ impl Serialize for Task {
             due_date: &self.due_date,
             due_time: &self.due_time,
             stage: &self.stage,
+            completed_from: &self.completed_from,
             completed_at: &self.completed_at,
             position: self.position,
             created_at: &self.created_at,
@@ -836,29 +843,7 @@ pub struct TaskCount {
     clippy::option_option,
     reason = "TaskPatch::due_date, due_time, stage and parent_id tell an absent field from null with Option<Option<T>>"
 )]
-mod double_option {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    #[expect(
-        clippy::ref_option,
-        reason = "serde's serialize_with passes the field by reference"
-    )]
-    pub fn serialize<T: Serialize, S: Serializer>(
-        value: &Option<Option<T>>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        match value {
-            None => serializer.serialize_none(),
-            Some(inner) => inner.serialize(serializer),
-        }
-    }
-
-    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<Option<T>>, D::Error> {
-        Option::<T>::deserialize(deserializer).map(Some)
-    }
-}
+mod double_option;
 
 #[cfg(test)]
 mod tests {
@@ -932,6 +917,7 @@ mod tests {
     fn fixed_task() -> Task {
         Task {
             stage: None,
+            completed_from: None,
             id: TaskId::from_uuid(Uuid::from_u128(1)),
             project_id: ProjectId::from_uuid(Uuid::from_u128(2)),
             parent_id: Some(TaskId::from_uuid(Uuid::from_u128(3))),
@@ -1014,6 +1000,7 @@ mod tests {
                 "due_date": "2026-11-09",
                 "due_time": "10:00:00",
                 "stage": null,
+                "completed_from": null,
                 "completed_at": "2026-11-09T07:15:00Z",
                 "position": 1.5,
                 "created_at": "2026-11-08T10:00:00Z",
@@ -1105,6 +1092,25 @@ mod tests {
         assert_eq!(serde_json::from_value::<Task>(json).unwrap().stage, None);
         let unstaged = serde_json::to_value(fixed_task()).unwrap();
         assert_eq!(unstaged["stage"], json!(null));
+    }
+
+    #[test]
+    fn a_task_completed_from_is_always_sent_and_may_be_missing_when_read() {
+        let done = Task {
+            completed_from: Some(Stage::Ci),
+            ..fixed_task()
+        };
+        let mut json = serde_json::to_value(&done).unwrap();
+        assert_eq!(json["completed_from"], "ci");
+        assert_eq!(serde_json::from_value::<Task>(json.clone()).unwrap(), done);
+        // An older server sends none.
+        json.as_object_mut().unwrap().remove("completed_from");
+        assert_eq!(
+            serde_json::from_value::<Task>(json).unwrap().completed_from,
+            None
+        );
+        let plain = serde_json::to_value(fixed_task()).unwrap();
+        assert_eq!(plain["completed_from"], json!(null));
     }
 
     #[test]
@@ -1217,6 +1223,7 @@ mod tests {
         let now = Utc::now();
         let task = Task {
             stage: None,
+            completed_from: None,
             id: TaskId::now_v7(),
             project_id: ProjectId::now_v7(),
             parent_id: None,

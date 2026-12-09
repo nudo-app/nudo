@@ -874,6 +874,7 @@ pub(crate) mod tests {
     fn task_detail_aligns_its_fields() {
         let task = Task {
             stage: None,
+            completed_from: None,
             id: TaskId::from_uuid(Uuid::nil()),
             project_id: ProjectId::from_uuid(Uuid::nil()),
             parent_id: None,
@@ -1027,6 +1028,7 @@ pub(crate) mod tests {
     pub(super) fn standup_task(title: &str, project: ProjectId) -> Task {
         Task {
             stage: None,
+            completed_from: None,
             id: TaskId::now_v7(),
             project_id: project,
             parent_id: None,

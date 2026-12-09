@@ -450,6 +450,7 @@ mod tests {
     fn task(title: &str) -> Task {
         Task {
             stage: None,
+            completed_from: None,
             id: TaskId::now_v7(),
             project_id: nudo_core::model::ProjectId::now_v7(),
             parent_id: None,

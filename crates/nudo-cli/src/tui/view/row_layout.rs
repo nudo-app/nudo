@@ -575,6 +575,7 @@ pub(super) mod testing {
         let made: DateTime<Utc> = "2026-10-12T12:00:00Z".parse().unwrap();
         Task {
             stage: None,
+            completed_from: None,
             id: TaskId::from_uuid(Uuid::from_u128(n)),
             project_id: ProjectId::from_uuid(Uuid::from_u128(1000)),
             parent_id: None,

@@ -336,7 +336,8 @@ impl Store {
         self.live_task(id)?;
         let now = Utc::now();
         self.conn.execute(
-            "UPDATE tasks SET completed_at = coalesce(completed_at, ?2), stage = NULL, updated_at = ?2
+            "UPDATE tasks SET completed_from = CASE WHEN completed_at IS NULL THEN stage ELSE completed_from END,
+                 completed_at = coalesce(completed_at, ?2), stage = NULL, updated_at = ?2
              WHERE id = ?1",
             params![id, now],
         )?;
@@ -350,7 +351,9 @@ impl Store {
         let now = Utc::now();
         let at = completion_time(at, now)?;
         self.conn.execute(
-            "UPDATE tasks SET completed_at = ?2, stage = NULL, updated_at = ?3 WHERE id = ?1",
+            "UPDATE tasks SET completed_from = CASE WHEN completed_at IS NULL THEN stage ELSE completed_from END,
+                 completed_at = ?2, stage = NULL, updated_at = ?3
+             WHERE id = ?1",
             params![id, at, now],
         )?;
         self.task(id)
@@ -359,7 +362,7 @@ impl Store {
     pub fn uncomplete_task(&mut self, id: TaskId) -> Result<Task> {
         self.live_task(id)?;
         self.conn.execute(
-            "UPDATE tasks SET completed_at = NULL, updated_at = ?2 WHERE id = ?1",
+            "UPDATE tasks SET completed_at = NULL, completed_from = NULL, updated_at = ?2 WHERE id = ?1",
             params![id, Utc::now()],
         )?;
         self.task(id)

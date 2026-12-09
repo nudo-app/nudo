@@ -398,6 +398,7 @@ mod tests {
         let now = chrono::Utc::now();
         nudo_core::model::Task {
             stage: None,
+            completed_from: None,
             id: TaskId::now_v7(),
             project_id: ProjectId::now_v7(),
             parent_id: None,

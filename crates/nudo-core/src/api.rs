@@ -54,7 +54,8 @@ pub struct Health {
 ///   (ADR 0088).
 /// - 7: several tasks can link the same item, and `GET /links/tasks` finds them all
 ///   (ADR 0094).
-pub const API_VERSION: u32 = 7;
+/// - 8: a task has `completed_from`, the stage it had when it was completed (ADR 0099).
+pub const API_VERSION: u32 = 8;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -488,6 +489,7 @@ mod tests {
     fn task() -> Task {
         Task {
             stage: None,
+            completed_from: None,
             id: TaskId::now_v7(),
             project_id: ProjectId::now_v7(),
             parent_id: None,

@@ -1,7 +1,9 @@
 //! Full-text search over task titles and notes, and search by task ID.
 
 use super::attach_details;
-use super::{SqlArgs, Store, TASK_COLS, is_id_fragment, task_conditions, task_from_row};
+use super::{
+    SqlArgs, Store, TASK_COL_COUNT, TASK_COLS, is_id_fragment, task_conditions, task_from_row,
+};
 use crate::Result;
 use crate::model::{SHORT_ID_LEN, SearchHit, TaskFilter};
 
@@ -97,7 +99,7 @@ fn search_hit_from_row(r: &rusqlite::Row) -> rusqlite::Result<SearchHit> {
     Ok(SearchHit {
         task: task_from_row(r)?,
         snippet: r
-            .get::<_, Option<String>>(13)?
+            .get::<_, Option<String>>(TASK_COL_COUNT)?
             .as_deref()
             .map(notes_snippet),
     })

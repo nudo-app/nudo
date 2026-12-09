@@ -233,6 +233,7 @@ mod tests {
     fn task(title: &str, project: ProjectId, position: f64) -> Task {
         Task {
             stage: None,
+            completed_from: None,
             id: TaskId::now_v7(),
             project_id: project,
             parent_id: None,

@@ -35,6 +35,7 @@ abstract class Task with _$Task {
     required List<TaskRef> blocks,
     required bool blocked,
     @JsonKey(name: 'completed_at') @NullableUtcConverter() DateTime? completedAt,
+    @JsonKey(name: 'completed_from', unknownEnumValue: Stage.unknown) Stage? completedFrom,
     @JsonKey(name: 'deleted_at') @NullableUtcConverter() DateTime? deletedAt,
     @JsonKey(name: 'due_date') LocalDate? dueDate,
     @JsonKey(name: 'due_time') LocalTime? dueTime,

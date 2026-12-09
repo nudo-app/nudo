@@ -29,6 +29,7 @@ mod tests {
         let id = TaskId::from_uuid(Uuid::from_u128(1));
         Task {
             stage: None,
+            completed_from: None,
             id,
             project_id: ProjectId::from_uuid(Uuid::nil()),
             parent_id: None,

@@ -85,6 +85,7 @@ fn project(n: u128, name: &str, kind: ProjectKind) -> Project {
 fn task(n: u128, title: &str) -> Task {
     Task {
         stage: None,
+        completed_from: None,
         id: TaskId::from_uuid(Uuid::from_u128(
             0x0191_0000_0000_7000_8000_0000_0000_0000 + n,
         )),
@@ -469,6 +470,7 @@ fn outputs_match_their_goldens() {
   "due_date": "2026-11-09",
   "due_time": null,
   "stage": null,
+  "completed_from": null,
   "completed_at": null,
   "position": 1.5,
   "created_at": "2026-11-08T10:00:00Z",
@@ -490,6 +492,7 @@ fn outputs_match_their_goldens() {
       "blocks": [],
       "comments": [],
       "completed_at": null,
+      "completed_from": null,
       "created_at": "2026-11-08T10:00:00Z",
       "deleted_at": null,
       "depends_on": [],

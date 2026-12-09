@@ -1,6 +1,6 @@
 # 0097. The list has a factory view grouped by stage
 
-- Status: Accepted; builds on [0072](0072-a-task-has-a-stage.md); amended by [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md)
+- Status: Accepted; builds on [0072](0072-a-task-has-a-stage.md); amended by [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) and [0099](0099-a-completed-task-keeps-the-stage-it-had.md)
 - Date: 2026-12-08
 
 ## Context

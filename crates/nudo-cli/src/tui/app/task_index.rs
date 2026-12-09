@@ -134,6 +134,7 @@ mod tests {
     fn task(n: u128, title: &str) -> Task {
         Task {
             stage: None,
+            completed_from: None,
             id: TaskId::from_uuid(Uuid::from_u128(n)),
             project_id: ProjectId::from_uuid(Uuid::from_u128(1000)),
             parent_id: None,
