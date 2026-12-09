@@ -1009,6 +1009,25 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn task_lines_mark_links_after_the_title() {
+        use nudo_core::model::{LinkId, LinkKind, LinkState, TaskLink};
+        let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+        let mut task = standup_task("fix it", ProjectId::from_uuid(Uuid::nil()));
+        task.links = vec![TaskLink {
+            id: LinkId::from_uuid(Uuid::from_u128(1)),
+            source: "github:github.com/xleon/nudo".into(),
+            kind: LinkKind::Issue,
+            remote_id: "1".into(),
+            url: "https://github.com/xleon/nudo/issues/1".into(),
+            title: "Remote".into(),
+            state: LinkState::Open,
+        }];
+        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it ⎇"));
+        task.notes_md = "why".into();
+        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it ≡ ⎇"));
+    }
+
+    #[test]
     fn label_table_lines_up_counts_and_shows_descriptions() {
         assert_eq!(label_table(&[], &plain()), "No labels.");
         let summary = |name: &str, open_tasks, description: &str| LabelSummary {

@@ -414,28 +414,23 @@ pub(super) fn pill_room(width: usize, left_width: usize) -> usize {
     width.saturating_sub(left_width + 1)
 }
 
-/// The marks after the title of a task with notes, comments or remotes: the plain ones of
-/// [`crate::marks`], or their icons. Only the icons mark remotes; the result stays
-/// borrowed unless the task has some.
+/// The marks after the title of a task with notes, comments or links: the plain ones of
+/// [`crate::marks`], or their icons set a middle dot apart.
 pub(super) fn row_marks(task: &Task, icons: bool) -> Cow<'static, str> {
-    let notes_and_comments = match (crate::marks::marks(task), icons) {
-        (plain, false) => plain,
-        (" ≡", true) => icons::NOTES,
-        (" ❝", true) => icons::COMMENTS,
-        (" ≡ ❝", true) => icons::NOTES_AND_COMMENTS,
-        (plain, true) => plain,
-    };
-    if icons && !task.links.is_empty() {
-        // Notes and comments already end with their space.
-        let gap = if notes_and_comments.is_empty() {
-            " "
-        } else {
-            ""
-        };
-        Cow::Owned(format!("{notes_and_comments}{gap}{} ", icons::GIT))
-    } else {
-        Cow::Borrowed(notes_and_comments)
+    let plain = crate::marks::marks(task);
+    if !icons || plain.is_empty() {
+        return Cow::Borrowed(plain);
     }
+    let glyphs: Vec<&str> = plain
+        .split_whitespace()
+        .map(|mark| match mark {
+            crate::marks::NOTES => icons::NOTES,
+            crate::marks::COMMENTS => icons::COMMENTS,
+            crate::marks::LINKS => icons::GIT,
+            other => unreachable!("unknown mark {other}"),
+        })
+        .collect();
+    Cow::Owned(format!(" {} ", glyphs.join(icons::MARK_GAP)))
 }
 
 /// The pills of `widths` columns each on lines `room` columns wide, left to right and a
@@ -737,22 +732,29 @@ mod tests {
     fn a_task_with_only_a_link_is_marked_with_icons_alone() {
         let task = marked(1, false, 0);
         assert_eq!(row_marks(&task, true), " \u{e725} ");
-        assert_eq!(row_marks(&task, false), "");
+        assert_eq!(row_marks(&task, false), " ⎇");
     }
 
     #[test]
     fn the_remote_icon_follows_the_notes_and_comments_icons() {
         let task = marked(2, true, 1);
-        assert_eq!(row_marks(&task, true), " \u{f24a}  \u{f0e5} \u{e725} ");
+        assert_eq!(
+            row_marks(&task, true),
+            " \u{eb26} \u{a0}·\u{a0}\u{eac7} \u{a0}·\u{a0}\u{e725} "
+        );
     }
 
     #[test]
-    fn row_marks_end_each_icon_with_a_space() {
+    fn row_marks_set_the_icons_apart_with_a_middle_dot() {
+        let (n, c, g) = ("\u{eb26}", "\u{eac7}", "\u{e725}");
+        let gap = "\u{20}\u{a0}·\u{a0}";
         for (notes, comments, links, marks) in [
-            (true, 0, 0, " \u{f24a} "),
-            (false, 1, 0, " \u{f0e5} "),
-            (true, 1, 0, " \u{f24a}  \u{f0e5} "),
-            (true, 1, 1, " \u{f24a}  \u{f0e5} \u{e725} "),
+            (true, 0, 0, format!(" {n} ")),
+            (false, 1, 0, format!(" {c} ")),
+            (true, 1, 0, format!(" {n}{gap}{c} ")),
+            (true, 0, 1, format!(" {n}{gap}{g} ")),
+            (false, 1, 1, format!(" {c}{gap}{g} ")),
+            (true, 1, 1, format!(" {n}{gap}{c}{gap}{g} ")),
         ] {
             let task = marked(links, notes, comments);
             let got = row_marks(&task, true);
@@ -760,6 +762,13 @@ mod tests {
             assert!(got.ends_with(' '));
             assert_eq!(got.width(), marks.chars().count());
         }
+        assert_eq!(row_marks(&marked(1, true, 1), true).width(), 13);
+    }
+
+    #[test]
+    fn without_icons_the_marks_stay_text_separated_by_spaces() {
+        assert_eq!(row_marks(&marked(1, true, 1), false), " ≡ ❝ ⎇");
+        assert_eq!(row_marks(&marked(0, false, 0), false), "");
     }
 
     #[test]

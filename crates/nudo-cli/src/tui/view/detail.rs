@@ -942,7 +942,13 @@ mod tests {
         let sub = marked_subtask("short");
         let subtasks = [&sub];
         let area = Rect::new(0, 0, 40, 30);
-        for (icons, marks) in [(false, " ≡ ❝"), (true, " \u{f24a}  \u{f0e5} \u{e725} ")] {
+        for (icons, marks) in [
+            (false, " ≡ ❝"),
+            (
+                true,
+                " \u{eb26} \u{a0}·\u{a0}\u{eac7} \u{a0}·\u{a0}\u{e725} ",
+            ),
+        ] {
             let mut buf = Buffer::empty(area);
             let mut pane = pane(&parent, subtasks.to_vec());
             pane.icons = icons;

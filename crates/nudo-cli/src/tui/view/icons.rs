@@ -43,14 +43,14 @@ pub const CONNECTING: &str = "\u{f021}";
 pub const CLOUD: &str = "\u{f4ac}";
 /// Cloud offline (`nf-oct-cloud_offline`), offline.
 pub const OFFLINE: &str = "\u{f4ad}";
-/// Sticky note (`nf-fa-sticky_note_o`), a task with notes; the space before sets it off the
-/// title and the one after lets the terminal draw it big.
-pub const NOTES: &str = " \u{f24a} ";
-/// Speech bubble (`nf-fa-comment_o`), a task with comments; spaces as in [`NOTES`].
-pub const COMMENTS: &str = " \u{f0e5} ";
-/// [`NOTES`] then [`COMMENTS`], a task with both.
-/// The extra space between them keeps the first, drawn over the space after it, off the second.
-pub const NOTES_AND_COMMENTS: &str = " \u{f24a}  \u{f0e5} ";
+/// Note (`nf-cod-note`), a task with notes.
+pub const NOTES: &str = "\u{eb26}";
+/// Comment discussion (`nf-cod-comment_discussion`), a task with comments.
+pub const COMMENTS: &str = "\u{eac7}";
+/// Between two icons of a task row: a space after the glyph, so the terminal draws it
+/// large, then a middle dot with a non-breaking space on each side, so the dot never
+/// starts a line.
+pub const MARK_GAP: &str = " \u{a0}·\u{a0}";
 /// Bolt (`nf-fa-bolt`), before a task's stage, which is set automatically.
 pub const AUTO: &str = "\u{f0e7}";
 /// Pencil (`nf-fa-pencil`), the button that edits a comment.

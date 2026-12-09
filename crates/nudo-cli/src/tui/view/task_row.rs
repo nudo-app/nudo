@@ -729,7 +729,10 @@ mod tests {
         let mut rows = ListRows::new(context, 40);
         let drawn = lines(&row_text(&mut rows, &row, None, false));
         // The marks end in a space of their own, and one more goes before the pill.
-        assert_eq!(drawn, [format!("   ○ milk{}\u{20}⏰ today", icons::NOTES)]);
+        assert_eq!(
+            drawn,
+            [format!("   ○ milk {} \u{20}⏰ today", icons::NOTES)]
+        );
     }
 
     #[test]

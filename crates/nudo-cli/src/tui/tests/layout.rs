@@ -2165,12 +2165,14 @@ fn the_last_icon_keeps_a_written_space_before_the_scrollbar() {
     set_tasks(&mut f.app, tasks);
     f.app.handle_key(key(KeyCode::Char('b')));
     for width in 30..=70 {
-        assert_glyph_followed_by_a_written_space(&mut f.app, width, '\u{f0e5}');
+        assert_glyph_followed_by_a_written_space(&mut f.app, width, '\u{eac7}');
+        assert_glyph_followed_by_a_written_space(&mut f.app, width, '\u{eb26}');
     }
     // The selected row draws its marks the same way.
     f.app.handle_key(key(KeyCode::Down));
     for width in 30..=70 {
-        assert_glyph_followed_by_a_written_space(&mut f.app, width, '\u{f0e5}');
+        assert_glyph_followed_by_a_written_space(&mut f.app, width, '\u{eac7}');
+        assert_glyph_followed_by_a_written_space(&mut f.app, width, '\u{eb26}');
     }
 }
 

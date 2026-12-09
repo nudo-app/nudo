@@ -10,7 +10,7 @@ description: "127x34: `due today` open beside the list, with two remote links af
 |│  vx.y.z                      ││     ◷ 15 Oct                                   ││╭───────────┬────────────────────────────╮ █|
 |│  ● host:7878                 ││                                                │││ id        │ abc101                     │ █|
 |│───────────────────────────── ││ ⏷ Today  2                                     ││├───────────┼────────────────────────────┤ █|
-|│  Today                     3 ││▌⏷ ○ due today ≡                                │││ project   │ nudo                       │ █|
+|│  Today                     3 ││▌⏷ ○ due today ≡ ⎇                              │││ project   │ nudo                       │ █|
 |│  Upcoming                  2 ││   ╰──○ a subtask                               ││├───────────┼────────────────────────────┤ █|
 |│  All                       7 ││                                                │││ due       │ Mon 19 Oct 2026 · today    │ █|
 |│───────────────────────────── ││ ⏷ Upcoming  1                                  ││├───────────┼────────────────────────────┤ █|
