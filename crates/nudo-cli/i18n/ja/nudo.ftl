@@ -277,6 +277,19 @@ cli-config-needs-bool = '{ $key }' は true か false にしてください。'{
 cli-config-needs-one-of = '{ $key }' は { $values } のいずれかにしてください。'{ $value }' は指定できません
 cli-config-needs-number = '{ $key }' には整数が必要です。'{ $value }' は指定できません
 
+## CLI: watch
+
+cli-hint-no-project-watch = `nudo init` でこのディレクトリをプロジェクトにするか、`nudo watch --all` を使ってください
+watch-task-created = タスク { $id } を作成しました: { $title }
+watch-task-updated = タスク { $id } を更新しました: { $title }
+watch-task-deleted = タスク { $id } を削除しました
+watch-project-updated = プロジェクト { $name } を更新しました
+watch-project-deleted = プロジェクト { $id } を削除しました
+watch-comment = { $id } への { $author } のコメント: { $body }
+watch-resync = resync: イベントを取りこぼした可能性があります
+watch-lost = 接続が切れました ({ $reason })。再試行します
+watch-err-connect = イベントを追跡できません: { $reason }
+
 ## TUI: views and sections
 
 tui-view-today = 今日

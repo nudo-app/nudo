@@ -60,7 +60,7 @@ What follows, good and bad, including what is not built yet.
 | [0015](0015-second-machine-link-adds-a-path.md) | On another machine, nudo link adds a path | 2026-11-01 | Accepted |
 | [0016](0016-project-delete-is-permanent-and-tui-only.md) | Deleting a project is permanent and only in the TUI | 2026-11-01 | Accepted |
 | [0017](0017-nested-directory-projects.md) | Directory projects can be nested | 2026-11-01 | Accepted |
-| [0018](0018-shared-api-types-no-client-crate.md) | Shared API types and no nudo-client crate, for now | 2026-11-01 | Accepted |
+| [0018](0018-shared-api-types-no-client-crate.md) | Shared API types and no nudo-client crate, for now | 2026-11-01 | Accepted; amended by 0101 |
 | [0019](0019-manual-order-with-server-computed-positions.md) | Manual order with positions computed by the server | 2026-11-01 | Accepted |
 | [0020](0020-flutter-for-desktop-and-mobile.md) | Flutter for desktop and mobile | 2026-11-02 | Accepted (not implemented); amended by 0067 |
 | [0021](0021-languages-fluent-slang-none-in-nudod.md) | Languages: Fluent in the terminal, slang in Flutter, none in nudod | 2026-11-02 | Accepted |
@@ -143,3 +143,4 @@ What follows, good and bad, including what is not built yet.
 | [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) | The list's buttons and the stage marks are quieter | 2026-12-08 | Accepted; amends 0097 and 0076 |
 | [0099](0099-a-completed-task-keeps-the-stage-it-had.md) | A completed task keeps the stage it had | 2026-12-09 | Accepted; amends 0072 and 0097 |
 | [0100](0100-adding-a-comment-announces-a-comment-added-event.md) | Adding a comment announces a `comment_added` event | 2026-12-09 | Accepted; amends 0030 and 0026 |
+| [0101](0101-nudo-follows-events-through-a-shared-reader.md) | `nudo` follows `/events` through a shared reader | 2026-12-09 | Accepted; amends 0018 |

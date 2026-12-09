@@ -3836,3 +3836,136 @@ fn stages_need_a_server_that_knows_them() {
             .all(|r| r == "GET /health HTTP/1.1")
     );
 }
+
+#[test]
+fn watch_comments_prints_a_line_for_each_new_comment_and_ends_with_success_on_ctrl_c() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let id = short(&env.json(&repo, &["add", "watched"]));
+    let mut watch = env
+        .cmd(
+            &repo,
+            &[
+                "watch",
+                "--comments",
+                "--json",
+                "--not-author",
+                "skipped",
+                "--task",
+                &id,
+            ],
+        )
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let (tx, lines) = mpsc::channel();
+    let stdout = watch.stdout.take().unwrap();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                return;
+            }
+        }
+    });
+
+    // The stream may not be open yet: comment until a line comes. The comments of the
+    // author that is not wanted come first, and must never show up.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let line = loop {
+        env.ok(&repo, &["comment", "add", &id, "--author", "skipped", "no"]);
+        env.ok(
+            &repo,
+            &["comment", "add", &id, "--author", "agent", "yes\nmore"],
+        );
+        match lines.recv_timeout(Duration::from_millis(300)) {
+            Ok(line) => break line,
+            Err(_) => assert!(Instant::now() < deadline, "no line from nudo watch"),
+        }
+    };
+    let event: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(event["type"], "comment_added", "{line}");
+    assert_eq!(event["comment"]["author"], "agent", "{line}");
+    assert_eq!(event["comment"]["body_md"], "yes\nmore", "{line}");
+
+    let pid = watch.id().to_string();
+    let killed = std::process::Command::new("kill")
+        .args(["-INT", &pid])
+        .status()
+        .unwrap();
+    assert!(killed.success());
+    let status = watch.wait().unwrap();
+    assert!(status.success(), "{status:?}");
+}
+
+#[test]
+fn watch_comments_needs_a_server_that_announces_them() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::sync::{Arc, Mutex};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&requests);
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            seen.lock().unwrap().push(first.trim().to_string());
+            let body = r#"{"status":"ok","version":"0.0.1","api_version":8}"#;
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let env = Env::new();
+    let dir = env.path("here");
+
+    let out = env
+        .cmd(&dir, &["--json", "watch", "--comments", "--all"])
+        .env("NUDO_SERVER", &server)
+        .output()
+        .unwrap();
+
+    assert_eq!(out.status.code(), Some(1));
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "server_too_old");
+    let requests = requests.lock().unwrap();
+    assert!(
+        requests.iter().all(|r| r.contains("/health")),
+        "{requests:?}"
+    );
+}
+
+#[test]
+fn watch_fails_when_it_cannot_connect_and_refuses_flags_that_do_not_go_together() {
+    let env = Env::new();
+    let dir = env.path("here");
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let server = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let out = env
+        .cmd(&dir, &["--json", "watch", "--all"])
+        .env("NUDO_SERVER", &server)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "transport");
+
+    let usage = env.cmd(&dir, &["watch", "--author", "x"]).output().unwrap();
+    assert_eq!(usage.status.code(), Some(2));
+    let both = env
+        .cmd(&dir, &["watch", "--all", "--project", "p"])
+        .output()
+        .unwrap();
+    assert_eq!(both.status.code(), Some(2));
+}

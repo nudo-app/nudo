@@ -10,6 +10,7 @@ pub(crate) mod reorder;
 pub(crate) mod standup;
 pub(crate) mod tasks;
 pub(crate) mod theme;
+pub(crate) mod watch;
 
 use std::collections::HashMap;
 use std::io::Write;

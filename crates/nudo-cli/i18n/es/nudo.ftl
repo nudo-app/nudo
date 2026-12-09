@@ -280,6 +280,19 @@ cli-config-needs-bool = '{ $key }' admite true o false, no '{ $value }'
 cli-config-needs-one-of = '{ $key }' admite { $values }, no '{ $value }'
 cli-config-needs-number = '{ $key }' admite un número entero, no '{ $value }'
 
+## CLI: watch
+
+cli-hint-no-project-watch = ejecuta `nudo init` para convertir este directorio en un proyecto, o usa `nudo watch --all`
+watch-task-created = tarea { $id } creada: { $title }
+watch-task-updated = tarea { $id } actualizada: { $title }
+watch-task-deleted = tarea { $id } eliminada
+watch-project-updated = proyecto { $name } actualizado
+watch-project-deleted = proyecto { $id } eliminado
+watch-comment = comentario en { $id } de { $author }: { $body }
+watch-resync = resync: puede que se hayan perdido eventos
+watch-lost = conexión perdida ({ $reason }); reintentando
+watch-err-connect = no se pueden seguir los eventos: { $reason }
+
 ## TUI: views and sections
 
 tui-view-today = Hoy

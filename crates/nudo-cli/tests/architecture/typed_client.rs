@@ -10,7 +10,7 @@ const CLI_DIR: &str = "crates/nudo-cli/src";
 /// `/events` stream.
 const HTTP_FILES: &[&str] = &[
     "crates/nudo-cli/src/client.rs",
-    "crates/nudo-cli/src/tui/runtime/live.rs",
+    "crates/nudo-cli/src/events.rs",
 ];
 
 const SERVER_DIR: &str = "crates/nudod/src";

@@ -84,6 +84,9 @@ pub(crate) enum Command {
     Device(DeviceArgs),
     /// Pair this machine with a server using a code from `nudo device add`.
     Login(LoginArgs),
+    /// Follow the server's events and print one line per event, for a script or an agent
+    /// to react to (`nudo watch --comments` for new comments).
+    Watch(WatchArgs),
 }
 
 // The arguments of each command, which it takes whole. Their help is the doc comment on
@@ -339,6 +342,30 @@ pub(crate) enum ThemeAction {
         /// The theme file.
         file: PathBuf,
     },
+}
+
+#[derive(Args)]
+pub(crate) struct WatchArgs {
+    /// Only new comments, instead of the changes to tasks and projects. Needs a server of
+    /// a version that announces them.
+    #[arg(long)]
+    pub(crate) comments: bool,
+    /// The project to follow: its name or id, instead of the current one.
+    #[arg(short, long, value_name = "NAME|ID", conflicts_with = "all")]
+    pub(crate) project: Option<String>,
+    /// Every project, not just the current one.
+    #[arg(short, long)]
+    pub(crate) all: bool,
+    /// Only this task and its subtasks (its ID or a fragment of it), whatever the project.
+    /// Repeat it for more.
+    #[arg(long, value_name = "ID")]
+    pub(crate) task: Vec<String>,
+    /// Only comments by this author, matched exactly; "" is no author. Repeat it for more.
+    #[arg(long, value_name = "AUTHOR", requires = "comments")]
+    pub(crate) author: Vec<String>,
+    /// Skip comments by this author, matched exactly; "" is no author. Repeat it for more.
+    #[arg(long, value_name = "AUTHOR", requires = "comments")]
+    pub(crate) not_author: Vec<String>,
 }
 
 #[derive(Args)]

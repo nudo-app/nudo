@@ -341,6 +341,29 @@ cli-config-needs-bool = '{ $key }' takes true or false, not '{ $value }'
 cli-config-needs-one-of = '{ $key }' takes { $values }, not '{ $value }'
 cli-config-needs-number = '{ $key }' takes a whole number, not '{ $value }'
 
+## CLI: watch
+
+# Hint after a failure: no project here. Names commands the user can type.
+cli-hint-no-project-watch = run `nudo init` to make this directory a project, or use `nudo watch --all`
+# `nudo watch`: a task was created; `$id` is its short id.
+watch-task-created = task { $id } created: { $title }
+# `nudo watch`: a task changed.
+watch-task-updated = task { $id } updated: { $title }
+# `nudo watch`: a task was deleted.
+watch-task-deleted = task { $id } deleted
+# `nudo watch`: a project changed.
+watch-project-updated = project { $name } updated
+# `nudo watch`: a project was deleted; `$id` is its full id.
+watch-project-deleted = project { $id } deleted
+# `nudo watch`: a comment was added to the task `$id`; `$body` is its first line, with an ellipsis if it goes on.
+watch-comment = comment on { $id } by { $author }: { $body }
+# `nudo watch`: the line after a reconnection, and when the server says the events were missed. `resync` stays as it is.
+watch-resync = resync: events may have been missed
+# `nudo watch`, to stderr: the connection dropped and is retried; `$reason` says why.
+watch-lost = connection lost ({ $reason }); trying again
+# `nudo watch` failed to connect, or lost its session; `$reason` says why.
+watch-err-connect = cannot follow the events: { $reason }
+
 ## TUI: views and sections
 
 # Name of a view in the sidebar and the header.

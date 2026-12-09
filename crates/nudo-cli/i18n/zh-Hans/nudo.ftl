@@ -277,6 +277,19 @@ cli-config-needs-bool = '{ $key }' 只能是 true 或 false，不能是 '{ $valu
 cli-config-needs-one-of = '{ $key }' 只能是 { $values }，不能是 '{ $value }'
 cli-config-needs-number = '{ $key }' 需要整数，不能是 '{ $value }'
 
+## CLI: watch
+
+cli-hint-no-project-watch = 运行 `nudo init` 将此目录设为项目，或使用 `nudo watch --all`
+watch-task-created = 任务 { $id } 已创建：{ $title }
+watch-task-updated = 任务 { $id } 已更新：{ $title }
+watch-task-deleted = 任务 { $id } 已删除
+watch-project-updated = 项目 { $name } 已更新
+watch-project-deleted = 项目 { $id } 已删除
+watch-comment = { $author } 对 { $id } 的评论：{ $body }
+watch-resync = resync：可能错过了部分事件
+watch-lost = 连接已断开（{ $reason }）；正在重试
+watch-err-connect = 无法跟踪事件：{ $reason }
+
 ## TUI: views and sections
 
 tui-view-today = 今天

@@ -282,6 +282,19 @@ cli-config-needs-bool = '{ $key }' erwartet true oder false, nicht '{ $value }'
 cli-config-needs-one-of = '{ $key }' erwartet { $values }, nicht '{ $value }'
 cli-config-needs-number = '{ $key }' erwartet eine ganze Zahl, nicht '{ $value }'
 
+## CLI: watch
+
+cli-hint-no-project-watch = führe `nudo init` aus, um dieses Verzeichnis zu einem Projekt zu machen, oder verwende `nudo watch --all`
+watch-task-created = Aufgabe { $id } erstellt: { $title }
+watch-task-updated = Aufgabe { $id } geändert: { $title }
+watch-task-deleted = Aufgabe { $id } gelöscht
+watch-project-updated = Projekt { $name } geändert
+watch-project-deleted = Projekt { $id } gelöscht
+watch-comment = Kommentar zu { $id } von { $author }: { $body }
+watch-resync = resync: Ereignisse könnten verpasst worden sein
+watch-lost = Verbindung verloren ({ $reason }); neuer Versuch
+watch-err-connect = die Ereignisse können nicht verfolgt werden: { $reason }
+
 ## TUI: views and sections
 
 tui-view-today = Heute

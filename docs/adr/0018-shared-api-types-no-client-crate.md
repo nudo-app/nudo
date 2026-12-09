@@ -1,6 +1,6 @@
 # 0018. Shared API types and no nudo-client crate, for now
 
-- Status: Accepted
+- Status: Accepted; amended by [0101](0101-nudo-follows-events-through-a-shared-reader.md)
 - Date: 2026-11-01
 
 ## Context
@@ -9,7 +9,7 @@
 
 ## Decision
 
-Request, response and event types live in `nudo_core::api`, and `Client` has one typed method per route, in a `nudo-cli` module.
+Request, response and event types live in `nudo_core::api`, and `Client` has one typed method per route, in a `nudo-cli` module. The `/events` stream is the one exception, followed by the reader in `events.rs` (0101).
 
 ## Consequences
 

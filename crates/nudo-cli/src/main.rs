@@ -10,6 +10,7 @@ mod cloud;
 mod commands;
 mod config_file;
 mod error;
+mod events;
 #[cfg(test)]
 mod json_compat;
 mod marks;
@@ -156,5 +157,6 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Remote(args)) => ctx.remote(args),
         Some(Command::Dep(args)) => ctx.dep(args),
         Some(Command::Device(args)) => ctx.device(args),
+        Some(Command::Watch(args)) => ctx.watch(args, config),
     }
 }
