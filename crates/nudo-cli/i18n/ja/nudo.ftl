@@ -687,7 +687,7 @@ tui-settings-help-density = リストの行間の広さ。
 tui-settings-help-icons = Nerd Font のアイコン。下に四角が見える場合は、Nerd Font をインストールしてターミナルで選ぶか、アイコンをオフにしてください。
 tui-settings-help-blink = 作業中のステージにあるタスクの記号を点滅させます（テーマが指定するもの）。オフにすると動きません。
 tui-settings-help-stage-pill = ステージを名前付きのピルとして、タスクのピルの先頭に表示します。オフにすると記号だけが残ります。
-tui-settings-help-key-hints = いま使えるキーを下部に表示します。オフでも ? でヘルプを開け、その行はパネルに回ります。
+tui-settings-help-key-hints = タスク一覧のキーを下部に表示します。オフでもその行はパネルに回り、? でヘルプを開けます。ダッシュボード、検索、ポップアップのヒントは表示されたままです。
 tui-settings-icons-sample = サンプル:
 
 tui-stats-card-today = 今日

@@ -200,7 +200,7 @@ nudo config set tui.icons false   # or NUDO_TUI_ICONS=false
 
 `tui.stage_pill` is on by default: a task in a stage shows its name after a bolt (with `tui.icons`) or `ϟ`, as text in the stage colour with no box, first among its pills (before the date, `waiting` and the labels), in the list and under the subtasks of the detail. It never blinks, and a completed task has none. Set `tui.stage_pill` to false (or `NUDO_TUI_STAGE_PILL=false`) to keep only the symbol.
 
-`tui.key_hints` is on by default: the footer shows the keys that do something now, with `? help` at the right. Set `tui.key_hints` to false (or `NUDO_TUI_KEY_HINTS=false`) to hide them and give their row to the list; `?` still opens the help, and messages, errors, inputs and confirmations still show at the bottom.
+`tui.key_hints` is on by default: the footer shows the keys that do something now, with `? help` at the right. Set `tui.key_hints` to false (or `NUDO_TUI_KEY_HINTS=false`) to hide the key bar of the main view (list, detail and sidebar) and give its row to the list; `?` still opens the help. The dashboard's keys, the search help, the popups' keys, and messages, errors, inputs and confirmations still show.
 
 In Today, Upcoming and All, a top-level task's project goes before its title, as `project ›` in the dim colour; a name wider than half the row is cut.
 

@@ -724,7 +724,7 @@ tui-settings-help-density = La place que la liste laisse entre les lignes.
 tui-settings-help-icons = Icônes Nerd Font. Si vous voyez des carrés ci-dessous, installez une Nerd Font et choisissez-la dans votre terminal, ou désactivez les icônes.
 tui-settings-help-blink = Fait clignoter le symbole des tâches dans une étape en cours (celles que le thème désigne) ; désactivé, il reste fixe.
 tui-settings-help-stage-pill = Affiche l'étape comme une pastille avec son nom, la première de celles de la tâche ; désactivé, il ne reste que le symbole.
-tui-settings-help-key-hints = Affiche en bas les touches qui font quelque chose maintenant ; désactivé, ? ouvre toujours l'aide et sa ligne passe aux panneaux.
+tui-settings-help-key-hints = Affiche en bas les touches de la liste des tâches ; désactivé, leur ligne passe aux panneaux et ? ouvre toujours l'aide. Le tableau de bord, la recherche et les popups gardent les leurs.
 tui-settings-icons-sample = Exemple :
 
 tui-stats-card-today = Aujourd’hui

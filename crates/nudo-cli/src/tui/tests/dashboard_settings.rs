@@ -233,7 +233,7 @@ fn a_toggle_fixed_by_the_environment_saves_nothing() {
 }
 
 #[test]
-fn the_toggles_apply_to_the_app_and_the_footer_loses_its_hints() {
+fn the_toggles_apply_to_the_app_and_only_the_main_footer_loses_its_hints() {
     let mut f = opened(snapshot());
     assert!(f.screen().contains("move"));
     f.app.set_blink(false);
@@ -241,6 +241,8 @@ fn the_toggles_apply_to_the_app_and_the_footer_loses_its_hints() {
     f.app.set_key_hints(false);
     assert!(!f.app.chrome().stage_pill());
     assert!(!f.app.chrome().key_hints());
+    assert!(f.screen().contains("move"), "the dashboard keeps its keys");
+    f.press(KeyCode::Char('p'));
     assert!(!f.screen().contains("move"), "no footer hints");
 }
 

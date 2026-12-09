@@ -42,7 +42,7 @@ pub(in crate::tui) struct FooterProps<'a> {
     pub hints: HintContext,
     /// The keys of the dashboard, in place of those of the panels, while it is open.
     pub dashboard_hints: Option<Vec<(&'static str, String)>>,
-    /// Show the hints when nothing else takes the footer (`tui.key_hints`).
+    /// Show the main view's keys when nothing else takes the footer (`tui.key_hints`).
     pub key_hints: bool,
     /// The project a new task goes to, while the add input is open.
     pub add_target: Option<Cow<'a, str>>,
@@ -118,8 +118,6 @@ impl Footer {
                     max_rows,
                     props.theme.warning(),
                 ),
-                // The hints are switched off: the footer takes no row.
-                None if !props.key_hints => Vec::new(),
                 // The search typed in the header takes every key but these.
                 None if matches!(props.modal, Modal::Input(i) if i.kind == InputKind::Search) => {
                     text_hints(width, max_rows, &fl!("tui-search-hint"), props.theme)
@@ -127,6 +125,8 @@ impl Footer {
                 None => match &props.dashboard_hints {
                     // `?` does nothing in the dashboard yet, so no `? help` there.
                     Some(keys) => hints(width, max_rows, keys.clone(), false, props.theme),
+                    // The main view's keys are switched off: the footer takes no row.
+                    None if !props.key_hints => Vec::new(),
                     None => hints(
                         width,
                         max_rows,
@@ -551,6 +551,27 @@ mod tests {
             ..props(&Modal::None, None)
         };
         assert_eq!(Footer::new(&props, 100, 2).height(), 0);
+    }
+
+    #[test]
+    fn with_the_hints_off_the_dashboard_keeps_its_keys() {
+        let props = FooterProps {
+            key_hints: false,
+            dashboard_hints: Some(vec![("tab", "next".into())]),
+            ..props(&Modal::None, None)
+        };
+        let (rows, _) = rows(Footer::new(&props, 100, 2), 100);
+        assert!(rows.iter().any(|r| r.contains("next")), "{rows:?}");
+    }
+
+    #[test]
+    fn with_the_hints_off_the_search_keeps_its_help() {
+        let modal = Modal::Input(Input::new(InputKind::Search, ""));
+        let props = FooterProps {
+            key_hints: false,
+            ..props(&modal, None)
+        };
+        assert!(Footer::new(&props, 100, 2).height() > 0);
     }
 
     #[test]

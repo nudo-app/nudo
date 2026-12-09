@@ -724,7 +724,7 @@ tui-settings-help-density = Quanto espaço a lista deixa entre as linhas.
 tui-settings-help-icons = Ícones Nerd Font. Se você vir quadrados abaixo, instale uma Nerd Font e escolha-a no terminal, ou desative os ícones.
 tui-settings-help-blink = Faz o símbolo das tarefas em uma etapa de trabalho piscar (as que o tema marca); desligado, fica parado.
 tui-settings-help-stage-pill = Mostra a etapa como uma etiqueta com seu nome, a primeira das da tarefa; desligado, só o símbolo permanece.
-tui-settings-help-key-hints = Mostra embaixo as teclas que fazem algo agora; desligado, ? ainda abre a ajuda e sua linha vai para os painéis.
+tui-settings-help-key-hints = Mostra embaixo as teclas da lista de tarefas; desligado, a linha delas vai para os painéis e ? ainda abre a ajuda. O painel do projeto, a busca e os popups mantêm as suas.
 tui-settings-icons-sample = Amostra:
 
 tui-stats-card-today = Hoje

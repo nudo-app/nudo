@@ -716,7 +716,7 @@ tui-settings-help-density = Wie viel Platz die Liste zwischen den Zeilen lässt.
 tui-settings-help-icons = Nerd-Font-Symbole. Siehst du unten Kästchen, installiere eine Nerd Font und wähle sie im Terminal, oder schalte die Symbole aus.
 tui-settings-help-blink = Lässt das Symbol von Aufgaben in einer laufenden Phase blinken (die, die das Theme markiert); aus, bleibt es ruhig.
 tui-settings-help-stage-pill = Zeigt die Phase als Pille mit ihrem Namen, als erste der Pillen der Aufgabe; aus, bleibt nur das Symbol.
-tui-settings-help-key-hints = Zeigt unten die Tasten, die jetzt etwas tun; aus, öffnet ? weiterhin die Hilfe und ihre Zeile geht an die Bereiche.
+tui-settings-help-key-hints = Zeigt unten die Tasten der Aufgabenliste; aus, geht ihre Zeile an die Bereiche und ? öffnet weiterhin die Hilfe. Das Dashboard, die Suche und die Popups behalten ihre.
 tui-settings-icons-sample = Beispiel:
 
 tui-stats-card-today = Heute

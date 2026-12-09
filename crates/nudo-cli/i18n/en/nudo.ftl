@@ -938,7 +938,7 @@ tui-settings-help-density = How much room the list leaves between rows.
 tui-settings-help-icons = Nerd Font icons. If you see boxes below, install a Nerd Font and pick it in your terminal, or turn icons off.
 tui-settings-help-blink = Makes the symbol of tasks in a working stage blink (the ones the theme marks); off, it stays still.
 tui-settings-help-stage-pill = Shows the stage as a pill with its name, first among the task's pills; off, only the symbol remains.
-tui-settings-help-key-hints = Shows at the bottom the keys that do something now; off, ? still opens the help and its row goes to the panels.
+tui-settings-help-key-hints = Shows at the bottom the keys of the task list; off, their row goes to the panels and ? still opens the help. The dashboard, the search and the popups keep theirs.
 tui-settings-icons-sample = Sample:
 
 tui-stats-card-today = Today

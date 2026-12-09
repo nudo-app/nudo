@@ -109,7 +109,7 @@ pub struct Chrome {
     icons: bool,
     /// Show the stage of a task as a pill (the `tui.stage_pill` setting).
     stage_pill: bool,
-    /// Show the keys that do something now in the footer (the `tui.key_hints` setting).
+    /// Show the keys of the main view in the footer (the `tui.key_hints` setting).
     key_hints: bool,
     /// Room between the rows of the list (the `tui.density` setting).
     density: Density,
