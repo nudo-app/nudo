@@ -428,6 +428,11 @@ tui-confirm-delete-project = 删除项目 { $name } 及{ $tasks }？y/n
 tui-project-tasks = 其 { $total } 个任务（{ $parts }）
 tui-confirm-delete-task = 删除任务 { $name }？y/n
 tui-confirm-delete-comment = 删除评论 { $name }？y/n
+# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
+tui-confirm-answer = 用 { $name } 回答 { $id }？y/n
+# What a question without buttons says once answered, or withdrawn.
+tui-question-answered = 已回答
+tui-question-withdrawn = 已撤回
 tui-confirm-delete-dependency = 移除对 { $name } 的依赖？y/n
 tui-confirm-delete-dependent = 移除 { $name } 对本任务的依赖？y/n
 tui-confirm-delete-task-subtasks = 删除任务 { $name } 及{ $subtasks }？y/n
@@ -458,6 +463,8 @@ tui-prompt-due = 截止
 tui-prompt-due-hint = 今天、周五、+3d、2026-10-20；留空清除
 tui-prompt-notes = 备注
 tui-prompt-comment = 评论
+# Prompt of the input of a reply to a comment (`R` on a highlighted one).
+tui-prompt-reply = 回复
 tui-prompt-edit-comment = 编辑评论
 tui-prompt-notes-hint = enter 保存，alt+enter 或 ctrl+j 换行
 tui-prompt-project-name = 项目名称
@@ -628,6 +635,7 @@ tui-help-postpone = 推迟一天
 tui-help-notes = 快速备注（多行：$EDITOR）
 tui-help-notes-editor = 在 $EDITOR 中写备注
 tui-help-comment = 添加评论
+tui-help-reply = 回复评论
 tui-help-move-task = 移到其他任务或项目
 tui-help-depend = 依赖其他任务
 tui-help-labels = 添加或移除标签（也可用 l）

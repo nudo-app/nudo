@@ -90,6 +90,8 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             app.open_dashboard();
             app.dashboard_needs_stats().then_some(Effect::Reload)
         }
+        // A reply goes to a highlighted comment, which only the open task has.
+        Reply => None,
         Quit | Back | ToggleSidebar | Maximize | ToggleIds | Help | FocusLeft | FocusRight
         | FollowLink => {
             panel_key(app, action);

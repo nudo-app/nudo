@@ -61,7 +61,7 @@ fn excerpt(body: &str) -> String {
 
 /// The line under the header of a reply: the comment it answers (one of `siblings`, the
 /// comments of the same task), by its short ID, its author and the start of its body.
-fn reply_line(siblings: &[Comment], reply_to: &CommentId) -> String {
+pub(crate) fn reply_line(siblings: &[Comment], reply_to: &CommentId) -> String {
     let id = short_id(reply_to);
     match siblings.iter().find(|c| c.id == *reply_to) {
         Some(c) if c.author.is_empty() => {

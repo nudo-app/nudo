@@ -8,12 +8,14 @@ use nudo_core::model::{CommentId, TaskId};
 use super::{App, Input, InputKind};
 use crate::tui::shared::effect::Effect;
 
-/// Whose text a draft is: the notes of a task, a new comment on a task, or the body being
-/// edited of a comment.
+/// Whose text a draft is: the notes of a task, a new comment on a task, a reply to a
+/// comment, or the body being edited of a comment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DraftKey {
     Notes(TaskId),
     Comment(TaskId),
+    /// A reply to a comment.
+    Reply(CommentId),
     EditComment(CommentId),
 }
 
@@ -23,6 +25,7 @@ impl DraftKey {
         match kind {
             InputKind::Notes(id) => Some(Self::Notes(*id)),
             InputKind::Comment(id) => Some(Self::Comment(*id)),
+            InputKind::Reply(id) => Some(Self::Reply(*id)),
             InputKind::EditComment(id) => Some(Self::EditComment(*id)),
             _ => None,
         }
@@ -32,6 +35,10 @@ impl DraftKey {
     pub fn of_effect(effect: &Effect) -> Option<Self> {
         match effect {
             Effect::SetNotes(id, _) => Some(Self::Notes(*id)),
+            Effect::AddComment {
+                reply_to: Some(comment),
+                ..
+            } => Some(Self::Reply(*comment)),
             Effect::AddComment { id, .. } => Some(Self::Comment(*id)),
             Effect::EditComment { id, .. } => Some(Self::EditComment(*id)),
             _ => None,

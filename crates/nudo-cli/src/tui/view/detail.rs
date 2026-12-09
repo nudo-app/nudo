@@ -17,6 +17,7 @@ use super::detail_labels::{self, LabelSpot};
 use super::detail_links::{self, links_in};
 use super::detail_margin::{Edge, on_screen_lines, reach_the_margin, tab_edges};
 use super::detail_paint;
+use super::detail_question;
 use super::detail_section::{SECTION_LEAD, section_header};
 use super::detail_table::{HeaderTable, is_boxed};
 use super::hyperlink::{self, Hyperlink};
@@ -332,6 +333,7 @@ impl DetailPane<'_> {
             self.density,
             width,
         );
+        lines.extend(detail_question::notice(self.task, self.theme).map(|l| (l, Join::Break)));
         let mut ids = vec![None; lines.len()];
         let HeaderTable {
             lines: header,

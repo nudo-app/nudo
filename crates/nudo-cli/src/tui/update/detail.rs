@@ -270,7 +270,7 @@ fn ask_delete_dependency(app: &mut App, open: &Task, task: TaskId, depends_on: T
     app.ask(delete_question::dependency(task, depends_on, title, waits));
 }
 
-/// What a key does with a comment highlighted: `e` opens its body for editing, in the
+/// What a key does with a comment highlighted: `R` opens a reply to it, `e` opens its body for editing, in the
 /// editor if it spans lines as the notes do, and `del` asks before deleting it. It gives the
 /// action back when it did nothing: for any other key, or with no comment highlighted.
 fn comment_key(app: &mut App, action: Action) -> Result<Option<Effect>, Action> {
@@ -281,6 +281,10 @@ fn comment_key(app: &mut App, action: Action) -> Result<Option<Effect>, Action> 
         Action::EditTitle => Ok(edit_comment(app, id)),
         Action::Delete => {
             ask_delete_comment(app, id);
+            Ok(None)
+        }
+        Action::Reply => {
+            open_reply_input(app, id);
             Ok(None)
         }
         _ => Err(action),
@@ -313,6 +317,12 @@ pub(super) fn open_comment_input(app: &mut App, task: TaskId) {
     app.open(Modal::Input(input));
 }
 
+/// Opens the input of a reply to the comment `comment`.
+fn open_reply_input(app: &mut App, comment: CommentId) {
+    let input = app.input_with_draft(InputKind::Reply(comment), "");
+    app.open(Modal::Input(input));
+}
+
 /// A click on a button among the comments: it does what the key does, with the comment of
 /// the button highlighted.
 pub(super) fn press_button(app: &mut App, task: TaskId, button: DetailButton) -> Option<Effect> {
@@ -329,6 +339,10 @@ pub(super) fn press_button(app: &mut App, task: TaskId, button: DetailButton) ->
             app.highlight_comment(Some(id));
             ask_delete_comment(app, id);
             None
+        }
+        DetailButton::Answer { question, option } => {
+            app.highlight_comment(Some(question));
+            super::answer::effect(app, question, usize::from(option))
         }
         DetailButton::DeleteDependency {
             task: waits,

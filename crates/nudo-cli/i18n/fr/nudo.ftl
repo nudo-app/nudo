@@ -449,6 +449,11 @@ tui-project-tasks =
     } ({ $parts })
 tui-confirm-delete-task = Supprimer la tâche { $name } ? y/n
 tui-confirm-delete-comment = Supprimer le commentaire { $name } ? y/n
+# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
+tui-confirm-answer = Répondre { $name } à { $id } ? y/n
+# What a question without buttons says once answered, or withdrawn.
+tui-question-answered = répondue
+tui-question-withdrawn = retirée
 tui-confirm-delete-dependency = Supprimer la dépendance à { $name } ? y/n
 tui-confirm-delete-dependent = { $name } ne dépendra plus de cette tâche ? y/n
 tui-confirm-delete-task-subtasks = Supprimer la tâche { $name } et { $subtasks } ? y/n
@@ -491,6 +496,8 @@ tui-prompt-due = Échéance
 tui-prompt-due-hint = aujourd'hui, vendredi, +3d, 2026-10-20 ; vide efface
 tui-prompt-notes = Notes
 tui-prompt-comment = Commentaire
+# Prompt of the input of a reply to a comment (`R` on a highlighted one).
+tui-prompt-reply = Répondre
 tui-prompt-edit-comment = Modifier le commentaire
 tui-prompt-notes-hint = enter enregistre, alt+enter ou ctrl+j pour une nouvelle ligne
 tui-prompt-project-name = Nom du projet
@@ -669,6 +676,7 @@ tui-help-postpone = reporter d'un jour
 tui-help-notes = notes rapides (multiligne : $EDITOR)
 tui-help-notes-editor = notes dans $EDITOR
 tui-help-comment = ajouter un commentaire
+tui-help-reply = répondre à un commentaire
 tui-help-move-task = déplacer vers tâche ou projet
 tui-help-depend = dépendre d'une autre tâche
 tui-help-labels = ajouter/retirer des étiquettes (aussi l)

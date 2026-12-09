@@ -574,6 +574,11 @@ tui-project-tasks =
 tui-confirm-delete-task = Delete task { $name }? y/n
 # Asked before deleting the highlighted comment; `$name` is the start of its first line.
 tui-confirm-delete-comment = Delete comment { $name }? y/n
+# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
+tui-confirm-answer = Answer { $name } to { $id }? y/n
+# What a question without buttons says once answered, or withdrawn.
+tui-question-answered = answered
+tui-question-withdrawn = withdrawn
 # Asked before removing a dependency of the open task; `$name` is the title of the task it depends on.
 tui-confirm-delete-dependency = Remove the dependency on { $name }? y/n
 # Asked before removing a task that depends on the open one; `$name` is its title.
@@ -622,6 +627,8 @@ tui-prompt-due-hint = today, friday, +3d, 2026-10-20; empty clears
 tui-prompt-notes = Notes
 # Prompt of the input of a new comment (`C`).
 tui-prompt-comment = Comment
+# Prompt of the input of a reply to a comment (`R` on a highlighted one).
+tui-prompt-reply = Reply
 # Prompt of the input that edits a comment (`e` on a highlighted one).
 tui-prompt-edit-comment = Edit comment
 tui-prompt-notes-hint = enter saves, alt+enter or ctrl+j for a new line
@@ -869,6 +876,7 @@ tui-help-postpone = postpone one day
 tui-help-notes = quick notes (several lines: $EDITOR)
 tui-help-notes-editor = notes in $EDITOR
 tui-help-comment = add a comment
+tui-help-reply = reply to a comment
 tui-help-move-task = move to a task or project
 tui-help-depend = depend on another task
 tui-help-labels = add or remove labels (also l)

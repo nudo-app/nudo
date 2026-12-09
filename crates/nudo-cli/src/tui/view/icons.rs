@@ -47,6 +47,8 @@ pub const OFFLINE: &str = "\u{f4ad}";
 pub const NOTES: &str = "\u{eb26}";
 /// Comment discussion (`nf-cod-comment_discussion`), a task with comments.
 pub const COMMENTS: &str = "\u{eac7}";
+/// Question mark in a circle (`nf-fa-question_circle`), a task with open questions.
+pub const QUESTION: &str = "\u{f059}";
 /// Between two icons of a task row: a space after the glyph, so the terminal draws it
 /// large, then a middle dot with a non-breaking space on each side, so the dot never
 /// starts a line.

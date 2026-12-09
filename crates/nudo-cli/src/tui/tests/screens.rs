@@ -674,6 +674,10 @@ fn with_comments() -> Fixture {
             this_morning,
         ),
     ];
+    // Their short ids show in the bylines: fixed, so the snapshots do not move.
+    for (n, c) in task.comments.iter_mut().enumerate() {
+        c.id = CommentId::from_uuid(uuid::Uuid::from_u128(0x00c0_ffee + n as u128));
+    }
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);

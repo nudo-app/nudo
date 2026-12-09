@@ -43,6 +43,7 @@ mod detail_labels;
 mod detail_links;
 mod detail_margin;
 mod detail_paint;
+mod detail_question;
 mod detail_remotes;
 mod detail_section;
 mod detail_subtasks;

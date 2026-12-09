@@ -121,6 +121,8 @@ pub enum Effect {
         /// Who writes it, as resolved on the client (ADR 0040).
         author: String,
         body: String,
+        /// The comment of the task it replies to, when it does (ADR 0103).
+        reply_to: Option<CommentId>,
         /// The task is `ready`: the footer suggests `o` to send it back to `open`.
         ready: bool,
     },

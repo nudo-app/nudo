@@ -427,8 +427,7 @@ pub(super) fn row_marks(task: &Task, icons: bool) -> Cow<'static, str> {
             crate::marks::NOTES => icons::NOTES,
             crate::marks::COMMENTS => icons::COMMENTS,
             crate::marks::LINKS => icons::GIT,
-            // No icon yet: the plain mark takes one column, like the icons.
-            crate::marks::QUESTIONS => crate::marks::QUESTIONS,
+            crate::marks::QUESTIONS => icons::QUESTION,
             other => unreachable!("unknown mark {other}"),
         })
         .collect();
@@ -773,6 +772,17 @@ mod tests {
     fn without_icons_the_marks_stay_text_separated_by_spaces() {
         assert_eq!(row_marks(&marked(1, true, 1), false), " ≡ ❝ ⎇");
         assert_eq!(row_marks(&marked(0, false, 0), false), "");
+    }
+
+    #[test]
+    fn open_questions_have_an_icon_that_follows_the_others() {
+        let mut task = marked(0, false, 1);
+        task.comments[0].kind = nudo_core::model::CommentKind::Question;
+        let gap = "\u{20}\u{a0}·\u{a0}";
+        let got = row_marks(&task, true);
+        assert_eq!(got, format!(" \u{eac7}{gap}{} ", icons::QUESTION));
+        assert_eq!(got.width(), 8);
+        assert_eq!(row_marks(&task, false), " ❝ ⁇");
     }
 
     #[test]

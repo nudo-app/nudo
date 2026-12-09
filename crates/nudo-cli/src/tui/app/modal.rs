@@ -31,6 +31,8 @@ pub enum InputKind {
     Notes(TaskId),
     /// A new comment on a task, which spans several lines as the notes do.
     Comment(TaskId),
+    /// A reply to a comment, which spans several lines too.
+    Reply(CommentId),
     /// The body of a comment, which spans several lines, filled in with its text.
     EditComment(CommentId),
     /// The name of a project.
@@ -153,9 +155,10 @@ impl Input {
             InputKind::Add { .. } => field.limited(MAX_TITLE_CHARS, Count::BeforeAtDate),
             InputKind::Title(_) => field.limited(MAX_TITLE_CHARS, Count::All),
             InputKind::ProjectName(_) => field.limited(MAX_PROJECT_NAME_CHARS, Count::All),
-            InputKind::Notes(_) | InputKind::Comment(_) | InputKind::EditComment(_) => {
-                field.multiline()
-            }
+            InputKind::Notes(_)
+            | InputKind::Comment(_)
+            | InputKind::Reply(_)
+            | InputKind::EditComment(_) => field.multiline(),
             InputKind::Due(_)
             | InputKind::ServerUrl
             | InputKind::BackupDir
@@ -215,6 +218,7 @@ impl Input {
                 fl!("tui-prompt-comment"),
                 Some(fl!("tui-prompt-notes-hint")),
             ),
+            InputKind::Reply(_) => (fl!("tui-prompt-reply"), Some(fl!("tui-prompt-notes-hint"))),
             InputKind::EditComment(_) => (
                 fl!("tui-prompt-edit-comment"),
                 Some(fl!("tui-prompt-notes-hint")),
@@ -275,6 +279,7 @@ impl Input {
                 | InputKind::ProjectName(_)
                 | InputKind::ServerUrl
                 | InputKind::Comment(_)
+                | InputKind::Reply(_)
                 | InputKind::EditComment(_)
         ) && self.field.text().trim().is_empty()
     }

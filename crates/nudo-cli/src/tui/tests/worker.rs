@@ -1901,6 +1901,7 @@ fn all_effects() -> Vec<Effect> {
             id,
             author: String::new(),
             body: "x".into(),
+            reply_to: None,
             ready: false,
         },
         Effect::EditComment {

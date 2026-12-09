@@ -460,6 +460,11 @@ tui-project-tasks =
     } ({ $parts })
 tui-confirm-delete-task = Удалить задачу { $name }? y/n
 tui-confirm-delete-comment = Удалить комментарий { $name }? y/n
+# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
+tui-confirm-answer = Ответить { $name } на { $id }? y/n
+# What a question without buttons says once answered, or withdrawn.
+tui-question-answered = есть ответ
+tui-question-withdrawn = отозван
 tui-confirm-delete-dependency = Убрать зависимость от { $name }? y/n
 tui-confirm-delete-dependent = Убрать зависимость { $name } от этой задачи? y/n
 tui-confirm-delete-task-subtasks = Удалить задачу { $name } и { $subtasks }? y/n
@@ -496,6 +501,8 @@ tui-prompt-due = Срок
 tui-prompt-due-hint = сегодня, пятница, +3d, 2026-10-20; пусто сбрасывает
 tui-prompt-notes = Заметки
 tui-prompt-comment = Комментарий
+# Prompt of the input of a reply to a comment (`R` on a highlighted one).
+tui-prompt-reply = Ответить
 tui-prompt-edit-comment = Изменить комментарий
 tui-prompt-notes-hint = enter сохраняет, alt+enter или ctrl+j — новая строка
 tui-prompt-project-name = Название проекта
@@ -678,6 +685,7 @@ tui-help-postpone = отложить на день
 tui-help-notes = заметки (много строк: $EDITOR)
 tui-help-notes-editor = заметки в $EDITOR
 tui-help-comment = добавить комментарий
+tui-help-reply = ответить на комментарий
 tui-help-move-task = переместить в задачу или проект
 tui-help-depend = зависеть от другой задачи
 tui-help-labels = добавить или убрать метки (и l)

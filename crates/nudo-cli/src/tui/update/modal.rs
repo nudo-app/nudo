@@ -3,7 +3,7 @@
 //! it handles the key, and put back while it stays open; what the component returns (its
 //! `Outcome`) says which.
 
-use nudo_core::model::{ProjectId, Stage, TaskId};
+use nudo_core::model::{CommentId, ProjectId, Stage, TaskId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
@@ -370,6 +370,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
         | InputKind::ProjectName(_)
         | InputKind::ServerUrl
         | InputKind::Comment(_)
+        | InputKind::Reply(_)
         | InputKind::EditComment(_)
             if text.trim().is_empty() =>
         {
@@ -397,7 +398,9 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
             ready: app.task(id).is_some_and(|t| t.stage == Some(Stage::Ready)),
             author: app.author().to_string(),
             body: text,
+            reply_to: None,
         }),
+        InputKind::Reply(comment) => reply(app, comment, text),
         InputKind::EditComment(id) => app.comment_edit(id, text),
         InputKind::ProjectName(id) => Some(Effect::RenameProject(id, text)),
         InputKind::ServerUrl => Some(Effect::SaveServer { url: text }),
@@ -411,6 +414,20 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
             value: text.trim().to_owned(),
         }),
     }
+}
+
+/// The reply `text` makes to `comment`, or nothing when a reload took the comment away.
+fn reply(app: &App, comment: CommentId, text: String) -> Option<Effect> {
+    let task = app.comment(comment)?.task_id;
+    Some(Effect::AddComment {
+        id: task,
+        ready: app
+            .task(task)
+            .is_some_and(|t| t.stage == Some(Stage::Ready)),
+        author: app.author().to_string(),
+        body: text,
+        reply_to: Some(comment),
+    })
 }
 
 /// The task the add input asks for, with a date typed after `@` winning over the view's

@@ -31,12 +31,12 @@ description: "127x52: `due today` open beside the list, with two comments after 
 |│                              ││                                                ││╭─────────────╮                            │|
 |│                              ││                                                │││ COMMENTS  2 ╰─────────────── + comment ──│|
 |│                              ││                                                ││                                           │|
-|│                              ││                                                ││ 17 Oct 12:00                         ✎  ✕ │|
+|│                              ││                                                ││ 17 Oct 12:00 · c0ffee                ✎  ✕ │|
 |│                              ││                                                ││ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │|
 |│                              ││                                                ││ Should this wait for the release?         │|
 |│                              ││                                                ││                                           │|
 |│                              ││                                                ││                                           │|
-|│                              ││                                                ││ today 09:05                          ✎  ✕ │|
+|│                              ││                                                ││ today 09:05 · c0ffef                 ✎  ✕ │|
 |│                              ││                                                ││ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │|
 |│                              ││                                                ││ Not really:                               │|
 |│                              ││                                                ││                                           │|

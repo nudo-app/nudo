@@ -3,6 +3,7 @@
 //! stream, `--follow`, the settings that reload, the system's opener for links and `tui.json`.
 
 pub(in crate::tui) mod backup_dir;
+pub(in crate::tui) mod comments;
 pub(in crate::tui) mod effect;
 pub(in crate::tui) mod event_loop;
 pub(in crate::tui) mod follow;

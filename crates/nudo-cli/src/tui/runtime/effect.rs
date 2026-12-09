@@ -14,7 +14,7 @@ use nudo_core::model::{
 };
 
 use super::stats::StatsQuery;
-use crate::client::{Client, NewComment};
+use crate::client::Client;
 use crate::error::{Error, Result};
 use crate::tui::app::{App, CompletedFilter, ServerBackup, StatsState, View};
 use crate::tui::shared::effect::{DueTime, Effect, Search};
@@ -178,7 +178,8 @@ impl Effect {
                 Ok(EffectResult::default())
             }
             Self::SetStage { id, stage, issue } => {
-                edit(client, id, |patch| patch.stage = Some(stage))?;
+                edit(client, id, |patch| patch.stage = Some(stage))
+                    .map_err(|err| super::comments::questions_error(client, err, id))?;
                 Ok(feedback(match stage {
                     Some(_) => Feedback::StageOpen { issue },
                     None => Feedback::StageCleared,
@@ -224,15 +225,9 @@ impl Effect {
                 id,
                 author,
                 body,
+                reply_to,
                 ready,
-            } => {
-                let comment =
-                    client.add_comment(&id.to_string(), &NewComment::note(&author, &body))?;
-                Ok(EffectResult {
-                    select: Some(Select::Commented(id, comment.id)),
-                    ..feedback(Feedback::Commented { ready })
-                })
-            }
+            } => super::comments::add(client, id, &author, &body, reply_to, ready),
             Self::EditComment { id, body } => {
                 client.edit_comment(&id.to_string(), &body)?;
                 Ok(feedback(Feedback::CommentEdited))

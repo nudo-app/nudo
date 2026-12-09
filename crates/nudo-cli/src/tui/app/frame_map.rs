@@ -267,6 +267,9 @@ pub enum DetailButton {
     Edit(CommentId),
     /// Asks before deleting a comment, as `del` does.
     Delete(CommentId),
+    /// Answers the open question `question` with its option number `option` (counted from
+    /// 0), as its digit does after asking.
+    Answer { question: CommentId, option: u8 },
     /// Asks before removing a dependency: `task` waits for `depends_on`.
     DeleteDependency { task: TaskId, depends_on: TaskId },
 }

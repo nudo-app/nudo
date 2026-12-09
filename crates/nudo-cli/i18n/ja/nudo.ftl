@@ -428,6 +428,11 @@ tui-confirm-delete-project = プロジェクト { $name } と{ $tasks }を削除
 tui-project-tasks = そのタスク { $total } 件（{ $parts }）
 tui-confirm-delete-task = タスク { $name } を削除しますか？ y/n
 tui-confirm-delete-comment = コメント { $name } を削除しますか？ y/n
+# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
+tui-confirm-answer = { $id } に { $name } と回答しますか？ y/n
+# What a question without buttons says once answered, or withdrawn.
+tui-question-answered = 回答済み
+tui-question-withdrawn = 取り下げ済み
 tui-confirm-delete-dependency = { $name } への依存を削除しますか？ y/n
 tui-confirm-delete-dependent = { $name } のこのタスクへの依存を削除しますか？ y/n
 tui-confirm-delete-task-subtasks = タスク { $name } と{ $subtasks }を削除しますか？ y/n
@@ -458,6 +463,8 @@ tui-prompt-due = 期限
 tui-prompt-due-hint = 今日、金曜、+3d、2026-10-20。空にすると解除
 tui-prompt-notes = メモ
 tui-prompt-comment = コメント
+# Prompt of the input of a reply to a comment (`R` on a highlighted one).
+tui-prompt-reply = 返信
 tui-prompt-edit-comment = コメントを編集
 tui-prompt-notes-hint = enter で保存、alt+enter または ctrl+j で改行
 tui-prompt-project-name = プロジェクト名
@@ -628,6 +635,7 @@ tui-help-postpone = 1 日延期
 tui-help-notes = クイックメモ（複数行：$EDITOR）
 tui-help-notes-editor = $EDITOR でメモを書く
 tui-help-comment = コメントを追加
+tui-help-reply = コメントに返信
 tui-help-move-task = タスクかプロジェクトへ移動
 tui-help-depend = 他のタスクに依存
 tui-help-labels = ラベルを追加・削除（l も）

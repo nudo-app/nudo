@@ -16,6 +16,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use super::detail_question::{self, ButtonAt};
 use super::detail_section::{BUTTON_RIGHT, SECTION_LEAD, section_header};
 use super::hyperlink::{self, Hyperlink};
 use crate::tui::app::frame_map::DetailButton;
@@ -114,12 +115,11 @@ pub(super) fn comment_lines(props: &CommentsProps, width: usize, first: usize) -
         let ids = hyperlink::count(&links);
         let row = first + lines.len();
         links.extend(comment_links.into_iter().map(|l| l.shifted(row, 0, ids)));
-        // The byline starts after the line of padding.
         buttons.extend(
             spots
                 .into_iter()
                 .map(|(kind, at, right, width)| ButtonSpot {
-                    line: row + 1 + at,
+                    line: row + at,
                     right,
                     width,
                     kind,
@@ -338,28 +338,37 @@ fn byline_lines(
     (lines, spots)
 }
 
-/// A button of a comment: what it does, the line of the byline it is on, the columns
-/// between its end and the right edge, and the columns it takes.
-type ButtonAt = (DetailButton, usize, usize, usize);
-
 /// What one comment is made of: its lines, the links in them the terminal can open and
-/// where its buttons are.
+/// where its buttons are, by the line of the comment they are on.
 type OneComment = (Vec<(Line<'static>, Join)>, Vec<Hyperlink>, Vec<ButtonAt>);
 
 /// A comment: a line of padding, its byline, a dashed rule, its body and a line of
 /// padding. The padding is layout, and the rule too, so that copying leaves them out.
 fn one_comment(props: &CommentsProps, comment: &Comment, width: usize) -> OneComment {
-    let at = dates::moment(comment.created_at.with_timezone(&Local), props.today);
+    let moment = dates::moment(comment.created_at.with_timezone(&Local), props.today);
+    let at = format!("{moment}{SEPARATOR}{}", comment.short_id());
     let (byline, spots) = byline_lines(comment, &at, width, props.icons, props.theme);
+    // The byline starts after the line of padding.
+    let mut spots: Vec<ButtonAt> = (spots.into_iter())
+        .map(|(kind, line, right, w)| (kind, line + 1, right, w))
+        .collect();
     let rule = Line::styled("╌".repeat(width), Style::new().fg(props.theme.separator()));
     let mut lines = vec![(Line::raw(""), Join::Layout)];
     lines.extend(byline.into_iter().map(|line| (line, Join::Break)));
+    let header = detail_question::reply_header(comment, props.task, width, props.theme);
+    lines.extend(header.map(|line| (line, Join::Break)));
     lines.push((rule, Join::Layout));
     let body = markdown_cache::render_rows(&comment.body_md, width, props.theme, props.refs);
     let links = (body.links.iter())
         .map(|link| link.clone().shifted(lines.len(), 0, 0))
         .collect();
     lines.extend(body.rows.iter().cloned());
+    let question = detail_question::question_rows(comment, props.task, width, props.theme);
+    spots.extend(
+        (question.buttons.into_iter())
+            .map(|(kind, line, right, w)| (kind, lines.len() + line, right, w)),
+    );
+    lines.extend(question.lines.into_iter().map(|line| (line, Join::Break)));
     lines.push((Line::raw(""), Join::Layout));
     (lines, links, spots)
 }
@@ -735,7 +744,9 @@ mod tests {
         // Blank, tab (2), padding, then the author alone and the date with the buttons.
         assert_eq!(texts[4], author);
         assert!(texts[5].starts_with(&date), "{texts:?}");
-        assert!(!texts[5].contains(SEPARATOR), "{texts:?}");
+        // The date and the short id are all that is left beside the separator.
+        assert_eq!(texts[5].matches(SEPARATOR).count(), 1, "{texts:?}");
+        assert!(texts[5].contains(&t.comments[0].short_id()), "{texts:?}");
         assert!(texts[5].ends_with("✎  ✕"), "{texts:?}");
         assert!(texts[6].starts_with('╌'), "the rule under both: {texts:?}");
         assert!(

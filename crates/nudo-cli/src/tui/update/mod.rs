@@ -22,6 +22,7 @@ use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::Action;
 use crate::tui::shared::msg::Msg;
 
+mod answer;
 mod dashboard;
 pub(in crate::tui) mod delete_question;
 mod detail;
@@ -151,6 +152,9 @@ fn dispatch_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
 /// A key with nothing open over the panels. One that moves the selection near the end of
 /// the list may also ask for the next page of completed tasks.
 fn normal_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
+    if answer::digit(app, key) {
+        return None;
+    }
     let action = app.key_action(key);
     match by_focus(app, action) {
         None if action.is_some_and(Action::moves) => load_more_near_the_end(app),

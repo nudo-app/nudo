@@ -80,6 +80,8 @@ actions! {
     EditNotesExternal,
     /// Adds a comment to the task.
     Comment,
+    /// Replies to the highlighted comment.
+    Reply,
     /// Asks which project to move the task to.
     Move,
     /// Asks which task the task depends on.
@@ -271,6 +273,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('C')], Comment, Writes::Maybe)
         .help("C", || fl!("tui-help-comment"))
         .on_subtask(),
+    bind(&[Char('R')], Reply, Writes::Maybe).help("R", || fl!("tui-help-reply")),
     bind(&[Char('m')], Move, Writes::Maybe)
         .help("m", || fl!("tui-help-move-task"))
         .on_subtask(),
@@ -402,6 +405,7 @@ mod tests {
                 EditNotes,
                 EditNotesExternal,
                 Comment,
+                Reply,
                 Move,
                 Depend,
                 EditLabels,

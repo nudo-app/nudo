@@ -449,6 +449,11 @@ tui-project-tasks =
     } ({ $parts })
 tui-confirm-delete-task = Aufgabe { $name } löschen? y/n
 tui-confirm-delete-comment = Kommentar { $name } löschen? y/n
+# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
+tui-confirm-answer = { $name } auf { $id } antworten? y/n
+# What a question without buttons says once answered, or withdrawn.
+tui-question-answered = beantwortet
+tui-question-withdrawn = zurückgezogen
 tui-confirm-delete-dependency = Abhängigkeit von { $name } entfernen? y/n
 tui-confirm-delete-dependent = { $name } nicht mehr von dieser Aufgabe abhängig machen? y/n
 tui-confirm-delete-task-subtasks = Aufgabe { $name } und { $subtasks } löschen? y/n
@@ -483,6 +488,8 @@ tui-prompt-due = Fällig
 tui-prompt-due-hint = heute, freitag, +3d, 2026-10-20; leer löscht
 tui-prompt-notes = Notizen
 tui-prompt-comment = Kommentar
+# Prompt of the input of a reply to a comment (`R` on a highlighted one).
+tui-prompt-reply = Antworten
 tui-prompt-edit-comment = Kommentar ändern
 tui-prompt-notes-hint = enter speichert, alt+enter oder ctrl+j für neue Zeile
 tui-prompt-project-name = Projektname
@@ -661,6 +668,7 @@ tui-help-postpone = um einen Tag verschieben
 tui-help-notes = Kurznotiz (mehrzeilig: $EDITOR)
 tui-help-notes-editor = Notizen in $EDITOR
 tui-help-comment = Kommentar hinzufügen
+tui-help-reply = auf einen Kommentar antworten
 tui-help-move-task = in Aufgabe/Projekt verschieben
 tui-help-depend = von Aufgabe abhängig machen
 tui-help-labels = Labels hinzufügen/entfernen (auch l)

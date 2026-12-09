@@ -60,6 +60,7 @@ fn c_in_the_list_opens_the_input_of_a_comment_on_the_selected_task() {
             id: f.late,
             author: String::new(),
             body: "an idea\nover two lines".into(),
+            reply_to: None,
             ready: false,
         })
     );
@@ -260,6 +261,7 @@ fn comments_go_to_the_server_and_u_does_not_take_them_back() {
         id: task.id,
         author: String::new(),
         body: "a *thought*".into(),
+        reply_to: None,
         ready: false,
     });
     assert_eq!(status(&app), ("Comment added", false));
@@ -317,6 +319,7 @@ fn a_new_comment_carries_the_resolved_author() {
             id: f.late,
             author: "Diego".into(),
             body: "hi".into(),
+            reply_to: None,
             ready: false,
         })
     );
@@ -1031,6 +1034,7 @@ fn commenting_on_a_ready_task_asks_the_footer_to_suggest_o() {
                 id: f.late,
                 author: String::new(),
                 body: "a change of plan".into(),
+                reply_to: None,
                 ready,
             }),
             "{stage:?}"

@@ -33,6 +33,7 @@ description: "100x60: the help popup over the list"
 |│                     n         quick notes (several lines: $EDITOR)                               │|
 |│                     N         notes in $EDITOR                                                   │|
 |│                     C         add a comment                                                      │|
+|│                     R         reply to a comment                                                 │|
 |│                     m         move to a task or project                                          │|
 |│                     D         depend on another task                                             │|
 |│                     L         add or remove labels (also l)                                      │|
@@ -53,7 +54,6 @@ description: "100x60: the help popup over the list"
 |│                                                                                                  │|
 |│                     esc close                                                                    │|
 |│                                                                                                  │|
-|│                              ││                                                                  │|
 |│                              ││                                                                  │|
 |│                              ││                                                                  │|
 |│                              ││                                                                  │|
