@@ -353,7 +353,7 @@ fn the_detail_lists_every_subtask_under_any_filter() {
         assert_eq!(f.app.list().done(), done);
         assert_eq!(subtask_titles(&f, parent), EVERY_SUBTASK, "{done:?}");
         let screen = f.screen();
-        assert!(screen.contains("3/4"), "{done:?}: {screen}");
+        assert!(screen.contains("1/4"), "{done:?}: {screen}");
         for title in EVERY_SUBTASK {
             assert!(screen.contains(title), "{done:?}, {title}: {screen}");
         }

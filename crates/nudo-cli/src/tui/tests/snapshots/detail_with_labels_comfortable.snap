@@ -19,7 +19,7 @@ description: "127x34: `due today` open beside the list in the comfortable densit
 |│▌ nudo                      5 ││                                                ││╰───────────┴─────────────────────────────╯│|
 |│  other                     2 ││   ○ next week ◷ Sat                            ││                                           │|
 |│                              ││                                                ││╭───────────────╮                          │|
-|│                              ││ ⏷ No date  1                                   │││ SUBTASKS  0/1 ╰──────────────────────────│|
+|│                              ││ ⏷ No date  1                                   │││ SUBTASKS  1/1 ╰──────────────────────────│|
 |│                              ││                                                ││                                           │|
 |│                              ││   ○ someday                                    ││                                           │|
 |│                              ││                                                ││  ○ a subtask  waiting                     │|

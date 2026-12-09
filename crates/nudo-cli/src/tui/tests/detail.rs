@@ -93,7 +93,7 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     f.app.handle_key(key(KeyCode::Right));
     let selected = f.app.list().selected();
     let screen = render(&mut f.app, 127, 30);
-    assert!(screen.contains("SUBTASKS  0/1"), "{screen}");
+    assert!(screen.contains("SUBTASKS  1/1"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.list().selected(), selected);
@@ -381,7 +381,7 @@ fn help_and_detail_render() {
     assert!(screen.contains("project   │ nudo"), "{screen}");
     assert!(screen.contains("○ a subtask"), "{screen}");
     assert!(screen.contains("None yet"), "{screen}");
-    assert!(screen.contains("SUBTASKS  0/1"), "{screen}");
+    assert!(screen.contains("SUBTASKS  1/1"), "{screen}");
     let id = nudo_core::model::short_id(&f.today);
     assert!(screen.contains(&format!("id        │ {id}")), "{screen}");
     assert!(

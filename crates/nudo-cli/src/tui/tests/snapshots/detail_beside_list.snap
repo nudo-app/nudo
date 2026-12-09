@@ -19,7 +19,7 @@ description: "127x34: `due today` open beside the list, with its subtask and not
 |│▌ nudo                      5 ││                                                ││╰───────────┴────────────────────────────╯ █|
 |│  other                     2 ││ ⏷ No date  1                                   ││                                           █|
 |│                              ││   ○ someday                                    ││╭───────────────╮                          █|
-|│                              ││                                                │││ SUBTASKS  0/1 ╰───────────────────────── █|
+|│                              ││                                                │││ SUBTASKS  1/1 ╰───────────────────────── █|
 |│                              ││                                                ││                                           █|
 |│                              ││                                                ││  ○ a subtask                              █|
 |│                              ││                                                ││                                           █|

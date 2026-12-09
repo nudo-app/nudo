@@ -303,7 +303,7 @@ fn a_section_header_keeps_the_last_task_open() {
     press(&mut f, KeyCode::Up);
     assert!(f.app.selected_task().is_none(), "on the Today header");
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
-    assert!(render(&mut f.app, 127, 22).contains("SUBTASKS  0/1"));
+    assert!(render(&mut f.app, 127, 22).contains("SUBTASKS  1/1"));
 
     // The keys of the panel reach that task even with a header selected.
     press(&mut f, KeyCode::Right);

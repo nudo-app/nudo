@@ -220,7 +220,7 @@ pub(in crate::tui) fn draw_detail(
         task,
         project: app.project_name(task.project_id),
         parent: task.parent_id.and_then(|id| app.task(id)),
-        subtask_counts: (all.iter().filter(|t| t.is_completed()).count(), all.len()),
+        subtask_counts: (all.iter().filter(|t| !t.is_completed()).count(), all.len()),
         subtasks: all,
         highlighted: app.detail().item(),
         refs: app.task_refs(task),

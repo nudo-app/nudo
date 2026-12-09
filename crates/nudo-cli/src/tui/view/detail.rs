@@ -49,7 +49,7 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub parent: Option<&'a Task>,
     /// Its subtasks, in the order the detail lists them.
     pub subtasks: Vec<&'a Task>,
-    /// How many of all its subtasks are done, and how many there are, those the completed
+    /// How many of all its subtasks are still open, and how many there are, those the completed
     /// filter hides included.
     pub subtask_counts: (usize, usize),
     /// The subtask, the comment or the link the keys act on.
@@ -500,7 +500,7 @@ mod tests {
             project: "nudo".into(),
             parent: None,
             subtask_counts: (
-                subtasks.iter().filter(|t| t.is_completed()).count(),
+                subtasks.iter().filter(|t| !t.is_completed()).count(),
                 subtasks.len(),
             ),
             subtasks,
@@ -746,27 +746,44 @@ mod tests {
         let area = Rect::new(0, 0, 40, 40);
         let mut buf = Buffer::empty(area);
         let mut shown = pane(&parent, vec![&open]);
-        shown.subtask_counts = (3, 4);
+        shown.subtask_counts = (1, 4);
         shown.render(area, &mut buf);
         let rows = screen(&buf);
         let header = rows.iter().position(|r| r.contains("SUBTASKS")).unwrap();
-        assert!(rows[header].starts_with("│ SUBTASKS  3/4"), "{rows:#?}");
+        assert!(rows[header].starts_with("│ SUBTASKS  1/4"), "{rows:#?}");
         assert_eq!(rows[header + 2], "  ○ the first");
 
         // With every subtask hidden the header stays.
         let mut buf = Buffer::empty(area);
         let mut none = pane(&parent, vec![]);
-        none.subtask_counts = (3, 4);
+        none.subtask_counts = (1, 4);
         none.render(area, &mut buf);
         assert!(
             screen(&buf)
                 .iter()
-                .any(|r| r.starts_with("│ SUBTASKS  3/4"))
+                .any(|r| r.starts_with("│ SUBTASKS  1/4"))
         );
     }
 
     #[test]
-    fn the_detail_lines_up_its_fields_and_counts_the_done_subtasks() {
+    fn the_counter_is_zero_when_every_subtask_is_done() {
+        let parent = task(0xab_c100, "due today", Some("2026-10-19"));
+        let mut done = task(0xab_c102, "the second", None);
+        done.completed_at = Some("2026-10-18T12:00:00Z".parse().unwrap());
+        let area = Rect::new(0, 0, 40, 40);
+        let mut buf = Buffer::empty(area);
+        pane(&parent, vec![&done]).render(area, &mut buf);
+        assert!(
+            screen(&buf)
+                .iter()
+                .any(|r| r.starts_with("│ SUBTASKS  0/1")),
+            "{:#?}",
+            screen(&buf)
+        );
+    }
+
+    #[test]
+    fn the_detail_lines_up_its_fields_and_counts_the_open_subtasks() {
         let parent = task(0xab_c100, "due today", Some("2026-10-19"));
         let mut done = task(0xab_c102, "the second", None);
         done.completed_at = Some("2026-10-18T12:00:00Z".parse().unwrap());

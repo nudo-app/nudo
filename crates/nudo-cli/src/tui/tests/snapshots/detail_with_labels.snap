@@ -20,7 +20,7 @@ description: "127x34: `due today` open beside the list, with its labels under th
 |│  other                     2 ││     ◷ Sat                                      ││╰───────────┴────────────────────────────╯ █|
 |│                              ││                                                ││                                           █|
 |│                              ││ ⏷ No date  1                                   ││╭───────────────╮                          █|
-|│                              ││   ○ someday                                    │││ SUBTASKS  0/1 ╰───────────────────────── █|
+|│                              ││   ○ someday                                    │││ SUBTASKS  1/1 ╰───────────────────────── █|
 |│                              ││                                                ││                                           █|
 |│                              ││                                                ││  ○ a subtask                              █|
 |│                              ││                                                ││     waiting                               █|

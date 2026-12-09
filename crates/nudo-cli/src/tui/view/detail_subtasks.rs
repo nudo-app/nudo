@@ -23,17 +23,17 @@ use crate::tui::view::markdown_inline;
 pub(super) type SubtaskLine = (DetailLine, Option<DetailItem>, Option<DetailItem>);
 
 impl DetailPane<'_> {
-    /// The subtasks under a header that counts the done ones, the highlighted one marked
+    /// The subtasks under a header that counts the open ones, the highlighted one marked
     /// like a selected row of the list. Each line comes with the subtask it shows, if any:
     /// every row of a wrapped title and of its labels has it. In the comfortable density
     /// they are spaced like the list's tasks: a blank line under the header and a faint
     /// rule between subtasks, and the highlighted one takes half of the lines around it.
     /// A click on a gap selects what the list's would (`gap_owner`).
     pub(super) fn subtask_lines(&self, width: usize) -> Vec<SubtaskLine> {
-        let (done, total) = self.subtask_counts;
+        let (open, total) = self.subtask_counts;
         let header = section_header(
             &fl!("tui-subtasks"),
-            &format!("{done}/{total}"),
+            &format!("{open}/{total}"),
             None,
             width,
             self.theme,
