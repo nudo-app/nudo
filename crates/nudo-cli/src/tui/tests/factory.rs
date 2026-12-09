@@ -20,6 +20,7 @@ fn stage_tasks(app: &mut App, stages: &[(TaskId, Stage)]) {
 fn counts(app: &App) -> Vec<(Stage, usize)> {
     sections(app)
         .into_iter()
+        .filter(|(key, _)| *key != SectionKey::FactoryDone)
         .map(|(key, n)| match key {
             SectionKey::Stage(stage) => (stage, n),
             other => panic!("not a stage: {other:?}"),
@@ -249,4 +250,108 @@ fn every_header_has_the_same_neutral_color() {
         let (x, y) = spot(&buffer_text(buffer), title);
         assert_eq!(buffer[(x, y)].fg, neutral, "{title}");
     }
+}
+
+/// Completes the tasks as the server does: the stage goes and `completed_from` keeps it.
+fn complete_from(app: &mut App, done: &[(TaskId, Option<Stage>, &str)]) {
+    let mut tasks = app.data().tasks().to_vec();
+    for (id, from, day) in done {
+        let task = tasks.iter_mut().find(|t| t.id == *id).unwrap();
+        task.stage = None;
+        task.completed_from = *from;
+        task.completed_at = Some(crate::tui::tests::fixture::local_noon(day));
+    }
+    set_tasks(app, tasks);
+}
+
+fn done_section(app: &App) -> Option<usize> {
+    sections(app)
+        .into_iter()
+        .find(|(key, _)| *key == SectionKey::FactoryDone)
+        .map(|(_, n)| n)
+}
+
+#[test]
+fn the_completed_section_is_the_last_and_lists_what_was_finished_in_the_factory() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('v'));
+    assert_eq!(done_section(&f.app), Some(0), "seeded");
+    assert_eq!(sections(&f.app).last().unwrap().0, SectionKey::FactoryDone);
+
+    complete_from(
+        &mut f.app,
+        &[
+            (f.late, Some(Stage::Wip), "2026-10-18"),
+            (f.later, Some(Stage::Ci), "2026-10-19"),
+        ],
+    );
+    assert_eq!(done_section(&f.app), Some(2));
+    assert_eq!(sections(&f.app).last().unwrap().0, SectionKey::FactoryDone);
+    assert_eq!(
+        titles(&f.app),
+        ["next week", "late one"],
+        "the latest first"
+    );
+    let screen = render(&mut f.app, 100, 30);
+    assert!(screen.contains("Completed"), "{screen}");
+}
+
+#[test]
+fn what_was_completed_from_another_stage_or_from_none_stays_out() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('v'));
+    complete_from(
+        &mut f.app,
+        &[
+            (f.late, Some(Stage::NeedsInput), "2026-10-19"),
+            (f.later, Some(Stage::Ready), "2026-10-19"),
+            (f.today, Some(Stage::Open), "2026-10-19"),
+            (f.child, Some(Stage::Refinement), "2026-10-19"),
+        ],
+    );
+    assert_eq!(done_section(&f.app), Some(0));
+    assert_eq!(titles(&f.app), Vec::<String>::new());
+    // An old server sends no `completed_from`.
+    complete_from(&mut f.app, &[(f.late, None, "2026-10-19")]);
+    assert_eq!(done_section(&f.app), Some(0));
+    complete_from(&mut f.app, &[(f.late, Some(Stage::OnReview), "2026-10-19")]);
+    assert_eq!(done_section(&f.app), Some(1));
+}
+
+#[test]
+fn the_day_before_yesterday_is_out_even_if_loaded_and_the_filter_does_not_matter() {
+    for done in [
+        CompletedFilter::Hidden,
+        CompletedFilter::Today,
+        CompletedFilter::Recent,
+        CompletedFilter::All,
+    ] {
+        let mut f = fixture();
+        f.show_done(done);
+        f.press(KeyCode::Char('v'));
+        complete_from(
+            &mut f.app,
+            &[
+                (f.late, Some(Stage::Wip), "2026-10-17"),
+                (f.later, Some(Stage::Wip), "2026-10-18"),
+            ],
+        );
+        assert_eq!(done_section(&f.app), Some(1), "{done:?}");
+        assert_eq!(titles(&f.app), ["next week"], "{done:?}");
+    }
+}
+
+#[test]
+fn a_reopened_task_leaves_the_section() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('v'));
+    complete_from(&mut f.app, &[(f.late, Some(Stage::Wip), "2026-10-19")]);
+    assert_eq!(done_section(&f.app), Some(1));
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
+    task.completed_at = None;
+    task.completed_from = None;
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(done_section(&f.app), Some(0));
+    assert!(!titles(&f.app).contains(&"late one".to_string()));
 }

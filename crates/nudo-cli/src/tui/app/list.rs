@@ -53,6 +53,9 @@ pub enum SectionKey {
     CompletedResults,
     /// The tasks in a stage, in the factory view.
     Stage(Stage),
+    /// The tasks finished in the factory today and yesterday, in the factory view: the
+    /// last section.
+    FactoryDone,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -522,7 +525,7 @@ impl ListView {
     /// Whether the view lists a task under `done`. Completed tasks show in every view but
     /// Upcoming, whatever their due date.
     fn shown(&self, task: &Task, done: CompletedFilter) -> bool {
-        !self.factory_hides(task) && self.shows_under(task, self.view, done)
+        !self.factory_hides(task) && self.shows_under(task, self.view, self.done_in_factory(done))
     }
 
     /// Whether `view` lists a task under `done`, whatever the search, the label filter and
@@ -629,7 +632,7 @@ impl ListView {
             SectionKey::Today => fl!("tui-section-today"),
             SectionKey::Upcoming => fl!("tui-section-upcoming"),
             SectionKey::NoDate => fl!("tui-section-no-date"),
-            SectionKey::Completed | SectionKey::CompletedResults => {
+            SectionKey::Completed | SectionKey::CompletedResults | SectionKey::FactoryDone => {
                 fl!("tui-section-completed")
             }
             SectionKey::CompletedToday => fl!("tui-section-completed-today"),

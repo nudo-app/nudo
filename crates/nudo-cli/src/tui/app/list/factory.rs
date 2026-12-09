@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use nudo_core::model::{Stage, Task, TaskId};
 
 use super::grouped::Grouped;
-use super::{Data, ListView, RowsChanged, SectionKey};
+use super::{CompletedFilter, Data, ListView, RowsChanged, SectionKey};
 
 impl ListView {
     /// Whether the list is the factory view.
@@ -29,14 +29,44 @@ impl ListView {
         Some(rows)
     }
 
-    /// Whether the factory view leaves a task out: it lists only those with a stage.
+    /// Whether the factory view leaves a task out: it lists only those with a stage and
+    /// the completed ones finished in the factory today or yesterday.
     pub(super) fn factory_hides(&self, task: &Task) -> bool {
-        self.factory && task.stage.is_none()
+        self.factory
+            && if task.is_completed() {
+                !self.finished_in_factory(task)
+            } else {
+                task.stage.is_none()
+            }
     }
 
-    /// The section of a task in the factory view: its stage's.
+    /// The completed filter that applies: in the factory view the window is always
+    /// today's and yesterday's, whatever `c` says, as the TUI loads no more.
+    pub(super) fn done_in_factory(&self, done: CompletedFilter) -> CompletedFilter {
+        if self.factory {
+            CompletedFilter::Recent
+        } else {
+            done
+        }
+    }
+
+    /// Whether a task was finished in the factory today or yesterday.
+    fn finished_in_factory(&self, task: &Task) -> bool {
+        task.completed_from.is_some_and(Stage::finished_in_factory)
+            && self.done_section(task, CompletedFilter::Recent).is_some()
+    }
+
+    /// The section of a task in the factory view: its stage's, or the completed ones'.
     pub(super) fn stage_section(&self, task: &Task) -> Option<SectionKey> {
-        task.stage.filter(|_| self.factory).map(SectionKey::Stage)
+        if !self.factory {
+            return None;
+        }
+        if task.is_completed() {
+            self.finished_in_factory(task)
+                .then_some(SectionKey::FactoryDone)
+        } else {
+            task.stage.map(SectionKey::Stage)
+        }
     }
 
     /// Whether a subtask goes under its parent: always, but in the factory view, where it
@@ -59,6 +89,7 @@ impl ListView {
                     .entry(SectionKey::Stage(stage))
                     .or_default();
             }
+            grouped.sections.entry(SectionKey::FactoryDone).or_default();
         }
     }
 }

@@ -5,22 +5,22 @@ description: "100x26: the factory view with icons: a section per stage, with its
 |   nudo  (/srv/code/nudo)                                                                         |
 |                                                                                                    |
 |╭──────────────────────────  ─╮╭────────────────────────────       ────────────────────────────╮|
-|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ open  0                                                        │|
-|│  ╵╵ ╰╯ └╯ ╰╯                 ││                                                                  │|
-|│  vx.y.z                      ││ ⏷ refining  0                                                    │|
-|│   host:7878                 ││                                                                  │|
-|│───────────────────────────── ││ ⏷ ready  1                                                       │|
-|│   Today                   3 │▐   ○ next week                                                    │|
-|│   Upcoming                2 │▐     ⏰ Sat                                                       │|
-|│   All                     7 ││                                                                  │|
-|│───────────────────────────── ││ ⏷ in progress  2                                                 │|
-|│   Inbox                     ││   ○ late one                                                     │|
-|│───────────────────────────── ││     ⏰ 15 Oct                                                    │|
-|│▌ nudo                      5 ││   ○ due today                                                    │|
-|│  other                     2 ││     ⏰ today                                                     │|
-|│                              ││                                                                  │|
-|│                              ││ ⏷ in review  0                                                   │|
-|│                              ││                                                                  │|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ open  0                                                        █|
+|│  ╵╵ ╰╯ └╯ ╰╯                 ││                                                                  █|
+|│  vx.y.z                      ││ ⏷ refining  0                                                    █|
+|│   host:7878                 ││                                                                  █|
+|│───────────────────────────── ││ ⏷ ready  1                                                       █|
+|│   Today                   3 │▐   ○ next week                                                    █|
+|│   Upcoming                2 │▐     ⏰ Sat                                                       █|
+|│   All                     7 ││                                                                  █|
+|│───────────────────────────── ││ ⏷ in progress  2                                                 █|
+|│   Inbox                     ││   ○ late one                                                     █|
+|│───────────────────────────── ││     ⏰ 15 Oct                                                    █|
+|│▌ nudo                      5 ││   ○ due today                                                    █|
+|│  other                     2 ││     ⏰ today                                                     █|
+|│                              ││                                                                  █|
+|│                              ││ ⏷ in review  0                                                   █|
+|│                              ││                                                                  █|
 |│                              ││ ⏷ CI  0                                                          │|
 |│                              ││                                                                  │|
 |│                              ││ ⏷ needs input  0                                                 │|
