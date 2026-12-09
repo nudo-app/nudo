@@ -8,7 +8,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::model::{Project, ProjectId, Task, TaskId};
+use crate::model::{Comment, Project, ProjectId, Task, TaskId};
 use crate::project::ProjectIdentity;
 
 mod pair_link;
@@ -55,7 +55,8 @@ pub struct Health {
 /// - 7: several tasks can link the same item, and `GET /links/tasks` finds them all
 ///   (ADR 0094).
 /// - 8: a task has `completed_from`, the stage it had when it was completed (ADR 0099).
-pub const API_VERSION: u32 = 8;
+/// - 9: adding a comment also announces `comment_added` on `/events` (ADR 0100).
+pub const API_VERSION: u32 = 9;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -84,6 +85,10 @@ pub const API_VERSION_COMPLETIONS: u32 = 6;
 /// The API level that shared links need: a server below it has no `GET /links/tasks`, and
 /// answers `link_taken` when a second task links an item (ADR 0094).
 pub const API_VERSION_SHARED_LINKS: u32 = 7;
+
+/// The API level that the `comment_added` event needs: a server below it never sends it, so
+/// a client that follows new comments requires it (ADR 0100).
+pub const API_VERSION_COMMENT_EVENTS: u32 = 9;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -412,6 +417,15 @@ pub enum Event {
     ProjectDeleted {
         id: ProjectId,
     },
+    /// A comment was added to a task (ADR 0100). It follows the `task_updated` of the same
+    /// write; editing or deleting a comment sends only that one. It carries the comment, with
+    /// its author and its task, but not the task, which `task_updated` already brought.
+    CommentAdded {
+        comment: Comment,
+        project_id: ProjectId,
+        /// The parent of the task commented on, if it is a subtask.
+        parent_id: Option<TaskId>,
+    },
     /// The subscriber fell behind and missed events: it should reload everything.
     Resync,
 }
@@ -425,6 +439,7 @@ impl Event {
             Self::TaskDeleted { .. } => "task_deleted",
             Self::ProjectUpdated { .. } => "project_updated",
             Self::ProjectDeleted { .. } => "project_deleted",
+            Self::CommentAdded { .. } => "comment_added",
             Self::Resync => "resync",
         }
     }
@@ -463,7 +478,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::model::ProjectKind;
+    use crate::model::{CommentId, ProjectKind};
 
     #[test]
     fn an_error_body_carries_its_reason_only_when_it_has_one() {
@@ -522,7 +537,7 @@ mod tests {
         }
     }
 
-    fn events() -> [Event; 6] {
+    fn events() -> [Event; 7] {
         [
             Event::TaskCreated { task: task() },
             Event::TaskUpdated { task: task() },
@@ -535,6 +550,17 @@ mod tests {
                 id: ProjectId::now_v7(),
             },
             Event::Resync,
+            Event::CommentAdded {
+                comment: Comment {
+                    id: CommentId::now_v7(),
+                    task_id: TaskId::now_v7(),
+                    body_md: "a comment".into(),
+                    author: "someone".into(),
+                    created_at: Utc::now(),
+                },
+                project_id: ProjectId::now_v7(),
+                parent_id: Some(TaskId::now_v7()),
+            },
         ]
     }
 

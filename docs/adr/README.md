@@ -68,11 +68,11 @@ What follows, good and bad, including what is not built yet.
 | [0023](0023-identify-a-repo-by-all-its-remotes.md) | Identify a repo by all its remotes | 2026-11-02 | Accepted; amends 0010, amended by 0071 and 0095 |
 | [0024](0024-projects-ordered-most-used-first.md) | Projects ordered most used first | 2026-11-03 | Accepted |
 | [0025](0025-purge-soft-deleted-tasks-after-90-days.md) | nudod purges soft-deleted tasks after 90 days | 2026-11-08 | Accepted |
-| [0026](0026-full-reloads-with-sse-notices.md) | Full reloads, with SSE events as notices and own writes known by a session id | 2026-11-09 | Accepted; amends 0022 |
+| [0026](0026-full-reloads-with-sse-notices.md) | Full reloads, with SSE events as notices and own writes known by a session id | 2026-11-09 | Accepted; amends 0022; amended by 0100 |
 | [0027](0027-tokenless-nudod-refuses-cross-site-requests.md) | A nudod without a token refuses cross-site and DNS-rebinding requests | 2026-11-09 | Accepted |
 | [0028](0028-control-characters-refused-in-text-and-escaped-on-output.md) | Control characters are refused in stored text and escaped on output | 2026-11-09 | Accepted, amended by 0032 |
 | [0029](0029-per-project-labels-with-rgb-colors.md) | Labels belong to a project and have an RGB color | 2026-11-10 | Accepted; amended by 0075 |
-| [0030](0030-task-comments.md) | Comments travel inside their task and are deleted for good | 2026-11-13 | Accepted, amended by 0031, 0040, 0041 and 0077 |
+| [0030](0030-task-comments.md) | Comments travel inside their task and are deleted for good | 2026-11-13 | Accepted, amended by 0031, 0040, 0041, 0077, 0096 and 0100 |
 | [0031](0031-look-up-one-comment.md) | One comment can be looked up by a fragment of its ID | 2026-11-13 | Accepted, amended by 0065 |
 | [0032](0032-tui-links-as-osc-8-hyperlinks.md) | Links in the TUI are OSC 8 hyperlinks | 2026-11-13 | Accepted; amends 0028, amended by 0033 |
 | [0033](0033-tui-opens-web-links-on-a-plain-click.md) | The TUI opens web, mail and file links on a plain click | 2026-11-13 | Accepted; amends 0032 |
@@ -142,3 +142,4 @@ What follows, good and bad, including what is not built yet.
 | [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072, amended by 0098 and 0099 |
 | [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) | The list's buttons and the stage marks are quieter | 2026-12-08 | Accepted; amends 0097 and 0076 |
 | [0099](0099-a-completed-task-keeps-the-stage-it-had.md) | A completed task keeps the stage it had | 2026-12-09 | Accepted; amends 0072 and 0097 |
+| [0100](0100-adding-a-comment-announces-a-comment-added-event.md) | Adding a comment announces a `comment_added` event | 2026-12-09 | Accepted; amends 0030 and 0026 |

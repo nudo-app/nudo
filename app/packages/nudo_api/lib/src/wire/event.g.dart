@@ -58,6 +58,20 @@ Map<String, dynamic> _$EventProjectDeletedToJson(EventProjectDeleted instance) =
   'type': instance.$type,
 };
 
+EventCommentAdded _$EventCommentAddedFromJson(Map<String, dynamic> json) => EventCommentAdded(
+  comment: Comment.fromJson(json['comment'] as Map<String, dynamic>),
+  projectId: const ProjectIdConverter().fromJson(json['project_id'] as String),
+  parentId: const NullableTaskIdConverter().fromJson(json['parent_id'] as String?),
+  $type: json['type'] as String?,
+);
+
+Map<String, dynamic> _$EventCommentAddedToJson(EventCommentAdded instance) => <String, dynamic>{
+  'comment': instance.comment,
+  'project_id': const ProjectIdConverter().toJson(instance.projectId),
+  'parent_id': ?const NullableTaskIdConverter().toJson(instance.parentId),
+  'type': instance.$type,
+};
+
 EventResync _$EventResyncFromJson(Map<String, dynamic> json) =>
     EventResync($type: json['type'] as String?);
 

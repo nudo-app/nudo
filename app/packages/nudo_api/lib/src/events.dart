@@ -360,7 +360,8 @@ class _Parser {
 
   /// Turns an event of the stream into what the app cares about, or into nothing if this
   /// session caused it. An event without a session is someone else's. Anything that is not a
-  /// task event, or does not parse (a newer server's, for one), is just a [LiveChanged].
+  /// task event, or does not parse (a newer server's, for one), is just a [LiveChanged]; a
+  /// `comment_added` is nothing, as the `task_updated` before it already said (ADR 0100).
   LiveEvent? _event(String name, String data) {
     final EventEnvelope envelope;
     try {
@@ -385,6 +386,8 @@ class _Parser {
         projectId: projectId,
         kind: ChangeKind.deleted,
       ),
+      // The `task_updated` of the same write already told the app to reload.
+      EventCommentAdded() when name == 'comment_added' => null,
       _ => const LiveChanged(),
     };
   }

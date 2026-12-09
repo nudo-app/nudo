@@ -133,7 +133,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 8);
+    assert_eq!(body["api_version"], 9);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -919,10 +919,23 @@ async fn a_comment_event_carries_the_task_with_its_comments() {
             .map(|c| c["body_md"].as_str().unwrap().to_string())
             .collect()
     };
-    assert_eq!(seen.len(), 3, "{seen:?}");
+    let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "task_updated",
+            "comment_added",
+            "task_updated",
+            "task_updated"
+        ]
+    );
     assert_eq!(bodies(&seen[0].1), ["a comment", "new"]);
-    assert_eq!(bodies(&seen[1].1), ["changed", "new"]);
-    assert_eq!(bodies(&seen[2].1), ["new"]);
+    let added = &seen[1].1;
+    assert_eq!(added["comment"]["body_md"], "new");
+    assert_eq!(added["comment"]["task_id"], seen[0].1["task"]["id"]);
+    assert_eq!(added["project_id"], seen[0].1["task"]["project_id"]);
+    assert_eq!(bodies(&seen[2].1), ["changed", "new"]);
+    assert_eq!(bodies(&seen[3].1), ["new"]);
 }
 
 #[tokio::test]
@@ -2675,6 +2688,8 @@ impl EventReader {
 fn event_subject(data: &Value) -> &Value {
     if data["task"].is_object() {
         &data["task"]["id"]
+    } else if data["comment"].is_object() {
+        &data["comment"]["id"]
     } else if data["project"].is_object() {
         &data["project"]["id"]
     } else {
@@ -2730,7 +2745,7 @@ impl WriteSetup {
 }
 
 /// Every route that writes and announces it. A new write route gets a variant here, so that
-/// `every_write_route_emits_exactly_one_event` covers it.
+/// `every_write_route_emits_its_events` covers it.
 #[derive(Clone, Copy, Debug)]
 enum WriteRoute {
     InitProject,
@@ -2782,7 +2797,7 @@ impl WriteRoute {
         app: &Router,
         setup: &WriteSetup,
         headers: &[(&str, &str)],
-    ) -> (&'static str, Value) {
+    ) -> Vec<(&'static str, Value)> {
         use WriteRoute::*;
         let project = |rest: &str| format!("/projects/{}{rest}", setup.project);
         let task = |rest: &str| format!("/tasks/{}{rest}", setup.short);
@@ -2851,36 +2866,45 @@ impl WriteRoute {
         };
         let (status, response) = call_with(app, method, &uri, body, headers).await;
         assert!(status.is_success(), "{self:?}: {status} {response}");
+        let one = |name, subject| vec![(name, subject)];
         match self {
-            InitProject => ("project_updated", response["project"]["id"].clone()),
+            InitProject => one("project_updated", response["project"]["id"].clone()),
             LinkPath | MoveProject | RekeyProject | RenameProject => {
-                ("project_updated", json!(setup.project))
+                one("project_updated", json!(setup.project))
             }
-            DeleteProject => ("project_deleted", json!(setup.project)),
-            AddTask => ("task_created", response["id"].clone()),
-            RestoreTask => ("task_created", json!(setup.deleted)),
-            UpdateTask | CompleteTask | UncompleteTask | ReorderTask | AddComment | EditComment
-            | DeleteComment | AddLink | DeleteLink => ("task_updated", json!(setup.task)),
-            DeleteTask => ("task_deleted", json!(setup.task)),
+            DeleteProject => one("project_deleted", json!(setup.project)),
+            AddTask => one("task_created", response["id"].clone()),
+            RestoreTask => one("task_created", json!(setup.deleted)),
+            // Adding a comment announces the task and then the comment (ADR 0100).
+            AddComment => vec![
+                ("task_updated", json!(setup.task)),
+                ("comment_added", response["id"].clone()),
+            ],
+            UpdateTask | CompleteTask | UncompleteTask | ReorderTask | EditComment
+            | DeleteComment | AddLink | DeleteLink => one("task_updated", json!(setup.task)),
+            DeleteTask => one("task_deleted", json!(setup.task)),
         }
     }
 }
 
 #[tokio::test]
-async fn every_write_route_emits_exactly_one_event() {
+async fn every_write_route_emits_its_events() {
     for route in WriteRoute::ALL {
         let app = app(None);
         let setup = WriteSetup::new(&app).await;
         let mut events = EventReader::open(&app).await;
 
-        let (expected, subject) = route.send(&app, &setup, &[]).await;
+        let expected = route.send(&app, &setup, &[]).await;
 
         let seen = events.until_sentinel(&app, &setup.inbox).await;
         let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, [expected], "{route:?}");
-        assert_eq!(event_subject(&seen[0].1), &subject, "{route:?}");
-        // Without the header, the event names no session.
-        assert_eq!(seen[0].1.get("session_id"), None, "{route:?}");
+        let want: Vec<&str> = expected.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, want, "{route:?}");
+        for ((_, subject), (_, data)) in expected.iter().zip(&seen) {
+            assert_eq!(event_subject(data), subject, "{route:?}");
+            // Without the header, the event names no session.
+            assert_eq!(data.get("session_id"), None, "{route:?}");
+        }
     }
 }
 
@@ -2893,16 +2917,17 @@ async fn every_write_echoes_the_session_in_its_event() {
         let session = uuid::Uuid::now_v7();
 
         let header = session.to_string();
-        let (expected, subject) = route.send(&app, &setup, &[(SESSION_HEADER, &header)]).await;
+        let expected = route.send(&app, &setup, &[(SESSION_HEADER, &header)]).await;
 
         let seen = events.until_sentinel(&app, &setup.inbox).await;
-        assert_eq!(seen.len(), 1, "{route:?}: {seen:?}");
-        let (name, data) = &seen[0];
-        assert_eq!(name, expected, "{route:?}");
-        assert_eq!(event_subject(data), &subject, "{route:?}");
-        let envelope: nudod::EventEnvelope = serde_json::from_value(data.clone()).unwrap();
-        assert_eq!(envelope.session_id, Some(session), "{route:?}");
-        assert_eq!(envelope.event.name(), expected, "{route:?}");
+        assert_eq!(seen.len(), expected.len(), "{route:?}: {seen:?}");
+        for ((expected, subject), (name, data)) in expected.iter().zip(&seen) {
+            assert_eq!(name, expected, "{route:?}");
+            assert_eq!(event_subject(data), subject, "{route:?}");
+            let envelope: nudod::EventEnvelope = serde_json::from_value(data.clone()).unwrap();
+            assert_eq!(envelope.session_id, Some(session), "{route:?}");
+            assert_eq!(envelope.event.name(), expected.to_owned(), "{route:?}");
+        }
     }
 }
 

@@ -130,6 +130,37 @@ impl Writer {
         Ok((written, dependent))
     }
 
+    /// Adds a comment to a task, given as in [`Writer::write_task`], and returns it. The task
+    /// is read again and announced as `task_updated`, then the comment as `comment_added`
+    /// (ADR 0100), both with the session.
+    pub(crate) async fn add_comment(
+        &self,
+        reference: &str,
+        author: &str,
+        body: &str,
+    ) -> nudo_core::Result<Comment> {
+        let (comment, _) = self
+            .write_announced(
+                |store| {
+                    let id = task_id(store, reference)?;
+                    let comment = store.add_comment(id, author, body)?;
+                    Ok((comment, store.task(id)?))
+                },
+                |(comment, task)| {
+                    [
+                        Event::TaskUpdated { task: task.clone() },
+                        Event::CommentAdded {
+                            comment: comment.clone(),
+                            project_id: task.project_id,
+                            parent_id: task.parent_id,
+                        },
+                    ]
+                },
+            )
+            .await?;
+        Ok(comment)
+    }
+
     /// Deletes a comment, given by its full ID or a short fragment of it, for good, and
     /// announces its task as `task_updated`.
     pub(crate) async fn delete_comment(&self, reference: &str) -> nudo_core::Result<()> {

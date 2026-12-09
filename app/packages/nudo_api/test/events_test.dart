@@ -121,6 +121,35 @@ void main() {
       });
     });
 
+    test('a comment added says nothing: its task_updated came first', () {
+      final body = StreamController<List<int>>();
+      following(Attempts([opens(body)]), (async, events, _, _) {
+        events.clear();
+        final comment = {
+          'id': '0190a8a0-0000-7000-8000-000000000020',
+          'task_id': taskId,
+          'short_id': '000020',
+          'body_md': 'hello',
+          'author': 'someone',
+          'created_at': '2026-12-09T10:00:00Z',
+        };
+        for (final session in [null, other, own]) {
+          body.add(
+            utf8.encode(
+              sse('comment_added', {
+                'comment': comment,
+                'project_id': projectId,
+                'parent_id': null,
+              }, session: session),
+            ),
+          );
+        }
+        body.add(utf8.encode(taskEvent('task_updated', session: other)));
+        async.elapse(Duration.zero);
+        expect(events.map(describe), ['updated:000010']);
+      });
+    });
+
     test('anything else is a change', () {
       final body = StreamController<List<int>>();
       following(Attempts([opens(body)]), (async, events, _, _) {

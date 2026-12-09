@@ -1,6 +1,6 @@
 # 0030. Comments travel inside their task and are deleted for good
 
-- Status: Accepted, amended by [0031](0031-look-up-one-comment.md), [0040](0040-a-comment-carries-the-name-of-whoever-writes-it.md), [0041](0041-a-comment-body-can-be-edited.md) and [0077](0077-a-highlighted-comment-has-a-faint-background.md) (the TUI showed them newest first) and [0096](0096-the-detail-shows-the-comments-oldest-first.md) (oldest first again)
+- Status: Accepted, amended by [0031](0031-look-up-one-comment.md), [0040](0040-a-comment-carries-the-name-of-whoever-writes-it.md), [0041](0041-a-comment-body-can-be-edited.md) and [0077](0077-a-highlighted-comment-has-a-faint-background.md) (the TUI showed them newest first), [0096](0096-the-detail-shows-the-comments-oldest-first.md) (oldest first again) and [0100](0100-adding-a-comment-announces-a-comment-added-event.md) (adding one also announces `comment_added`)
 - Date: 2026-11-13
 
 ## Context

@@ -1,7 +1,8 @@
 //! Comment routes: add a comment to a task, look one up, edit its body and delete it
 //! (ADR 0030, 0041). Comments are read with their task, so there is no route to list
 //! them; looking one up tells which comment a fragment of an ID names. All writes
-//! announce the task as `task_updated`.
+//! announce the task as `task_updated`, and adding one also announces `comment_added`
+//! (ADR 0100).
 
 use axum::Json;
 use axum::extract::State;
@@ -21,9 +22,7 @@ pub(crate) async fn add_comment(
     ApiJson(body): ApiJson<AddComment>,
 ) -> ApiResult<(StatusCode, Json<Comment>)> {
     let comment = writer
-        .write_in_task(&reference, |store, id| {
-            store.add_comment(id, &body.author, &body.body_md)
-        })
+        .add_comment(&reference, &body.author, &body.body_md)
         .await?;
     Ok((StatusCode::CREATED, Json(comment)))
 }

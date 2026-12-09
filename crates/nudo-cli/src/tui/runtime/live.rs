@@ -50,6 +50,8 @@ fn parse_event(name: &str, data: &str, own: Uuid) -> Option<LiveEvent> {
         api::Event::TaskCreated { task } => (task.id, task.project_id, ChangeKind::Created),
         api::Event::TaskUpdated { task } => (task.id, task.project_id, ChangeKind::Updated),
         api::Event::TaskDeleted { id, project_id } => (id, project_id, ChangeKind::Deleted),
+        // The `task_updated` of the same write already told the TUI to reload (ADR 0100).
+        api::Event::CommentAdded { .. } => return None,
         _ => return Some(LiveEvent::Changed),
     };
     Some(LiveEvent::Task(TaskChange {
@@ -519,6 +521,26 @@ mod tests {
                 })
             );
         }
+    }
+
+    #[test]
+    fn a_comment_added_says_nothing_for_the_task_updated_before_it_did() {
+        let task = task();
+        let comment = nudo_core::model::Comment {
+            id: nudo_core::model::CommentId::now_v7(),
+            task_id: task.id,
+            body_md: "hello".into(),
+            author: "someone".into(),
+            created_at: task.created_at,
+        };
+        let event = api::Event::CommentAdded {
+            comment,
+            project_id: task.project_id,
+            parent_id: None,
+        };
+        assert_eq!(parsed_from(&event, Some(Uuid::now_v7())), None);
+        assert_eq!(parsed_from(&event, None), None);
+        assert_eq!(parsed_from(&event, Some(own())), None);
     }
 
     #[test]

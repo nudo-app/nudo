@@ -1,6 +1,6 @@
 # 0026. Full reloads, with SSE events as notices
 
-- Status: Accepted; amends [0022](0022-tui-worker-thread-without-optimistic-updates.md)
+- Status: Accepted; amends [0022](0022-tui-worker-thread-without-optimistic-updates.md); amended by [0100](0100-adding-a-comment-announces-a-comment-added-event.md)
 - Date: 2026-11-09
 
 ## Context

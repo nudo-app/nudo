@@ -3,6 +3,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'comment.dart';
 import 'ids.dart';
 import 'project.dart';
 import 'task.dart';
@@ -32,6 +33,15 @@ sealed class Event with _$Event {
   @FreezedUnionValue('project_deleted')
   const factory Event.projectDeleted({@ProjectIdConverter() required ProjectId id}) =
       EventProjectDeleted;
+
+  @FreezedUnionValue('comment_added')
+  const factory Event.commentAdded({
+    required Comment comment,
+    @JsonKey(name: 'project_id') @ProjectIdConverter() required ProjectId projectId,
+
+    /// The parent of the task commented on, if it is a subtask.
+    @JsonKey(name: 'parent_id', includeIfNull: false) @NullableTaskIdConverter() TaskId? parentId,
+  }) = EventCommentAdded;
 
   @FreezedUnionValue('resync')
   const factory Event.resync() = EventResync;
