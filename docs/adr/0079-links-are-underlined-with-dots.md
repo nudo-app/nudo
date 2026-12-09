@@ -1,6 +1,6 @@
 # 0079. Links are underlined with dots
 
-- Status: Accepted
+- Status: Accepted; amended by [0102](0102-terminal-app-keeps-the-plain-underline.md)
 - Date: 2026-12-06
 
 ## Context

@@ -10,6 +10,7 @@
 //! Stored text reaches the terminal this way without ratatui's filter: only the
 //! destinations [`target`] lets through can (see ADR 0032).
 
+use std::ffi::OsString;
 use std::num::NonZeroU16;
 use std::ops::Range;
 
@@ -233,6 +234,13 @@ fn wrap_cell(buf: &mut Buffer, at: (u16, u16), link: &Hyperlink) -> usize {
         cell.set_diff_option(CellDiffOption::ForcedWidth(width));
     }
     usize::from(width)
+}
+
+/// Whether the terminal that `env` describes knows the underline styles (`CSI 4:4 m`). An
+/// exclusion list: only the terminals known to misread the sequence are left out. Apple's
+/// Terminal.app reads `4:4` as SGR 44, a blue background, so it keeps the plain underline.
+pub(in crate::tui) fn knows_underline_styles(env: impl Fn(&str) -> Option<OsString>) -> bool {
+    env("TERM_PROGRAM").is_none_or(|program| program != "Apple_Terminal")
 }
 
 /// Draws the underlines of `buf` dotted: every underlined cell of the TUI is a link, and
@@ -470,6 +478,17 @@ mod tests {
                 url: open_url("https://x")
             }
         );
+    }
+
+    #[test]
+    fn only_apple_terminal_does_not_know_the_underline_styles() {
+        let with = |program: Option<&'static str>| {
+            move |name: &str| (name == "TERM_PROGRAM").then(|| program.map(OsString::from))?
+        };
+        assert!(!knows_underline_styles(with(Some("Apple_Terminal"))));
+        assert!(knows_underline_styles(with(Some("ghostty"))));
+        assert!(knows_underline_styles(with(Some(""))));
+        assert!(knows_underline_styles(with(None)));
     }
 
     #[test]
