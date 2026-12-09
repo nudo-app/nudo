@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AddComment {
 
- String get author;@JsonKey(name: 'body_md') String get bodyMd;
+ String get author;@JsonKey(name: 'body_md') String get bodyMd;@JsonKey(unknownEnumValue: CommentKind.unknown) CommentKind get kind; List<String> get options;@JsonKey(name: 'reply_to') String? get replyTo;
 /// Create a copy of AddComment
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +30,20 @@ $AddCommentCopyWith<AddComment> get copyWith => _$AddCommentCopyWithImpl<AddComm
 @override
 bool operator ==(Object other) {
   final _this = this as AddComment;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AddComment&&(identical(other.author, _this.author) || other.author == _this.author)&&(identical(other.bodyMd, _this.bodyMd) || other.bodyMd == _this.bodyMd));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AddComment&&(identical(other.author, _this.author) || other.author == _this.author)&&(identical(other.bodyMd, _this.bodyMd) || other.bodyMd == _this.bodyMd)&&(identical(other.kind, _this.kind) || other.kind == _this.kind)&&const DeepCollectionEquality().equals(other.options, _this.options)&&(identical(other.replyTo, _this.replyTo) || other.replyTo == _this.replyTo));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as AddComment;
-  return Object.hash(runtimeType,_this.author,_this.bodyMd);
+  return Object.hash(runtimeType,_this.author,_this.bodyMd,_this.kind,const DeepCollectionEquality().hash(_this.options),_this.replyTo);
 }
 
 @override
 String toString() {
   final _this = this as AddComment;
-  return 'AddComment(author: ${_this.author}, bodyMd: ${_this.bodyMd})';
+  return 'AddComment(author: ${_this.author}, bodyMd: ${_this.bodyMd}, kind: ${_this.kind}, options: ${_this.options}, replyTo: ${_this.replyTo})';
 }
 
 
@@ -54,7 +54,7 @@ abstract mixin class $AddCommentCopyWith<$Res>  {
   factory $AddCommentCopyWith(AddComment value, $Res Function(AddComment) _then) = _$AddCommentCopyWithImpl;
 @useResult
 $Res call({
- String author,@JsonKey(name: 'body_md') String bodyMd
+ String author,@JsonKey(name: 'body_md') String bodyMd,@JsonKey(unknownEnumValue: CommentKind.unknown) CommentKind kind, List<String> options,@JsonKey(name: 'reply_to') String? replyTo
 });
 
 
@@ -71,11 +71,14 @@ class _$AddCommentCopyWithImpl<$Res>
 
 /// Create a copy of AddComment
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? author = null,Object? bodyMd = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? author = null,Object? bodyMd = null,Object? kind = null,Object? options = null,Object? replyTo = freezed,}) {
   return _then(AddComment(
 author: null == author ? _self.author : author // ignore: cast_nullable_to_non_nullable
 as String,bodyMd: null == bodyMd ? _self.bodyMd : bodyMd // ignore: cast_nullable_to_non_nullable
-as String,
+as String,kind: null == kind ? _self.kind : kind // ignore: cast_nullable_to_non_nullable
+as CommentKind,options: null == options ? _self.options : options // ignore: cast_nullable_to_non_nullable
+as List<String>,replyTo: freezed == replyTo ? _self.replyTo : replyTo // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
@@ -160,10 +163,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String author, @JsonKey(name: 'body_md')  String bodyMd)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String author, @JsonKey(name: 'body_md')  String bodyMd, @JsonKey(unknownEnumValue: CommentKind.unknown)  CommentKind kind,  List<String> options, @JsonKey(name: 'reply_to')  String? replyTo)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AddComment() when $default != null:
-return $default(_that.author,_that.bodyMd);case _:
+return $default(_that.author,_that.bodyMd,_that.kind,_that.options,_that.replyTo);case _:
   return orElse();
 
 }
@@ -181,10 +184,10 @@ return $default(_that.author,_that.bodyMd);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String author, @JsonKey(name: 'body_md')  String bodyMd)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String author, @JsonKey(name: 'body_md')  String bodyMd, @JsonKey(unknownEnumValue: CommentKind.unknown)  CommentKind kind,  List<String> options, @JsonKey(name: 'reply_to')  String? replyTo)  $default,) {final _that = this;
 switch (_that) {
 case _AddComment():
-return $default(_that.author,_that.bodyMd);case _:
+return $default(_that.author,_that.bodyMd,_that.kind,_that.options,_that.replyTo);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -201,10 +204,10 @@ return $default(_that.author,_that.bodyMd);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String author, @JsonKey(name: 'body_md')  String bodyMd)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String author, @JsonKey(name: 'body_md')  String bodyMd, @JsonKey(unknownEnumValue: CommentKind.unknown)  CommentKind kind,  List<String> options, @JsonKey(name: 'reply_to')  String? replyTo)?  $default,) {final _that = this;
 switch (_that) {
 case _AddComment() when $default != null:
-return $default(_that.author,_that.bodyMd);case _:
+return $default(_that.author,_that.bodyMd,_that.kind,_that.options,_that.replyTo);case _:
   return null;
 
 }
@@ -216,11 +219,20 @@ return $default(_that.author,_that.bodyMd);case _:
 @JsonSerializable()
 
 class _AddComment implements AddComment {
-  const _AddComment({this.author = '', @JsonKey(name: 'body_md') this.bodyMd = ''});
+  const _AddComment({this.author = '', @JsonKey(name: 'body_md') this.bodyMd = '', @JsonKey(unknownEnumValue: CommentKind.unknown) this.kind = CommentKind.note,  List<String> options = const <String>[], @JsonKey(name: 'reply_to') this.replyTo}): _options = options;
   factory _AddComment.fromJson(Map<String, dynamic> json) => _$AddCommentFromJson(json);
 
 @override@JsonKey() final  String author;
 @override@JsonKey(name: 'body_md') final  String bodyMd;
+@override@JsonKey(unknownEnumValue: CommentKind.unknown) final  CommentKind kind;
+ final  List<String> _options;
+@override@JsonKey() List<String> get options {
+  if (_options is EqualUnmodifiableListView) return _options;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_options);
+}
+
+@override@JsonKey(name: 'reply_to') final  String? replyTo;
 
 /// Create a copy of AddComment
 /// with the given fields replaced by the non-null parameter values.
@@ -235,18 +247,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AddComment&&(identical(other.author, author) || other.author == author)&&(identical(other.bodyMd, bodyMd) || other.bodyMd == bodyMd));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AddComment&&(identical(other.author, author) || other.author == author)&&(identical(other.bodyMd, bodyMd) || other.bodyMd == bodyMd)&&(identical(other.kind, kind) || other.kind == kind)&&const DeepCollectionEquality().equals(other.options, _options)&&(identical(other.replyTo, replyTo) || other.replyTo == replyTo));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,author,bodyMd);
+    return Object.hash(runtimeType,author,bodyMd,kind,const DeepCollectionEquality().hash(_options),replyTo);
 }
 
 @override
 String toString() {
-    return 'AddComment(author: $author, bodyMd: $bodyMd)';
+    return 'AddComment(author: $author, bodyMd: $bodyMd, kind: $kind, options: $options, replyTo: $replyTo)';
 }
 
 
@@ -257,7 +269,7 @@ abstract mixin class _$AddCommentCopyWith<$Res> implements $AddCommentCopyWith<$
   factory _$AddCommentCopyWith(_AddComment value, $Res Function(_AddComment) _then) = __$AddCommentCopyWithImpl;
 @override @useResult
 $Res call({
- String author,@JsonKey(name: 'body_md') String bodyMd
+ String author,@JsonKey(name: 'body_md') String bodyMd,@JsonKey(unknownEnumValue: CommentKind.unknown) CommentKind kind, List<String> options,@JsonKey(name: 'reply_to') String? replyTo
 });
 
 
@@ -274,11 +286,14 @@ class __$AddCommentCopyWithImpl<$Res>
 
 /// Create a copy of AddComment
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? author = null,Object? bodyMd = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? author = null,Object? bodyMd = null,Object? kind = null,Object? options = null,Object? replyTo = freezed,}) {
   return _then(_AddComment(
 author: null == author ? _self.author : author // ignore: cast_nullable_to_non_nullable
 as String,bodyMd: null == bodyMd ? _self.bodyMd : bodyMd // ignore: cast_nullable_to_non_nullable
-as String,
+as String,kind: null == kind ? _self.kind : kind // ignore: cast_nullable_to_non_nullable
+as CommentKind,options: null == options ? _self._options : options // ignore: cast_nullable_to_non_nullable
+as List<String>,replyTo: freezed == replyTo ? _self.replyTo : replyTo // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

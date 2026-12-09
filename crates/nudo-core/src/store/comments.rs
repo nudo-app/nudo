@@ -2,7 +2,8 @@
 //! inside their task, read with one query per listing, never one per task, and go with
 //! it when it is purged or its project is deleted (`ON DELETE CASCADE`). Adding or
 //! deleting one, or editing its body (ADR 0041), leaves the task's `updated_at` alone: a
-//! comment is not an edit of it.
+//! comment is not an edit of it. Questions, replies and what they do to the task's stage
+//! (ADR 0103) are in [`super::questions`].
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -11,20 +12,39 @@ use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::{Store, TaskSlot, check_text, is_id_fragment, json_ids, single};
-use crate::model::{Comment, CommentId, MAX_AUTHOR_CHARS, MAX_COMMENT_CHARS, TaskId};
+use crate::model::{
+    Comment, CommentId, CommentKind, MAX_AUTHOR_CHARS, MAX_COMMENT_CHARS, MAX_OPTION_CHARS,
+    MAX_OPTIONS, NewComment, TaskId,
+};
 use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
 use crate::{Entity, Error, Rejection, Result, TextField};
 
 /// Qualified with `c.`, so queries select them `FROM comments c`.
-const COMMENT_COLS: &str = "c.id, c.task_id, c.body_md, c.created_at, c.author";
+pub(super) const COMMENT_COLS: &str = "c.id, c.task_id, c.body_md, c.created_at, c.author, c.kind, c.options, c.reply_to, c.withdrawn_at";
 
 impl Store {
+    /// Adds a note by `author` to a task that is not deleted: [`Self::add_comment`] for the
+    /// common case.
+    pub fn add_note(&mut self, task: TaskId, author: &str, body: &str) -> Result<Comment> {
+        self.add_comment(
+            task,
+            &NewComment {
+                body_md: body.to_string(),
+                author: author.to_string(),
+                ..NewComment::default()
+            },
+        )
+    }
+
     /// Adds a comment to a task that is not deleted. The body follows the notes' rule:
     /// line breaks and tabs, but no other control character; and it can't be blank. The
     /// author is trimmed and follows the one-line rule, with at most
     /// [`MAX_AUTHOR_CHARS`] characters; empty is allowed (ADR 0040).
-    pub fn add_comment(&mut self, task: TaskId, author: &str, body: &str) -> Result<Comment> {
-        let author = author.trim();
+    ///
+    /// A comment with options is a question, and a question moves its task to
+    /// `needs-input`; a reply names a comment of the same task (ADR 0103).
+    pub fn add_comment(&mut self, task: TaskId, new: &NewComment) -> Result<Comment> {
+        let author = new.author.trim();
         let author_chars = author.chars().count();
         if author_chars > MAX_AUTHOR_CHARS {
             return Err(Error::Invalid(format!(
@@ -32,26 +52,50 @@ impl Store {
             )));
         }
         check_text(author, TextField::Author, forbidden_in_line)?;
-        let body = clean_comment_body(body)?;
-        self.live_task(task)?;
+        let body = clean_comment_body(&new.body_md)?;
+        let options = clean_options(&new.options)?;
+        let kind = match new.kind {
+            _ if !options.is_empty() => CommentKind::Question,
+            CommentKind::Unknown => return Err(Error::Invalid("unknown comment kind".into())),
+            kind => kind,
+        };
+        let found = self.live_task(task)?;
+        if kind == CommentKind::Question && found.is_completed() {
+            return Err(Error::Rejected(Rejection::QuestionOnCompletedTask));
+        }
+        if let Some(parent) = new.reply_to
+            && self.find_comment(&parent.to_string())?.task_id != task
+        {
+            return Err(Error::Rejected(Rejection::ReplyInOtherTask));
+        }
         let comment = Comment {
             id: CommentId::now_v7(),
             task_id: task,
             body_md: body.into_owned(),
             author: author.to_string(),
             created_at: Utc::now(),
+            kind,
+            options,
+            reply_to: new.reply_to,
+            withdrawn_at: None,
         };
-        self.conn.execute(
-            "INSERT INTO comments (id, task_id, body_md, author, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![
-                comment.id,
-                comment.task_id,
-                comment.body_md,
-                comment.author,
-                comment.created_at
-            ],
-        )?;
+        self.immediate(|store| {
+            store.conn.execute(
+                "INSERT INTO comments (id, task_id, body_md, author, created_at, kind, options, reply_to)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    comment.id,
+                    comment.task_id,
+                    comment.body_md,
+                    comment.author,
+                    comment.created_at,
+                    comment.kind.as_str(),
+                    serde_json::to_string(&comment.options).expect("strings serialize"),
+                    comment.reply_to,
+                ],
+            )?;
+            store.hold_for_questions(task)
+        })?;
         Ok(comment)
     }
 
@@ -103,11 +147,17 @@ impl Store {
     }
 
     /// Deletes a comment for good, and returns the task it was on. Like
-    /// [`Self::find_comment`], it doesn't reach comments of deleted tasks.
+    /// [`Self::find_comment`], it doesn't reach comments of deleted tasks. Deleting the
+    /// answer to a question reopens it, and the task goes back to `needs-input`; the
+    /// answers to a question that is deleted lose their `reply_to` (ADR 0103).
     pub fn delete_comment(&mut self, id: CommentId) -> Result<TaskId> {
         let task = self.find_comment(&id.to_string())?.task_id;
-        self.conn
-            .execute("DELETE FROM comments WHERE id = ?1", params![id])?;
+        self.immediate(|store| {
+            store
+                .conn
+                .execute("DELETE FROM comments WHERE id = ?1", params![id])?;
+            store.hold_for_questions(task)
+        })?;
         Ok(task)
     }
 }
@@ -128,6 +178,41 @@ fn clean_comment_body(body: &str) -> Result<Cow<'_, str>> {
     }
     check_text(&body, TextField::Comment, forbidden_in_notes)?;
     Ok(body)
+}
+
+/// The options of a question as they are stored: each trimmed, on one line, not empty, at
+/// most [`MAX_OPTION_CHARS`] characters, none repeated, and 1 to [`MAX_OPTIONS`] of them
+/// when there are any (ADR 0103).
+fn clean_options(options: &[String]) -> Result<Vec<String>> {
+    if options.len() > MAX_OPTIONS {
+        return Err(Error::Rejected(Rejection::TooManyOptions {
+            count: options.len(),
+        }));
+    }
+    let mut clean: Vec<String> = Vec::with_capacity(options.len());
+    for option in options {
+        let option = option.trim();
+        if option.is_empty() {
+            return Err(Error::Rejected(Rejection::OptionEmpty));
+        }
+        if let Some(found) = option.chars().find(|c| forbidden_in_line(*c)) {
+            return Err(Error::Invalid(format!(
+                "a question option can't contain line breaks or control characters (found U+{:04X})",
+                u32::from(found)
+            )));
+        }
+        let chars = option.chars().count();
+        if chars > MAX_OPTION_CHARS {
+            return Err(Error::Rejected(Rejection::OptionTooLong { chars }));
+        }
+        if clean.iter().any(|o| o == option) {
+            return Err(Error::Rejected(Rejection::OptionRepeated {
+                option: option.to_string(),
+            }));
+        }
+        clean.push(option.to_string());
+    }
+    Ok(clean)
 }
 
 /// Fills in the comments of `tasks`, with one query.
@@ -164,13 +249,23 @@ fn comments_by_task(
 }
 
 /// A comment from the [`COMMENT_COLS`] of a row.
-fn comment_from_row(r: &Row) -> rusqlite::Result<Comment> {
+pub(super) fn comment_from_row(r: &Row) -> rusqlite::Result<Comment> {
     Ok(Comment {
         id: r.get(0)?,
         task_id: r.get(1)?,
         body_md: r.get(2)?,
         created_at: r.get(3)?,
         author: r.get(4)?,
+        kind: match r.get::<_, String>(5)?.as_str() {
+            "note" => CommentKind::Note,
+            "question" => CommentKind::Question,
+            _ => CommentKind::Unknown,
+        },
+        options: serde_json::from_str(&r.get::<_, String>(6)?).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, Box::new(e))
+        })?,
+        reply_to: r.get(7)?,
+        withdrawn_at: r.get(8)?,
     })
 }
 
@@ -195,7 +290,7 @@ mod tests {
         let (mut store, first) = store_with_task("first");
         let project = store.task(first).unwrap().project_id;
         store
-            .add_comment(first, "", "kept until the project goes")
+            .add_note(first, "", "kept until the project goes")
             .unwrap();
         let gone = store
             .add_task(&NewTask {
@@ -205,8 +300,8 @@ mod tests {
             })
             .unwrap()
             .id;
-        store.add_comment(gone, "", "one").unwrap();
-        store.add_comment(gone, "", "two").unwrap();
+        store.add_note(gone, "", "one").unwrap();
+        store.add_note(gone, "", "two").unwrap();
         assert_eq!(comments(&store), 3);
 
         store.delete_task(gone).unwrap();
@@ -234,7 +329,7 @@ mod tests {
     fn editing_a_comment_changes_only_its_body() {
         let (mut store, task) = store_with_task("t");
         let before = store.task(task).unwrap().updated_at;
-        let comment = store.add_comment(task, "Diego", "first").unwrap();
+        let comment = store.add_note(task, "Diego", "first").unwrap();
         let edited = store.edit_comment(comment.id, "second\nline").unwrap();
         assert_eq!(edited.body_md, "second\nline");
         assert_eq!(edited.author, "Diego");
@@ -247,7 +342,7 @@ mod tests {
     #[test]
     fn a_comment_edit_follows_the_rules_of_a_new_comment() {
         let (mut store, task) = store_with_task("t");
-        let comment = store.add_comment(task, "", "kept").unwrap();
+        let comment = store.add_note(task, "", "kept").unwrap();
         let too_long = "x".repeat(crate::model::MAX_COMMENT_CHARS + 1);
         for body in ["", " \n ", &too_long] {
             let err = store.edit_comment(comment.id, body).unwrap_err();
@@ -276,7 +371,7 @@ mod tests {
     #[test]
     fn a_comment_of_a_deleted_task_cannot_be_edited() {
         let (mut store, task) = store_with_task("t");
-        let comment = store.add_comment(task, "", "c").unwrap();
+        let comment = store.add_note(task, "", "c").unwrap();
         store.delete_task(task).unwrap();
         let err = store.edit_comment(comment.id, "d").unwrap_err();
         assert!(matches!(err, crate::Error::NotFound { .. }), "{err}");
@@ -285,7 +380,7 @@ mod tests {
     #[test]
     fn a_malformed_comment_id_reads_back_as_an_error() {
         let (mut store, id) = store_with_task("t");
-        store.add_comment(id, "", "c").unwrap();
+        store.add_note(id, "", "c").unwrap();
         store
             .conn
             .execute("UPDATE comments SET id = 'not-a-uuid'", [])

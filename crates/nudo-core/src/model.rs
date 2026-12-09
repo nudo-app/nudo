@@ -6,11 +6,13 @@ use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+mod comment;
 mod dependencies;
 mod link_kind;
 mod rgb;
 mod stage;
 
+pub use comment::{Comment, CommentKind, MAX_OPTION_CHARS, MAX_OPTIONS, NewComment};
 pub use dependencies::{DependencyAdded, TaskRef};
 pub use link_kind::{LinkKind, LinkState};
 pub use rgb::{InvalidColor, Rgb};
@@ -544,60 +546,6 @@ impl Serialize for Task {
 #[cfg(feature = "json-schema")]
 crate::schema::delegate_json_schema!(Task => TaskWire<'static>);
 
-/// A comment on a task: Markdown, like the notes, and kept apart from them (ADR 0030).
-/// Serializes with an extra `short_id` after `id`, as [`Task`] does; deserializing
-/// ignores it.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct Comment {
-    pub id: CommentId,
-    pub task_id: TaskId,
-    pub body_md: String,
-    /// Who wrote it, as shown (ADR 0040); empty for comments written before authors
-    /// existed or by a client that gave none.
-    #[serde(default)]
-    pub author: String,
-    pub created_at: DateTime<Utc>,
-}
-
-impl Comment {
-    pub fn short_id(&self) -> String {
-        short_id(&self.id)
-    }
-}
-
-/// Wire form of `Comment`: keep its fields in sync.
-#[derive(Serialize)]
-#[cfg_attr(
-    feature = "json-schema",
-    derive(schemars::JsonSchema),
-    schemars(rename = "Comment")
-)]
-struct CommentWire<'a> {
-    id: &'a CommentId,
-    short_id: String,
-    task_id: &'a TaskId,
-    body_md: &'a str,
-    author: &'a str,
-    created_at: &'a DateTime<Utc>,
-}
-
-impl Serialize for Comment {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        CommentWire {
-            id: &self.id,
-            short_id: self.short_id(),
-            task_id: &self.task_id,
-            body_md: &self.body_md,
-            author: &self.author,
-            created_at: &self.created_at,
-        }
-        .serialize(serializer)
-    }
-}
-
-#[cfg(feature = "json-schema")]
-crate::schema::delegate_json_schema!(Comment => CommentWire<'static>);
-
 /// A live link of a task to an issue or pull request of a forge (ADR 0038). `source`
 /// (`<service>:<host>/<owner>/<repo>`, lowercase), `kind` and `remote_id` name the item,
 /// and are derived from `url` by [`crate::remote::parse_item_url`]. `title` is the remote's
@@ -923,7 +871,7 @@ mod tests {
     }
 
     /// A task with fixed ids and times, as a client gets it.
-    fn fixed_task() -> Task {
+    pub(super) fn fixed_task() -> Task {
         Task {
             stage: None,
             completed_from: None,
@@ -952,6 +900,7 @@ mod tests {
                 body_md: "a *thought*".into(),
                 author: "Diego".into(),
                 created_at: at("2026-11-08T11:00:00Z"),
+                ..Comment::default()
             }],
             links: vec![TaskLink {
                 id: LinkId::from_uuid(Uuid::from_u128(6)),
@@ -1030,6 +979,10 @@ mod tests {
                     "body_md": "a *thought*",
                     "author": "Diego",
                     "created_at": "2026-11-08T11:00:00Z",
+                    "kind": "note",
+                    "options": [],
+                    "reply_to": null,
+                    "withdrawn_at": null,
                 }],
                 "links": [{
                     "id": "00000000-0000-0000-0000-000000000006",

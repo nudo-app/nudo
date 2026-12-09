@@ -13,6 +13,10 @@ _Comment _$CommentFromJson(Map<String, dynamic> json) => _Comment(
   bodyMd: json['body_md'] as String,
   author: json['author'] as String,
   createdAt: const UtcConverter().fromJson(json['created_at'] as String),
+  kind: $enumDecode(_$CommentKindEnumMap, json['kind'], unknownValue: CommentKind.unknown),
+  options: (json['options'] as List<dynamic>).map((e) => e as String).toList(),
+  replyTo: const NullableCommentIdConverter().fromJson(json['reply_to'] as String?),
+  withdrawnAt: const NullableUtcConverter().fromJson(json['withdrawn_at'] as String?),
 );
 
 Map<String, dynamic> _$CommentToJson(_Comment instance) => <String, dynamic>{
@@ -22,4 +26,14 @@ Map<String, dynamic> _$CommentToJson(_Comment instance) => <String, dynamic>{
   'body_md': instance.bodyMd,
   'author': instance.author,
   'created_at': const UtcConverter().toJson(instance.createdAt),
+  'kind': _$CommentKindEnumMap[instance.kind]!,
+  'options': instance.options,
+  'reply_to': const NullableCommentIdConverter().toJson(instance.replyTo),
+  'withdrawn_at': const NullableUtcConverter().toJson(instance.withdrawnAt),
+};
+
+const _$CommentKindEnumMap = {
+  CommentKind.note: 'note',
+  CommentKind.question: 'question',
+  CommentKind.unknown: 'unknown',
 };

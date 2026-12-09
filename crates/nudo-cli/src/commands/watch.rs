@@ -380,6 +380,7 @@ mod tests {
                 body_md: body.into(),
                 author: author.into(),
                 created_at: task.created_at,
+                ..Comment::default()
             },
             project_id: task.project_id,
             parent_id: task.parent_id,

@@ -543,6 +543,7 @@ mod tests {
                 body_md: section.repeat(2),
                 author: "someone".into(),
                 created_at: at,
+                ..nudo_core::model::Comment::default()
             })
             .collect();
         let subtasks = (0..8)
@@ -923,6 +924,7 @@ mod tests {
             body_md: "c".into(),
             author: String::new(),
             created_at: sub.created_at,
+            ..Comment::default()
         }];
         sub.links = vec![TaskLink {
             id: LinkId::from_uuid(Uuid::from_u128(1)),

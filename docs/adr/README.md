@@ -144,4 +144,5 @@ What follows, good and bad, including what is not built yet.
 | [0099](0099-a-completed-task-keeps-the-stage-it-had.md) | A completed task keeps the stage it had | 2026-12-09 | Accepted; amends 0072 and 0097 |
 | [0100](0100-adding-a-comment-announces-a-comment-added-event.md) | Adding a comment announces a `comment_added` event | 2026-12-09 | Accepted; amends 0030 and 0026 |
 | [0101](0101-nudo-follows-events-through-a-shared-reader.md) | `nudo` follows `/events` through a shared reader | 2026-12-09 | Accepted; amends 0018 |
+| [0103](0103-a-question-holds-its-task-in-needs-input.md) | A question holds its task in `needs-input` | 2026-12-09 | Accepted; amends 0030, 0041 and 0072 |
 | [0104](0104-a-link-can-have-a-name-shown-instead-of-its-reference.md) | A link can have a name that the detail shows instead of its short reference | 2026-12-09 | Accepted; amends 0046 and 0094 |

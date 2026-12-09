@@ -526,6 +526,7 @@ mod tests {
             body_md: "seen".into(),
             author: String::new(),
             created_at: commented.created_at,
+            ..Comment::default()
         }];
         let mut tasks = Tasks {
             tasks: vec![commented, task(2, "buy biscuits and doughnuts", None)],

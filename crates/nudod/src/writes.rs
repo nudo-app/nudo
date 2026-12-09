@@ -17,8 +17,10 @@ use axum::extract::FromRequestParts;
 use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use nudo_core::Store;
-use nudo_core::api::{EventEnvelope, SESSION_HEADER};
-use nudo_core::model::{Comment, CommentId, InitOutcome, Project, ProjectId, Task, TaskId};
+use nudo_core::api::{AddComment, EventEnvelope, SESSION_HEADER};
+use nudo_core::model::{
+    Comment, CommentId, InitOutcome, NewComment, Project, ProjectId, Task, TaskId,
+};
 use nudo_core::store::Added;
 use uuid::Uuid;
 
@@ -132,18 +134,32 @@ impl Writer {
 
     /// Adds a comment to a task, given as in [`Writer::write_task`], and returns it. The task
     /// is read again and announced as `task_updated`, then the comment as `comment_added`
-    /// (ADR 0100), both with the session.
+    /// (ADR 0100), both with the session. The comment it replies to is given like a comment
+    /// is elsewhere; a question moves the task to `needs-input` (ADR 0103).
     pub(crate) async fn add_comment(
         &self,
         reference: &str,
-        author: &str,
-        body: &str,
+        body: &AddComment,
     ) -> nudo_core::Result<Comment> {
         let (comment, _) = self
             .write_announced(
                 |store| {
                     let id = task_id(store, reference)?;
-                    let comment = store.add_comment(id, author, body)?;
+                    let reply_to = body
+                        .reply_to
+                        .as_deref()
+                        .map(|reply| comment_id(store, reply))
+                        .transpose()?;
+                    let comment = store.add_comment(
+                        id,
+                        &NewComment {
+                            body_md: body.body_md.clone(),
+                            author: body.author.clone(),
+                            kind: body.kind,
+                            options: body.options.clone(),
+                            reply_to,
+                        },
+                    )?;
                     Ok((comment, store.task(id)?))
                 },
                 |(comment, task)| {
@@ -174,6 +190,23 @@ impl Writer {
         )
         .await?;
         Ok(())
+    }
+
+    /// Withdraws a question, given by its full ID or a short fragment of it, and announces
+    /// its task as `task_updated` (ADR 0103).
+    pub(crate) async fn withdraw_comment(&self, reference: &str) -> nudo_core::Result<Comment> {
+        let (comment, _) = self
+            .write_announced(
+                |store| {
+                    let id = comment_id(store, reference)?;
+                    let comment = store.withdraw_comment(id)?;
+                    let task = store.task(comment.task_id)?;
+                    Ok((comment, task))
+                },
+                |(_, task)| [Event::TaskUpdated { task: task.clone() }],
+            )
+            .await?;
+        Ok(comment)
     }
 
     /// Replaces the body of a comment, given by its full ID or a short fragment of it, and

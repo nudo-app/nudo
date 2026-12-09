@@ -4,6 +4,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../wire_time.dart';
+import 'comment_kind.dart';
 import 'ids.dart';
 
 part 'comment.freezed.dart';
@@ -19,6 +20,10 @@ abstract class Comment with _$Comment {
     @JsonKey(name: 'body_md') required String bodyMd,
     required String author,
     @JsonKey(name: 'created_at') @UtcConverter() required DateTime createdAt,
+    @JsonKey(unknownEnumValue: CommentKind.unknown) required CommentKind kind,
+    required List<String> options,
+    @JsonKey(name: 'reply_to') @NullableCommentIdConverter() CommentId? replyTo,
+    @JsonKey(name: 'withdrawn_at') @NullableUtcConverter() DateTime? withdrawnAt,
   }) = _Comment;
 
   factory Comment.fromJson(Map<String, dynamic> json) => _$CommentFromJson(json);

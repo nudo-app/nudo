@@ -7,6 +7,7 @@ use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Timelike, Utc};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::labels::{carry_labels, clean_label_names, label_ids, labels_change, set_task_labels};
+use super::questions::check_stage_leaves;
 use super::{
     SqlArgs, Store, TASK_COLS, attach_details, check_text, is_id_fragment, single, task_conditions,
     task_from_row,
@@ -359,12 +360,17 @@ impl Store {
         self.task(id)
     }
 
+    /// Reopens a completed task. If it has open questions it goes back to `needs-input`;
+    /// otherwise it has no stage (ADR 0103).
     pub fn uncomplete_task(&mut self, id: TaskId) -> Result<Task> {
         self.live_task(id)?;
-        self.conn.execute(
-            "UPDATE tasks SET completed_at = NULL, completed_from = NULL, updated_at = ?2 WHERE id = ?1",
-            params![id, Utc::now()],
-        )?;
+        self.immediate(|store| {
+            store.conn.execute(
+                "UPDATE tasks SET completed_at = NULL, completed_from = NULL, updated_at = ?2 WHERE id = ?1",
+                params![id, Utc::now()],
+            )?;
+            store.hold_for_questions(id)
+        })?;
         self.task(id)
     }
 
@@ -542,6 +548,9 @@ fn patch_stage(task: &Task, patched: &mut Task, stage: Option<Option<Stage>>) ->
     check_stage(stage)?;
     if stage.is_some() && task.is_completed() {
         return Err(Error::Invalid("a completed task has no stage".into()));
+    }
+    if stage != task.stage {
+        check_stage_leaves(task, stage)?;
     }
     patched.stage = stage;
     Ok(stage != task.stage)

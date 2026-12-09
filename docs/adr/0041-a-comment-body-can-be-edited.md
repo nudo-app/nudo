@@ -1,6 +1,6 @@
 # 0041. A comment body can be edited
 
-- Status: Accepted; amends decision 2 of [0030](0030-task-comments.md)
+- Status: Accepted; amends decision 2 of [0030](0030-task-comments.md); amended by [0103](0103-a-question-holds-its-task-in-needs-input.md) (`kind` and `options` are not editable)
 - Date: 2026-11-15
 
 ## Context

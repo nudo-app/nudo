@@ -194,7 +194,13 @@ void main() {
       expect(labels.single.name, 'bug');
       expect(hits.single.snippet, '…write <b>it</b>…');
       expect(adapter.seen[0].uri.path, '/tasks/abc/comments');
-      expect(jsonDecode(adapter.seen[0].body), {'author': 'me', 'body_md': 'Seen'});
+      expect(jsonDecode(adapter.seen[0].body), {
+        'author': 'me',
+        'body_md': 'Seen',
+        'kind': 'note',
+        'options': <String>[],
+        'reply_to': null,
+      });
       expect(adapter.seen[1].uri.queryParameters, {'project': project});
       expect(adapter.seen[2].uri.queryParameters, containsPair('q', 'write & it'));
       expect(adapter.seen[2].uri.queryParameters, containsPair('limit', '5'));

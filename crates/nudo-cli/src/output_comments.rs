@@ -71,6 +71,7 @@ mod tests {
             body_md: "hi".into(),
             author: author.into(),
             created_at: Utc.with_ymd_and_hms(2026, 11, 12, 9, 10, 0).unwrap(),
+            ..Comment::default()
         }
     }
 

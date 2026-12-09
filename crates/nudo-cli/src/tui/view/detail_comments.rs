@@ -471,6 +471,7 @@ mod tests {
             body_md: "see [site](https://example.com)".into(),
             author: "ana".into(),
             created_at: t.created_at,
+            ..Comment::default()
         }];
         let laid = comment_lines(&props(&t, false, None), 40, 10);
         // A blank line and the tab of the header (two lines) come first: the padding of the
@@ -556,6 +557,7 @@ mod tests {
                 body_md: (*body).into(),
                 author: (*author).into(),
                 created_at: t.created_at,
+                ..Comment::default()
             })
             .collect();
         t

@@ -58,6 +58,7 @@ mod tests {
                     body_md: "seen".into(),
                     author: String::new(),
                     created_at: made,
+                    ..Comment::default()
                 })
                 .collect(),
             links: Vec::new(),

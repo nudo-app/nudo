@@ -912,6 +912,7 @@ pub(crate) mod tests {
             body_md: body.into(),
             author: String::new(),
             created_at: Utc.with_ymd_and_hms(2026, 11, 12, 9, 10, 0).unwrap(),
+            ..Comment::default()
         }
     }
 

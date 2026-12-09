@@ -1,7 +1,13 @@
 {
   "json": {
     "author": "a",
-    "body_md": "b"
+    "body_md": "b",
+    "kind": "question",
+    "options": [
+      "yes",
+      "no"
+    ],
+    "reply_to": "0190a8a0"
   },
   "type": "AddComment",
   "unknown": false

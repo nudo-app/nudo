@@ -712,6 +712,7 @@ mod tests {
                 body_md: "c".into(),
                 author: String::new(),
                 created_at: task.created_at,
+                ..Comment::default()
             })
             .collect();
         task.links = (0..links)

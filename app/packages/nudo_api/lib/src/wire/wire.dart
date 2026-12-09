@@ -5,6 +5,7 @@ export 'add_comment.dart';
 export 'add_dependency.dart';
 export 'add_link.dart';
 export 'comment.dart';
+export 'comment_kind.dart';
 export 'completion.dart';
 export 'create_pairing.dart';
 export 'device.dart';

@@ -1,6 +1,8 @@
 use thiserror::Error;
 
-use crate::model::{MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, is_id_char};
+use crate::model::{
+    MAX_OPTION_CHARS, MAX_OPTIONS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, is_id_char,
+};
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
@@ -89,6 +91,20 @@ pub enum Rejection {
     UnrecognizedDate { input: String },
     #[error("unrecognized time: '{input}'")]
     UnrecognizedTime { input: String },
+    #[error("a completed task has no stage, so it cannot be asked a question")]
+    QuestionOnCompletedTask,
+    #[error("only a question can be withdrawn")]
+    NotAQuestion,
+    #[error("a reply must be to a comment on the same task")]
+    ReplyInOtherTask,
+    #[error("a question has at most {MAX_OPTIONS} options (this one has {count})")]
+    TooManyOptions { count: usize },
+    #[error("an option can't be empty")]
+    OptionEmpty,
+    #[error("an option can have at most {MAX_OPTION_CHARS} characters (this one has {chars})")]
+    OptionTooLong { chars: usize },
+    #[error("an option can't be repeated: '{option}'")]
+    OptionRepeated { option: String },
 }
 
 impl Rejection {
@@ -107,6 +123,13 @@ impl Rejection {
             Self::LabelAddedAndRemoved => "label_added_and_removed",
             Self::UnrecognizedDate { .. } => "unrecognized_date",
             Self::UnrecognizedTime { .. } => "unrecognized_time",
+            Self::QuestionOnCompletedTask => "question_on_completed_task",
+            Self::NotAQuestion => "not_a_question",
+            Self::ReplyInOtherTask => "reply_in_other_task",
+            Self::TooManyOptions { .. } => "too_many_options",
+            Self::OptionEmpty => "option_empty",
+            Self::OptionTooLong { .. } => "option_too_long",
+            Self::OptionRepeated { .. } => "option_repeated",
         }
     }
 
@@ -124,6 +147,15 @@ impl Rejection {
             Self::UnrecognizedDate { input } | Self::UnrecognizedTime { input } => {
                 vec![("input", input.clone())]
             }
+            Self::TooManyOptions { count } => vec![
+                ("max", MAX_OPTIONS.to_string()),
+                ("count", count.to_string()),
+            ],
+            Self::OptionTooLong { chars } => vec![
+                ("max", MAX_OPTION_CHARS.to_string()),
+                ("chars", chars.to_string()),
+            ],
+            Self::OptionRepeated { option } => vec![("option", option.clone())],
             _ => Vec::new(),
         }
     }
@@ -197,6 +229,17 @@ pub enum Error {
     DependencyCycle {
         task: crate::model::TaskId,
         depends_on: crate::model::TaskId,
+    },
+
+    /// The task has open questions, so it can't leave `needs-input` (ADR 0103).
+    #[error(
+        "task {} has open questions ({}); answer or withdraw them first",
+        crate::model::short_id(.task),
+        .questions.iter().map(crate::model::short_id).collect::<Vec<_>>().join(", ")
+    )]
+    OpenQuestions {
+        task: crate::model::TaskId,
+        questions: Vec<crate::model::CommentId>,
     },
 
     /// The config file cannot be read or parsed.
@@ -301,6 +344,7 @@ impl Error {
             Self::PathTaken { .. } => "path_taken",
             Self::ProjectExists { .. } => "project_exists",
             Self::DependencyCycle { .. } => "dependency_cycle",
+            Self::OpenQuestions { .. } => "open_questions",
         }
     }
 }
@@ -463,6 +507,21 @@ mod tests {
                 vec![("input", "x")],
             ),
         ];
+        check_rejections(cases);
+        assert_eq!(Error::Invalid("x".into()).reason(), None);
+    }
+
+    /// What each rejection says, in its reason, its text and its arguments.
+    fn check_rejections(
+        cases: impl IntoIterator<
+            Item = (
+                Rejection,
+                &'static str,
+                &'static str,
+                Vec<(&'static str, &'static str)>,
+            ),
+        >,
+    ) {
         for (rejection, reason, text, args) in cases {
             assert_eq!(rejection.reason(), reason);
             assert_eq!(rejection.to_string(), text);
@@ -474,7 +533,55 @@ mod tests {
             assert_eq!(error.to_string(), text);
             assert_eq!(error.reason(), Some(&rejection));
         }
-        assert_eq!(Error::Invalid("x".into()).reason(), None);
+    }
+
+    #[test]
+    fn every_question_rejection_keeps_its_text_and_reason() {
+        let cases = [
+            (
+                Rejection::QuestionOnCompletedTask,
+                "question_on_completed_task",
+                "a completed task has no stage, so it cannot be asked a question",
+                vec![],
+            ),
+            (
+                Rejection::NotAQuestion,
+                "not_a_question",
+                "only a question can be withdrawn",
+                vec![],
+            ),
+            (
+                Rejection::ReplyInOtherTask,
+                "reply_in_other_task",
+                "a reply must be to a comment on the same task",
+                vec![],
+            ),
+            (
+                Rejection::TooManyOptions { count: 10 },
+                "too_many_options",
+                "a question has at most 9 options (this one has 10)",
+                vec![("max", "9"), ("count", "10")],
+            ),
+            (
+                Rejection::OptionEmpty,
+                "option_empty",
+                "an option can't be empty",
+                vec![],
+            ),
+            (
+                Rejection::OptionTooLong { chars: 101 },
+                "option_too_long",
+                "an option can have at most 100 characters (this one has 101)",
+                vec![("max", "100"), ("chars", "101")],
+            ),
+            (
+                Rejection::OptionRepeated { option: "a".into() },
+                "option_repeated",
+                "an option can't be repeated: 'a'",
+                vec![("option", "a")],
+            ),
+        ];
+        check_rejections(cases);
     }
 
     #[test]

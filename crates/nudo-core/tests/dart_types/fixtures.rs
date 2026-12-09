@@ -84,7 +84,8 @@ fn label() -> Value {
 fn comment() -> Value {
     json!({
         "id": id(3), "short_id": short(3), "task_id": id(10), "body_md": "Seen **twice**",
-        "author": "Opus 5.5", "created_at": T1,
+        "author": "Opus 5.5", "created_at": T1, "kind": "question", "options": ["yes", "no"],
+        "reply_to": id(5), "withdrawn_at": T1,
     })
 }
 
@@ -237,7 +238,10 @@ fn requests() -> Vec<(&'static str, Value)> {
         ),
         (
             "add_comment",
-            exact::<AddComment>(json!({ "body_md": "b", "author": "a" })),
+            exact::<AddComment>(json!({
+                "body_md": "b", "author": "a", "reply_to": "0190a8a0", "kind": "question",
+                "options": ["yes", "no"],
+            })),
         ),
         (
             "edit_comment",

@@ -941,6 +941,7 @@ fn list_wide_icons() {
         body_md: "seen".into(),
         author: String::new(),
         created_at: tasks[1].created_at,
+        ..Comment::default()
     }];
     tasks[2].links = vec![fixture::remote_link(
         "https://github.com/xleon/nudo/issues/1",

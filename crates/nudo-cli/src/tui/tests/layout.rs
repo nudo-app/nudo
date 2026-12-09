@@ -2160,6 +2160,7 @@ fn the_last_icon_keeps_a_written_space_before_the_scrollbar() {
         body_md: "seen".into(),
         author: String::new(),
         created_at: tasks[1].created_at,
+        ..Comment::default()
     }];
     tasks[1].title = "a title that is long enough to fill the line and wrap".into();
     set_tasks(&mut f.app, tasks);

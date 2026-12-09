@@ -8,7 +8,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::model::{Comment, Project, ProjectId, Task, TaskId};
+use crate::model::{Comment, CommentKind, Project, ProjectId, Task, TaskId};
 use crate::project::ProjectIdentity;
 
 mod pair_link;
@@ -57,7 +57,10 @@ pub struct Health {
 /// - 8: a task has `completed_from`, the stage it had when it was completed (ADR 0099).
 /// - 9: adding a comment also announces `comment_added` on `/events` (ADR 0100).
 /// - 10: a link has a `name` the user gives it, set by `AddLink.name` (ADR 0104).
-pub const API_VERSION: u32 = 10;
+/// - 11: comments have a `kind`, `options`, `reply_to` and `withdrawn_at`, a question moves
+///   its task to `needs-input`, and a task with open questions cannot leave it
+///   (`open_questions`, 409); `POST /comments/{id}/withdraw` (ADR 0103).
+pub const API_VERSION: u32 = 11;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -94,6 +97,10 @@ pub const API_VERSION_COMMENT_EVENTS: u32 = 9;
 /// The API level that link names need: a server below it ignores the `name` of `AddLink`
 /// silently, so a client that passes one requires it (ADR 0104).
 pub const API_VERSION_LINK_NAMES: u32 = 10;
+
+/// The API level that questions need: a server below it drops the `kind`, `options` and
+/// `reply_to` of a new comment and has no `POST /comments/{id}/withdraw` (ADR 0103).
+pub const API_VERSION_QUESTIONS: u32 = 11;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -336,7 +343,9 @@ pub struct ProjectPathsQuery {
 }
 
 /// Body of `POST /tasks/{task}/comments`: the comment, in Markdown (ADR 0030), and who
-/// writes it, which the client resolved (ADR 0040); empty for none.
+/// writes it, which the client resolved (ADR 0040); empty for none. `reply_to` names the
+/// comment it answers by its ID or a fragment of it, `kind` makes it a question, and
+/// `options` (which make it one too) are the answers it suggests (ADR 0103).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct AddComment {
@@ -344,6 +353,12 @@ pub struct AddComment {
     pub body_md: String,
     #[serde(default)]
     pub author: String,
+    #[serde(default)]
+    pub reply_to: Option<String>,
+    #[serde(default)]
+    pub kind: CommentKind,
+    #[serde(default)]
+    pub options: Vec<String>,
 }
 
 /// Body of `PATCH /comments/{comment}`: the comment's new body, in Markdown (ADR 0041).
@@ -566,6 +581,7 @@ mod tests {
                     body_md: "a comment".into(),
                     author: "someone".into(),
                     created_at: Utc::now(),
+                    ..Comment::default()
                 },
                 project_id: ProjectId::now_v7(),
                 parent_id: Some(TaskId::now_v7()),

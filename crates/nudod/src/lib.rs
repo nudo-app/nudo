@@ -258,6 +258,10 @@ pub fn router(state: AppState) -> Router {
                 .patch(comments::edit_comment)
                 .delete(comments::delete_comment),
         )
+        .route(
+            "/comments/{comment}/withdraw",
+            post(comments::withdraw_comment),
+        )
         .route("/tasks/{task}/links", post(links::add_link))
         .route("/tasks/{task}/links/{link}", delete(links::delete_link))
         .route(

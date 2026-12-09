@@ -218,6 +218,7 @@ mod tests {
             body_md: "hello".into(),
             author: "someone".into(),
             created_at: task.created_at,
+            ..nudo_core::model::Comment::default()
         };
         let event = api::Event::CommentAdded {
             comment,

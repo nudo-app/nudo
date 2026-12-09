@@ -133,7 +133,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 10);
+    assert_eq!(body["api_version"], 11);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -897,6 +897,71 @@ async fn link_errors_map_to_http_statuses() {
 }
 
 #[tokio::test]
+async fn a_question_holds_its_task_in_needs_input_until_it_is_answered() {
+    let app = app(None);
+    let project = project(&app).await;
+    let task = add(&app, &project, "t", None).await;
+    let short = task["short_id"].as_str().unwrap();
+    let mut events = EventReader::open(&app).await;
+    let inbox = {
+        let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+        inbox["id"].as_str().unwrap().to_string()
+    };
+
+    let uri = format!("/tasks/{short}/comments");
+    let ask = json!({ "body_md": "which?", "options": ["a", "b"], "author": "Opus" });
+    let (status, question) = call(&app, "POST", &uri, Some(ask)).await;
+    assert_eq!(status, StatusCode::CREATED, "{question}");
+    assert_eq!(question["kind"], "question");
+    assert_eq!(question["options"], json!(["a", "b"]));
+    assert_eq!(question["reply_to"], Value::Null);
+
+    // The task left `needs-input` is refused, with the question named.
+    let task_uri = format!("/tasks/{short}");
+    for stage in [json!("wip"), Value::Null] {
+        let (status, err) = call(&app, "PATCH", &task_uri, Some(json!({ "stage": stage }))).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{err}");
+        assert_eq!(err["code"], "open_questions");
+        assert!(
+            err["error"]
+                .as_str()
+                .unwrap()
+                .contains(question["short_id"].as_str().unwrap()),
+            "{err}"
+        );
+    }
+
+    // An answer, by fragment, does not move the task; leaving is then allowed.
+    let reply = json!({ "body_md": "a", "reply_to": question["short_id"] });
+    let (status, answer) = call(&app, "POST", &uri, Some(reply)).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    assert_eq!(answer["reply_to"], question["id"]);
+    let (_, read) = call(&app, "GET", &task_uri, None).await;
+    assert_eq!(read["stage"], "needs-input");
+    let (status, left) = call(&app, "PATCH", &task_uri, Some(json!({ "stage": "wip" }))).await;
+    assert_eq!(status, StatusCode::OK, "{left}");
+
+    // A reply to a comment that does not exist, and a note withdrawn, are refused.
+    let missing = json!({ "body_md": "x", "reply_to": uuid::Uuid::now_v7() });
+    let (status, _) = call(&app, "POST", &uri, Some(missing)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let withdraw = format!(
+        "/comments/{}/withdraw",
+        answer["short_id"].as_str().unwrap()
+    );
+    let (status, err) = call(&app, "POST", &withdraw, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["reason"], "not_a_question");
+
+    // The question's creation announced its task already in `needs-input`.
+    let seen = events.until_sentinel(&app, &inbox).await;
+    assert_eq!(seen[0].0, "task_updated");
+    assert_eq!(seen[0].1["task"]["stage"], "needs-input");
+    assert_eq!(seen[1].0, "comment_added");
+    assert_eq!(seen[1].1["comment"]["kind"], "question");
+}
+
+#[tokio::test]
 async fn a_comment_event_carries_the_task_with_its_comments() {
     let app = app(None);
     let setup = WriteSetup::new(&app).await;
@@ -929,13 +994,13 @@ async fn a_comment_event_carries_the_task_with_its_comments() {
             "task_updated"
         ]
     );
-    assert_eq!(bodies(&seen[0].1), ["a comment", "new"]);
+    assert_eq!(bodies(&seen[0].1), ["a comment", "which one?", "new"]);
     let added = &seen[1].1;
     assert_eq!(added["comment"]["body_md"], "new");
     assert_eq!(added["comment"]["task_id"], seen[0].1["task"]["id"]);
     assert_eq!(added["project_id"], seen[0].1["task"]["project_id"]);
-    assert_eq!(bodies(&seen[2].1), ["changed", "new"]);
-    assert_eq!(bodies(&seen[3].1), ["new"]);
+    assert_eq!(bodies(&seen[2].1), ["changed", "which one?", "new"]);
+    assert_eq!(bodies(&seen[3].1), ["which one?", "new"]);
 }
 
 #[tokio::test]
@@ -2708,6 +2773,8 @@ struct WriteSetup {
     deleted: String,
     /// The short ID of a comment on `task`.
     comment: String,
+    /// The short ID of a question on `task`, which is then in `needs-input`.
+    question: String,
     /// The short ID of a link on `task`.
     link: String,
 }
@@ -2727,6 +2794,9 @@ impl WriteSetup {
         let comment_uri = format!("/tasks/{short}/comments");
         let (status, comment) = call(app, "POST", &comment_uri, Some(body)).await;
         assert_eq!(status, StatusCode::CREATED);
+        let ask = json!({ "body_md": "which one?", "kind": "question" });
+        let (status, question) = call(app, "POST", &comment_uri, Some(ask)).await;
+        assert_eq!(status, StatusCode::CREATED);
         let link_uri = format!("/tasks/{short}/links");
         let item = json!({ "url": "https://github.com/acme/app/issues/1" });
         let (status, link) = call(app, "POST", &link_uri, Some(item)).await;
@@ -2739,6 +2809,7 @@ impl WriteSetup {
             sibling,
             deleted,
             comment: comment["short_id"].as_str().unwrap().to_string(),
+            question: question["short_id"].as_str().unwrap().to_string(),
             link: link["id"].as_str().unwrap()[26..].to_string(),
         }
     }
@@ -2764,12 +2835,13 @@ enum WriteRoute {
     AddComment,
     EditComment,
     DeleteComment,
+    WithdrawComment,
     AddLink,
     DeleteLink,
 }
 
 impl WriteRoute {
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::InitProject,
         Self::LinkPath,
         Self::MoveProject,
@@ -2786,6 +2858,7 @@ impl WriteRoute {
         Self::AddComment,
         Self::EditComment,
         Self::DeleteComment,
+        Self::WithdrawComment,
         Self::AddLink,
         Self::DeleteLink,
     ];
@@ -2857,6 +2930,11 @@ impl WriteRoute {
                 Some(json!({ "body_md": "edited" })),
             ),
             DeleteComment => ("DELETE", format!("/comments/{}", setup.comment), None),
+            WithdrawComment => (
+                "POST",
+                format!("/comments/{}/withdraw", setup.question),
+                None,
+            ),
             AddLink => (
                 "POST",
                 task("/links"),
@@ -2881,7 +2959,9 @@ impl WriteRoute {
                 ("comment_added", response["id"].clone()),
             ],
             UpdateTask | CompleteTask | UncompleteTask | ReorderTask | EditComment
-            | DeleteComment | AddLink | DeleteLink => one("task_updated", json!(setup.task)),
+            | DeleteComment | WithdrawComment | AddLink | DeleteLink => {
+                one("task_updated", json!(setup.task))
+            }
             DeleteTask => one("task_deleted", json!(setup.task)),
         }
     }

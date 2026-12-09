@@ -303,6 +303,7 @@ impl Client {
         let body = AddComment {
             body_md: body.to_string(),
             author: author.to_string(),
+            ..AddComment::default()
         };
         self.post(&format!("/tasks/{}/comments", path_segment(task)), &body)
     }

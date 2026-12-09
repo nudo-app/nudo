@@ -38,13 +38,13 @@ fn comments_are_added_read_in_order_and_deleted() {
     let task = add(&mut store, &project, "t");
     assert_eq!(task.comments, []);
 
-    let first = store.add_comment(task.id, "", "first *idea*").unwrap();
+    let first = store.add_note(task.id, "", "first *idea*").unwrap();
     assert_eq!(first.task_id, task.id);
     assert_eq!(first.body_md, "first *idea*");
     let second = store
-        .add_comment(task.id, "", "second\n\n- with\n- a list\tand a tab")
+        .add_note(task.id, "", "second\n\n- with\n- a list\tand a tab")
         .unwrap();
-    store.add_comment(task.id, "", "third").unwrap();
+    store.add_note(task.id, "", "third").unwrap();
     let read = store.task(task.id).unwrap();
     assert_eq!(
         bodies(&read),
@@ -70,7 +70,7 @@ fn comments_are_added_read_in_order_and_deleted() {
 fn a_comment_leaves_the_task_updated_at_alone() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");
-    let comment = store.add_comment(task.id, "", "c").unwrap();
+    let comment = store.add_note(task.id, "", "c").unwrap();
     assert_eq!(store.task(task.id).unwrap().updated_at, task.updated_at);
     store.delete_comment(comment.id).unwrap();
     assert_eq!(store.task(task.id).unwrap().updated_at, task.updated_at);
@@ -81,10 +81,10 @@ fn a_blank_or_controlled_body_is_refused() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");
     for blank in ["", "  ", "\n\t\n"] {
-        let error = store.add_comment(task.id, "", blank).unwrap_err();
+        let error = store.add_note(task.id, "", blank).unwrap_err();
         assert_eq!(error.code(), "invalid", "{blank:?}: {error}");
     }
-    let error = store.add_comment(task.id, "", "bell \u{7}").unwrap_err();
+    let error = store.add_note(task.id, "", "bell \u{7}").unwrap_err();
     assert!(
         matches!(
             error,
@@ -102,7 +102,7 @@ fn a_blank_or_controlled_body_is_refused() {
 fn a_comment_with_crlf_is_stored_with_line_feeds() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");
-    let comment = store.add_comment(task.id, "", "a\r\nb\rc").unwrap();
+    let comment = store.add_note(task.id, "", "a\r\nb\rc").unwrap();
     assert_eq!(comment.body_md, "a\nb\nc");
 }
 
@@ -110,7 +110,7 @@ fn a_comment_with_crlf_is_stored_with_line_feeds() {
 fn a_stored_comment_with_crlf_has_line_feeds() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");
-    store.add_comment(task.id, "", "a\r\nb\rc").unwrap();
+    store.add_note(task.id, "", "a\r\nb\rc").unwrap();
     assert_eq!(store.task(task.id).unwrap().comments[0].body_md, "a\nb\nc");
 }
 
@@ -118,7 +118,7 @@ fn a_stored_comment_with_crlf_has_line_feeds() {
 fn an_edited_comment_with_crlf_is_stored_with_line_feeds() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");
-    let comment = store.add_comment(task.id, "", "old").unwrap();
+    let comment = store.add_note(task.id, "", "old").unwrap();
     let edited = store.edit_comment(comment.id, "a\r\nb\rc").unwrap();
     assert_eq!(edited.body_md, "a\nb\nc");
     assert_eq!(store.task(task.id).unwrap().comments[0].body_md, "a\nb\nc");
@@ -128,7 +128,7 @@ fn an_edited_comment_with_crlf_is_stored_with_line_feeds() {
 fn a_comment_of_only_carriage_returns_is_blank() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");
-    let error = store.add_comment(task.id, "", "\r\n\r").unwrap_err();
+    let error = store.add_note(task.id, "", "\r\n\r").unwrap_err();
     assert_eq!(error.code(), "invalid", "{error}");
 }
 
@@ -139,11 +139,11 @@ fn a_comment_over_the_limit_is_refused() {
     // Characters, not bytes.
     let longest = "ñ".repeat(MAX_COMMENT_CHARS);
     assert_eq!(
-        store.add_comment(task.id, "", &longest).unwrap().body_md,
+        store.add_note(task.id, "", &longest).unwrap().body_md,
         longest
     );
     let error = store
-        .add_comment(task.id, "", &format!("{longest}ñ"))
+        .add_note(task.id, "", &format!("{longest}ñ"))
         .unwrap_err();
     assert!(matches!(error, Error::Invalid(_)), "{error:?}");
     assert_eq!(store.task(task.id).unwrap().comments.len(), 1);
@@ -153,10 +153,10 @@ fn a_comment_over_the_limit_is_refused() {
 fn a_deleted_or_missing_task_takes_no_comment_and_hides_its_own() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");
-    let comment = store.add_comment(task.id, "", "before").unwrap();
+    let comment = store.add_note(task.id, "", "before").unwrap();
     store.delete_task(task.id).unwrap();
 
-    let error = store.add_comment(task.id, "", "after").unwrap_err();
+    let error = store.add_note(task.id, "", "after").unwrap_err();
     assert!(matches!(error, Error::NotFound { .. }), "{error:?}");
     let error = store.find_comment(&comment.id.to_string()).unwrap_err();
     assert!(matches!(error, Error::NotFound { .. }), "{error:?}");
@@ -164,7 +164,7 @@ fn a_deleted_or_missing_task_takes_no_comment_and_hides_its_own() {
     assert!(matches!(error, Error::NotFound { .. }), "{error:?}");
 
     let missing = nudo_core::model::TaskId::now_v7();
-    let error = store.add_comment(missing, "", "nobody").unwrap_err();
+    let error = store.add_note(missing, "", "nobody").unwrap_err();
     assert!(matches!(error, Error::NotFound { .. }), "{error:?}");
 
     // Restored, the task has its comment back.
@@ -176,8 +176,8 @@ fn a_deleted_or_missing_task_takes_no_comment_and_hides_its_own() {
 fn a_comment_is_found_by_its_id_or_a_fragment_of_it() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");
-    let one = store.add_comment(task.id, "", "one").unwrap();
-    let two = store.add_comment(task.id, "", "two").unwrap();
+    let one = store.add_note(task.id, "", "one").unwrap();
+    let two = store.add_note(task.id, "", "two").unwrap();
 
     let full = one.id.to_string();
     assert_eq!(store.find_comment(&full).unwrap(), one);
@@ -216,8 +216,8 @@ fn comments_come_with_listed_found_and_searched_tasks() {
     let (mut store, project) = store_with_project();
     let commented = add(&mut store, &project, "commented docker");
     let quiet = add(&mut store, &project, "quiet docker");
-    store.add_comment(commented.id, "", "a").unwrap();
-    store.add_comment(commented.id, "", "b").unwrap();
+    store.add_note(commented.id, "", "a").unwrap();
+    store.add_note(commented.id, "", "b").unwrap();
 
     let by_id = |tasks: &[Task], id| tasks.iter().find(|t| t.id == id).unwrap().clone();
     let listed = store
@@ -247,7 +247,7 @@ fn comments_come_with_listed_found_and_searched_tasks() {
 fn comments_are_not_searched() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");
-    store.add_comment(task.id, "", "kubernetes").unwrap();
+    store.add_note(task.id, "", "kubernetes").unwrap();
     let hits = store.search("kubernetes", &TaskFilter::default()).unwrap();
     assert_eq!(hits.len(), 0, "{hits:?}");
 }
@@ -257,10 +257,10 @@ fn an_author_is_trimmed_stored_and_read_back() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");
     let named = store
-        .add_comment(task.id, "  DeepSeek 4.1 Flash · reviewer \t", "hi")
+        .add_note(task.id, "  DeepSeek 4.1 Flash · reviewer \t", "hi")
         .unwrap();
     assert_eq!(named.author, "DeepSeek 4.1 Flash · reviewer");
-    let anonymous = store.add_comment(task.id, "", "hello").unwrap();
+    let anonymous = store.add_note(task.id, "", "hello").unwrap();
     assert_eq!(anonymous.author, "");
     let read = store.task(task.id).unwrap();
     assert_eq!(read.comments, [named, anonymous]);
@@ -270,7 +270,7 @@ fn an_author_is_trimmed_stored_and_read_back() {
 fn an_author_follows_the_line_rule_and_the_limit() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");
-    let error = store.add_comment(task.id, "Di\nego", "hi").unwrap_err();
+    let error = store.add_note(task.id, "Di\nego", "hi").unwrap_err();
     assert!(
         matches!(
             error,
@@ -285,11 +285,11 @@ fn an_author_follows_the_line_rule_and_the_limit() {
 
     let longest = "ñ".repeat(MAX_AUTHOR_CHARS);
     assert_eq!(
-        store.add_comment(task.id, &longest, "hi").unwrap().author,
+        store.add_note(task.id, &longest, "hi").unwrap().author,
         longest
     );
     let error = store
-        .add_comment(task.id, &format!("{longest}ñ"), "hi")
+        .add_note(task.id, &format!("{longest}ñ"), "hi")
         .unwrap_err();
     assert_eq!(error.code(), "invalid", "{error:?}");
     assert_eq!(store.task(task.id).unwrap().comments.len(), 1);

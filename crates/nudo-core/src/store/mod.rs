@@ -3,7 +3,7 @@
 //!
 //! [`Store`] is one type with one `impl` block per aggregate: project resolution and
 //! paths in `resolve`, projects in `projects`, tasks in `tasks`, labels in `labels`,
-//! comments in `comments`, pairing codes in `pairings`, remote links in `links` and their sync state rule in `link_sync`, search in `search`, users and sessions in
+//! comments in `comments` and the questions among them in `questions`, pairing codes in `pairings`, remote links in `links` and their sync state rule in `link_sync`, search in `search`, users and sessions in
 //! `sessions` and the purge in `purge`. `ids` writes and reads ids and colors in SQLite.
 //! This module opens the database and holds what they share.
 
@@ -35,6 +35,7 @@ mod links;
 mod pairings;
 mod projects;
 mod purge;
+mod questions;
 mod resolve;
 mod search;
 mod sessions;

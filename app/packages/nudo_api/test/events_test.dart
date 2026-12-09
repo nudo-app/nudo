@@ -132,6 +132,8 @@ void main() {
           'body_md': 'hello',
           'author': 'someone',
           'created_at': '2026-12-09T10:00:00Z',
+          'kind': 'note',
+          'options': <String>[],
         };
         for (final session in [null, other, own]) {
           body.add(
