@@ -1,14 +1,16 @@
-//! `nudo comment add|ls|edit|rm`: the comments of a task (ADR 0030). They are read with
-//! their task, so `ls` asks for the task; `edit` and `rm` name comments alone.
+//! `nudo comment add|ls|edit|withdraw|rm`: the comments of a task (ADR 0030). They are read
+//! with their task, so `ls` asks for the task; `edit`, `withdraw` and `rm` name comments
+//! alone.
 
 use std::io::{self, Write};
 
-use nudo_core::model::{Comment, CommentId};
+use nudo_core::model::{Comment, CommentId, Task};
 use serde::Serialize;
 
 use super::Ctx;
 use crate::author;
 use crate::cli::{CommentAction, CommentArgs};
+use crate::client::NewComment;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::output::{self, JsonLayout, JsonOutput};
@@ -29,24 +31,44 @@ impl JsonOutput for CommentsDeleted {
 impl Ctx<'_> {
     pub(crate) fn comment(&self, args: &CommentArgs, config: &Config) -> Result<()> {
         match &args.action {
-            CommentAction::Add { task, text, author } => {
+            CommentAction::Add {
+                task,
+                text,
+                author,
+                reply_to,
+                question,
+                option,
+            } => {
                 let author = author::resolve(author.as_deref(), config.author());
-                self.comment_add(task, &author, &text.join(" "))
+                let body = text.join(" ");
+                let new = NewComment {
+                    author: &author,
+                    body: &body,
+                    reply_to: reply_to.as_deref(),
+                    question: *question,
+                    options: option,
+                };
+                self.comment_add(task, &new)
             }
             CommentAction::Ls { task } => self.comment_ls(task),
             CommentAction::Edit { comment, text } => self.comment_edit(comment, &text.join(" ")),
+            CommentAction::Withdraw { comment } => self.comment_withdraw(comment),
             CommentAction::Rm { comments } => {
                 self.comment_rm_to(&mut io::stdout().lock(), comments)
             }
         }
     }
 
-    fn comment_add(&self, task: &str, author: &str, body: &str) -> Result<()> {
+    fn comment_add(&self, task: &str, new: &NewComment<'_>) -> Result<()> {
         // Asked for first, for its title, and so the comment lands on the task found.
         let task = self.client.task(task)?;
-        let comment = self
-            .client
-            .add_comment(&task.id.to_string(), author, body)?;
+        let comment =
+            self.client
+                .add_comment(&task.id.to_string(), new)
+                .map_err(|err| match new.reply_to {
+                    Some(reference) => comment_error(err, reference),
+                    None => err,
+                })?;
         self.emit(&comment, || {
             output::comment_added(&comment, &task, &self.style)
         })
@@ -59,6 +81,16 @@ impl Ctx<'_> {
             .map_err(|err| comment_error(err, reference))?;
         self.emit(&comment, || {
             crate::output_comments::comment_edited(&comment, &self.style)
+        })
+    }
+
+    fn comment_withdraw(&self, reference: &str) -> Result<()> {
+        let comment = self
+            .client
+            .withdraw_comment(reference)
+            .map_err(|err| comment_error(err, reference))?;
+        self.emit(&comment, || {
+            crate::output_comments::comment_withdrawn(&comment, &self.style)
         })
     }
 
@@ -111,6 +143,26 @@ impl Ctx<'_> {
         }
         Ok(targets)
     }
+}
+
+/// The refusal of an edit that takes `task` out of `needs-input` while it has open
+/// questions, naming them and saying how to close them; `None` when it has none. Like
+/// `dependency_cycle`, the server's English text names full IDs.
+pub(crate) fn open_questions_error(task: &Task) -> Option<Error> {
+    let open = task.open_questions();
+    if open.is_empty() {
+        return None;
+    }
+    let questions: Vec<String> = open.iter().map(|c| c.short_id()).collect();
+    let refused = Error::Refused {
+        code: "open_questions",
+        message: fl!(
+            "error-open-questions",
+            task = task.short_id(),
+            questions = questions.join(", ")
+        ),
+    };
+    Some(refused.with_hint(fl!("cli-hint-open-questions")))
 }
 
 /// `err`, from naming a comment by `reference`, in words about comments: the server's

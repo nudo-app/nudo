@@ -238,13 +238,28 @@ impl Ctx<'_> {
             stage,
             ..Default::default()
         };
-        let task = self.client.edit_task(&args.id, &patch)?;
+        let task = self
+            .client
+            .edit_task(&args.id, &patch)
+            .map_err(|err| self.edit_error(err, &args.id))?;
         if let Err(err) = self.check_edit_applied(args, parent_id, &task) {
             return Err(self.failed_after_saving(&mut io::stdout().lock(), &task, err));
         }
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
         })
+    }
+
+    /// `err`, from editing the task `reference`, with the ids of its open questions and what
+    /// to do about them when the server refused to take it out of `needs-input`.
+    fn edit_error(&self, err: Error, reference: &str) -> Error {
+        if err.code() != "open_questions" {
+            return err;
+        }
+        match self.client.task(reference) {
+            Ok(task) => super::comments::open_questions_error(&task).unwrap_or(err),
+            Err(_) => err,
+        }
     }
 
     /// The stage `edit` writes: `Some(None)` clears it, `None` leaves it. Asking for either

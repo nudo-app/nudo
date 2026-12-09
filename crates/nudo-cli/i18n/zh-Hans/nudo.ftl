@@ -25,6 +25,22 @@ cli-no-comments = 没有评论。
 cli-commented = 已为 { $task } { $title } 添加评论 { $id }
 cli-comment-deleted = 已删除评论 { $id }
 cli-comment-edited = 已编辑评论 { $id }
+# Under a reply's header in `nudo comment ls` and `nudo show`: the comment it answers.
+# `$id` is its short ID, `$author` who wrote it, `$excerpt` the start of its text.
+cli-reply-to = ↳ 回复 #{ $id }: «{ $excerpt }»
+cli-reply-to-author = ↳ 回复 #{ $id } · { $author }: «{ $excerpt }»
+cli-reply-to-missing = ↳ 回复 #{ $id }
+# Last line of a question: whether it still waits. `$answer` is the start of the reply.
+cli-question-open = 问题 · 未回答
+cli-question-answered = 问题 · 已回答 «{ $answer }»
+cli-question-withdrawn = 问题 · 已撤回
+# Notice in `nudo show`: `$count` questions of the task have no answer.
+cli-open-questions = 有 { $count } 个未回答的问题
+# `nudo comment withdraw`: `$id` is the question as the user named it.
+cli-comment-withdrawn = 已撤回问题 { $id }
+# `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
+error-open-questions = 任务 { $task } 有未解决的问题 ({ $questions })
+cli-hint-open-questions = 用 `nudo comment add <任务> --reply-to <问题>` 回答，或用 `nudo comment withdraw <问题>` 撤回
 cli-nothing-to-change = 没有可修改的内容：请使用 --title、--due、--no-due、--notes、--parent、--no-parent、--label 或 --unlabel
 cli-parent-unsupported = 服务器版本过旧，无法更改父任务；请更新 nudod
 cli-labels-unsupported = 服务器版本过旧，不支持标签；请更新 nudod

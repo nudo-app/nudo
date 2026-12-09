@@ -14,7 +14,7 @@ use nudo_core::model::{
 };
 
 use super::stats::StatsQuery;
-use crate::client::Client;
+use crate::client::{Client, NewComment};
 use crate::error::{Error, Result};
 use crate::tui::app::{App, CompletedFilter, ServerBackup, StatsState, View};
 use crate::tui::shared::effect::{DueTime, Effect, Search};
@@ -226,7 +226,8 @@ impl Effect {
                 body,
                 ready,
             } => {
-                let comment = client.add_comment(&id.to_string(), &author, &body)?;
+                let comment =
+                    client.add_comment(&id.to_string(), &NewComment::note(&author, &body))?;
                 Ok(EffectResult {
                     select: Some(Select::Commented(id, comment.id)),
                     ..feedback(Feedback::Commented { ready })

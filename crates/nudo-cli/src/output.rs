@@ -300,8 +300,8 @@ fn task_line_under(
     title.push_str(&crate::output_deps::blocked_mark(task, style));
     // Unstyled when empty: dimming nothing would still print escape codes.
     let marks = match crate::marks::marks(task) {
-        "" => String::new(),
-        marks => style.dim(marks),
+        marks if marks.is_empty() => String::new(),
+        marks => style.dim(&marks),
     };
     let due = task
         .due_date
@@ -364,8 +364,7 @@ pub fn task_detail(
     }
     if !task.comments.is_empty() {
         out.push(String::new());
-        out.push(style.bold(&fl!("cli-comments-heading")));
-        out.push(crate::output_comments::comment_list(&task.comments, style));
+        out.extend(crate::output_comments::comments_section(task, style));
     }
     out.join("\n")
 }
@@ -920,6 +919,7 @@ pub(crate) mod tests {
     fn a_comment_shows_its_id_and_time_then_its_body_indented() {
         let block = comment_block(
             &comment(0x00ab_c123, "an *idea*\n\nover\u{1b}[2J lines\n"),
+            &[],
             &Utc,
             &plain(),
         );

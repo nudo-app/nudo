@@ -4,6 +4,7 @@
 
 use nudo_core::model::{CommentId, TaskPatch};
 
+use crate::client::NewComment;
 use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::ScrollPanel;
 
@@ -591,7 +592,10 @@ fn editing_a_comment_goes_to_the_server() {
     let task = s.add("discuss");
     let comment = s
         .client
-        .add_comment(&task.id.to_string(), "Diego", "first draft")
+        .add_comment(
+            &task.id.to_string(),
+            &NewComment::note("Diego", "first draft"),
+        )
         .unwrap();
     let mut app = session(&s);
     app.handle_key(key(KeyCode::Char('3')));
@@ -614,7 +618,10 @@ fn a_comment_edited_in_the_editor_goes_to_the_server() {
     let task = s.add("discuss");
     let comment = s
         .client
-        .add_comment(&task.id.to_string(), "Diego", "first\ndraft")
+        .add_comment(
+            &task.id.to_string(),
+            &NewComment::note("Diego", "first\ndraft"),
+        )
         .unwrap();
     let mut app = session(&s);
     app.handle_key(key(KeyCode::Char('3')));

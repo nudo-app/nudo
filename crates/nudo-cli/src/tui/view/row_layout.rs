@@ -419,7 +419,7 @@ pub(super) fn pill_room(width: usize, left_width: usize) -> usize {
 pub(super) fn row_marks(task: &Task, icons: bool) -> Cow<'static, str> {
     let plain = crate::marks::marks(task);
     if !icons || plain.is_empty() {
-        return Cow::Borrowed(plain);
+        return plain;
     }
     let glyphs: Vec<&str> = plain
         .split_whitespace()
@@ -427,6 +427,8 @@ pub(super) fn row_marks(task: &Task, icons: bool) -> Cow<'static, str> {
             crate::marks::NOTES => icons::NOTES,
             crate::marks::COMMENTS => icons::COMMENTS,
             crate::marks::LINKS => icons::GIT,
+            // No icon yet: the plain mark takes one column, like the icons.
+            crate::marks::QUESTIONS => crate::marks::QUESTIONS,
             other => unreachable!("unknown mark {other}"),
         })
         .collect();

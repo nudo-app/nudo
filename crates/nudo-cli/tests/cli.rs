@@ -1067,6 +1067,97 @@ fn comments_are_added_listed_and_shown() {
 }
 
 #[test]
+fn questions_are_asked_answered_withdrawn_and_shown() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = short(&env.json(&repo, &["add", "ship it"]));
+
+    let asked = env.json(
+        &repo,
+        &[
+            "comment", "add", &task, "--author", "Agent", "--option", "yes", "--option", "no",
+            "ship", "it?",
+        ],
+    );
+    assert_eq!(asked["kind"], "question");
+    assert_eq!(asked["options"], json!(["yes", "no"]));
+    let question = short(&asked);
+    assert_eq!(
+        env.json(&repo, &["show", &task])["task"]["stage"],
+        "needs-input"
+    );
+
+    let text = env.ok(&repo, &["comment", "ls", &task]);
+    assert!(
+        text.contains("  ship it?\n  1. yes\n  2. no\n  question \u{b7} unanswered"),
+        "{text}"
+    );
+    let shown = env.ok(&repo, &["show", &task]);
+    assert!(
+        shown.contains("\n1 unanswered question\nComments\n"),
+        "{shown}"
+    );
+    let line = env.ok(&repo, &["ls"]);
+    assert!(line.contains("\u{2047}"), "{line}");
+
+    let err = env.run(&repo, &["edit", &task, "--stage", "wip", "--json"]);
+    assert!(!err.status.success());
+    let err: Value = serde_json::from_slice(&err.stderr).unwrap();
+    assert_eq!(err["code"], "open_questions");
+    assert!(err["error"].as_str().unwrap().contains(&question), "{err}");
+    assert!(
+        err["hint"].as_str().unwrap().contains("comment withdraw"),
+        "{err}"
+    );
+
+    let reply = env.json(
+        &repo,
+        &[
+            "comment",
+            "add",
+            &task,
+            "--reply-to",
+            &question,
+            "yes",
+            "please",
+        ],
+    );
+    assert_eq!(reply["reply_to"], asked["id"]);
+    let text = env.ok(&repo, &["comment", "ls", &task]);
+    assert!(
+        text.contains("question \u{b7} answered with \u{ab}yes please\u{bb}"),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!(
+            "  \u{21b3} to #{question} \u{b7} Agent: \u{ab}ship it?\u{bb}\n  yes please"
+        )),
+        "{text}"
+    );
+    assert!(
+        !env.ok(&repo, &["show", &task])
+            .contains("unanswered question")
+    );
+    env.ok(&repo, &["edit", &task, "--stage", "wip"]);
+
+    let again = env.json(
+        &repo,
+        &["comment", "add", &task, "--question", "and", "then?"],
+    );
+    let again = short(&again);
+    let out = env.ok(&repo, &["comment", "withdraw", &again]);
+    assert_eq!(out, format!("Withdrew question {again}\n"));
+    let text = env.ok(&repo, &["comment", "ls", &task]);
+    assert!(text.ends_with("question \u{b7} withdrawn\n"), "{text}");
+    let spanish = stdout_in(&env, "es", &repo, &["comment", "ls", &task]);
+    assert!(spanish.contains("pregunta \u{b7} retirada"), "{spanish}");
+
+    let note = short(&env.json(&repo, &["comment", "add", &task, "plain"]));
+    let err = env.fails(&repo, &["comment", "withdraw", &note]);
+    assert!(err.contains("question"), "{err}");
+}
+
+#[test]
 fn a_comment_carries_the_author_of_the_flag_the_environment_or_the_config() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");

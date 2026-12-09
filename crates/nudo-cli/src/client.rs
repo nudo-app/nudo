@@ -8,16 +8,17 @@ use std::time::Duration;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nudo_core::api::{
-    AddComment, AddDependency, AddLink, CLIENT_HEADER, CompletionHistory, CompletionsQuery,
-    CreatePairing, Device, EditComment, ErrorBody, Health, LabelsQuery, LinkPathRequest, LinkQuery,
-    MoveProjectRequest, PairRequest, Paired, Pairing, ProjectPathsQuery, ProjectsQuery,
-    RekeyProjectRequest, RenameProjectRequest, ReorderRequest, ResolveRequest, SESSION_HEADER,
-    SearchQuery,
+    API_VERSION_QUESTIONS, AddComment, AddDependency, AddLink, CLIENT_HEADER, CompletionHistory,
+    CompletionsQuery, CreatePairing, Device, EditComment, ErrorBody, Health, LabelsQuery,
+    LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
+    ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
+    ResolveRequest, SESSION_HEADER, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
-    Comment, Completion, InitOutcome, LabelSummary, NewTask, Project, ProjectId, ProjectPath,
-    ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskLink, TaskPatch,
+    Comment, CommentKind, Completion, InitOutcome, LabelSummary, NewTask, Project, ProjectId,
+    ProjectPath, ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskLink,
+    TaskPatch,
 };
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
@@ -49,6 +50,29 @@ const MAX_RESPONSE_BYTES: u64 = 1 << 30;
 /// with every request, and nudod echoes it in the events the request causes, so that the
 /// TUI can tell its own writes from the others' (ADR 0026).
 static SESSION: LazyLock<Uuid> = LazyLock::new(Uuid::now_v7);
+
+/// What `add_comment` writes: a note, or a reply, a question or both.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NewComment<'a> {
+    pub author: &'a str,
+    pub body: &'a str,
+    /// The comment of the task this one replies to, by its ID or a fragment of it.
+    pub reply_to: Option<&'a str>,
+    pub question: bool,
+    /// The answers a question suggests; they make it a question too.
+    pub options: &'a [String],
+}
+
+impl<'a> NewComment<'a> {
+    /// A plain comment.
+    pub fn note(author: &'a str, body: &'a str) -> Self {
+        Self {
+            author,
+            body,
+            ..Self::default()
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct Client {
@@ -299,13 +323,33 @@ impl Client {
 
     /// Adds a comment to a task, given as in [`Client::task`]. Comments are read with
     /// their task.
-    pub fn add_comment(&self, task: &str, author: &str, body: &str) -> Result<Comment> {
+    ///
+    /// A reply, a question or options need a server that knows them, which would
+    /// otherwise ignore them and add a plain comment.
+    pub fn add_comment(&self, task: &str, new: &NewComment<'_>) -> Result<Comment> {
+        if new.reply_to.is_some() || new.question || !new.options.is_empty() {
+            self.require_api_version(API_VERSION_QUESTIONS)?;
+        }
+        let kind = if new.question {
+            CommentKind::Question
+        } else {
+            CommentKind::Note
+        };
         let body = AddComment {
-            body_md: body.to_string(),
-            author: author.to_string(),
-            ..AddComment::default()
+            body_md: new.body.to_string(),
+            author: new.author.to_string(),
+            reply_to: new.reply_to.map(str::to_string),
+            kind,
+            options: new.options.to_vec(),
         };
         self.post(&format!("/tasks/{}/comments", path_segment(task)), &body)
+    }
+
+    /// Withdraws a question, which `comment`, a full ID or a fragment of one, names.
+    /// Returns the comment.
+    pub fn withdraw_comment(&self, comment: &str) -> Result<Comment> {
+        self.require_api_version(API_VERSION_QUESTIONS)?;
+        self.post_empty(&format!("/comments/{}/withdraw", path_segment(comment)))
     }
 
     /// The comment that `comment`, a full ID or a fragment of one, names.
@@ -703,8 +747,11 @@ pub(crate) mod tests {
     use serde_json::{Value, json};
     use ureq::{Error, Timeout};
 
-    use super::{Client, client_id, failed_before_sending, is_unreachable, query_string};
+    use super::{
+        Client, NewComment, client_id, failed_before_sending, is_unreachable, query_string,
+    };
     use crate::error::Error as ClientError;
+    use nudo_core::model::CommentKind;
 
     /// Serves `requests` connections, each answering `{}` after `delay`.
     fn slow_server(delay: Duration, requests: usize) -> String {
@@ -1240,6 +1287,97 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn questions_replies_and_withdrawals_go_through_the_server() {
+        let client = nudod();
+        let project = client
+            .init(&resolve_request("/tmp/questions"))
+            .unwrap()
+            .project;
+        let task = client
+            .add_task(&NewTask {
+                project_id: project.id,
+                title: "t".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let options = ["yes".to_string(), "no".to_string()];
+        let asked = client
+            .add_comment(
+                &task.short_id(),
+                &NewComment {
+                    author: "Agent",
+                    body: "ship it?",
+                    question: true,
+                    options: &options,
+                    ..NewComment::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(asked.kind, CommentKind::Question);
+        assert_eq!(asked.options, options);
+        let held = client.task(&task.short_id()).unwrap();
+        assert_eq!(held.stage, Some(nudo_core::model::Stage::NeedsInput));
+        assert_eq!(held.open_questions().len(), 1);
+
+        let reply = client
+            .add_comment(
+                &task.short_id(),
+                &NewComment {
+                    reply_to: Some(&asked.short_id()),
+                    ..NewComment::note("Diego", "yes")
+                },
+            )
+            .unwrap();
+        assert_eq!(reply.reply_to, Some(asked.id));
+        assert_eq!(
+            client
+                .task(&task.short_id())
+                .unwrap()
+                .open_questions()
+                .len(),
+            0
+        );
+
+        let again = client
+            .add_comment(
+                &task.short_id(),
+                &NewComment {
+                    question: true,
+                    ..NewComment::note("Agent", "and then?")
+                },
+            )
+            .unwrap();
+        let withdrawn = client.withdraw_comment(&again.short_id()).unwrap();
+        assert!(withdrawn.withdrawn_at.is_some());
+        let err = client.withdraw_comment(&reply.short_id()).unwrap_err();
+        assert_eq!(err.code(), "invalid");
+    }
+
+    #[test]
+    fn a_server_that_predates_questions_is_not_sent_them() {
+        let client = health_saying(r#"{"status":"ok","version":"9","api_version":10}"#);
+        for new in [
+            NewComment {
+                question: true,
+                ..NewComment::note("a", "b")
+            },
+            NewComment {
+                reply_to: Some("abc"),
+                ..NewComment::note("a", "b")
+            },
+            NewComment {
+                options: &["x".to_string()],
+                ..NewComment::note("a", "b")
+            },
+        ] {
+            let err = client.add_comment("t", &new).unwrap_err();
+            assert_eq!(err.code(), "server_too_old");
+        }
+        let err = client.withdraw_comment("abc").unwrap_err();
+        assert_eq!(err.code(), "server_too_old");
+    }
+
+    #[test]
     fn comments_round_trip_through_the_server() {
         let client = nudod();
         let project = client
@@ -1255,7 +1393,14 @@ pub(crate) mod tests {
             .unwrap();
 
         let comment = client
-            .add_comment(&task.short_id(), "Diego", "an *idea*\nover two lines")
+            .add_comment(
+                &task.short_id(),
+                &NewComment {
+                    author: "Diego",
+                    body: "an *idea*\nover two lines",
+                    ..NewComment::default()
+                },
+            )
             .unwrap();
         assert_eq!(comment.task_id, task.id);
         assert_eq!(comment.body_md, "an *idea*\nover two lines");

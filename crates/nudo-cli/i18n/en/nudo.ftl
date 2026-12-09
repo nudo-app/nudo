@@ -40,6 +40,26 @@ cli-commented = Added comment { $id } to { $task } { $title }
 # `nudo comment rm`: `$id` is the comment as the user named it.
 cli-comment-deleted = Deleted comment { $id }
 cli-comment-edited = Edited comment { $id }
+# Under a reply's header in `nudo comment ls` and `nudo show`: the comment it answers.
+# `$id` is its short ID, `$author` who wrote it, `$excerpt` the start of its text.
+cli-reply-to = ↳ to #{ $id }: «{ $excerpt }»
+cli-reply-to-author = ↳ to #{ $id } · { $author }: «{ $excerpt }»
+cli-reply-to-missing = ↳ to #{ $id }
+# Last line of a question: whether it still waits. `$answer` is the start of the reply.
+cli-question-open = question · unanswered
+cli-question-answered = question · answered with «{ $answer }»
+cli-question-withdrawn = question · withdrawn
+# Notice in `nudo show`: `$count` questions of the task have no answer.
+cli-open-questions =
+    { $count ->
+        [one] 1 unanswered question
+       *[other] { $count } unanswered questions
+    }
+# `nudo comment withdraw`: `$id` is the question as the user named it.
+cli-comment-withdrawn = Withdrew question { $id }
+# `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
+error-open-questions = task { $task } has open questions ({ $questions })
+cli-hint-open-questions = answer with `nudo comment add <task> --reply-to <question>` or withdraw with `nudo comment withdraw <question>`
 cli-nothing-to-change = nothing to change: use --title, --due, --no-due, --notes, --parent, --no-parent, --label or --unlabel
 # Error from `nudo edit --parent` or `--no-parent` when nudod ignored the change.
 cli-parent-unsupported = the server is too old to change a task's parent; update nudod

@@ -387,6 +387,17 @@ pub(crate) enum CommentAction {
         /// `author` config key, then the system user's full name.
         #[arg(long)]
         author: Option<String>,
+        /// Reply to this comment of the task: its ID or a fragment of it. Answering a
+        /// question this way closes it.
+        #[arg(long, value_name = "COMMENT")]
+        reply_to: Option<String>,
+        /// Ask a question: the task moves to `needs-input` until it is answered or
+        /// withdrawn.
+        #[arg(long)]
+        question: bool,
+        /// An answer the question suggests (implies `--question`). Repeat it for more.
+        #[arg(long, value_name = "TEXT")]
+        option: Vec<String>,
     },
     /// List the comments of a task, oldest first.
     Ls {
@@ -400,6 +411,11 @@ pub(crate) enum CommentAction {
         /// The new text, in Markdown (several words are joined).
         #[arg(required = true, num_args = 1..)]
         text: Vec<String>,
+    },
+    /// Withdraw a question, so it no longer waits for an answer.
+    Withdraw {
+        /// The question: its ID or a fragment of it.
+        comment: String,
     },
     /// Delete comments for good.
     Rm {
@@ -550,10 +566,52 @@ pub(crate) struct LsArgs {
 mod tests {
     use clap::CommandFactory;
 
-    use super::Cli;
+    use clap::Parser;
+
+    use super::{Cli, Command, CommentAction};
 
     #[test]
     fn cli_definition_is_valid() {
         Cli::command().debug_assert();
+    }
+
+    fn comment_action(args: &[&str]) -> CommentAction {
+        let mut argv = vec!["nudo", "comment"];
+        argv.extend_from_slice(args);
+        match Cli::try_parse_from(argv).unwrap().command {
+            Some(Command::Comment(args)) => args.action,
+            _ => panic!("not a comment command"),
+        }
+    }
+
+    #[test]
+    fn a_comment_can_reply_ask_and_offer_options() {
+        let CommentAction::Add {
+            reply_to,
+            question,
+            option,
+            ..
+        } = comment_action(&[
+            "add",
+            "t1",
+            "--reply-to",
+            "c1",
+            "--question",
+            "--option",
+            "yes",
+            "--option",
+            "no",
+            "ship?",
+        ])
+        else {
+            panic!("not an add");
+        };
+        assert_eq!(reply_to.as_deref(), Some("c1"));
+        assert!(question);
+        assert_eq!(option, ["yes", "no"]);
+        let CommentAction::Withdraw { comment } = comment_action(&["withdraw", "c1"]) else {
+            panic!("not a withdraw");
+        };
+        assert_eq!(comment, "c1");
     }
 }

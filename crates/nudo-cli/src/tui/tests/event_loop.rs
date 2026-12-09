@@ -14,7 +14,7 @@ use ratatui::crossterm::event::Event;
 
 use super::fake_io::*;
 use super::*;
-use crate::client::Client;
+use crate::client::{Client, NewComment};
 use crate::error::Error;
 use crate::tui::app::{REORDER_DEBOUNCE, SEARCH_DEBOUNCE};
 use crate::tui::runtime::event_loop::RELOAD_DEBOUNCE;
@@ -516,7 +516,10 @@ fn a_comment_from_the_editor_is_saved_and_shown() {
     let s = session(&[]);
     let task = add(&s.client, s.inbox, "buy milk", "");
     s.client
-        .add_comment(&task.id.to_string(), "Diego", "first line\nsecond line")
+        .add_comment(
+            &task.id.to_string(),
+            &NewComment::note("Diego", "first line\nsecond line"),
+        )
         .unwrap();
     let ran = s.run(vec![
         shows("buy milk"),

@@ -25,6 +25,22 @@ cli-no-comments = コメントはありません。
 cli-commented = コメント { $id } を { $task } { $title } に追加しました
 cli-comment-deleted = コメント { $id } を削除しました
 cli-comment-edited = コメント { $id } を編集しました
+# Under a reply's header in `nudo comment ls` and `nudo show`: the comment it answers.
+# `$id` is its short ID, `$author` who wrote it, `$excerpt` the start of its text.
+cli-reply-to = ↳ #{ $id } への返信: «{ $excerpt }»
+cli-reply-to-author = ↳ #{ $id } への返信 · { $author }: «{ $excerpt }»
+cli-reply-to-missing = ↳ #{ $id } への返信
+# Last line of a question: whether it still waits. `$answer` is the start of the reply.
+cli-question-open = 質問 · 未回答
+cli-question-answered = 質問 · 回答済み «{ $answer }»
+cli-question-withdrawn = 質問 · 取り下げ済み
+# Notice in `nudo show`: `$count` questions of the task have no answer.
+cli-open-questions = 未回答の質問が { $count } 件あります
+# `nudo comment withdraw`: `$id` is the question as the user named it.
+cli-comment-withdrawn = 質問 { $id } を取り下げました
+# `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
+error-open-questions = タスク { $task } には未解決の質問があります ({ $questions })
+cli-hint-open-questions = `nudo comment add <タスク> --reply-to <質問>` で回答するか、`nudo comment withdraw <質問>` で取り下げてください
 cli-nothing-to-change = 変更する内容がありません。--title、--due、--no-due、--notes、--parent、--no-parent、--label、--unlabel のいずれかを指定してください
 cli-parent-unsupported = サーバーが古いため、親タスクを変更できません。nudod を更新してください
 cli-labels-unsupported = サーバーが古いため、ラベルを使えません。nudod を更新してください

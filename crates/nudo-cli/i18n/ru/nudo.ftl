@@ -27,6 +27,28 @@ cli-no-comments = Нет комментариев.
 cli-commented = Комментарий { $id } добавлен к { $task } { $title }
 cli-comment-deleted = Комментарий { $id } удалён
 cli-comment-edited = Комментарий { $id } изменён
+# Under a reply's header in `nudo comment ls` and `nudo show`: the comment it answers.
+# `$id` is its short ID, `$author` who wrote it, `$excerpt` the start of its text.
+cli-reply-to = ↳ к #{ $id }: «{ $excerpt }»
+cli-reply-to-author = ↳ к #{ $id } · { $author }: «{ $excerpt }»
+cli-reply-to-missing = ↳ к #{ $id }
+# Last line of a question: whether it still waits. `$answer` is the start of the reply.
+cli-question-open = вопрос · без ответа
+cli-question-answered = вопрос · ответ: «{ $answer }»
+cli-question-withdrawn = вопрос · отозван
+# Notice in `nudo show`: `$count` questions of the task have no answer.
+cli-open-questions =
+    { $count ->
+        [one] { $count } вопрос без ответа
+        [few] { $count } вопроса без ответа
+        [many] { $count } вопросов без ответа
+       *[other] { $count } вопроса без ответа
+    }
+# `nudo comment withdraw`: `$id` is the question as the user named it.
+cli-comment-withdrawn = Вопрос { $id } отозван
+# `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
+error-open-questions = у задачи { $task } есть открытые вопросы ({ $questions })
+cli-hint-open-questions = ответьте командой `nudo comment add <задача> --reply-to <вопрос>` или отзовите вопрос командой `nudo comment withdraw <вопрос>`
 cli-nothing-to-change = нечего менять: используйте --title, --due, --no-due, --notes, --parent, --no-parent, --label или --unlabel
 cli-parent-unsupported = сервер слишком старый, чтобы менять родительскую задачу; обновите nudod
 cli-labels-unsupported = сервер слишком старый для меток; обновите nudod

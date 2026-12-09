@@ -24,6 +24,26 @@ cli-no-comments = Sin comentarios.
 cli-commented = Comentario { $id } añadido a { $task } { $title }
 cli-comment-deleted = Borrado el comentario { $id }
 cli-comment-edited = Editado el comentario { $id }
+# Under a reply's header in `nudo comment ls` and `nudo show`: the comment it answers.
+# `$id` is its short ID, `$author` who wrote it, `$excerpt` the start of its text.
+cli-reply-to = ↳ a #{ $id }: «{ $excerpt }»
+cli-reply-to-author = ↳ a #{ $id } · { $author }: «{ $excerpt }»
+cli-reply-to-missing = ↳ a #{ $id }
+# Last line of a question: whether it still waits. `$answer` is the start of the reply.
+cli-question-open = pregunta · sin responder
+cli-question-answered = pregunta · respondida con «{ $answer }»
+cli-question-withdrawn = pregunta · retirada
+# Notice in `nudo show`: `$count` questions of the task have no answer.
+cli-open-questions =
+    { $count ->
+        [one] 1 pregunta sin responder
+       *[other] { $count } preguntas sin responder
+    }
+# `nudo comment withdraw`: `$id` is the question as the user named it.
+cli-comment-withdrawn = Retirada la pregunta { $id }
+# `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
+error-open-questions = la tarea { $task } tiene preguntas abiertas ({ $questions })
+cli-hint-open-questions = responde con `nudo comment add <tarea> --reply-to <pregunta>` o retírala con `nudo comment withdraw <pregunta>`
 cli-nothing-to-change = nada que cambiar: usa --title, --due, --no-due, --notes, --parent, --no-parent, --label o --unlabel
 cli-parent-unsupported = el servidor es demasiado antiguo para cambiar la tarea padre; actualiza nudod
 cli-labels-unsupported = el servidor es demasiado antiguo para las etiquetas; actualiza nudod
