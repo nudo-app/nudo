@@ -6,8 +6,8 @@ use nudo_core::text::escape_line;
 
 use crate::output::Style;
 
-/// A link on one line: its short ID, what it is, its URL, its state if it is known and the
-/// remote title if there is one.
+/// A link on one line: its short ID, what it is, its name if it has one, its URL, its state
+/// if it is known and the remote title if there is one.
 pub fn link_line(link: &TaskLink, style: &Style) -> String {
     let kind = match link.kind {
         LinkKind::Issue => fl!("cli-link-kind-issue"),
@@ -25,6 +25,7 @@ pub fn link_line(link: &TaskLink, style: &Style) -> String {
     let mut parts = vec![
         style.dim(&link.short_id()),
         kind,
+        escape_line(&link.name).into_owned(),
         escape_line(&link.url).into_owned(),
         state,
         escape_line(&link.title).into_owned(),
@@ -104,6 +105,7 @@ mod tests {
             url: "https://github.com/acme/app/pull/7".into(),
             title: title.into(),
             state,
+            name: String::new(),
         }
     }
 
@@ -133,6 +135,16 @@ mod tests {
         assert_eq!(
             full,
             "abc123  pull request  https://github.com/acme/app/pull/7  merged  Fix\\u{1b}[2J"
+        );
+    }
+
+    #[test]
+    fn a_named_link_shows_its_name_before_its_url() {
+        let mut named = link(0x00ab_c123, LinkState::Unknown, "");
+        named.name = "8536\u{1b}b".into();
+        assert_eq!(
+            link_line(&named, &Style::plain()),
+            "abc123  pull request  8536\\u{1b}b  https://github.com/acme/app/pull/7"
         );
     }
 

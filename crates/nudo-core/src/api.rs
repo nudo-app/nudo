@@ -56,7 +56,8 @@ pub struct Health {
 ///   (ADR 0094).
 /// - 8: a task has `completed_from`, the stage it had when it was completed (ADR 0099).
 /// - 9: adding a comment also announces `comment_added` on `/events` (ADR 0100).
-pub const API_VERSION: u32 = 9;
+/// - 10: a link has a `name` the user gives it, set by `AddLink.name` (ADR 0104).
+pub const API_VERSION: u32 = 10;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -89,6 +90,10 @@ pub const API_VERSION_SHARED_LINKS: u32 = 7;
 /// The API level that the `comment_added` event needs: a server below it never sends it, so
 /// a client that follows new comments requires it (ADR 0100).
 pub const API_VERSION_COMMENT_EVENTS: u32 = 9;
+
+/// The API level that link names need: a server below it ignores the `name` of `AddLink`
+/// silently, so a client that passes one requires it (ADR 0104).
+pub const API_VERSION_LINK_NAMES: u32 = 10;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -370,6 +375,10 @@ pub struct AddLink {
     pub service: Option<String>,
     #[serde(default)]
     pub new_remote: bool,
+    /// The text the link shows in place of its short reference (ADR 0104): `None` leaves it
+    /// as it is, `Some("")` removes it.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 /// Query of `GET /links`: the item whose task to find, by its URL and, for a host that is

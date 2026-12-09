@@ -106,6 +106,7 @@ pub(in crate::tui) fn remote_link(
         url: url.into(),
         title: title.into(),
         state,
+        name: String::new(),
     }
 }
 

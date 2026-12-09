@@ -192,7 +192,7 @@ mod tests {
 
     fn link(store: &mut Store, task: TaskId, n: u32) {
         store
-            .link_task(task, &url(n), Some("forgejo"), false)
+            .link_task(task, &url(n), Some("forgejo"), false, None)
             .unwrap();
     }
 
@@ -222,6 +222,17 @@ mod tests {
                 |r| r.get(0),
             )
             .unwrap()
+    }
+
+    #[test]
+    fn a_sync_leaves_the_name_of_a_link_alone() {
+        let (mut store, task) = store_with_task("t");
+        store
+            .link_task(task, &url(1), Some("forgejo"), false, Some("mine"))
+            .unwrap();
+        apply(&mut store, 1, LinkState::Closed, secs(100));
+        apply(&mut store, 1, LinkState::Open, secs(50));
+        assert_eq!(store.task(task).unwrap().links[0].name, "mine");
     }
 
     #[test]

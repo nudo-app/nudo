@@ -15,6 +15,7 @@ _TaskLink _$TaskLinkFromJson(Map<String, dynamic> json) => _TaskLink(
   url: json['url'] as String,
   title: json['title'] as String,
   state: $enumDecode(_$LinkStateEnumMap, json['state'], unknownValue: LinkState.unknown),
+  name: json['name'] as String,
 );
 
 Map<String, dynamic> _$TaskLinkToJson(_TaskLink instance) => <String, dynamic>{
@@ -26,6 +27,7 @@ Map<String, dynamic> _$TaskLinkToJson(_TaskLink instance) => <String, dynamic>{
   'url': instance.url,
   'title': instance.title,
   'state': _$LinkStateEnumMap[instance.state]!,
+  'name': instance.name,
 };
 
 const _$LinkKindEnumMap = {

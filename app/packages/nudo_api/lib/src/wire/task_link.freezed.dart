@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$TaskLink {
 
-@LinkIdConverter() LinkId get id;@JsonKey(name: 'short_id') String get shortId; String get source;@JsonKey(unknownEnumValue: LinkKind.unknown) LinkKind get kind;@JsonKey(name: 'remote_id') String get remoteId; String get url; String get title;@JsonKey(unknownEnumValue: LinkState.unknown) LinkState get state;
+@LinkIdConverter() LinkId get id;@JsonKey(name: 'short_id') String get shortId; String get source;@JsonKey(unknownEnumValue: LinkKind.unknown) LinkKind get kind;@JsonKey(name: 'remote_id') String get remoteId; String get url; String get title;@JsonKey(unknownEnumValue: LinkState.unknown) LinkState get state; String get name;
 /// Create a copy of TaskLink
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +30,20 @@ $TaskLinkCopyWith<TaskLink> get copyWith => _$TaskLinkCopyWithImpl<TaskLink>(thi
 @override
 bool operator ==(Object other) {
   final _this = this as TaskLink;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TaskLink&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.shortId, _this.shortId) || other.shortId == _this.shortId)&&(identical(other.source, _this.source) || other.source == _this.source)&&(identical(other.kind, _this.kind) || other.kind == _this.kind)&&(identical(other.remoteId, _this.remoteId) || other.remoteId == _this.remoteId)&&(identical(other.url, _this.url) || other.url == _this.url)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.state, _this.state) || other.state == _this.state));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TaskLink&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.shortId, _this.shortId) || other.shortId == _this.shortId)&&(identical(other.source, _this.source) || other.source == _this.source)&&(identical(other.kind, _this.kind) || other.kind == _this.kind)&&(identical(other.remoteId, _this.remoteId) || other.remoteId == _this.remoteId)&&(identical(other.url, _this.url) || other.url == _this.url)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.state, _this.state) || other.state == _this.state)&&(identical(other.name, _this.name) || other.name == _this.name));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TaskLink;
-  return Object.hash(runtimeType,_this.id,_this.shortId,_this.source,_this.kind,_this.remoteId,_this.url,_this.title,_this.state);
+  return Object.hash(runtimeType,_this.id,_this.shortId,_this.source,_this.kind,_this.remoteId,_this.url,_this.title,_this.state,_this.name);
 }
 
 @override
 String toString() {
   final _this = this as TaskLink;
-  return 'TaskLink(id: ${_this.id}, shortId: ${_this.shortId}, source: ${_this.source}, kind: ${_this.kind}, remoteId: ${_this.remoteId}, url: ${_this.url}, title: ${_this.title}, state: ${_this.state})';
+  return 'TaskLink(id: ${_this.id}, shortId: ${_this.shortId}, source: ${_this.source}, kind: ${_this.kind}, remoteId: ${_this.remoteId}, url: ${_this.url}, title: ${_this.title}, state: ${_this.state}, name: ${_this.name})';
 }
 
 
@@ -54,7 +54,7 @@ abstract mixin class $TaskLinkCopyWith<$Res>  {
   factory $TaskLinkCopyWith(TaskLink value, $Res Function(TaskLink) _then) = _$TaskLinkCopyWithImpl;
 @useResult
 $Res call({
-@LinkIdConverter() LinkId id,@JsonKey(name: 'short_id') String shortId, String source,@JsonKey(unknownEnumValue: LinkKind.unknown) LinkKind kind,@JsonKey(name: 'remote_id') String remoteId, String url, String title,@JsonKey(unknownEnumValue: LinkState.unknown) LinkState state
+@LinkIdConverter() LinkId id,@JsonKey(name: 'short_id') String shortId, String source,@JsonKey(unknownEnumValue: LinkKind.unknown) LinkKind kind,@JsonKey(name: 'remote_id') String remoteId, String url, String title,@JsonKey(unknownEnumValue: LinkState.unknown) LinkState state, String name
 });
 
 
@@ -71,7 +71,7 @@ class _$TaskLinkCopyWithImpl<$Res>
 
 /// Create a copy of TaskLink
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? shortId = null,Object? source = null,Object? kind = null,Object? remoteId = null,Object? url = null,Object? title = null,Object? state = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? shortId = null,Object? source = null,Object? kind = null,Object? remoteId = null,Object? url = null,Object? title = null,Object? state = null,Object? name = null,}) {
   return _then(TaskLink(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as LinkId,shortId: null == shortId ? _self.shortId : shortId // ignore: cast_nullable_to_non_nullable
@@ -81,7 +81,8 @@ as LinkKind,remoteId: null == remoteId ? _self.remoteId : remoteId // ignore: ca
 as String,url: null == url ? _self.url : url // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
-as LinkState,
+as LinkState,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,
   ));
 }
 
@@ -166,10 +167,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@LinkIdConverter()  LinkId id, @JsonKey(name: 'short_id')  String shortId,  String source, @JsonKey(unknownEnumValue: LinkKind.unknown)  LinkKind kind, @JsonKey(name: 'remote_id')  String remoteId,  String url,  String title, @JsonKey(unknownEnumValue: LinkState.unknown)  LinkState state)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@LinkIdConverter()  LinkId id, @JsonKey(name: 'short_id')  String shortId,  String source, @JsonKey(unknownEnumValue: LinkKind.unknown)  LinkKind kind, @JsonKey(name: 'remote_id')  String remoteId,  String url,  String title, @JsonKey(unknownEnumValue: LinkState.unknown)  LinkState state,  String name)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TaskLink() when $default != null:
-return $default(_that.id,_that.shortId,_that.source,_that.kind,_that.remoteId,_that.url,_that.title,_that.state);case _:
+return $default(_that.id,_that.shortId,_that.source,_that.kind,_that.remoteId,_that.url,_that.title,_that.state,_that.name);case _:
   return orElse();
 
 }
@@ -187,10 +188,10 @@ return $default(_that.id,_that.shortId,_that.source,_that.kind,_that.remoteId,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@LinkIdConverter()  LinkId id, @JsonKey(name: 'short_id')  String shortId,  String source, @JsonKey(unknownEnumValue: LinkKind.unknown)  LinkKind kind, @JsonKey(name: 'remote_id')  String remoteId,  String url,  String title, @JsonKey(unknownEnumValue: LinkState.unknown)  LinkState state)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@LinkIdConverter()  LinkId id, @JsonKey(name: 'short_id')  String shortId,  String source, @JsonKey(unknownEnumValue: LinkKind.unknown)  LinkKind kind, @JsonKey(name: 'remote_id')  String remoteId,  String url,  String title, @JsonKey(unknownEnumValue: LinkState.unknown)  LinkState state,  String name)  $default,) {final _that = this;
 switch (_that) {
 case _TaskLink():
-return $default(_that.id,_that.shortId,_that.source,_that.kind,_that.remoteId,_that.url,_that.title,_that.state);case _:
+return $default(_that.id,_that.shortId,_that.source,_that.kind,_that.remoteId,_that.url,_that.title,_that.state,_that.name);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -207,10 +208,10 @@ return $default(_that.id,_that.shortId,_that.source,_that.kind,_that.remoteId,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@LinkIdConverter()  LinkId id, @JsonKey(name: 'short_id')  String shortId,  String source, @JsonKey(unknownEnumValue: LinkKind.unknown)  LinkKind kind, @JsonKey(name: 'remote_id')  String remoteId,  String url,  String title, @JsonKey(unknownEnumValue: LinkState.unknown)  LinkState state)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@LinkIdConverter()  LinkId id, @JsonKey(name: 'short_id')  String shortId,  String source, @JsonKey(unknownEnumValue: LinkKind.unknown)  LinkKind kind, @JsonKey(name: 'remote_id')  String remoteId,  String url,  String title, @JsonKey(unknownEnumValue: LinkState.unknown)  LinkState state,  String name)?  $default,) {final _that = this;
 switch (_that) {
 case _TaskLink() when $default != null:
-return $default(_that.id,_that.shortId,_that.source,_that.kind,_that.remoteId,_that.url,_that.title,_that.state);case _:
+return $default(_that.id,_that.shortId,_that.source,_that.kind,_that.remoteId,_that.url,_that.title,_that.state,_that.name);case _:
   return null;
 
 }
@@ -222,7 +223,7 @@ return $default(_that.id,_that.shortId,_that.source,_that.kind,_that.remoteId,_t
 @JsonSerializable()
 
 class _TaskLink implements TaskLink {
-  const _TaskLink({@LinkIdConverter() required this.id, @JsonKey(name: 'short_id') required this.shortId, required this.source, @JsonKey(unknownEnumValue: LinkKind.unknown) required this.kind, @JsonKey(name: 'remote_id') required this.remoteId, required this.url, required this.title, @JsonKey(unknownEnumValue: LinkState.unknown) required this.state});
+  const _TaskLink({@LinkIdConverter() required this.id, @JsonKey(name: 'short_id') required this.shortId, required this.source, @JsonKey(unknownEnumValue: LinkKind.unknown) required this.kind, @JsonKey(name: 'remote_id') required this.remoteId, required this.url, required this.title, @JsonKey(unknownEnumValue: LinkState.unknown) required this.state, required this.name});
   factory _TaskLink.fromJson(Map<String, dynamic> json) => _$TaskLinkFromJson(json);
 
 @override@LinkIdConverter() final  LinkId id;
@@ -233,6 +234,7 @@ class _TaskLink implements TaskLink {
 @override final  String url;
 @override final  String title;
 @override@JsonKey(unknownEnumValue: LinkState.unknown) final  LinkState state;
+@override final  String name;
 
 /// Create a copy of TaskLink
 /// with the given fields replaced by the non-null parameter values.
@@ -247,18 +249,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TaskLink&&(identical(other.id, id) || other.id == id)&&(identical(other.shortId, shortId) || other.shortId == shortId)&&(identical(other.source, source) || other.source == source)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.remoteId, remoteId) || other.remoteId == remoteId)&&(identical(other.url, url) || other.url == url)&&(identical(other.title, title) || other.title == title)&&(identical(other.state, state) || other.state == state));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TaskLink&&(identical(other.id, id) || other.id == id)&&(identical(other.shortId, shortId) || other.shortId == shortId)&&(identical(other.source, source) || other.source == source)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.remoteId, remoteId) || other.remoteId == remoteId)&&(identical(other.url, url) || other.url == url)&&(identical(other.title, title) || other.title == title)&&(identical(other.state, state) || other.state == state)&&(identical(other.name, name) || other.name == name));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,shortId,source,kind,remoteId,url,title,state);
+    return Object.hash(runtimeType,id,shortId,source,kind,remoteId,url,title,state,name);
 }
 
 @override
 String toString() {
-    return 'TaskLink(id: $id, shortId: $shortId, source: $source, kind: $kind, remoteId: $remoteId, url: $url, title: $title, state: $state)';
+    return 'TaskLink(id: $id, shortId: $shortId, source: $source, kind: $kind, remoteId: $remoteId, url: $url, title: $title, state: $state, name: $name)';
 }
 
 
@@ -269,7 +271,7 @@ abstract mixin class _$TaskLinkCopyWith<$Res> implements $TaskLinkCopyWith<$Res>
   factory _$TaskLinkCopyWith(_TaskLink value, $Res Function(_TaskLink) _then) = __$TaskLinkCopyWithImpl;
 @override @useResult
 $Res call({
-@LinkIdConverter() LinkId id,@JsonKey(name: 'short_id') String shortId, String source,@JsonKey(unknownEnumValue: LinkKind.unknown) LinkKind kind,@JsonKey(name: 'remote_id') String remoteId, String url, String title,@JsonKey(unknownEnumValue: LinkState.unknown) LinkState state
+@LinkIdConverter() LinkId id,@JsonKey(name: 'short_id') String shortId, String source,@JsonKey(unknownEnumValue: LinkKind.unknown) LinkKind kind,@JsonKey(name: 'remote_id') String remoteId, String url, String title,@JsonKey(unknownEnumValue: LinkState.unknown) LinkState state, String name
 });
 
 
@@ -286,7 +288,7 @@ class __$TaskLinkCopyWithImpl<$Res>
 
 /// Create a copy of TaskLink
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? shortId = null,Object? source = null,Object? kind = null,Object? remoteId = null,Object? url = null,Object? title = null,Object? state = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? shortId = null,Object? source = null,Object? kind = null,Object? remoteId = null,Object? url = null,Object? title = null,Object? state = null,Object? name = null,}) {
   return _then(_TaskLink(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as LinkId,shortId: null == shortId ? _self.shortId : shortId // ignore: cast_nullable_to_non_nullable
@@ -296,7 +298,8 @@ as LinkKind,remoteId: null == remoteId ? _self.remoteId : remoteId // ignore: ca
 as String,url: null == url ? _self.url : url // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
-as LinkState,
+as LinkState,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,
   ));
 }
 

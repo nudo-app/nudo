@@ -1316,6 +1316,33 @@ pub(crate) mod tests {
         let found = client.task_for_url(&item.url, None).unwrap();
         assert_eq!(found.id, task.id);
 
+        // A name is set by adding again, kept by adding without one, and removed by an empty one.
+        let named = nudo_core::api::AddLink {
+            name: Some("seven".into()),
+            ..item.clone()
+        };
+        assert_eq!(
+            client.add_link(&task.short_id(), &named).unwrap().name,
+            "seven"
+        );
+        assert_eq!(
+            client.add_link(&task.short_id(), &item).unwrap().name,
+            "seven"
+        );
+        let cleared = nudo_core::api::AddLink {
+            name: Some(String::new()),
+            ..item.clone()
+        };
+        assert_eq!(
+            client.add_link(&task.short_id(), &cleared).unwrap().name,
+            ""
+        );
+        let bad = nudo_core::api::AddLink {
+            name: Some("a\nb".into()),
+            ..item.clone()
+        };
+        assert!(client.add_link(&task.short_id(), &bad).is_err());
+
         // On another task: its own link, and both are found.
         let shared = client.add_link(&other.short_id(), &item).unwrap();
         assert_ne!(shared.id, link.id);

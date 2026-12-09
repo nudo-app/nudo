@@ -88,7 +88,7 @@ What follows, good and bad, including what is not built yet.
 | [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) | The new-task input offers the project's labels as toggles | 2026-11-16 | Accepted, amended by 0044; amends 0042 |
 | [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) | The new-task input opens the labels popup from a «more…» button | 2026-11-16 | Accepted; amends 0043 |
 | [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047, 0055, 0061 and 0077 |
-| [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted, amended by 0094; amends 0038 and 0039 |
+| [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted, amended by 0094 and 0104; amends 0038 and 0039 |
 | [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045, amended by 0087, 0089 and 0092 |
 | [0048](0048-devices-pair-with-a-single-use-code.md) | Devices pair with a single-use code | 2026-11-17 | Accepted; amends 0012, amended by 0066 |
 | [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md) | nudod speaks plain HTTP behind a proxy | 2026-11-17 | Accepted; refines 0012 |
@@ -136,7 +136,7 @@ What follows, good and bad, including what is not built yet.
 | [0091](0091-the-settings-tab-edits-the-backups-folder-of-a-local-nudod.md) | The settings tab edits the backups folder of a local nudod | 2026-12-08 | Accepted; amends 0087, amended by 0093 |
 | [0092](0092-the-tui-changes-its-language-while-it-is-open.md) | The TUI changes its language while it is open | 2026-12-08 | Accepted; amends 0047 and 0087 |
 | [0093](0093-the-settings-tab-edits-the-backup-settings-of-a-local-nudod.md) | The settings tab edits the backup settings of a local nudod | 2026-12-08 | Accepted; amends 0087 and 0091 |
-| [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md) | Remote links: every known forge, any web URL, and several tasks per item | 2026-12-08 | Accepted; amends 0038, 0039 and 0046 |
+| [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md) | Remote links: every known forge, any web URL, and several tasks per item | 2026-12-08 | Accepted, amended by 0104; amends 0038, 0039 and 0046 |
 | [0095](0095-project-keys-use-the-forges-repo-path.md) | Project keys use the forge's repo path | 2026-12-08 | Accepted; amends 0010, 0023 and 0071 |
 | [0096](0096-the-detail-shows-the-comments-oldest-first.md) | The detail shows the comments oldest first, the newest at the end | 2026-12-08 | Accepted; amends 0077 and 0030 |
 | [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072, amended by 0098 and 0099 |
@@ -144,3 +144,4 @@ What follows, good and bad, including what is not built yet.
 | [0099](0099-a-completed-task-keeps-the-stage-it-had.md) | A completed task keeps the stage it had | 2026-12-09 | Accepted; amends 0072 and 0097 |
 | [0100](0100-adding-a-comment-announces-a-comment-added-event.md) | Adding a comment announces a `comment_added` event | 2026-12-09 | Accepted; amends 0030 and 0026 |
 | [0101](0101-nudo-follows-events-through-a-shared-reader.md) | `nudo` follows `/events` through a shared reader | 2026-12-09 | Accepted; amends 0018 |
+| [0104](0104-a-link-can-have-a-name-shown-instead-of-its-reference.md) | A link can have a name that the detail shows instead of its short reference | 2026-12-09 | Accepted; amends 0046 and 0094 |

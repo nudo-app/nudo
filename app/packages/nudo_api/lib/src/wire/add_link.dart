@@ -12,6 +12,9 @@ part 'add_link.g.dart';
 @freezed
 abstract class AddLink with _$AddLink {
   const factory AddLink({
+    /// The text the link shows in place of its short reference (ADR 0104): `None` leaves it
+    /// as it is, `Some("")` removes it.
+    String? name,
     @JsonKey(name: 'new_remote') @Default(false) bool newRemote,
     String? service,
     @Default('') String url,

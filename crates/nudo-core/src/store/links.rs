@@ -13,12 +13,13 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::resolve::project_by_any_key;
 use super::{Store, TaskSlot, is_id_fragment, json_ids, single};
-use crate::model::{LinkId, ProjectId, Task, TaskId, TaskLink};
+use crate::model::{LinkId, MAX_LINK_NAME_CHARS, ProjectId, Task, TaskId, TaskLink};
 use crate::remote::{RemoteItem, parse_item_url};
+use crate::text::forbidden_in_line;
 use crate::{Entity, Error, Result};
 
 /// Qualified with `k.`, so queries select them `FROM task_links k`.
-const LINK_COLS: &str = "k.id, k.source, k.kind, k.remote_id, k.url, k.title, k.state";
+const LINK_COLS: &str = "k.id, k.source, k.kind, k.remote_id, k.url, k.title, k.state, k.name";
 
 /// What [`Store::link_task`] did: the link, and whether it is new to the task (`false`
 /// when the task already had it).
@@ -38,6 +39,9 @@ impl Store {
     /// - An item whose link the task detached is linked again in the same row, as if new:
     ///   the remote's state is forgotten (the tombstone has heard no events) and its time
     ///   is now.
+    /// - `name` is the text the user gives the link (ADR 0104): `None` leaves a live link's
+    ///   name as it is (a new or relinked one has none), `Some("")` removes it. It is
+    ///   trimmed, one line, and at most [`MAX_LINK_NAME_CHARS`] characters long.
     ///
     /// The item's source is registered for the task's project, so that a sync imports
     /// from it, only if it is not registered yet and its repo is a key of the project or
@@ -48,8 +52,10 @@ impl Store {
         url: &str,
         service: Option<&str>,
         new_remote: bool,
+        name: Option<&str>,
     ) -> Result<Linked> {
         let item = parse_item_url(url, service)?;
+        let name = name.map(clean_name).transpose()?;
         let project = self.live_task(task)?.project_id;
         let tx = self.conn.transaction()?;
         let existing: Option<(LinkId, bool)> = tx
@@ -62,15 +68,23 @@ impl Store {
             .optional()?;
         let now = Utc::now();
         let (id, created) = match existing {
-            Some((id, false)) => (id, false),
+            Some((id, false)) => {
+                if let Some(name) = name {
+                    tx.execute(
+                        "UPDATE task_links SET name = ?2, updated_at = ?3 WHERE id = ?1",
+                        params![id, name, now],
+                    )?;
+                }
+                (id, false)
+            }
             Some((id, true)) => {
                 tx.execute(
                     "UPDATE task_links
-                     SET url = ?2, title = '', state = '', state_at = NULL,
+                     SET url = ?2, name = ?4, title = '', state = '', state_at = NULL,
                          completed_task_at = NULL, created_at = ?3, updated_at = ?3,
                          detached_at = NULL
                      WHERE id = ?1",
-                    params![id, url, now],
+                    params![id, url, now, name.unwrap_or_default()],
                 )?;
                 (id, true)
             }
@@ -78,9 +92,18 @@ impl Store {
                 let id = LinkId::now_v7();
                 tx.execute(
                     "INSERT INTO task_links
-                         (id, task_id, source, kind, remote_id, url, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-                    params![id, task, item.source, item.kind, item.remote_id, url, now],
+                         (id, task_id, source, kind, remote_id, url, name, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?8, ?7, ?7)",
+                    params![
+                        id,
+                        task,
+                        item.source,
+                        item.kind,
+                        item.remote_id,
+                        url,
+                        now,
+                        name.unwrap_or_default()
+                    ],
                 )?;
                 (id, true)
             }
@@ -153,6 +176,24 @@ impl Store {
     }
 }
 
+/// A link name, trimmed, or [`Error::Invalid`] if it is longer than
+/// [`MAX_LINK_NAME_CHARS`] characters or is not one line.
+fn clean_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    let chars = name.chars().count();
+    if chars > MAX_LINK_NAME_CHARS {
+        return Err(Error::Invalid(format!(
+            "a link name can have at most {MAX_LINK_NAME_CHARS} characters (this one has {chars})"
+        )));
+    }
+    if name.chars().any(forbidden_in_line) {
+        return Err(Error::Invalid(
+            "a link name has to be one line, without control characters".into(),
+        ));
+    }
+    Ok(name.to_string())
+}
+
 /// Registers the source of `item` for `project`, unless it is registered already: only
 /// when its repo is a key of that project, or when the user asked for it. A web link has no
 /// remote behind it, so it registers nothing (ADR 0094, point 3).
@@ -221,6 +262,7 @@ fn link_from_row(r: &Row, first: usize) -> rusqlite::Result<TaskLink> {
         url: r.get(first + 4)?,
         title: r.get(first + 5)?,
         state: r.get(first + 6)?,
+        name: r.get(first + 7)?,
     })
 }
 
@@ -265,7 +307,7 @@ mod tests {
 
     fn link(store: &mut Store, task: TaskId, url: &str) -> TaskLink {
         store
-            .link_task(task, url, Some("forgejo"), false)
+            .link_task(task, url, Some("forgejo"), false, None)
             .unwrap()
             .link
     }
@@ -298,6 +340,7 @@ mod tests {
                 "https://forgejo/XLeon/Foo/pulls/7/",
                 Some("forgejo"),
                 false,
+                None,
             )
             .unwrap();
         assert!(linked.created);
@@ -315,10 +358,16 @@ mod tests {
     #[test]
     fn a_bad_url_or_a_deleted_task_links_nothing() {
         let (mut store, task) = store_with_task("t");
-        let bad = store.link_task(task, "https://forgejo/xleon/foo", Some("forgejo"), false);
+        let bad = store.link_task(
+            task,
+            "https://forgejo/xleon/foo",
+            Some("forgejo"),
+            false,
+            None,
+        );
         assert!(matches!(bad, Err(Error::Invalid(_))), "{bad:?}");
         store.delete_task(task).unwrap();
-        let gone = store.link_task(task, OWN, Some("forgejo"), false);
+        let gone = store.link_task(task, OWN, Some("forgejo"), false, None);
         assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
         assert_eq!(rows(&store), 0);
     }
@@ -364,6 +413,7 @@ mod tests {
                 "https://dev.azure.com/acme/app/_git/mobile/pullrequest/5",
                 None,
                 false,
+                None,
             )
             .unwrap();
         assert_eq!(
@@ -378,10 +428,10 @@ mod tests {
         other_project(&mut store);
         // The repo of the other project, and one of no project.
         let bar = store
-            .link_task(task, "https://github.com/x/bar/issues/1", None, false)
+            .link_task(task, "https://github.com/x/bar/issues/1", None, false, None)
             .unwrap();
         let elsewhere = store
-            .link_task(task, "https://github.com/y/baz/issues/1", None, false)
+            .link_task(task, "https://github.com/y/baz/issues/1", None, false, None)
             .unwrap();
         assert!(bar.created && elsewhere.created);
         assert_eq!(store.task(task).unwrap().links.len(), 2);
@@ -394,7 +444,7 @@ mod tests {
         let project = store.task(task).unwrap().project_id;
         let (bar, in_bar) = other_project(&mut store);
         store
-            .link_task(task, "https://github.com/y/baz/issues/1", None, true)
+            .link_task(task, "https://github.com/y/baz/issues/1", None, true, None)
             .unwrap();
         assert_eq!(
             remotes(&store),
@@ -403,11 +453,17 @@ mod tests {
 
         // Asked again from another project, a registered source keeps its project.
         store
-            .link_task(in_bar, "https://github.com/y/baz/issues/2", None, true)
+            .link_task(
+                in_bar,
+                "https://github.com/y/baz/issues/2",
+                None,
+                true,
+                None,
+            )
             .unwrap();
         // And the other project's own repo is registered for it.
         store
-            .link_task(in_bar, "https://github.com/x/bar/pull/3", None, false)
+            .link_task(in_bar, "https://github.com/x/bar/pull/3", None, false, None)
             .unwrap();
         assert_eq!(
             remotes(&store),
@@ -422,7 +478,7 @@ mod tests {
     fn a_web_link_is_linked_and_registers_no_source_even_when_asked() {
         let (mut store, task) = store_with_task("t");
         let url = "https://Acme.atlassian.net/browse/CB-6015#c1";
-        let linked = store.link_task(task, url, None, true).unwrap();
+        let linked = store.link_task(task, url, None, true, None).unwrap();
         assert!(linked.created);
         let link = linked.link;
         assert_eq!(link.source, "web:acme.atlassian.net");
@@ -434,7 +490,12 @@ mod tests {
         let again = "https://acme.atlassian.net/browse/CB-6015/";
         let found = store.tasks_for_url(again, None).unwrap();
         assert_eq!(found.iter().map(|t| t.id).collect::<Vec<_>>(), [task]);
-        assert!(!store.link_task(task, again, None, false).unwrap().created);
+        assert!(
+            !store
+                .link_task(task, again, None, false, None)
+                .unwrap()
+                .created
+        );
     }
 
     #[test]
@@ -448,6 +509,7 @@ mod tests {
                 "https://forgejo/xleon/foo/issues/1?x#c",
                 Some("forgejo"),
                 false,
+                None,
             )
             .unwrap();
         assert!(!again.created);
@@ -461,7 +523,9 @@ mod tests {
         let project = store.task(holder).unwrap().project_id;
         let other = add_task(&mut store, project, "other");
         let first = link(&mut store, holder, OWN);
-        let second = store.link_task(other, OWN, Some("forgejo"), false).unwrap();
+        let second = store
+            .link_task(other, OWN, Some("forgejo"), false, None)
+            .unwrap();
         assert!(second.created);
         assert_ne!(second.link.id, first.id);
         assert_eq!(rows(&store), 2);
@@ -474,7 +538,7 @@ mod tests {
 
     fn link_created(store: &mut Store, task: TaskId, url: &str) -> bool {
         store
-            .link_task(task, url, Some("forgejo"), false)
+            .link_task(task, url, Some("forgejo"), false, None)
             .unwrap()
             .created
     }
@@ -504,7 +568,7 @@ mod tests {
         let old = link(&mut store, first, OWN);
         store.detach_link(first, &old.short_id()).unwrap();
         let fresh = store
-            .link_task(second, OWN, Some("forgejo"), false)
+            .link_task(second, OWN, Some("forgejo"), false, None)
             .unwrap();
         assert!(fresh.created);
         assert_ne!(fresh.link.id, old.id);
@@ -551,7 +615,9 @@ mod tests {
         assert_eq!(store.task(task).unwrap().links, []);
 
         let url = "https://forgejo/xleon/foo/issues/1#again";
-        let relinked = store.link_task(task, url, Some("forgejo"), false).unwrap();
+        let relinked = store
+            .link_task(task, url, Some("forgejo"), false, None)
+            .unwrap();
         assert!(relinked.created);
         let link = relinked.link;
         assert_eq!((link.id, link.url.as_str()), (old.id, url));
@@ -567,6 +633,72 @@ mod tests {
             .unwrap();
         assert_eq!(cleared, (None, None, None));
         assert_eq!(rows(&store), 1);
+    }
+
+    fn named(store: &mut Store, task: TaskId, url: &str, name: Option<&str>) -> TaskLink {
+        store
+            .link_task(task, url, Some("forgejo"), false, name)
+            .unwrap()
+            .link
+    }
+
+    #[test]
+    fn a_link_can_be_named_renamed_and_unnamed_and_keeps_its_name_when_added_again() {
+        let (mut store, task) = store_with_task("t");
+        assert_eq!(named(&mut store, task, OWN, None).name, "");
+        assert_eq!(
+            named(&mut store, task, OWN, Some("  8536647b ")).name,
+            "8536647b"
+        );
+        assert_eq!(store.task(task).unwrap().links[0].name, "8536647b");
+        // Added again without a name: untouched.
+        let again = store
+            .link_task(task, OWN, Some("forgejo"), false, None)
+            .unwrap();
+        assert!(!again.created);
+        assert_eq!(again.link.name, "8536647b");
+        assert_eq!(named(&mut store, task, OWN, Some("other")).name, "other");
+        assert_eq!(named(&mut store, task, OWN, Some("")).name, "");
+        assert_eq!(rows(&store), 1);
+    }
+
+    #[test]
+    fn a_name_has_to_be_one_line_of_reasonable_length() {
+        let (mut store, task) = store_with_task("t");
+        for bad in ["two\nlines", "esc\u{1b}", &"x".repeat(101)] {
+            let err = store
+                .link_task(task, OWN, Some("forgejo"), false, Some(bad))
+                .unwrap_err();
+            assert!(matches!(err, Error::Invalid(_)), "{bad:?}: {err:?}");
+        }
+        assert_eq!(rows(&store), 0);
+        assert_eq!(
+            named(&mut store, task, OWN, Some(&"x".repeat(100)))
+                .name
+                .len(),
+            100
+        );
+    }
+
+    #[test]
+    fn two_tasks_can_name_the_same_item_differently() {
+        let (mut store, task) = store_with_task("t");
+        let project = store.task(task).unwrap().project_id;
+        let other = add_task(&mut store, project, "other");
+        named(&mut store, task, OWN, Some("a"));
+        named(&mut store, other, OWN, Some("b"));
+        assert_eq!(store.task(task).unwrap().links[0].name, "a");
+        assert_eq!(store.task(other).unwrap().links[0].name, "b");
+    }
+
+    #[test]
+    fn a_relinked_item_has_the_name_given_or_none() {
+        let (mut store, task) = store_with_task("t");
+        let old = named(&mut store, task, OWN, Some("old"));
+        store.detach_link(task, &old.short_id()).unwrap();
+        assert_eq!(named(&mut store, task, OWN, None).name, "");
+        store.detach_link(task, &old.short_id()).unwrap();
+        assert_eq!(named(&mut store, task, OWN, Some("new")).name, "new");
     }
 
     #[test]

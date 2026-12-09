@@ -125,6 +125,10 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<AddComment>(json!({})),
         from_json::<EditComment>(json!({})),
         from_json::<AddLink>(json!({})),
+        from_json::<TaskLink>(json!({
+            "id": id, "source": "github:github.com/o/r", "kind": "issue", "remote_id": "1",
+            "url": "https://github.com/o/r/issues/1", "title": "", "state": "unknown"
+        })),
         from_json::<AddDependency>(json!({})),
         from_json::<CreatePairing>(json!({ "device_name": "phone" })),
         from_json::<Pairing>(json!({ "code": "ABCD-EFGH", "expires_at": time })),

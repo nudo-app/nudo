@@ -2,6 +2,7 @@
   "json": {
     "id": "0190a8a0-0000-7000-8000-000000000005",
     "kind": "link",
+    "name": "8536647b",
     "remote_id": "acme.atlassian.net/browse/CB-6015",
     "short_id": "000005",
     "source": "web:acme.atlassian.net",

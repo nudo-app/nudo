@@ -16,7 +16,9 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AddLink {
 
-@JsonKey(name: 'new_remote') bool get newRemote; String? get service; String get url;
+/// The text the link shows in place of its short reference (ADR 0104): `None` leaves it
+/// as it is, `Some("")` removes it.
+ String? get name;@JsonKey(name: 'new_remote') bool get newRemote; String? get service; String get url;
 /// Create a copy of AddLink
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +32,20 @@ $AddLinkCopyWith<AddLink> get copyWith => _$AddLinkCopyWithImpl<AddLink>(this as
 @override
 bool operator ==(Object other) {
   final _this = this as AddLink;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AddLink&&(identical(other.newRemote, _this.newRemote) || other.newRemote == _this.newRemote)&&(identical(other.service, _this.service) || other.service == _this.service)&&(identical(other.url, _this.url) || other.url == _this.url));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AddLink&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.newRemote, _this.newRemote) || other.newRemote == _this.newRemote)&&(identical(other.service, _this.service) || other.service == _this.service)&&(identical(other.url, _this.url) || other.url == _this.url));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as AddLink;
-  return Object.hash(runtimeType,_this.newRemote,_this.service,_this.url);
+  return Object.hash(runtimeType,_this.name,_this.newRemote,_this.service,_this.url);
 }
 
 @override
 String toString() {
   final _this = this as AddLink;
-  return 'AddLink(newRemote: ${_this.newRemote}, service: ${_this.service}, url: ${_this.url})';
+  return 'AddLink(name: ${_this.name}, newRemote: ${_this.newRemote}, service: ${_this.service}, url: ${_this.url})';
 }
 
 
@@ -54,7 +56,7 @@ abstract mixin class $AddLinkCopyWith<$Res>  {
   factory $AddLinkCopyWith(AddLink value, $Res Function(AddLink) _then) = _$AddLinkCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'new_remote') bool newRemote, String? service, String url
+ String? name,@JsonKey(name: 'new_remote') bool newRemote, String? service, String url
 });
 
 
@@ -71,9 +73,10 @@ class _$AddLinkCopyWithImpl<$Res>
 
 /// Create a copy of AddLink
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? newRemote = null,Object? service = freezed,Object? url = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? name = freezed,Object? newRemote = null,Object? service = freezed,Object? url = null,}) {
   return _then(AddLink(
-newRemote: null == newRemote ? _self.newRemote : newRemote // ignore: cast_nullable_to_non_nullable
+name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String?,newRemote: null == newRemote ? _self.newRemote : newRemote // ignore: cast_nullable_to_non_nullable
 as bool,service: freezed == service ? _self.service : service // ignore: cast_nullable_to_non_nullable
 as String?,url: null == url ? _self.url : url // ignore: cast_nullable_to_non_nullable
 as String,
@@ -161,10 +164,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'new_remote')  bool newRemote,  String? service,  String url)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? name, @JsonKey(name: 'new_remote')  bool newRemote,  String? service,  String url)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AddLink() when $default != null:
-return $default(_that.newRemote,_that.service,_that.url);case _:
+return $default(_that.name,_that.newRemote,_that.service,_that.url);case _:
   return orElse();
 
 }
@@ -182,10 +185,10 @@ return $default(_that.newRemote,_that.service,_that.url);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'new_remote')  bool newRemote,  String? service,  String url)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? name, @JsonKey(name: 'new_remote')  bool newRemote,  String? service,  String url)  $default,) {final _that = this;
 switch (_that) {
 case _AddLink():
-return $default(_that.newRemote,_that.service,_that.url);case _:
+return $default(_that.name,_that.newRemote,_that.service,_that.url);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -202,10 +205,10 @@ return $default(_that.newRemote,_that.service,_that.url);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'new_remote')  bool newRemote,  String? service,  String url)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? name, @JsonKey(name: 'new_remote')  bool newRemote,  String? service,  String url)?  $default,) {final _that = this;
 switch (_that) {
 case _AddLink() when $default != null:
-return $default(_that.newRemote,_that.service,_that.url);case _:
+return $default(_that.name,_that.newRemote,_that.service,_that.url);case _:
   return null;
 
 }
@@ -217,9 +220,12 @@ return $default(_that.newRemote,_that.service,_that.url);case _:
 @JsonSerializable()
 
 class _AddLink implements AddLink {
-  const _AddLink({@JsonKey(name: 'new_remote') this.newRemote = false, this.service, this.url = ''});
+  const _AddLink({this.name, @JsonKey(name: 'new_remote') this.newRemote = false, this.service, this.url = ''});
   factory _AddLink.fromJson(Map<String, dynamic> json) => _$AddLinkFromJson(json);
 
+/// The text the link shows in place of its short reference (ADR 0104): `None` leaves it
+/// as it is, `Some("")` removes it.
+@override final  String? name;
 @override@JsonKey(name: 'new_remote') final  bool newRemote;
 @override final  String? service;
 @override@JsonKey() final  String url;
@@ -237,18 +243,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AddLink&&(identical(other.newRemote, newRemote) || other.newRemote == newRemote)&&(identical(other.service, service) || other.service == service)&&(identical(other.url, url) || other.url == url));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AddLink&&(identical(other.name, name) || other.name == name)&&(identical(other.newRemote, newRemote) || other.newRemote == newRemote)&&(identical(other.service, service) || other.service == service)&&(identical(other.url, url) || other.url == url));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,newRemote,service,url);
+    return Object.hash(runtimeType,name,newRemote,service,url);
 }
 
 @override
 String toString() {
-    return 'AddLink(newRemote: $newRemote, service: $service, url: $url)';
+    return 'AddLink(name: $name, newRemote: $newRemote, service: $service, url: $url)';
 }
 
 
@@ -259,7 +265,7 @@ abstract mixin class _$AddLinkCopyWith<$Res> implements $AddLinkCopyWith<$Res> {
   factory _$AddLinkCopyWith(_AddLink value, $Res Function(_AddLink) _then) = __$AddLinkCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'new_remote') bool newRemote, String? service, String url
+ String? name,@JsonKey(name: 'new_remote') bool newRemote, String? service, String url
 });
 
 
@@ -276,9 +282,10 @@ class __$AddLinkCopyWithImpl<$Res>
 
 /// Create a copy of AddLink
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? newRemote = null,Object? service = freezed,Object? url = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? name = freezed,Object? newRemote = null,Object? service = freezed,Object? url = null,}) {
   return _then(_AddLink(
-newRemote: null == newRemote ? _self.newRemote : newRemote // ignore: cast_nullable_to_non_nullable
+name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String?,newRemote: null == newRemote ? _self.newRemote : newRemote // ignore: cast_nullable_to_non_nullable
 as bool,service: freezed == service ? _self.service : service // ignore: cast_nullable_to_non_nullable
 as String?,url: null == url ? _self.url : url // ignore: cast_nullable_to_non_nullable
 as String,

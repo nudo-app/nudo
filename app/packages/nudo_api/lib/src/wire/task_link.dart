@@ -22,6 +22,7 @@ abstract class TaskLink with _$TaskLink {
     required String url,
     required String title,
     @JsonKey(unknownEnumValue: LinkState.unknown) required LinkState state,
+    required String name,
   }) = _TaskLink;
 
   factory TaskLink.fromJson(Map<String, dynamic> json) => _$TaskLinkFromJson(json);

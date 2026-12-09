@@ -390,6 +390,10 @@ pub const MAX_COMMENT_CHARS: usize = 50_000;
 /// model and role (ADR 0040).
 pub const MAX_AUTHOR_CHARS: usize = 100;
 
+/// Longest name a link can be given, in characters (ADR 0104): it stands where a short
+/// reference does.
+pub const MAX_LINK_NAME_CHARS: usize = 100;
+
 /// An ID that has a short form: a task's, a comment's or a link's. Sealed, so that
 /// [`short_id`] only ever sees a UUID, whose `Display` is always 36 characters long.
 pub trait ShortId: sealed::Sealed + fmt::Display {}
@@ -597,7 +601,8 @@ crate::schema::delegate_json_schema!(Comment => CommentWire<'static>);
 /// A live link of a task to an issue or pull request of a forge (ADR 0038). `source`
 /// (`<service>:<host>/<owner>/<repo>`, lowercase), `kind` and `remote_id` name the item,
 /// and are derived from `url` by [`crate::remote::parse_item_url`]. `title` is the remote's
-/// title at the last sync, empty until there is one. Serializes with an extra `short_id`
+/// title at the last sync, empty until there is one. `name` is the text the user gave the
+/// link (ADR 0104), empty until given. Serializes with an extra `short_id`
 /// after `id`, as [`Task`] does; deserializing ignores it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct TaskLink {
@@ -608,6 +613,8 @@ pub struct TaskLink {
     pub url: String,
     pub title: String,
     pub state: LinkState,
+    #[serde(default)]
+    pub name: String,
 }
 
 impl TaskLink {
@@ -632,6 +639,7 @@ struct TaskLinkWire<'a> {
     url: &'a str,
     title: &'a str,
     state: LinkState,
+    name: &'a str,
 }
 
 impl Serialize for TaskLink {
@@ -645,6 +653,7 @@ impl Serialize for TaskLink {
             url: &self.url,
             title: &self.title,
             state: self.state,
+            name: &self.name,
         }
         .serialize(serializer)
     }
@@ -952,6 +961,7 @@ mod tests {
                 url: "https://github.com/xleon/nudo/pull/42".into(),
                 title: String::new(),
                 state: LinkState::Unknown,
+                name: String::new(),
             }],
             depends_on: vec![TaskRef {
                 id: TaskId::from_uuid(Uuid::from_u128(7)),
@@ -1030,6 +1040,7 @@ mod tests {
                     "url": "https://github.com/xleon/nudo/pull/42",
                     "title": "",
                     "state": "",
+                    "name": "",
                 }],
                 "depends_on": [{
                     "id": "00000000-0000-0000-0000-000000000007",

@@ -932,6 +932,7 @@ mod tests {
             url: "https://github.com/xleon/nudo/issues/1".into(),
             title: "Remote".into(),
             state: LinkState::Open,
+            name: String::new(),
         }];
         sub
     }

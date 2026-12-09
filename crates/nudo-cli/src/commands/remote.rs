@@ -5,7 +5,7 @@
 use std::io::{self, Write};
 
 use nudo_core::Entity;
-use nudo_core::api::{API_VERSION_SHARED_LINKS, AddLink};
+use nudo_core::api::{API_VERSION_LINK_NAMES, API_VERSION_SHARED_LINKS, AddLink};
 use nudo_core::model::{LinkId, TaskLink, is_id_fragment};
 use serde::Serialize;
 
@@ -36,7 +36,8 @@ impl Ctx<'_> {
                 url,
                 new_remote,
                 service,
-            } => self.remote_add(task, url, service.clone(), *new_remote),
+                name,
+            } => self.remote_add(task, url, service.clone(), *new_remote, name.clone()),
             RemoteAction::Rm { task, links } => {
                 self.remote_rm_to(&mut io::stdout().lock(), task, links)
             }
@@ -67,13 +68,19 @@ impl Ctx<'_> {
         url: &str,
         service: Option<String>,
         new_remote: bool,
+        name: Option<String>,
     ) -> Result<()> {
+        // A server below the level would ignore the name without a word.
+        if name.is_some() {
+            self.client.require_api_version(API_VERSION_LINK_NAMES)?;
+        }
         // Asked for first, for its title, and so the link lands on the task found.
         let task = self.client.task(task)?;
         let body = AddLink {
             url: url.to_string(),
             service,
             new_remote,
+            name,
         };
         let link = self.client.add_link(&task.id.to_string(), &body)?;
         // Another task may link the item too (ADR 0094): name them. A server below that
@@ -185,6 +192,7 @@ mod tests {
             url: "https://github.com/acme/app/issues/1".into(),
             title: String::new(),
             state: LinkState::Open,
+            name: String::new(),
         }
     }
 

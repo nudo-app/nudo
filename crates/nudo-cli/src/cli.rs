@@ -472,7 +472,8 @@ pub(crate) struct RemoteArgs {
 #[derive(Subcommand)]
 pub(crate) enum RemoteAction {
     /// Link a task to an issue, a pull request or a web page, given by its URL. Several tasks
-    /// can link the same item; the other tasks that do are named.
+    /// can link the same item; the other tasks that do are named. Repeating it for a link the
+    /// task already has changes its name (`--name`) and nothing else.
     Add {
         /// The task: its ID or a fragment of it.
         task: String,
@@ -484,6 +485,10 @@ pub(crate) enum RemoteAction {
         /// The forge, for a host nudo does not know: forgejo, github, gitlab... or web for a page.
         #[arg(long)]
         service: Option<String>,
+        /// The text the TUI shows for the link in place of its short reference, still a
+        /// hyperlink to the URL. An empty text removes the name the link has.
+        #[arg(long)]
+        name: Option<String>,
     },
     /// Unlink a task from issues or pull requests.
     Rm {

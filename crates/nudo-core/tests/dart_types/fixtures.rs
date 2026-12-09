@@ -92,7 +92,7 @@ fn link(kind: &str, state: &str) -> Value {
     json!({
         "id": id(4), "short_id": short(4), "source": "github:github.com/o/nudo", "kind": kind,
         "remote_id": "12", "url": "https://github.com/o/nudo/issues/12", "title": "A bug",
-        "state": state,
+        "state": state, "name": "",
     })
 }
 
@@ -102,6 +102,7 @@ fn web_link() -> Value {
         "id": id(5), "short_id": short(5), "source": "web:acme.atlassian.net", "kind": "link",
         "remote_id": "acme.atlassian.net/browse/CB-6015",
         "url": "https://acme.atlassian.net/browse/CB-6015", "title": "", "state": "",
+        "name": "8536647b",
     })
 }
 
@@ -244,9 +245,9 @@ fn requests() -> Vec<(&'static str, Value)> {
         ),
         (
             "add_link",
-            exact::<AddLink>(
-                json!({ "url": "https://x/1", "service": "forgejo", "new_remote": true }),
-            ),
+            exact::<AddLink>(json!({
+                "url": "https://x/1", "service": "forgejo", "new_remote": true, "name": "n"
+            })),
         ),
         (
             "add_dependency",

@@ -3650,6 +3650,14 @@ fn dependencies_need_a_server_that_knows_them() {
         &["dep", "rm", "aaa", "bbb"],
         &["ls", "--all", "--unblocked"],
         &["remote", "find", "https://github.com/acme/app/issues/1"],
+        &[
+            "remote",
+            "add",
+            "aaa",
+            "https://github.com/acme/app/issues/1",
+            "--name",
+            "x",
+        ],
     ] {
         let mut cmd = env.cmd(&dir, &[&["--json"], args].concat());
         let out = cmd.env("NUDO_SERVER", &server).output().unwrap();

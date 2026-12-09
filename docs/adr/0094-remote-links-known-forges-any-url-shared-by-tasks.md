@@ -1,6 +1,6 @@
 # 0094. Remote links: every known forge, any web URL, and several tasks per item
 
-- Status: Accepted; amends [0038](0038-remote-links-named-by-the-forge.md), [0039](0039-remote-links-registration-idempotence-and-wrapping.md) and [0046](0046-the-detail-shows-remote-links-as-short-references.md)
+- Status: Accepted, amended by [0104](0104-a-link-can-have-a-name-shown-instead-of-its-reference.md); amends [0038](0038-remote-links-named-by-the-forge.md), [0039](0039-remote-links-registration-idempotence-and-wrapping.md) and [0046](0046-the-detail-shows-remote-links-as-short-references.md)
 - Date: 2026-12-08
 
 ## Context

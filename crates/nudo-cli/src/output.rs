@@ -1021,6 +1021,7 @@ pub(crate) mod tests {
             url: "https://github.com/xleon/nudo/issues/1".into(),
             title: "Remote".into(),
             state: LinkState::Open,
+            name: String::new(),
         }];
         assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it ⎇"));
         task.notes_md = "why".into();

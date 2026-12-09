@@ -1,7 +1,8 @@
 //! The task's links to issues and pull requests of a forge, at the end of the detail's
 //! fields (ADR 0038, point 12, amended by ADR 0046): one entry per link, its short
 //! reference (`issues/588`) beside the label, in the link colour, bulleted when there are
-//! several, with the state the remote last reported.
+//! several, with the state the remote last reported. A link the user named (ADR 0104) shows
+//! its name in place of the reference.
 
 use nudo_core::model::{LinkKind, LinkState, Task, TaskLink};
 use nudo_core::remote::item_reference;
@@ -89,8 +90,12 @@ impl PendingLinks {
     }
 }
 
-/// The short reference of the link's item, or its address when the URL names no item.
+/// What the entry shows for the link: the name the user gave it (ADR 0104), else the short
+/// reference of its item, or its address when the URL names no item.
 fn reference(link: &TaskLink) -> String {
+    if !link.name.is_empty() {
+        return link.name.clone();
+    }
     item_reference(link).unwrap_or_else(|| link.url.clone())
 }
 
@@ -254,6 +259,17 @@ mod tests {
         link.source = "web:acme.atlassian.net".into();
         link.kind = LinkKind::Link;
         link
+    }
+
+    #[test]
+    fn a_named_link_shows_its_name_as_a_hyperlink_to_the_url() {
+        let mut link = web_link("https://tool.example.com/inbox?repo=app&detailId=8536647b-ad35");
+        link.name = "8536647b".into();
+        let t = with(vec![link], false);
+        let (lines, links) = remote_lines(&t, 60, 0, Theme::default());
+        assert_eq!(text(&lines[0]), "remote   8536647b");
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].cols, LABEL_WIDTH..LABEL_WIDTH + 8);
     }
 
     #[test]

@@ -11,6 +11,7 @@ fn reference(url: &str, service: Option<&str>) -> Option<String> {
         url: url.to_string(),
         title: String::new(),
         state: crate::model::LinkState::Unknown,
+        name: String::new(),
     };
     item_reference(&link)
 }
@@ -75,6 +76,7 @@ fn a_link_stored_with_a_path_no_row_knows_has_no_reference() {
         url: "https://example.com/x".into(),
         title: String::new(),
         state: crate::model::LinkState::Unknown,
+        name: String::new(),
     };
     assert_eq!(item_reference(&link), None);
 }
