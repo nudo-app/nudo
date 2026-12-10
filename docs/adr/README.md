@@ -147,3 +147,4 @@ What follows, good and bad, including what is not built yet.
 | [0102](0102-terminal-app-keeps-the-plain-underline.md) | Terminal.app keeps the plain underline | 2026-12-09 | Accepted; amends 0079 |
 | [0103](0103-a-question-holds-its-task-in-needs-input.md) | A question holds its task in `needs-input` | 2026-12-09 | Accepted; amends 0030, 0041 and 0072 |
 | [0104](0104-a-link-can-have-a-name-shown-instead-of-its-reference.md) | A link can have a name that the detail shows instead of its short reference | 2026-12-09 | Accepted; amends 0046 and 0094 |
+| [0105](0105-terminal-app-draws-block-glyphs-as-backgrounds.md) | Terminal.app draws block glyphs as backgrounds | 2026-12-10 | Accepted |

@@ -69,6 +69,7 @@ mod project_title;
 pub(in crate::tui) mod row_layout;
 mod sidebar;
 pub(in crate::tui) mod task_row;
+pub(in crate::tui) mod terminal_app;
 mod text_selection;
 
 pub use crate::tui::shared::layout::SIDEBAR_WIDTH;

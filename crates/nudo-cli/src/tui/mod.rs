@@ -131,7 +131,7 @@ pub fn run(
             mouse: MouseCapture::default(),
             answers: !matches!(answer, TerminalAnswer::Silent),
             over_ssh: runtime::opener::over_ssh(|name| std::env::var_os(name)),
-            dotted: view::hyperlink::knows_underline_styles(|name| std::env::var_os(name)),
+            apple_terminal: !view::hyperlink::knows_underline_styles(|name| std::env::var_os(name)),
         };
         event_loop(
             &mut tty,
@@ -334,8 +334,8 @@ struct Tty<'a> {
     answers: bool,
     /// Over SSH, where each question waits for a round trip.
     over_ssh: bool,
-    /// Whether the terminal knows the underline styles: Terminal.app does not.
-    dotted: bool,
+    /// Whether it is Terminal.app: no underline styles, and gaps between rows of block glyphs.
+    apple_terminal: bool,
 }
 
 impl Io for Tty<'_> {
@@ -353,9 +353,8 @@ impl Io for Tty<'_> {
             .draw(|frame| {
                 map = Some(view::draw(frame, app));
                 // Only on the way to the terminal: what a test reads of the frame stays text.
-                if self.dotted {
-                    view::hyperlink::dot_underlines(frame.buffer_mut());
-                }
+                let map = map.as_ref().expect("just drawn");
+                view::terminal_app::to_terminal(frame.buffer_mut(), map, self.apple_terminal);
             })
             .map_err(|e| Error::Terminal(e.to_string()))?;
         Ok(map.expect("ratatui calls the closure on every draw"))
