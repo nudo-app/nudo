@@ -42,7 +42,7 @@ impl Store {
             return Ok(());
         }
         self.conn.execute(
-            "UPDATE tasks SET stage = ?2, updated_at = ?3 WHERE id = ?1",
+            "UPDATE tasks SET stage = ?2, stage_entered_at = ?3, updated_at = ?3 WHERE id = ?1",
             params![id, StageId::NEEDS_INPUT, Utc::now()],
         )?;
         Ok(())
@@ -277,6 +277,30 @@ mod tests {
         let answer_id = store.task(task).unwrap().comments[1].id;
         store.delete_comment(answer_id).unwrap();
         assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+    }
+
+    #[test]
+    fn a_question_marks_the_entry_into_needs_input_and_another_does_not_renew_it() {
+        let (mut store, task) = store_with_task("t");
+        let asked = question(&mut store, task, "one?");
+        let held = store.task(task).unwrap();
+        assert_eq!(held.stage_entered_at, Some(held.updated_at));
+        question(&mut store, task, "two?");
+        assert_eq!(
+            store.task(task).unwrap().stage_entered_at,
+            held.stage_entered_at
+        );
+
+        // Deleting the answer of a task that went elsewhere brings it back, with a new mark;
+        // reopening a task with questions does too.
+        answer(&mut store, task, asked.id);
+        set_stage(&mut store, task, Some(StageId::NEEDS_INPUT)).unwrap();
+        set_stage(&mut store, task, None).unwrap();
+        assert_eq!(store.task(task).unwrap().stage_entered_at, None);
+        store.complete_task(task).unwrap();
+        let reopened = store.uncomplete_task(task).unwrap();
+        assert_eq!(reopened.stage, Some(StageId::NEEDS_INPUT));
+        assert!(reopened.stage_entered_at > held.stage_entered_at);
     }
 
     #[test]

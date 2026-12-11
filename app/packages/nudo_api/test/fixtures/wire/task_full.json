@@ -72,6 +72,7 @@
     "project_id": "0190a8a0-0000-7000-8000-000000000001",
     "short_id": "000011",
     "stage": "on-review",
+    "stage_entered_at": "2026-11-09T10:20:30.123456Z",
     "title": "Ship it",
     "updated_at": "2026-11-09T10:20:30.123456Z"
   },

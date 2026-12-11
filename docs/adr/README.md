@@ -139,7 +139,7 @@ What follows, good and bad, including what is not built yet.
 | [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md) | Remote links: every known forge, any web URL, and several tasks per item | 2026-12-08 | Accepted, amended by 0104; amends 0038, 0039 and 0046 |
 | [0095](0095-project-keys-use-the-forges-repo-path.md) | Project keys use the forge's repo path | 2026-12-08 | Accepted; amends 0010, 0023 and 0071 |
 | [0096](0096-the-detail-shows-the-comments-oldest-first.md) | The detail shows the comments oldest first, the newest at the end | 2026-12-08 | Accepted; amends 0077 and 0030 |
-| [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072, amended by 0098, 0099, 0107, 0108 and 0112 |
+| [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072, amended by 0098, 0099, 0107, 0108, 0112 and 0117 |
 | [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) | The list's buttons and the stage marks are quieter | 2026-12-08 | Accepted; amends 0097 and 0076; amended by 0108 |
 | [0099](0099-a-completed-task-keeps-the-stage-it-had.md) | A completed task keeps the stage it had | 2026-12-09 | Accepted; amends 0072 and 0097; amended by 0112 |
 | [0100](0100-adding-a-comment-announces-a-comment-added-event.md) | Adding a comment announces a `comment_added` event | 2026-12-09 | Accepted; amends 0030 and 0026 |
@@ -159,3 +159,4 @@ What follows, good and bad, including what is not built yet.
 | [0114](0114-a-task-with-open-questions-can-lose-its-stage.md) | A task with open questions can lose its stage | 2026-12-11 | Accepted; amends 0083 and 0103 |
 | [0115](0115-an-edit-of-the-notes-can-require-that-they-did-not-change.md) | An edit of the notes can require that they did not change | 2026-12-11 | Accepted |
 | [0116](0116-notes-keep-their-previous-20-versions.md) | Notes keep their previous 20 versions | 2026-12-11 | Accepted |
+| [0117](0117-each-stage-is-ordered-by-entry.md) | Each stage of the factory view is ordered by entry | 2026-12-11 | Accepted; amends 0097 |

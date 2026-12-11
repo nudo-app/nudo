@@ -578,6 +578,7 @@ tui-error-title-empty = der Titel ist leer
 tui-error-completed-no-order = Erledigte Aufgaben haben keine manuelle Reihenfolge
 tui-error-order-in-project = Die Reihenfolge gilt innerhalb eines Projekts; öffne eines
 tui-error-order-by-due = Überfällig und Bald sind nach Fälligkeit sortiert
+tui-error-order-by-stage = Aufgaben einer Phase sind nach ihrem Eintritt in die Phase sortiert
 tui-error-order-in-search = Ergebnisse sind nach Relevanz sortiert; lösche zuerst die Suche
 tui-error-task-not-found = Aufgabe nicht gefunden
 tui-error-comment-not-found = Kommentar nicht gefunden

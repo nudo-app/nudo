@@ -475,7 +475,7 @@ fn subtask_neighbour(app: &App, id: TaskId, parent: TaskId, down: bool) -> Optio
 /// The top-level task next to `id` in its section in the direction, and whether the list
 /// shows that section against the tasks' positions; or none, saying why when the list
 /// does not show their order: only a project view does, and not in the sections that go
-/// by due date.
+/// by due date or by entry into a stage.
 fn top_level_neighbour(app: &mut App, id: TaskId, down: bool) -> Option<(TaskId, bool)> {
     if !matches!(app.list().view(), View::Project(_)) {
         app.set_status(fl!("tui-error-order-in-project"), true);
@@ -485,6 +485,10 @@ fn top_level_neighbour(app: &mut App, id: TaskId, down: bool) -> Option<(TaskId,
     let section = siblings.section;
     if matches!(section, Some(SectionKey::Overdue | SectionKey::Upcoming)) {
         app.set_status(fl!("tui-error-order-by-due"), true);
+        return None;
+    }
+    if matches!(section, Some(SectionKey::Stage(..))) {
+        app.set_status(fl!("tui-error-order-by-stage"), true);
         return None;
     }
     let reversed = section == Some(SectionKey::NoDate);

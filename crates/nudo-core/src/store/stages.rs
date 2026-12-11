@@ -261,14 +261,16 @@ impl Store {
             drop(stmt);
             moved.extend(ids);
             tx.execute(
-                "UPDATE tasks SET stage = ?3, updated_at = ?4
+                "UPDATE tasks SET stage = ?3, updated_at = ?4,
+                     stage_entered_at = CASE WHEN ?3 IS NULL THEN NULL ELSE ?4 END
                  WHERE project_id = ?1 AND stage = ?2 AND deleted_at IS NULL",
                 params![project, id, to, now],
             )?;
             tx.execute(
-                "UPDATE tasks SET stage = ?3
+                "UPDATE tasks SET stage = ?3,
+                     stage_entered_at = CASE WHEN ?3 IS NULL THEN NULL ELSE ?4 END
                  WHERE project_id = ?1 AND stage = ?2 AND deleted_at IS NOT NULL",
-                params![project, id, to],
+                params![project, id, to, now],
             )?;
         }
         write_stages(&tx, project, &stages)?;
@@ -680,6 +682,163 @@ mod tests {
             err,
             Error::Rejected(Rejection::StageNotInProject { .. })
         ));
+    }
+
+    /// When the task entered its stage, checking that the mark is there if and only if the
+    /// stage is.
+    fn entered(store: &Store, task: TaskId) -> Option<chrono::DateTime<chrono::Utc>> {
+        let task = store.task(task).unwrap();
+        assert_eq!(task.stage_entered_at.is_some(), task.stage.is_some());
+        task.stage_entered_at
+    }
+
+    #[test]
+    fn the_mark_of_a_stage_changes_with_the_stage_and_with_nothing_else() {
+        let (mut store, task) = store_with_task("a");
+        let project = project_of(&store, task);
+        store.set_stages(project, &set(factory())).unwrap();
+        assert_eq!(entered(&store, task), None);
+
+        let first = patch_stage(&mut store, task, Some(StageId::IN_PROGRESS)).unwrap();
+        let in_progress = entered(&store, task).unwrap();
+        assert_eq!(first.stage_entered_at, Some(in_progress));
+        assert_eq!(in_progress, first.updated_at);
+
+        // The same stage again, and edits that are not the stage, leave it.
+        patch_stage(&mut store, task, Some(StageId::IN_PROGRESS)).unwrap();
+        store
+            .update_task(
+                task,
+                TaskPatch {
+                    title: Some("b".into()),
+                    notes_md: Some("notes".into()),
+                    add_labels: vec!["x".into()],
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(entered(&store, task), Some(in_progress));
+        assert!(store.task(task).unwrap().updated_at > in_progress);
+
+        // Another stage, and leaving it, and coming back.
+        patch_stage(&mut store, task, Some(StageId::ON_REVIEW)).unwrap();
+        let on_review = entered(&store, task).unwrap();
+        assert!(on_review > in_progress);
+        patch_stage(&mut store, task, None).unwrap();
+        assert_eq!(entered(&store, task), None);
+        patch_stage(&mut store, task, Some(StageId::ON_REVIEW)).unwrap();
+        assert!(entered(&store, task).unwrap() > on_review);
+
+        // Completing clears it, reopening does not bring it back.
+        store.complete_task(task).unwrap();
+        assert_eq!(entered(&store, task), None);
+        store.uncomplete_task(task).unwrap();
+        assert_eq!(entered(&store, task), None);
+        patch_stage(&mut store, task, Some(StageId::READY)).unwrap();
+        store.complete_task_at(task, chrono::Utc::now()).unwrap();
+        assert_eq!(entered(&store, task), None);
+    }
+
+    #[test]
+    fn a_new_task_enters_its_stage_when_it_is_created() {
+        let (mut store, task) = store_with_task("a");
+        let project = project_of(&store, task);
+        store.set_stages(project, &set(factory())).unwrap();
+        let staged = store
+            .add_task(&NewTask {
+                project_id: project,
+                title: "b".into(),
+                stage: Some(StageId::READY),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(staged.stage_entered_at, Some(staged.created_at));
+        assert_eq!(entered(&store, task), None);
+    }
+
+    #[test]
+    fn a_move_to_another_project_keeps_the_mark_of_the_stage_it_keeps() {
+        let (mut store, task) = store_with_task("a");
+        let source = project_of(&store, task);
+        let target = other_project(&mut store);
+        store.set_stages(source, &set(factory())).unwrap();
+        let mut some = StageDef::MANDATORY.to_vec();
+        some.push(def("ready"));
+        store.set_stages(target, &set(some)).unwrap();
+        let sub = add(&mut store, source, "sub", Some(task));
+        let kept_sub = add(&mut store, source, "kept", Some(task));
+        patch_stage(&mut store, task, Some(StageId::READY)).unwrap();
+        patch_stage(&mut store, sub, Some(StageId::IN_PROGRESS)).unwrap();
+        patch_stage(&mut store, kept_sub, Some(StageId::READY)).unwrap();
+        let marks = [task, sub, kept_sub].map(|id| entered(&store, id));
+        store
+            .update_task(
+                task,
+                TaskPatch {
+                    project_id: Some(target),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        // `ready` is in both projects: the task and its subtask keep the stage and the mark;
+        // `in-progress` is not in the target: its subtask loses both.
+        assert_eq!(entered(&store, task), marks[0]);
+        assert_eq!(entered(&store, kept_sub), marks[2]);
+        assert_eq!(entered(&store, sub), None);
+        assert_eq!(store.task(sub).unwrap().stage, None);
+
+        // A task that loses its stage on its own move loses the mark too.
+        let lone = add(&mut store, source, "lone", None);
+        patch_stage(&mut store, lone, Some(StageId::IN_PROGRESS)).unwrap();
+        store
+            .update_task(
+                lone,
+                TaskPatch {
+                    project_id: Some(target),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(entered(&store, lone), None);
+    }
+
+    #[test]
+    fn setting_stages_with_a_move_gives_the_tasks_a_new_mark() {
+        let (mut store, live) = store_with_task("live");
+        let project = project_of(&store, live);
+        store.set_stages(project, &set(factory())).unwrap();
+        let deleted = add(&mut store, project, "deleted", None);
+        let stays = add(&mut store, project, "stays", None);
+        for id in [live, deleted] {
+            patch_stage(&mut store, id, Some(StageId::IN_PROGRESS)).unwrap();
+        }
+        patch_stage(&mut store, stays, Some(StageId::ON_REVIEW)).unwrap();
+        store.delete_task(deleted).unwrap();
+        let old = entered(&store, live).unwrap();
+        let stays_at = entered(&store, stays);
+        let without: Vec<StageDef> = factory()
+            .into_iter()
+            .filter(|s| s.id != StageId::IN_PROGRESS)
+            .collect();
+
+        let mut request = set(without.clone());
+        request.moves = moves(&[(StageId::IN_PROGRESS, Some(StageId::READY))]);
+        store.set_stages(project, &request).unwrap();
+        assert!(entered(&store, live).unwrap() > old);
+        assert!(entered(&store, deleted).is_some());
+        assert_eq!(entered(&store, stays), stays_at);
+
+        // Moving them out of every stage clears the mark.
+        let mut request = set(factory());
+        request.moves = moves(&[]);
+        store.set_stages(project, &request).unwrap();
+        patch_stage(&mut store, live, Some(StageId::IN_PROGRESS)).unwrap();
+        patch_stage(&mut store, stays, Some(StageId::IN_PROGRESS)).unwrap();
+        let mut request = set(without);
+        request.moves = moves(&[(StageId::IN_PROGRESS, None)]);
+        store.set_stages(project, &request).unwrap();
+        assert_eq!(entered(&store, live), None);
+        assert_eq!(entered(&store, stays), None);
     }
 
     #[test]

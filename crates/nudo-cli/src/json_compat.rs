@@ -87,6 +87,7 @@ fn task(n: u128, title: &str) -> Task {
     Task {
         stage: None,
         completed_from: None,
+        stage_entered_at: None,
         id: TaskId::from_uuid(Uuid::from_u128(
             0x0191_0000_0000_7000_8000_0000_0000_0000 + n,
         )),
@@ -473,6 +474,7 @@ fn outputs_match_their_goldens() {
   "due_time": null,
   "stage": null,
   "completed_from": null,
+  "stage_entered_at": null,
   "completed_at": null,
   "position": 1.5,
   "created_at": "2026-11-08T10:00:00Z",
@@ -510,6 +512,7 @@ fn outputs_match_their_goldens() {
       "project_id": "01900000-0000-7000-8000-000000000001",
       "short_id": "000001",
       "stage": null,
+      "stage_entered_at": null,
       "title": "release",
       "updated_at": "2026-11-08T10:00:00.123456Z"
     }

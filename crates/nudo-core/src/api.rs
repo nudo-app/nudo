@@ -69,7 +69,8 @@ pub struct Health {
 /// - 15: a task keeps the previous versions of its notes, read with
 ///   `GET /tasks/{task}/notes/history`, and a task patch can carry the `author` of the
 ///   change (ADR 0116).
-pub const API_VERSION: u32 = 15;
+/// - 16: a task has `stage_entered_at`, when it entered its current stage (ADR 0117).
+pub const API_VERSION: u32 = 16;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -570,6 +571,7 @@ mod tests {
         Task {
             stage: None,
             completed_from: None,
+            stage_entered_at: None,
             id: TaskId::now_v7(),
             project_id: ProjectId::now_v7(),
             parent_id: None,

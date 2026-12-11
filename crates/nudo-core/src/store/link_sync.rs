@@ -126,7 +126,8 @@ fn complete(
     }
     let when = at.max(created_at).min(now);
     let done = tx.execute(
-        "UPDATE tasks SET completed_at = ?2, completed_from = stage, stage = NULL, updated_at = ?3
+        "UPDATE tasks SET completed_at = ?2, completed_from = stage, stage = NULL,
+                stage_entered_at = NULL, updated_at = ?3
          WHERE id = ?1 AND completed_at IS NULL",
         params![task, when, now],
     )?;
@@ -269,6 +270,7 @@ mod tests {
             Some(true)
         );
         assert_eq!(store.task(task).unwrap().stage, None);
+        assert_eq!(store.task(task).unwrap().stage_entered_at, None);
         assert_eq!(
             store.task(task).unwrap().completed_from,
             Some(StageId::ON_REVIEW)

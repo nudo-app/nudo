@@ -529,6 +529,7 @@ mod tests {
         Task {
             stage: None,
             completed_from: None,
+            stage_entered_at: None,
             id: TaskId::now_v7(),
             project_id: nudo_core::model::ProjectId::now_v7(),
             parent_id: None,

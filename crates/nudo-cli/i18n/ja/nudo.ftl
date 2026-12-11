@@ -542,6 +542,7 @@ tui-error-title-empty = タイトルが空です
 tui-error-completed-no-order = 完了したタスクに手動の並び順はありません
 tui-error-order-in-project = 並び順はプロジェクト内で設定します。先にプロジェクトを開いてください
 tui-error-order-by-due = 「期限切れ」と「今後」は期限順に並びます
+tui-error-order-by-stage = ステージ内のタスクはステージに入った順に並びます
 tui-error-order-in-search = 検索結果は関連度順です。先に検索をクリアしてください
 tui-error-task-not-found = タスクが見つかりません
 tui-error-comment-not-found = コメントが見つかりません

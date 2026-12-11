@@ -1,6 +1,6 @@
 # 0097. The list has a factory view grouped by stage
 
-- Status: Accepted; builds on [0072](0072-a-task-has-a-stage.md); amended by [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md), [0099](0099-a-completed-task-keeps-the-stage-it-had.md), [0107](0107-the-factory-view-has-no-search.md) and [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md); amended by [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md)
+- Status: Accepted; builds on [0072](0072-a-task-has-a-stage.md); amended by [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md), [0099](0099-a-completed-task-keeps-the-stage-it-had.md), [0107](0107-the-factory-view-has-no-search.md) and [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md); amended by [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md); amended by [0117](0117-each-stage-is-ordered-by-entry.md)
 - Date: 2026-12-08
 
 ## Context

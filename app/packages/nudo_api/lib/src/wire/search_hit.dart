@@ -48,6 +48,7 @@ abstract class SearchHit with _$SearchHit {
     /// `None` when the notes don't match.
     String? snippet,
     String? stage,
+    @JsonKey(name: 'stage_entered_at') @NullableUtcConverter() DateTime? stageEnteredAt,
   }) = _SearchHit;
 
   factory SearchHit.fromJson(Map<String, dynamic> json) => _$SearchHitFromJson(json);

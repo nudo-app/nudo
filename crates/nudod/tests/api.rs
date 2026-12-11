@@ -155,7 +155,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 15);
+    assert_eq!(body["api_version"], 16);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -1071,11 +1071,17 @@ async fn a_task_has_a_stage_that_the_api_sets_filters_and_completing_clears() {
     let task = add(&app, &project_id, "staged", None).await;
     let other = add(&app, &project_id, "plain", None).await;
     assert_eq!(task["stage"], Value::Null);
+    assert_eq!(task["stage_entered_at"], Value::Null);
     let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
 
     let (status, staged) = call(&app, "PATCH", &uri, Some(json!({ "stage": "on-review" }))).await;
     assert_eq!(status, StatusCode::OK, "{staged}");
     assert_eq!(staged["stage"], "on-review");
+    // The task carries when it entered the stage, and an edit does not change it.
+    assert_eq!(staged["stage_entered_at"], staged["updated_at"]);
+    let (_, edited) = call(&app, "PATCH", &uri, Some(json!({ "title": "renamed" }))).await;
+    assert_eq!(edited["stage_entered_at"], staged["stage_entered_at"]);
+    assert_ne!(edited["updated_at"], staged["updated_at"]);
     let (_, listed) = call(&app, "GET", "/tasks?stage=on-review", None).await;
     let ids: Vec<&Value> = listed
         .as_array()
@@ -1095,6 +1101,7 @@ async fn a_task_has_a_stage_that_the_api_sets_filters_and_completing_clears() {
 
     let (_, done) = call(&app, "POST", &format!("{uri}/complete"), None).await;
     assert_eq!(done["stage"], Value::Null);
+    assert_eq!(done["stage_entered_at"], Value::Null);
     let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "stage": "in-progress" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(err["code"], "invalid");

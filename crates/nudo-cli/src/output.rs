@@ -839,6 +839,7 @@ pub(crate) mod tests {
         let task = Task {
             stage: None,
             completed_from: None,
+            stage_entered_at: None,
             id: TaskId::from_uuid(Uuid::nil()),
             project_id: ProjectId::from_uuid(Uuid::nil()),
             parent_id: None,
@@ -1042,6 +1043,7 @@ pub(crate) mod tests {
         Task {
             stage: None,
             completed_from: None,
+            stage_entered_at: None,
             id: TaskId::now_v7(),
             project_id: project,
             parent_id: None,

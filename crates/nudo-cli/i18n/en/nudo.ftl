@@ -749,6 +749,7 @@ tui-error-title-empty = the title is empty
 tui-error-completed-no-order = Completed tasks have no manual order
 tui-error-order-in-project = Order is set within a project; open one
 tui-error-order-by-due = Overdue and Upcoming are sorted by due date
+tui-error-order-by-stage = Tasks in a stage are ordered by when they entered it
 tui-error-order-in-search = Results are ranked, not ordered; clear the search first
 tui-error-task-not-found = task not found
 tui-error-comment-not-found = comment not found

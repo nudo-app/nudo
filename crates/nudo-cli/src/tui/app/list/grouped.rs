@@ -21,8 +21,9 @@ impl Grouped<'_> {
     /// Completed tasks after the open ones of their section, the
     /// most recent first; subtasks the same under their task. Open tasks keep the server
     /// order (the sort is stable), except that Overdue and Upcoming go by due date, the
-    /// earliest first, and No date reverses it: the newest task, which the server puts
-    /// last, comes first.
+    /// earliest first, No date reverses it: the newest task, which the server puts
+    /// last, comes first, and a stage goes by the time its tasks entered it, the last
+    /// one in first.
     pub(super) fn sort(&mut self) {
         for tasks in self.children.values_mut() {
             tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
@@ -36,6 +37,15 @@ impl Grouped<'_> {
                     tasks.reverse();
                     tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
                 }
+                // The last task in comes first (ADR 0117); a task with no mark goes last and
+                // ties keep the server order, the sort being stable.
+                SectionKey::Stage(..) => tasks.sort_by_key(|t| {
+                    (
+                        t.is_completed(),
+                        Reverse(t.completed_at),
+                        Reverse(t.stage_entered_at),
+                    )
+                }),
                 _ => tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at))),
             }
         }

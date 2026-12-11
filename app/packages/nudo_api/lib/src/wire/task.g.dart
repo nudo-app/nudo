@@ -39,6 +39,7 @@ _Task _$TaskFromJson(Map<String, dynamic> json) => _Task(
   dueTime: json['due_time'] == null ? null : LocalTime.fromJson(json['due_time'] as String),
   parentId: const NullableTaskIdConverter().fromJson(json['parent_id'] as String?),
   stage: json['stage'] as String?,
+  stageEnteredAt: const NullableUtcConverter().fromJson(json['stage_entered_at'] as String?),
 );
 
 Map<String, dynamic> _$TaskToJson(_Task instance) => <String, dynamic>{
@@ -64,4 +65,5 @@ Map<String, dynamic> _$TaskToJson(_Task instance) => <String, dynamic>{
   'due_time': instance.dueTime,
   'parent_id': const NullableTaskIdConverter().toJson(instance.parentId),
   'stage': instance.stage,
+  'stage_entered_at': const NullableUtcConverter().toJson(instance.stageEnteredAt),
 };

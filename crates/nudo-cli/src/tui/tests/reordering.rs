@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use nudo_core::api::Anchor;
+use nudo_core::model::StageId;
 
 use super::*;
 use crate::error::Error;
@@ -341,6 +342,28 @@ fn overdue_and_upcoming_do_not_move_and_say_why() {
     select(&mut f.app, f.later);
     assert_eq!(press(&mut f.app, 'K'), None);
     assert!(message(&f.app).unwrap().0.contains("Upcoming"));
+}
+
+#[test]
+fn the_stage_sections_of_the_factory_do_not_move_and_say_why() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    for id in [f.late, f.later] {
+        tasks.iter_mut().find(|t| t.id == id).unwrap().stage = Some(StageId::IN_PROGRESS);
+    }
+    set_tasks(&mut f.app, tasks);
+    press(&mut f.app, 'f');
+    select(&mut f.app, f.late);
+    assert_eq!(press(&mut f.app, 'J'), None);
+    assert!(!f.app.reorder_pending());
+    let (text, error) = message(&f.app).unwrap();
+    assert!(text.contains("entered"), "{text}");
+    assert!(error);
+
+    select(&mut f.app, f.later);
+    assert_eq!(press(&mut f.app, 'K'), None);
+    assert!(!f.app.reorder_pending());
+    assert!(message(&f.app).unwrap().0.contains("entered"));
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! The factory view (ADR 0097): `f` or the factory button group the list by stage.
 
+use chrono::Utc;
 use nudo_core::model::{ProjectId, StageDef, StageId};
 
 use super::labels::give_labels;
@@ -81,6 +82,73 @@ fn tasks_go_in_their_stage_in_the_order_of_the_flow_and_those_without_one_stay_o
     // `due today` has a subtask that is in no stage: it is out, with no parent to nest under.
     assert!(!titles(&f.app).contains(&"a subtask".to_string()));
     assert!(!titles(&f.app).contains(&"someday".to_string()));
+}
+
+/// Gives each task the time it entered its stage, reloading as the worker does.
+fn entered(app: &mut App, marks: &[(TaskId, Option<&str>)]) {
+    let mut tasks = app.data().tasks().to_vec();
+    for (id, at) in marks {
+        tasks
+            .iter_mut()
+            .find(|t| t.id == *id)
+            .unwrap()
+            .stage_entered_at = at.map(|at| at.parse().unwrap());
+    }
+    set_tasks(app, tasks);
+}
+
+#[test]
+fn a_stage_lists_its_tasks_by_entry_the_last_one_in_first() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let unmarked = task("unmarked", f.nudo, None, None);
+    let unmarked_id = unmarked.id;
+    tasks.push(unmarked);
+    set_tasks(&mut f.app, tasks);
+    stage_tasks(
+        &mut f.app,
+        &[
+            (f.late, StageId::IN_PROGRESS),
+            (f.today, StageId::IN_PROGRESS),
+            (f.later, StageId::IN_PROGRESS),
+            (unmarked_id, StageId::IN_PROGRESS),
+        ],
+    );
+    entered(
+        &mut f.app,
+        &[
+            (f.late, Some("2026-10-14T10:00:00Z")),
+            (f.today, Some("2026-10-16T10:00:00Z")),
+            (f.later, Some("2026-10-15T10:00:00Z")),
+            // No mark, like a task from an older server: last.
+            (unmarked_id, None),
+        ],
+    );
+    f.press(KeyCode::Char('f'));
+    assert_eq!(
+        titles(&f.app),
+        ["due today", "next week", "late one", "unmarked"]
+    );
+
+    // Editing a task changes its `updated_at` and nothing about its place.
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks
+        .iter_mut()
+        .find(|t| t.id == f.late)
+        .unwrap()
+        .updated_at = Utc::now();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(
+        titles(&f.app),
+        ["due today", "next week", "late one", "unmarked"]
+    );
+
+    // Entering the stage again puts it first.
+    entered(&mut f.app, &[(f.late, Some("2026-10-17T10:00:00Z"))]);
+    assert_eq!(
+        titles(&f.app),
+        ["late one", "due today", "next week", "unmarked"]
+    );
 }
 
 #[test]

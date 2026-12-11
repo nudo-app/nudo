@@ -542,6 +542,7 @@ tui-error-title-empty = 标题为空
 tui-error-completed-no-order = 已完成的任务没有手动顺序
 tui-error-order-in-project = 顺序在项目内设置；请先打开一个项目
 tui-error-order-by-due = “已逾期”和“即将到来”按截止日期排序
+tui-error-order-by-stage = 阶段内的任务按进入该阶段的时间排序
 tui-error-order-in-search = 搜索结果按相关度排序；请先清除搜索
 tui-error-task-not-found = 未找到任务
 tui-error-comment-not-found = 未找到评论

@@ -448,6 +448,11 @@ pub struct Task {
     /// completed before it existed.
     #[serde(default)]
     pub completed_from: Option<StageId>,
+    /// When it entered its current stage, null if and only if `stage` is: it orders the
+    /// tasks of a stage, the last one in first (ADR 0117). Missing from an older server's
+    /// tasks.
+    #[serde(default)]
+    pub stage_entered_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
     pub position: f64,
     pub created_at: DateTime<Utc>,
@@ -509,6 +514,7 @@ struct TaskWire<'a> {
     due_time: &'a Option<NaiveTime>,
     stage: &'a Option<StageId>,
     completed_from: &'a Option<StageId>,
+    stage_entered_at: &'a Option<DateTime<Utc>>,
     completed_at: &'a Option<DateTime<Utc>>,
     position: f64,
     created_at: &'a DateTime<Utc>,
@@ -536,6 +542,7 @@ impl Serialize for Task {
             due_time: &self.due_time,
             stage: &self.stage,
             completed_from: &self.completed_from,
+            stage_entered_at: &self.stage_entered_at,
             completed_at: &self.completed_at,
             position: self.position,
             created_at: &self.created_at,
@@ -899,6 +906,7 @@ mod tests {
         Task {
             stage: None,
             completed_from: None,
+            stage_entered_at: None,
             id: TaskId::from_uuid(Uuid::from_u128(1)),
             project_id: ProjectId::from_uuid(Uuid::from_u128(2)),
             parent_id: Some(TaskId::from_uuid(Uuid::from_u128(3))),
@@ -985,6 +993,7 @@ mod tests {
                 "due_time": "10:00:00",
                 "stage": null,
                 "completed_from": null,
+                "stage_entered_at": null,
                 "completed_at": "2026-11-09T07:15:00Z",
                 "position": 1.5,
                 "created_at": "2026-11-08T10:00:00Z",
@@ -1217,6 +1226,7 @@ mod tests {
         let task = Task {
             stage: None,
             completed_from: None,
+            stage_entered_at: None,
             id: TaskId::now_v7(),
             project_id: ProjectId::now_v7(),
             parent_id: None,

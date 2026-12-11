@@ -101,11 +101,12 @@ type SqlArgs = Vec<Box<dyn rusqlite::ToSql>>;
 
 /// Qualified with `t.`, so queries select them `FROM tasks t`.
 const TASK_COLS: &str = "t.id, t.project_id, t.parent_id, t.title, t.notes_md, t.due_date, \
-                         t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at, t.due_time, t.stage, t.completed_from";
+                         t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at, t.due_time, t.stage, t.completed_from, \
+                         t.stage_entered_at";
 
 /// How many columns [`TASK_COLS`] has: a query that selects something after them reads it at
 /// this index.
-const TASK_COL_COUNT: usize = 14;
+const TASK_COL_COUNT: usize = 15;
 
 /// The database. Its connection starts every `Connection::transaction` as `IMMEDIATE`
 /// (see [`Store::init`]), so a transaction that reads and then writes takes the write lock
@@ -234,6 +235,7 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
         due_time: r.get(11)?,
         stage: r.get(12)?,
         completed_from: r.get(13)?,
+        stage_entered_at: r.get(14)?,
         labels: Vec::new(),
         comments: Vec::new(),
         links: Vec::new(),
@@ -629,6 +631,65 @@ mod tests {
         assert_eq!(ids("p-q"), Vec::<String>::new());
         assert_eq!(ids("p-r"), template);
         assert_eq!(ids("p-s"), template);
+    }
+
+    #[test]
+    fn the_stage_entry_migration_copies_updated_at_where_there_is_a_stage() {
+        let (_dir, path) = database_at(
+            19,
+            &[
+                ("a", "in-progress", None, false),
+                ("b", "on-review", None, true),
+            ],
+        );
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        // Timestamps as the store writes them, with a fraction and an offset, and a task
+        // that has no stage.
+        let written = "2026-12-01 10:00:00.123456+00:00";
+        conn.execute("UPDATE tasks SET updated_at = ?1 WHERE id = 'a'", [written])
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO tasks (id, project_id, title, position, created_at, updated_at)
+             VALUES ('c', 'p', 'c', 9, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .unwrap();
+        drop(conn);
+
+        let mut store = Store::open(&path).unwrap();
+        let marks: Vec<(String, Option<String>)> = store
+            .conn
+            .prepare("SELECT id, stage_entered_at FROM tasks ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            marks,
+            [
+                ("a".to_owned(), Some(written.to_owned())),
+                ("b".to_owned(), Some("2026-01-01T00:00:00Z".to_owned())),
+                ("c".to_owned(), None),
+            ]
+        );
+        // The store reads the copy back as the time `updated_at` is, so that the tasks of a
+        // stage sort by it.
+        let id = crate::model::TaskId::now_v7();
+        let inbox = store.inbox().unwrap().id;
+        store
+            .conn
+            .execute(
+                "INSERT INTO tasks (id, project_id, title, position, created_at, updated_at, stage, stage_entered_at)
+                 VALUES (?1, ?3, 'd', 10, ?2, ?2, 'ready', ?2)",
+                rusqlite::params![id, written, inbox],
+            )
+            .unwrap();
+        let task = store.task(id).unwrap();
+        assert_eq!(task.stage_entered_at, Some(task.updated_at));
+        assert_eq!(
+            task.stage_entered_at.unwrap().to_rfc3339(),
+            "2026-12-01T10:00:00.123456+00:00"
+        );
     }
 
     #[test]

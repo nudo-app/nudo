@@ -79,8 +79,9 @@ impl Store {
         let position = next_position(&tx, new.project_id, new.parent_id)?;
         tx.execute(
             "INSERT INTO tasks (id, project_id, parent_id, title, notes_md, due_date, position,
-                                created_at, updated_at, due_time, stage)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10)",
+                                created_at, updated_at, due_time, stage, stage_entered_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10,
+                     CASE WHEN ?10 IS NULL THEN NULL ELSE ?8 END)",
             params![
                 id,
                 new.project_id,
@@ -301,6 +302,9 @@ impl Store {
             // A subtask keeps its stage if the project has it, as its parent does.
             tx.execute(
                 "UPDATE tasks SET project_id = ?2, updated_at = ?3,
+                     stage_entered_at = CASE WHEN stage IN (?4, ?5)
+                                    OR stage IN (SELECT id FROM project_stages WHERE project_id = ?2)
+                                  THEN stage_entered_at END,
                      stage = CASE WHEN stage IN (?4, ?5)
                                     OR stage IN (SELECT id FROM project_stages WHERE project_id = ?2)
                                   THEN stage END
@@ -354,7 +358,8 @@ impl Store {
         let now = Utc::now();
         self.conn.execute(
             "UPDATE tasks SET completed_from = CASE WHEN completed_at IS NULL THEN stage ELSE completed_from END,
-                 completed_at = coalesce(completed_at, ?2), stage = NULL, updated_at = ?2
+                 completed_at = coalesce(completed_at, ?2), stage = NULL, stage_entered_at = NULL,
+                 updated_at = ?2
              WHERE id = ?1",
             params![id, now],
         )?;
@@ -369,7 +374,7 @@ impl Store {
         let at = completion_time(at, now)?;
         self.conn.execute(
             "UPDATE tasks SET completed_from = CASE WHEN completed_at IS NULL THEN stage ELSE completed_from END,
-                 completed_at = ?2, stage = NULL, updated_at = ?3
+                 completed_at = ?2, stage = NULL, stage_entered_at = NULL, updated_at = ?3
              WHERE id = ?1",
             params![id, at, now],
         )?;
@@ -636,6 +641,7 @@ fn write_changed_fields(
     }
     if changed.stage {
         fields.push("stage = ?6");
+        fields.push("stage_entered_at = CASE WHEN ?6 IS NULL THEN NULL ELSE ?7 END");
     }
     fields.push("updated_at = ?7");
     tx.execute(

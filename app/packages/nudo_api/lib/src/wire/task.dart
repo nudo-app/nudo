@@ -43,6 +43,7 @@ abstract class Task with _$Task {
     @JsonKey(name: 'due_time') LocalTime? dueTime,
     @JsonKey(name: 'parent_id') @NullableTaskIdConverter() TaskId? parentId,
     String? stage,
+    @JsonKey(name: 'stage_entered_at') @NullableUtcConverter() DateTime? stageEnteredAt,
   }) = _Task;
 
   factory Task.fromJson(Map<String, dynamic> json) => _$TaskFromJson(json);

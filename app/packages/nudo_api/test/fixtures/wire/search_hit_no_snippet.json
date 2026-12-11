@@ -21,6 +21,7 @@
     "short_id": "000010",
     "snippet": null,
     "stage": null,
+    "stage_entered_at": null,
     "title": "Write it",
     "updated_at": "2026-11-09T00:00:00Z"
   },

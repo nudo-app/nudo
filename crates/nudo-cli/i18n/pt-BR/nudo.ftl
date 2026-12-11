@@ -586,6 +586,7 @@ tui-error-title-empty = o título está vazio
 tui-error-completed-no-order = Tarefas concluídas não têm ordem manual
 tui-error-order-in-project = A ordem é definida dentro de um projeto; abra um
 tui-error-order-by-due = Atrasadas e Próximas são ordenadas por vencimento
+tui-error-order-by-stage = As tarefas de uma etapa são ordenadas por quando entraram nela
 tui-error-order-in-search = Os resultados seguem a relevância; limpe a busca primeiro
 tui-error-task-not-found = tarefa não encontrada
 tui-error-comment-not-found = comentário não encontrado

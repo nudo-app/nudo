@@ -40,6 +40,7 @@ _SearchHit _$SearchHitFromJson(Map<String, dynamic> json) => _SearchHit(
   parentId: const NullableTaskIdConverter().fromJson(json['parent_id'] as String?),
   snippet: json['snippet'] as String?,
   stage: json['stage'] as String?,
+  stageEnteredAt: const NullableUtcConverter().fromJson(json['stage_entered_at'] as String?),
 );
 
 Map<String, dynamic> _$SearchHitToJson(_SearchHit instance) => <String, dynamic>{
@@ -66,4 +67,5 @@ Map<String, dynamic> _$SearchHitToJson(_SearchHit instance) => <String, dynamic>
   'parent_id': const NullableTaskIdConverter().toJson(instance.parentId),
   'snippet': instance.snippet,
   'stage': instance.stage,
+  'stage_entered_at': const NullableUtcConverter().toJson(instance.stageEnteredAt),
 };
