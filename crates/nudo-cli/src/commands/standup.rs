@@ -101,8 +101,9 @@ impl Ctx<'_> {
         let standup = sections(tasks, today, &Local, &names);
         // With one project, its name in front of every task would only repeat the argument.
         let tagged = (wanted.len() != 1).then_some(&names);
+        let stages = self.all_stage_names()?;
         self.emit(&standup, || {
-            output::standup(&standup, today, tagged, &self.style)
+            output::standup(&standup, today, tagged, &self.style, &stages)
         })
     }
 }

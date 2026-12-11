@@ -7,6 +7,7 @@ pub(crate) mod login;
 pub(crate) mod projects;
 pub(crate) mod remote;
 pub(crate) mod reorder;
+pub(crate) mod stages;
 pub(crate) mod standup;
 pub(crate) mod tasks;
 pub(crate) mod theme;
@@ -20,7 +21,7 @@ use std::sync::Arc;
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::ResolveRequest;
 use nudo_core::model::ProjectId;
-use nudo_core::model::{Project, ProjectKind};
+use nudo_core::model::{Project, ProjectKind, Task};
 use nudo_core::project::{self, ProjectIdentity};
 use serde::Serialize;
 
@@ -30,6 +31,7 @@ use crate::client::Client;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::output::{self, JsonLayout, JsonOutput, Style};
+use crate::output_stage::StageNames;
 use crate::tui;
 
 /// `nudo stop`: whether a local nudod was running and stopped.
@@ -153,6 +155,26 @@ impl Ctx<'_> {
                 )
             })
             .collect())
+    }
+
+    /// What the stages of `tasks` are called in their projects: one `projects()` call, and
+    /// none when the output is JSON or no task has a stage.
+    fn stage_names(&self, tasks: &[Task]) -> Result<StageNames> {
+        if tasks.iter().all(|t| t.stage.is_none()) {
+            return Ok(StageNames::default());
+        }
+        self.all_stage_names()
+    }
+
+    /// What the stages of every project are called, for the text output; empty with `--json`.
+    fn all_stage_names(&self) -> Result<StageNames> {
+        if self.json {
+            return Ok(StageNames::default());
+        }
+        let projects = self.client.projects(None)?;
+        Ok(StageNames::from_projects(
+            projects.iter().map(|p| &p.project),
+        ))
     }
 
     fn parse_due(&self, input: &str) -> Result<NaiveDate> {

@@ -17,7 +17,7 @@ use nudo_core::model::{
     TaskId,
 };
 use nudo_core::project::ProjectIdentity;
-use nudo_core::text::{escape_line, escape_notes};
+use nudo_core::text::escape_line;
 use serde::Serialize;
 
 use crate::commands::backup::BackupReport;
@@ -32,7 +32,10 @@ mod due;
 mod group;
 mod standup;
 
-use due::{due_label, with_time};
+pub use crate::output_detail::task_detail;
+use crate::output_stage::StageNames;
+use due::due_label;
+pub(crate) use due::with_time;
 use group::group_lines;
 pub use standup::standup;
 
@@ -172,8 +175,9 @@ pub fn task_list(
     today: NaiveDate,
     projects: Option<&HashMap<ProjectId, String>>,
     style: &Style,
+    stages: &StageNames,
 ) -> String {
-    task_list_with(tasks, today, projects, style, |_| None)
+    task_list_with(tasks, today, projects, style, stages, |_| None)
 }
 
 /// Like [`task_list`], with the matching excerpt of the notes under each task that has one.
@@ -182,13 +186,14 @@ pub fn search_results(
     today: NaiveDate,
     projects: Option<&HashMap<ProjectId, String>>,
     style: &Style,
+    stages: &StageNames,
 ) -> String {
     let tasks: Vec<Task> = hits.iter().map(|h| h.task.clone()).collect();
     let snippets: HashMap<TaskId, &str> = hits
         .iter()
         .filter_map(|h| Some((h.task.id, h.snippet.as_deref()?)))
         .collect();
-    task_list_with(&tasks, today, projects, style, |task| {
+    task_list_with(&tasks, today, projects, style, stages, |task| {
         snippets.get(&task.id).map(|s| snippet(s, style))
     })
 }
@@ -200,6 +205,7 @@ fn task_list_with(
     today: NaiveDate,
     projects: Option<&HashMap<ProjectId, String>>,
     style: &Style,
+    stages: &StageNames,
     below: impl Fn(&Task) -> Option<String>,
 ) -> String {
     if tasks.is_empty() {
@@ -215,7 +221,7 @@ fn task_list_with(
             out.push(project_header(name, group.len(), style));
         }
         group_lines(group, &mut |task, depth| {
-            out.push(task_line(task, today, depth, style));
+            out.push(task_line(task, today, depth, style, stages));
             out.extend(below(task).map(|line| aligned_below(task, depth, &line)));
         });
     }
@@ -270,8 +276,14 @@ fn snippet(text: &str, style: &Style) -> String {
         .collect()
 }
 
-pub fn task_line(task: &Task, today: NaiveDate, depth: usize, style: &Style) -> String {
-    task_line_under(task, None, today, depth, style)
+pub fn task_line(
+    task: &Task,
+    today: NaiveDate,
+    depth: usize,
+    style: &Style,
+    stages: &StageNames,
+) -> String {
+    task_line_under(task, None, today, depth, style, stages)
 }
 
 /// [`task_line`], with the title of the task's `parent`, dimmed, before its own.
@@ -281,6 +293,7 @@ fn task_line_under(
     today: NaiveDate,
     depth: usize,
     style: &Style,
+    stages: &StageNames,
 ) -> String {
     let indent = "    ".repeat(depth);
     let title = escape_line(&task.title);
@@ -293,7 +306,7 @@ fn task_line_under(
         let parent = escape_line(parent);
         title = format!("{}{title}", style.dim(&format!("{parent} › ")));
     }
-    title.push_str(&crate::output_stage::mark(task, style));
+    title.push_str(&stages.mark(task, style));
     for label in &task.labels {
         title = format!("{title} {}", style.label(label));
     }
@@ -321,54 +334,6 @@ fn task_line_under(
     )
 }
 
-/// Full view of one task: header, metadata, notes and subtasks.
-pub fn task_detail(
-    task: &Task,
-    project: &str,
-    subtasks: &[Task],
-    today: NaiveDate,
-    style: &Style,
-) -> String {
-    let mut out = vec![task_line(task, today, 0, style)];
-    let labels = [
-        fl!("cli-detail-id"),
-        fl!("cli-detail-project"),
-        fl!("cli-detail-due"),
-        fl!("cli-detail-done"),
-        fl!("cli-detail-stage"),
-    ];
-    let field = |label: &String, value: &dyn std::fmt::Display| {
-        style.dim(&column(label, &labels, 2, &value.to_string()))
-    };
-    out.push(field(&labels[0], &task.id));
-    out.push(field(&labels[1], &escape_line(project)));
-    if let Some(due) = task.due_date {
-        out.push(field(
-            &labels[2],
-            &with_time(due.to_string(), task.due_time),
-        ));
-    }
-    if let Some(done) = task.completed_at {
-        out.push(field(&labels[3], &done_label(done, &Local)));
-    }
-    out.extend(crate::output_stage::name(task).map(|name| field(&labels[4], &name)));
-    out.extend(crate::output_deps::detail_dependencies(task, style));
-    out.extend(crate::output_links::detail_links(task, style));
-    if !task.notes_md.trim().is_empty() {
-        out.push(String::new());
-        out.push(escape_notes(task.notes_md.trim_end()).into_owned());
-    }
-    if !subtasks.is_empty() {
-        out.push(String::new());
-        out.extend(subtasks.iter().map(|t| task_line(t, today, 0, style)));
-    }
-    if !task.comments.is_empty() {
-        out.push(String::new());
-        out.extend(crate::output_comments::comments_section(task, style));
-    }
-    out.join("\n")
-}
-
 /// `nudo comment add`: the comment written on `task`.
 pub fn comment_added(comment: &Comment, task: &Task, style: &Style) -> String {
     fl!(
@@ -390,7 +355,7 @@ pub fn comments_deleted(deleted: &[String], style: &Style) -> String {
 
 /// `label` followed by `value`, aligned with the other `labels`: padded to the longest
 /// one plus `gap` spaces.
-fn column(label: &str, labels: &[String], gap: usize, value: &str) -> String {
+pub(crate) fn column(label: &str, labels: &[String], gap: usize, value: &str) -> String {
     let width = labels.iter().map(|l| display_width(l)).max().unwrap_or(0) + gap;
     format!("{}{value}", pad_to_width(label, width))
 }
@@ -789,7 +754,7 @@ pub(crate) mod tests {
         assert_eq!(human_size(1024 * 1024 * 1024 + 1), "1024.0 MB");
     }
 
-    pub(super) fn plain() -> Style {
+    pub(crate) fn plain() -> Style {
         Style { color: false }
     }
 
@@ -893,7 +858,7 @@ pub(crate) mod tests {
             blocks: Vec::new(),
         };
         let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
-        let detail = task_detail(&task, "foo", &[], today, &plain());
+        let detail = task_detail(&task, "foo", &[], today, &plain(), &StageNames::default());
         assert!(
             detail.contains("\nid       00000000-0000-0000-0000-000000000000\n"),
             "{detail}"
@@ -936,9 +901,12 @@ pub(crate) mod tests {
     fn task_detail_ends_with_its_comments() {
         let mut task = standup_task("t", ProjectId::from_uuid(Uuid::nil()));
         let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
-        assert!(!task_detail(&task, "foo", &[], today, &plain()).contains("Comments"));
+        assert!(
+            !task_detail(&task, "foo", &[], today, &plain(), &StageNames::default())
+                .contains("Comments")
+        );
         task.comments = vec![comment(1, "first"), comment(2, "second")];
-        let detail = task_detail(&task, "foo", &[], today, &plain());
+        let detail = task_detail(&task, "foo", &[], today, &plain(), &StageNames::default());
         let (_, comments) = detail.split_once("\n\nComments\n000001  ").unwrap();
         assert!(comments.ends_with("\n  second"), "{detail}");
     }
@@ -976,11 +944,17 @@ pub(crate) mod tests {
             label("ui", Rgb::new(0xfb, 0xca, 0x04), ""),
         ];
         let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
-        let line = task_line(&task, today, 0, &plain());
+        let line = task_line(&task, today, 0, &plain(), &StageNames::default());
         assert!(line.ends_with(" fix it [type/bug] [ui] ≡"), "{line}");
 
         // A pill in the label's color, with the text color that contrasts with it.
-        let colored = task_line(&task, today, 0, &Style { color: true });
+        let colored = task_line(
+            &task,
+            today,
+            0,
+            &Style { color: true },
+            &StageNames::default(),
+        );
         assert!(
             colored.contains("\x1b[38;2;255;255;255;48;2;83;25;231m type/bug \x1b[0m"),
             "{colored:?}"
@@ -995,18 +969,32 @@ pub(crate) mod tests {
     fn task_lines_mark_notes_and_comments_after_the_title() {
         let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
         let mut task = standup_task("fix it", ProjectId::from_uuid(Uuid::nil()));
-        let colored = |task: &Task| task_line(task, today, 0, &Style { color: true });
+        let colored = |task: &Task| {
+            task_line(
+                task,
+                today,
+                0,
+                &Style { color: true },
+                &StageNames::default(),
+            )
+        };
         // No mark adds no escape codes either: the line ends right after the title.
-        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it"));
+        assert!(task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it"));
         assert!(colored(&task).ends_with(" fix it"), "{:?}", colored(&task));
 
         task.comments = vec![comment(1, "seen")];
-        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it ❝"));
+        assert!(
+            task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it ❝")
+        );
         assert!(colored(&task).ends_with(" fix it\x1b[2m ❝\x1b[0m"));
         task.notes_md = "why".into();
-        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it ≡ ❝"));
+        assert!(
+            task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it ≡ ❝")
+        );
         task.comments.clear();
-        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it ≡"));
+        assert!(
+            task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it ≡")
+        );
     }
 
     #[test]
@@ -1024,9 +1012,13 @@ pub(crate) mod tests {
             state: LinkState::Open,
             name: String::new(),
         }];
-        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it ⎇"));
+        assert!(
+            task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it ⎇")
+        );
         task.notes_md = "why".into();
-        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it ≡ ⎇"));
+        assert!(
+            task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it ≡ ⎇")
+        );
     }
 
     #[test]
@@ -1046,7 +1038,7 @@ pub(crate) mod tests {
         );
     }
 
-    pub(super) fn standup_task(title: &str, project: ProjectId) -> Task {
+    pub(crate) fn standup_task(title: &str, project: ProjectId) -> Task {
         Task {
             stage: None,
             completed_from: None,
@@ -1082,17 +1074,37 @@ pub(crate) mod tests {
             ..standup_task(HOSTILE_TITLE, ProjectId::from_uuid(Uuid::nil()))
         };
 
-        let line = task_line_under(&task, Some("par\u{1b}[8ment"), today, 0, &plain());
+        let line = task_line_under(
+            &task,
+            Some("par\u{1b}[8ment"),
+            today,
+            0,
+            &plain(),
+            &StageNames::default(),
+        );
         assert!(
             line.ends_with(&format!("par\\u{{1b}}[8ment › {ESCAPED_TITLE} ≡")),
             "{line}"
         );
         // With colors, the only escape sequences are the ones the style adds.
-        let colored = task_line(&task, today, 0, &Style { color: true });
+        let colored = task_line(
+            &task,
+            today,
+            0,
+            &Style { color: true },
+            &StageNames::default(),
+        );
         assert!(colored.contains(ESCAPED_TITLE), "{colored:?}");
         assert!(!colored.contains("\u{1b}]") && !colored.contains('\u{7}'));
 
-        let detail = task_detail(&task, "pro\u{1b}[2Jject", &[], today, &plain());
+        let detail = task_detail(
+            &task,
+            "pro\u{1b}[2Jject",
+            &[],
+            today,
+            &plain(),
+            &StageNames::default(),
+        );
         assert!(detail.contains("\nproject  pro\\u{1b}[2Jject"), "{detail}");
         // Line breaks and tabs stay in the notes; the rest is escaped.
         assert!(

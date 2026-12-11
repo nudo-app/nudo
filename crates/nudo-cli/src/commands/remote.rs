@@ -48,13 +48,14 @@ impl Ctx<'_> {
             RemoteAction::Find { url, service } => {
                 self.client.require_api_version(API_VERSION_SHARED_LINKS)?;
                 let tasks = self.client.tasks_for_url(url, service.as_deref())?;
+                let stages = self.stage_names(&tasks)?;
                 self.emit(&tasks, || {
                     if tasks.is_empty() {
                         return self.style.dim(&fl!("cli-remote-find-none"));
                     }
                     let lines: Vec<String> = tasks
                         .iter()
-                        .map(|task| output::task_line(task, self.today, 0, &self.style))
+                        .map(|task| output::task_line(task, self.today, 0, &self.style, &stages))
                         .collect();
                     lines.join("\n")
                 })

@@ -11,6 +11,7 @@ use super::Ctx;
 use crate::cli::{AddArgs, DoneArgs, EditArgs, IdsArgs, LsArgs, SearchArgs, ShowArgs};
 use crate::error::{Error, Result};
 use crate::output::{self, JsonLayout, JsonOutput};
+use crate::output_stage::StageNames;
 
 /// `nudo show`: a task and its subtasks.
 #[derive(Serialize)]
@@ -70,23 +71,27 @@ impl Ctx<'_> {
             (project.id, None)
         };
 
-        let task = self.client.add_task(&NewTask {
-            stage: args.stage.map(Into::into),
-            id: None,
-            project_id,
-            parent_id,
-            title: args.title.join(" "),
-            notes_md: args.notes.clone().unwrap_or_default(),
-            due_date,
-            due_time,
-            labels: args.labels.clone(),
-        })?;
+        let task = self
+            .client
+            .add_task(&NewTask {
+                stage: args.stage,
+                id: None,
+                project_id,
+                parent_id,
+                title: args.title.join(" "),
+                notes_md: args.notes.clone().unwrap_or_default(),
+                due_date,
+                due_time,
+                labels: args.labels.clone(),
+            })
+            .map_err(Error::with_stage_hints)?;
         if lost_labels(&args.labels, &task) {
             let err = Error::Invalid(fl!("cli-labels-unsupported"));
             return Err(self.failed_after_saving(&mut io::stdout().lock(), &task, err));
         }
+        let stages = self.stage_names(std::slice::from_ref(&task))?;
         self.emit(&task, || {
-            output::task_line(&task, self.today, 0, &self.style)
+            output::task_line(&task, self.today, 0, &self.style, &stages)
         })
     }
 
@@ -109,7 +114,7 @@ impl Ctx<'_> {
         }
         let mut filter = TaskFilter {
             unblocked: args.unblocked,
-            stage: args.stage.map(Into::into),
+            stage: args.stage,
             status: if args.done {
                 StatusFilter::Completed
             } else {
@@ -131,13 +136,14 @@ impl Ctx<'_> {
         };
 
         let tasks = self.client.tasks(&filter)?;
+        let stages = self.stage_names(&tasks)?;
         let names = match header {
             Some(_) => None,
             None if self.json => None,
             None => Some(self.project_names()?),
         };
         self.emit(&tasks, || {
-            let list = output::task_list(&tasks, self.today, names.as_ref(), &self.style);
+            let list = output::task_list(&tasks, self.today, names.as_ref(), &self.style, &stages);
             output::under_header(header.as_deref(), list, &self.style)
         })
     }
@@ -162,11 +168,12 @@ impl Ctx<'_> {
             Some(self.project_names()?)
         };
         let shown = Shown { task, subtasks };
+        let stages = self.stage_names(std::slice::from_ref(&shown.task))?;
         self.emit(&shown, || {
             let Shown { task, subtasks } = &shown;
             let project = names.as_ref().and_then(|names| names.get(&task.project_id));
             let project = project.map_or("?", String::as_str);
-            output::task_detail(task, project, subtasks, self.today, &self.style)
+            output::task_detail(task, project, subtasks, self.today, &self.style, &stages)
         })
     }
 
@@ -187,10 +194,12 @@ impl Ctx<'_> {
     }
 
     fn toggle(&self, ids: &[String], change: impl Fn(TaskId) -> Result<Task>) -> Result<()> {
+        // A task changed here is done or open again, and has no stage to name.
+        let stages = StageNames::default();
         self.change_each::<Vec<Task>>(
             self.resolve_all(ids)?,
             |task, _| change(task.id),
-            |task| output::task_line(task, self.today, 0, &self.style),
+            |task| output::task_line(task, self.today, 0, &self.style, &stages),
         )
     }
 
@@ -241,12 +250,13 @@ impl Ctx<'_> {
         let task = self
             .client
             .edit_task(&args.id, &patch)
-            .map_err(|err| self.edit_error(err, &args.id))?;
+            .map_err(|err| self.edit_error(err, &args.id).with_stage_hints())?;
         if let Err(err) = self.check_edit_applied(args, parent_id, &task) {
             return Err(self.failed_after_saving(&mut io::stdout().lock(), &task, err));
         }
+        let stages = self.stage_names(std::slice::from_ref(&task))?;
         self.emit(&task, || {
-            output::task_line(&task, self.today, 0, &self.style)
+            output::task_line(&task, self.today, 0, &self.style, &stages)
         })
     }
 
@@ -269,7 +279,7 @@ impl Ctx<'_> {
         let stage = if args.no_stage {
             Some(None)
         } else {
-            args.stage.map(|s| Some(s.into()))
+            args.stage.map(Some)
         };
         if stage.is_some() {
             self.client.require_api_version(API_VERSION_STAGES)?;
@@ -298,8 +308,11 @@ impl Ctx<'_> {
     /// error's `applied`, which a failed write never replaces.
     fn failed_after_saving(&self, out: &mut impl Write, task: &Task, err: Error) -> Error {
         if !self.json {
+            let stages = self
+                .stage_names(std::slice::from_ref(task))
+                .unwrap_or_default();
             let _ = self.emit_to(out, task, || {
-                output::task_line(task, self.today, 0, &self.style)
+                output::task_line(task, self.today, 0, &self.style, &stages)
             });
         }
         err.with_applied(std::slice::from_ref(task))
@@ -422,8 +435,11 @@ impl Ctx<'_> {
             None if self.json => None,
             None => Some(self.project_names()?),
         };
+        let found: Vec<Task> = hits.iter().map(|hit| hit.task.clone()).collect();
+        let stages = self.stage_names(&found)?;
         self.emit(&hits, || {
-            let list = output::search_results(&hits, self.today, names.as_ref(), &self.style);
+            let list =
+                output::search_results(&hits, self.today, names.as_ref(), &self.style, &stages);
             output::under_header(header.as_deref(), list, &self.style)
         })
     }

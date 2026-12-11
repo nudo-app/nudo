@@ -3895,11 +3895,19 @@ fn stage_options_are_checked() {
     assert!(err.contains("cannot be used with"), "{err}");
     let err = env.fails(&repo, &["add", "x", "--stage", "unknown"]);
     assert!(err.contains("invalid value"), "{err}");
-    let err = env.fails(&repo, &["ls", "--stage", "blocked"]);
+    let err = env.fails(&repo, &["add", "x", "--stage", "Bad_Id"]);
     assert!(err.contains("invalid value"), "{err}");
-    for old in ["wip", "refinement", "ci"] {
-        let err = env.fails(&repo, &["edit", &id, "--stage", old]);
-        assert!(err.contains("possible values"), "{old}: {err}");
+    // A valid id the project does not have is the server's refusal, with advice.
+    for other in ["blocked", "wip", "refinement", "ci"] {
+        let err = env.fails(&repo, &["edit", &id, "--stage", other]);
+        assert!(
+            err.contains("not a stage of this project"),
+            "{other}: {err}"
+        );
+        assert!(err.contains("nudo stage ls"), "{other}: {err}");
+        assert!(err.contains("nudo stage init"), "{other}: {err}");
+        // Listing by a stage nobody has finds nothing.
+        assert_eq!(env.json(&repo, &["ls", "--stage", other]), json!([]));
     }
 }
 
@@ -4084,4 +4092,230 @@ fn watch_fails_when_it_cannot_connect_and_refuses_flags_that_do_not_go_together(
         .output()
         .unwrap();
     assert_eq!(both.status.code(), Some(2));
+}
+
+fn stage_ids(stages: &Value) -> Vec<&str> {
+    stages
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn stage_init_sets_up_the_template_once_and_keeps_edited_mandatory_stages() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&repo, &["add", "task"]);
+
+    let listed = env.json(&repo, &["stage", "ls"]);
+    assert_eq!(stage_ids(&listed), ["open", "needs-input"]);
+    assert_eq!(listed[0]["color"], "5fffff");
+    let text = env.ok(&repo, &["stage", "ls"]);
+    assert!(
+        text.contains("needs-input") && text.contains("ff8787"),
+        "{text}"
+    );
+
+    env.ok(
+        &repo,
+        &[
+            "stage", "edit", "open", "--name", "Backlog", "--color", "#ABCDEF",
+        ],
+    );
+    let init = env.json(&repo, &["stage", "init"]);
+    assert_eq!(init["created"], true);
+    assert_eq!(
+        stage_ids(&init["stages"]),
+        [
+            "open",
+            "needs-input",
+            "preparing",
+            "ready",
+            "in-progress",
+            "on-review"
+        ]
+    );
+    assert_eq!(init["stages"][0]["name"], "Backlog");
+    assert_eq!(init["stages"][0]["color"], "abcdef");
+    assert_eq!(init["stages"][4]["blink"], true);
+
+    let again = env.json(&repo, &["stage", "init"]);
+    assert_eq!(again["created"], false);
+    assert_eq!(again["stages"], init["stages"]);
+    let text = env.ok(&repo, &["stage", "init"]);
+    assert!(text.contains("already has stages"), "{text}");
+    assert_eq!(env.json(&repo, &["stage", "ls"]), init["stages"]);
+}
+
+#[test]
+fn stages_are_added_and_edited() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+
+    // A project without a factory is configured by its first stage, which takes the next
+    // colours of the palette.
+    let added = env.json(&repo, &["stage", "add", "qa"]);
+    assert_eq!(stage_ids(&added), ["open", "needs-input", "qa"]);
+    assert_eq!(added[2]["color"], "ffff00");
+    assert_eq!(added[2]["color_light"], "af8700");
+    let added = env.json(
+        &repo,
+        &[
+            "stage",
+            "add",
+            "review",
+            "--name",
+            "In review",
+            "--color",
+            "AABBCC",
+            "--blink",
+            "--after",
+            "open",
+        ],
+    );
+    assert_eq!(stage_ids(&added), ["open", "review", "needs-input", "qa"]);
+    assert_eq!(added[1]["color"], "aabbcc");
+    assert_eq!(added[1]["color_light"], Value::Null);
+    assert_eq!(added[1]["blink"], true);
+    let err = env.fails(&repo, &["stage", "add", "qa"]);
+    assert!(err.contains("already has a stage 'qa'"), "{err}");
+    let err = env.fails(&repo, &["stage", "add", "late", "--before", "nope"]);
+    assert!(err.contains("not a stage of this project"), "{err}");
+    let err = env.fails(&repo, &["stage", "add", "Bad Id"]);
+    assert!(err.contains("invalid value"), "{err}");
+
+    // The name shows in the listings; a mandatory stage can be renamed and a name removed.
+    env.ok(&repo, &["add", "check it", "--stage", "review"]);
+    let text = env.ok(&repo, &["ls"]);
+    assert!(text.contains("check it (In review)"), "{text}");
+    env.ok(
+        &repo,
+        &["stage", "edit", "needs-input", "--name", "Waiting"],
+    );
+    env.ok(&repo, &["add", "asked", "--stage", "needs-input"]);
+    assert!(env.ok(&repo, &["ls"]).contains("asked (Waiting)"));
+    let edited = env.json(
+        &repo,
+        &[
+            "stage",
+            "edit",
+            "review",
+            "--no-name",
+            "--color-light",
+            "112233",
+            "--no-blink",
+        ],
+    );
+    assert_eq!(edited[1]["name"], Value::Null);
+    assert_eq!(edited[1]["color_light"], "112233");
+    assert_eq!(edited[1]["blink"], false);
+    let edited = env.json(&repo, &["stage", "edit", "review", "--no-color-light"]);
+    assert_eq!(edited[1]["color_light"], Value::Null);
+    let err = env.fails(&repo, &["stage", "edit", "review"]);
+    assert!(err.contains("nothing to change"), "{err}");
+    let err = env.fails(&repo, &["stage", "edit", "nope", "--blink"]);
+    assert!(err.contains("not a stage of this project"), "{err}");
+}
+
+#[test]
+fn stages_move_mandatory_ones_included() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&repo, &["stage", "add", "review"]);
+    env.ok(&repo, &["stage", "add", "qa"]);
+    let moved = env.json(&repo, &["stage", "mv", "needs-input", "--before", "open"]);
+    assert_eq!(stage_ids(&moved), ["needs-input", "open", "review", "qa"]);
+    let moved = env.json(&repo, &["stage", "mv", "open", "--after", "qa"]);
+    assert_eq!(stage_ids(&moved), ["needs-input", "review", "qa", "open"]);
+    let err = env.fails(&repo, &["stage", "mv", "qa", "--after", "qa"]);
+    assert!(err.contains("next to itself"), "{err}");
+    let err = env.fails(&repo, &["stage", "mv", "qa"]);
+    assert!(err.contains("required"), "{err}");
+}
+
+#[test]
+fn a_stage_in_use_is_removed_with_a_destination_for_its_tasks() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&repo, &["stage", "add", "review"]);
+    env.ok(&repo, &["stage", "add", "qa"]);
+    let task = env.json(&repo, &["add", "check it", "--stage", "review"]);
+    let err = env.fails(&repo, &["stage", "rm", "review"]);
+    assert!(err.contains("still has 1 task"), "{err}");
+    assert!(err.contains("--to"), "{err}");
+    let err = env.fails(&repo, &["stage", "rm", "review", "--to", "nope"]);
+    assert!(err.contains("not a stage of this project"), "{err}");
+    let err = env.fails(&repo, &["stage", "rm", "open"]);
+    assert!(err.contains("is mandatory"), "{err}");
+    let err = env.fails(&repo, &["stage", "rm", "needs-input", "--to", "none"]);
+    assert!(err.contains("is mandatory"), "{err}");
+
+    let left = env.json(&repo, &["stage", "rm", "review", "--to", "qa"]);
+    assert_eq!(stage_ids(&left), ["open", "needs-input", "qa"]);
+    let id = short(&task);
+    assert_eq!(env.json(&repo, &["show", &id])["task"]["stage"], "qa");
+    let left = env.json(&repo, &["stage", "rm", "qa", "--to", "none"]);
+    assert_eq!(stage_ids(&left), ["open", "needs-input"]);
+    assert_eq!(
+        env.json(&repo, &["show", &id])["task"]["stage"],
+        Value::Null
+    );
+    // With no tasks, no destination is needed.
+    env.ok(&repo, &["stage", "add", "tmp"]);
+    env.ok(&repo, &["stage", "rm", "tmp"]);
+    let err = env.fails(&repo, &["stage", "rm", "tmp"]);
+    assert!(err.contains("not a stage of this project"), "{err}");
+}
+
+#[test]
+fn stage_commands_take_the_project_with_dash_p() {
+    let env = Env::new();
+    let foo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let bar = env.repo("bar", "https://forgejo.example.com/xleon/bar.git");
+    env.ok(&foo, &["add", "task"]);
+    env.ok(&bar, &["add", "task"]);
+
+    env.ok(&bar, &["stage", "add", "qa", "-p", "foo"]);
+    assert_eq!(
+        stage_ids(&env.json(&foo, &["stage", "ls"])),
+        ["open", "needs-input", "qa"]
+    );
+    assert_eq!(
+        stage_ids(&env.json(&bar, &["stage", "ls"])),
+        ["open", "needs-input"]
+    );
+    // The names of other projects' stages show in `ls --all` and `show`.
+    env.ok(&foo, &["stage", "edit", "qa", "--name", "Checking"]);
+    let task = env.json(&foo, &["add", "x", "--stage", "qa"]);
+    let all = env.ok(&bar, &["ls", "--all"]);
+    assert!(all.contains("x (Checking)"), "{all}");
+    let shown = env.ok(&bar, &["show", &short(&task)]);
+    assert!(shown.contains("stage    Checking"), "{shown}");
+    let err = env.fails(&bar, &["stage", "ls", "-p", "nope"]);
+    assert!(err.contains("nope"), "{err}");
+}
+
+#[test]
+fn a_stage_that_is_not_the_projects_says_how_to_get_it() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let err = env.fails(&repo, &["add", "x", "--stage", "ready"]);
+    assert!(
+        err.contains("'ready' is not a stage of this project"),
+        "{err}"
+    );
+    assert!(err.contains("open, needs-input"), "{err}");
+    assert!(err.contains("nudo stage init"), "{err}");
+    let out = env.run(&repo, &["add", "x", "--stage", "ready", "--json"]);
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "invalid");
+    assert!(
+        err["error"]
+            .as_str()
+            .unwrap()
+            .contains("not a stage of this project"),
+        "{err}"
+    );
 }

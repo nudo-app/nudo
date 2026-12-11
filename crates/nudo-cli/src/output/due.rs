@@ -5,7 +5,7 @@ use chrono::{Days, NaiveDate, NaiveTime};
 use super::Style;
 
 /// The day's text followed by the time, when the task has one (`HH:MM`).
-pub(super) fn with_time(day: String, time: Option<NaiveTime>) -> String {
+pub(crate) fn with_time(day: String, time: Option<NaiveTime>) -> String {
     match time {
         Some(time) => fl!(
             "cli-due-with-time",

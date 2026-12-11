@@ -7,6 +7,7 @@ use nudo_core::model::{ProjectId, Task};
 
 use super::{Style, task_line_under};
 use crate::commands::standup::Standup;
+use crate::output_stage::StageNames;
 
 /// `nudo standup`: the Yesterday, Today and Tomorrow sections, each with its date and its
 /// tasks. On a Monday the first one is Friday and a Weekend section follows it. With
@@ -16,6 +17,7 @@ pub fn standup(
     today: NaiveDate,
     projects: Option<&HashMap<ProjectId, String>>,
     style: &Style,
+    stages: &StageNames,
 ) -> String {
     let line = |task: &Task, overdue: bool| {
         let mut prefix = String::new();
@@ -31,7 +33,10 @@ pub fn standup(
             .parent_id
             .and_then(|p| s.titles.get(&p))
             .map(String::as_str);
-        format!("{prefix}{}", task_line_under(task, parent, today, 0, style))
+        format!(
+            "{prefix}{}",
+            task_line_under(task, parent, today, 0, style, stages)
+        )
     };
     let section = |title: String, date: String, lists: &[(&[Task], bool)]| {
         let mut out = vec![format!("{} {}", style.bold(&title), style.dim(&date))];
@@ -123,7 +128,7 @@ mod tests {
         };
         let names = HashMap::from([(project, "api".to_string())]);
 
-        let text = standup(&s, today, Some(&names), &plain());
+        let text = standup(&s, today, Some(&names), &plain(), &StageNames::default());
         let expected = format!(
             "Yesterday 2026-11-07\n\
              [api] ◉ {} shipped\n\
@@ -140,7 +145,7 @@ mod tests {
         );
         assert_eq!(text, expected);
 
-        let untagged = standup(&s, today, None, &plain());
+        let untagged = standup(&s, today, None, &plain(), &StageNames::default());
         assert!(!untagged.contains("[api]"), "{untagged}");
         assert!(
             untagged.contains(&format!("\n[overdue] ○ {} late", late.short_id())),
@@ -192,6 +197,9 @@ mod tests {
             friday.short_id(),
             sunday.short_id()
         );
-        assert_eq!(standup(&s, monday, None, &plain()), expected);
+        assert_eq!(
+            standup(&s, monday, None, &plain(), &StageNames::default()),
+            expected
+        );
     }
 }

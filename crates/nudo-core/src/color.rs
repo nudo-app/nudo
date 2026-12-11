@@ -1,7 +1,8 @@
 //! Label colors (ADR 0029): the palette a label created in nudo takes its color from, and
 //! the text color that reads on any [`Rgb`], by APCA contrast. A label's color can be any
 //! [`Rgb`] (one synced from a forge, say), so the text color is always computed, never
-//! stored.
+//! stored. Stages (ADR 0112) have a palette of their own, in pairs for a dark and a light
+//! terminal.
 
 use crate::model::Rgb;
 
@@ -20,6 +21,39 @@ pub const PALETTE: [Rgb; 12] = [
     Rgb::new(0xc2, 0xe0, 0xc6),
     Rgb::new(0xc5, 0xde, 0xf5),
     Rgb::new(0xd4, 0xc5, 0xf9),
+];
+
+/// The colours of a stage: `dark` is written to its `color` and `light` to its `color_light`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StageColors {
+    pub dark: Rgb,
+    pub light: Rgb,
+}
+
+const fn pair(dark: (u8, u8, u8), light: (u8, u8, u8)) -> StageColors {
+    StageColors {
+        dark: Rgb::new(dark.0, dark.1, dark.2),
+        light: Rgb::new(light.0, light.1, light.2),
+    }
+}
+
+/// The colours a new stage gets, in the order they are handed out: first the pairs of the
+/// stages of the template. Every channel is a value of the xterm colour cube, so a terminal
+/// without truecolor shows them exactly. The dark colour has an APCA contrast of at least
+/// 50 on black, and the light one on white.
+pub const STAGE_PALETTE: [StageColors; 12] = [
+    pair((0x5f, 0xff, 0xff), (0x00, 0x87, 0x87)),
+    pair((0xff, 0x87, 0x87), (0xd7, 0x00, 0x00)),
+    pair((0xff, 0xff, 0x00), (0xaf, 0x87, 0x00)),
+    pair((0x00, 0xd7, 0x5f), (0x00, 0xaf, 0x00)),
+    pair((0x5f, 0xaf, 0xff), (0x00, 0x5f, 0xd7)),
+    pair((0xd7, 0x87, 0xff), (0x87, 0x00, 0xaf)),
+    pair((0xff, 0xaf, 0x5f), (0xaf, 0x5f, 0x00)),
+    pair((0xff, 0x87, 0xd7), (0xd7, 0x00, 0x5f)),
+    pair((0xaf, 0xaf, 0xff), (0x5f, 0x5f, 0xd7)),
+    pair((0x5f, 0xff, 0xaf), (0x00, 0x87, 0x5f)),
+    pair((0xaf, 0xff, 0x5f), (0x5f, 0x87, 0x00)),
+    pair((0xd7, 0xaf, 0x5f), (0x87, 0x5f, 0x00)),
 ];
 
 /// The screen luminance of a color, from 0 (black) to 1 (white), as APCA 0.0.98G defines
@@ -86,6 +120,16 @@ pub fn pick_color(used: &[Rgb]) -> Rgb {
     PALETTE
         .into_iter()
         .min_by_key(|color| used.iter().filter(|u| *u == color).count())
+        .expect("the palette is not empty")
+}
+
+/// The colours for a new stage in a project whose stages have the dark colours `used`: the
+/// first [`STAGE_PALETTE`] pair whose dark colour none of them has, or else the pair fewest
+/// of them have, the first in the palette on a tie.
+pub fn pick_stage_colors(used: &[Rgb]) -> StageColors {
+    STAGE_PALETTE
+        .into_iter()
+        .min_by_key(|pair| used.iter().filter(|u| **u == pair.dark).count())
         .expect("the palette is not empty")
 }
 
@@ -209,5 +253,69 @@ mod tests {
         let mut more = used.clone();
         more.push(PALETTE[0]);
         assert_eq!(pick_color(&more), PALETTE[1]);
+    }
+
+    #[test]
+    fn every_stage_pair_reads_on_its_terminal() {
+        for pair in STAGE_PALETTE {
+            let dark = apca_contrast(pair.dark, Rgb::BLACK);
+            let light = apca_contrast(pair.light, Rgb::WHITE);
+            assert!(dark <= -50.0, "{} on black: {dark:.1}", pair.dark);
+            assert!(light >= 50.0, "{} on white: {light:.1}", pair.light);
+        }
+    }
+
+    #[test]
+    fn the_stage_palette_has_no_repeats_and_only_xterm_cube_values() {
+        const CUBE: [u8; 6] = [0x00, 0x5f, 0x87, 0xaf, 0xd7, 0xff];
+        for (i, pair) in STAGE_PALETTE.iter().enumerate() {
+            assert!(!STAGE_PALETTE[..i].contains(pair), "{} repeats", pair.dark);
+            for channel in pair
+                .dark
+                .channels()
+                .into_iter()
+                .chain(pair.light.channels())
+            {
+                assert!(CUBE.contains(&channel), "{channel:#x} of {}", pair.dark);
+            }
+        }
+    }
+
+    #[test]
+    fn the_colours_of_the_template_stages_are_palette_pairs() {
+        use crate::model::StageDef;
+        for stage in StageDef::MANDATORY.iter().chain(&StageDef::TEMPLATE) {
+            let pair = StageColors {
+                dark: stage.color,
+                light: stage.color_light.expect("a light colour"),
+            };
+            assert!(STAGE_PALETTE.contains(&pair), "{}", stage.id);
+        }
+    }
+
+    #[test]
+    fn new_stages_take_unused_pairs_first_then_the_least_used() {
+        assert_eq!(pick_stage_colors(&[]), STAGE_PALETTE[0]);
+        // The template in place: the first pair after it.
+        let template: Vec<Rgb> = crate::model::StageDef::MANDATORY
+            .iter()
+            .chain(&crate::model::StageDef::TEMPLATE)
+            .map(|s| s.color)
+            .collect();
+        assert_eq!(
+            pick_stage_colors(&template).dark,
+            Rgb::new(0xd7, 0x87, 0xff)
+        );
+        assert_eq!(pick_stage_colors(&[Rgb::new(1, 2, 3)]), STAGE_PALETTE[0]);
+        let mut used: Vec<Rgb> = Vec::new();
+        for expected in STAGE_PALETTE {
+            let pair = pick_stage_colors(&used);
+            assert_eq!(pair, expected);
+            used.push(pair.dark);
+        }
+        // All used once: it starts over, then the least used wins.
+        assert_eq!(pick_stage_colors(&used), STAGE_PALETTE[0]);
+        used.push(STAGE_PALETTE[0].dark);
+        assert_eq!(pick_stage_colors(&used), STAGE_PALETTE[1]);
     }
 }

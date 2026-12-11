@@ -17,6 +17,7 @@ mod marks;
 mod output;
 mod output_comments;
 mod output_deps;
+mod output_detail;
 mod output_links;
 mod output_stage;
 mod qr;
@@ -151,6 +152,7 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Standup(args)) => ctx.standup(args),
         Some(Command::Projects(args)) => ctx.projects(args),
         Some(Command::Labels(args)) => ctx.labels(args),
+        Some(Command::Stage(args)) => ctx.stage(args),
         Some(Command::Search(args)) => ctx.search(args),
         Some(Command::Export) => ctx.export(),
         Some(Command::Backup(args)) => ctx.backup(args),

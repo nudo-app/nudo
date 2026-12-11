@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
-use nudo_core::model::StageId;
+use clap::{ArgGroup, Args, Parser, Subcommand};
+use nudo_core::model::{Rgb, StageId};
 
 /// Tasks anchored to each repo or directory.
 #[derive(Parser)]
@@ -60,6 +60,8 @@ pub(crate) enum Command {
     Projects(ProjectsArgs),
     /// List the current project's labels with their open task count.
     Labels(LabelsArgs),
+    /// The stages of the project: list, add, edit, remove and move them (`nudo stage init`).
+    Stage(StageArgs),
     /// Search titles and notes; every project, open and completed, by default.
     Search(SearchArgs),
     /// Dump every project and task as JSON.
@@ -118,29 +120,23 @@ pub(crate) struct RenameArgs {
     pub(crate) project: Option<String>,
 }
 
-/// The stages a person can set or filter by: the stages of [`StageId::FLOW`].
-#[derive(Clone, Copy, ValueEnum)]
-#[value(rename_all = "kebab-case")]
-pub(crate) enum StageArg {
-    Open,
-    NeedsInput,
-    Preparing,
-    Ready,
-    InProgress,
-    OnReview,
+/// Reads a stage id typed on the command line (`--stage`, the ids of `nudo stage`).
+fn parse_stage_id(text: &str) -> Result<StageId, String> {
+    StageId::parse(text).ok_or_else(|| fl!("cli-invalid-stage-id", id = text))
 }
 
-impl From<StageArg> for StageId {
-    fn from(arg: StageArg) -> Self {
-        match arg {
-            StageArg::Open => Self::OPEN,
-            StageArg::NeedsInput => Self::NEEDS_INPUT,
-            StageArg::Preparing => Self::PREPARING,
-            StageArg::Ready => Self::READY,
-            StageArg::InProgress => Self::IN_PROGRESS,
-            StageArg::OnReview => Self::ON_REVIEW,
-        }
+/// Where the tasks of a removed stage go: another stage, or none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MoveTo {
+    Stage(StageId),
+    NoStage,
+}
+
+fn parse_move_to(text: &str) -> Result<MoveTo, String> {
+    if text == "none" {
+        return Ok(MoveTo::NoStage);
     }
+    parse_stage_id(text).map(MoveTo::Stage)
 }
 
 #[derive(Args)]
@@ -164,8 +160,8 @@ pub(crate) struct AddArgs {
     #[arg(short, long = "label", value_name = "NAME")]
     pub(crate) labels: Vec<String>,
     /// Set its stage.
-    #[arg(long, value_enum)]
-    pub(crate) stage: Option<StageArg>,
+    #[arg(long, value_name = "ID", value_parser = parse_stage_id)]
+    pub(crate) stage: Option<StageId>,
 }
 
 #[derive(Args)]
@@ -229,8 +225,8 @@ pub(crate) struct EditArgs {
     #[arg(long = "unlabel", value_name = "NAME")]
     pub(crate) unlabels: Vec<String>,
     /// Set its stage.
-    #[arg(long, value_enum, conflicts_with = "no_stage")]
-    pub(crate) stage: Option<StageArg>,
+    #[arg(long, value_name = "ID", value_parser = parse_stage_id, conflicts_with = "no_stage")]
+    pub(crate) stage: Option<StageId>,
     /// Clear its stage.
     #[arg(long)]
     pub(crate) no_stage: bool,
@@ -556,8 +552,113 @@ pub(crate) struct LsArgs {
     #[arg(long, conflicts_with = "done")]
     pub(crate) unblocked: bool,
     /// Only tasks in this stage.
-    #[arg(long, value_enum)]
-    pub(crate) stage: Option<StageArg>,
+    #[arg(long, value_name = "ID", value_parser = parse_stage_id)]
+    pub(crate) stage: Option<StageId>,
+}
+
+/// The stages of a project (`nudo stage`), of the current one or the one given with `-p`.
+#[derive(Args)]
+pub(crate) struct StageArgs {
+    #[command(subcommand)]
+    pub(crate) action: StageAction,
+    /// The project: its name or id, instead of the current one.
+    #[arg(short, long, global = true)]
+    pub(crate) project: Option<String>,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum StageAction {
+    /// List the stages with their colours.
+    Ls,
+    /// Set up the stages of a factory (preparing, ready, in-progress, on-review) after the
+    /// ones the project has.
+    Init,
+    /// Add a stage; at the end of the list unless told otherwise.
+    Add(StageAddArgs),
+    /// Change the name, colours or blinking of a stage.
+    Edit(StageEditArgs),
+    /// Remove a stage; its tasks go where --to says.
+    Rm(StageRmArgs),
+    /// Move a stage within the list, mandatory ones included.
+    Mv(StageMvArgs),
+}
+
+#[derive(Args)]
+pub(crate) struct StageAddArgs {
+    /// The id: lowercase letters, digits and hyphens, up to 32 characters.
+    #[arg(value_parser = parse_stage_id)]
+    pub(crate) id: StageId,
+    /// What it is called when it is not its id.
+    #[arg(long)]
+    pub(crate) name: Option<String>,
+    /// Its colour on a dark terminal: six hex digits (default: the next of the stage palette).
+    #[arg(long, value_name = "HEX")]
+    pub(crate) color: Option<Rgb>,
+    /// Its colour on a light terminal.
+    #[arg(long, value_name = "HEX")]
+    pub(crate) color_light: Option<Rgb>,
+    /// Make it blink (work in progress).
+    #[arg(long)]
+    pub(crate) blink: bool,
+    /// Put it right after this stage.
+    #[arg(long, value_name = "ID", value_parser = parse_stage_id, conflicts_with = "before")]
+    pub(crate) after: Option<StageId>,
+    /// Put it right before this stage.
+    #[arg(long, value_name = "ID", value_parser = parse_stage_id)]
+    pub(crate) before: Option<StageId>,
+}
+
+#[derive(Args)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each bool is a clap command-line flag"
+)]
+pub(crate) struct StageEditArgs {
+    #[arg(value_parser = parse_stage_id)]
+    pub(crate) id: StageId,
+    /// Set its name.
+    #[arg(long, conflicts_with = "no_name")]
+    pub(crate) name: Option<String>,
+    /// Go back to showing its id.
+    #[arg(long)]
+    pub(crate) no_name: bool,
+    /// Its colour on a dark terminal: six hex digits.
+    #[arg(long, value_name = "HEX")]
+    pub(crate) color: Option<Rgb>,
+    /// Its colour on a light terminal.
+    #[arg(long, value_name = "HEX", conflicts_with = "no_color_light")]
+    pub(crate) color_light: Option<Rgb>,
+    /// Use the dark colour on a light terminal too.
+    #[arg(long)]
+    pub(crate) no_color_light: bool,
+    /// Make it blink.
+    #[arg(long, conflicts_with = "no_blink")]
+    pub(crate) blink: bool,
+    /// Stop it blinking.
+    #[arg(long)]
+    pub(crate) no_blink: bool,
+}
+
+#[derive(Args)]
+pub(crate) struct StageRmArgs {
+    #[arg(value_parser = parse_stage_id)]
+    pub(crate) id: StageId,
+    /// Where its tasks go: the id of another stage, or `none`. Needed when it has tasks.
+    #[arg(long, value_name = "ID|none", value_parser = parse_move_to)]
+    pub(crate) to: Option<MoveTo>,
+}
+
+#[derive(Args)]
+#[command(group(ArgGroup::new("place").required(true).args(["after", "before"])))]
+pub(crate) struct StageMvArgs {
+    #[arg(value_parser = parse_stage_id)]
+    pub(crate) id: StageId,
+    /// Put it right after this stage.
+    #[arg(long, value_name = "ID", value_parser = parse_stage_id)]
+    pub(crate) after: Option<StageId>,
+    /// Put it right before this stage.
+    #[arg(long, value_name = "ID", value_parser = parse_stage_id, conflicts_with = "after")]
+    pub(crate) before: Option<StageId>,
 }
 
 #[cfg(test)]
@@ -566,7 +667,9 @@ mod tests {
 
     use clap::Parser;
 
-    use super::{Cli, Command, CommentAction};
+    use nudo_core::model::StageId;
+
+    use super::{Cli, Command, CommentAction, MoveTo, StageAction};
 
     #[test]
     fn cli_definition_is_valid() {
@@ -580,6 +683,49 @@ mod tests {
             Some(Command::Comment(args)) => args.action,
             _ => panic!("not a comment command"),
         }
+    }
+
+    fn stage_action(args: &[&str]) -> (StageAction, Option<String>) {
+        let mut argv = vec!["nudo", "stage"];
+        argv.extend_from_slice(args);
+        match Cli::try_parse_from(argv).unwrap().command {
+            Some(Command::Stage(args)) => (args.action, args.project),
+            _ => panic!("not a stage command"),
+        }
+    }
+
+    #[test]
+    fn stage_commands_take_ids_and_colours_checked_at_parse_time() {
+        let (action, project) = stage_action(&["add", "qa", "--color", "#ABCDEF", "-p", "foo"]);
+        assert_eq!(project.as_deref(), Some("foo"));
+        let StageAction::Add(add) = action else {
+            panic!("not an add");
+        };
+        assert_eq!(add.id, StageId::parse("qa").unwrap());
+        assert_eq!(add.color.unwrap().to_string(), "abcdef");
+        let StageAction::Rm(rm) = stage_action(&["rm", "qa", "--to", "none"]).0 else {
+            panic!("not an rm");
+        };
+        assert_eq!(rm.to, Some(MoveTo::NoStage));
+        let StageAction::Rm(rm) = stage_action(&["rm", "qa", "--to", "ready"]).0 else {
+            panic!("not an rm");
+        };
+        assert_eq!(rm.to, Some(MoveTo::Stage(StageId::READY)));
+        for bad in [
+            &["add", "Not Valid"][..],
+            &["add", "unknown"],
+            &["add", "qa", "--color", "blue"],
+            &["rm", "qa", "--to", "Nope"],
+            &["mv", "qa"],
+            &["mv", "qa", "--after", "a", "--before", "b"],
+            &["edit", "qa", "--name", "x", "--no-name"],
+        ] {
+            let mut argv = vec!["nudo", "stage"];
+            argv.extend_from_slice(bad);
+            assert!(Cli::try_parse_from(argv).is_err(), "{bad:?}");
+        }
+        let args = ["nudo", "ls", "--stage", "qa-pass"];
+        assert!(Cli::try_parse_from(args).is_ok());
     }
 
     #[test]

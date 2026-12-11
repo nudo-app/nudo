@@ -263,13 +263,6 @@ impl Client {
     }
 
     /// Sets the stages of the project, moving the tasks of the ones that go (ADR 0112).
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the `nudo stage` commands, a later change, call it"
-        )
-    )]
     pub fn set_stages(&self, id: ProjectId, request: &SetStages) -> Result<Project> {
         self.put(&format!("/projects/{id}/stages"), request)
     }
@@ -550,7 +543,6 @@ impl Client {
         })
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "only `set_stages` uses it"))]
     fn put<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
         self.send(|| self.prepare(self.agent.put(self.url(path))).send_json(body))
     }

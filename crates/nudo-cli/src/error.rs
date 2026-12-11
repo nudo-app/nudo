@@ -223,6 +223,25 @@ impl Error {
         }
     }
 
+    /// The error with the advice that goes with a stage the project does not have or a stage
+    /// that still has tasks, if it is one of those and has no hint yet.
+    pub fn with_stage_hints(self) -> Self {
+        let reason = match &self {
+            Self::Api { reason, .. } => reason.as_ref().map(|r| r.name.clone()),
+            Self::Core(err) => err.reason().map(|r| r.reason().to_string()),
+            _ => None,
+        };
+        let hint = match (self.code(), reason.as_deref()) {
+            ("invalid", Some("stage_not_in_project")) => fl!("cli-hint-stage-not-in-project"),
+            ("stage_in_use", _) => fl!("cli-hint-stage-in-use"),
+            _ => return self,
+        };
+        if self.hint().is_some() {
+            return self;
+        }
+        self.with_hint(hint)
+    }
+
     /// Records the tasks changed before the error; nothing when there are none.
     pub fn with_applied(self, tasks: &[Task]) -> Self {
         if tasks.is_empty() {
@@ -305,6 +324,11 @@ fn localize(
             }
             None
         }
+        "stage_in_use" => {
+            let stage = quoted(text)?;
+            let tasks = text.split_once("' has ")?.1.split_once(' ')?.0;
+            Some(fl!("error-stage-in-use", stage = stage, tasks = tasks))
+        }
         "unauthorized" => Some(fl!("error-unauthorized")),
         "session_revoked" => Some(fl!("error-session-revoked")),
         "invalid_code" => Some(fl!("error-invalid-code")),
@@ -356,6 +380,14 @@ fn reasoned(reason: &Reason) -> Option<String> {
         "label_added_and_removed" => fl!("error-label-added-and-removed"),
         "unrecognized_date" => fl!("error-unrecognized-date", input = arg("input")?),
         "unrecognized_time" => fl!("error-unrecognized-time", input = arg("input")?),
+        "stage_not_in_project" => fl!(
+            "error-stage-not-in-project",
+            stage = arg("stage")?,
+            valid = arg("valid")?
+        ),
+        "mandatory_stage" => fl!("error-mandatory-stage", stage = arg("stage")?),
+        "invalid_stage_id" => fl!("error-invalid-stage-id", id = arg("id")?),
+        "too_many_stages" => fl!("error-too-many-stages", max = arg("max")?),
         _ => return None,
     })
 }
@@ -634,10 +666,63 @@ mod tests {
                 vec![("input", "late")],
                 "unrecognized time: 'late'",
             ),
+            (
+                "stage_not_in_project",
+                vec![("stage", "ready"), ("valid", "open, needs-input")],
+                "'ready' is not a stage of this project (its stages: open, needs-input)",
+            ),
+            (
+                "mandatory_stage",
+                vec![("stage", "open")],
+                "the stage 'open' is mandatory: every project has it",
+            ),
+            (
+                "invalid_stage_id",
+                vec![("id", "unknown")],
+                "invalid stage id: 'unknown'",
+            ),
+            (
+                "too_many_stages",
+                vec![("max", "32")],
+                "a project has at most 32 stages",
+            ),
         ];
         for (name, args, shown) in cases {
             assert_eq!(invalid_with(name, &args).localized(), shown, "{name}");
         }
+    }
+
+    #[test]
+    fn a_stage_in_use_names_its_tasks_and_gets_the_advice_on_where_they_go() {
+        let err = api(
+            "stage_in_use",
+            "stage 'ready' has 3 task(s): say where they go with a move",
+        );
+        assert_eq!(err.localized(), "stage 'ready' still has 3 task(s)");
+        let hinted = err.with_stage_hints();
+        assert!(hinted.hint().unwrap().contains("--to"));
+        // The text of another shape stays as the server worded it.
+        assert_eq!(api("stage_in_use", "odd").localized(), "odd");
+    }
+
+    #[test]
+    fn only_a_missing_stage_or_a_stage_in_use_gets_stage_advice() {
+        let missing = invalid_with("stage_not_in_project", &[("stage", "x"), ("valid", "y")])
+            .with_stage_hints();
+        assert!(missing.hint().unwrap().contains("nudo stage init"));
+        let kept = invalid_with("title_empty", &[]).with_stage_hints();
+        assert!(kept.hint().is_none());
+        let core = Error::from(Core::Rejected(nudo_core::Rejection::StageNotInProject {
+            stage: nudo_core::model::StageId::READY,
+            valid: "open".into(),
+        }))
+        .with_stage_hints();
+        assert!(core.hint().unwrap().contains("nudo stage ls"));
+        // A hint that is there stays.
+        let own = invalid_with("stage_not_in_project", &[("stage", "x"), ("valid", "y")])
+            .with_hint("mine")
+            .with_stage_hints();
+        assert_eq!(own.hint(), Some("mine"));
     }
 
     #[test]

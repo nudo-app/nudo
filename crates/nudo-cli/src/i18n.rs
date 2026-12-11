@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 
 use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
 use i18n_embed::{LanguageLoader, select};
-use nudo_core::model::{Project, ProjectKind, StageId};
+use nudo_core::model::{Project, ProjectKind, StageDef, StageId};
 use rust_embed::RustEmbed;
 use unic_langid::LanguageIdentifier;
 
@@ -66,6 +66,16 @@ pub fn stage_name(stage: StageId) -> String {
         StageId::ON_REVIEW => fl!("stage-on-review"),
         StageId::UNKNOWN => fl!("stage-unknown"),
         other => other.to_string(),
+    }
+}
+
+/// The name to show for a stage of a project: the name the project gave it, also for the
+/// mandatory ones; else, for the stages this build knows, [`stage_name`]'s text; else its
+/// id. `def` is the stage's definition in the project, if the project has it.
+pub fn stage_label(stage: StageId, def: Option<&StageDef>) -> String {
+    match def.and_then(|def| def.name.as_deref()) {
+        Some(name) => name.to_owned(),
+        None => stage_name(stage),
     }
 }
 
@@ -179,6 +189,34 @@ pub fn normalize(raw: &str) -> Option<LanguageIdentifier> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stage_is_called_by_its_projects_name_then_the_translated_one_then_its_id() {
+        let mut def = StageDef::TEMPLATE[1].clone();
+        assert_eq!(stage_label(def.id, Some(&def)), "ready");
+        assert_eq!(stage_label(def.id, None), "ready");
+        def.name = Some("Good to go".into());
+        assert_eq!(stage_label(def.id, Some(&def)), "Good to go");
+        // A mandatory stage takes a name too.
+        let mut open = StageDef::MANDATORY[0].clone();
+        open.name = Some("Backlog".into());
+        assert_eq!(stage_label(open.id, Some(&open)), "Backlog");
+        for (id, text) in [
+            (StageId::NEEDS_INPUT, "needs input"),
+            (StageId::IN_PROGRESS, "in progress"),
+            (StageId::ON_REVIEW, "in review"),
+            (StageId::UNKNOWN, "unknown"),
+        ] {
+            assert_eq!(stage_label(id, None), text);
+        }
+        let custom = StageId::parse("qa-pass").unwrap();
+        assert_eq!(stage_label(custom, None), "qa-pass");
+        let named = StageDef {
+            name: None,
+            ..StageDef::TEMPLATE[0].clone()
+        };
+        assert_eq!(stage_label(custom, Some(&named)), "qa-pass");
+    }
 
     #[test]
     fn every_listed_language_has_a_catalog_and_every_catalog_is_listed() {
