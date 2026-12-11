@@ -29,7 +29,7 @@
 use std::time::Instant;
 
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ratatui::layout::Position;
+use ratatui::layout::{Position, Rect};
 
 use super::{modal, mouse_list};
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
@@ -99,6 +99,17 @@ pub(super) fn add_row(app: &mut App, event: MouseEvent) {
     if let Some(chip) = chip {
         modal::click_chip(app, &chip);
     }
+}
+
+/// Whether the event is on the row of the sidebar's search, which is typing in it: the row
+/// above the lines of the last frame.
+pub(super) fn on_sidebar_field(app: &App, event: MouseEvent) -> bool {
+    let at = Position::new(event.column, event.row);
+    matches!(app.modal(), Modal::SidebarSearch(_))
+        && app.frame_map().sidebar.as_ref().is_some_and(|sidebar| {
+            let inner = sidebar.inner;
+            inner.y > 0 && Rect::new(inner.x, inner.y - 1, inner.width, 1).contains(at)
+        })
 }
 
 /// The panel under the pointer.

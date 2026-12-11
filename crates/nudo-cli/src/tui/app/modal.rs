@@ -7,6 +7,7 @@ use nudo_core::model::{
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+use super::sidebar_search::SidebarSearch;
 use super::{App, Focus};
 use crate::tui::components::color_picker::ColorPicker;
 use crate::tui::components::confirm::{self, Confirm};
@@ -339,6 +340,8 @@ pub enum Modal {
         stage: StageId,
         picker: ColorPicker,
     },
+    /// Searching the projects at the top of the sidebar (ADR 0125).
+    SidebarSearch(SidebarSearch),
 }
 
 impl Modal {
@@ -352,6 +355,27 @@ impl Modal {
                 | Self::AddLabels { .. }
                 | Self::Color { .. }
         )
+    }
+
+    /// Whether it is a search typed where it shows, in the header or at the top of the
+    /// sidebar, with the panels left to the mouse (ADR 0086, 0125).
+    pub fn typed_in_place(&self) -> bool {
+        matches!(
+            self,
+            Self::SidebarSearch(_)
+                | Self::Input(Input {
+                    kind: InputKind::Search,
+                    ..
+                })
+        )
+    }
+
+    /// The keys of the footer while [`Self::typed_in_place`].
+    pub fn typed_hint(&self) -> String {
+        match self {
+            Self::SidebarSearch(_) => fl!("tui-sidebar-search-hint"),
+            _ => fl!("tui-search-hint"),
+        }
     }
 
     /// Whether it is the new-task input, the one input that has buttons to click.
@@ -382,7 +406,7 @@ impl App {
             Modal::None => {
                 self.key_action(key).is_some_and(Action::may_write) || self.enter_sends_answer(key)
             }
-            Modal::Help(_) => false,
+            Modal::Help(_) | Modal::SidebarSearch(_) => false,
             Modal::Input(input) => input.may_write(key),
             Modal::Pick(_) => key.code == KeyCode::Enter,
             Modal::Labels(picker) | Modal::AddLabels { picker, .. } => picker.may_write(key),

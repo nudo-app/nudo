@@ -792,8 +792,6 @@ tui-picker-no-parent = No parent task
 tui-picker-has-subtasks = Has subtasks, so it cannot go under another task
 tui-picker-parent = Under: { $title }
 tui-picker-project = Project: { $name }
-tui-picker-goto-title = Go to project
-tui-picker-goto-hint = enter open · esc cancel
 # Title of the picker that adds a dependency; `$title` is the task that will depend on the one chosen.
 tui-picker-depend-title = Make “{ $title }” depend on
 tui-picker-depend-hint = enter add · esc cancel
@@ -874,8 +872,12 @@ tui-hint-delete = delete
 tui-hint-completed = completed
 # Footer hint on `s`: search the tasks.
 tui-hint-search = search
+# Footer hint on `s` with the focus on the sidebar: search the projects. Also the faint word in the field while it is empty.
+tui-hint-search-projects = search projects
 # Footer hints while the search is typed in the header: `enter` keeps what is searched for, `esc` clears it, the arrows move through the results. Items are split on " · ", and each into its key and what it does on its first space.
 tui-search-hint = enter keep · esc clear · ↑↓ results
+# Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
+tui-sidebar-search-hint = enter open · esc close · ↑↓ choose
 # Footer hint on `q`: quit.
 tui-hint-quit = quit
 # Footer hint on `?`: open the help popup.
@@ -911,14 +913,13 @@ tui-help-move-task = Move to a task or project
 tui-help-depend = Depend on another task
 tui-help-labels = Add or remove labels (open task: also l)
 tui-help-label-filter = Filter by labels (esc clears)
-tui-help-goto = Go to a project
 tui-help-delete = Delete (sidebar: project)
 tui-help-reorder = Move task down / up
 tui-help-undo = Undo last change
 # Key `c`: which completed tasks to show.
 tui-help-cycle-done = Done: today/yesterday, all, none…
 tui-help-factory = Factory view: tasks grouped by stage
-tui-help-search = Search (esc clears)
+tui-help-search = Search (sidebar: projects; esc clears)
 tui-help-help = Help
 tui-help-reload = Reload
 tui-help-sidebar = Show / hide sidebar

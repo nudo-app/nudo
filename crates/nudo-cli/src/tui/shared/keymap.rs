@@ -90,7 +90,6 @@ actions! {
     EditLabels,
     /// Opens the picker of the labels to filter the list by.
     FilterLabels,
-    Goto,
     Delete,
     /// Moves the task one place down or up among its siblings.
     ReorderDown,
@@ -148,7 +147,7 @@ pub const PAGE_LINES: usize = PAGE.unsigned_abs();
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Writes {
     /// It writes, or reads a value that a write on its way could change: it waits.
-    /// Quitting waits for the writes to end, and `g` lists the projects a move may change.
+    /// Quitting waits for the writes to end, and `m` lists the projects a move may change.
     Maybe,
     /// It moves around or changes what the screen shows: it goes ahead. `J`/`K` are here:
     /// they only move the task on screen, and the write goes later, once they stop; see
@@ -282,7 +281,6 @@ pub const BINDINGS: &[Binding] = &[
         .help("L", || fl!("tui-help-labels"))
         .on_subtask(),
     bind(&[Char('l')], FilterLabels, Writes::No).help("l", || fl!("tui-help-label-filter")),
-    bind(&[Char('g')], Goto, Writes::Maybe).help("g", || fl!("tui-help-goto")),
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     bind(&[KeyCode::Delete, Backspace], Delete, Writes::Maybe)
         .help("del | bksp", || fl!("tui-help-delete"))
@@ -343,7 +341,7 @@ pub struct HelpGroup {
 pub const HELP: &[HelpGroup] = &[
     HelpGroup {
         title: || fl!("tui-help-group-navigation"),
-        actions: &[MoveDown, Top, Goto, NextLink, GoBack],
+        actions: &[MoveDown, Top, NextLink, GoBack],
     },
     HelpGroup {
         title: || fl!("tui-help-group-views"),
@@ -485,7 +483,6 @@ mod tests {
                 Move,
                 Depend,
                 EditLabels,
-                Goto,
                 Delete,
                 Undo,
             ]

@@ -5,13 +5,14 @@
 use nudo_core::model::Rgb;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::frame_map::HeaderButton;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::header::HeaderProps;
+use crate::tui::view::search_field::search_field;
 
 /// What the header shows of the label filter.
 #[derive(Debug, Clone, Copy)]
@@ -80,7 +81,7 @@ pub(super) struct Laid {
 /// `✕` that clears it; the labels of the filter as pills, each of which takes itself off
 /// the filter when clicked, then the `✕` that clears them; and which completed tasks show,
 /// which a click moves on, with the `✕` that hides them. With a `room`, the columns of a
-/// line, a search wider than it shows only the part around its cursor (see [`window`]).
+/// line, a search wider than it shows only the part around its cursor (see [`search_field`]).
 pub(super) fn pieces(props: &HeaderProps, room: Option<usize>) -> Vec<Piece> {
     let mut pieces = Vec::new();
     if let Some(text) = props.search {
@@ -103,82 +104,29 @@ fn clear(theme: Theme) -> Span<'static> {
 /// is not being typed.
 fn search_piece(props: &HeaderProps, text: &str, room: Option<usize>) -> Piece {
     let filter = &props.filter;
-    let theme = filter.theme;
     let mut piece = Piece::new(2);
-    // The `/` before it, and the `✕` after it with its gap.
-    let around = 1 + if filter.buttons { 1 + CLEAR.width() } else { 0 };
-    let cursor = props.search_cursor.map(|at| at.min(text.len()));
-    let (shown, caret) = match room {
-        Some(room) => window(text, cursor.unwrap_or(0), room.saturating_sub(around)),
-        None => {
-            let at = cursor.unwrap_or(0);
-            (text.to_string(), text.get(..at).unwrap_or(text).width())
-        }
-    };
-    let span = Span::styled(format!("/{shown}"), Style::new().fg(theme.warning()));
+    let trailing = if filter.buttons { 1 + CLEAR.width() } else { 0 };
+    let field = search_field(
+        text,
+        props.search_cursor,
+        room,
+        trailing,
+        &fl!("tui-hint-search"),
+        filter.theme,
+    );
     if filter.buttons {
         // A click on it types in it again.
-        piece.button(span, HeaderButton::Search);
+        piece.button(field.text, HeaderButton::Search);
     } else {
-        piece.push(span);
+        piece.push(field.text);
     }
-    if cursor.is_some() {
-        piece.caret = Some(1 + caret);
-        // Empty while it is typed, a faint word says what it is for; it is not text.
-        if text.is_empty() {
-            piece.push(Span::styled(fl!("tui-hint-search"), theme.dim()));
-        }
-    }
+    piece.caret = field.caret;
+    piece.spans.extend(field.hint);
     if filter.buttons {
         piece.push(Span::raw(" "));
-        piece.button(clear(theme), HeaderButton::ClearSearch);
+        piece.button(clear(filter.theme), HeaderButton::ClearSearch);
     }
     piece
-}
-
-/// The part of `text` that fits `room` columns with the cursor, at byte `at`, in it, and
-/// the cursor's column within that part. All of it when it fits with a column for a cursor
-/// at its end; else a `…` stands for each cut side, and the part keeps as much as fits
-/// before the cursor and then after it.
-fn window(text: &str, at: usize, room: usize) -> (String, usize) {
-    let (before, after) = text.split_at(at);
-    if text.width() < room {
-        return (text.to_string(), before.width());
-    }
-    let before: Vec<char> = before.chars().collect();
-    let after: Vec<char> = after.chars().collect();
-    let char_width = |c: char| c.width().unwrap_or(0);
-    // The cell under the cursor: its character's, or a blank one after the text.
-    let (mut start, mut end) = (before.len(), usize::from(!after.is_empty()));
-    let mut used = after.first().map_or(1, |&c| char_width(c));
-    let cuts = |start: usize, end: usize| usize::from(start > 0) + usize::from(end < after.len());
-    while start > 0 {
-        let w = char_width(before[start - 1]);
-        if used + w + cuts(start - 1, end) > room {
-            break;
-        }
-        used += w;
-        start -= 1;
-    }
-    while end < after.len() {
-        let w = char_width(after[end]);
-        if used + w + cuts(start, end + 1) > room {
-            break;
-        }
-        used += w;
-        end += 1;
-    }
-    let mut shown = String::new();
-    if start > 0 {
-        shown.push('…');
-    }
-    shown.extend(&before[start..]);
-    let caret = shown.width();
-    shown.extend(&after[..end]);
-    if end < after.len() {
-        shown.push('…');
-    }
-    (shown, caret)
 }
 
 /// The labels of the filter as pills (with round caps when `rounded`), each a button that

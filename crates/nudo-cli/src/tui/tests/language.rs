@@ -112,6 +112,13 @@ macro_rules! language_layout_tests {
 
         #[test]
         #[ignore = "run by run_in_child, in a process that speaks the language"]
+        fn the_sidebar_search_fits_its_column() {
+            super::language::speak($lang);
+            super::language::sidebar_search_fits();
+        }
+
+        #[test]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn the_date_buttons_write_words_the_parser_reads() {
             super::language::speak($lang);
             super::language::date_buttons_parse();
@@ -340,20 +347,30 @@ pub(super) fn assert_help_is_whole(screen: &str) {
     }
 }
 
+/// The search of the sidebar: its empty field, with the faint word, and the footer's hint fit
+/// the sidebar's column (32 columns, 30 inside), whatever the language.
+pub(super) fn sidebar_search_fits() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Left));
+    f.app.handle_key(key(KeyCode::Char('s')));
+    assert!(matches!(f.app.modal(), Modal::SidebarSearch(_)));
+    let screen = render(&mut f.app, 100, 24);
+    let faint = format!("/{}", fl!("tui-hint-search-projects"));
+    let field = screen
+        .lines()
+        .find(|line| line.contains(&faint))
+        .unwrap_or_else(|| panic!("{faint} in:\n{screen}"));
+    assert!(faint.width() <= 30, "{faint} is wider than the sidebar");
+    assert!(field.contains(&format!("│{faint}")), "{field}");
+    let hint = fl!("tui-sidebar-search-hint").replace(" · ", "  ");
+    assert!(screen.contains(&hint), "{hint} in:\n{screen}");
+    each_size(&mut f.app, |width, _, screen| {
+        assert_fits(screen, width, "sidebar search");
+    });
+}
+
 pub(super) fn pickers_fit() {
     let mut f = fixture();
-    f.app.handle_key(key(KeyCode::Char('g')));
-    let screen = render(&mut f.app, 60, 16);
-    assert!(screen.contains(&fl!("tui-picker-goto-title")), "{screen}");
-    assert!(
-        screen.contains(&fl!("tui-picker-goto-hint").replace(" · ", "   ")),
-        "{screen}"
-    );
-    assert!(screen.contains(&fl!("inbox-name")), "{screen}");
-    each_size(&mut f.app, |width, _, screen| {
-        assert_fits(screen, width, "goto");
-    });
-    f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Char('m')));
     let screen = render(&mut f.app, 60, 16);
     assert!(

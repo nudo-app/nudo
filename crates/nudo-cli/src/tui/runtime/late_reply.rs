@@ -4,7 +4,7 @@
 //! The answer to the question for the colours (`OSC 10` and `OSC 11`, then `DA1`) comes
 //! after the 300 ms the TUI waits for it when the link is slow, and by then the question is
 //! over: crossterm reads `ESC ]` as `Alt+]`, the text as the keys it spells (`1`, `0`, `r`,
-//! `g`... which are the views, the reload and "Go to project"), and the terminator as
+//! `g`... some of which are the views and the reload), and the terminator as
 //! `Alt+\` (ST) or `Ctrl+g` (BEL, which the keymap does not tell from `g`). The filter
 //! holds what could be the start of such an answer and swallows it once it ends; whatever
 //! turns out to be something else, a real key, is given back in order (ADR 0110).

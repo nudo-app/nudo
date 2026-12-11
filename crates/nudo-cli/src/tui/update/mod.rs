@@ -17,7 +17,7 @@ use nudo_core::model::Task;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
-use super::app::{App, Focus, InputKind, Modal, Row, is_interrupt};
+use super::app::{App, Focus, Modal, Row, is_interrupt};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::Action;
 use crate::tui::shared::msg::Msg;
@@ -63,8 +63,8 @@ fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
 /// the panels; anything open also lets go of a scrollbar held. The exceptions are the
 /// new-task input, whose buttons can be clicked (ADR 0042); the dashboard, whose « and tabs
 /// can (ADR 0085); a popup, which a press outside closes, a press on a row of labels
-/// checks, and the wheel moves through; and the search input, which a press leaves before
-/// it acts and the wheel scrolls under (ADR 0086). `now` is when the event arrived, to
+/// checks, and the wheel moves through; and the search input, in the header or the sidebar, which a press
+/// leaves before it acts and the wheel scrolls under (ADR 0086, 0125). `now` is when the event arrived, to
 /// tell a double click.
 fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     if app.modal().is_add_input() {
@@ -93,15 +93,15 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
         };
         return dispatch_key(app, KeyEvent::from(key));
     }
-    // The search is typed in the header, and leaves the panels to the mouse: a press keeps
-    // what is searched for and leaves the input; the wheel scrolls under it.
-    if let Modal::Input(input) = app.modal()
-        && input.kind == InputKind::Search
-        && !app.dashboard().is_open()
-    {
+    // The search is typed in the header or at the top of the sidebar, and leaves the panels
+    // to the mouse: a press leaves the input, keeping what is searched for in the header, and
+    // then acts; the wheel scrolls under it. A press on the sidebar's field is typing in it.
+    if app.modal().typed_in_place() && !app.dashboard().is_open() {
         match event.kind {
+            MouseEventKind::Down(_) if mouse::on_sidebar_field(app, event) => return None,
             MouseEventKind::Down(_) => {
                 app.take_modal();
+                app.reveal_sidebar_again();
             }
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 return mouse::mouse(app, event, now);

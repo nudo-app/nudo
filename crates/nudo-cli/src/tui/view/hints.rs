@@ -32,7 +32,7 @@ pub(in crate::tui) fn footer_hints(context: HintContext) -> Vec<(&'static str, S
     };
     actions
         .into_iter()
-        .filter(|a| !(context.factory && *a == Action::Search))
+        .filter(|a| !(context.factory && focus != Focus::Sidebar && *a == Action::Search))
         .filter_map(|action| {
             let (key, what) = action.hint()?;
             Some((key, hint_label(action, what, context)))
@@ -93,6 +93,7 @@ fn hint_label(action: Action, what: String, context: HintContext) -> String {
     match (action, target) {
         (Action::FocusRight, _) if focus == Focus::Sidebar => fl!("tui-hint-tasks"),
         (Action::EditTitle, _) if focus == Focus::Sidebar => fl!("tui-hint-rename"),
+        (Action::Search, _) if focus == Focus::Sidebar => fl!("tui-hint-search-projects"),
         (Action::FocusLeft, _) if to_parent => fl!("tui-hint-parent"),
         (Action::Back, _) if focus == Focus::List && !task_open => fl!("tui-hint-clear"),
         (Action::ToggleDone, Target::Task { completed: true }) => fl!("tui-hint-undone"),

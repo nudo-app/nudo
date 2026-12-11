@@ -1,0 +1,16 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "40x12: the search over the whole width, empty, with the current view highlighted"
+---
+| ⚙ nudo [git] (/srv/code/nudo)          |
+| done: today                            |
+|                                        |
+|/search projects                        |
+|  All                                7  |
+|──────────────────────────────────────  |
+|  Inbox                                 |
+|────────────────────────────────────── █|
+|▌ nudo                               5 █|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  enter open  esc close  ↑↓ choose      |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

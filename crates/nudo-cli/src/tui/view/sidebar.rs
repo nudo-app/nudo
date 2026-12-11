@@ -1,7 +1,7 @@
 //! The sidebar: the logo, then the views with their counts, the current one marked.
 
 use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
@@ -9,6 +9,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::logo::logo_lines;
 use super::panel::{PanelScrollbar, bar_against_frame, panel};
+use super::search_field::search_field;
 use crate::tui::app::View;
 use crate::tui::app::frame_map::{PanelMap, PanelScroll, Scroll, ScrollPanel};
 use crate::tui::shared::text::{to_u16, truncate};
@@ -32,11 +33,28 @@ pub(in crate::tui) struct SidebarEntry {
     pub home: bool,
 }
 
+/// The search at the top of the sidebar: what is typed and where the cursor is in it, a byte
+/// offset.
+pub(in crate::tui) struct SidebarSearchProps {
+    pub text: String,
+    pub cursor: usize,
+}
+
+/// What the sidebar drew: where its views are, its scrollbar, and the cursor of its search.
+pub(in crate::tui) struct SidebarDrawn {
+    pub views: PanelMap<View>,
+    pub scrollbar: Option<PanelScroll>,
+    pub caret: Option<Position>,
+}
+
 /// The views, in sidebar order, and how the sidebar sits on screen.
 pub(in crate::tui) struct SidebarView {
     pub entries: Vec<SidebarEntry>,
-    /// The view the list shows.
+    /// The view marked: the one the list shows, or the one the search highlights.
     pub current: View,
+    /// The search open at the top of the sidebar, if any. With text, the entries are the
+    /// matches: no separator groups them, and without any the line "No match" shows.
+    pub search: Option<SidebarSearchProps>,
     /// Where the pen is while the logo draws itself; `None` once it is done.
     pub logo_step: Option<usize>,
     pub theme: Theme,
@@ -65,7 +83,9 @@ struct Lines {
 
 impl SidebarView {
     /// Draws the views in `area`, scrolled from `scroll`, which it settles for this frame,
-    /// and returns where it drew them and its scrollbar, if it has one, for the mouse. Over the whole width it has no frame,
+    /// and returns where it drew them, its scrollbar, if it has one, for the mouse, and the
+    /// cursor of its search. With a search, its field takes the first row inside, above the
+    /// logo, which does not scroll. Over the whole width it has no frame,
     /// as a lone list or detail: a blank row on top, so the views start where the list rows
     /// do, and the last column left for the scrollbar.
     pub(in crate::tui) fn render(
@@ -73,8 +93,8 @@ impl SidebarView {
         area: Rect,
         buf: &mut Buffer,
         scroll: &mut Scroll,
-    ) -> (PanelMap<View>, Option<PanelScroll>) {
-        let inner = if self.framed {
+    ) -> SidebarDrawn {
+        let whole = if self.framed {
             panel(area, buf, self.focused, self.theme)
         } else {
             Rect {
@@ -84,6 +104,7 @@ impl SidebarView {
                 ..area
             }
         };
+        let (caret, inner) = self.draw_field(whole, buf);
         let lines = self.lines(inner);
         let total = lines.text.len();
         let offset = sidebar_scroll(scroll, self.current, lines.current, total, inner.height);
@@ -107,14 +128,56 @@ impl SidebarView {
             inner,
             lines: lines.take(inner.height as usize).collect(),
         };
-        (views, scrollbar)
+        SidebarDrawn {
+            views,
+            scrollbar,
+            caret,
+        }
+    }
+
+    /// The search's field on the first row of `inner`, if it is open: the cursor's place, and
+    /// the rows left for the views.
+    fn draw_field(&self, inner: Rect, buf: &mut Buffer) -> (Option<Position>, Rect) {
+        let Some(search) = &self.search else {
+            return (None, inner);
+        };
+        let field = search_field(
+            &search.text,
+            Some(search.cursor),
+            Some(inner.width as usize),
+            0,
+            &fl!("tui-hint-search-projects"),
+            self.theme,
+        );
+        let mut spans = vec![field.text];
+        spans.extend(field.hint);
+        let row = Rect {
+            height: inner.height.min(1),
+            ..inner
+        };
+        Paragraph::new(Line::from(spans)).render(row, buf);
+        let caret = field
+            .caret
+            .map(|col| Position::new(inner.x + to_u16(col), inner.y))
+            .filter(|at| row.height > 0 && at.x < inner.right());
+        let rest = Rect {
+            y: inner.y + row.height,
+            height: inner.height - row.height,
+            ..inner
+        };
+        (caret, rest)
     }
 
     /// The logo, the version, the connection and a separator, always: a short sidebar
     /// scrolls rather than hide them; then the smart views, the inbox and the projects, a
-    /// separator after the smart views and another after the inbox.
+    /// separator after the smart views and another after the inbox. With a search that has text,
+    /// only the matches, with no separator.
     fn lines(&self, inner: Rect) -> Lines {
         let width = inner.width as usize;
+        let grouped = self
+            .search
+            .as_ref()
+            .is_none_or(|s| s.text.trim().is_empty());
         let separator = || Line::styled("─".repeat(width.saturating_sub(1)), self.theme.dim());
         let mut text = logo_lines(self.logo_step, self.theme);
         text.push(Line::styled(
@@ -126,7 +189,7 @@ impl SidebarView {
         let mut views = Vec::new();
         let mut current = None;
         for (i, entry) in self.entries.iter().enumerate() {
-            if i == 3 {
+            if grouped && i == 3 {
                 text.push(separator());
             }
             views.resize(text.len(), None);
@@ -142,9 +205,13 @@ impl SidebarView {
                 });
             }
             text.push(entry_line(entry, is_current, width, self.theme));
-            if i == 3 && self.entries.len() > 4 {
+            if grouped && i == 3 && self.entries.len() > 4 {
                 text.push(separator());
             }
+        }
+        if !grouped && self.entries.is_empty() {
+            let none = format!("  {}", fl!("tui-picker-no-match"));
+            text.push(Line::styled(none, self.theme.dim()));
         }
         views.resize(text.len(), None);
         Lines {
@@ -279,6 +346,7 @@ mod tests {
         SidebarView {
             entries,
             current,
+            search: None,
             logo_step: None,
             theme: Theme::default(),
             focused: true,
@@ -338,7 +406,11 @@ mod tests {
         let area = Rect::new(0, 0, 20, 10);
         let mut buf = Buffer::empty(area);
         let mut scroll = Scroll::default();
-        let (map, scrollbar) = sidebar(7, last).render(area, &mut buf, &mut scroll);
+        let SidebarDrawn {
+            views: map,
+            scrollbar,
+            ..
+        } = sidebar(7, last).render(area, &mut buf, &mut scroll);
         assert_eq!(map.inner, Rect::new(1, 1, 18, 8));
         let scrollbar = scrollbar.expect("the views do not fit");
         assert_eq!(scrollbar.track, Rect::new(19, 1, 1, 8));

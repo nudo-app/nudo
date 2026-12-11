@@ -26,7 +26,7 @@ use super::write;
 use crate::error::{Error, Result};
 use crate::theme::Loaded;
 use crate::tui::app::frame_map::FrameMap;
-use crate::tui::app::{App, Focus, InputKind, Live, Modal};
+use crate::tui::app::{App, Focus, Live, Modal};
 use crate::tui::shared::anim;
 use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
@@ -241,13 +241,13 @@ pub(in crate::tui) fn on_live(app: &mut App, event: LiveEvent, shown_by: u64) ->
 /// Whether mouse reporting is on. Captured, clicks reach the panels and the wheel arrives
 /// as mouse events, which scroll the panel under the pointer. It is on with nothing open
 /// over the panels, with the new-task input, for the buttons below it (ADR 0042), with a
-/// popup, which a click outside closes, and with the search, typed in the header, which a
-/// click elsewhere leaves (ADR 0086). The other inputs and the screens before the data
+/// popup, which a click outside closes, and with the search, typed in the header or at the top
+/// of the sidebar, which a click elsewhere leaves (ADR 0086, 0125). The other inputs and the screens before the data
 /// leave it off: there the terminal turns the wheel into arrow keys, and text can be
 /// selected without the terminal's bypass modifier.
 pub(in crate::tui) fn wants_mouse(app: &App) -> bool {
-    let search = matches!(app.modal(), Modal::Input(input) if input.kind == InputKind::Search);
-    (*app.modal() == Modal::None || app.modal().is_add_input() || search || app.modal().is_popup())
+    let modal = app.modal();
+    (*modal == Modal::None || modal.is_add_input() || modal.typed_in_place() || modal.is_popup())
         && app.session().is_ready()
 }
 

@@ -431,6 +431,10 @@ fn replacing(all: &[&str], old: &str, new: &str) -> Vec<String> {
         .collect()
 }
 
+fn refs(all: &[String]) -> Vec<&str> {
+    all.iter().map(String::as_str).collect()
+}
+
 /// `first`, then `rest`.
 fn after(first: &[&str], rest: &[&str]) -> Vec<String> {
     first.iter().chain(rest).map(ToString::to_string).collect()
@@ -441,12 +445,14 @@ fn the_sidebar_offers_the_way_back_and_the_global_keys() {
     let mut f = fixture();
     press(&mut f, KeyCode::Char('1'));
     press(&mut f, KeyCode::Left);
-    assert_eq!(hints(&f.app), after(&["→ tasks"], &GLOBAL_HINTS));
+    // In the sidebar, `s` searches the projects.
+    let global = replacing(&GLOBAL_HINTS, "s search", "s search projects");
+    assert_eq!(hints(&f.app), after(&["→ tasks"], &refs(&global)));
 
     press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Char('4'));
     press(&mut f, KeyCode::Left);
-    assert_eq!(hints(&f.app), after(&["→ tasks"], &GLOBAL_HINTS));
+    assert_eq!(hints(&f.app), after(&["→ tasks"], &refs(&global)));
 }
 
 #[test]

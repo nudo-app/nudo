@@ -10,7 +10,7 @@ use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use super::select::{DetailText, ListText};
-use super::{App, Chip, CommentAnchor, DetailItem, Focus, InputKind, Modal, View};
+use super::{App, Chip, CommentAnchor, DetailItem, Focus, Modal, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
 
@@ -23,6 +23,8 @@ use crate::tui::components::text_input::InputDrawn;
 #[derive(Debug, Clone, Default)]
 pub struct FrameMap {
     pub sidebar: Option<PanelMap<View>>,
+    /// Where the cursor of the sidebar's search is, while it is open.
+    pub sidebar_cursor: Option<Position>,
     /// The row each line of the list shows.
     pub list: Option<PanelMap<usize>>,
     /// The id and the title of each task of the list on screen, to select them. Shared like
@@ -116,14 +118,13 @@ impl App {
     /// Whether a mouse event would write as things are now: a press on a label's pill in
     /// the open task, which takes that label off it, or on the send button of a question,
     /// which answers it, with nothing open over the panels or
-    /// with the search input open, which a press closes before it acts (ADR 0086). Over
+    /// with a search input open, which a press closes before it acts (ADR 0086, 0125). Over
     /// anything else open the mouse writes nothing.
     pub fn mouse_may_write(&self, event: MouseEvent) -> bool {
         let at = Position::new(event.column, event.row);
         let open = match &self.modal {
             Modal::None => true,
-            Modal::Input(input) => input.kind == InputKind::Search && !self.dashboard.is_open(),
-            _ => false,
+            modal => modal.typed_in_place() && !self.dashboard.is_open(),
         };
         let map = &self.frame_map;
         let on_pill = map.detail_labels.iter().any(|(area, _)| area.contains(at));

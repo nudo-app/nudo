@@ -64,6 +64,7 @@ mod scrolling;
 mod search;
 pub(in crate::tui) mod select;
 mod session;
+mod sidebar_search;
 mod task_index;
 /// Stand-ins for the state set outside key handling, for the tests to reach it.
 #[cfg(test)]
@@ -94,6 +95,7 @@ pub use search::SEARCH_DEBOUNCE;
 pub use search::SearchState;
 use select::Selection;
 pub use session::{LoadState, Session};
+pub use sidebar_search::SidebarSearch;
 pub use views::{CompletedFilter, View};
 
 pub struct App {

@@ -58,10 +58,6 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             id: task.id,
             project: task.project_id,
         }),
-        Goto => {
-            start_goto(app);
-            None
-        }
         FilterLabels => {
             app.open_label_filter();
             None
@@ -404,15 +400,6 @@ fn start_depend(app: &mut App, task: Task) {
         title: task.title,
     };
     app.open(Modal::Pick(Picker::new(purpose, targets)));
-}
-
-/// Opens the popup that jumps to a project: all of them, inbox first.
-fn start_goto(app: &mut App) {
-    let targets = picker_targets(app, |_| true)
-        .into_iter()
-        .map(|(id, name)| (Destination::Project(id), name))
-        .collect();
-    app.open(Modal::Pick(Picker::new(Purpose::Goto, targets)));
 }
 
 /// The projects that `keep` keeps, in sidebar order, with the names to show in the

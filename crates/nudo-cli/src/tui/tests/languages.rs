@@ -147,7 +147,7 @@ macro_rules! wide_language_tests {
         fn the_picker_cursor_follows_wide_text() {
             speak($lang);
             let mut f = fixture();
-            f.app.handle_key(key(KeyCode::Char('g')));
+            f.app.handle_key(key(KeyCode::Char('m')));
             let at = |app: &mut App| {
                 let mut terminal = Terminal::new(TestBackend::new(60, 16)).unwrap();
                 draw(&mut terminal, app);

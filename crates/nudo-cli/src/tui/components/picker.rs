@@ -50,8 +50,6 @@ impl Destination {
 pub enum Purpose {
     /// Move the task to the destination.
     Move { id: TaskId, title: String },
-    /// Open the project as the view.
-    Goto,
     /// Make the task depend on the task chosen.
     DependOn { id: TaskId, title: String },
     /// Move the open tasks of the stage being deleted to the stage chosen, or to none, and
@@ -319,7 +317,6 @@ impl Picker {
                 ),
                 fl!("tui-picker-move-hint"),
             ),
-            Purpose::Goto => (fl!("tui-picker-goto-title"), fl!("tui-picker-goto-hint")),
             Purpose::StageTasks { name, .. } => (
                 fl!(
                     "tui-picker-stage-title",
@@ -379,7 +376,7 @@ fn rank_folded(name: &str, query: &str) -> Option<usize> {
 /// How well `query` matches `name` word by word: the words of the query, split on spaces,
 /// must each match as [`rank`] says, and the result is the worst of their ranks. `None`
 /// when a word does not match, and `Some(0)` when the query has no words.
-pub(super) fn rank_words(name: &str, query: &str) -> Option<usize> {
+pub(in crate::tui) fn rank_words(name: &str, query: &str) -> Option<usize> {
     query
         .split(' ')
         .filter(|word| !word.is_empty())
@@ -426,9 +423,15 @@ mod tests {
         }
     }
 
-    /// A goto picker over projects with these names, and their targets in the same order.
+    /// A picker over projects with these names, shown as they are, and their targets in the same
+    /// order.
     fn picker(names: &[&str]) -> (Picker, Vec<Destination>) {
-        picker_for(Purpose::Goto, names)
+        let purpose = Purpose::StageTasks {
+            project: ProjectId::now_v7(),
+            stage: StageId::READY,
+            name: "ready".into(),
+        };
+        picker_for(purpose, names)
     }
 
     fn picker_for(purpose: Purpose, names: &[&str]) -> (Picker, Vec<Destination>) {
@@ -562,7 +565,6 @@ mod tests {
         assert_eq!(p.query(), "");
         assert_eq!(names(&p), ["Inbox", "nudo", "other"]);
         assert_eq!(p.selected(), Some(ids[0]));
-        assert_eq!(p.purpose(), &Purpose::Goto);
     }
 
     #[test]
@@ -804,18 +806,6 @@ mod tests {
                 "Project: renamed"
             ]
         );
-    }
-
-    #[test]
-    fn the_goto_popup_has_its_title_hint_and_the_projects() {
-        let (mut p, _) = picker(&["Inbox", "nudo", "other"]);
-        let (screen, _) = draw(&mut p, 60, 16);
-        assert!(screen.contains("Go to project"), "{screen}");
-        assert!(screen.contains("enter open   esc cancel"), "{screen}");
-        assert!(screen.contains("Inbox"), "{screen}");
-        assert!(screen.contains("nudo"), "{screen}");
-        assert!(!screen.contains('>'), "{screen}");
-        assert!(!screen.contains(['│', '┌', '└']), "{screen}");
     }
 
     #[test]

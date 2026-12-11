@@ -800,14 +800,28 @@ fn label_picker() {
 }
 
 #[test]
-fn goto_picker() {
+fn sidebar_search() {
     let mut f = standard(100, 20);
-    f.press(KeyCode::Char('g'));
+    f.press(KeyCode::Left);
+    f.press(KeyCode::Char('s'));
     type_text(&mut f.app, "o");
-    assert!(matches!(f.app.modal(), Modal::Pick(picker) if picker.query() == "o"));
+    assert!(matches!(f.app.modal(), Modal::SidebarSearch(_)));
     assert_screen(
-        "goto_picker",
-        "the project picker of `g`, narrowed by typing `o`",
+        "sidebar_search",
+        "the search at the top of the sidebar, narrowed by typing `o`, with the first match highlighted",
+        &mut f,
+    );
+}
+
+#[test]
+fn sidebar_search_narrow() {
+    let mut f = standard(40, 12);
+    f.press(KeyCode::Left);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
+    f.press(KeyCode::Char('/'));
+    assert_screen(
+        "sidebar_search_narrow",
+        "the search over the whole width, empty, with the current view highlighted",
         &mut f,
     );
 }

@@ -90,8 +90,8 @@ fn an_open_input_takes_the_keys_until_esc_closes_it() {
 
 #[test]
 fn ctrl_c_quits_whatever_is_open() {
-    // Nothing, the add input, the help, the project picker and the search.
-    for keys in ["", "a", "?", "g", "s"] {
+    // Nothing, the add input, the help, the move picker and the search.
+    for keys in ["", "a", "?", "m", "s"] {
         let mut f = fixture();
         for c in keys.chars() {
             f.press(KeyCode::Char(c));

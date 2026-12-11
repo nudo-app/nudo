@@ -34,7 +34,7 @@ use list::TaskList;
 use panel::{PanelProps, PanelScrollbar};
 use panels::Panels;
 use row_layout::{RowContext, TaskSource};
-use sidebar::{SidebarEntry, SidebarView};
+use sidebar::{SidebarEntry, SidebarSearchProps, SidebarView};
 
 // The modules the TUI's tests reach into are visible to them; the others are the view's.
 mod dashboard;
@@ -70,6 +70,7 @@ mod panels;
 mod pills;
 mod project_title;
 pub(in crate::tui) mod row_layout;
+mod search_field;
 mod sidebar;
 pub(in crate::tui) mod task_row;
 mod task_tree;
@@ -122,6 +123,9 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         }
         header.render(header_area, frame.buffer_mut());
         panels::draw_body(app, &panels, &mut map, body, frame.buffer_mut());
+        if let Some(at) = map.sidebar_cursor {
+            frame.set_cursor_position(at);
+        }
     }
 
     if let Some((column, row)) = footer.cursor() {
@@ -129,29 +133,12 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         frame.set_cursor_position((x, footer_area.y + row));
     }
     map.add_chips = footer.chips(footer_area);
-    let surface = app.chrome().theme().popup();
-    frame
-        .buffer_mut()
-        .set_style(footer_area, ratatui::style::Style::new().bg(surface));
-    // The row above is half of it: its lower half takes the band's color, so the band
-    // starts half a row above the text.
-    if band_area.height > 0 {
-        let style = ratatui::style::Style::new().fg(surface);
-        for x in band_area.left()..band_area.right() {
-            frame.buffer_mut()[(x, band_area.y)]
-                .set_symbol("▄")
-                .set_style(style);
-        }
-    }
-    // Below the text goes the same: the upper half of the last row takes the band's color.
-    if footer_area.bottom() < band_area.bottom() {
-        let style = ratatui::style::Style::new().fg(surface);
-        for x in band_area.left()..band_area.right() {
-            frame.buffer_mut()[(x, band_area.bottom() - 1)]
-                .set_symbol("▀")
-                .set_style(style);
-        }
-    }
+    paint_band(
+        frame.buffer_mut(),
+        band_area,
+        footer_area,
+        app.chrome().theme(),
+    );
     footer.render(footer_area, frame.buffer_mut());
     let theme = app.chrome().theme();
     // A popup darkens what is behind it, which it holds the keys of.
@@ -193,12 +180,35 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     map
 }
 
+/// The footer's band: `footer_area` on the popup surface, with the row above `band_area`'s
+/// text half of it (its lower half takes the band's color, so the band starts half a row above
+/// the text) and the row below the other half.
+fn paint_band(buf: &mut Buffer, band_area: Rect, footer_area: Rect, theme: Theme) {
+    let surface = theme.popup();
+    buf.set_style(footer_area, ratatui::style::Style::new().bg(surface));
+    let style = ratatui::style::Style::new().fg(surface);
+    if band_area.height > 0 {
+        for x in band_area.left()..band_area.right() {
+            buf[(x, band_area.y)].set_symbol("▄").set_style(style);
+        }
+    }
+    // Below the text goes the same: the upper half of the last row takes the band's color.
+    if footer_area.bottom() < band_area.bottom() {
+        for x in band_area.left()..band_area.right() {
+            buf[(x, band_area.bottom() - 1)]
+                .set_symbol("▀")
+                .set_style(style);
+        }
+    }
+}
+
 /// The sidebar in `area`, `framed` beside the list, and where it drew its views and its
 /// scrollbar.
 fn draw_sidebar(app: &App, framed: bool, map: &mut FrameMap, area: Rect, buf: &mut Buffer) {
-    let (views, scrollbar) = sidebar(app, framed).render(area, buf, &mut map.scroll);
-    map.sidebar = Some(views);
-    map.scrollbars.extend(scrollbar);
+    let drawn = sidebar(app, framed).render(area, buf, &mut map.scroll);
+    map.sidebar = Some(drawn.views);
+    map.sidebar_cursor = drawn.caret;
+    map.scrollbars.extend(drawn.scrollbar);
 }
 
 /// The list in `area`, and where it drew its rows, its button and its scrollbar.
@@ -359,9 +369,11 @@ fn sidebar(app: &App, framed: bool) -> SidebarView {
         overdue: app.overdue_count(view),
         home: matches!(view, View::Project(id) if Some(id) == app.session().home_project()),
     };
+    let (views, current, search) = app.sidebar_listing();
     SidebarView {
-        entries: app.views().into_iter().map(entry).collect(),
-        current: app.list().view(),
+        entries: views.into_iter().map(entry).collect(),
+        current,
+        search: search.map(|(text, cursor)| SidebarSearchProps { text, cursor }),
         logo_step: anim::logo_step_at(app.chrome().logo_since(), Instant::now()),
         theme: app.chrome().theme(),
         focused: app.focus() == Focus::Sidebar,

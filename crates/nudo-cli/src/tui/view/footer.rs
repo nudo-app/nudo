@@ -118,9 +118,9 @@ impl Footer {
                     max_rows,
                     props.theme.warning(),
                 ),
-                // The search typed in the header takes every key but these.
-                None if matches!(props.modal, Modal::Input(i) if i.kind == InputKind::Search) => {
-                    text_hints(width, max_rows, &fl!("tui-search-hint"), props.theme)
+                // The search typed in the header or the sidebar takes every key but these.
+                None if props.modal.typed_in_place() => {
+                    text_hints(width, max_rows, &props.modal.typed_hint(), props.theme)
                 }
                 None => match &props.dashboard_hints {
                     // `?` does nothing in the dashboard yet, so no `? help` there.

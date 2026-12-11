@@ -10,7 +10,7 @@ use ratatui::layout::Rect;
 use super::dashboard::factory;
 use crate::error::Error;
 use crate::tui::app::drafts::DraftKey;
-use crate::tui::app::{App, Chip, Input, InputKind, Modal, View};
+use crate::tui::app::{App, Chip, Input, InputKind, Modal};
 use crate::tui::components::Outcome;
 use crate::tui::components::color_picker::ColorPicker;
 use crate::tui::components::confirm::Confirm;
@@ -31,6 +31,7 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
             None
         }
         Modal::Confirm(confirm) => confirm_key(app, confirm, key),
+        Modal::SidebarSearch(search) => super::sidebar::search_key(app, search, key),
         Modal::Input(input) => input_key(app, input, key),
         Modal::Pick(picker) => pick_key(app, picker, key),
         Modal::Labels(picker) => labels_key(app, picker, key),
@@ -164,17 +165,6 @@ fn pick_key(app: &mut App, mut picker: Picker, key: KeyEvent) -> Option<Effect> 
                 // Deleting a stage only offers stages.
                 _ => None,
             },
-            Purpose::Goto => match target {
-                Destination::Project(project) => {
-                    let changed = app.set_view(View::Project(project));
-                    app.view_changed(changed)
-                }
-                // Goto only offers projects.
-                Destination::Parent(_)
-                | Destination::TopLevel
-                | Destination::Task(_)
-                | Destination::Stage(_) => None,
-            },
         },
         Outcome::Cancel => None,
         Outcome::Consumed | Outcome::Ignored => {
@@ -188,6 +178,13 @@ fn pick_key(app: &mut App, mut picker: Picker, key: KeyEvent) -> Option<Effect> 
 pub(super) fn paste(app: &mut App, text: &str) {
     let mut input = match app.take_modal() {
         Modal::Input(input) => input,
+        Modal::SidebarSearch(mut search) => {
+            search.field_mut().paste(text);
+            search.text_changed();
+            app.sidebar_to_top();
+            app.open(Modal::SidebarSearch(search));
+            return;
+        }
         other => {
             app.open(other);
             return;

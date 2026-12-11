@@ -113,6 +113,17 @@ impl App {
         self.scroll_to(ScrollPanel::Sidebar, line);
     }
 
+    /// The sidebar goes back to its top, for the first match of its search to show.
+    pub(in crate::tui) fn sidebar_to_top(&mut self) {
+        self.scroll.sidebar = 0;
+        self.scroll.sidebar_shown_view = None;
+    }
+
+    /// The next frame brings the sidebar's current view or highlight into sight again.
+    pub(in crate::tui) fn reveal_sidebar_again(&mut self) {
+        self.scroll.sidebar_shown_view = None;
+    }
+
     /// The next frame scrolls the list to keep the selection in sight.
     pub(super) fn follow_selection(&mut self) {
         self.scroll.list_free = false;
