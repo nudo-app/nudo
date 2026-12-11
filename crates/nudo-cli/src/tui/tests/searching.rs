@@ -327,7 +327,7 @@ fn reordering_a_result_says_why_it_cannot() {
     search(&mut f, "e");
     found(&mut f.app, &["someday", "next week"]);
     f.app.handle_key(key(KeyCode::Enter));
-    assert_eq!(f.app.handle_key(key(KeyCode::Char('J'))), None);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('j'))), None);
     assert!(f.app.chrome().status().is_some_and(|s| s.error));
 }
 
@@ -556,7 +556,7 @@ fn reordering_a_subtask_from_the_results_says_why_it_cannot() {
     search(&mut f, "subtask");
     found(&mut f.app, &["a subtask", "another subtask"]);
     f.app.handle_key(key(KeyCode::Enter));
-    assert_eq!(f.app.handle_key(key(KeyCode::Char('J'))), None);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('j'))), None);
     assert!(f.app.chrome().status().is_some_and(|s| s.error));
 }
 
@@ -574,7 +574,7 @@ fn subtasks_still_reorder_under_their_parent_in_the_detail() {
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Down));
     let moved = f.app.detail_subtask().unwrap().id;
-    assert_eq!(f.app.handle_key(key(KeyCode::Char('J'))), None);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('j'))), None);
     let subtasks: Vec<TaskId> = f.app.subtasks(parent).iter().map(|t| t.id).collect();
     assert_eq!(subtasks.last(), Some(&moved), "it moves at once");
     assert_eq!(
@@ -602,7 +602,7 @@ fn a_subtask_known_only_through_the_search_moves_at_once() {
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(a.id));
 
-    f.app.handle_key(key(KeyCode::Char('J')));
+    f.app.handle_key(key(KeyCode::Char('j')));
     let order =
         |app: &App| -> Vec<TaskId> { app.subtasks(parent.id).iter().map(|t| t.id).collect() };
     assert_eq!(order(&f.app), [b.id, a.id]);
@@ -624,7 +624,7 @@ fn a_task_open_from_the_results_cannot_be_reordered() {
     f.app.handle_key(key(KeyCode::Enter));
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.focus(), Focus::Detail);
-    assert_eq!(f.app.handle_key(key(KeyCode::Char('J'))), None);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('j'))), None);
     assert!(f.app.chrome().status().is_some_and(|s| s.error));
 }
 
@@ -681,7 +681,7 @@ fn a_subtask_open_from_the_results_cannot_be_reordered() {
     f.app.handle_key(key(KeyCode::Enter));
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.focus(), Focus::Detail);
-    assert_eq!(f.app.handle_key(key(KeyCode::Char('J'))), None);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('j'))), None);
     assert!(f.app.chrome().status().is_some_and(|s| s.error));
 }
 

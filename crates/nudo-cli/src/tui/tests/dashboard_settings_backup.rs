@@ -1,6 +1,6 @@
 //! The backup rows of the dashboard's settings tab besides the folder (ADR 0093): the
-//! switch, the three numbers, the read-only rows of a remote server and the single restart of
-//! the local nudod for the settings saved close together.
+//! switch, the three numbers, that a remote server hides them (ADR 0122) and the single
+//! restart of the local nudod for the settings saved close together.
 
 use std::time::{Duration, Instant};
 
@@ -9,10 +9,10 @@ use nudo_core::config::Source;
 use super::screens::standard;
 use super::*;
 use crate::error::Error;
-use crate::tui::app::{InputKind, Modal, ServerBackup};
+use crate::tui::app::{InputKind, Modal};
 use crate::tui::runtime::effect::EffectResult;
 use crate::tui::runtime::write;
-use crate::tui::shared::settings::{BackupValues, Entry, Setting, Snapshot};
+use crate::tui::shared::settings::{Entry, Setting, Snapshot};
 
 fn entry(value: &str, source: Source) -> Entry {
     Entry {
@@ -24,6 +24,7 @@ fn entry(value: &str, source: Source) -> Entry {
 fn snapshot() -> Snapshot {
     Snapshot {
         editable: true,
+        server_local: true,
         backup_enabled: entry("true", Source::Default),
         backup_keep: entry("10", Source::Default),
         backup_days: entry("30", Source::Default),
@@ -46,14 +47,15 @@ fn on(snapshot: Snapshot, setting: Setting) -> Fixture {
     f
 }
 
-/// The fixture with a remote server that answered `values`, on the settings tab.
-fn remote(values: BackupValues) -> Fixture {
+/// The fixture with a remote server in the config, on the settings tab.
+fn remote() -> Fixture {
     let mut f = standard(100, 30);
-    f.app.set_server_is_local(false);
     f.press(KeyCode::Char('p'));
     f.press(KeyCode::Char('1'));
-    f.app.set_settings(snapshot());
-    f.app.set_server_backup(ServerBackup::Known(values));
+    f.app.set_settings(Snapshot {
+        server_local: false,
+        ..snapshot()
+    });
     f
 }
 
@@ -174,40 +176,18 @@ fn a_number_fixed_by_the_environment_opens_no_input() {
 }
 
 #[test]
-fn a_remote_server_shows_its_numbers_read_only() {
-    let mut f = remote(BackupValues {
-        enabled: true,
-        dir: Some("/srv/b".into()),
-        keep: 7,
-        days: 14,
-        delay_secs: 60,
-    });
-    while f.app.dashboard().setting() != Setting::BackupDays {
+fn a_remote_server_hides_the_rows_of_a_local_nudod() {
+    let mut f = remote();
+    let screen = f.screen();
+    for hidden in ["Backups", "Backups folder", "Start nudod"] {
+        assert!(!screen.contains(hidden), "{hidden}: {screen}");
+    }
+    let rows = f.app.dashboard().setting_rows();
+    assert_eq!(rows.last(), Some(&Setting::Server), "{rows:?}");
+    for _ in 0..Setting::ALL.len() {
         f.press(KeyCode::Down);
     }
-    let screen = f.screen();
-    for shown in ["/srv/b", " 7 ", " 14 ", " 60 "] {
-        assert!(screen.contains(shown), "{shown}: {screen}");
-    }
-    assert_eq!(f.press(KeyCode::Enter), None);
-    assert!(number_input(&f, Setting::BackupDays).is_none());
-    let status = f.app.chrome().status().expect("a message");
-    assert!(
-        status.text.contains("where the server runs"),
-        "{}",
-        status.text
-    );
-    while f.app.dashboard().setting() != Setting::BackupEnabled {
-        f.press(KeyCode::Up);
-    }
-    assert_eq!(f.press(KeyCode::Right), None, "the switch is read-only too");
-}
-
-#[test]
-fn a_remote_server_with_backups_off_shows_dashes_for_the_numbers() {
-    let mut f = remote(BackupValues::default());
-    let screen = f.screen();
-    assert!(screen.matches('—').count() >= 3, "{screen}");
+    assert_eq!(f.app.dashboard().setting(), Setting::Server, "the last row");
 }
 
 #[test]
@@ -242,4 +222,18 @@ fn a_saved_server_setting_arms_the_restart_and_a_failed_one_does_not() {
     });
     write::finish(&mut f.app, &pending, done, effect.writes());
     assert!(f.app.server_restart_wait(Instant::now()).is_some());
+}
+
+#[test]
+fn a_server_setting_saved_while_still_on_a_remote_server_restarts_nothing() {
+    let mut f = on(snapshot(), Setting::BackupKeep);
+    f.app.set_server_is_local(false);
+    let effect = save("backup.keep", "5");
+    let pending = write::begin(&mut f.app, &effect);
+    let done = Ok(EffectResult {
+        server_saved: true,
+        ..Default::default()
+    });
+    write::finish(&mut f.app, &pending, done, effect.writes());
+    assert_eq!(f.app.server_restart_wait(Instant::now()), None);
 }

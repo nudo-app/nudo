@@ -5,8 +5,8 @@ use ratatui::crossterm::event::{MouseButton, MouseEventKind};
 
 use super::screens::{assert_screen, standard};
 use super::*;
-use crate::tui::app::DashboardTab;
 use crate::tui::app::frame_map::HeaderButton;
+use crate::tui::app::{DashboardScope, DashboardTab};
 use crate::tui::components::help::Help;
 
 fn char_key(f: &mut Fixture, c: char) -> Option<Effect> {
@@ -150,29 +150,24 @@ fn click_the_gear(f: &mut Fixture) {
 }
 
 #[test]
-fn the_gear_shows_in_the_smart_views_and_opens_the_home_project() {
+fn the_gear_shows_in_the_smart_views_and_opens_every_projects_dashboard() {
     for view in [View::Today, View::Upcoming, View::All] {
         let mut f = fixture();
         f.app.set_view(view);
         let screen = f.screen();
         assert!(screen.starts_with(" ⚙ "), "{view:?}: {screen}");
         click_the_gear(&mut f);
-        assert_eq!(f.app.dashboard().project(), Some(f.nudo), "{view:?}");
+        assert_eq!(
+            f.app.dashboard().scope(),
+            Some(DashboardScope::All),
+            "{view:?}"
+        );
+        assert_eq!(f.app.dashboard().project(), None, "{view:?}");
     }
 }
 
 #[test]
-fn from_today_without_a_home_project_the_gear_opens_the_inbox() {
-    let mut f = Fixture::standard().without_home().build();
-    let screen = f.screen();
-    assert!(screen.starts_with(" ⚙ "), "{screen}");
-    click_the_gear(&mut f);
-    assert_eq!(f.app.dashboard().project(), f.app.inbox());
-    assert!(f.app.inbox().is_some());
-}
-
-#[test]
-fn with_neither_a_home_project_nor_an_inbox_there_is_no_gear() {
+fn without_a_home_project_or_an_inbox_the_gear_still_opens_every_projects_dashboard() {
     let mut f = Fixture::standard()
         .without_home()
         .at_view(View::Today)
@@ -181,11 +176,53 @@ fn with_neither_a_home_project_nor_an_inbox_there_is_no_gear() {
         p.retain(|p| p.project.kind != ProjectKind::Inbox);
     });
     let screen = f.screen();
-    assert!(!screen.contains('⚙'), "{screen}");
-    let header = &f.app.frame_map().header;
-    assert!(!header.iter().any(|(_, b)| *b == HeaderButton::Dashboard));
+    assert!(screen.starts_with(" ⚙ "), "{screen}");
+    click_the_gear(&mut f);
+    assert_eq!(f.app.dashboard().scope(), Some(DashboardScope::All));
+}
+
+#[test]
+fn every_projects_dashboard_is_titled_all_and_has_only_the_tabs_of_no_project() {
+    let mut f = fixture();
+    f.app.set_view(View::Today);
     char_key(&mut f, 'p');
-    assert!(!f.app.dashboard().is_open());
+    let screen = f.screen();
+    let top: String = screen.lines().take(6).collect::<Vec<_>>().join("\n");
+    assert!(top.contains("All"), "{screen}");
+    assert!(!top.contains("nudo"), "{screen}");
+    for tab in ["Settings", "About"] {
+        assert!(top.contains(tab), "{tab}: {screen}");
+    }
+    for tab in ["Stats", "Labels", "Factory"] {
+        assert!(!top.contains(tab), "{tab}: {screen}");
+    }
+    // The keys and tab go through those two only.
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Settings);
+    f.app.handle_key(key(KeyCode::Tab));
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::About);
+    f.app.handle_key(key(KeyCode::Tab));
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Settings);
+    char_key(&mut f, '2');
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::About);
+    char_key(&mut f, '3');
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::About, "no third tab");
+}
+
+#[test]
+fn a_tab_of_a_project_left_open_shows_settings_in_every_projects_dashboard() {
+    let mut f = fixture();
+    char_key(&mut f, 'p');
+    char_key(&mut f, '4');
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Factory);
+    char_key(&mut f, 'p');
+    f.app.set_view(View::All);
+    char_key(&mut f, 'p');
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Settings);
+    // Back in the project, its dashboard opens where it was left.
+    char_key(&mut f, 'p');
+    f.app.open_view(View::Project(f.nudo));
+    char_key(&mut f, 'p');
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Factory);
 }
 
 #[test]
@@ -299,23 +336,13 @@ fn it_closes_when_its_project_is_deleted() {
 }
 
 #[test]
-fn from_today_it_opens_the_home_project() {
+fn from_today_it_opens_every_projects_dashboard() {
     let mut f = fixture();
     char_key(&mut f, '1');
     assert_eq!(f.app.list().view(), View::Today);
     char_key(&mut f, 'p');
-    assert_eq!(f.app.dashboard().project(), Some(f.nudo));
-}
-
-#[test]
-fn from_today_without_a_home_project_it_opens_the_inbox() {
-    let mut f = Fixture::standard()
-        .without_home()
-        .at_view(View::Today)
-        .build();
-    char_key(&mut f, 'p');
-    assert_eq!(f.app.dashboard().project(), f.app.inbox());
     assert!(f.app.dashboard().is_open());
+    assert_eq!(f.app.dashboard().scope(), Some(DashboardScope::All));
 }
 
 #[test]
@@ -341,7 +368,7 @@ fn the_help_lists_p() {
     f.resize(100, 70);
     char_key(&mut f, '?');
     let screen = f.screen();
-    assert!(screen.contains("open the project dashboard"), "{screen}");
+    assert!(screen.contains("Dashboard (⚙)"), "{screen}");
 }
 
 #[test]
@@ -398,7 +425,7 @@ fn wide_every_tab_shows_with_no_arrows_or_counter() {
 }
 
 #[test]
-fn a_click_on_the_settings_tab_asks_a_remote_server_for_its_backups_folder() {
+fn a_click_on_the_settings_tab_of_a_remote_server_asks_it_nothing() {
     let mut f = standard(100, 24);
     f.app.set_server_is_local(false);
     f.press(KeyCode::Char('p'));
@@ -406,6 +433,17 @@ fn a_click_on_the_settings_tab_asks_a_remote_server_for_its_backups_folder() {
     assert_eq!(f.app.dashboard().tab(), DashboardTab::Stats);
     f.screen();
     let settings = tab_at(&f, 0).expect("the settings tab");
-    assert_eq!(click(&mut f.app, settings), Some(Effect::Reload));
+    assert_eq!(click(&mut f.app, settings), None);
     assert_eq!(f.app.dashboard().tab(), DashboardTab::Settings);
+}
+
+#[test]
+fn ctrl_p_does_not_close_the_dashboard_as_p_does() {
+    use ratatui::crossterm::event::KeyModifiers;
+    let mut f = standard(100, 24);
+    f.press(KeyCode::Char('p'));
+    assert!(f.app.dashboard().is_open());
+    f.app
+        .handle_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL));
+    assert!(f.app.dashboard().is_open());
 }

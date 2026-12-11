@@ -251,7 +251,7 @@ fn moving_a_task_wakes_the_loop_when_its_place_is_due() {
     tasks.extend([one, two]);
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, moved);
-    f.app.handle_key(key(KeyCode::Char('J')));
+    f.app.handle_key(key(KeyCode::Char('j')));
     let reorder = Timers::of(&f.app, &worker, &Reloads::default(), Instant::now()).reorder;
     assert!(reorder.is_some_and(|left| left <= crate::tui::app::REORDER_DEBOUNCE));
 }

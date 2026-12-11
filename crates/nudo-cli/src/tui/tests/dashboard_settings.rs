@@ -25,6 +25,8 @@ fn snapshot() -> Snapshot {
         key_hints: entry("true", Source::Default),
         lang: entry("", Source::Default),
         server: entry("http://127.0.0.1:8443", Source::Default),
+        server_local: true,
+        remote_server: String::new(),
         backup_enabled: entry("true", Source::Default),
         backup_dir: entry("", Source::Default),
         author: entry("", Source::Default),
@@ -76,12 +78,14 @@ fn the_icons_row_shows_a_sample_of_the_glyphs() {
 }
 
 #[test]
-fn arrows_and_jk_move_the_focus_and_stop_at_the_ends() {
+fn the_arrows_move_the_focus_and_stop_at_the_ends_and_j_k_do_not() {
     let mut f = opened(snapshot());
     assert_eq!(f.app.dashboard().setting(), Setting::Icons);
     f.press(KeyCode::Up);
     assert_eq!(f.app.dashboard().setting(), Setting::Icons);
     f.press(KeyCode::Char('j'));
+    assert_eq!(f.app.dashboard().setting(), Setting::Icons);
+    f.press(KeyCode::Down);
     assert_eq!(f.app.dashboard().setting(), Setting::Theme);
     f.press(KeyCode::Down);
     for _ in 0..Setting::ALL.len() {
@@ -89,22 +93,21 @@ fn arrows_and_jk_move_the_focus_and_stop_at_the_ends() {
     }
     assert_eq!(f.app.dashboard().setting(), Setting::Autostart);
     f.press(KeyCode::Char('k'));
+    assert_eq!(f.app.dashboard().setting(), Setting::Autostart);
+    f.press(KeyCode::Up);
     assert_eq!(f.app.dashboard().setting(), Setting::BackupDelay);
 }
 
 #[test]
-fn right_and_left_save_the_next_and_the_previous_theme() {
+fn right_and_left_save_the_next_and_the_previous_theme_and_h_l_do_not() {
     let mut f = opened(snapshot());
     focus(&mut f, Setting::Theme);
     assert_eq!(f.press(KeyCode::Right), Some(save("tui.theme", "mono")));
-    assert_eq!(f.press(KeyCode::Char('l')), Some(save("tui.theme", "mono")));
+    assert_eq!(f.press(KeyCode::Char('l')), None);
     assert_eq!(f.press(KeyCode::Enter), Some(save("tui.theme", "mono")));
     assert_eq!(f.press(KeyCode::Char(' ')), Some(save("tui.theme", "mono")));
     assert_eq!(f.press(KeyCode::Left), Some(save("tui.theme", "paper")));
-    assert_eq!(
-        f.press(KeyCode::Char('h')),
-        Some(save("tui.theme", "paper"))
-    );
+    assert_eq!(f.press(KeyCode::Char('h')), None);
 }
 
 #[test]
@@ -362,11 +365,19 @@ fn a_server_fixed_by_the_environment_or_without_a_file_opens_no_input() {
 }
 
 #[test]
-fn the_server_row_shows_its_url_and_its_help() {
+fn the_server_row_shows_local_or_the_url_and_its_help() {
     let mut f = opened(snapshot());
-    assert!(f.screen().contains("http://127.0.0.1:8443"));
+    assert!(!f.screen().contains("http://127.0.0.1:8443"));
     focus(&mut f, Setting::Server);
-    assert!(f.screen().contains("checked before saving"));
+    let screen = f.screen();
+    assert!(screen.contains("‹ Local ›"), "{screen}");
+    assert!(screen.contains("checked before it is saved"), "{screen}");
+    f.app.set_settings(Snapshot {
+        server: entry("https://host.example:7878", Source::File),
+        server_local: false,
+        ..snapshot()
+    });
+    assert!(f.screen().contains("https://host.example:7878"));
 }
 
 fn backup_input(f: &Fixture) -> Option<&crate::tui::app::Input> {
@@ -468,39 +479,55 @@ fn a_saved_backups_folder_says_what_happened_to_the_local_server() {
 }
 
 #[test]
-fn a_remote_server_shows_its_folder_read_only_and_asks_for_it() {
-    use crate::tui::app::ServerBackup;
-    use crate::tui::shared::settings::BackupValues;
-    let mut f = standard(100, 24);
-    f.app.set_server_is_local(false);
+fn the_arrows_switch_a_remote_server_to_a_local_one_keeping_the_remote() {
+    let remote = "https://host.example:7878";
+    let mut f = opened(Snapshot {
+        server: entry(remote, Source::File),
+        server_local: false,
+        remote_server: remote.into(),
+        ..snapshot()
+    });
+    focus(&mut f, Setting::Server);
+    assert!(f.screen().contains(&format!("‹ {remote} ›")));
+    for code in [KeyCode::Right, KeyCode::Left, KeyCode::Char(' ')] {
+        assert_eq!(
+            f.press(code),
+            Some(Effect::UseLocalServer {
+                remote: remote.into()
+            }),
+            "{code:?}"
+        );
+    }
+}
+
+#[test]
+fn the_arrows_switch_a_local_server_to_the_remote_one_kept() {
+    let mut f = opened(Snapshot {
+        remote_server: "https://host.example:7878".into(),
+        ..snapshot()
+    });
+    focus(&mut f, Setting::Server);
+    assert!(f.screen().contains("‹ Local ›"), "{}", f.screen());
     assert_eq!(
-        f.press(KeyCode::Char('p')),
-        Some(Effect::Reload),
-        "the folder is not known yet"
+        f.press(KeyCode::Right),
+        Some(Effect::SaveServer {
+            url: "https://host.example:7878".into()
+        })
     );
-    f.app.set_settings(snapshot());
-    f.app.set_server_backup(ServerBackup::Known(BackupValues {
-        enabled: true,
-        dir: Some("/srv/nudo/backups".into()),
-        keep: 10,
-        days: 30,
-        delay_secs: 300,
-    }));
-    focus(&mut f, Setting::BackupDir);
-    let screen = f.screen();
-    assert!(screen.contains("/srv/nudo/backups"), "{screen}");
-    assert!(screen.contains("changed where the server runs"), "{screen}");
-    assert_eq!(f.press(KeyCode::Enter), None);
-    assert!(backup_input(&f).is_none());
+}
+
+#[test]
+fn without_a_remote_server_kept_the_arrows_say_to_type_one() {
+    let mut f = opened(snapshot());
+    focus(&mut f, Setting::Server);
+    assert_eq!(f.press(KeyCode::Right), None);
     let status = f.app.chrome().status().expect("a message");
+    assert!(status.error);
+    assert!(status.text.contains("enter"), "{}", status.text);
+    f.press(KeyCode::Enter);
     assert!(
-        status.text.contains("where the server runs"),
-        "{}",
-        status.text
-    );
-    assert!(
-        f.app.wants_server_backup() && !f.app.dashboard_needs_server_backup(),
-        "a known folder is not asked again"
+        matches!(f.app.modal(), Modal::Input(input) if input.kind == InputKind::ServerUrl),
+        "enter still types one"
     );
 }
 

@@ -317,19 +317,26 @@ pub(super) fn help_rows_fit() {
 }
 
 /// Every key and description of the help is on `screen`, a render where the help popup
-/// takes the whole width: with the borders and the spaces taken out, the rows read as
-/// one text, so a description wrapped onto several rows still reads in one piece.
+/// takes the whole width: with the borders, the bullets and the spaces taken out, the rows
+/// read as one text, so a description wrapped onto several rows still reads in one piece,
+/// with its keys after the part on its first row.
 pub(super) fn assert_help_is_whole(screen: &str) {
-    let text: String = screen
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '│')
-        .collect();
+    let squeeze = |text: &str| -> Vec<char> {
+        (text.chars())
+            .filter(|c| !c.is_whitespace() && !['│', '•'].contains(c))
+            .collect()
+    };
+    let text: String = squeeze(screen).into_iter().collect();
     for (keys, what) in keymap::help_rows() {
-        let row: String = format!("{keys}{what}")
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
-        assert!(text.contains(&row), "{keys} {what} is cut in:\n{screen}");
+        let (keys_text, what_text) = (squeeze(keys), squeeze(&what));
+        let whole = (1..=what_text.len()).any(|cut| {
+            let row: String = (what_text[..cut].iter())
+                .chain(&keys_text)
+                .chain(&what_text[cut..])
+                .collect();
+            text.contains(&row)
+        });
+        assert!(whole, "{keys} {what} is cut in:\n{screen}");
     }
 }
 

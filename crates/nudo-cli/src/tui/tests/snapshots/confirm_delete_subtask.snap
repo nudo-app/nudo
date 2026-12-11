@@ -20,7 +20,7 @@ description: "100x30: the question before deleting the subtask highlighted in th
 |│  other                     2 ││╭───────────────╮                                                 █|
 |│                              │││ SUBTASKS  1/1 ╰──────────────────────────────────────────────── █|
 |│                              ││                                                                  █|
-|│                              ││ ▌○ a subtask                                                     █|
+|│                              ││▐ ○ a subtask                                                     █|
 |│                              ││                                                                  █|
 |│                              ││╭───────╮                                                         █|
 |│                              │││ NOTES ╰──────────────────────────────────────────────────────── █|

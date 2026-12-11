@@ -1,6 +1,6 @@
 # 0118. The dashboard gear shows in every view
 
-- Status: Accepted; amends [0085](0085-the-dashboard-takes-clicks-on-its-own-buttons.md) and [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md)
+- Status: Accepted; amends [0085](0085-the-dashboard-takes-clicks-on-its-own-buttons.md) and [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md); amended by [0119](0119-today-upcoming-and-all-open-every-projects-dashboard.md)
 - Date: 2026-12-11
 
 ## Context

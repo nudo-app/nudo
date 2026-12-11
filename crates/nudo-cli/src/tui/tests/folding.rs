@@ -27,8 +27,7 @@ fn folded(f: &Fixture) -> bool {
 
 /// Where the marker of "due today" is: two columns left of its check.
 fn marker(s: &str) -> (u16, u16) {
-    let (x, y) = spot(s, "○ due today");
-    (x - 2, y)
+    fold_marker(s, "○ due today")
 }
 
 #[test]
@@ -109,13 +108,15 @@ fn space_in_the_open_task_folds_its_subtasks_and_not_those_of_its_parent() {
 fn the_marker_shows_whether_the_subtasks_are_folded() {
     let mut f = fixture();
     let s = screen(&mut f.app, WIDE);
-    assert!(s.contains("⏷ ○ due today"), "{s}");
+    // Up while the subtasks show, at the end of the task's line; none without them.
+    let row = |s: &str, title: &str| s.lines().find(|l| l.contains(title)).unwrap().to_string();
+    assert!(row(&s, "○ due today").contains('⏶'), "{s}");
     assert!(s.contains("○ a subtask"), "{s}");
-    assert!(!s.contains("⏷ ○ late one"), "{s}");
+    assert!(!row(&s, "○ late one").contains(['⏶', '⏷']), "{s}");
     select(&mut f.app, f.today);
     fold(&mut f);
     let s = screen(&mut f.app, WIDE);
-    assert!(s.contains("⏵ ○ due today"), "{s}");
+    assert!(row(&s, "○ due today").contains('⏷'), "{s}");
     assert!(!s.contains("○ a subtask"), "{s}");
 }
 

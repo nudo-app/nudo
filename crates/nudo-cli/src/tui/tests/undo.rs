@@ -78,7 +78,7 @@ fn only_the_latest_changes_are_remembered() {
 fn undo_is_in_the_help() {
     assert!(
         crate::tui::shared::keymap::help_rows()
-            .any(|(keys, what)| keys == "u" && what.contains("undo"))
+            .any(|(keys, what)| keys == "u" && what.contains("Undo"))
     );
 }
 

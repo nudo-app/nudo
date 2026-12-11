@@ -52,13 +52,13 @@ fn j_and_k_move_a_task_next_to_its_neighbour_in_the_section() {
     let (mut f, [one, two, three]) = three();
     select(&mut f.app, two);
     // No date lists them against their position: three, two, one.
-    assert_eq!(press(&mut f.app, 'J'), None);
+    assert_eq!(press(&mut f.app, 'j'), None);
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "one", "two"]);
     assert_eq!(
         saved(&mut f.app),
         Some(Effect::Reorder(two, Anchor::Before(one)))
     );
-    assert_eq!(press(&mut f.app, 'K'), None);
+    assert_eq!(press(&mut f.app, 'k'), None);
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "two", "one"]);
     assert_eq!(
         saved(&mut f.app),
@@ -78,8 +78,8 @@ fn presses_close_together_end_in_one_write_with_the_last_place() {
         .unwrap()
         .id;
     select(&mut f.app, two);
-    press(&mut f.app, 'J');
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
+    press(&mut f.app, 'j');
     assert_eq!(
         order(&f.app, &[one, two, three, someday]),
         ["three", "one", "someday", "two"]
@@ -113,13 +113,13 @@ fn a_press_after_the_write_starts_from_the_place_it_saved() {
         .unwrap()
         .id;
     select(&mut f.app, two);
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     saved(&mut f.app).unwrap();
     assert_eq!(
         f.app.take_reorder_sent(),
         Some((two, Some(Anchor::After(one))))
     );
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     saved(&mut f.app).unwrap();
     assert_eq!(
         f.app.take_reorder_sent(),
@@ -131,9 +131,9 @@ fn a_press_after_the_write_starts_from_the_place_it_saved() {
 fn a_press_on_another_task_saves_the_move_before_it_at_once() {
     let (mut f, [one, two, three]) = three();
     select(&mut f.app, two);
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     select(&mut f.app, three);
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     assert_eq!(
         f.app.reorder_due(Instant::now()),
         Some(Effect::Reorder(two, Anchor::Before(one)))
@@ -149,11 +149,11 @@ fn a_press_on_another_task_saves_the_move_before_it_at_once() {
 fn a_failed_write_puts_the_task_back_and_drops_the_moves_on_top_of_it() {
     let (mut f, [one, two, three]) = three();
     select(&mut f.app, two);
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     let effect = saved(&mut f.app).unwrap();
     let pending = write::begin(&mut f.app, &effect);
     // One more press while the write is on its way.
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     assert!(f.app.reorder_pending());
 
     let after = write::finish(&mut f.app, &pending, Err(Error::Invalid("no".into())), true);
@@ -170,7 +170,7 @@ fn a_failed_write_puts_the_task_back_and_drops_the_moves_on_top_of_it() {
 fn a_write_without_an_answer_leaves_the_task_for_the_reload() {
     let (mut f, [one, two, three]) = three();
     select(&mut f.app, two);
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     let effect = saved(&mut f.app).unwrap();
     let pending = write::begin(&mut f.app, &effect);
     let late = Error::Transport("timeout".into());
@@ -183,7 +183,7 @@ fn a_reload_keeps_a_move_that_is_not_saved_yet() {
     let (mut f, [one, two, three]) = three();
     let server = f.app.data().tasks().to_vec();
     select(&mut f.app, two);
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     set_tasks(&mut f.app, server.clone());
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "one", "two"]);
     assert_eq!(
@@ -192,7 +192,7 @@ fn a_reload_keeps_a_move_that_is_not_saved_yet() {
     );
 
     // Unless the server has dropped the task it went next to.
-    press(&mut f.app, 'K');
+    press(&mut f.app, 'k');
     set_tasks(
         &mut f.app,
         server.into_iter().filter(|t| t.id != one).collect(),
@@ -205,7 +205,7 @@ fn a_reload_keeps_a_move_that_is_not_saved_yet() {
 fn leaving_the_view_saves_the_move_at_once() {
     let (mut f, [one, two, _]) = three();
     select(&mut f.app, two);
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     press(&mut f.app, '1');
     assert_eq!(
         f.app.reorder_due(Instant::now()),
@@ -217,17 +217,17 @@ fn leaving_the_view_saves_the_move_at_once() {
 fn nothing_moves_past_the_edges_of_a_section() {
     let (mut f, [one, _, three]) = three();
     select(&mut f.app, three);
-    press(&mut f.app, 'K');
+    press(&mut f.app, 'k');
     assert!(!f.app.reorder_pending());
     select(&mut f.app, one);
     // "someday" comes after them in the section, so the last one still has a neighbour.
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     assert!(saved(&mut f.app).is_some());
     assert_eq!(message(&f.app), None);
     // The only task of its section has no neighbour either.
     select(&mut f.app, f.today);
-    press(&mut f.app, 'K');
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'k');
+    press(&mut f.app, 'j');
     assert!(!f.app.reorder_pending());
     assert_eq!(message(&f.app), None);
 }
@@ -241,7 +241,7 @@ fn the_neighbour_is_a_task_not_a_subtask() {
     tasks.push(other);
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     assert_eq!(
         saved(&mut f.app),
         Some(Effect::Reorder(f.today, Anchor::After(other_id)))
@@ -251,7 +251,7 @@ fn the_neighbour_is_a_task_not_a_subtask() {
         order(&f.app, &[f.today, f.child, other_id]),
         ["today two", "due today", "  a subtask"]
     );
-    press(&mut f.app, 'K');
+    press(&mut f.app, 'k');
     assert_eq!(
         saved(&mut f.app),
         Some(Effect::Reorder(f.today, Anchor::Before(other_id)))
@@ -269,12 +269,12 @@ fn a_highlighted_subtask_moves_among_its_siblings() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.focus(), Focus::Detail);
-    press(&mut f.app, 'j');
+    f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
 
-    press(&mut f.app, 'K');
+    press(&mut f.app, 'k');
     assert!(!f.app.reorder_pending());
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     let subtasks: Vec<TaskId> = f.app.subtasks(f.today).iter().map(|t| t.id).collect();
     assert_eq!(subtasks, [second_id, f.child]);
     // The highlight follows it.
@@ -295,8 +295,8 @@ fn closing_the_task_saves_the_move_of_its_subtask_at_once() {
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Down));
     press(&mut f.app, 'j');
-    press(&mut f.app, 'J');
     f.app.handle_key(key(KeyCode::Esc));
     assert!(!f.app.detail_open());
     assert_eq!(
@@ -316,7 +316,7 @@ fn subtasks_move_in_views_that_mix_projects() {
     press(&mut f.app, '3');
     assert_eq!(f.app.list().view(), View::All);
     select(&mut f.app, f.child);
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     assert_eq!(
         saved(&mut f.app),
         Some(Effect::Reorder(f.child, Anchor::After(second_id)))
@@ -332,7 +332,7 @@ fn overdue_and_upcoming_do_not_move_and_say_why() {
     set_tasks(&mut f.app, tasks);
 
     select(&mut f.app, f.late);
-    press(&mut f.app, 'J');
+    press(&mut f.app, 'j');
     assert!(!f.app.reorder_pending());
     let (text, error) = message(&f.app).unwrap();
     assert!(text.contains("Overdue"), "{text}");
@@ -340,7 +340,7 @@ fn overdue_and_upcoming_do_not_move_and_say_why() {
 
     // `K` clears the message of `J` before it says its own.
     select(&mut f.app, f.later);
-    assert_eq!(press(&mut f.app, 'K'), None);
+    assert_eq!(press(&mut f.app, 'k'), None);
     assert!(message(&f.app).unwrap().0.contains("Upcoming"));
 }
 
@@ -354,14 +354,14 @@ fn the_stage_sections_of_the_factory_do_not_move_and_say_why() {
     set_tasks(&mut f.app, tasks);
     press(&mut f.app, 'f');
     select(&mut f.app, f.late);
-    assert_eq!(press(&mut f.app, 'J'), None);
+    assert_eq!(press(&mut f.app, 'j'), None);
     assert!(!f.app.reorder_pending());
     let (text, error) = message(&f.app).unwrap();
     assert!(text.contains("entered"), "{text}");
     assert!(error);
 
     select(&mut f.app, f.later);
-    assert_eq!(press(&mut f.app, 'K'), None);
+    assert_eq!(press(&mut f.app, 'k'), None);
     assert!(!f.app.reorder_pending());
     assert!(message(&f.app).unwrap().0.contains("entered"));
 }
@@ -376,7 +376,7 @@ fn global_views_do_not_reorder_tasks_and_say_why() {
             _ => None,
         });
         select(&mut f.app, id.unwrap());
-        assert_eq!(press(&mut f.app, 'J'), None);
+        assert_eq!(press(&mut f.app, 'j'), None);
         let (text, error) = message(&f.app).unwrap();
         assert!(text.contains("within a project"), "{text}");
         assert!(error);
@@ -395,13 +395,13 @@ fn completed_tasks_do_not_move() {
         .unwrap()
         .id;
     select(&mut f.app, done);
-    assert_eq!(press(&mut f.app, 'J'), None);
+    assert_eq!(press(&mut f.app, 'j'), None);
     assert!(message(&f.app).unwrap().0.contains("Completed"));
 }
 
 #[test]
 fn the_keys_are_in_the_help() {
-    assert!(crate::tui::shared::keymap::help_rows().any(|(keys, _)| keys == "J K"));
+    assert!(crate::tui::shared::keymap::help_rows().any(|(keys, _)| keys == "j / k"));
 }
 
 #[test]
@@ -443,7 +443,7 @@ fn reordering_over_a_server_moves_the_task_and_keeps_it_selected() {
     crate::tui::load(&client, &mut app).unwrap();
     assert_eq!(titles(&app), ["c", "b", "a"]);
     select(&mut app, ids[2]);
-    assert_eq!(press(&mut app, 'J'), None);
+    assert_eq!(press(&mut app, 'j'), None);
     assert_eq!(titles(&app), ["b", "c", "a"], "at once");
     let effect = saved(&mut app).unwrap();
     crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));

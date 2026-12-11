@@ -1,5 +1,5 @@
-//! The keys of the Factory tab: `↑`/`↓` (`k`/`j`) move between stages, `b` toggles blink,
-//! `enter` renames, `c` chooses its colour, `a` adds a stage after the selected one, `K`/`J`
+//! The keys of the Factory tab: `↑`/`↓` move between stages, `b` toggles blink,
+//! `enter` renames, `c` chooses its colour, `a` adds a stage after the selected one, `k`/`j`
 //! move it, `d` or `delete` deletes it and `i` sets up the template. Every change sends the whole list of stages
 //! (`Effect::SetStages`), so a refusal such as a stage that still has tasks shows in the
 //! footer as the server says it. What is shown follows from the reload that comes after.
@@ -21,8 +21,8 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     let factory = app.factory_stages()?;
     let selected = factory.stages.get(app.factory_row())?.clone();
     match key.code {
-        KeyCode::Up | KeyCode::Char('k') => app.move_stage(-1),
-        KeyCode::Down | KeyCode::Char('j') => app.move_stage(1),
+        KeyCode::Up => app.move_stage(-1),
+        KeyCode::Down => app.move_stage(1),
         KeyCode::Char('b') => {
             let blink = !selected.blink;
             let stages = stage_list::edited(&factory.stages, selected.id, |s| s.blink = blink);
@@ -47,8 +47,8 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
             let kind = InputKind::NewStage(factory.project, selected.id);
             app.open(Modal::Input(Input::new(kind, "")));
         }
-        KeyCode::Char('K') => return move_stage(&factory, selected.id, true),
-        KeyCode::Char('J') => return move_stage(&factory, selected.id, false),
+        KeyCode::Char('k') => return move_stage(&factory, selected.id, true),
+        KeyCode::Char('j') => return move_stage(&factory, selected.id, false),
         KeyCode::Char('d') | KeyCode::Delete => return delete(app, &factory, &selected),
         KeyCode::Char('i') => {
             let stages = stage_list::with_template(&factory.stages);

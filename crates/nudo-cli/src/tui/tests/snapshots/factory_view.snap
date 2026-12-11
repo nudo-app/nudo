@@ -12,14 +12,14 @@ description: "100x26: the factory view with icons: a section per stage, with its
 |│───────────────────────────── ││ ⏷ preparing  0                                                   │|
 |│   Today                   3 ││                                                                  │|
 |│   Upcoming                2 ││ ⏷ ready  1                                                       │|
-|│   All                     7 │▐   ○ next week                                                    │|
-|│───────────────────────────── │▐      ready ⏰ Sat                                               │|
+|│   All                     7 │▐  ○ next week                                                     │|
+|│───────────────────────────── │▐     ready ⏰ Sat                                                │|
 |│   Inbox                     ││                                                                  │|
 |│───────────────────────────── ││ ⏷ in progress  2                                                 │|
-|│▌ nudo                      5 ││   ○ late one                                                     │|
-|│  other                     2 ││      in progress ⏰ 15 Oct                                      │|
-|│                              ││   ○ due today                                                    │|
-|│                              ││      in progress ⏰ today                                       │|
+|│▌ nudo                      5 ││  ○ late one                                                      │|
+|│  other                     2 ││     in progress ⏰ 15 Oct                                       │|
+|│                              ││  ○ due today                                                     │|
+|│                              ││     in progress ⏰ today                                        │|
 |│                              ││                                                                  │|
 |│                              ││ ⏷ in review  0                                                   │|
 |│                              ││                                                                  │|

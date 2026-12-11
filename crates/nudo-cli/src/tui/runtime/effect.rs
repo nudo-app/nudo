@@ -16,9 +16,8 @@ use nudo_core::model::{
 use super::stats::StatsQuery;
 use crate::client::Client;
 use crate::error::{Error, Result};
-use crate::tui::app::{App, CompletedFilter, ServerBackup, StatsState, View};
+use crate::tui::app::{App, CompletedFilter, StatsState, View};
 use crate::tui::shared::effect::{DueTime, Effect, Search};
-use crate::tui::shared::settings::BackupValues;
 use crate::tui::shared::undo::{Field, Undo};
 
 /// A task to select once the data is reloaded.
@@ -255,6 +254,7 @@ impl Effect {
             Self::DeleteProject { id, name } => delete_project(client, id, name),
             Self::SaveSetting { key, value } => super::settings::save_setting(key, &value),
             Self::SaveServer { url } => super::server_url::save(client, &url),
+            Self::UseLocalServer { remote } => super::server_url::use_local(&remote),
             Self::SaveBackupDir { dir } => super::backup_dir::save(&dir),
             Self::RestartLocalServer => super::server_keys::restart(client),
         }
@@ -601,8 +601,6 @@ pub struct Load {
     project: Option<ProjectId>,
     /// The completions of the project the dashboard shows, while it is open on the Stats tab.
     stats: Option<StatsQuery>,
-    /// Whether to ask a remote server for its backups folder, for the settings tab.
-    server_backup: bool,
 }
 
 impl Search {
@@ -636,8 +634,6 @@ pub struct Loaded {
     paths: Option<Vec<ProjectPath>>,
     /// The answer to [`Load::stats`], when it asked.
     stats: Option<StatsState>,
-    /// The answer to [`Load::server_backup`], when it asked and the server answered.
-    server_backup: Option<ServerBackup>,
 }
 
 impl Load {
@@ -655,7 +651,6 @@ impl Load {
                 _ => None,
             },
             stats: StatsQuery::of(app),
-            server_backup: app.wants_server_backup(),
         }
     }
 
@@ -686,20 +681,6 @@ impl Load {
             tasks,
             older: older_count,
             stats,
-            // The folder is a nicety too: a server that cannot say leaves the row asking.
-            server_backup: if self.server_backup {
-                client.backup_status().ok().map(|status| {
-                    ServerBackup::Known(BackupValues {
-                        enabled: status.enabled,
-                        dir: status.dir.map(|d| d.display().to_string()),
-                        keep: status.keep,
-                        days: status.days,
-                        delay_secs: status.delay_secs,
-                    })
-                })
-            } else {
-                None
-            },
             // The paths are a nicety: a server that cannot answer them leaves the app
             // with the paths it already had, and the reload goes on.
             paths: client.project_paths(&nudo_core::machine_name()).ok(),
@@ -716,7 +697,6 @@ impl Loaded {
             older: TaskCount::default(),
             paths: None,
             stats: None,
-            server_backup: None,
         }
     }
 
@@ -734,9 +714,6 @@ impl Loaded {
         app.set_data(self.projects, self.tasks, self.older);
         if let Some(stats) = self.stats {
             app.set_stats(stats);
-        }
-        if let Some(dir) = self.server_backup {
-            app.set_server_backup(dir);
         }
     }
 }

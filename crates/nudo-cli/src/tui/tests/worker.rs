@@ -722,8 +722,8 @@ fn l_on_the_open_task_waits_for_the_write_before_it() {
 #[test]
 fn reordering_twice_moves_two_places() {
     let mut s = session(&["a", "b", "c"]);
-    s.press(KeyCode::Char('J'));
-    s.press(KeyCode::Char('J'));
+    s.press(KeyCode::Char('j'));
+    s.press(KeyCode::Char('j'));
     s.pump();
     assert_eq!(titles(&s.app), ["b", "c", "a"]);
 }
@@ -1367,11 +1367,11 @@ fn a_task_just_added_is_selected_if_the_user_stayed_on_a_header() {
 #[test]
 fn a_task_just_moved_is_selected_unless_the_user_moved_on() {
     let mut s = session(&["a", "b", "c"]);
-    s.press(KeyCode::Char('J'));
+    s.press(KeyCode::Char('j'));
     s.pump();
     assert_eq!(s.app.selected_task().map(|t| t.title.as_str()), Some("a"));
 
-    s.press(KeyCode::Char('J'));
+    s.press(KeyCode::Char('j'));
     s.press(KeyCode::Up);
     let selected = s.app.selected_task().map(|t| t.title.clone());
     assert_ne!(selected.as_deref(), Some("a"));
@@ -1811,7 +1811,7 @@ fn the_parting_line_names_the_unsent_text_only_if_the_input_has_some() {
 
     // An empty input says nothing of it: a search opened behind a move never sent.
     let (mut w, _) = Fake::reorderable();
-    w.press_all(['+', 'K', 's'].map(KeyCode::Char));
+    w.press_all(['+', 'k', 's'].map(KeyCode::Char));
     assert_eq!(input_text(&w.f.app), "");
     w.press_all([ctrl('c'), ctrl('c')]);
     assert!(w.f.app.session().quitting());
@@ -1945,6 +1945,9 @@ fn all_effects() -> Vec<Effect> {
         Effect::SaveServer {
             url: "http://x".into(),
         },
+        Effect::UseLocalServer {
+            remote: "https://x".into(),
+        },
         Effect::SaveBackupDir { dir: "/x".into() },
         Effect::RestartLocalServer,
     ];
@@ -1978,6 +1981,7 @@ fn all_effects() -> Vec<Effect> {
             | Effect::DeleteProject { .. }
             | Effect::SaveSetting { .. }
             | Effect::SaveServer { .. }
+            | Effect::UseLocalServer { .. }
             | Effect::SaveBackupDir { .. }
             | Effect::RestartLocalServer => {}
         }
@@ -1999,6 +2003,7 @@ fn only_effects_that_change_something_write() {
                 | Effect::AskDeleteProject { .. }
                 | Effect::SaveSetting { .. }
                 | Effect::SaveServer { .. }
+                | Effect::UseLocalServer { .. }
                 | Effect::SaveBackupDir { .. }
                 | Effect::RestartLocalServer
         );
@@ -2159,9 +2164,9 @@ fn asking_to_delete_an_empty_project_deletes_it_and_reloads() {
 fn j_and_k_write_nothing_until_the_keys_stop() {
     let (mut w, [one, two]) = Fake::reorderable();
     for _ in 0..3 {
-        w.press_all(['K', 'J'].map(KeyCode::Char));
+        w.press_all(['k', 'j'].map(KeyCode::Char));
     }
-    w.press(KeyCode::Char('K'));
+    w.press(KeyCode::Char('k'));
     assert_eq!(w.reorders(), []);
     assert!(!w.worker.busy());
 
@@ -2175,7 +2180,7 @@ fn j_and_k_write_nothing_until_the_keys_stop() {
 #[test]
 fn a_key_that_writes_goes_after_the_move() {
     let (mut w, [one, two]) = Fake::reorderable();
-    w.press_all(['K', '+'].map(KeyCode::Char));
+    w.press_all(['k', '+'].map(KeyCode::Char));
     assert_eq!(w.reorders(), [(one, Anchor::After(two))]);
     assert_eq!(w.queue.waiting(), 1, "the postponing waits for it");
 }
@@ -2183,7 +2188,7 @@ fn a_key_that_writes_goes_after_the_move() {
 #[test]
 fn quitting_sends_the_move_and_waits_for_it() {
     let (mut w, _) = Fake::reorderable();
-    w.press_all(['K', 'q'].map(KeyCode::Char));
+    w.press_all(['k', 'q'].map(KeyCode::Char));
     assert_eq!(w.reorders().len(), 1);
     assert!(!w.f.app.session().quitting());
     w.answer(done());
@@ -2213,7 +2218,7 @@ fn a_move_waits_for_the_reload_of_the_write_before_it() {
             .unwrap()
             .id;
     w.f.app.select_task(someday);
-    w.f.app.handle_key(key(KeyCode::Char('K')));
+    w.f.app.handle_key(key(KeyCode::Char('k')));
     assert!(w.f.app.reorder_pending());
     w.f.app.flush_reorders(Instant::now());
     w.drain();
@@ -2233,7 +2238,7 @@ fn j_and_k_go_ahead_of_a_write() {
     let (mut w, _) = Fake::reorderable();
     w.press(KeyCode::Char('+'));
     assert!(w.worker.writing());
-    w.press(KeyCode::Char('K'));
+    w.press(KeyCode::Char('k'));
     assert_eq!(w.queue.waiting(), 0);
     assert!(w.f.app.reorder_pending());
     w.f.app.flush_reorders(Instant::now());
@@ -2244,7 +2249,7 @@ fn j_and_k_go_ahead_of_a_write() {
 #[test]
 fn switching_view_sends_the_move() {
     let (mut w, [one, two]) = Fake::reorderable();
-    w.press_all(['K', '1'].map(KeyCode::Char));
+    w.press_all(['k', '1'].map(KeyCode::Char));
     assert_eq!(w.f.app.list().view(), View::Today);
     assert_eq!(w.reorders(), [(one, Anchor::After(two))]);
 }
@@ -2253,7 +2258,7 @@ fn switching_view_sends_the_move() {
 fn a_failed_move_puts_the_task_back_and_reloads() {
     let (mut w, [one, two]) = Fake::reorderable();
     let before = titles(&w.f.app);
-    w.press(KeyCode::Char('K'));
+    w.press(KeyCode::Char('k'));
     assert_ne!(titles(&w.f.app), before);
     w.f.app.flush_reorders(Instant::now());
     w.drain();
@@ -2268,7 +2273,7 @@ fn a_failed_move_puts_the_task_back_and_reloads() {
 #[test]
 fn a_second_ctrl_c_tells_of_a_move_never_sent() {
     let (mut w, _) = Fake::reorderable();
-    w.press_all([key(KeyCode::Char('+')), key(KeyCode::Char('K')), ctrl('c')]);
+    w.press_all([key(KeyCode::Char('+')), key(KeyCode::Char('k')), ctrl('c')]);
     assert!(!w.f.app.session().quitting());
     w.press(ctrl('c'));
     assert!(w.f.app.session().quitting());
@@ -2279,8 +2284,8 @@ fn a_second_ctrl_c_tells_of_a_move_never_sent() {
 #[test]
 fn moves_reach_the_server_before_quitting() {
     let mut s = session(&["a", "b", "c"]);
-    s.press(KeyCode::Char('J'));
-    s.press(KeyCode::Char('J'));
+    s.press(KeyCode::Char('j'));
+    s.press(KeyCode::Char('j'));
     s.press(KeyCode::Char('q'));
     s.pump();
     assert!(s.app.session().quitting());
@@ -2293,12 +2298,12 @@ fn moves_reach_the_server_before_quitting() {
 #[test]
 fn a_due_move_behind_a_write_does_not_wake_the_loop_at_once() {
     let (mut w, _) = Fake::reorderable();
-    w.press(KeyCode::Char('K'));
+    w.press(KeyCode::Char('k'));
     let wait = w.worker.reorder_wait(&w.f.app, Instant::now()).unwrap();
     assert!(wait > Duration::ZERO && wait <= REORDER_DEBOUNCE);
     w.press(KeyCode::Char('+'));
     assert!(w.worker.busy());
-    w.press(KeyCode::Char('K'));
+    w.press(KeyCode::Char('k'));
     w.f.app.flush_reorders(Instant::now());
     // The busy poll wakes it up once the worker is free.
     assert_eq!(w.worker.reorder_wait(&w.f.app, Instant::now()), None);
@@ -2309,7 +2314,7 @@ fn a_failed_write_drops_the_moves_not_sent_and_puts_the_tasks_back() {
     let (mut w, _) = Fake::reorderable();
     w.press(KeyCode::Char('+'));
     let before = titles(&w.f.app);
-    w.press(KeyCode::Char('K'));
+    w.press(KeyCode::Char('k'));
     assert_ne!(titles(&w.f.app), before);
 
     w.fail_write();
@@ -2321,7 +2326,7 @@ fn a_failed_write_drops_the_moves_not_sent_and_puts_the_tasks_back() {
 #[test]
 fn asking_to_delete_a_task_goes_after_its_move() {
     let (mut w, [one, two]) = Fake::reorderable();
-    w.press(KeyCode::Char('K'));
+    w.press(KeyCode::Char('k'));
     w.press(KeyCode::Delete);
     assert_eq!(w.reorders(), [(one, Anchor::After(two))]);
     assert_eq!(w.queue.waiting(), 1, "the question waits for the move");
@@ -2351,9 +2356,9 @@ fn deleting_a_subtask_goes_after_its_move() {
         w.f.app.data().older().clone(),
     );
     w.f.app.select_task(w.f.today);
-    w.press_all([KeyCode::Right, KeyCode::Char('j')]);
+    w.press_all([KeyCode::Right, KeyCode::Down]);
     assert_eq!(w.f.app.detail_subtask().map(|t| t.id), Some(w.f.child));
-    w.press_all([KeyCode::Char('J'), KeyCode::Delete]);
+    w.press_all([KeyCode::Char('j'), KeyCode::Delete]);
     assert_eq!(w.reorders(), [(w.f.child, Anchor::After(second_id))]);
     assert_eq!(
         *w.f.app.modal(),
@@ -2460,7 +2465,7 @@ fn a_move_reaches_the_server_before_the_task_is_deleted() {
         .find(|t| t.title == "a")
         .unwrap()
         .id;
-    s.press(KeyCode::Char('J'));
+    s.press(KeyCode::Char('j'));
     s.press(KeyCode::Delete);
     s.pump();
     assert_eq!(*s.app.modal(), Modal::Confirm(asking_task(a, "a", 0, 0)));
@@ -2648,7 +2653,7 @@ fn space_behind_other_waiting_keys_is_kept() {
 fn holding_space_on_a_subtask_in_the_open_task_toggles_it_once() {
     let mut w = Fake::new();
     w.f.app.select_task(w.f.today);
-    w.press_all([KeyCode::Right, KeyCode::Char('j')]);
+    w.press_all([KeyCode::Right, KeyCode::Down]);
     assert_eq!(w.f.app.detail_subtask().map(|t| t.id), Some(w.f.child));
     w.press_all([KeyCode::Char('x'); 3]);
     assert_eq!(toggled(&w), [w.f.child]);

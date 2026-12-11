@@ -297,12 +297,9 @@ fn help_wraps_long_descriptions() {
     let screen = render(&mut f.app, 30, 200);
     assert!(screen.contains("esc close"), "{screen}");
     super::language::assert_help_is_whole(&screen);
-    // A continuation row has no key: it starts at the description column.
-    let indent = " ".repeat(12);
+    // A continuation row has no bullet: it starts under the description.
     assert!(
-        screen
-            .lines()
-            .any(|l| l.starts_with(&indent) && !l.trim().is_empty()),
+        (screen.lines()).any(|l| l.starts_with("    ") && !l[4..].starts_with(' ')),
         "{screen}"
     );
 
@@ -322,19 +319,22 @@ fn help_scrolls_when_it_does_not_fit() {
     f.app.handle_key(key(KeyCode::Char('?')));
     let screen = render(&mut f.app, 60, 12);
     assert!(screen.contains("↑↓ scroll"), "{screen}");
-    assert!(!screen.contains("quit"), "{screen}");
+    assert!(!screen.contains("Quit"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Down));
     assert!(matches!(f.app.modal(), Modal::Help(_)), "the arrows scroll");
     let screen = render(&mut f.app, 60, 12);
-    assert!(!screen.contains("move (open task"), "{screen}");
+    assert!(!screen.contains("Navigation"), "{screen}");
 
-    f.app.handle_key(key(KeyCode::Char('k')));
-    assert!(matches!(f.app.modal(), Modal::Help(_)), "k scrolls back up");
+    f.app.handle_key(key(KeyCode::Up));
+    assert!(
+        matches!(f.app.modal(), Modal::Help(_)),
+        "up scrolls back up"
+    );
     let screen = render(&mut f.app, 60, 12);
-    assert!(screen.contains("move (open task"), "{screen}");
-    f.app.handle_key(key(KeyCode::Char('j')));
-    assert!(matches!(f.app.modal(), Modal::Help(_)), "j scrolls down");
+    assert!(screen.contains("Navigation"), "{screen}");
+    f.app.handle_key(key(KeyCode::Down));
+    assert!(matches!(f.app.modal(), Modal::Help(_)), "down scrolls down");
 
     f.app.handle_key(key(KeyCode::End));
     f.app.handle_key(key(KeyCode::Down));
@@ -343,13 +343,13 @@ fn help_scrolls_when_it_does_not_fit() {
         "the last row does not close it"
     );
     let screen = render(&mut f.app, 60, 12);
-    assert!(screen.contains("quit"), "{screen}");
+    assert!(screen.contains("Quit"), "{screen}");
 
     // A taller window brings the offset back; movement keeps the help open and any other
     // key closes it.
     let screen = render(&mut f.app, 60, 80);
     assert!(screen.contains("esc close"), "{screen}");
-    assert!(screen.contains("move (open task"), "{screen}");
+    assert!(screen.contains("Navigation"), "{screen}");
     f.app.handle_key(key(KeyCode::Down));
     assert!(
         matches!(f.app.modal(), Modal::Help(_)),
@@ -361,7 +361,7 @@ fn help_scrolls_when_it_does_not_fit() {
     // It opens at the top, and a key that does not move closes it.
     f.app.handle_key(key(KeyCode::Char('?')));
     let screen = render(&mut f.app, 60, 12);
-    assert!(screen.contains("move (open task"), "{screen}");
+    assert!(screen.contains("Navigation"), "{screen}");
     f.app.handle_key(key(KeyCode::Char('x')));
     assert_eq!(*f.app.modal(), Modal::None);
 }
@@ -382,7 +382,10 @@ fn help_and_detail_render() {
     f.app.handle_key(key(KeyCode::Char('?')));
     let screen = render(&mut f.app, 127, 80);
     for (keys, what) in crate::tui::shared::keymap::help_rows() {
-        assert!(screen.contains(&format!("{keys:<10}{what}")), "{screen}");
+        assert!(
+            (screen.lines()).any(|l| l.contains(&format!("• {what} ")) && l.contains(keys)),
+            "{keys} {what} in:\n{screen}"
+        );
     }
     f.app.handle_key(key(KeyCode::Esc));
 
@@ -434,7 +437,7 @@ fn long_subtask_title_wraps_under_itself() {
     f.app.handle_key(key(KeyCode::Down));
     let screen = render(&mut f.app, 40, 30);
     let wrapped = rows(&screen);
-    assert!(wrapped.iter().all(|l| l.contains('▌')), "{screen}");
+    assert!(wrapped.iter().all(|l| l.contains('▐')), "{screen}");
     assert!(
         wrapped.iter().all(|l| column(l) == title_column),
         "{screen}"

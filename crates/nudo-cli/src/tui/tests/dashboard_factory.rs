@@ -104,7 +104,7 @@ fn a_server_below_level_12_says_it_cannot_configure_stages() {
         &mut f,
     );
     // None of its keys does anything.
-    for c in ['i', 'b', 'a', 'd', 'J', 'K', 'j'] {
+    for c in ['i', 'b', 'a', 'd', 'j', 'k'] {
         assert_eq!(f.press(KeyCode::Char(c)), None, "{c}");
     }
     assert_eq!(f.press(KeyCode::Enter), None);
@@ -152,15 +152,15 @@ fn i_applies_the_template_after_the_mandatory_stages_and_only_once() {
 }
 
 #[test]
-fn the_selection_moves_with_the_arrows_and_j_k_and_stops_at_the_ends() {
+fn the_selection_moves_with_the_arrows_and_stops_at_the_ends() {
     let mut f = opened(&all());
     assert_eq!(selected(&f), StageId::OPEN);
     f.press(KeyCode::Up);
     assert_eq!(selected(&f), StageId::OPEN);
     f.press(KeyCode::Down);
-    f.press(KeyCode::Char('j'));
+    f.press(KeyCode::Down);
     assert_eq!(selected(&f), StageId::PREPARING);
-    f.press(KeyCode::Char('k'));
+    f.press(KeyCode::Up);
     assert_eq!(selected(&f), StageId::NEEDS_INPUT);
     for _ in 0..10 {
         f.press(KeyCode::Down);
@@ -281,16 +281,16 @@ fn a_new_stage_needs_a_valid_id_that_is_not_taken() {
 #[test]
 fn k_and_j_move_the_stage_without_limits_and_do_nothing_at_the_ends() {
     let mut f = opened(&all());
-    assert_eq!(f.press(KeyCode::Char('K')), None, "open is the first");
+    assert_eq!(f.press(KeyCode::Char('k')), None, "open is the first");
     let mut moved = all();
     moved.swap(0, 1);
-    assert_eq!(f.press(KeyCode::Char('J')), sent(&f, moved));
+    assert_eq!(f.press(KeyCode::Char('j')), sent(&f, moved));
     // The mandatory stages go anywhere, below the template too.
     goto(&mut f, StageId::ON_REVIEW);
-    assert_eq!(f.press(KeyCode::Char('J')), None, "on-review is the last");
+    assert_eq!(f.press(KeyCode::Char('j')), None, "on-review is the last");
     let mut up = all();
     up.swap(4, 5);
-    assert_eq!(f.press(KeyCode::Char('K')), sent(&f, up));
+    assert_eq!(f.press(KeyCode::Char('k')), sent(&f, up));
 }
 
 #[test]
@@ -423,13 +423,13 @@ fn the_server_refusing_a_stage_with_tasks_says_so_in_the_footer() {
 #[test]
 fn only_the_keys_that_send_the_stages_wait_for_the_writes_before_them() {
     let f = opened(&all());
-    for c in ['i', 'b', 'J', 'K'] {
+    for c in ['i', 'b', 'j', 'k'] {
         assert!(f.app.key_may_write(key(KeyCode::Char(c))), "{c}");
     }
     for code in [
         KeyCode::Char('a'),
         KeyCode::Char('d'),
-        KeyCode::Char('j'),
+        KeyCode::Down,
         KeyCode::Down,
         KeyCode::Enter,
     ] {

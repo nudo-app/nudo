@@ -6,28 +6,28 @@ description: "100x31: every completed task, done today, yesterday and before"
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     │|
-|│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     │|
-|│  vx.y.z                      │▐     ◷ 15 Oct                                                     │|
+|│  ╵╵ ╰╯ └╯ ╰╯                 │▐  ○ late one                                                      │|
+|│  vx.y.z                      │▐    ◷ 15 Oct                                                      │|
 |│  ● host:7878                 ││                                                                  │|
 |│───────────────────────────── ││ ⏷ Today  2                                                       │|
-|│  Today                     3 ││ ⏷ ○ due today                                                    │|
-|│  Upcoming                  2 ││   ╰──○ a subtask                                                 │|
+|│  Today                     3 ││  ○ due today                                                   ⏶ │|
+|│  Upcoming                  2 ││  ╰──○ a subtask                                                  │|
 |│  All                       7 ││                                                                  │|
 |│───────────────────────────── ││ ⏷ Upcoming  1                                                    │|
-|│  Inbox                       ││   ○ next week                                                    │|
-|│───────────────────────────── ││     ◷ Sat                                                        │|
+|│  Inbox                       ││  ○ next week                                                     │|
+|│───────────────────────────── ││    ◷ Sat                                                         │|
 |│▌ nudo                      5 ││                                                                  │|
 |│  other                     2 ││ ⏷ No date  1                                                     │|
-|│                              ││   ○ someday                                                      │|
+|│                              ││  ○ someday                                                       │|
 |│                              ││                                                                  │|
 |│                              ││ ⏷ Completed today  1                                             │|
-|│                              ││   ◉ done here today                                              │|
+|│                              ││  ◉ done here today                                               │|
 |│                              ││                                                                  │|
 |│                              ││ ⏷ Completed yesterday  1                                         │|
-|│                              ││   ◉ done here yesterday                                          │|
+|│                              ││  ◉ done here yesterday                                           │|
 |│                              ││                                                                  │|
 |│                              ││ ⏷ Completed  1                                                   │|
-|│                              ││   ◉ finished                                                     │|
+|│                              ││  ◉ finished                                                      │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  a add  x done  d due  e edit  n notes  del delete  → open  tab view  s search  c completed        |

@@ -6,7 +6,8 @@
 //! comment or a subtask of the open task: it highlights it, and a press anywhere else but a
 //! scrollbar takes the highlight off it, except a press on a link to a task, which keeps a
 //! subtask's until the release; the button of its comments: it opens the input of a new one;
-//! the `⏵`/`⏷` marker of a task with subtasks: one click folds or unfolds them; a label's
+//! the `⏶`/`⏷` marker of a task with subtasks: one click folds or unfolds them; a section's
+//! header: one click folds or unfolds the section; a label's
 //! pill in the open task: it takes the label off; a button of the header: it opens the
 //! label filter or clears it), and dragging over the
 //! open task selects its text, or a double click a word of it, which letting go copies.
@@ -34,8 +35,8 @@ use super::{modal, mouse_list};
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, LinkTo, ListText, Point, Selection, TextPanel};
 use crate::tui::app::{
-    App, ClickTarget, CompletedFilter, DashboardTab, DetailItem, Focus, Input, InputKind, Modal,
-    Row, Subtasks, View,
+    App, ClickTarget, CompletedFilter, DetailItem, Focus, Input, InputKind, Modal, Row, Subtasks,
+    View,
 };
 use crate::tui::shared::effect::Effect;
 
@@ -77,7 +78,7 @@ pub(super) fn dashboard(app: &mut App, event: MouseEvent) -> Option<Effect> {
     }
     let tab = (app.frame_map().dashboard_tabs.iter())
         .find(|(area, _)| area.contains(at))
-        .and_then(|&(_, tab)| DashboardTab::ALL.get(tab).copied());
+        .and_then(|&(_, tab)| app.dashboard().tabs().get(tab).copied());
     let tab = tab?;
     app.set_dashboard_tab(tab);
     app.dashboard_needs_reload().then_some(Effect::Reload)
@@ -321,9 +322,8 @@ fn press_list(
     let target = ClickTarget::Row(app.rows()[i].id());
     let double = App::is_double_click(target, now, last);
     match app.rows()[i] {
-        // A double click on a header folds or unfolds its section, as `space` does; a
-        // third click starts over.
-        Row::Section { key, .. } if double => {
+        // A click on a header folds or unfolds its section, as `space` does.
+        Row::Section { key, .. } => {
             app.toggle_section(key);
             return;
         }
@@ -340,13 +340,13 @@ fn press_list(
             app.focus_detail();
             return;
         }
-        _ => {}
+        Row::Task { .. } => {}
     }
     app.remember_click(target, now);
 }
 
-/// Columns of the list, from its left edge, that a click on a task's fold marker may land
-/// on: the indent before the check.
+/// Columns of the list, from its right edge, that a click on a task's fold marker may land
+/// on: the marker, with one on each side of it.
 const MARKER_COLUMNS: u16 = 3;
 
 /// The task whose fold marker is at `at`, on row `i` of the list: one with subtasks in the
@@ -366,7 +366,7 @@ fn marker_at(
         t.text.task == id
             && t.top == 0
             && inner.y == at.y
-            && at.x - inner.x.min(at.x) < MARKER_COLUMNS
+            && inner.right().saturating_sub(at.x) <= MARKER_COLUMNS
     };
     (subtasks != Subtasks::None && map.list_text.iter().any(|t| on_marker(&t))).then_some(id)
 }

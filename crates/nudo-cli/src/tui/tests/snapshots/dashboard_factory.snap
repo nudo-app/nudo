@@ -14,7 +14,7 @@ description: "80x24: the factory tab of a project with only the mandatory stages
 |  ● open › ● needs input › ● preparing › ● ready › ● in progress › ● in review  |
 |  i set up this template                                                        |
 |                                                                                |
-|  Other flows you could build with a, d and K/J:                                |
+|  Other flows you could build with a, d and k/j:                                |
 |    Open › Preparing › In progress › On review                                  |
 |    Open › Preparing › In progress › Agent review › Pull request                |
 |                                                                                |

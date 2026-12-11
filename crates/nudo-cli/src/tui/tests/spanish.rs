@@ -69,7 +69,7 @@ fn the_help_and_pickers_are_in_spanish() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
     let screen = render(&mut f.app, 60, 80);
-    assert!(screen.contains("teclas"), "{screen}");
+    assert!(screen.contains("Teclas"), "{screen}");
     assert!(screen.contains("esc cerrar"), "{screen}");
     f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Char('g')));

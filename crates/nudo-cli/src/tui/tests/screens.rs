@@ -830,7 +830,7 @@ fn confirm_delete_subtask() {
     let mut f = standard(100, 30);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
-    f.press(KeyCode::Char('j'));
+    f.press(KeyCode::Down);
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     f.press(KeyCode::Delete);
     assert_eq!(

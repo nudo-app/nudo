@@ -3,7 +3,7 @@
 
 use Action::*;
 use KeyCode::{BackTab, Backspace, Char, Down, End, Enter, Esc, Home, Left, Right, Tab, Up};
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// Declares the actions and the list of them, so that a new action cannot be left out of
 /// the second. Every action has one row in [`BINDINGS`], which is checked when the code
@@ -210,18 +210,16 @@ impl Binding {
 
 /// Every binding, in help order.
 pub const BINDINGS: &[Binding] = &[
-    bind(&[Down, Char('j')], MoveDown, Writes::No).help("↑ ↓ j k", || fl!("tui-help-move")),
-    bind(&[Up, Char('k')], MoveUp, Writes::No),
+    bind(&[Down], MoveDown, Writes::No).help("↑ ↓ ← → | enter", || fl!("tui-help-move")),
+    bind(&[Up], MoveUp, Writes::No),
     bind(&[KeyCode::PageDown], PageDown, Writes::No),
     bind(&[KeyCode::PageUp], PageUp, Writes::No),
-    bind(&[Left], FocusLeft, Writes::No)
-        .help("← → enter", || fl!("tui-help-focus"))
-        .hint("←", || fl!("tui-hint-tasks")),
+    bind(&[Left], FocusLeft, Writes::No).hint("←", || fl!("tui-hint-tasks")),
     bind(&[Right], FocusRight, Writes::No).hint("→", || fl!("tui-hint-open")),
-    bind(&[Home], Top, Writes::No).help("home end", || fl!("tui-help-top-bottom")),
+    bind(&[Home], Top, Writes::No).help("home / end", || fl!("tui-help-top-bottom")),
     bind(&[End], Bottom, Writes::No),
     bind(&[Tab], NextView, Writes::No)
-        .help("tab ⇧tab", || fl!("tui-help-next-view"))
+        .help("tab / ⇧tab", || fl!("tui-help-next-view"))
         .hint("tab", || fl!("tui-hint-view")),
     bind(&[BackTab], PrevView, Writes::No),
     bind(&[Char('1')], ViewToday, Writes::No).help("1 2 3 4", || fl!("tui-help-views")),
@@ -232,7 +230,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Esc], Back, Writes::No)
         .help("esc", || fl!("tui-help-close"))
         .hint("esc", || fl!("tui-hint-close")),
-    bind(&[Char(']')], NextLink, Writes::No).help("] [", || fl!("tui-help-links")),
+    bind(&[Char(']')], NextLink, Writes::No).help("] / [", || fl!("tui-help-links")),
     bind(&[Char('[')], PrevLink, Writes::No),
     bind(&[Enter], FollowLink, Writes::No),
     bind(&[Char('-')], GoBack, Writes::No).help("-", || fl!("tui-help-go-back")),
@@ -287,20 +285,20 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('g')], Goto, Writes::Maybe).help("g", || fl!("tui-help-goto")),
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     bind(&[KeyCode::Delete, Backspace], Delete, Writes::Maybe)
-        .help("del bksp", || fl!("tui-help-delete"))
+        .help("del | bksp", || fl!("tui-help-delete"))
         .hint("del", || fl!("tui-hint-delete"))
         .on_subtask(),
-    bind(&[Char('J')], ReorderDown, Writes::No)
-        .help("J K", || fl!("tui-help-reorder"))
+    bind(&[Char('j')], ReorderDown, Writes::No)
+        .help("j / k", || fl!("tui-help-reorder"))
         .on_subtask(),
-    bind(&[Char('K')], ReorderUp, Writes::No).on_subtask(),
+    bind(&[Char('k')], ReorderUp, Writes::No).on_subtask(),
     bind(&[Char('u')], Undo, Writes::Maybe).help("u", || fl!("tui-help-undo")),
     bind(&[Char('c')], CycleDone, Writes::No)
         .help("c", || fl!("tui-help-cycle-done"))
         .hint("c", || fl!("tui-hint-completed")),
     bind(&[Char('f')], ToggleFactory, Writes::No).help("f", || fl!("tui-help-factory")),
     bind(&[Char('s'), Char('/')], Search, Writes::No)
-        .help("s /", || fl!("tui-help-search"))
+        .help("s | /", || fl!("tui-help-search"))
         .hint("s", || fl!("tui-hint-search")),
     bind(&[Char('r')], Reload, Writes::No).help("r", || fl!("tui-help-reload")),
     bind(&[Char('b')], ToggleSidebar, Writes::No).help("b", || fl!("tui-help-sidebar")),
@@ -310,7 +308,9 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('q')], Quit, Writes::Maybe)
         .help("q", || fl!("tui-help-quit"))
         .hint("q", || fl!("tui-hint-quit")),
-    bind(&[Char('?')], Help, Writes::No).hint("?", || fl!("tui-hint-help")),
+    bind(&[Char('?'), Char('h')], Help, Writes::No)
+        .help("? | h", || fl!("tui-help-help"))
+        .hint("?", || fl!("tui-hint-help")),
 ];
 
 /// The footer hints, left to right; a narrow footer drops them from the right.
@@ -319,19 +319,95 @@ pub const HINTS: &[Action] = &[
     CycleDone, Quit,
 ];
 
-/// The action bound to a key, if any. Modifiers are ignored.
+/// The action bound to a key, if any. Modifiers are ignored, but for `ctrl+p`, which opens
+/// the help as in other programs, unlisted, and not the dashboard as `p` does.
 pub fn action(key: KeyEvent) -> Option<Action> {
+    if key.code == Char('p') && key.modifiers.contains(KeyModifiers::CONTROL) {
+        return Some(Help);
+    }
     BINDINGS
         .iter()
         .find(|b| b.keys.contains(&key.code))
         .map(|b| b.action)
 }
 
-/// The rows of the help popup.
+/// A group of the help popup: its title and its actions, in the order they show. In the
+/// keys of a row, `|` separates keys that do the same and `/` the keys of opposite actions,
+/// in the order the description says them.
+pub struct HelpGroup {
+    pub title: Label,
+    pub actions: &'static [Action],
+}
+
+/// The groups of the help popup, in order. Every binding with help is in one of them.
+pub const HELP: &[HelpGroup] = &[
+    HelpGroup {
+        title: || fl!("tui-help-group-navigation"),
+        actions: &[MoveDown, Top, Goto, NextLink, GoBack],
+    },
+    HelpGroup {
+        title: || fl!("tui-help-group-views"),
+        actions: &[
+            NextView,
+            ViewToday,
+            ViewHome,
+            ToggleFactory,
+            CycleDone,
+            Fold,
+            Back,
+        ],
+    },
+    HelpGroup {
+        title: || fl!("tui-help-group-tasks"),
+        actions: &[
+            Add,
+            EditTitle,
+            ToggleDone,
+            ToggleOpen,
+            EditDue,
+            DueToday,
+            PostponeDue,
+            ReorderDown,
+            Move,
+            Depend,
+            Delete,
+            ToggleIds,
+            Undo,
+        ],
+    },
+    HelpGroup {
+        title: || fl!("tui-help-group-notes"),
+        actions: &[EditNotes, EditNotesExternal, Comment, Reply],
+    },
+    HelpGroup {
+        title: || fl!("tui-help-group-labels"),
+        actions: &[EditLabels, FilterLabels, Search],
+    },
+    HelpGroup {
+        title: || fl!("tui-help-group-screen"),
+        actions: &[ToggleSidebar, Maximize, Dashboard],
+    },
+    HelpGroup {
+        title: || fl!("tui-help-group-general"),
+        actions: &[Help, Reload, Quit],
+    },
+];
+
+/// The groups of the help popup, each with its title and its rows of keys and description.
+pub fn help_groups() -> impl Iterator<Item = (String, Vec<(&'static str, String)>)> {
+    HELP.iter().map(|group| {
+        let rows = (group.actions.iter())
+            .filter_map(|action| action.binding().help)
+            .map(|(keys, what)| (keys, what()))
+            .collect();
+        ((group.title)(), rows)
+    })
+}
+
+/// The rows of the help popup, every group's in order.
+#[cfg(test)]
 pub fn help_rows() -> impl Iterator<Item = (&'static str, String)> {
-    BINDINGS
-        .iter()
-        .filter_map(|b| b.help.map(|(keys, what)| (keys, what())))
+    help_groups().flat_map(|(_, rows)| rows)
 }
 
 impl Action {
@@ -439,8 +515,8 @@ mod tests {
                 Char('m'),
                 Char('D'),
                 Char('L'),
-                Char('J'),
-                Char('K'),
+                Char('j'),
+                Char('k'),
                 KeyCode::Delete,
                 Backspace,
             ])

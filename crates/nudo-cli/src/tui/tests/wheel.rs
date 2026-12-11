@@ -155,7 +155,7 @@ fn a_click_on_a_scrolled_list_selects_the_row_and_leaves_the_list_where_it_is() 
 
 #[test]
 fn a_movement_key_brings_the_list_back_to_the_selection() {
-    for code in [KeyCode::Char('j'), KeyCode::Down, KeyCode::Home] {
+    for code in [KeyCode::Down, KeyCode::Down, KeyCode::Home] {
         let mut f = scrolled(WIDE);
         f.press(code);
         f.screen();

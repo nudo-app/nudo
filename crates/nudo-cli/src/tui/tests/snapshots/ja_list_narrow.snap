@@ -6,12 +6,12 @@ description: "40x16: the narrow list in Japanese, two cells per character"
 | 完了：今日 ✕                           |
 |                                        |
 | «  ────────  f   c   l   s  ───────────|
-| ⏷ 期限切れ  1                         █|
-|▌  ○ late one                          █|
-|▌    ◷ 10月15日                        █|
+|  ⏷ 期限切れ  1                        █|
+|▐  ○ late one                          █|
+|▐    ◷ 10月15日                        █|
 |                                       █|
-| ⏷ 今日  2                              |
-| ⏷ ○ due today                          |
+|  ⏷ 今日  2                             |
+|   ○ due today                       ⏶  |
 |   ╰──○ a subtask                       |
 |                                        |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|

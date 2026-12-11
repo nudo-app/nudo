@@ -1,6 +1,6 @@
 # 0117. Each stage of the factory view is ordered by entry
 
-- Status: Accepted; amends [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md)
+- Status: Accepted; amends [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md); amended by [0120](0120-j-and-k-reorder-and-only-the-arrows-move.md)
 - Date: 2026-12-11
 
 ## Context

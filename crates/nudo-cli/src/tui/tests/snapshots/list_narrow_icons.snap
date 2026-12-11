@@ -6,12 +6,12 @@ description: "40x14: the narrow list with icons, the sidebar button as an icon"
 | done: today ✕                          |
 |                                        |
 |   ───────   ─   ─   ─   ──────────|
-| ⏷  Overdue  1                        █|
-|▌  ○ late one                          █|
-|▌    ⏰ 15 Oct                          |
+|  ⏷  Overdue  1                       █|
+|▐  ○ late one                          █|
+|▐    ⏰ 15 Oct                          |
 |                                        |
-| ⏷  Today  2                           |
-| ⏷ ○ due today                          |
+|  ⏷  Today  2                          |
+|   ○ due today                       ⏶  |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  a add  x done  d due  e edit  n notes |
 |  del delete  → open  tab view   ? help |

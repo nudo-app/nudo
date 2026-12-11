@@ -233,7 +233,7 @@ fn every_loaded_task_is_found_by_id_after_reloads_and_moves() {
             .unwrap()
     };
     let mut places = vec![at(&app)];
-    for reorder in ['J', 'J', 'K'] {
+    for reorder in ['j', 'j', 'k'] {
         app.handle_key(key(KeyCode::Char(reorder)));
         places.push(at(&app));
         assert_every_task_found(&app);
@@ -459,7 +459,7 @@ fn time_size(n: usize) -> Timings {
     let mut keys = Vec::with_capacity(FRAMES);
     for _ in 0..FRAMES {
         let start = Instant::now();
-        app.handle_key(key(KeyCode::Char('j')));
+        app.handle_key(key(KeyCode::Down));
         draw(&mut terminal, &mut app);
         keys.push(start.elapsed());
     }

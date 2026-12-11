@@ -1,4 +1,4 @@
-//! The keys of the settings tab: `↑`/`↓` (`k`/`j`) move between rows, and `←`/`→` (`h`/`l`),
+//! The keys of the settings tab: `↑`/`↓` move between rows, and `←`/`→`,
 //! `enter` and `space` change the focused one and save it at once. A row that is typed, the
 //! server URL, the backups directory, the author and the backup numbers, opens an input on
 //! `enter` instead. What is shown follows from the reload of the config file, not from the key.
@@ -11,11 +11,11 @@ use crate::tui::shared::settings::Setting;
 
 pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     match key.code {
-        KeyCode::Up | KeyCode::Char('k') => app.move_setting(-1),
-        KeyCode::Down | KeyCode::Char('j') => app.move_setting(1),
-        KeyCode::Left | KeyCode::Char('h') => return change(app, -1),
+        KeyCode::Up => app.move_setting(-1),
+        KeyCode::Down => app.move_setting(1),
+        KeyCode::Left => return change(app, -1),
         KeyCode::Enter if app.dashboard().setting().is_text() => return type_in(app),
-        KeyCode::Right | KeyCode::Char('l' | ' ') | KeyCode::Enter => {
+        KeyCode::Right | KeyCode::Char(' ') | KeyCode::Enter => {
             return change(app, 1);
         }
         _ => {}
@@ -51,8 +51,6 @@ fn blocked(app: &App) -> Option<String> {
     let snapshot = app.dashboard().settings();
     if !snapshot.editable {
         Some(fl!("tui-settings-no-config"))
-    } else if setting.is_server() && !app.chrome().server_is_local() {
-        Some(fl!("tui-settings-backup-remote"))
     } else if !snapshot.is_editable(setting) {
         Some(fl!("tui-settings-fixed-status", var = setting.env()))
     } else {
@@ -67,6 +65,9 @@ fn change(app: &mut App, step: isize) -> Option<Effect> {
         return None;
     }
     let setting = app.dashboard().setting();
+    if setting == Setting::Server {
+        return switch_server(app);
+    }
     if setting.is_text() {
         return None;
     }
@@ -75,4 +76,20 @@ fn change(app: &mut App, step: isize) -> Option<Effect> {
         key: setting.key(),
         value,
     })
+}
+
+/// Goes from a local server to the remote one kept, or from a remote one to a local nudod,
+/// keeping the remote one to come back to (ADR 0122).
+fn switch_server(app: &mut App) -> Option<Effect> {
+    let snapshot = app.dashboard().settings();
+    if !snapshot.server_local {
+        let remote = snapshot.server.value.clone();
+        return Some(Effect::UseLocalServer { remote });
+    }
+    if snapshot.remote_server.is_empty() {
+        app.set_status(fl!("tui-settings-server-no-remote"), true);
+        return None;
+    }
+    let url = snapshot.remote_server.clone();
+    Some(Effect::SaveServer { url })
 }

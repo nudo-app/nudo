@@ -11,12 +11,17 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
+use unicode_width::UnicodeWidthStr;
 
 use super::Outcome;
 use super::panel::{PAD, Panel, PanelAreas};
 use crate::tui::shared::keymap::{self, Action, PAGE_LINES};
 use crate::tui::shared::text::{to_u16, wrap};
 use crate::tui::shared::theme::Theme;
+
+/// Width of the help, wider than the other popups so that most descriptions fit on one
+/// row beside their keys, as far as the screen allows.
+const HELP_WIDTH: u16 = 80;
 
 /// The help popup and how far it is scrolled.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -79,25 +84,9 @@ impl Help {
     /// Draws the popup in the middle of `area`, scrolled as far as the keys took it and
     /// the window allows, and returns what it drew.
     pub fn render(&self, area: Rect, buf: &mut Buffer, theme: Theme) -> HelpDrawn {
-        // The key, padded to `KEY_COLUMN`, comes before each description.
-        const KEY_COLUMN: usize = 10;
-        let room = Panel::room(area);
-        let text_room = room.saturating_sub(KEY_COLUMN).max(1);
-        let mut lines: Vec<Line> = Vec::new();
-        for (k, what) in keymap::help_rows() {
-            let mut rows = wrap(&what, text_room).into_iter();
-            let key = Span::styled(format!("{k:<KEY_COLUMN$}"), Style::new().fg(theme.accent()));
-            lines.push(Line::from(vec![
-                key,
-                Span::raw(rows.next().unwrap_or_default()),
-            ]));
-            for row in rows {
-                lines.push(Line::from(vec![
-                    Span::raw(" ".repeat(KEY_COLUMN)),
-                    Span::raw(row),
-                ]));
-            }
-        }
+        let room = Panel::room_in(area, HELP_WIDTH);
+        // A blank column after the keys keeps them off the scrollbar.
+        let lines = help_lines(room.saturating_sub(1), theme);
         let heading = fl!("tui-help-heading");
         let (close, scroll) = (fl!("tui-help-hint"), fl!("tui-help-hint-scroll"));
         let mut panel = Panel {
@@ -107,11 +96,12 @@ impl Help {
             hint: &close,
         };
         // Whether it scrolls decides the hint, which the panel needs before it is drawn.
-        let available = usize::from(area.height).saturating_sub(panel.chrome(area));
+        let available = usize::from(area.height).saturating_sub(panel.chrome_in(area, HELP_WIDTH));
         if lines.len() > available {
             panel.hint = &scroll;
         }
-        let PanelAreas { popup, body, .. } = panel.render(area, buf, theme, lines.len());
+        let PanelAreas { popup, body, .. } =
+            panel.render_in(area, buf, theme, lines.len(), HELP_WIDTH);
         // A window resized while the help is open may leave the offset past the end.
         let last = lines.len().saturating_sub(usize::from(body.height));
         let offset = self.scroll.offset.min(last);
@@ -131,6 +121,56 @@ impl Help {
             total,
         }
     }
+}
+
+/// The rows of the help `room` columns wide: each group under its title in the dim colour,
+/// a blank row before every group but the first, and in each row a bullet, the description,
+/// wrapped short of the row's keys and under itself, and the keys at the right end of its first
+/// line.
+fn help_lines(room: usize, theme: Theme) -> Vec<Line<'static>> {
+    const BULLET: &str = "• ";
+    let mut lines = Vec::new();
+    for (i, (title, rows)) in keymap::help_groups().enumerate() {
+        if i > 0 {
+            lines.push(Line::raw(""));
+        }
+        lines.push(Line::styled(title, theme.dim()));
+        for (keys, what) in rows {
+            // The bullet and its space before the description, and a gap of two columns
+            // between it and the row's keys.
+            let text_room = room
+                .saturating_sub(BULLET.width() + keys.width() + 2)
+                .max(1);
+            let mut text = wrap(&what, text_room).into_iter();
+            let first = text.next().unwrap_or_default();
+            let pad = room.saturating_sub(BULLET.width() + first.width() + keys.width());
+            let mut line = vec![
+                Span::styled(BULLET, theme.dim()),
+                Span::raw(first),
+                Span::raw(" ".repeat(pad)),
+            ];
+            line.extend(key_spans(keys, theme));
+            lines.push(Line::from(line));
+            let indent = " ".repeat(BULLET.width());
+            lines.extend(text.map(|row| Line::raw(format!("{indent}{row}"))));
+        }
+    }
+    lines
+}
+
+/// The keys of a row in the accent colour, and the ` | ` and ` / ` between them in the dim
+/// one. A `/` that is a key, as in `s | /`, has no spaces on both sides.
+fn key_spans(keys: &'static str, theme: Theme) -> Vec<Span<'static>> {
+    let accent = Style::new().fg(theme.accent());
+    let mut spans = Vec::new();
+    let mut rest = keys;
+    while let Some(at) = [" | ", " / "].iter().filter_map(|sep| rest.find(sep)).min() {
+        spans.push(Span::styled(&rest[..at], accent));
+        spans.push(Span::styled(&rest[at..at + 3], theme.dim()));
+        rest = &rest[at + 3..];
+    }
+    spans.push(Span::styled(rest, accent));
+    spans
 }
 
 #[cfg(test)]
@@ -183,14 +223,14 @@ mod tests {
     }
 
     #[test]
-    fn the_arrows_and_j_k_scroll_and_come_back() {
+    fn the_arrows_scroll_and_come_back() {
         let mut help = Help::default();
         draw(&mut help, 60, 12);
-        for code in [KeyCode::Down, KeyCode::Char('j')] {
+        for code in [KeyCode::Down, KeyCode::Down] {
             assert_eq!(press(&mut help, code), Outcome::Consumed, "{code:?}");
         }
         assert_eq!(help.scroll.offset, 2);
-        for code in [KeyCode::Up, KeyCode::Char('k'), KeyCode::Up] {
+        for code in [KeyCode::Up, KeyCode::Up, KeyCode::Up] {
             assert_eq!(press(&mut help, code), Outcome::Consumed, "{code:?}");
         }
         assert_eq!(help.scroll.offset, 0, "it stops at the top");
@@ -276,19 +316,23 @@ mod tests {
         let mut help = Help::default();
         let screen = draw(&mut help, 120, 60);
         for (keys, what) in keymap::help_rows() {
-            assert!(screen.contains(&format!("{keys:<10}{what}")), "{screen}");
+            assert!(
+                (screen.lines())
+                    .any(|l| l.contains(&format!("• {what} ")) && l.trim_end().ends_with(keys)),
+                "{keys} {what} in:\n{screen}"
+            );
         }
     }
 
     #[test]
-    fn it_has_no_border_and_is_sixty_columns_wide() {
+    fn it_has_no_border_and_is_eighty_columns_wide() {
         let mut help = Help::default();
         let screen = draw(&mut help, 100, 60);
         assert!(!screen.contains(['│', '┌', '└', '─']), "{screen}");
         let area = Rect::new(0, 0, 100, 60);
         let mut buf = Buffer::empty(area);
         let drawn = help.render(area, &mut buf, Theme::default());
-        assert_eq!(drawn.popup.width, 60);
+        assert_eq!(drawn.popup.width, 80);
         let drawn = help.render(Rect::new(0, 0, 40, 60), &mut buf, Theme::default());
         assert_eq!(drawn.popup.width, 40);
     }
@@ -298,7 +342,7 @@ mod tests {
         let mut help = Help::default();
         let screen = draw(&mut help, 100, 60);
         let rows: Vec<&str> = screen.lines().collect();
-        let heading = rows.iter().find(|r| r.contains("keys")).unwrap();
+        let heading = rows.iter().find(|r| r.contains("Keys")).unwrap();
         assert!(heading.trim_end().ends_with("esc"), "{screen}");
         let hint = rows.iter().rposition(|r| r.contains("esc close")).unwrap();
         let last = rows.iter().rposition(|r| !r.trim().is_empty()).unwrap();

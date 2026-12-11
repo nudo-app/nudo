@@ -6,15 +6,15 @@ description: "100x20: the All view with label pills after the due date and the p
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
-|│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ nudo › late one                                              █|
-|│  vx.y.z                      │▐     ◷ 15 Oct  bug   priority: high                               █|
+|│  ╵╵ ╰╯ └╯ ╰╯                 │▐  ○ nudo › late one                                               █|
+|│  vx.y.z                      │▐    ◷ 15 Oct  bug   priority: high                                █|
 |│  ● host:7878                 ││                                                                  █|
 |│───────────────────────────── ││ ⏷ Today  3                                                       █|
-|│  Today                     3 ││ ⏷ ○ nudo › due today                                             █|
-|│  Upcoming                  2 ││   │  type/feature   ui                                           █|
-|│▌ All                       7 ││   ╰──○ a subtask                                                 │|
-|│───────────────────────────── ││         waiting                                                  │|
-|│  Inbox                       ││   ○ other › other today                                          │|
+|│  Today                     3 ││  ○ nudo › due today                                            ⏶ █|
+|│  Upcoming                  2 ││  │  type/feature   ui                                            █|
+|│▌ All                       7 ││  ╰──○ a subtask                                                  │|
+|│───────────────────────────── ││        waiting                                                   │|
+|│  Inbox                       ││  ○ other › other today                                           │|
 |│───────────────────────────── ││                                                                  │|
 |│▸ nudo                      5 ││ ⏷ Upcoming  2                                                    │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|

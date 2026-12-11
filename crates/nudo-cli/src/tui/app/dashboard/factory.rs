@@ -98,7 +98,7 @@ impl App {
     /// The stages the Factory tab edits: those of the project the dashboard shows. `None`
     /// when the dashboard is closed or the server is older than level 12 and sends none.
     pub fn factory_stages(&self) -> Option<FactoryStages> {
-        let project = self.dashboard.open?;
+        let project = self.dashboard.project()?;
         self.data
             .stages_configurable(project)
             .then(|| FactoryStages {

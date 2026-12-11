@@ -14,6 +14,9 @@ use crate::commands::login::server_url;
 use crate::error::{Error, Result};
 use crate::tui::shared::settings::Setting;
 
+/// The key that keeps the remote server while a local one is in use.
+const REMOTE_SERVER: &str = "remote_server";
+
 /// How long each request waits: the footer holds the keys meanwhile.
 const TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -29,7 +32,36 @@ pub fn check(current: &Client, raw: &str) -> Result<String> {
 /// Saves what was typed as `server` in the config file, once [`check`] passes.
 pub fn save(current: &Client, raw: &str) -> Result<EffectResult> {
     let url = check(current, raw)?;
-    super::settings::save(Setting::Server.key(), &url)?;
+    if crate::autostart::is_local(&url) {
+        // Going to a local server from a remote one keeps the remote one to come back to,
+        // as the arrows do.
+        let config = crate::client_settings::Config::load()?;
+        let previous = config.server();
+        if crate::autostart::is_local(previous) {
+            super::settings::save(Setting::Server.key(), &url)?;
+        } else {
+            let pairs = [
+                (Setting::Server.key(), url.as_str()),
+                (REMOTE_SERVER, previous),
+            ];
+            crate::config_file::set_many(&pairs)?;
+        }
+    } else {
+        // A remote server is also the one to come back to from a local one.
+        crate::config_file::set_many(&[(Setting::Server.key(), &url), (REMOTE_SERVER, &url)])?;
+    }
+    Ok(EffectResult {
+        feedback: Some(Feedback::ServerSaved),
+        ..Default::default()
+    })
+}
+
+/// Makes the server the local nudod of the default address, which nudo starts when it
+/// needs it, and keeps `remote` to come back to. Nothing is checked: nothing may run there
+/// until nudo starts it.
+pub fn use_local(remote: &str) -> Result<EffectResult> {
+    crate::config_file::set(REMOTE_SERVER, remote)?;
+    crate::config_file::unset(Setting::Server.key())?;
     Ok(EffectResult {
         feedback: Some(Feedback::ServerSaved),
         ..Default::default()

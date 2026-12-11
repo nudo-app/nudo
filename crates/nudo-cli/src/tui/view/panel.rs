@@ -91,7 +91,8 @@ pub(super) fn gap_owner<T: Copy + PartialEq>(
 }
 
 /// In a focused panel, puts the selection bar against the frame: it moves from the first
-/// column onto the cell of the frame's left line, from that line on. The right line is left
+/// column onto the cell of the frame's left line, from that line on. A list without a frame
+/// and the detail have a column of margin there instead, which takes it the same way. The right line is left
 /// alone; the background stops half a cell short of it. The half lines a comfortable list
 /// puts above and below the selection (`▗`, `▝` in the first column) then fill that column
 /// too, and leave the frame's line whole. On their way to the terminal, `solid_bars`

@@ -8,7 +8,9 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
-use super::row_layout::{ListRows, TitleColumns, pill_lines, pill_room, row_marks, title_space};
+use super::row_layout::{
+    ListRows, MARKER_ROOM, TitleColumns, pill_lines, pill_room, row_marks, title_space,
+};
 use crate::tui::app::select::TextRow;
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
@@ -17,11 +19,16 @@ use crate::tui::shared::text::{Join, wrap_spans_spaced_hanging};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::markdown_inline;
+use crate::tui::view::task_tree::{Branch, gutter};
 
-/// The mark of a section or a task whose children show.
+/// The mark of a section whose tasks show.
 pub(in crate::tui) const UNFOLDED: &str = "⏷";
-/// The mark of a section or a task whose children are folded away.
+/// The mark of a section whose tasks are folded away.
 pub(in crate::tui) const FOLDED: &str = "⏵";
+/// The marker, at the end of its row, of a task whose subtasks show: up, to fold them.
+pub(in crate::tui) const SUBTASKS_SHOWN: &str = "⏶";
+/// The marker of a task whose subtasks are folded away: down, to show them.
+pub(in crate::tui) const SUBTASKS_FOLDED: &str = "⏷";
 
 /// The style of a task's marks: bright on open tasks, faded with the rest of a completed
 /// one.
@@ -30,69 +37,6 @@ pub(super) fn marks_style(task: &Task, theme: Theme) -> Style {
         theme.dim()
     } else {
         Style::new().fg(theme.bright_text())
-    }
-}
-
-/// Where a task row sits in the tree of a parent and its subtasks, for the connectors in
-/// the three columns of indent that are already there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::tui) enum Branch {
-    /// Not in a tree: a task with no subtasks shown, or a subtask apart from its parent.
-    None,
-    /// A parent with its subtasks shown right below: the line goes down from its mark.
-    Trunk,
-    /// A subtask with another one after it: `├──`.
-    Fork,
-    /// The last subtask of its parent: `╰──`.
-    Last,
-}
-
-impl Branch {
-    /// The branch of row `i` of `rows`. A subtask is only at `depth` 1 right below its
-    /// parent, so that is all it takes to be in the tree.
-    pub(in crate::tui) fn of(rows: &[Row], i: usize) -> Self {
-        let depth_at = |i: usize| match rows.get(i) {
-            Some(Row::Task { depth, .. }) => Some(*depth),
-            _ => None,
-        };
-        match rows.get(i) {
-            Some(Row::Task {
-                depth: 0,
-                subtasks: Subtasks::Shown,
-                ..
-            }) if depth_at(i + 1) == Some(1) => Self::Trunk,
-            Some(Row::Task { depth: 1, .. }) if depth_at(i + 1) == Some(1) => Self::Fork,
-            Some(Row::Task { depth: 1, .. }) => Self::Last,
-            _ => Self::None,
-        }
-    }
-
-    /// Whether the line continues down through the rows of the task below its first one.
-    fn continues(self) -> bool {
-        matches!(self, Self::Trunk | Self::Fork)
-    }
-
-    /// The elbow before the check of a subtask.
-    fn elbow(self) -> Option<&'static str> {
-        match self {
-            Self::Fork => Some("├──"),
-            Self::Last => Some("╰──"),
-            _ => None,
-        }
-    }
-}
-
-/// The start of a row that continues a task's: `column` columns, with the line of its
-/// `branch` in the fourth when it goes on.
-fn gutter(column: usize, branch: Branch, dim: Style) -> Vec<Span<'static>> {
-    if branch.continues() && column > 3 {
-        vec![
-            Span::raw("   "),
-            Span::styled("│", dim),
-            Span::raw(" ".repeat(column - 4)),
-        ]
-    } else {
-        vec![Span::raw(" ".repeat(column))]
     }
 }
 
@@ -220,7 +164,7 @@ fn task_text(
         plan.columns,
         if plan.inline { &[] } else { &plan.widths },
         marks.width(),
-        rows.width,
+        rows.task_width(),
     );
     layout.pills_inline = plan.inline;
     let plain = selected || task.is_completed();
@@ -230,14 +174,19 @@ fn task_text(
         .map(|row| title_spans(row, title_style, plain))
         .collect();
     let parts = TaskRowParts {
-        indent: "   ".repeat(1 + depth as usize),
+        indent: " ".repeat(2 + 3 * depth as usize),
         marker: Span::styled(
             match subtasks {
                 Subtasks::None => " ",
-                Subtasks::Shown => UNFOLDED,
-                Subtasks::Folded => FOLDED,
+                Subtasks::Shown => SUBTASKS_SHOWN,
+                Subtasks::Folded => SUBTASKS_FOLDED,
             },
-            context.theme.dim(),
+            // Brighter on the selected row, where it is the one the keys fold.
+            if selected {
+                Style::new().fg(context.theme.bright_text())
+            } else {
+                context.theme.dim()
+            },
         ),
         check,
         // The id is a span of its own, after the check: inside the title it would be read
@@ -260,6 +209,7 @@ fn task_text(
         columns: plan.columns,
         branch,
         line: context.theme.dim(),
+        width: rows.width,
     };
     task_row_text(layout, parts)
 }
@@ -324,8 +274,8 @@ pub(in crate::tui) fn task_row_layout(
 struct TaskRowParts {
     /// The indent of its depth, before the check.
     indent: String,
-    /// Whether its subtasks show (`⏷`) or are folded (`⏵`), in the second column of the
-    /// indent; a space when it has none in the list.
+    /// Whether its subtasks show (`⏶`) or are folded (`⏷`), at the end of its first line,
+    /// before the free column; a space when it has none in the list.
     marker: Span<'static>,
     check: Span<'static>,
     /// Its short id in brackets, when the ids show.
@@ -343,6 +293,8 @@ struct TaskRowParts {
     /// Its place in the tree of a parent and its subtasks, and the style of the lines.
     branch: Branch,
     line: Style,
+    /// The row's columns, the marker's included.
+    width: usize,
 }
 
 /// Builds a task row from its layout: the first title line after the indent and check,
@@ -362,6 +314,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
         columns,
         branch,
         line,
+        width,
     } = parts;
     let column = layout.column;
     let spaced = layout.spaced;
@@ -375,7 +328,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
     };
 
     // A space first, which the selection bar takes.
-    let after_marker = indent.get(2..).unwrap_or_default();
+    let after_marker = indent.get(1..).unwrap_or_default();
     // The elbow of a subtask takes the last three columns of its indent, up to the check.
     let (after_marker, elbow) = match branch.elbow() {
         Some(elbow) if after_marker.len() >= 3 => {
@@ -384,7 +337,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
         }
         _ => (after_marker, None),
     };
-    let mut spans = vec![Span::raw(" "), marker, Span::raw(after_marker.to_string())];
+    let mut spans = vec![Span::raw(" "), Span::raw(after_marker.to_string())];
     spans.extend(elbow);
     spans.push(check);
     // The project goes before the id, so that a drag, which selects the id and the title,
@@ -413,6 +366,8 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
             line.spans.extend(pill.iter().cloned());
         }
     }
+    // The fold marker goes at the right end of the first line, after any pills on it.
+    push_marker(&mut lines[0].spans, marker, width);
     for indices in layout.pills {
         let mut spans = gutter(column, branch, line);
         for (n, i) in indices.into_iter().enumerate() {
@@ -424,6 +379,18 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
         lines.push(Line::from(spans));
     }
     (Text::from(lines), text_rows)
+}
+
+/// Puts the fold `marker` of a task with subtasks at the end of the first line of its row,
+/// `width` columns wide, before the free column; nothing for a task without them.
+fn push_marker(spans: &mut Vec<Span<'static>>, marker: Span<'static>, width: usize) {
+    if marker.content.trim().is_empty() {
+        return;
+    }
+    let used: usize = spans.iter().map(Span::width).sum();
+    let at = width.saturating_sub(MARKER_ROOM);
+    spans.push(Span::raw(" ".repeat(at.saturating_sub(used))));
+    spans.push(marker);
 }
 
 /// The id and the title of a task as the rows a drag selects: what comes before them (the
@@ -538,22 +505,22 @@ mod tests {
             depth: 0,
             subtasks: Subtasks::None,
         };
-        let mut rows = ListRows::new(tasks.context(false), 20);
+        let mut rows = ListRows::new(tasks.context(false), 21);
         // The mark takes room from the title, which wraps once more than without it.
         let text = row_text(&mut rows, &row(1), None, false);
         assert_eq!(
             lines(&text),
-            ["   ○ buy biscuits", "     and", "     doughnuts ❝"]
+            ["  ○ buy biscuits", "    and", "    doughnuts ❝"]
         );
         assert_eq!(rows.height(&row(1), None), 3);
         let bare = row_text(&mut rows, &row(2), None, false);
-        assert_eq!(lines(&bare), ["   ○ buy biscuits", "     and doughnuts"]);
+        assert_eq!(lines(&bare), ["  ○ buy biscuits", "    and doughnuts"]);
         assert_eq!(rows.height(&row(2), None), 2);
         let mark = |text: &Text<'static>| text.lines[2].spans.last().unwrap().clone();
         assert_eq!(mark(&text).style.fg, Some(Theme::default().bright_text()));
 
         tasks.tasks[0].completed_at = Some(tasks.tasks[0].created_at);
-        let mut rows = ListRows::new(tasks.context(false), 20);
+        let mut rows = ListRows::new(tasks.context(false), 21);
         let done = row_text(&mut rows, &row(1), None, false);
         assert_eq!(mark(&done).content, " ❝");
         assert_eq!(mark(&done).style.fg, Some(Theme::default().dim_color()));
@@ -642,15 +609,12 @@ mod tests {
             subtasks: Subtasks::None,
         };
         let mut here = ListRows::new(tasks.context(false), 30);
-        assert_eq!(
-            lines(&row_text(&mut here, &row, None, false)),
-            ["   ○ milk"]
-        );
+        assert_eq!(lines(&row_text(&mut here, &row, None, false)), ["  ○ milk"]);
         assert_eq!(here.height(&row, None), 1);
         let mut mixed = ListRows::new(tasks.context(true), 30);
         // Selected, every line of the row gets the bar.
         let text = row_text(&mut mixed, &row, None, true);
-        assert_eq!(lines(&text), ["▌  ○ nudo › milk"]);
+        assert_eq!(lines(&text), ["▌ ○ nudo › milk"]);
         assert_eq!(mixed.height(&row, None), 1);
     }
 
@@ -674,14 +638,14 @@ mod tests {
             lines(&text)
         };
         // Today: "◷ today" after the title.
-        assert_eq!(drawn(Density::Comfortable, 40), ["   ○ milk ◷ today"]);
+        assert_eq!(drawn(Density::Comfortable, 42), ["  ○ milk ◷ today"]);
         // Compact never moves it.
         assert_eq!(drawn(Density::Compact, 40).len(), 2);
-        // The boundary: 18 columns fit title, pill and the free column; at 17 it stays
-        // below, as in compact.
-        assert_eq!(drawn(Density::Comfortable, 18), ["   ○ milk ◷ today"]);
-        assert_eq!(drawn(Density::Comfortable, 17).len(), 2);
-        assert_eq!(drawn(Density::Comfortable, 17), drawn(Density::Compact, 17));
+        // The boundary: 19 columns fit title, pill, the free column and the marker's room;
+        // at 18 it stays below, as in compact.
+        assert_eq!(drawn(Density::Comfortable, 19), ["  ○ milk ◷ today"]);
+        assert_eq!(drawn(Density::Comfortable, 18).len(), 2);
+        assert_eq!(drawn(Density::Comfortable, 18), drawn(Density::Compact, 18));
     }
 
     #[test]
@@ -708,7 +672,7 @@ mod tests {
         context.density = Density::Comfortable;
         let mut rows = ListRows::new(context, 40);
         let text = row_text(&mut rows, &row, None, false);
-        assert_eq!(lines(&text), ["      ○ milk ≡  shop "]);
+        assert_eq!(lines(&text), ["     ○ milk ≡  shop "]);
         assert_eq!(rows.height(&row, None), 1);
     }
 
@@ -731,10 +695,7 @@ mod tests {
         let mut rows = ListRows::new(context, 40);
         let drawn = lines(&row_text(&mut rows, &row, None, false));
         // The marks end in a space of their own, and one more goes before the pill.
-        assert_eq!(
-            drawn,
-            [format!("   ○ milk {} \u{20}⏰ today", icons::NOTES)]
-        );
+        assert_eq!(drawn, [format!("  ○ milk {} \u{20}⏰ today", icons::NOTES)]);
     }
 
     #[test]
@@ -753,11 +714,11 @@ mod tests {
             let mut context = tasks.context(false);
             context.density = density;
             context.ids = true;
-            let mut rows = ListRows::new(context, 20);
+            let mut rows = ListRows::new(context, 22);
             let text = row_text(&mut rows, &row, None, false);
             assert_eq!(
                 lines(&text),
-                ["   ○ [000001] milk", "     ◷ today"],
+                ["  ○ [000001] milk", "    ◷ today"],
                 "{density:?}"
             );
         }
@@ -778,7 +739,7 @@ mod tests {
         context.ids = true;
         let mut rows = ListRows::new(context, 40);
         let text = row_text(&mut rows, &row, None, false);
-        assert_eq!(lines(&text), ["   ○ [000001] milk"]);
+        assert_eq!(lines(&text), ["  ○ [000001] milk"]);
         assert_eq!(
             rows.height(&row, None),
             text.height(),
@@ -816,18 +777,18 @@ mod tests {
             );
             lines(&text)
         };
-        // Without the ids the pill fits on the title line at 18 columns.
-        assert_eq!(drawn(false, 18), ["   ○ milk ◷ today"]);
+        // Without the ids the pill fits on the title line at 19 columns.
+        assert_eq!(drawn(false, 19), ["  ○ milk ◷ today"]);
         assert_eq!(
-            drawn(false, 17).len(),
+            drawn(false, 18).len(),
             2,
             "one column short and they go below"
         );
         // With them it takes nine more columns, so it goes under the title.
-        assert_eq!(drawn(true, 27), ["   ○ [000001] milk ◷ today"]);
+        assert_eq!(drawn(true, 28), ["  ○ [000001] milk ◷ today"]);
         assert_eq!(
-            drawn(true, 26),
-            ["   ○ [000001] milk", "     ◷ today"],
+            drawn(true, 27),
+            ["  ○ [000001] milk", "    ◷ today"],
             "the pills under the id"
         );
     }
@@ -873,11 +834,11 @@ mod tests {
             wrapped_row(
                 "buy milk and eggs for the breakfast",
                 Density::Comfortable,
-                40
+                42
             ),
             [
-                "   ○ [000001] buy milk and eggs for the",
-                "     breakfast ◷ today"
+                "  ○ [000001] buy milk and eggs for the",
+                "    breakfast ◷ today"
             ]
         );
     }
@@ -890,31 +851,31 @@ mod tests {
             wrapped_row(
                 "buy milk and eggs for the breakfast",
                 Density::Comfortable,
-                31
+                32
             ),
             [
-                "   ○ [000001] buy milk and",
-                "     eggs for the breakfast",
-                "     ◷ today"
+                "  ○ [000001] buy milk and",
+                "    eggs for the breakfast",
+                "    ◷ today"
             ]
         );
     }
 
     #[test]
     fn the_pills_go_on_the_last_line_of_a_title_that_wraps_only_when_they_all_fit() {
-        // The title takes the same two lines at 30 and at 31 columns: the pill goes on
-        // the last line at 31 and below it at 30.
+        // The title takes the same two lines at 31 and at 32 columns: the pill goes on
+        // the last line at 32 and below it at 31.
         let title = "milk and averyverylongword";
         assert_eq!(
-            wrapped_row(title, Density::Comfortable, 31),
-            ["   ○ [000001] milk and", "     averyverylongword ◷ today"]
+            wrapped_row(title, Density::Comfortable, 32),
+            ["  ○ [000001] milk and", "    averyverylongword ◷ today"]
         );
         assert_eq!(
-            wrapped_row(title, Density::Comfortable, 30),
+            wrapped_row(title, Density::Comfortable, 31),
             [
-                "   ○ [000001] milk and",
-                "     averyverylongword",
-                "     ◷ today"
+                "  ○ [000001] milk and",
+                "    averyverylongword",
+                "    ◷ today"
             ]
         );
     }
@@ -940,10 +901,10 @@ mod tests {
         };
         // The date and the label go together on the last line of the title.
         assert_eq!(
-            drawn_row(&tasks, &row, Density::Comfortable, 40),
+            drawn_row(&tasks, &row, Density::Comfortable, 42),
             [
-                "   ○ [000001] buy milk and eggs for the",
-                "     breakfast ◷ today  forgejo "
+                "  ○ [000001] buy milk and eggs for the",
+                "    breakfast ◷ today  forgejo "
             ]
         );
     }
@@ -952,11 +913,11 @@ mod tests {
     fn the_compact_density_keeps_the_pills_below_a_title_that_wraps() {
         // The pills never go up in the compact density, and they start under the id.
         assert_eq!(
-            wrapped_row("buy milk and eggs for the breakfast", Density::Compact, 40),
+            wrapped_row("buy milk and eggs for the breakfast", Density::Compact, 42),
             [
-                "   ○ [000001] buy milk and eggs for the",
-                "     breakfast",
-                "     ◷ today"
+                "  ○ [000001] buy milk and eggs for the",
+                "    breakfast",
+                "    ◷ today"
             ]
         );
     }
@@ -973,14 +934,19 @@ mod tests {
             subtasks,
         };
         let mut rows = ListRows::new(tasks.context(false), 30);
+        // At the end of the first line, before the free column: up while they show, to
+        // fold them, and down while they are folded.
         let shown = row_text(&mut rows, &row(Subtasks::Shown), None, false);
-        assert_eq!(lines(&shown), [" ⏷ ○ milk"]);
-        assert_eq!(
-            shown.lines[0].spans[1].style.fg,
-            Some(Theme::default().dim_color())
-        );
+        assert_eq!(lines(&shown), [format!("  ○ milk{}⏶", " ".repeat(20))]);
+        let marker = |text: &Text<'static>| text.lines[0].spans.last().unwrap().clone();
+        assert_eq!(marker(&shown).style.fg, Some(Theme::default().dim_color()));
+        // Brighter on the selected row.
         let folded = row_text(&mut rows, &row(Subtasks::Folded), None, true);
-        assert_eq!(lines(&folded), ["▌⏵ ○ milk"]);
+        assert_eq!(lines(&folded), [format!("▌ ○ milk{}⏷", " ".repeat(20))]);
+        assert_eq!(
+            marker(&folded).style.fg,
+            Some(Theme::default().bright_text())
+        );
     }
 
     fn branch_rows(depth: u8, subtasks: Subtasks, branch: Branch, selected: bool) -> Vec<String> {
@@ -997,7 +963,7 @@ mod tests {
             depth,
             subtasks,
         };
-        let mut rows = ListRows::new(tasks.context(true), 24);
+        let mut rows = ListRows::new(tasks.context(true), 25);
         let (text, _) = row_text_and_title(&mut rows, &row, None, (selected, branch));
         lines(&text)
     }
@@ -1007,19 +973,19 @@ mod tests {
         assert_eq!(
             branch_rows(1, Subtasks::None, Branch::Fork, false),
             [
-                "   ├──○ buy milk and",
-                "   │    eggs for the",
-                "   │    breakfast",
-                "   │    ◷ today"
+                "  ├──○ buy milk and",
+                "  │    eggs for the",
+                "  │    breakfast",
+                "  │    ◷ today"
             ]
         );
         assert_eq!(
             branch_rows(1, Subtasks::None, Branch::Last, false),
             [
-                "   ╰──○ buy milk and",
-                "        eggs for the",
-                "        breakfast",
-                "        ◷ today"
+                "  ╰──○ buy milk and",
+                "       eggs for the",
+                "       breakfast",
+                "       ◷ today"
             ]
         );
     }
@@ -1029,24 +995,24 @@ mod tests {
         assert_eq!(
             branch_rows(0, Subtasks::Shown, Branch::Trunk, false),
             [
-                " ⏷ ○ nudo › buy milk",
-                "   │ and eggs for the",
-                "   │ breakfast",
-                "   │ ◷ today"
+                "  ○ nudo › buy milk    ⏶",
+                "  │ and eggs for the",
+                "  │ breakfast",
+                "  │ ◷ today"
             ]
         );
         // Without subtasks right below it, nothing is drawn.
         assert_eq!(
             branch_rows(0, Subtasks::Shown, Branch::None, false)[1],
-            "     and eggs for the"
+            "    and eggs for the"
         );
     }
 
     #[test]
     fn the_selected_row_keeps_its_lines_and_they_are_dim() {
         let rows = branch_rows(1, Subtasks::None, Branch::Fork, true);
-        assert_eq!(rows[0], "▌  ├──○ buy milk and");
-        assert_eq!(rows[1], "▌  │    eggs for the");
+        assert_eq!(rows[0], "▌ ├──○ buy milk and");
+        assert_eq!(rows[1], "▌ │    eggs for the");
         let tasks = Tasks {
             tasks: vec![task(1, "milk", None)],
             ..Tasks::default()
@@ -1058,7 +1024,7 @@ mod tests {
         };
         let mut rows = ListRows::new(tasks.context(false), 30);
         let text = row_text(&mut rows, &row, None, false);
-        assert_eq!(lines(&text), ["      ○ milk"], "no elbow without a branch");
+        assert_eq!(lines(&text), ["     ○ milk"], "no elbow without a branch");
         let (text, _) = row_text_and_title(&mut rows, &row, None, (false, Branch::Last));
         let elbow = text.lines[0].spans.iter().find(|s| s.content == "╰──");
         assert_eq!(elbow.unwrap().style, Theme::default().dim());
@@ -1118,7 +1084,7 @@ mod tests {
         let mut rows = ListRows::new(tasks.context(false), 30);
         for (branch, elbow) in [(Branch::Fork, "├──"), (Branch::Last, "╰──")] {
             let (text, _) = row_text_and_title(&mut rows, &row, None, (false, branch));
-            assert_eq!(lines(&text), [format!("   {elbow}◉ bump version")]);
+            assert_eq!(lines(&text), [format!("  {elbow}◉ bump version")]);
         }
     }
 

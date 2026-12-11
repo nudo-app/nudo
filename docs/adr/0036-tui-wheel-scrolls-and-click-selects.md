@@ -1,6 +1,6 @@
 # 0036. The mouse is not the keyboard: the wheel scrolls and the click selects
 
-- Status: Accepted
+- Status: Accepted; amended by [0120](0120-j-and-k-reorder-and-only-the-arrows-move.md)
 - Date: 2026-11-15
 
 ## Context

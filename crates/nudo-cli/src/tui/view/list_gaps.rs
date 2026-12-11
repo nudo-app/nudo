@@ -117,20 +117,20 @@ impl TaskList<'_> {
 /// A line of which the task above takes the upper half and the one below the lower, in
 /// their colours and without the bar. In the first column the selection takes only the
 /// bar's right half, so the background never reaches past the bar. Where the gap carries
-/// the trunk of a subtask tree (`trunk`), the line goes through the fourth column in the
+/// the trunk of a subtask tree (`trunk`), the line goes through the third column in the
 /// dim colour over the normal background, so the band has a notch there.
 fn half_line(width: usize, halves: Halves, trunk: bool, theme: Theme) -> Line<'static> {
     let first = first_cell(halves);
     let (symbol, style) = cell(halves);
     let rest = |n: usize| Span::styled(symbol.repeat(n), style);
-    if !(trunk && width > 4) {
+    if !(trunk && width > 3) {
         return Line::from(vec![first, rest(width.saturating_sub(1))]);
     }
     Line::from(vec![
         first,
-        rest(2),
+        rest(1),
         Span::styled("│", theme.dim()),
-        rest(width - 4),
+        rest(width - 3),
     ])
 }
 
@@ -222,6 +222,7 @@ mod tests {
         Theme::default().selection_bg()
     }
 
+    /// The symbols of line `y`, the margin the bar takes without a frame first.
     fn symbols(buf: &Buffer, y: u16) -> String {
         (0..20).map(|x| buf[(x, y)].symbol()).collect()
     }
@@ -230,11 +231,11 @@ mod tests {
     fn a_highlighted_comfortable_task_takes_half_the_lines_around_it() {
         // Task 2 is on line 4; the gaps are lines 3 and 5.
         let buf = draw(&[2], None, Density::Comfortable);
-        assert_eq!(symbols(&buf, 3), "▄".repeat(20), "above");
-        assert_eq!(buf[(0, 3)].fg, highlight());
+        assert_eq!(symbols(&buf, 3), format!(" {}", "▄".repeat(19)), "above");
+        assert_eq!(buf[(1, 3)].fg, highlight());
         assert_eq!(buf[(10, 3)].fg, highlight());
-        assert_eq!(symbols(&buf, 5), "▀".repeat(20), "below");
-        assert_eq!(buf[(0, 5)].fg, highlight());
+        assert_eq!(symbols(&buf, 5), format!(" {}", "▀".repeat(19)), "below");
+        assert_eq!(buf[(1, 5)].fg, highlight());
         assert_eq!(buf[(10, 4)].bg, highlight());
         assert_eq!(buf[(10, 1)].symbol(), " ", "not under the header");
         assert_eq!(buf[(10, 1)].fg, Color::Reset);
@@ -244,7 +245,11 @@ mod tests {
     fn a_highlighted_last_task_takes_half_the_line_below_it() {
         for shown in [None, Some(0)] {
             let buf = draw(&[3], shown, Density::Comfortable);
-            assert_eq!(symbols(&buf, 7), "▀".repeat(20), "{shown:?}");
+            assert_eq!(
+                symbols(&buf, 7),
+                format!(" {}", "▀".repeat(19)),
+                "{shown:?}"
+            );
             assert_eq!(buf[(5, 7)].fg, highlight());
         }
     }
@@ -252,8 +257,8 @@ mod tests {
     #[test]
     fn a_selected_and_highlighted_task_shows_the_selection_halves() {
         let buf = draw(&[2], Some(2), Density::Comfortable);
-        assert_eq!(symbols(&buf, 3), format!("▗{}", "▄".repeat(19)));
-        assert_eq!(symbols(&buf, 5), format!("▝{}", "▀".repeat(19)));
+        assert_eq!(symbols(&buf, 3), format!(" {}", "▄".repeat(19)));
+        assert_eq!(symbols(&buf, 5), format!(" {}", "▀".repeat(19)));
         assert_eq!(buf[(5, 3)].fg, selection());
         assert_eq!(buf[(5, 4)].bg, selection());
     }
@@ -262,24 +267,24 @@ mod tests {
     fn two_adjacent_highlighted_tasks_fill_the_line_between() {
         let buf = draw(&[1, 2], None, Density::Comfortable);
         // Lines 2 and 4 are the tasks; 3 is the gap between them.
-        assert_eq!(symbols(&buf, 3), "▀".repeat(20));
+        assert_eq!(symbols(&buf, 3), format!(" {}", "▀".repeat(19)));
         assert_eq!(buf[(5, 3)].fg, highlight());
         assert_eq!(buf[(5, 3)].bg, highlight());
-        assert_eq!(buf[(0, 3)].bg, highlight());
+        assert_eq!(buf[(1, 3)].bg, highlight());
     }
 
     #[test]
     fn the_line_between_the_selection_and_a_highlighted_task_splits_in_two() {
         // The selected task 1 is above the highlighted 2.
         let buf = draw(&[2], Some(1), Density::Comfortable);
-        assert_eq!(symbols(&buf, 3), format!("▝{}", "▀".repeat(19)));
-        assert_eq!(buf[(0, 3)].fg, selection());
+        assert_eq!(symbols(&buf, 3), format!(" {}", "▀".repeat(19)));
+        assert_eq!(buf[(1, 3)].fg, selection());
         assert_eq!(buf[(5, 3)].fg, selection());
         assert_eq!(buf[(5, 3)].bg, highlight());
         // The highlighted task 2 is above the selected 3.
         let buf = draw(&[2], Some(3), Density::Comfortable);
-        assert_eq!(symbols(&buf, 5), format!("▗{}", "▀".repeat(19)));
-        assert_eq!(buf[(0, 5)].fg, selection());
+        assert_eq!(symbols(&buf, 5), format!(" ▄{}", "▀".repeat(18)));
+        assert_eq!(buf[(1, 5)].fg, selection());
         assert_eq!(buf[(5, 5)].fg, highlight());
         assert_eq!(buf[(5, 5)].bg, selection());
     }
@@ -293,7 +298,7 @@ mod tests {
         let theme = Theme::default();
         let line = half_line(20, (None, Some(lit)), true, theme);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text, format!("{}│{}", "▄".repeat(3), "▄".repeat(16)));
+        assert_eq!(text, format!("{}│{}", "▄".repeat(2), "▄".repeat(17)));
         assert_eq!(line.spans[2].style.fg, Some(theme.dim_color()));
         assert_eq!(line.spans[2].style.bg, None);
     }

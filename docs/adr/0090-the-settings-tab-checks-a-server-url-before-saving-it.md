@@ -1,6 +1,6 @@
 # 0090. The settings tab checks a server URL before saving it
 
-- Status: Accepted; amends [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md)
+- Status: Accepted; amends [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md); amended by [0122](0122-the-settings-tab-switches-between-a-local-and-a-remote-server.md)
 - Date: 2026-12-08
 
 ## Context

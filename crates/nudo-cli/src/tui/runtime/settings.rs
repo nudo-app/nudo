@@ -76,6 +76,16 @@ pub fn snapshot(config: &Config) -> Snapshot {
     if !themes.iter().any(|name| name == current) {
         themes.push(current.to_owned());
     }
+    let server = entry(Setting::Server);
+    let server_local = crate::autostart::is_local(&server.value);
+    let remote_server = if server_local {
+        config
+            .effective("remote_server", None)
+            .0
+            .unwrap_or_default()
+    } else {
+        server.value.clone()
+    };
     Snapshot {
         editable: nudo_core::config::path().is_some(),
         theme: entry(Setting::Theme),
@@ -83,7 +93,9 @@ pub fn snapshot(config: &Config) -> Snapshot {
         icons: entry(Setting::Icons),
         key_hints: entry(Setting::KeyHints),
         lang: entry(Setting::Lang),
-        server: entry(Setting::Server),
+        server,
+        server_local,
+        remote_server,
         backup_enabled: server_keys::entry(Setting::BackupEnabled),
         backup_dir: server_keys::entry(Setting::BackupDir),
         backup_keep: server_keys::entry(Setting::BackupKeep),

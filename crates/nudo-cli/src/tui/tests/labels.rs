@@ -29,7 +29,7 @@ pub(super) fn give_labels(app: &mut App, id: TaskId, labels: &[(&str, &str)]) {
 fn rows(app: &mut App, width: u16, height: u16) -> Vec<String> {
     render(app, width, height)
         .lines()
-        .map(|l| l.replace('▌', " ").trim_end().to_string())
+        .map(|l| l.replace(['▌', '▐'], " ").trim_end().to_string())
         .collect()
 }
 
@@ -125,7 +125,8 @@ fn in_a_global_view_the_project_leads_the_title_and_the_labels_go_below() {
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(f.app.list().view(), View::All);
     let rows = rows_from(&mut f.app, "due today", 50);
-    assert_eq!(rows[0], " ⏷ ○ nudo › due today", "{rows:#?}");
+    assert!(rows[0].starts_with("   ○ nudo › due today "), "{rows:#?}");
+    assert!(rows[0].ends_with('⏶'), "{rows:#?}");
     assert_eq!(rows[1], "   │  bug", "{rows:#?}");
 }
 
@@ -155,7 +156,7 @@ fn labels_that_do_not_fit_wrap_and_a_long_one_is_cut() {
             ("a label far too long to fit in a row this narrow", "0e8a16"),
         ],
     );
-    let rows = rows_from(&mut f.app, "late one", 32);
+    let rows = rows_from(&mut f.app, "late one", 34);
     let below: Vec<&str> = rows[1..5].iter().map(String::as_str).collect();
     assert_eq!(
         below,
@@ -289,7 +290,7 @@ fn under_the_subtask(app: &mut App, text: &str, width: u16) -> (String, (u16, u1
     let screen = render(app, width, 35);
     let rows: Vec<&str> = screen.lines().collect();
     let title = (rows.iter())
-        .position(|r| r.contains("│  ○ a subtask") || r.contains("│ ▌○ a subtask"))
+        .position(|r| r.contains("│  ○ a subtask") || r.contains("│▐ ○ a subtask"))
         .unwrap_or_else(|| panic!("no subtask in the detail:\n{screen}"));
     let row = rows[title + 1];
     let at = row
@@ -357,11 +358,11 @@ fn clicking_a_subtasks_label_line_highlights_the_subtask() {
 fn a_highlighted_subtask_marks_its_label_lines_too() {
     let mut f = subtask_with_labels(truecolor(), &[("waiting", "c5def5")]);
     let (row, _) = under_the_subtask(&mut f.app, "waiting", 127);
-    assert!(!row.contains("│ ▌"), "{row}");
+    assert!(!row.contains("│▐"), "{row}");
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     let (row, _) = under_the_subtask(&mut f.app, "waiting", 127);
-    assert!(row.contains("│ ▌   waiting"), "{row}");
+    assert!(row.contains("│▐    waiting"), "{row}");
 }
 
 #[test]

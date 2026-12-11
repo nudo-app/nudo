@@ -6,15 +6,15 @@ description: "100x20: the All view with the pill of `due today`, which waits for
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
-|│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ nudo › late one                                              █|
-|│  vx.y.z                      │▐     ◷ 15 Oct                                                     █|
+|│  ╵╵ ╰╯ └╯ ╰╯                 │▐  ○ nudo › late one                                               █|
+|│  vx.y.z                      │▐    ◷ 15 Oct                                                      █|
 |│  ● host:7878                 ││                                                                  █|
 |│───────────────────────────── ││ ⏷ Today  3                                                       █|
-|│  Today                     3 ││ ⏷ ○ nudo › due today                                             █|
-|│  Upcoming                  2 ││   │ ⏸ waiting                                                    █|
-|│▌ All                       7 ││   ╰──○ a subtask                                                 │|
-|│───────────────────────────── ││   ○ other › other today                                          │|
-|│  Inbox                       ││     ⏸ waiting                                                    │|
+|│  Today                     3 ││  ○ nudo › due today                                            ⏶ █|
+|│  Upcoming                  2 ││  │ ⏸ waiting                                                     █|
+|│▌ All                       7 ││  ╰──○ a subtask                                                  │|
+|│───────────────────────────── ││  ○ other › other today                                           │|
+|│  Inbox                       ││    ⏸ waiting                                                     │|
 |│───────────────────────────── ││                                                                  │|
 |│▸ nudo                      5 ││ ⏷ Upcoming  2                                                    │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|

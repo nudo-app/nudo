@@ -89,7 +89,7 @@ fn a_subtask_is_asked_about_at_once() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    f.app.handle_key(key(KeyCode::Char('j')));
+    f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
 
     // It can't have subtasks of its own: there is nothing to count.
@@ -143,7 +143,7 @@ fn esc_on_the_question_leaves_the_detail_open() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    f.app.handle_key(key(KeyCode::Char('j')));
+    f.app.handle_key(key(KeyCode::Down));
     f.app.handle_key(key(KeyCode::Delete));
     assert_eq!(
         *f.app.modal(),

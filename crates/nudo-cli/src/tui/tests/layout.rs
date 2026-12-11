@@ -393,7 +393,7 @@ fn a_short_title_fits_on_one_line() {
             marks_on_first: true,
             pills: vec![],
             pills_inline: false,
-            column: 5,
+            column: 4,
             spaced: vec![false],
         }
     );
@@ -409,7 +409,7 @@ fn a_long_title_wraps_over_the_row() {
 fn the_marks_follow_the_last_title_line() {
     assert!(row_layout("milk", top_level(), 2, 30).marks_on_first);
 
-    let wrapped = row_layout("buy biscuits and doughnuts", top_level(), 2, 20);
+    let wrapped = row_layout("buy biscuits and doughnuts", top_level(), 2, 19);
     assert!(!wrapped.marks_on_first);
     assert_eq!(rows(&wrapped), ["buy biscuits", "and", "doughnuts"]);
 }
@@ -420,7 +420,7 @@ fn a_row_narrower_than_its_parts_still_lays_out() {
     assert_eq!(rows(&layout), ["m", "i", "l", "k"]);
 }
 
-/// Lays out the title "milk" with pills of the given widths, 30 columns wide with 5 on
+/// Lays out the title "milk" with pills of the given widths, 29 columns wide with 4 on
 /// the left: 24 columns for the pills.
 fn pill_layout(pill_widths: &[usize]) -> view::task_row::TaskRowLayout {
     view::task_row::task_row_layout(
@@ -428,7 +428,7 @@ fn pill_layout(pill_widths: &[usize]) -> view::task_row::TaskRowLayout {
         top_level(),
         pill_widths,
         0,
-        30,
+        29,
     )
 }
 
@@ -700,7 +700,10 @@ fn due_dates_are_left_out_when_the_section_says_them() {
             .unwrap_or_else(|| panic!("{text} in {screen}"))
             .to_string()
     };
-    assert_eq!(line("○ due today").trim_end(), " ⏷ ○ due today", "{screen}");
+    // Its fold marker goes at the end of its line.
+    let today = line("○ due today");
+    assert!(today.starts_with("   ○ due today "), "{screen}");
+    assert!(today.trim_end().ends_with('⏶'), "{screen}");
     let below = |text: &str| {
         let mut lines = screen.lines().skip_while(|l| !l.contains(text));
         lines.next();
@@ -918,7 +921,7 @@ fn the_project_keeps_its_color_on_the_selected_row() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('3')));
     select(&mut f.app, f.today);
-    assert!(row_of(&mut f.app, "due today").starts_with("▌"));
+    assert!(row_of(&mut f.app, "due today").starts_with("▐"));
     let dim = f.app.chrome().theme().dim_color();
     assert_eq!(style_on_row(&mut f.app, "due today", "nudo").fg, Some(dim));
 }
@@ -986,7 +989,7 @@ fn a_long_project_name_is_cut_to_half_the_row() {
     f.app.handle_key(key(KeyCode::Char('3')));
     let row = row_of(&mut f.app, "due today");
     // The list scrolls, so its rows leave a column before the scrollbar.
-    assert!(row.contains("a project with a r… › due today"), "{row}");
+    assert!(row.contains("a project with a … › due today"), "{row}");
 }
 
 #[test]
@@ -998,9 +1001,9 @@ fn in_a_global_view_the_date_goes_below_a_title_led_by_its_project() {
         .lines()
         .skip_while(|l| !l.contains("late one"))
         .collect();
-    // The selected row: the bar takes the first column.
-    assert_eq!(lines[0], "▌  ○ nudo › late one", "{screen}");
-    assert_eq!(lines[1], "▌    ◷ 15 Oct", "{screen}");
+    // The selected row: the bar takes the margin before the list.
+    assert_eq!(lines[0], "▐  ○ nudo › late one", "{screen}");
+    assert_eq!(lines[1], "▐    ◷ 15 Oct", "{screen}");
 }
 
 #[test]
@@ -2458,7 +2461,7 @@ fn the_fold_button_leaves_the_drawer() {
 fn changing_view_from_the_drawer_ends_full_screen_and_keeps_the_sidebar() {
     let mut f = maximized_list();
     f.app.handle_key(key(KeyCode::Char('b')));
-    f.app.handle_key(key(KeyCode::Char('j')));
+    f.app.handle_key(key(KeyCode::Down));
     assert!(!f.app.any_maximized());
     assert_eq!(f.app.focus(), Focus::Sidebar);
     let screen = render(&mut f.app, 127, 24);

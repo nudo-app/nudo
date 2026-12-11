@@ -46,24 +46,29 @@ pub(in crate::tui) struct PanelAreas {
 impl Panel<'_> {
     /// Columns of text in a popup on a screen of this size.
     pub fn room(area: Rect) -> usize {
-        usize::from(PANEL_WIDTH.min(area.width).saturating_sub(2 * PAD))
+        Self::room_in(area, PANEL_WIDTH)
     }
 
-    /// The rows around the body: a padding row, the heading, the subtitle, a blank row,
-    /// the search field and a blank row when there is one, and below the body a blank
-    /// row, the rows of keys (one or more) and a padding row.
-    pub fn chrome(&self, area: Rect) -> usize {
-        let subtitle = self.subtitle_rows(Self::room(area)).len();
+    /// Columns of text in a popup `width` columns wide, as far as the screen allows.
+    pub fn room_in(area: Rect, width: u16) -> usize {
+        usize::from(width.min(area.width).saturating_sub(2 * PAD))
+    }
+
+    /// The rows around the body of a popup `width` columns wide: a padding row, the
+    /// heading, the subtitle, a blank row, the search field and a blank row when there is
+    /// one, and below the body a blank row, the rows of keys (one or more) and a padding row.
+    pub fn chrome_in(&self, area: Rect, width: u16) -> usize {
+        let subtitle = self.subtitle_rows(Self::room_in(area, width)).len();
         1 + 1
             + subtitle
             + 1
             + if self.search.is_some() { 2 } else { 0 }
             + 2
-            + self.hint_row_count(area)
+            + self.hint_row_count(Self::room_in(area, width))
     }
 
-    fn hint_row_count(&self, area: Rect) -> usize {
-        hint_rows(self.hint, Self::room(area)).len().max(1)
+    fn hint_row_count(&self, room: usize) -> usize {
+        hint_rows(self.hint, room).len().max(1)
     }
 
     fn subtitle_rows(&self, room: usize) -> Vec<String> {
@@ -80,12 +85,24 @@ impl Panel<'_> {
         theme: Theme,
         body_rows: usize,
     ) -> PanelAreas {
-        let width = PANEL_WIDTH.min(area.width);
-        let room = Self::room(area);
+        self.render_in(area, buf, theme, body_rows, PANEL_WIDTH)
+    }
+
+    /// [`Panel::render`] for a popup `width` columns wide, as far as the screen allows.
+    pub fn render_in(
+        &self,
+        area: Rect,
+        buf: &mut Buffer,
+        theme: Theme,
+        body_rows: usize,
+        width: u16,
+    ) -> PanelAreas {
+        let room = Self::room_in(area, width);
+        let width = width.min(area.width);
         let esc = fl!("tui-popup-esc");
         let heading = truncate(self.heading, room.saturating_sub(esc.width() + 2));
         let subtitle = self.subtitle_rows(room);
-        let height = to_u16(self.chrome(area) + body_rows).min(area.height);
+        let height = to_u16(self.chrome_in(area, width) + body_rows).min(area.height);
         let popup = Rect {
             x: area.x + (area.width - width) / 2,
             y: area.y + (area.height - height) / 2,

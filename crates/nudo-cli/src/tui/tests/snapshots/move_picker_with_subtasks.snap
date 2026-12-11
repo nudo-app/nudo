@@ -10,7 +10,7 @@ description: "100x20: the move picker of a task with subtasks: only projects, an
 |│  vx.y.z             Move “due today”                                     esc                     █|
 |│  ● host:7878                                                                                     █|
 |│───────────────────  search                                                                       █|
-|│  Today                                                                                           █|
+|│  Today                                                                                         ⏶ █|
 |│  Upcoming           Project: Inbox                                                               █|
 |│  All                Project: other                                                               █|
 |│───────────────────  Has subtasks, so it cannot go under another task                             █|

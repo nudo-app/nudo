@@ -10,7 +10,7 @@ description: "100x20: the project picker of `g`, narrowed by typing `o`"
 |│  vx.y.z             Go to project                                        esc                     █|
 |│  ● host:7878                                                                                     █|
 |│───────────────────  o                                                                            █|
-|│  Today                                                                                           █|
+|│  Today                                                                                         ⏶ █|
 |│  Upcoming           other                                                                        █|
 |│  All                Inbox                                                                        █|
 |│───────────────────  nudo                                                                         █|

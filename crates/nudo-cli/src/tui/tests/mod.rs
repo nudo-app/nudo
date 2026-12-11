@@ -237,6 +237,17 @@ fn double_click(app: &mut App, at: (u16, u16)) -> Option<Effect> {
 
 /// Where the first `text` is on a screen from [`render`], as (column, row). Only for
 /// text with no wide character before it on its line.
+/// Where the fold marker (`⏶` or `⏷`) is on the row of the task titled `title`, at the end
+/// of its first line.
+fn fold_marker(screen: &str, title: &str) -> (u16, u16) {
+    let (_, y) = spot(screen, title);
+    let line = screen.lines().nth(usize::from(y)).unwrap();
+    let at = line
+        .find(['⏶', '⏷'])
+        .unwrap_or_else(|| panic!("no fold marker beside {title} in:\n{screen}"));
+    (u16::try_from(line[..at].chars().count()).unwrap(), y)
+}
+
 fn spot(screen: &str, text: &str) -> (u16, u16) {
     screen
         .lines()

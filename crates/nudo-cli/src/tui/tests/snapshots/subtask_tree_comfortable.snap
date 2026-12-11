@@ -5,13 +5,13 @@ description: "56x22: `due today` with four subtasks joined to it by tree lines, 
 | ⚙ nudo [git] (/srv/code/nudo)          done: today ✕   |
 |                                                        |
 | «  ───  factory   completed   labels   search  ────────|
-| ⏷ Overdue  1                                          █|
-|▗▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█|
-|▌  ○ late one ◷ 15 Oct                                 █|
-|▝▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█|
-| ⏷ Today  5                                            █|
+|  ⏷ Overdue  1                                         █|
+| ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█|
+|▐  ○ late one ◷ 15 Oct                                 █|
+| ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█|
+|  ⏷ Today  5                                           █|
 |                                                       █|
-| ⏷ ○ due today                                         █|
+|   ○ due today                                       ⏶ █|
 |   │                                                   █|
 |   ├──○ a subtask                                      █|
 |   │  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌  |

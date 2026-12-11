@@ -1,7 +1,7 @@
 //! Keys while the project dashboard is open: the shell's (close, switch tab) and, for
 //! anything else, those of the tab shown. The mouse does not reach it (see `update::on_mouse`).
 
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::tui::app::{App, DashboardTab};
 use crate::tui::shared::effect::Effect;
@@ -13,21 +13,23 @@ mod settings;
 mod stats;
 
 /// A key for the dashboard. `esc`, `p` and `q` close it, `tab`, `⇧tab` and `1`-`5` switch
-/// tabs, and any other goes to the tab shown. Showing the Stats tab with nothing to show yet,
-/// or the Settings tab of a remote server whose backups folder is not known, reloads.
+/// among its tabs, and any other goes to the tab shown. Showing the Stats tab with nothing to
+/// show yet reloads.
 pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     app.dismiss();
     let tab = app.dashboard().tab();
     match key.code {
+        // `ctrl+p` opens the help elsewhere; it is not `p`, which closes the dashboard.
+        KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => {}
         KeyCode::Esc | KeyCode::Char('p' | 'q') => {
             app.close_dashboard();
             return None;
         }
-        KeyCode::Tab => app.set_dashboard_tab(tab.next()),
-        KeyCode::BackTab => app.set_dashboard_tab(tab.prev()),
+        KeyCode::Tab => app.set_dashboard_tab(tab.next(app.dashboard().tabs())),
+        KeyCode::BackTab => app.set_dashboard_tab(tab.prev(app.dashboard().tabs())),
         KeyCode::Char(c @ '1'..='5') => {
             let place = usize::from(c as u8 - b'0');
-            if let Some(tab) = DashboardTab::nth(place) {
+            if let Some(tab) = DashboardTab::nth(app.dashboard().tabs(), place) {
                 app.set_dashboard_tab(tab);
             }
         }

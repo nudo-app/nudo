@@ -74,7 +74,7 @@ use changes::Changes;
 pub use chrome::{Chrome, Live, Status};
 pub use dashboard::factory as stage_list;
 pub use dashboard::{
-    Dashboard, DashboardTab, FactoryStages, ServerBackup, Stats, StatsState, heat, heat_cuts,
+    Dashboard, DashboardScope, DashboardTab, FactoryStages, Stats, StatsState, heat, heat_cuts,
 };
 pub use data::Data;
 use data::RowsStale;

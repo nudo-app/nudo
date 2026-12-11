@@ -6,19 +6,19 @@ description: "127x30: `due today` open beside the list, scrolled down to the las
 |                                                                                                                               |
 |╭────────────────────────── « ─╮╭────────────────  f   c   l   s  ─────────── ⤢ ─╮╭─────────────────────────────────────── ⤢ ─╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                   ││                                           │|
-|│  ╵╵ ╰╯ └╯ ╰╯                 ││   ○ late one                                   ││  ○ a subtask                              │|
-|│  vx.y.z                      ││     ◷ 15 Oct                                   ││                                           │|
+|│  ╵╵ ╰╯ └╯ ╰╯                 ││  ○ late one                                    ││  ○ a subtask                              │|
+|│  vx.y.z                      ││    ◷ 15 Oct                                    ││                                           │|
 |│  ● host:7878                 ││                                                ││╭───────╮                                  │|
 |│───────────────────────────── ││ ⏷ Today  2                                     │││ NOTES ╰───────────────────────────────── │|
-|│  Today                     3 ││▌⏷ ○ due today ≡                                ││                                           │|
-|│  Upcoming                  2 ││   ╰──○ a subtask                               ││ Line 1 of the notes.                      │|
+|│  Today                     3 ││▌ ○ due today ≡                               ⏶ ││                                           │|
+|│  Upcoming                  2 ││  ╰──○ a subtask                                ││ Line 1 of the notes.                      │|
 |│  All                       7 ││                                                ││                                           │|
 |│───────────────────────────── ││ ⏷ Upcoming  1                                  ││ Line 2 of the notes.                      │|
-|│  Inbox                       ││   ○ next week                                  ││                                           █|
-|│───────────────────────────── ││     ◷ Sat                                      ││ Line 3 of the notes.                      █|
+|│  Inbox                       ││  ○ next week                                   ││                                           █|
+|│───────────────────────────── ││    ◷ Sat                                       ││ Line 3 of the notes.                      █|
 |│▌ nudo                      5 ││                                                ││                                           █|
 |│  other                     2 ││ ⏷ No date  1                                   ││ Line 4 of the notes.                      █|
-|│                              ││   ○ someday                                    ││                                           █|
+|│                              ││  ○ someday                                     ││                                           █|
 |│                              ││                                                ││ Line 5 of the notes.                      █|
 |│                              ││                                                ││                                           █|
 |│                              ││                                                ││ Line 6 of the notes.                      █|

@@ -6,11 +6,11 @@ description: "100x20: the label picker filtered by what is typed, with a label c
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
-|│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     █|
+|│  ╵╵ ╰╯ └╯ ╰╯                 │▐  ○ late one                                                      █|
 |│  vx.y.z                                                                                          █|
 |│  ● host:7878        Labels                                               esc                     █|
 |│───────────────────  due today                                                                    █|
-|│  Today                                                                                           █|
+|│  Today                                                                                         ⏶ █|
 |│  Upcoming           xty                                                                          █|
 |│  All                                                                                             █|
 |│───────────────────  + Create “xty”                                                               █|

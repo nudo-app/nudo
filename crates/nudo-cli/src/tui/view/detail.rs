@@ -21,7 +21,7 @@ use super::detail_question;
 use super::detail_section::{SECTION_LEAD, section_header};
 use super::detail_table::{HeaderTable, is_boxed};
 use super::hyperlink::{self, Hyperlink};
-use super::panel::{PanelProps, PanelScrollbar, button_on_frame, panel};
+use super::panel::{PanelProps, PanelScrollbar, bar_against_frame, button_on_frame, panel};
 use super::pills::stage_in;
 use super::task_row::{check_and_title, title_spans};
 use super::text_selection;
@@ -188,6 +188,9 @@ impl DetailPane<'_> {
         let edges = on_screen_lines(&lines, edges, in_step, inner.width);
         reach_the_margin(inner, right, scroll, &edges, buf);
         self.paint_highlight(inner, &ids[scroll.min(ids.len())..], in_step, buf);
+        // The bar of a highlighted subtask or comment moves into the margin on its left, so
+        // a blank column keeps it off the check, as in the list.
+        bar_against_frame(inner, buf, self.theme);
         // Every line is laid out to fit already; one the paragraph wraps again (only in a
         // detail too narrow for a field's label) would put the rows out of step with the
         // screen, so then nothing can be selected or clicked.
@@ -686,12 +689,14 @@ mod tests {
             map.items.unwrap().lines[header + 1..header + 8],
             [item(0), item(0), item(1), item(1), item(1), item(2), None]
         );
-        let half = |c: &str, h: &str| format!(" {c}{}", h.repeat(38));
-        assert_eq!(lines[2], half("▗", "▄"));
-        assert_eq!(lines[3], " ▌○ b");
-        assert_eq!(lines[4], half("▝", "▀"));
+        // The bar sits in the margin, a blank column off the check, and the half lines
+        // fill the column it left.
+        let half = |h: &str| format!(" {}", h.repeat(39));
+        assert_eq!(lines[2], half("▄"));
+        assert_eq!(lines[3], "▐ ○ b");
+        assert_eq!(lines[4], half("▀"));
         let (lines, map, header) = draw(Some(2));
-        assert_eq!(lines[6], half("▝", "▀"), "below the last one too");
+        assert_eq!(lines[6], half("▀"), "below the last one too");
         assert_eq!(map.items.unwrap().lines[header + 7], item(2));
     }
 

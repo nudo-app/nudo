@@ -12,6 +12,8 @@ pub use nudo_core::config::Source;
 #[derive(Debug)]
 pub struct Config {
     server: Setting<String>,
+    /// The remote server kept while `server` is a local one (ADR 0122).
+    remote_server: Setting<Option<String>>,
     token: Setting<Option<String>>,
     /// Start a local nudod when the server is on this machine and down (`NUDO_AUTOSTART=0` disables).
     autostart: Setting<bool>,
@@ -116,6 +118,7 @@ impl Config {
         };
         Ok(Self {
             server,
+            remote_server: resolve_opt(env("remote_server"), file.remote_server),
             token: resolve_opt(env("token"), file.token),
             autostart: resolve(
                 flag("autostart")?,
@@ -200,6 +203,7 @@ impl Config {
     pub fn effective(&self, key: &str, file_value: Option<String>) -> (Option<String>, Source) {
         match key {
             "server" => (Some(self.server.value.clone()), self.server.source),
+            "remote_server" => (self.remote_server.value.clone(), self.remote_server.source),
             "token" => (self.token.value.clone(), self.token.source),
             "autostart" => (
                 Some(self.autostart.value.to_string()),
@@ -302,6 +306,7 @@ mod tests {
     fn config() -> Config {
         Config {
             server: resolve(None, None, config::DEFAULT_SERVER.to_string()),
+            remote_server: resolve_opt(None, None),
             token: resolve_opt(None, None),
             autostart: resolve(None, None, config::DEFAULT_AUTOSTART),
             lang: resolve_opt(None, None),

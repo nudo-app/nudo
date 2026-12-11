@@ -6,18 +6,18 @@ description: "100x22: all four show `○`; `in-progress` and `on-review` in thei
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
-|│  ╵╵ ╰╯ └╯ ╰╯                 │▐   ○ late one                                                     █|
-|│  vx.y.z                      │▐     ϟ in progress ◷ 15 Oct                                       █|
+|│  ╵╵ ╰╯ └╯ ╰╯                 │▐  ○ late one                                                      █|
+|│  vx.y.z                      │▐    ϟ in progress ◷ 15 Oct                                        █|
 |│  ● host:7878                 ││                                                                  █|
 |│───────────────────────────── ││ ⏷ Today  2                                                       █|
-|│  Today                     3 ││ ⏷ ○ due today                                                    █|
-|│  Upcoming                  2 ││   │ ϟ preparing                                                  █|
-|│  All                       7 ││   ╰──○ a subtask                                                 █|
-|│───────────────────────────── ││        ϟ in review                                               █|
+|│  Today                     3 ││  ○ due today                                                   ⏶ █|
+|│  Upcoming                  2 ││  │ ϟ preparing                                                   █|
+|│  All                       7 ││  ╰──○ a subtask                                                  █|
+|│───────────────────────────── ││       ϟ in review                                                █|
 |│  Inbox                       ││                                                                  █|
 |│───────────────────────────── ││ ⏷ Upcoming  1                                                    █|
-|│▌ nudo                      5 ││   ○ next week                                                    █|
-|│  other                     2 ││     ϟ ready ◷ Sat                                                │|
+|│▌ nudo                      5 ││  ○ next week                                                     █|
+|│  other                     2 ││    ϟ ready ◷ Sat                                                 │|
 |│                              ││                                                                  │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|

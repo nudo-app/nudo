@@ -1,5 +1,5 @@
-//! The project dashboard: a screen over the whole width that covers every panel, with a tab
-//! per concern. It is a layer of [`App`] below the modals, not a [`super::Modal`], so that a
+//! The dashboard: a screen over the whole width that covers every panel, with a tab per
+//! concern, of a project or of every project at once (ADR 0119). It is a layer of [`App`] below the modals, not a [`super::Modal`], so that a
 //! tab can open an input or a question over it (ADR 0084).
 
 use std::time::{Duration, Instant};
@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use nudo_core::model::{ProjectId, StageId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-use super::App;
-use crate::tui::shared::settings::{BackupValues, Setting, Snapshot};
+use super::{App, View};
+use crate::tui::shared::settings::{Setting, Snapshot};
 
 pub mod factory;
 pub use factory::FactoryStages;
@@ -27,7 +27,7 @@ pub enum DashboardTab {
 }
 
 impl DashboardTab {
-    /// Every tab, in order.
+    /// Every tab, in order: those of a project's dashboard.
     pub const ALL: [Self; 5] = [
         Self::Settings,
         Self::Stats,
@@ -35,6 +35,17 @@ impl DashboardTab {
         Self::Factory,
         Self::About,
     ];
+
+    /// The tabs of the dashboard of every project: those that are not of one project.
+    pub const GLOBAL: [Self; 2] = [Self::Settings, Self::About];
+
+    /// The tabs a dashboard of `scope` shows, in order.
+    pub fn of(scope: DashboardScope) -> &'static [Self] {
+        match scope {
+            DashboardScope::Project(_) => &Self::ALL,
+            DashboardScope::All => &Self::GLOBAL,
+        }
+    }
 
     /// The name shown on the tab.
     pub fn title(self) -> String {
@@ -47,66 +58,62 @@ impl DashboardTab {
         }
     }
 
-    /// Its place in [`Self::ALL`].
-    pub fn index(self) -> usize {
-        Self::ALL.iter().position(|tab| *tab == self).unwrap_or(0)
+    /// Its place in `tabs`, the first when it is not among them.
+    pub fn index(self, tabs: &[Self]) -> usize {
+        tabs.iter().position(|tab| *tab == self).unwrap_or(0)
     }
 
-    /// The tab after this one, the first after the last.
-    pub fn next(self) -> Self {
-        Self::ALL[(self.index() + 1) % Self::ALL.len()]
+    /// The tab after this one in `tabs`, the first after the last.
+    pub fn next(self, tabs: &[Self]) -> Self {
+        tabs[(self.index(tabs) + 1) % tabs.len()]
     }
 
-    /// The tab before this one, the last before the first.
-    pub fn prev(self) -> Self {
-        Self::ALL[(self.index() + Self::ALL.len() - 1) % Self::ALL.len()]
+    /// The tab before this one in `tabs`, the last before the first.
+    pub fn prev(self, tabs: &[Self]) -> Self {
+        tabs[(self.index(tabs) + tabs.len() - 1) % tabs.len()]
     }
 
-    /// The tab at the 1-based place `n`, as typed on the keyboard.
-    pub fn nth(n: usize) -> Option<Self> {
-        n.checked_sub(1).and_then(|i| Self::ALL.get(i).copied())
+    /// The tab at the 1-based place `n` of `tabs`, as typed on the keyboard.
+    pub fn nth(tabs: &[Self], n: usize) -> Option<Self> {
+        n.checked_sub(1).and_then(|i| tabs.get(i).copied())
     }
 
     /// Whether the key, with this tab shown, may write: on the Factory tab, those that send
     /// the stages (the template, blink, moving a stage). The others only open an input, a
     /// question or a popup, whose own keys write.
     pub fn key_may_write(self, key: KeyEvent) -> bool {
-        self == Self::Factory && matches!(key.code, KeyCode::Char('i' | 'b' | 'J' | 'K'))
+        self == Self::Factory && matches!(key.code, KeyCode::Char('i' | 'b' | 'j' | 'k'))
     }
-}
-
-/// The backup settings of a server that is not on this machine, which only it can change.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum ServerBackup {
-    /// Not asked yet, or the server did not answer.
-    #[default]
-    Unknown,
-    /// What `GET /backup` says.
-    Known(BackupValues),
 }
 
 /// How long after the last save of a server setting the local nudod restarts, so that
 /// several saves in a row restart it once (ADR 0093).
 pub const SERVER_RESTART_DELAY: Duration = Duration::from_secs(1);
 
-/// Whether the dashboard is open, on which project, and the tab it shows, which it keeps
-/// while it is closed for the next time.
+/// What a dashboard is of: a project, from its view, or every project, from Today, Upcoming
+/// and All (ADR 0119).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DashboardScope {
+    Project(ProjectId),
+    All,
+}
+
+/// Whether the dashboard is open, on what, and the tab it shows, which it keeps while it is
+/// closed for the next time.
 #[derive(Debug, Clone, Default)]
 pub struct Dashboard {
-    /// The project it was opened on; `None` while it is closed.
-    open: Option<ProjectId>,
+    /// What it was opened on; `None` while it is closed.
+    open: Option<DashboardScope>,
     tab: DashboardTab,
     /// What the settings tab shows, as the config says it now.
     settings: Snapshot,
-    /// The row of the settings tab with the focus, in [`Setting::ALL`].
+    /// The row of the settings tab with the focus, in [`Dashboard::setting_rows`].
     setting: usize,
     /// What the stats tab shows.
     stats: StatsState,
     /// The stage of the Factory tab with the selection; the first row when it is none or the
     /// project has no such stage.
     stage: Option<StageId>,
-    /// The backups folder of a remote server, for the settings tab.
-    server_backup: ServerBackup,
     /// When the local nudod restarts to read the server settings saved since.
     restart_at: Option<Instant>,
 }
@@ -116,13 +123,33 @@ impl Dashboard {
         self.open.is_some()
     }
 
-    /// The project it shows, while it is open.
-    pub fn project(&self) -> Option<ProjectId> {
+    /// What it shows, while it is open.
+    pub fn scope(&self) -> Option<DashboardScope> {
         self.open
     }
 
+    /// The project it shows, while it is open on one.
+    pub fn project(&self) -> Option<ProjectId> {
+        match self.open? {
+            DashboardScope::Project(id) => Some(id),
+            DashboardScope::All => None,
+        }
+    }
+
+    /// The tabs it shows, in order: those of its scope, all of them while it is closed.
+    pub fn tabs(&self) -> &'static [DashboardTab] {
+        self.open.map_or(&DashboardTab::ALL, DashboardTab::of)
+    }
+
+    /// The tab it shows: the one chosen last, or the first of its tabs when its scope has
+    /// not that one.
     pub fn tab(&self) -> DashboardTab {
-        self.tab
+        let tabs = self.tabs();
+        if tabs.contains(&self.tab) {
+            self.tab
+        } else {
+            tabs[0]
+        }
     }
 
     /// What the settings tab shows.
@@ -135,14 +162,15 @@ impl Dashboard {
         &self.stats
     }
 
-    /// The backups folder of a remote server, as it last answered.
-    pub fn server_backup(&self) -> &ServerBackup {
-        &self.server_backup
-    }
-
     /// The row of the settings tab with the focus.
     pub fn setting(&self) -> Setting {
-        Setting::ALL[self.setting.min(Setting::ALL.len() - 1)]
+        let rows = self.setting_rows();
+        rows[self.setting.min(rows.len() - 1)]
+    }
+
+    /// The rows of the settings tab, which depend on whether the server is local.
+    pub fn setting_rows(&self) -> Vec<Setting> {
+        Setting::shown(self.settings.server_local)
     }
 }
 
@@ -152,16 +180,13 @@ impl App {
         &self.dashboard
     }
 
-    /// Opens the dashboard on the project the view targets, or the inbox when it targets
-    /// none. Nothing else changes: closing it leaves everything as it was.
+    /// Opens the dashboard on what the view shows: its project, or every project from Today,
+    /// Upcoming and All. Nothing else changes: closing it leaves everything as it was.
     pub(in crate::tui) fn open_dashboard(&mut self) {
-        self.dashboard.open = self.dashboard_target();
-    }
-
-    /// The project the dashboard opens on from the current view: the view's project, else the
-    /// home project, else the inbox. `None` when there is none, and then the header has no gear.
-    pub(in crate::tui) fn dashboard_target(&self) -> Option<ProjectId> {
-        self.target_project().or_else(|| self.inbox())
+        self.dashboard.open = Some(match self.list.view() {
+            View::Project(id) => DashboardScope::Project(id),
+            View::Today | View::Upcoming | View::All => DashboardScope::All,
+        });
     }
 
     pub(in crate::tui) fn close_dashboard(&mut self) {
@@ -185,8 +210,8 @@ impl App {
     /// The project whose stats the reload must bring: the one the dashboard shows, while it
     /// is open on the Stats tab.
     pub(in crate::tui) fn stats_project(&self) -> Option<ProjectId> {
-        let open = self.dashboard.open?;
-        (self.dashboard.tab == DashboardTab::Stats).then_some(open)
+        let open = self.dashboard.project()?;
+        (self.dashboard.tab() == DashboardTab::Stats).then_some(open)
     }
 
     /// Whether the Stats tab is shown with nothing to show yet, so that a reload has to
@@ -202,33 +227,19 @@ impl App {
         }
     }
 
-    /// Takes in the backups folder a remote server answered for the settings tab.
-    pub(in crate::tui) fn set_server_backup(&mut self, dir: ServerBackup) {
-        self.dashboard.server_backup = dir;
-    }
-
-    /// Whether the reload must ask a remote server for its backups folder: the settings tab
-    /// is shown and the server is not on this machine.
-    pub(in crate::tui) fn wants_server_backup(&self) -> bool {
-        self.dashboard.is_open()
-            && self.dashboard.tab == DashboardTab::Settings
-            && !self.chrome.server_is_local()
-    }
-
-    /// Whether that folder is wanted and never arrived, so a reload has to bring it.
-    pub(in crate::tui) fn dashboard_needs_server_backup(&self) -> bool {
-        self.wants_server_backup() && self.dashboard.server_backup == ServerBackup::Unknown
-    }
-
-    /// Whether the tab the dashboard shows needs a reload: for its stats, or for the
-    /// backups folder of a remote server.
+    /// Whether the tab the dashboard shows needs a reload, for its stats.
     pub(in crate::tui) fn dashboard_needs_reload(&self) -> bool {
-        self.dashboard_needs_stats() || self.dashboard_needs_server_backup()
+        self.dashboard_needs_stats()
     }
 
     /// A server setting was saved: the local nudod restarts [`SERVER_RESTART_DELAY`] after the
-    /// last of them.
+    /// last of them. Not while the TUI still talks to a remote server, as after switching to
+    /// Local before a restart (ADR 0122): that server would refuse to stop, and the local
+    /// nudod reads the setting when nudo starts it.
     pub(in crate::tui) fn arm_server_restart(&mut self, now: Instant) {
+        if !self.chrome.server_is_local() {
+            return;
+        }
         self.dashboard.restart_at = Some(now + SERVER_RESTART_DELAY);
     }
 
@@ -250,7 +261,7 @@ impl App {
 
     /// Moves the focus of the settings tab `by` rows, stopping at the first and the last.
     pub(in crate::tui) fn move_setting(&mut self, by: isize) {
-        let last = Setting::ALL.len() - 1;
+        let last = self.dashboard.setting_rows().len() - 1;
         self.dashboard.setting = self.dashboard.setting.saturating_add_signed(by).min(last);
     }
 
@@ -258,7 +269,7 @@ impl App {
     pub(super) fn close_dashboard_if_gone(&mut self) {
         if self
             .dashboard
-            .open
+            .project()
             .is_some_and(|id| !self.data.has_project(id))
         {
             self.close_dashboard();
@@ -270,20 +281,28 @@ impl App {
 mod tests {
     use super::DashboardTab;
 
+    const ALL: &[DashboardTab] = &DashboardTab::ALL;
+    const GLOBAL: &[DashboardTab] = &DashboardTab::GLOBAL;
+
     #[test]
     fn tabs_cycle_and_wrap() {
-        assert_eq!(DashboardTab::Settings.next(), DashboardTab::Stats);
-        assert_eq!(DashboardTab::About.next(), DashboardTab::Settings);
-        assert_eq!(DashboardTab::Settings.prev(), DashboardTab::About);
-        assert_eq!(DashboardTab::Labels.prev(), DashboardTab::Stats);
+        assert_eq!(DashboardTab::Settings.next(ALL), DashboardTab::Stats);
+        assert_eq!(DashboardTab::About.next(ALL), DashboardTab::Settings);
+        assert_eq!(DashboardTab::Settings.prev(ALL), DashboardTab::About);
+        assert_eq!(DashboardTab::Labels.prev(ALL), DashboardTab::Stats);
+        // Every project's dashboard skips the tabs of a project.
+        assert_eq!(DashboardTab::Settings.next(GLOBAL), DashboardTab::About);
+        assert_eq!(DashboardTab::About.next(GLOBAL), DashboardTab::Settings);
     }
 
     #[test]
     fn tabs_are_numbered_from_one() {
-        assert_eq!(DashboardTab::nth(1), Some(DashboardTab::Settings));
-        assert_eq!(DashboardTab::nth(3), Some(DashboardTab::Labels));
-        assert_eq!(DashboardTab::nth(5), Some(DashboardTab::About));
-        assert_eq!(DashboardTab::nth(0), None);
-        assert_eq!(DashboardTab::nth(6), None);
+        assert_eq!(DashboardTab::nth(ALL, 1), Some(DashboardTab::Settings));
+        assert_eq!(DashboardTab::nth(ALL, 3), Some(DashboardTab::Labels));
+        assert_eq!(DashboardTab::nth(ALL, 5), Some(DashboardTab::About));
+        assert_eq!(DashboardTab::nth(ALL, 0), None);
+        assert_eq!(DashboardTab::nth(ALL, 6), None);
+        assert_eq!(DashboardTab::nth(GLOBAL, 2), Some(DashboardTab::About));
+        assert_eq!(DashboardTab::nth(GLOBAL, 3), None);
     }
 }

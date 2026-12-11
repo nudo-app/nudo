@@ -103,6 +103,14 @@ impl Setting {
         )
     }
 
+    /// The rows to show: with a remote server, none of a local nudod (the backups and
+    /// starting it), which that server's own config decides (ADR 0122).
+    pub fn shown(server_local: bool) -> Vec<Self> {
+        (Self::ALL.into_iter())
+            .filter(|s| server_local || !(s.is_server() || *s == Self::Autostart))
+            .collect()
+    }
+
     /// The row of this config key.
     pub fn of_key(key: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|s| s.key() == key)
@@ -131,17 +139,6 @@ impl Default for Entry {
     }
 }
 
-/// What `GET /backup` says about the settings of a server that is not on this machine. With
-/// backups off the server reports no folder and zeros for the numbers, so they mean nothing.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct BackupValues {
-    pub enabled: bool,
-    pub dir: Option<String>,
-    pub keep: usize,
-    pub days: u32,
-    pub delay_secs: u64,
-}
-
 /// The settings the tab shows, as the config and the themes folder say them now.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Snapshot {
@@ -154,6 +151,11 @@ pub struct Snapshot {
     /// Empty when nothing sets it: the language follows the locale.
     pub lang: Entry,
     pub server: Entry,
+    /// Whether `server` is a nudod on this machine, which nudo may start.
+    pub server_local: bool,
+    /// The remote server to go to from a local one: `remote_server`, or `server` while that
+    /// is remote; empty when there is none.
+    pub remote_server: String,
     /// What `backup.enabled` says here.
     pub backup_enabled: Entry,
     /// What `backup.dir` says here: empty when the server's default is in use.
@@ -259,6 +261,8 @@ mod tests {
                 value: "http://127.0.0.1:8443".into(),
                 source: Source::File,
             },
+            server_local: true,
+            remote_server: String::new(),
             lang: Entry::default(),
             backup_enabled: Entry::default(),
             backup_dir: Entry::default(),
@@ -302,6 +306,18 @@ mod tests {
             walked.push(next);
         }
         assert_eq!(walked, Setting::ALL);
+    }
+
+    #[test]
+    fn a_remote_server_shows_no_row_of_a_local_nudod() {
+        assert_eq!(Setting::shown(true), Setting::ALL);
+        let remote = Setting::shown(false);
+        assert_eq!(remote.last(), Some(&Setting::Server));
+        assert!(
+            !remote
+                .iter()
+                .any(|s| s.is_server() || *s == Setting::Autostart)
+        );
     }
 
     #[test]

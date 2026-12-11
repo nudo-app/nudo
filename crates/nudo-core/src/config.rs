@@ -69,6 +69,14 @@ pub const KEYS: &[Key] = &[
         default: Some(DEFAULT_SERVER),
         help: "URL of nudod",
     },
+    Key {
+        name: "remote_server",
+        kind: Kind::Text,
+        owner: Owner::Client,
+        env: "NUDO_REMOTE_SERVER",
+        default: None,
+        help: "URL of the remote nudod to go back to while a local one is in use",
+    },
     // nudod also reads NUDO_TOKEN, but only from its flag or the environment.
     Key {
         name: "token",
@@ -235,6 +243,8 @@ pub fn resolve_opt<T>(over: Option<T>, file: Option<T>) -> Setting<Option<T>> {
 pub struct ConfigFile {
     /// Client: server URL.
     pub server: Option<String>,
+    /// Client: the remote server's URL, kept while `server` is a local one (ADR 0122).
+    pub remote_server: Option<String>,
     /// Client: bearer token sent to the server.
     pub token: Option<String>,
     /// Client: start a local server on demand.
@@ -533,6 +543,7 @@ mod tests {
     fn field_is_set(file: &ConfigFile, name: &str) -> bool {
         match name {
             "server" => file.server.is_some(),
+            "remote_server" => file.remote_server.is_some(),
             "token" => file.token.is_some(),
             "autostart" => file.autostart.is_some(),
             "lang" => file.lang.is_some(),
@@ -584,6 +595,7 @@ mod tests {
         // A new field fails to compile here: add the new key to KEYS.
         let ConfigFile {
             server: _,
+            remote_server: _,
             token: _,
             autostart: _,
             lang: _,
@@ -604,7 +616,7 @@ mod tests {
                     delay: _,
                 },
         } = ConfigFile::default();
-        assert_eq!(KEYS.len(), 14);
+        assert_eq!(KEYS.len(), 15);
     }
 
     #[test]
@@ -617,6 +629,7 @@ mod tests {
         let default = |name| key(name).unwrap().default.map(str::to_string);
         assert_eq!(default("server"), Some(DEFAULT_SERVER.to_string()));
         assert_eq!(default("token"), None);
+        assert_eq!(default("remote_server"), None);
         assert_eq!(default("lang"), None);
         assert_eq!(default("author"), None);
         assert_eq!(default("tui.icons"), Some("true".to_string()));

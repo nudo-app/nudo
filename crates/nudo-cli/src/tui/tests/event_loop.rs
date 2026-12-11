@@ -89,8 +89,8 @@ fn moves_with_j_go_out_as_one_write_once_they_stop() {
     let (client, inbox, log) = (s.client.clone(), s.inbox, s.log.clone());
     let ran = s.run(vec![
         shows("first task"),
-        press('J'),
-        press('J'),
+        press('j'),
+        press('j'),
         until("the task moved on screen", |io| {
             below(&io.screen, "third task", "first task")
         }),

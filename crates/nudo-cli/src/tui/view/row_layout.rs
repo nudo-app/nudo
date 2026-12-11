@@ -84,6 +84,10 @@ pub(super) struct ListItem {
     pub trunk: bool,
 }
 
+/// The columns at the end of every task row for the `⏷`/`⏵` marker of a task with
+/// subtasks: the marker and the free column after it.
+pub(in crate::tui) const MARKER_ROOM: usize = 2;
+
 impl<'a> ListRows<'a> {
     pub(in crate::tui) fn new(context: RowContext<'a>, width: usize) -> Self {
         ListRows {
@@ -93,6 +97,12 @@ impl<'a> ListRows<'a> {
             projects: HashMap::new(),
             stages: HashMap::new(),
         }
+    }
+
+    /// The columns a task row lays out its title and pills in: all but the
+    /// [`MARKER_ROOM`] at the end, where the fold marker of a task with subtasks goes.
+    pub(super) fn task_width(&self) -> usize {
+        self.width.saturating_sub(MARKER_ROOM)
     }
 
     /// A loaded task, or one a search found.
@@ -155,7 +165,7 @@ impl<'a> ListRows<'a> {
             return None;
         }
         // A long name takes at most half the row, so the title keeps room beside it.
-        let half = pill_room(self.width, title_left(depth, self.context.ids)) / 2;
+        let half = pill_room(self.task_width(), title_left(depth, self.context.ids)) / 2;
         let name = truncate(
             &self.project(task.project_id),
             half.saturating_sub(2).max(1),
@@ -238,7 +248,7 @@ impl<'a> ListRows<'a> {
         if layout.inline {
             return layout.rows;
         }
-        layout.rows + pill_lines(&layout.widths, pill_room(self.width, layout.column)).len()
+        layout.rows + pill_lines(&layout.widths, pill_room(self.task_width(), layout.column)).len()
     }
 
     /// The layout of a task's row: where its title starts, the lines it takes, its pills
@@ -261,8 +271,8 @@ impl<'a> ListRows<'a> {
         let (rows, last) = title_layout(
             &task.title,
             self.context.theme,
-            title_space(self.width, columns.first, marks),
-            title_space(self.width, columns.rest, marks),
+            title_space(self.task_width(), columns.first, marks),
+            title_space(self.task_width(), columns.rest, marks),
         );
         // The pills below the title start under the id, whatever the density.
         let column = columns.rest;
@@ -296,7 +306,7 @@ impl<'a> ListRows<'a> {
         }
         let used = column + last + marks_width + widths.iter().map(|w| 1 + w).sum::<usize>();
         // The free column at the end of the row.
-        used < self.width
+        used < self.task_width()
     }
 
     /// The pills of a task, below its title or, in the comfortable density, on its line
@@ -324,7 +334,7 @@ impl<'a> ListRows<'a> {
             pills.push(waiting_pill(theme));
         }
         pills.extend(label_pills(task, theme));
-        let room = pill_room(self.width, column);
+        let room = pill_room(self.task_width(), column);
         if room > pill::width("…") {
             for Pill { text, .. } in &mut pills {
                 if text.width() > room - 2 {
@@ -364,7 +374,7 @@ pub(super) struct TaskLayout {
 /// Columns of a task row before its title: the indent of its depth and the check. The
 /// lines of a title that wraps start here, under the id when it shows.
 pub(super) fn left_width(depth: u8) -> usize {
-    3 * (1 + depth as usize) + 2
+    3 * depth as usize + 4
 }
 
 /// Columns the short id of a task takes before its title: the id in brackets and a space

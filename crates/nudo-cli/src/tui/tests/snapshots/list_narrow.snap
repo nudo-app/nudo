@@ -6,12 +6,12 @@ description: "40x16: the list alone, too narrow for the sidebar, and the header 
 | done: today ✕                          |
 |                                        |
 | «  ────────  f   c   l   s  ───────────|
-| ⏷ Overdue  1                          █|
-|▌  ○ late one                          █|
-|▌    ◷ 15 Oct                          █|
+|  ⏷ Overdue  1                         █|
+|▐  ○ late one                          █|
+|▐    ◷ 15 Oct                          █|
 |                                       █|
-| ⏷ Today  2                             |
-| ⏷ ○ due today                          |
+|  ⏷ Today  2                            |
+|   ○ due today                       ⏶  |
 |   ╰──○ a subtask                       |
 |                                        |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|

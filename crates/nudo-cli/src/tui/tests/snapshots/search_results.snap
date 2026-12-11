@@ -5,12 +5,12 @@ description: "100x16: the results of searching all projects for `to`, with the s
 | ⚙ All                                                                       /to ✕  done: today ✕   |
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
-|│  ╭╮ ╷╷ ┌╮ ╭╮                 │▐   ○ nudo › due today                                             │|
-|│  ╵╵ ╰╯ └╯ ╰╯                 │▐     ◷ today                                                      │|
-|│  vx.y.z                      ││   ○ other › other today                                          │|
-|│  ● host:7878                 ││     ◷ today                                                      │|
-|│───────────────────────────── ││   ○ other › tomorrow thing                                       │|
-|│  Today                     3 ││     ◷ tomorrow                                                   │|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 │▐  ○ nudo › due today                                              │|
+|│  ╵╵ ╰╯ └╯ ╰╯                 │▐    ◷ today                                                       │|
+|│  vx.y.z                      ││  ○ other › other today                                           │|
+|│  ● host:7878                 ││    ◷ today                                                       │|
+|│───────────────────────────── ││  ○ other › tomorrow thing                                        │|
+|│  Today                     3 ││    ◷ tomorrow                                                    │|
 |│  Upcoming                  2 ││                                                                  │|
 |│▌ All                       7 ││                                                                  │|
 |│───────────────────────────── ││                                                                  │|

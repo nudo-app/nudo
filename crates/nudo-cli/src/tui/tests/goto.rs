@@ -174,7 +174,10 @@ fn the_popup_shows_the_input_and_the_matches() {
     let screen = render(&mut f.app, 80, 21);
     assert!(screen.contains("Go to project"), "{screen}");
     assert!(
-        screen.lines().any(|l| l.trim_end().ends_with("  o")),
+        // Past the popup, the list's row behind it may end in its fold marker.
+        screen
+            .lines()
+            .any(|l| l.trim_end_matches([' ', '⏶']).ends_with("  o")),
         "{screen}"
     );
     assert!(screen.contains("enter open   esc cancel"), "{screen}");

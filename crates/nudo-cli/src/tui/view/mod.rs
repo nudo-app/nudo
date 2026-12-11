@@ -18,7 +18,9 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
 
-use super::app::{App, CompletedFilter, DashboardTab, Focus, InputKind, Modal, View};
+use super::app::{
+    App, CompletedFilter, DashboardScope, DashboardTab, Focus, InputKind, Modal, View,
+};
 use crate::tui::app::frame_map::{FrameMap, ScrollPanel};
 use crate::tui::shared::anim;
 use crate::tui::shared::theme::Theme;
@@ -69,6 +71,7 @@ mod project_title;
 pub(in crate::tui) mod row_layout;
 mod sidebar;
 pub(in crate::tui) mod task_row;
+mod task_tree;
 pub(in crate::tui) mod terminal_app;
 mod text_selection;
 
@@ -294,7 +297,8 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
     HeaderProps {
         title: app.view_title(app.list().view()),
         git: app.view_is_git(app.list().view()),
-        dashboard: app.dashboard_target().is_some(),
+        // Every view has a dashboard: its project's, or every project's (ADR 0119).
+        dashboard: true,
         path: app.view_path(app.list().view()),
         search: match app.modal() {
             Modal::Input(input) if input.kind == InputKind::Search => Some(input.field.text()),
@@ -321,15 +325,19 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
     }
 }
 
-/// What the dashboard shows, while it is open: its project's title and its tabs.
+/// What the dashboard shows, while it is open: its project's title, or All's, and its tabs.
 fn dashboard_props(app: &App) -> Option<DashboardProps<'_>> {
-    let view = View::Project(app.dashboard().project()?);
+    let view = match app.dashboard().scope()? {
+        DashboardScope::Project(id) => View::Project(id),
+        DashboardScope::All => View::All,
+    };
+    let tabs = app.dashboard().tabs();
     Some(DashboardProps {
         title: app.view_title(view),
         git: app.view_is_git(view),
         path: app.view_path(view),
-        tabs: DashboardTab::ALL.map(DashboardTab::title).to_vec(),
-        current: app.dashboard().tab().index(),
+        tabs: tabs.iter().map(|tab| tab.title()).collect(),
+        current: app.dashboard().tab().index(tabs),
         theme: app.chrome().theme(),
         icons: app.chrome().icons(),
         settings: (app.dashboard().tab() == DashboardTab::Settings)

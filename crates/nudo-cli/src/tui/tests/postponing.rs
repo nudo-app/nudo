@@ -113,7 +113,7 @@ fn the_selection_never_rests_on_a_header() {
 
 #[test]
 fn the_keys_are_in_the_help() {
-    for (key, what) in [("t", "due today"), ("+", "postpone")] {
+    for (key, what) in [("t", "Due today"), ("+", "Postpone")] {
         assert!(
             crate::tui::shared::keymap::help_rows().any(|(k, w)| k == key && w.contains(what)),
             "{key}"

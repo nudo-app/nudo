@@ -157,13 +157,10 @@ fn the_help_scroll_is_capped_by_a_taller_frame() {
     render(&mut f.app, 60, 12);
     f.press(KeyCode::End);
     let screen = render(&mut f.app, 60, 12);
-    assert!(screen.contains("quit"), "{screen}");
+    assert!(screen.contains("Quit"), "{screen}");
 
     let screen = render(&mut f.app, 60, 60);
-    assert!(
-        screen.contains("move (open task"),
-        "back to the top:\n{screen}"
-    );
+    assert!(screen.contains("Navigation"), "back to the top:\n{screen}");
     // Everything fits, so there is nothing to scroll: movement keeps it open and the next
     // other key closes it.
     f.press(KeyCode::Up);

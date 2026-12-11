@@ -227,12 +227,12 @@ fn selected_is_upcoming(app: &App) -> bool {
 }
 
 #[test]
-fn double_clicking_a_section_folds_it_and_again_unfolds_it() {
+fn a_click_on_a_section_folds_it_and_another_unfolds_it() {
     let mut f = fixture();
     let s = screen(&mut f.app, WIDE);
     let at = spot(&s, "⏷ Upcoming");
     assert!(s.contains("next week"), "{s}");
-    assert_eq!(double_click(&mut f.app, at), None);
+    assert_eq!(click(&mut f.app, at), None);
     assert!(upcoming_folded(&f.app));
     assert!(selected_is_upcoming(&f.app));
     assert!(matches!(
@@ -246,7 +246,7 @@ fn double_clicking_a_section_folds_it_and_again_unfolds_it() {
     assert_eq!(spot(&s, "⏵ Upcoming"), at, "{s}");
     assert!(!s.contains("next week"), "{s}");
 
-    double_click(&mut f.app, at);
+    click(&mut f.app, at);
     assert!(!upcoming_folded(&f.app));
     assert!(selected_is_upcoming(&f.app));
     let s = screen(&mut f.app, WIDE);
@@ -255,37 +255,39 @@ fn double_clicking_a_section_folds_it_and_again_unfolds_it() {
 }
 
 #[test]
-fn double_clicking_a_section_without_room_beside_folds_it() {
+fn a_click_on_a_section_without_room_beside_folds_it() {
     let mut f = narrow();
     let s = screen(&mut f.app, NARROW);
-    double_click(&mut f.app, spot(&s, "⏷ Upcoming"));
+    click(&mut f.app, spot(&s, "⏷ Upcoming"));
     assert!(upcoming_folded(&f.app));
     assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]
-fn a_single_click_on_a_section_does_not_fold_it() {
-    let mut f = fixture();
-    let s = screen(&mut f.app, WIDE);
-    click(&mut f.app, spot(&s, "⏷ Upcoming"));
-    assert!(selected_is_upcoming(&f.app));
-    assert!(f.app.list().collapsed().is_empty());
-}
-
-#[test]
-fn two_slow_clicks_on_a_section_do_not_fold_it() {
+fn every_click_on_a_section_folds_or_unfolds_it_however_quick() {
     let mut f = fixture();
     let s = screen(&mut f.app, WIDE);
     let at = spot(&s, "⏷ Upcoming");
     let now = Instant::now();
-    click_at(&mut f.app, at, now);
-    click_at(&mut f.app, at, now + Duration::from_millis(500));
-    assert!(selected_is_upcoming(&f.app));
-    assert!(f.app.list().collapsed().is_empty());
+    let click_after = |app: &mut App, ms: u64| click_at(app, at, now + Duration::from_millis(ms));
+    // No double click: two quick ones fold it and unfold it, as two slow ones do.
+    for (first, second) in [(0, 100), (1000, 1500)] {
+        click_after(&mut f.app, first);
+        click_after(&mut f.app, second);
+        assert!(selected_is_upcoming(&f.app));
+        assert!(
+            f.app.list().collapsed().is_empty(),
+            "{first} and {second} ms"
+        );
+    }
+    for ms in [3000, 3100, 3200] {
+        click_after(&mut f.app, ms);
+    }
+    assert!(upcoming_folded(&f.app), "a third click folds it again");
 }
 
 #[test]
-fn a_click_on_a_task_then_on_a_section_is_not_a_double_click() {
+fn a_click_on_a_section_right_after_one_on_a_task_folds_it() {
     let mut f = fixture();
     let s = screen(&mut f.app, WIDE);
     let now = Instant::now();
@@ -296,20 +298,7 @@ fn a_click_on_a_task_then_on_a_section_is_not_a_double_click() {
         now + Duration::from_millis(100),
     );
     assert!(selected_is_upcoming(&f.app));
-    assert!(f.app.list().collapsed().is_empty());
-}
-
-#[test]
-fn a_third_click_on_a_section_starts_over() {
-    let mut f = fixture();
-    let s = screen(&mut f.app, WIDE);
-    let at = spot(&s, "⏷ Upcoming");
-    let now = Instant::now();
-    click_at(&mut f.app, at, now);
-    click_at(&mut f.app, at, now + Duration::from_millis(100));
-    click_at(&mut f.app, at, now + Duration::from_millis(200));
     assert!(upcoming_folded(&f.app));
-    assert!(selected_is_upcoming(&f.app));
 }
 
 #[test]
@@ -633,7 +622,7 @@ fn clicking_a_subtask_in_the_detail_highlights_it() {
         .chars()
         .skip(left)
         .collect();
-    assert!(line.contains('▌'), "the selection bar on it: {s}");
+    assert!(line.contains('▐'), "the selection bar on it: {s}");
 }
 
 /// `due today` open beside the list with two subtasks and some notes, and the screen.

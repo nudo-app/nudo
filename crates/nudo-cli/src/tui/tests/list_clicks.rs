@@ -79,16 +79,15 @@ fn a_click_on_the_blank_before_a_section_selects_nothing() {
 #[test]
 fn the_fold_marker_still_folds_in_the_comfortable_density() {
     let (mut f, s) = drawn(Density::Comfortable);
-    let (x, y) = spot(&s, "○ due today");
-    click(&mut f.app, (x - 2, y));
+    click(&mut f.app, fold_marker(&s, "○ due today"));
     assert!(f.app.list().folded().contains(&f.today));
 }
 
 #[test]
 fn a_click_on_the_gap_above_a_parent_does_not_fold_it() {
     let (mut f, s) = drawn(Density::Comfortable);
-    let (x, y) = spot(&s, "○ due today");
-    click(&mut f.app, (x - 2, y - 1));
+    let (x, y) = fold_marker(&s, "○ due today");
+    click(&mut f.app, (x, y - 1));
     assert_eq!(selected_title(&f.app).as_deref(), Some("due today"));
     assert!(f.app.list().folded().is_empty());
 }
@@ -99,4 +98,22 @@ fn a_double_click_on_the_line_above_a_task_opens_it() {
     let (x, above, _) = around(&s, "next week");
     double_click(&mut f.app, (x, above));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.later));
+}
+
+#[test]
+fn a_parent_with_a_pill_on_its_line_keeps_it_before_the_fold_marker() {
+    let mut f = fixture();
+    f.app.set_density(Density::Comfortable);
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.push(task("its subtask", f.nudo, None, Some(f.later)));
+    set_tasks(&mut f.app, tasks);
+    let s = render(&mut f.app, WIDE.0, WIDE.1);
+    let row = s.lines().find(|l| l.contains("○ next week")).unwrap();
+    assert!(row.contains("◷ Sat"), "{s}");
+    assert!(
+        row.find("◷ Sat") < row.find('⏶'),
+        "the pill, then the marker:\n{s}"
+    );
+    let (x, _) = fold_marker(&s, "○ next week");
+    assert_eq!(x, WIDE.0 - 2, "{s}");
 }

@@ -188,6 +188,11 @@ pub enum Effect {
     SaveServer {
         url: String,
     },
+    /// Makes the server a local nudod, which nudo starts when it needs it, and keeps the
+    /// remote one in `remote_server` to come back to (ADR 0122).
+    UseLocalServer {
+        remote: String,
+    },
     /// Saves the backups directory typed in the settings tab once the folder takes a file
     /// (ADR 0091), and restarts the local nudod so it reads it. Empty goes back to the default.
     SaveBackupDir {
@@ -216,6 +221,7 @@ impl Effect {
             | Self::AskProjectLabels { .. }
             | Self::SaveSetting { .. }
             | Self::SaveServer { .. }
+            | Self::UseLocalServer { .. }
             | Self::SaveBackupDir { .. }
             | Self::RestartLocalServer => false,
             Self::SetDone { .. }

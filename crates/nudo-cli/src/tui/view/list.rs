@@ -12,7 +12,8 @@ use super::panel::{
     PanelProps, PanelScrollbar, bar_against_frame, button_on_frame, centered_text, gap_owner, panel,
 };
 use super::row_layout::{ListItem, ListRows, RowContext};
-use super::task_row::{Branch, row_text_and_title};
+use super::task_row::row_text_and_title;
+use super::task_tree::Branch;
 use super::text_selection;
 use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, ListText, Selection, TextRow};
@@ -60,7 +61,13 @@ impl<'a> TaskList<'a> {
         let area = if self.panel.framed {
             panel(outer, buf, self.panel.focused, self.context.theme)
         } else {
-            outer
+            // Without a frame, a column of margin on the left takes the selection bar, as
+            // the frame's line does, so that it never touches the check.
+            Rect {
+                x: outer.x.saturating_add(1),
+                width: outer.width.saturating_sub(1),
+                ..outer
+            }
         };
         let nav = button_on_frame(
             outer,
@@ -234,7 +241,7 @@ impl<'a> TaskList<'a> {
         let PanelProps {
             focused, framed, ..
         } = self.panel;
-        if framed && focused {
+        if focused || !framed {
             bar_against_frame(area, buf, self.context.theme);
         }
         let scrollbar = (content_rows > height).then(|| {
@@ -360,16 +367,16 @@ impl<'a> TaskList<'a> {
             return (Text::from(line), Style::new(), None);
         }
         let Some(i) = item.row else {
-            // The line of the tree in the fourth column, when it goes through the gap.
+            // The line of the tree in the third column, when it goes through the gap.
             let mut spans = Vec::new();
             if item.trunk {
-                spans.push(Span::raw("   "));
+                spans.push(Span::raw("  "));
                 spans.push(Span::styled("│", theme.dim()));
             }
             // To one column short of the end, like the titles.
             if let Some(start) = item.rule {
                 let width = rows.width.saturating_sub(start + 1);
-                let drawn = if item.trunk { 4 } else { 0 };
+                let drawn = if item.trunk { 3 } else { 0 };
                 spans.push(Span::styled(
                     format!(
                         "{}{}",
@@ -510,11 +517,11 @@ mod tests {
         assert_eq!(
             screen(&buf),
             [
-                " ⏷ Today  1",
+                "  ⏷ Today  1",
                 "   ○ milk",
                 "",
-                " ⏷ No date  1",
-                "▌  ○ bread",
+                "  ⏷ No date  1",
+                "▐  ○ bread",
                 ""
             ]
         );
@@ -523,7 +530,8 @@ mod tests {
             [Some(0), Some(1), None, Some(2), Some(3)],
             "nothing below the last row"
         );
-        assert_eq!(map.rows.inner, area);
+        // Its first column is the margin that takes the selection bar.
+        assert_eq!(map.rows.inner, Rect::new(1, 0, 19, 6));
         assert!(map.nav.is_none());
         let theme = Theme::default();
         assert_eq!(buf[(5, 1)].bg, theme.highlight().bg.unwrap());
@@ -578,11 +586,11 @@ mod tests {
         assert_eq!(
             screen(&buf),
             [
-                " ⏷ No date  1",
+                "  ⏷ No date  1",
                 "",
                 "   ○ milk",
                 "   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
-                " ⏷ ○ bread",
+                "   ○ bread        ⏶",
                 "   │",
                 "   ├──○ rye",
                 "   │  ╌╌╌╌╌╌╌╌╌╌╌╌╌",
@@ -616,15 +624,11 @@ mod tests {
         // up to where the rules run, and the bar only its own row.
         let (buf, _) = draw(true);
         let lines = screen(&buf);
-        let band =
-            |first: &str, half: &str| format!("{first}{}│{}", half.repeat(2), half.repeat(16));
-        assert_eq!(
-            lines[5],
-            band("▗", "▄"),
-            "the trunk goes through the selection"
-        );
-        assert_eq!(lines[6], "▌  ├──○ rye");
-        assert_eq!(lines[7], band("▝", "▀"));
+        // Without a frame, the margin before the list's first column takes the bar.
+        let band = |half: &str| format!(" {}│{}", half.repeat(2), half.repeat(16));
+        assert_eq!(lines[5], band("▄"), "the trunk goes through the selection");
+        assert_eq!(lines[6], "▐  ├──○ rye");
+        assert_eq!(lines[7], band("▀"));
         assert_eq!(lines[3], "   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌", "only the selected task's");
         assert_eq!(buf[(4, 5)].fg, theme.selection_bg());
         assert_eq!(buf[(4, 5)].bg, Color::Reset);
@@ -644,8 +648,8 @@ mod tests {
         view.selected = 0;
         let map = view.render(area, &mut buf, &mut 0);
         let lines = screen(&buf);
-        assert_eq!(lines[0], format!("▗{}", "▄".repeat(19)), "{lines:?}");
-        assert_eq!(lines[1], "▌  ○ milk");
+        assert_eq!(lines[0], format!(" {}", "▄".repeat(19)), "{lines:?}");
+        assert_eq!(lines[1], "▐  ○ milk");
         assert_eq!(map.rows.lines[..2], [Some(0), Some(0)]);
     }
 
@@ -653,8 +657,8 @@ mod tests {
     fn the_trunk_goes_through_the_selection_only_where_the_gap_has_it() {
         let (tasks, rows) = subtask_tree();
         let area = Rect::new(0, 0, 20, 12);
-        let band =
-            |first: &str, half: &str| format!("{first}{}│{}", half.repeat(2), half.repeat(16));
+        // Without a frame, the margin before the list's first column takes the bar.
+        let band = |half: &str| format!(" {}│{}", half.repeat(2), half.repeat(16));
         // The parent has the trunk only below; the last subtask only above.
         let select = |selected: usize| {
             let mut buf = Buffer::empty(area);
@@ -665,13 +669,13 @@ mod tests {
             screen(&buf)
         };
         let lines = select(2);
-        assert_eq!(lines[3], format!("▗{}", "▄".repeat(19)));
-        assert_eq!(lines[5], band("▝", "▀"));
+        assert_eq!(lines[3], format!(" {}", "▄".repeat(19)));
+        assert_eq!(lines[5], band("▀"));
         let lines = select(4);
-        assert_eq!(lines[7], band("▗", "▄"));
+        assert_eq!(lines[7], band("▄"));
         assert_eq!(
             lines[9],
-            format!("▝{}", "▀".repeat(19)),
+            format!(" {}", "▀".repeat(19)),
             "no trunk after the last"
         );
     }
@@ -717,9 +721,9 @@ mod tests {
         view.context.density = Density::Comfortable;
         let map = view.render(area, &mut buf, &mut 0);
         let lines = screen(&buf);
-        assert_eq!(lines[5], format!("▗{}", "▄".repeat(19)));
-        assert_eq!(lines[6], "▌  ○ two");
-        assert_eq!(lines[7], format!("▝{}", "▀".repeat(19)));
+        assert_eq!(lines[5], format!(" {}", "▄".repeat(19)));
+        assert_eq!(lines[6], "▐  ○ two");
+        assert_eq!(lines[7], format!(" {}", "▀".repeat(19)));
         assert_eq!(buf[(5, 7)].fg, theme.selection_bg());
         assert_eq!(buf[(5, 7)].bg, Color::Reset);
         assert_eq!(
@@ -768,7 +772,7 @@ mod tests {
             view.render(area, &mut buf, &mut 0);
             screen(&buf)
         };
-        let has_lower = |lines: &[String]| lines.iter().any(|l| l.starts_with('▝'));
+        let has_lower = |lines: &[String]| lines.iter().any(|l| l.starts_with(" ▀"));
         assert!(has_lower(&tail(8, &|_| {})));
         assert!(!has_lower(&tail(8, &|v| v.show_selection = false)));
         assert!(!has_lower(
@@ -823,7 +827,7 @@ mod tests {
             }
         }
         assert!(
-            draw(1).starts_with(" ⏷ S"),
+            draw(1).starts_with("  ⏷ S"),
             "the header above the first task"
         );
     }
@@ -857,8 +861,9 @@ mod tests {
             highlighted: vec![],
         };
         let rows: Vec<Row> = (1..=3).map(task_row).collect();
-        // One column more than the rows take: the list scrolls, which leaves it blank.
-        let area = Rect::new(0, 0, 11, 3);
+        // One column more than the rows take: the list scrolls, which leaves it blank. The
+        // rows keep two more at the end, for the fold marker.
+        let area = Rect::new(0, 0, 13, 3);
         let mut comfortable = list(&tasks, &rows, &LoadState::Ready);
         comfortable.context.density = Density::Comfortable;
         comfortable.selected = 1;
@@ -887,8 +892,8 @@ mod tests {
             "{loading:?}"
         );
         let failed = draw(LoadState::Failed("refused".into()));
-        assert_eq!(failed[0], " refused");
-        assert!(failed[1].starts_with(" Press r"), "{failed:?}");
+        assert_eq!(failed[0], "  refused");
+        assert!(failed[1].starts_with("  Press r"), "{failed:?}");
     }
 
     #[test]

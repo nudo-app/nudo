@@ -61,7 +61,7 @@ What follows, good and bad, including what is not built yet.
 | [0016](0016-project-delete-is-permanent-and-tui-only.md) | Deleting a project is permanent and only in the TUI | 2026-11-01 | Accepted |
 | [0017](0017-nested-directory-projects.md) | Directory projects can be nested | 2026-11-01 | Accepted |
 | [0018](0018-shared-api-types-no-client-crate.md) | Shared API types and no nudo-client crate, for now | 2026-11-01 | Accepted; amended by 0101 |
-| [0019](0019-manual-order-with-server-computed-positions.md) | Manual order with positions computed by the server | 2026-11-01 | Accepted |
+| [0019](0019-manual-order-with-server-computed-positions.md) | Manual order with positions computed by the server | 2026-11-01 | Accepted; amended by 0120 |
 | [0020](0020-flutter-for-desktop-and-mobile.md) | Flutter for desktop and mobile | 2026-11-02 | Accepted (not implemented); amended by 0067 |
 | [0021](0021-languages-fluent-slang-none-in-nudod.md) | Languages: Fluent in the terminal, slang in Flutter, none in nudod | 2026-11-02 | Accepted |
 | [0022](0022-tui-worker-thread-without-optimistic-updates.md) | The TUI does not block on the server: one worker thread, no optimistic updates | 2026-11-02 | Accepted, amended by 0026 |
@@ -78,7 +78,7 @@ What follows, good and bad, including what is not built yet.
 | [0033](0033-tui-opens-web-links-on-a-plain-click.md) | The TUI opens web, mail and file links on a plain click | 2026-11-13 | Accepted; amends 0032; amended by 0108 |
 | [0034](0034-remote-links-to-items-of-several-remotes.md) | Remote links: a task can be linked to items of several remotes | 2026-11-14 | Superseded by 0038 |
 | [0035](0035-tui-role-folders-are-layers.md) | The TUI's role folders are layers | 2026-11-15 | Accepted |
-| [0036](0036-tui-wheel-scrolls-and-click-selects.md) | The mouse is not the keyboard: the wheel scrolls and the click selects | 2026-11-15 | Accepted |
+| [0036](0036-tui-wheel-scrolls-and-click-selects.md) | The mouse is not the keyboard: the wheel scrolls and the click selects | 2026-11-15 | Accepted; amended by 0120 |
 | [0037](0037-tui-scrollbars-drag-the-panel-they-scroll.md) | The TUI's scrollbars drag the panel they scroll | 2026-11-15 | Accepted; amended by 0113 |
 | [0038](0038-remote-links-named-by-the-forge.md) | Remote links: the forge names the repo, and a link keeps the remote's state | 2026-11-14 | Accepted, amended by 0039, 0046, 0072 and 0094 |
 | [0039](0039-remote-links-registration-idempotence-and-wrapping.md) | Remote links: when a source is registered, linking twice is a no-op, and one entry per link | 2026-11-15 | Accepted, amended by 0046 and 0094; amends 0038 |
@@ -132,10 +132,10 @@ What follows, good and bad, including what is not built yet.
 | [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) | The TUI writes config.toml from the dashboard | 2026-12-08 | Accepted; amends 0047, amended by 0089, 0090, 0091, 0092 and 0093 |
 | [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md) | A project's completions arrive in UTC quarter hours | 2026-12-08 | Accepted |
 | [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) | The TUI also reloads blink, stage pill, key hints and author | 2026-12-08 | Accepted; amends 0047 and 0087; amended by 0106 |
-| [0090](0090-the-settings-tab-checks-a-server-url-before-saving-it.md) | The settings tab checks a server URL before saving it | 2026-12-08 | Accepted; amends 0087 |
+| [0090](0090-the-settings-tab-checks-a-server-url-before-saving-it.md) | The settings tab checks a server URL before saving it | 2026-12-08 | Accepted; amends 0087; amended by 0122 |
 | [0091](0091-the-settings-tab-edits-the-backups-folder-of-a-local-nudod.md) | The settings tab edits the backups folder of a local nudod | 2026-12-08 | Accepted; amends 0087, amended by 0093 |
 | [0092](0092-the-tui-changes-its-language-while-it-is-open.md) | The TUI changes its language while it is open | 2026-12-08 | Accepted; amends 0047 and 0087 |
-| [0093](0093-the-settings-tab-edits-the-backup-settings-of-a-local-nudod.md) | The settings tab edits the backup settings of a local nudod | 2026-12-08 | Accepted; amends 0087 and 0091 |
+| [0093](0093-the-settings-tab-edits-the-backup-settings-of-a-local-nudod.md) | The settings tab edits the backup settings of a local nudod | 2026-12-08 | Accepted; amends 0087 and 0091; amended by 0122 |
 | [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md) | Remote links: every known forge, any web URL, and several tasks per item | 2026-12-08 | Accepted, amended by 0104; amends 0038, 0039 and 0046 |
 | [0095](0095-project-keys-use-the-forges-repo-path.md) | Project keys use the forge's repo path | 2026-12-08 | Accepted; amends 0010, 0023 and 0071 |
 | [0096](0096-the-detail-shows-the-comments-oldest-first.md) | The detail shows the comments oldest first, the newest at the end | 2026-12-08 | Accepted; amends 0077 and 0030 |
@@ -159,5 +159,9 @@ What follows, good and bad, including what is not built yet.
 | [0114](0114-a-task-with-open-questions-can-lose-its-stage.md) | A task with open questions can lose its stage | 2026-12-11 | Accepted; amends 0083 and 0103 |
 | [0115](0115-an-edit-of-the-notes-can-require-that-they-did-not-change.md) | An edit of the notes can require that they did not change | 2026-12-11 | Accepted |
 | [0116](0116-notes-keep-their-previous-20-versions.md) | Notes keep their previous 20 versions | 2026-12-11 | Accepted |
-| [0117](0117-each-stage-is-ordered-by-entry.md) | Each stage of the factory view is ordered by entry | 2026-12-11 | Accepted; amends 0097 |
-| [0118](0118-the-dashboard-gear-shows-in-every-view.md) | The dashboard gear shows in every view | 2026-12-11 | Accepted; amends 0085 and 0098 |
+| [0117](0117-each-stage-is-ordered-by-entry.md) | Each stage of the factory view is ordered by entry | 2026-12-11 | Accepted; amends 0097; amended by 0120 |
+| [0118](0118-the-dashboard-gear-shows-in-every-view.md) | The dashboard gear shows in every view | 2026-12-11 | Accepted; amends 0085 and 0098; amended by 0119 |
+| [0119](0119-today-upcoming-and-all-open-every-projects-dashboard.md) | Today, Upcoming and All open every project's dashboard | 2026-12-11 | Accepted; amends 0118 |
+| [0120](0120-j-and-k-reorder-and-only-the-arrows-move.md) | j and k reorder, and only the arrows move | 2026-12-11 | Accepted; amends 0019, 0036 and 0117 |
+| [0121](0121-the-help-groups-its-keys.md) | The help groups its keys | 2026-12-11 | Accepted |
+| [0122](0122-the-settings-tab-switches-between-a-local-and-a-remote-server.md) | The settings tab switches between a local and a remote server | 2026-12-11 | Accepted; amends 0090 and 0093 |

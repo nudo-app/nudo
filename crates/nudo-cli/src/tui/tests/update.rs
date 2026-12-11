@@ -29,16 +29,16 @@ fn input_text(f: &Fixture) -> String {
 }
 
 #[test]
-fn j_moves_the_selection_in_the_list() {
+fn down_moves_the_selection_in_the_list() {
     let mut f = fixture();
     let first = f.app.list().selected();
-    assert_eq!(f.update(key_msg(key(KeyCode::Char('j')))), None);
+    assert_eq!(f.update(key_msg(key(KeyCode::Down))), None);
     assert_eq!(f.app.list().selected(), first + 1);
     assert_eq!(f.app.list().view(), View::Project(f.nudo));
 }
 
 #[test]
-fn j_moves_to_the_next_view_in_the_sidebar() {
+fn down_moves_to_the_next_view_in_the_sidebar() {
     let mut f = fixture();
     f.focus(Focus::Sidebar);
     let views = f.app.views();
@@ -46,17 +46,17 @@ fn j_moves_to_the_next_view_in_the_sidebar() {
         .iter()
         .position(|v| *v == View::Project(f.nudo))
         .unwrap();
-    assert_eq!(f.update(key_msg(key(KeyCode::Char('j')))), None);
+    assert_eq!(f.update(key_msg(key(KeyCode::Down))), None);
     assert_eq!(f.app.list().view(), views[at + 1]);
     assert_eq!(f.app.focus(), Focus::Sidebar);
 }
 
 #[test]
-fn j_highlights_the_first_subtask_in_the_open_task() {
+fn down_highlights_the_first_subtask_in_the_open_task() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.focus(Focus::Detail);
-    assert_eq!(f.update(key_msg(key(KeyCode::Char('j')))), None);
+    assert_eq!(f.update(key_msg(key(KeyCode::Down))), None);
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
 }

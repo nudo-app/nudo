@@ -134,7 +134,7 @@ fn removed_keys_do_nothing() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     let selected = f.app.list().selected();
-    for c in ['h', 'G', 'X'] {
+    for c in ['J', 'K', 'G', 'X'] {
         assert_eq!(f.app.handle_key(key(KeyCode::Char(c))), None, "{c}");
         assert_eq!(*f.app.modal(), Modal::None, "{c}");
         assert_eq!(f.app.list().selected(), selected, "{c}");
@@ -179,28 +179,32 @@ fn space_folds_a_parent_and_does_nothing_on_a_task_without_subtasks_or_a_subtask
 }
 
 #[test]
-fn j_and_k_are_bound_like_the_down_and_up_arrows() {
+fn j_and_k_reorder_and_only_the_arrows_move() {
     use crate::tui::shared::keymap::{Action, action};
-    assert_eq!(action(key(KeyCode::Char('j'))), Some(Action::MoveDown));
-    assert_eq!(action(key(KeyCode::Char('k'))), Some(Action::MoveUp));
+    assert_eq!(action(key(KeyCode::Down)), Some(Action::MoveDown));
+    assert_eq!(action(key(KeyCode::Up)), Some(Action::MoveUp));
+    assert_eq!(action(key(KeyCode::Char('j'))), Some(Action::ReorderDown));
+    assert_eq!(action(key(KeyCode::Char('k'))), Some(Action::ReorderUp));
+    assert_eq!(action(key(KeyCode::Char('J'))), None);
+    assert_eq!(action(key(KeyCode::Char('K'))), None);
 }
 
 #[test]
-fn j_and_k_move_in_the_list_the_open_task_and_the_sidebar() {
+fn the_arrows_move_in_the_list_and_the_open_task() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     let selected = f.app.list().selected();
-    f.app.handle_key(key(KeyCode::Char('j')));
+    f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.list().selected(), selected + 1);
-    f.app.handle_key(key(KeyCode::Char('k')));
+    f.app.handle_key(key(KeyCode::Up));
     assert_eq!(f.app.list().selected(), selected);
 
     // The open task: they go through its subtasks.
     f.app.handle_key(key(KeyCode::Right));
-    f.app.handle_key(key(KeyCode::Char('j')));
+    f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.list().selected(), selected);
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
-    f.app.handle_key(key(KeyCode::Char('k')));
+    f.app.handle_key(key(KeyCode::Up));
     assert_eq!(f.app.detail_subtask(), None);
 }
 
@@ -215,20 +219,14 @@ fn enter_in_the_sidebar_goes_back_to_the_list_without_opening_a_task() {
 }
 
 #[test]
-fn j_and_k_change_the_view_in_the_sidebar_like_the_arrows() {
+fn the_arrows_change_the_view_in_the_sidebar() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus(), Focus::Sidebar);
     let start = f.app.list().view();
     f.app.handle_key(key(KeyCode::Up));
-    let above = f.app.list().view();
-    assert_ne!(above, start);
+    assert_ne!(f.app.list().view(), start);
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(f.app.list().view(), start);
-
-    f.app.handle_key(key(KeyCode::Char('k')));
-    assert_eq!(f.app.list().view(), above);
-    f.app.handle_key(key(KeyCode::Char('j')));
     assert_eq!(f.app.list().view(), start);
 }
 
@@ -395,4 +393,23 @@ fn both_notes_keys_act_on_the_highlighted_subtask() {
         Modal::Input(input) => assert_eq!(input.kind, InputKind::Notes(f.child)),
         other => panic!("unexpected {other:?}"),
     }
+}
+
+#[test]
+fn question_mark_h_and_ctrl_p_open_the_help_and_p_the_dashboard() {
+    use ratatui::crossterm::event::KeyModifiers;
+
+    use crate::tui::shared::keymap::{Action, action};
+    assert_eq!(action(key(KeyCode::Char('?'))), Some(Action::Help));
+    assert_eq!(action(key(KeyCode::Char('h'))), Some(Action::Help));
+    let ctrl_p = KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL);
+    assert_eq!(action(ctrl_p), Some(Action::Help));
+    assert_eq!(action(key(KeyCode::Char('p'))), Some(Action::Dashboard));
+
+    let mut f = fixture();
+    f.app.handle_key(ctrl_p);
+    assert!(matches!(f.app.modal(), Modal::Help(_)), "ctrl+p opens it");
+    f.app.handle_key(key(KeyCode::Esc));
+    f.app.handle_key(key(KeyCode::Char('h')));
+    assert!(matches!(f.app.modal(), Modal::Help(_)), "h opens it");
 }

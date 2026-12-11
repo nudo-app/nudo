@@ -173,7 +173,7 @@ fn every_way_in_reloads_while_there_is_nothing_to_show() {
     f.press(KeyCode::Char('1'));
     f.screen();
     let at = (f.app.frame_map().dashboard_tabs.iter())
-        .find(|(_, t)| *t == DashboardTab::Stats.index())
+        .find(|(_, t)| *t == DashboardTab::Stats.index(&DashboardTab::ALL))
         .map(|(area, _)| (area.x, area.y))
         .expect("the stats tab");
     assert_eq!(click(&mut f.app, at), Some(Effect::Reload));
