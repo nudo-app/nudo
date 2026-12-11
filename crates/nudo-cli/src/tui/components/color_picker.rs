@@ -496,4 +496,35 @@ mod tests {
         let short = ColorPicker::cells(Rect::new(10, 5, 60, 1), 56);
         assert!(short[6].is_empty() && !short[5].is_empty());
     }
+
+    #[test]
+    fn a_narrow_popup_wraps_its_keys_below_the_preview() {
+        let draw = |width: u16| {
+            let area = Rect::new(0, 0, width, 30);
+            let mut terminal =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 30)).unwrap();
+            let mut popup = Rect::default();
+            terminal
+                .draw(|frame| {
+                    popup = opened().render(frame, area, Theme::default()).0;
+                })
+                .unwrap();
+            (popup, terminal.backend().buffer().clone())
+        };
+        let (wide, _) = draw(80);
+        let (narrow, buf) = draw(40);
+        assert!(narrow.height > wide.height);
+        let row = |y: u16| {
+            (0..buf.area.width)
+                .map(|x| buf[(x, y)].symbol())
+                .collect::<String>()
+        };
+        // Body rows start after the chrome above; the preview is the body's sixth row.
+        let foot: String = (narrow.bottom() - 4..narrow.bottom() - 1)
+            .map(row)
+            .collect();
+        assert!(foot.contains("esc"), "{foot}");
+        let preview_y = narrow.bottom() - 2 - (narrow.height - wide.height + 1) - 1;
+        assert!(!row(preview_y).contains("esc"), "{}", row(preview_y));
+    }
 }

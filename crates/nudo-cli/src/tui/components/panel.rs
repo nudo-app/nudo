@@ -1,6 +1,6 @@
 //! The frame the popups share: no border, a surface of its own ([`Theme::popup`]), a bold
 //! heading with a faint `esc` at the right, an optional subtitle and search field, the
-//! popup's own rows, and its keys on the bottom row, all two columns in from the edges.
+//! popup's own rows, and its keys on the bottom rows, wrapped between entries, all two columns in from the edges.
 //! The popup draws its rows in the area this hands back.
 
 use ratatui::buffer::Buffer;
@@ -26,7 +26,8 @@ pub(in crate::tui) struct Panel<'a> {
     pub subtitle: Option<&'a str>,
     /// What is typed, when the popup has a search field.
     pub search: Option<&'a str>,
-    /// The keys at the foot, such as «enter save · esc cancel».
+    /// The keys at the foot, such as «enter save · esc cancel». When they do not fit on
+    /// one row they go on to the next, and the popup grows by those rows.
     pub hint: &'a str,
 }
 
@@ -50,10 +51,19 @@ impl Panel<'_> {
 
     /// The rows around the body: a padding row, the heading, the subtitle, a blank row,
     /// the search field and a blank row when there is one, and below the body a blank
-    /// row, the keys and a padding row.
+    /// row, the rows of keys (one or more) and a padding row.
     pub fn chrome(&self, area: Rect) -> usize {
         let subtitle = self.subtitle_rows(Self::room(area)).len();
-        1 + 1 + subtitle + 1 + if self.search.is_some() { 2 } else { 0 } + 3
+        1 + 1
+            + subtitle
+            + 1
+            + if self.search.is_some() { 2 } else { 0 }
+            + 2
+            + self.hint_row_count(area)
+    }
+
+    fn hint_row_count(&self, area: Rect) -> usize {
+        hint_rows(self.hint, Self::room(area)).len().max(1)
     }
 
     fn subtitle_rows(&self, room: usize) -> Vec<String> {
@@ -133,16 +143,21 @@ impl Panel<'_> {
             }
             row += 2;
         }
-        let visible = usize::from(popup.height).saturating_sub(row + 3);
+        let hints = hint_rows(self.hint, room);
+        let hint_count = hints.len().max(1);
+        let visible = usize::from(popup.height).saturating_sub(row + 2 + hint_count);
         let body = Rect {
             x: popup.x,
             y: popup.y + to_u16(row),
             width: popup.width,
             height: to_u16(visible),
         };
-        let keys_row = usize::from(popup.height).saturating_sub(2);
-        if keys_row > row {
-            Paragraph::new(key_hints(self.hint, theme)).render(line_at(keys_row), buf);
+        let first_keys_row = usize::from(popup.height).saturating_sub(1 + hint_count);
+        for (i, entries) in hints.iter().enumerate() {
+            let keys_row = first_keys_row + i;
+            if keys_row > row {
+                Paragraph::new(key_hints(entries, theme)).render(line_at(keys_row), buf);
+            }
         }
         PanelAreas {
             popup,
@@ -183,16 +198,46 @@ pub(super) fn wrap_words(text: &str, width: usize, max: usize) -> Vec<String> {
     lines.into_iter().map(|l| truncate(&l, width)).collect()
 }
 
-/// The keys of a popup's foot, such as «space check · enter save»: each key in the text's
+/// Columns between two entries of a popup's keys.
+const HINT_GAP: usize = 3;
+
+/// Columns an entry of the keys takes: the key and, when there is one, a space and what it does.
+fn entry_width(key: &str, what: &str) -> usize {
+    key.width() + if what.is_empty() { 0 } else { 1 + what.width() }
+}
+
+/// The entries of a popup's keys laid out in rows of up to `room` columns, broken between
+/// entries and never inside one. An entry wider than a row goes alone on its own row and
+/// is cut on the right when drawn: the only case where anything is cut.
+fn hint_rows(hint: &str, room: usize) -> Vec<Vec<(&str, &str)>> {
+    let mut rows: Vec<Vec<(&str, &str)>> = Vec::new();
+    let mut used = 0;
+    for (key, what) in split_hints(hint) {
+        let width = entry_width(key, what);
+        match rows.last_mut() {
+            Some(row) if used + HINT_GAP + width <= room => {
+                row.push((key, what));
+                used += HINT_GAP + width;
+            }
+            _ => {
+                rows.push(vec![(key, what)]);
+                used = width;
+            }
+        }
+    }
+    rows
+}
+
+/// One row of a popup's keys, such as «space check · enter save»: each key in the text's
 /// color and what it does faint, a wide gap between them.
-pub(super) fn key_hints(hint: &str, theme: Theme) -> Line<'static> {
+fn key_hints(entries: &[(&str, &str)], theme: Theme) -> Line<'static> {
     let mut spans = Vec::new();
-    for (i, (key, what)) in split_hints(hint).enumerate() {
+    for (i, (key, what)) in entries.iter().enumerate() {
         if i > 0 {
-            spans.push(Span::raw("   "));
+            spans.push(Span::raw(" ".repeat(HINT_GAP)));
         }
         spans.push(Span::styled(
-            key.to_string(),
+            (*key).to_string(),
             theme.text().add_modifier(Modifier::BOLD),
         ));
         if !what.is_empty() {
@@ -257,6 +302,59 @@ mod tests {
         assert_eq!(cursor.x, areas.popup.x + PAD + 3);
         assert!(text(&buf, cursor.y).contains("abc"));
         assert!(text(&buf, areas.popup.y + 2).contains("sub"));
+    }
+
+    #[test]
+    fn the_hints_stay_on_one_row_when_they_fit() {
+        let rows = hint_rows("enter ok · esc cancel", 40);
+        assert_eq!(rows, vec![vec![("enter", "ok"), ("esc", "cancel")]]);
+    }
+
+    #[test]
+    fn the_hints_break_between_entries_when_they_do_not_fit() {
+        // "enter ok" is 8 columns, "esc cancel" 10 and the gap 3: 21 fit; "tab next" does not.
+        let rows = hint_rows("enter ok · esc cancel · tab next", 21);
+        assert_eq!(
+            rows,
+            vec![
+                vec![("enter", "ok"), ("esc", "cancel")],
+                vec![("tab", "next")]
+            ]
+        );
+    }
+
+    #[test]
+    fn an_entry_wider_than_the_row_goes_alone_and_whole() {
+        let rows = hint_rows("enter ok · esc cancel everything", 6);
+        assert_eq!(
+            rows,
+            vec![vec![("enter", "ok")], vec![("esc", "cancel everything")]]
+        );
+    }
+
+    #[test]
+    fn hints_flow_onto_more_rows_and_the_popup_grows() {
+        let hint = "enter ok · esc cancel · tab next · space check";
+        let wrapped = Panel {
+            hint,
+            ..panel(None, None)
+        };
+        let render = |width: u16| {
+            let area = Rect::new(0, 0, width, 30);
+            let mut buf = Buffer::empty(area);
+            let areas = wrapped.render(area, &mut buf, Theme::default(), 3);
+            (areas, buf)
+        };
+        let (wide, _) = render(80);
+        let (narrow, buf) = render(30);
+        assert_eq!(wide.body.height, 3);
+        assert_eq!(narrow.body.height, 3);
+        assert!(narrow.popup.height > wide.popup.height);
+        let foot: String = (narrow.body.bottom()..narrow.popup.bottom())
+            .map(|y| text(&buf, y))
+            .collect();
+        assert!(foot.contains("esc cancel"), "{foot}");
+        assert!(foot.contains("space check"), "{foot}");
     }
 
     #[test]
