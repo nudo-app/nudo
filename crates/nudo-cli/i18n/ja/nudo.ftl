@@ -41,8 +41,11 @@ cli-comment-withdrawn = 質問 { $id } を取り下げました
 # `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
 error-open-questions = タスク { $task } には未解決の質問があります ({ $questions })
 cli-hint-open-questions = `nudo comment add <タスク> --reply-to <質問>` で回答するか、`nudo comment withdraw <質問>` で取り下げてください
-cli-nothing-to-change = 変更する内容がありません。--title、--due、--no-due、--notes、--parent、--no-parent、--label、--unlabel のいずれかを指定してください
+cli-nothing-to-change = 変更する内容がありません。--title、--due、--no-due、--notes、--parent、--no-parent、--project、--stage、--no-stage、--label、--unlabel のいずれかを指定してください
 cli-parent-unsupported = サーバーが古いため、親タスクを変更できません。nudod を更新してください
+cli-subtask-moves-with-parent = サブタスクは親タスクと一緒に移動します
+cli-hint-move-parent = 代わりに親タスクを移動してください: `nudo edit { $parent } --project <プロジェクト>`
+cli-task-moved = { $project } に移動しました
 cli-labels-unsupported = サーバーが古いため、ラベルを使えません。nudod を更新してください
 cli-standup-yesterday = 昨日
 cli-standup-friday = 金曜日

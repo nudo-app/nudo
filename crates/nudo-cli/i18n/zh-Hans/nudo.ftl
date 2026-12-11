@@ -41,8 +41,11 @@ cli-comment-withdrawn = 已撤回问题 { $id }
 # `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
 error-open-questions = 任务 { $task } 有未解决的问题 ({ $questions })
 cli-hint-open-questions = 用 `nudo comment add <任务> --reply-to <问题>` 回答，或用 `nudo comment withdraw <问题>` 撤回
-cli-nothing-to-change = 没有可修改的内容：请使用 --title、--due、--no-due、--notes、--parent、--no-parent、--label 或 --unlabel
+cli-nothing-to-change = 没有可修改的内容：请使用 --title、--due、--no-due、--notes、--parent、--no-parent、--project、--stage、--no-stage、--label 或 --unlabel
 cli-parent-unsupported = 服务器版本过旧，无法更改父任务；请更新 nudod
+cli-subtask-moves-with-parent = 子任务随其父任务一起移动
+cli-hint-move-parent = 请改为移动父任务：`nudo edit { $parent } --project <项目>`
+cli-task-moved = 已移至 { $project }
 cli-labels-unsupported = 服务器版本过旧，不支持标签；请更新 nudod
 cli-standup-yesterday = 昨天
 cli-standup-friday = 星期五

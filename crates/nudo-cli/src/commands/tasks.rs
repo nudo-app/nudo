@@ -3,7 +3,8 @@ use std::io::{self, Write};
 use chrono::Local;
 use nudo_core::api::{API_VERSION_DEPENDENCIES, API_VERSION_STAGES};
 use nudo_core::model::{
-    Completion, DueFilter, NewTask, StageId, StatusFilter, Task, TaskFilter, TaskId, TaskPatch,
+    Completion, DueFilter, NewTask, Project, StageId, StatusFilter, Task, TaskFilter, TaskId,
+    TaskPatch, short_id,
 };
 use serde::Serialize;
 
@@ -93,6 +94,21 @@ impl Ctx<'_> {
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style, &stages)
         })
+    }
+
+    /// With `--project`, the task `edit` moves and the project it moves to. A subtask
+    /// stays with its parent, so it is refused here without asking the server.
+    fn move_target(&self, args: &EditArgs) -> Result<Option<(Task, Project)>> {
+        let Some(wanted) = args.project.as_deref() else {
+            return Ok(None);
+        };
+        let project = self.find_project(wanted)?;
+        let task = self.client.task(&args.id)?;
+        if let Some(parent) = task.parent_id {
+            return Err(Error::Invalid(fl!("cli-subtask-moves-with-parent"))
+                .with_hint(fl!("cli-hint-move-parent", parent = short_id(&parent))));
+        }
+        Ok(Some((task, project)))
     }
 
     pub(crate) fn ls(&self, args: &LsArgs) -> Result<()> {
@@ -226,10 +242,12 @@ impl Ctx<'_> {
                 .transpose()?
         };
         let stage = self.stage_change(args)?;
+        let target = self.move_target(args)?;
         if args.title.is_none()
             && args.notes.is_none()
             && due_date.is_none()
             && parent_id.is_none()
+            && target.is_none()
             && args.labels.is_empty()
             && args.unlabels.is_empty()
             && stage.is_none()
@@ -242,10 +260,10 @@ impl Ctx<'_> {
             due_date,
             due_time,
             parent_id,
+            project_id: target.as_ref().map(|(_, project)| project.id),
             add_labels: args.labels.clone(),
             remove_labels: args.unlabels.clone(),
             stage,
-            ..Default::default()
         };
         let task = self
             .client
@@ -255,8 +273,19 @@ impl Ctx<'_> {
             return Err(self.failed_after_saving(&mut io::stdout().lock(), &task, err));
         }
         let stages = self.stage_names(std::slice::from_ref(&task))?;
+        let moved_to = target
+            .filter(|(before, project)| before.project_id != project.id)
+            .map(|(_, project)| project);
         self.emit(&task, || {
-            output::task_line(&task, self.today, 0, &self.style, &stages)
+            let line = output::task_line(&task, self.today, 0, &self.style, &stages);
+            match moved_to {
+                Some(project) => {
+                    let name = crate::i18n::project_name(&project);
+                    let moved = fl!("cli-task-moved", project = name.as_ref());
+                    format!("{line}\n{}", self.style.dim(&moved))
+                }
+                None => line,
+            }
         })
     }
 
@@ -540,6 +569,7 @@ mod tests {
             no_due: false,
             notes: None,
             parent: None,
+            project: None,
             no_parent: false,
             labels: Vec::new(),
             unlabels: names.iter().map(|&n| n.into()).collect(),

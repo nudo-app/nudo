@@ -218,6 +218,9 @@ pub(crate) struct EditArgs {
     /// Move it to the top level.
     #[arg(long, conflicts_with = "parent")]
     pub(crate) no_parent: bool,
+    /// Move it, with its subtasks, to this project: its name or id.
+    #[arg(long, value_name = "PROJECT", conflicts_with_all = ["parent", "no_parent"])]
+    pub(crate) project: Option<String>,
     /// Add a label, created in the task's project if it has none by that name (repeatable).
     #[arg(short, long = "label", value_name = "NAME")]
     pub(crate) labels: Vec<String>,

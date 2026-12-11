@@ -60,9 +60,15 @@ cli-comment-withdrawn = Withdrew question { $id }
 # `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
 error-open-questions = task { $task } has open questions ({ $questions })
 cli-hint-open-questions = answer with `nudo comment add <task> --reply-to <question>` or withdraw with `nudo comment withdraw <question>`
-cli-nothing-to-change = nothing to change: use --title, --due, --no-due, --notes, --parent, --no-parent, --label or --unlabel
+cli-nothing-to-change = nothing to change: use --title, --due, --no-due, --notes, --parent, --no-parent, --project, --stage, --no-stage, --label or --unlabel
 # Error from `nudo edit --parent` or `--no-parent` when nudod ignored the change.
 cli-parent-unsupported = the server is too old to change a task's parent; update nudod
+# Error from `nudo edit --project` on a subtask, which moves with its parent.
+cli-subtask-moves-with-parent = a subtask moves with its parent
+# Hint after it; `$parent` is the short id of the task's parent.
+cli-hint-move-parent = move the parent instead: `nudo edit { $parent } --project <project>`
+# Line after `nudo edit --project` moved a task; `$project` is the project's name.
+cli-task-moved = moved to { $project }
 # Error from `nudo add` or `nudo edit` with `--label` or `--unlabel` when nudod ignored the
 # labels: it is older than labels.
 cli-labels-unsupported = the server is too old for labels; update nudod

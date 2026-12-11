@@ -49,8 +49,11 @@ cli-comment-withdrawn = Вопрос { $id } отозван
 # `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
 error-open-questions = у задачи { $task } есть открытые вопросы ({ $questions })
 cli-hint-open-questions = ответьте командой `nudo comment add <задача> --reply-to <вопрос>` или отзовите вопрос командой `nudo comment withdraw <вопрос>`
-cli-nothing-to-change = нечего менять: используйте --title, --due, --no-due, --notes, --parent, --no-parent, --label или --unlabel
+cli-nothing-to-change = нечего менять: используйте --title, --due, --no-due, --notes, --parent, --no-parent, --project, --stage, --no-stage, --label или --unlabel
 cli-parent-unsupported = сервер слишком старый, чтобы менять родительскую задачу; обновите nudod
+cli-subtask-moves-with-parent = подзадача переезжает вместе с родительской
+cli-hint-move-parent = переместите родительскую задачу: `nudo edit { $parent } --project <проект>`
+cli-task-moved = перемещена в { $project }
 cli-labels-unsupported = сервер слишком старый для меток; обновите nudod
 cli-standup-yesterday = Вчера
 cli-standup-friday = Пятница

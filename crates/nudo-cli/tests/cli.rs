@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
 use common::Env;
@@ -1508,6 +1508,156 @@ fn edit_changes_the_parent() {
     assert!(err.contains("--no-parent"), "{err}");
     let err = env.fails(&repo, &["edit", &other]);
     assert!(err.contains("--parent, --no-parent"), "{err}");
+}
+
+/// Two projects, `home` and `away`, each with its repository, already known to the server.
+fn two_projects(env: &Env) -> (PathBuf, PathBuf) {
+    let home = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let away = env.repo("bar", "https://forgejo.example.com/xleon/bar.git");
+    env.ok(&home, &["ls"]);
+    env.ok(&away, &["ls"]);
+    (home, away)
+}
+
+#[test]
+fn edit_project_moves_a_task_with_its_subtasks() {
+    let env = Env::new();
+    let (home, away) = two_projects(&env);
+    let parent = env.json(&home, &["add", "release"]);
+    let id = short(&parent);
+    env.ok(&home, &["add", "tag the version", "--parent", &id]);
+    let bar_id = env.json(&away, &["add", "anchor"])["project_id"].clone();
+
+    let text = env.ok(&home, &["edit", &id, "--project", "bar"]);
+    assert!(text.contains("moved to bar"), "{text}");
+    let shown = env.json(&home, &["show", &id]);
+    assert_eq!(shown["task"]["project_id"], bar_id);
+    assert_eq!(titles(&shown["subtasks"]), ["tag the version"]);
+    assert_eq!(shown["subtasks"][0]["project_id"], bar_id);
+    assert!(!env.ok(&home, &["ls"]).contains("release"));
+    assert!(env.ok(&away, &["ls"]).contains("release"));
+
+    // Moving to the project it is already in changes nothing and says nothing.
+    let json = env.json(&away, &["edit", &id, "--project", "bar"]);
+    assert_eq!(json["project_id"], bar_id);
+    let text = env.ok(&away, &["edit", &id, "--project", "bar"]);
+    assert!(!text.contains("moved"), "{text}");
+}
+
+#[test]
+fn edit_project_takes_a_name_an_id_or_the_inbox() {
+    let env = Env::new();
+    let (home, away) = two_projects(&env);
+    let task = short(&env.json(&home, &["add", "wander"]));
+    let bar_id = env.json(&away, &["add", "anchor"])["project_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let moved = env.json(&home, &["edit", &task, "--project", &bar_id]);
+    assert_eq!(moved["project_id"], bar_id);
+    let moved = env.json(&home, &["edit", &task, "--project", "BAR"]);
+    assert_eq!(moved["project_id"], bar_id);
+    env.ok(&home, &["add", "--inbox", "idea"]);
+    let inbox = env.ok(&home, &["edit", &task, "--project", "inbox"]);
+    assert!(inbox.contains("moved to"), "{inbox}");
+    let shown = env.json(&home, &["show", &task]);
+    assert_ne!(shown["task"]["project_id"], bar_id);
+}
+
+#[test]
+fn edit_project_refuses_a_subtask() {
+    let env = Env::new();
+    let (home, _away) = two_projects(&env);
+    let parent = short(&env.json(&home, &["add", "release"]));
+    let child = env.json(&home, &["add", "tag", "--parent", &parent]);
+    let child_id = short(&child);
+
+    let out = env.run(&home, &["edit", &child_id, "--project", "bar", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "invalid");
+    assert!(err["hint"].as_str().unwrap().contains(&parent), "{err}");
+    let shown = env.json(&home, &["show", &child_id]);
+    assert_eq!(shown["task"]["project_id"], child["project_id"]);
+}
+
+#[test]
+fn edit_project_conflicts_with_parent() {
+    let env = Env::new();
+    let (home, _away) = two_projects(&env);
+    let task = short(&env.json(&home, &["add", "one"]));
+    let other = short(&env.json(&home, &["add", "two"]));
+    let err = env.fails(
+        &home,
+        &["edit", &task, "--project", "bar", "--parent", &other],
+    );
+    assert!(err.contains("cannot be used with"), "{err}");
+    let err = env.fails(&home, &["edit", &task, "--project", "bar", "--no-parent"]);
+    assert!(err.contains("cannot be used with"), "{err}");
+}
+
+#[test]
+fn edit_project_checks_the_stage_against_the_target() {
+    let env = Env::with_db();
+    let home = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&home, &["ls"]);
+    // Only `home` has a factory; `away` keeps the two default stages.
+    env.give_factory_stages();
+    let away = env.repo("bar", "https://forgejo.example.com/xleon/bar.git");
+    env.ok(&away, &["ls"]);
+    let task = short(&env.json(&home, &["add", "ship it"]));
+    let err = env.fails(
+        &home,
+        &["edit", &task, "--project", "bar", "--stage", "ready"],
+    );
+    assert!(err.contains("ready"), "{err}");
+    let shown = env.json(&home, &["show", &task]);
+    assert!(
+        shown["task"]["stage"].is_null() || shown["task"]["stage"] == "open",
+        "{shown}"
+    );
+
+    // Without `--stage`, a stage the target lacks is cleared and one it has is kept.
+    env.ok(&home, &["edit", &task, "--stage", "on-review"]);
+    let moved = env.json(&home, &["edit", &task, "--project", "bar"]);
+    assert!(moved["stage"].is_null(), "{moved}");
+    env.ok(&away, &["edit", &task, "--stage", "needs-input"]);
+    let back = env.json(&away, &["edit", &task, "--project", "foo"]);
+    assert_eq!(back["stage"], "needs-input");
+}
+
+#[test]
+fn edit_project_keeps_labels_by_name_and_adds_new_ones_there() {
+    let env = Env::new();
+    let (home, away) = two_projects(&env);
+    let task = short(&env.json(&home, &["add", "fix", "-l", "ui", "-l", "type/bug"]));
+    env.ok(&away, &["add", "other", "-l", "ui"]);
+
+    let moved = env.json(&home, &["edit", &task, "--project", "bar", "-l", "later"]);
+    assert_eq!(label_names(&moved), ["later", "type/bug", "ui"]);
+    let labels = env.json(&away, &["labels"]);
+    let names: Vec<&str> = labels
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"later") && names.contains(&"type/bug"),
+        "{labels}"
+    );
+}
+
+#[test]
+fn edit_project_unknown_is_not_found() {
+    let env = Env::new();
+    let (home, _away) = two_projects(&env);
+    let task = short(&env.json(&home, &["add", "one"]));
+    let out = env.run(&home, &["edit", &task, "--project", "nowhere", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "not_found");
 }
 
 fn label_names(task: &Value) -> Vec<&str> {

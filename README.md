@@ -256,6 +256,7 @@ nudo done ca7389                                 # also: undo, rm, show
 nudo done ca7389 --at yesterday                  # done at a past time
 nudo edit ca7389 --due friday --notes "…"        # --title, --due, --no-due, --notes
 nudo edit ca7389 --parent 4f2e1b                 # make it a subtask; --no-parent moves it back to the top level
+nudo edit ca7389 --project api                   # move it, with its subtasks, to another project (name or id)
 nudo edit ca7389 -l "type/bug" --unlabel ui      # labels of this project, created on first use; also add -l
 nudo labels                                      # this project's labels with their open tasks
 nudo stage ls                                    # this project's stages with their colours; `init` adds preparing, ready, in-progress and on-review, `add`, `edit`, `rm --to` and `mv` change the list (`-p` for another project)

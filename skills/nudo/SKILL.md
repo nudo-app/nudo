@@ -30,6 +30,7 @@ nudo standup [<project>...] [--date <date>] --json    # yesterday (+ weekend on 
 nudo show <id> --json                 # task (with its comments, links and dependencies) + subtasks
 nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339
 nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"] [--parent <id> | --no-parent]
+                                      # [--project <name|id>]  (moves it, with its subtasks, to that project)
                                       # [-l <label>]... [--unlabel <label>]... [--stage <stage> | --no-stage]
 nudo stage ls --json [-p <project>]  # the project's stages; see `stage init|add|edit|rm|mv` below
 nudo reorder <id> (--before <id> | --after <id>) --json  # among siblings only; returns the task with its new position
