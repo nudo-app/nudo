@@ -290,6 +290,7 @@ cli-config-saved-not-applied = { $key } は設定ファイルに保存されま�
 cli-config-unknown-keys-ignored = { $keys }: 未知のキーは無視されました (別のバージョンの nudo が書き込んだものですか?)
 cli-config-note-remote = 注意：{ $key } は { $server } で動く nudod が読み取ります。そちらで設定してください。
 cli-config-no-location = 設定ファイルの場所が見つかりません。HOME または NUDO_CONFIG を設定してください
+cli-config-remote-is-a-list = リモートサーバーはリストです。`nudo login <url>` で追加し、ダッシュボードの設定タブで切り替えや削除ができます。ファイルを直接編集することもできます
 cli-config-unknown-key =
     不明なキー '{ $key }'。使えるキー：
     { $keys }

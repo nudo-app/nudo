@@ -253,8 +253,8 @@ impl Effect {
             Self::AskDeleteProject { id, name } => ask_delete(client, Deleting::Project(id), name),
             Self::DeleteProject { id, name } => delete_project(client, id, name),
             Self::SaveSetting { key, value } => super::settings::save_setting(key, &value),
-            Self::SaveServer { url } => super::server_url::save(client, &url),
-            Self::UseLocalServer { remote } => super::server_url::use_local(&remote),
+            Self::SaveServer { url } => super::server_url::save(&url),
+            Self::UseLocalServer { .. } => super::server_url::use_local(),
             Self::SaveBackupDir { dir } => super::backup_dir::save(&dir),
             Self::RestartLocalServer => super::server_keys::restart(client),
         }

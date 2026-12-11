@@ -2,8 +2,12 @@
 //!
 //! Precedence: environment (`NUDO_SERVER`, `NUDO_TOKEN`, `NUDO_AUTOSTART`, `NUDO_LANG`,
 //! `NUDO_TUI_ICONS`, `NUDO_TUI_THEME`, `NUDO_TUI_DENSITY`, `NUDO_AUTHOR`) over the config file shared with nudod (see [`nudo_core::config`]).
+//!
+//! The remote servers are the `[[remote]]` entries, plus the `remote_server` and a remote
+//! `server` of older files, in that order and without repeats (ADR 0124). The token in use
+//! for a server is `NUDO_TOKEN`, else its entry's token, else the loose `token`.
 
-use nudo_core::config::{self, Density, Setting, resolve, resolve_opt};
+use nudo_core::config::{self, Density, RemoteEntry, Setting, resolve, resolve_opt};
 
 use crate::error::{Error, Result};
 
@@ -12,8 +16,12 @@ pub use nudo_core::config::Source;
 #[derive(Debug)]
 pub struct Config {
     server: Setting<String>,
-    /// The remote server kept while `server` is a local one (ADR 0122).
+    /// The remote server kept while `server` is a local one (ADR 0122), still read from
+    /// older files.
     remote_server: Setting<Option<String>>,
+    /// The remote servers with their own tokens, folded and without repeats (ADR 0124).
+    remotes: Vec<RemoteEntry>,
+    /// `NUDO_TOKEN`, else the loose `token`: what a server with no token of its own gets.
     token: Setting<Option<String>>,
     /// Start a local nudod when the server is on this machine and down (`NUDO_AUTOSTART=0` disables).
     autostart: Setting<bool>,
@@ -42,6 +50,42 @@ pub fn normalize_server_url(raw: &str) -> Result<String> {
         return Err(Error::Config(fl!("cli-err-server-url", url = raw)));
     }
     Ok(raw.trim_end_matches('/').to_string())
+}
+
+/// `url` as it is compared with the others: normalized, or as written when it cannot be.
+fn comparable(url: &str) -> String {
+    normalize_server_url(url).unwrap_or_else(|_| url.trim_end_matches('/').to_string())
+}
+
+fn same_url_entry<'a>(remotes: &'a [RemoteEntry], url: &str) -> Option<&'a RemoteEntry> {
+    let url = comparable(url);
+    remotes.iter().find(|e| e.url == url)
+}
+
+/// The `[[remote]]` entries with their URLs normalized, the first of each URL winning,
+/// followed by `remote_server` and `server` when they are remote and not there yet, with
+/// no token of their own.
+fn fold_remotes(
+    entries: Vec<RemoteEntry>,
+    remote_server: Option<&str>,
+    server: Option<&str>,
+) -> Result<Vec<RemoteEntry>> {
+    let mut remotes: Vec<RemoteEntry> = Vec::new();
+    let legacy = [remote_server, server]
+        .into_iter()
+        .flatten()
+        .filter(|url| !crate::autostart::is_local(url))
+        .map(|url| RemoteEntry {
+            url: url.to_string(),
+            token: None,
+        });
+    for mut entry in entries.into_iter().chain(legacy) {
+        entry.url = normalize_server_url(&entry.url)?;
+        if remotes.iter().all(|e| e.url != entry.url) {
+            remotes.push(entry);
+        }
+    }
+    Ok(remotes)
 }
 
 /// How a loopback host is written.
@@ -108,7 +152,7 @@ impl Config {
 
         let mut server = resolve(
             env("server"),
-            file.server,
+            file.server.clone(),
             config::DEFAULT_SERVER.to_string(),
         );
         server.value = normalize_server_url(&server.value)?;
@@ -116,9 +160,16 @@ impl Config {
             let key = config::key(name).expect("known key");
             env(name).map(|v| flag(&v, key.env)).transpose()
         };
+        let remote_server = resolve_opt(env("remote_server"), file.remote_server.clone());
+        let remotes = fold_remotes(
+            file.remote,
+            remote_server.value.as_deref(),
+            file.server.as_deref(),
+        )?;
         Ok(Self {
             server,
-            remote_server: resolve_opt(env("remote_server"), file.remote_server),
+            remote_server,
+            remotes,
             token: resolve_opt(env("token"), file.token),
             autostart: resolve(
                 flag("autostart")?,
@@ -151,8 +202,31 @@ impl Config {
         &self.server.value
     }
 
+    /// The token in use for the server.
     pub fn token(&self) -> Option<&str> {
-        self.token.value.as_deref()
+        self.token_for(self.server())
+    }
+
+    /// The remote servers kept, each with the token of its own if it has one.
+    pub fn remotes(&self) -> &[RemoteEntry] {
+        &self.remotes
+    }
+
+    /// The token to send to `url`: `NUDO_TOKEN`, else the token of its `[[remote]]` entry,
+    /// else the loose `token`.
+    pub fn token_for(&self, url: &str) -> Option<&str> {
+        self.token_in_use(url).0
+    }
+
+    fn token_in_use(&self, url: &str) -> (Option<&str>, Source) {
+        if self.token.source == Source::Env {
+            return (self.token.value.as_deref(), Source::Env);
+        }
+        let own = same_url_entry(&self.remotes, url).and_then(|e| e.token.as_deref());
+        match own {
+            Some(token) => (Some(token), Source::File),
+            None => (self.token.value.as_deref(), self.token.source),
+        }
     }
 
     pub fn autostart(&self) -> bool {
@@ -204,7 +278,10 @@ impl Config {
         match key {
             "server" => (Some(self.server.value.clone()), self.server.source),
             "remote_server" => (self.remote_server.value.clone(), self.remote_server.source),
-            "token" => (self.token.value.clone(), self.token.source),
+            "token" => {
+                let (token, source) = self.token_in_use(self.server());
+                (token.map(str::to_string), source)
+            }
             "autostart" => (
                 Some(self.autostart.value.to_string()),
                 self.autostart.source,
@@ -307,6 +384,7 @@ mod tests {
         Config {
             server: resolve(None, None, config::DEFAULT_SERVER.to_string()),
             remote_server: resolve_opt(None, None),
+            remotes: Vec::new(),
             token: resolve_opt(None, None),
             autostart: resolve(None, None, config::DEFAULT_AUTOSTART),
             lang: resolve_opt(None, None),
@@ -317,6 +395,65 @@ mod tests {
             tui_density: resolve(None, None, "compact".to_string()),
             author: resolve_opt(None, None),
         }
+    }
+
+    fn entry(url: &str, token: Option<&str>) -> RemoteEntry {
+        RemoteEntry {
+            url: url.into(),
+            token: token.map(Into::into),
+        }
+    }
+
+    #[test]
+    fn the_token_in_use_is_the_environments_then_the_entrys_then_the_loose_one() {
+        let mut config = config();
+        config.server = resolve(None, Some("https://a".to_string()), String::new());
+        config.remotes = vec![entry("https://a", Some("own")), entry("https://b", None)];
+        config.token = resolve_opt(None, Some("loose".to_string()));
+        assert_eq!(config.token(), Some("own"));
+        assert_eq!(
+            config.effective("token", None),
+            (Some("own".to_string()), Source::File)
+        );
+        assert_eq!(config.token_for("https://b"), Some("loose"));
+        assert_eq!(config.token_for("https://unknown"), Some("loose"));
+        config.token = resolve_opt(Some("env".to_string()), Some("loose".to_string()));
+        assert_eq!(config.token(), Some("env"));
+        assert_eq!(config.token_for("https://b"), Some("env"));
+        assert_eq!(config.effective("token", None).1, Source::Env);
+        config.token = resolve_opt(None, None);
+        config.remotes = vec![entry("https://b", None)];
+        assert_eq!(config.token_for("https://b"), None);
+    }
+
+    #[test]
+    fn a_url_with_a_trailing_slash_finds_its_entry() {
+        let mut config = config();
+        config.remotes = vec![entry("https://a", Some("own"))];
+        assert_eq!(config.token_for("https://a/"), Some("own"));
+    }
+
+    #[test]
+    fn the_remotes_fold_the_older_keys_without_repeats() {
+        let folded = fold_remotes(
+            vec![
+                entry("https://a/", Some("first")),
+                entry("https://a", Some("second")),
+            ],
+            Some("https://b"),
+            Some("https://a"),
+        )
+        .unwrap();
+        assert_eq!(
+            folded,
+            [entry("https://a", Some("first")), entry("https://b", None)]
+        );
+        // A local server is not a remote one.
+        let folded = fold_remotes(vec![], Some("https://b"), Some("http://127.0.0.1:7878"));
+        assert_eq!(folded.unwrap(), [entry("https://b", None)]);
+        let folded = fold_remotes(vec![], None, Some("https://c")).unwrap();
+        assert_eq!(folded, [entry("https://c", None)]);
+        assert!(fold_remotes(vec![entry("https://a?x", None)], None, None).is_err());
     }
 
     #[test]

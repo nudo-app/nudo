@@ -47,8 +47,9 @@ pub(crate) fn run(args: &LoginArgs, config: &Config, json: bool) -> Result<()> {
         _ => err,
     })?;
     // The code is spent: if the file cannot be written, the next attempt needs a new one.
-    // One write for both, so that a failure never leaves a new server with an old token.
-    config_file::set_many(&[("server", &server), ("token", &paired.token)])
+    // One write for both, so that a failure never leaves a new server with an old token. The
+    // token goes in its URL's entry; the loose `token` is left as it is (ADR 0124).
+    config_file::save_remote(&server, Some(&paired.token), true)
         .map_err(|err| err.with_hint(fl!("cli-hint-login-unsaved")))?;
     let mut stderr = io::stderr().lock();
     for key in ["server", "token"] {

@@ -3735,7 +3735,19 @@ fn login_pairs_this_machine_and_a_code_works_once() {
         saved.contains(&format!("server = \"{}\"", env.server)),
         "{saved}"
     );
-    assert!(saved.contains("token = \"nudo_"), "{saved}");
+    // The token is in the entry of its URL, and no loose `token` is written (ADR 0124).
+    let file = nudo_core::config::parse(&saved).unwrap();
+    assert!(file.token.is_none(), "{saved}");
+    assert_eq!(file.remote.len(), 1, "{saved}");
+    assert_eq!(file.remote[0].url, env.server);
+    assert!(
+        file.remote[0]
+            .token
+            .as_deref()
+            .unwrap()
+            .starts_with("nudo_"),
+        "{saved}"
+    );
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -3760,6 +3772,16 @@ fn login_pairs_this_machine_and_a_code_works_once() {
         .find(|d| d["current"] == true)
         .unwrap();
     assert_eq!(current["device_name"], "laptop");
+
+    // Another login to the same server updates its entry instead of adding one.
+    let code2 = device_code(&env, &dir, "desktop");
+    let second = fresh_machine(&env, &dir, &["login", &env.server, &code2, "--json"])
+        .output()
+        .unwrap();
+    assert!(second.status.success());
+    let file = nudo_core::config::parse(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    assert_eq!(file.remote.len(), 1);
+    assert!(file.token.is_none());
 
     // The same code a second time is refused.
     let again = fresh_machine(&env, &dir, &["login", &env.server, &code, "--json"])

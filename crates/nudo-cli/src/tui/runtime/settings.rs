@@ -79,9 +79,11 @@ pub fn snapshot(config: &Config) -> Snapshot {
     let server = entry(Setting::Server);
     let server_local = crate::autostart::is_local(&server.value);
     let remote_server = if server_local {
+        // The remote to go back to: the first one kept (ADR 0124).
         config
-            .effective("remote_server", None)
-            .0
+            .remotes()
+            .first()
+            .map(|remote| remote.url.clone())
             .unwrap_or_default()
     } else {
         server.value.clone()

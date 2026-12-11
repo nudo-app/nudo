@@ -290,6 +290,7 @@ cli-config-saved-not-applied = { $key } 已保存到配置文件,但本地 nudod
 cli-config-unknown-keys-ignored = { $keys }:未知的键,已忽略(是其他版本的 nudo 写入的吗?)
 cli-config-note-remote = 注意：{ $key } 由运行在 { $server } 的 nudod 读取；请在那里设置。
 cli-config-no-location = 找不到配置文件的位置；请设置 HOME 或 NUDO_CONFIG
+cli-config-remote-is-a-list = 远程服务器是一个列表：`nudo login <url>` 添加一个，仪表盘的“设置”标签页可在它们之间切换并移除，也可以直接编辑文件
 cli-config-unknown-key =
     未知的键 '{ $key }'。已知的键：
     { $keys }

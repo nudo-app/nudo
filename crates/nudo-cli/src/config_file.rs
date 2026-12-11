@@ -8,6 +8,13 @@ use toml_edit::{DocumentMut, Item, Table, TableLike, value};
 
 use crate::error::{Error, Result};
 
+mod remotes;
+
+// The Server row of the dashboard, a follow-up (ADR 0124), is what removes a remote.
+#[allow(unused_imports)]
+pub use remotes::remove_remote;
+pub use remotes::{save_remote, set_local_server, use_local};
+
 pub fn path() -> Result<PathBuf> {
     config::path().ok_or_else(|| config_err(fl!("cli-config-no-location")))
 }
@@ -25,6 +32,10 @@ pub fn key_list() -> String {
 }
 
 fn kind(key: &str) -> Result<Kind> {
+    // The remote servers are a list of tables, not a key (ADR 0124).
+    if key == "remote" || key.starts_with("remote.") {
+        return Err(config_err(fl!("cli-config-remote-is-a-list")));
+    }
     config::key(key)
         .map(|k| k.kind)
         .ok_or_else(|| config_err(fl!("cli-config-unknown-key", key = key, keys = key_list())))
@@ -360,6 +371,16 @@ mod tests {
     fn setting_a_key_creates_its_table() {
         let doc = put_into("", "tui.icons", value(true));
         assert_eq!(doc.to_string(), "[tui]\nicons = true\n");
+    }
+
+    #[test]
+    fn the_remote_servers_are_not_a_key() {
+        for key in ["remote", "remote.url", "remote.0.token"] {
+            let error = kind(key).unwrap_err();
+            assert_eq!(error.code(), "config", "{key}");
+            assert!(error.to_string().contains("nudo login"), "{error}");
+        }
+        assert!(kind("remote_server").is_ok());
     }
 
     #[test]

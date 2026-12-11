@@ -302,6 +302,7 @@ cli-config-saved-not-applied = { $key } ist in der Konfigurationsdatei gespeiche
 cli-config-unknown-keys-ignored = { $keys }: unbekannte Schlüssel, ignoriert (von einer anderen nudo-Version geschrieben?)
 cli-config-note-remote = Hinweis: { $key } wird von nudod gelesen, das bei { $server } läuft; setze es dort.
 cli-config-no-location = Speicherort der Konfigurationsdatei nicht gefunden; setze HOME oder NUDO_CONFIG
+cli-config-remote-is-a-list = Die Remote-Server sind eine Liste: `nudo login <url>` fügt einen hinzu, der Tab Einstellungen des Dashboards wechselt zwischen ihnen und entfernt sie, oder bearbeite die Datei
 cli-config-unknown-key =
     unbekannter Schlüssel '{ $key }'. Bekannte Schlüssel:
     { $keys }

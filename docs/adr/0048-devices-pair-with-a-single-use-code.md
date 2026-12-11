@@ -1,6 +1,6 @@
 # 0048. Devices pair with a single-use code
 
-- Status: Accepted (implemented: sessions, R1 to R5, the pairing, the device list, the revocation and the client); amends [0012](0012-multi-user-within-an-instance.md), amended by [0066](0066-nudo-token-has-at-least-32-characters.md)
+- Status: Accepted (implemented: sessions, R1 to R5, the pairing, the device list, the revocation and the client); amends [0012](0012-multi-user-within-an-instance.md), amended by [0066](0066-nudo-token-has-at-least-32-characters.md) and [0124](0124-several-remote-servers-are-kept-each-with-its-own-token.md)
 - Date: 2026-11-17
 
 ## Context

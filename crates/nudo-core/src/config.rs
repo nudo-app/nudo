@@ -75,7 +75,7 @@ pub const KEYS: &[Key] = &[
         owner: Owner::Client,
         env: "NUDO_REMOTE_SERVER",
         default: None,
-        help: "URL of the remote nudod to go back to while a local one is in use",
+        help: "kept for older configs; the remote servers are `[[remote]]`",
     },
     // nudod also reads NUDO_TOKEN, but only from its flag or the environment.
     Key {
@@ -245,8 +245,11 @@ pub struct ConfigFile {
     pub server: Option<String>,
     /// Client: the remote server's URL, kept while `server` is a local one (ADR 0122).
     pub remote_server: Option<String>,
-    /// Client: bearer token sent to the server.
+    /// Client: bearer token sent to the server; the default for a server with none of its own.
     pub token: Option<String>,
+    /// Client: the remote servers and their tokens, as `[[remote]]` entries (ADR 0124).
+    #[serde(default)]
+    pub remote: Vec<RemoteEntry>,
     /// Client: start a local server on demand.
     pub autostart: Option<bool>,
     /// Client: language of the text.
@@ -259,6 +262,15 @@ pub struct ConfigFile {
     /// Server: database snapshots.
     #[serde(default)]
     pub backup: BackupSection,
+}
+
+/// A `[[remote]]` entry: a remote server and, optionally, its own token (ADR 0124).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RemoteEntry {
+    pub url: String,
+    /// Without one the entry uses the loose `token`, or has to be paired.
+    #[serde(default)]
+    pub token: Option<String>,
 }
 
 /// What the server reads of the config file: only `[backup]`. Every other key is skipped
@@ -424,6 +436,16 @@ pub fn unknown_keys(text: &str) -> Vec<String> {
                         .filter(|dotted| key(dotted).is_none()),
                 );
             }
+            ("remote", toml::Value::Array(entries)) => {
+                for entry in entries.iter().filter_map(toml::Value::as_table) {
+                    unknown.extend(
+                        entry
+                            .keys()
+                            .filter(|k| !matches!(k.as_str(), "url" | "token"))
+                            .map(|k| format!("remote.{k}")),
+                    );
+                }
+            }
             _ if key(name).is_none() => unknown.push(name.clone()),
             _ => {}
         }
@@ -562,6 +584,46 @@ mod tests {
     }
 
     #[test]
+    fn remote_entries_are_read_with_and_without_a_token() {
+        let file = parse(
+            "[[remote]]\nurl = \"https://a\"\ntoken = \"t\"\n[[remote]]\nurl = \"https://b\"\n",
+        )
+        .unwrap();
+        let entry = |url: &str, token: Option<&str>| RemoteEntry {
+            url: url.into(),
+            token: token.map(Into::into),
+        };
+        assert_eq!(
+            file.remote,
+            [entry("https://a", Some("t")), entry("https://b", None)]
+        );
+    }
+
+    #[test]
+    fn a_remote_without_url_is_refused() {
+        assert!(matches!(
+            parse("[[remote]]\ntoken = \"t\""),
+            Err(Error::Config(_))
+        ));
+    }
+
+    #[test]
+    fn remote_is_not_unknown_but_its_unknown_keys_are() {
+        let none: [&str; 0] = [];
+        assert_eq!(unknown_keys("[[remote]]\nurl = \"u\"\ntoken = \"t\""), none);
+        assert_eq!(
+            unknown_keys("[[remote]]\nurl = \"u\"\nfoo = 1"),
+            ["remote.foo"]
+        );
+    }
+
+    #[test]
+    fn the_server_ignores_a_malformed_remote() {
+        let file = parse_server("[[remote]]\ntoken = 3\n[backup]\nkeep = 3\n").unwrap();
+        assert_eq!(file.backup.keep, Some(3));
+    }
+
+    #[test]
     fn a_density_is_read_and_named_by_the_same_word() {
         let file = parse("[tui]\ndensity = \"Comfortable\"").unwrap();
         assert_eq!(file.tui.density, Some(Density::Comfortable), "in any case");
@@ -597,6 +659,8 @@ mod tests {
             server: _,
             remote_server: _,
             token: _,
+            // The list of `[[remote]]` entries is not a key of `nudo config`.
+            remote: _,
             autostart: _,
             lang: _,
             author: _,

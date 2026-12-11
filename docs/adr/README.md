@@ -164,5 +164,6 @@ What follows, good and bad, including what is not built yet.
 | [0119](0119-today-upcoming-and-all-open-every-projects-dashboard.md) | Today, Upcoming and All open every project's dashboard | 2026-12-11 | Accepted; amends 0118; amended by 0123 |
 | [0120](0120-j-and-k-reorder-and-only-the-arrows-move.md) | j and k reorder, and only the arrows move | 2026-12-11 | Accepted; amends 0019, 0036 and 0117 |
 | [0121](0121-the-help-groups-its-keys.md) | The help groups its keys | 2026-12-11 | Accepted |
-| [0122](0122-the-settings-tab-switches-between-a-local-and-a-remote-server.md) | The settings tab switches between a local and a remote server | 2026-12-11 | Accepted; amends 0090 and 0093 |
+| [0122](0122-the-settings-tab-switches-between-a-local-and-a-remote-server.md) | The settings tab switches between a local and a remote server | 2026-12-11 | Accepted; amends 0090 and 0093; amended by 0124 |
 | [0123](0123-every-projects-dashboard-shows-the-stats-of-every-project.md) | Every project's dashboard shows the stats of every project | 2026-12-11 | Accepted; amends 0119 and extends 0088 |
+| [0124](0124-several-remote-servers-are-kept-each-with-its-own-token.md) | Several remote servers are kept, each with its own token | 2026-12-11 | Accepted; amends 0122 and 0048 |

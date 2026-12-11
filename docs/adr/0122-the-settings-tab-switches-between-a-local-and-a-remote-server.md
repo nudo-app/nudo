@@ -1,6 +1,6 @@
 # 0122. The settings tab switches between a local and a remote server
 
-- Status: Accepted; amends [0090](0090-the-settings-tab-checks-a-server-url-before-saving-it.md) and [0093](0093-the-settings-tab-edits-the-backup-settings-of-a-local-nudod.md)
+- Status: Accepted; amends [0090](0090-the-settings-tab-checks-a-server-url-before-saving-it.md) and [0093](0093-the-settings-tab-edits-the-backup-settings-of-a-local-nudod.md); amended by [0124](0124-several-remote-servers-are-kept-each-with-its-own-token.md)
 - Date: 2026-12-11
 
 ## Context
