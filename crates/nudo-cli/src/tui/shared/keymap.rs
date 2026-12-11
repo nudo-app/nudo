@@ -232,8 +232,8 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Esc], Back, Writes::No)
         .help("esc", || fl!("tui-help-close"))
         .hint("esc", || fl!("tui-hint-close")),
-    bind(&[Char('f')], NextLink, Writes::No).help("f F", || fl!("tui-help-links")),
-    bind(&[Char('F')], PrevLink, Writes::No),
+    bind(&[Char(']')], NextLink, Writes::No).help("] [", || fl!("tui-help-links")),
+    bind(&[Char('[')], PrevLink, Writes::No),
     bind(&[Enter], FollowLink, Writes::No),
     bind(&[Char('-')], GoBack, Writes::No).help("-", || fl!("tui-help-go-back")),
     bind(&[Char('x')], ToggleDone, Writes::Maybe)
@@ -298,7 +298,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('c')], CycleDone, Writes::No)
         .help("c", || fl!("tui-help-cycle-done"))
         .hint("c", || fl!("tui-hint-completed")),
-    bind(&[Char('v')], ToggleFactory, Writes::No).help("v", || fl!("tui-help-factory")),
+    bind(&[Char('f')], ToggleFactory, Writes::No).help("f", || fl!("tui-help-factory")),
     bind(&[Char('s'), Char('/')], Search, Writes::No)
         .help("s /", || fl!("tui-help-search"))
         .hint("s", || fl!("tui-hint-search")),

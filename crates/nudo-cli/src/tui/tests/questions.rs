@@ -1,6 +1,7 @@
 //! Replies and questions in the detail (ADR 0103): how they are drawn, a click on an
-//! option's button, a digit asking before it answers, `R` opening a reply, and the refusal
-//! of the server when a task with open questions is taken out of `needs-input`.
+//! option's button or its digit picking it and the send button answering, `R` opening a
+//! reply, and the refusal of the server when a task with open questions is taken out of
+//! `needs-input`.
 
 use nudo_core::model::{Comment, CommentId, CommentKind, Stage, TaskId};
 
@@ -98,63 +99,82 @@ fn the_notice_counts_the_open_questions_and_goes_when_none_is_left() {
     assert!(!f.screen().contains("unanswered"));
 }
 
-#[test]
-fn a_click_on_an_option_answers_the_question_with_it() {
-    let mut f = asking(127, 64);
-    f.screen();
-    let buttons = f.app.frame_map().detail_buttons.clone();
-    let (rect, kind) = buttons
-        .iter()
-        .find(|(_, kind)| matches!(kind, DetailButton::Answer { option: 1, .. }))
-        .copied()
-        .expect("the button of the second option");
-    assert_eq!(
-        kind,
-        DetailButton::Answer {
-            question: id(SHIP),
-            option: 1
-        }
-    );
-    assert_eq!(
-        click(&mut f.app, (rect.x, rect.y)),
-        Some(Effect::AddComment {
-            id: f.today,
-            author: f.app.author().to_string(),
-            body: "No".into(),
-            reply_to: Some(id(SHIP)),
-            ready: false,
-        })
-    );
-    // The answered question's options are not buttons any more, nor the withdrawn one's.
-    assert_eq!(
-        buttons
-            .iter()
-            .filter(|(_, k)| matches!(k, DetailButton::Answer { .. }))
-            .count(),
-        2
-    );
-}
-
-#[test]
-fn a_digit_asks_before_answering_the_highlighted_question() {
-    let mut f = asking(127, 64);
-    highlight(&mut f, SHIP);
-    let view = f.app.list().view();
-    assert_eq!(f.press(KeyCode::Char('2')), None);
-    let Modal::Confirm(question) = f.app.modal() else {
-        panic!("{:?}", f.app.modal());
-    };
-    let answer = Effect::AddComment {
+/// The answer to `SHIP` with its option `No`.
+fn no_to_ship(f: &Fixture) -> Effect {
+    Effect::AddComment {
         id: f.today,
         author: f.app.author().to_string(),
         body: "No".into(),
         reply_to: Some(id(SHIP)),
         ready: false,
+    }
+}
+
+/// Where the last frame drew the detail button `which`.
+fn button_at(f: &Fixture, which: impl Fn(&DetailButton) -> bool) -> Option<(u16, u16)> {
+    (f.app.frame_map().detail_buttons.iter())
+        .find(|(_, kind)| which(kind))
+        .map(|(rect, _)| (rect.x, rect.y))
+}
+
+#[test]
+fn a_click_on_an_option_picks_it_and_only_the_send_button_answers() {
+    let mut f = asking(127, 64);
+    f.screen();
+    // The answered question's options are not buttons any more, nor the withdrawn one's.
+    let answers = (f.app.frame_map().detail_buttons.iter())
+        .filter(|(_, k)| matches!(k, DetailButton::Answer { .. }))
+        .count();
+    assert_eq!(answers, 2);
+    assert_eq!(
+        button_at(&f, |k| matches!(k, DetailButton::SendAnswer(_))),
+        None
+    );
+    let second = |k: &DetailButton| {
+        *k == DetailButton::Answer {
+            question: id(SHIP),
+            option: 1,
+        }
     };
-    assert_eq!(*question.on_yes(), answer);
+    let at = button_at(&f, second).expect("the button of the second option");
+    assert_eq!(click(&mut f.app, at), None, "nothing is written yet");
+    assert_eq!(f.app.detail().picked(), Some((id(SHIP), 1)));
     let screen = f.screen();
-    assert!(screen.contains("Answer “No” to c00001? y/n"), "{screen}");
-    assert_eq!(f.press(KeyCode::Char('y')), Some(answer));
+    assert!(screen.contains("[X] 2 No"), "{screen}");
+    let send = button_at(&f, |k| *k == DetailButton::SendAnswer(id(SHIP))).expect("send");
+    assert_eq!(click(&mut f.app, send), Some(no_to_ship(&f)));
+    assert_eq!(f.app.detail().picked(), None, "sent, the pick goes");
+}
+
+#[test]
+fn a_second_click_on_the_picked_option_takes_the_pick_off() {
+    let mut f = asking(127, 64);
+    f.screen();
+    let first = |k: &DetailButton| {
+        *k == DetailButton::Answer {
+            question: id(SHIP),
+            option: 0,
+        }
+    };
+    let at = button_at(&f, first).expect("the button of the first option");
+    click(&mut f.app, at);
+    assert_eq!(f.app.detail().picked(), Some((id(SHIP), 0)));
+    f.screen();
+    click(&mut f.app, at);
+    assert_eq!(f.app.detail().picked(), None);
+    assert!(!f.screen().contains("Send"));
+}
+
+#[test]
+fn a_digit_picks_the_option_and_enter_sends_it() {
+    let mut f = asking(127, 64);
+    highlight(&mut f, SHIP);
+    let view = f.app.list().view();
+    assert_eq!(f.press(KeyCode::Char('2')), None);
+    assert_eq!(*f.app.modal(), Modal::None, "it asks nothing");
+    assert_eq!(f.app.detail().picked(), Some((id(SHIP), 1)));
+    assert_eq!(f.press(KeyCode::Enter), Some(no_to_ship(&f)));
+    assert_eq!(f.app.detail().picked(), None);
     assert_eq!(f.app.list().view(), view, "the view did not change");
 }
 
@@ -173,6 +193,7 @@ fn a_digit_without_an_open_question_with_that_option_still_switches_views() {
         highlight(&mut f, n);
         f.press(KeyCode::Char('2'));
         assert_eq!(*f.app.modal(), Modal::None, "comment {n}");
+        assert_eq!(f.app.detail().picked(), None, "comment {n}");
         assert_eq!(f.app.list().view(), View::Upcoming, "comment {n}");
     }
 
@@ -182,6 +203,17 @@ fn a_digit_without_an_open_question_with_that_option_still_switches_views() {
     f.press(KeyCode::Char('1'));
     assert_eq!(*f.app.modal(), Modal::None);
     assert_eq!(f.app.list().view(), View::Today);
+}
+
+#[test]
+fn the_reply_button_at_the_right_of_a_byline_opens_the_reply_to_its_comment() {
+    let mut f = asking(127, 64);
+    f.screen();
+    let reply = |k: &DetailButton| *k == DetailButton::Reply(id(COLOR));
+    let at = button_at(&f, reply).expect("the reply button of the second question");
+    assert_eq!(click(&mut f.app, at), None);
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(id(COLOR))));
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.kind == InputKind::Reply(id(COLOR))));
 }
 
 #[test]
@@ -322,15 +354,57 @@ mod es {
 
     #[test]
     #[ignore = "run by run_in_child, in a process that speaks the language"]
-    fn answering_asks_in_spanish() {
+    fn the_send_button_is_in_spanish() {
         speak("es");
         let mut f = asking(127, 64);
         highlight(&mut f, SHIP);
         f.press(KeyCode::Char('1'));
         let screen = f.screen();
-        assert!(
-            screen.contains("¿Responder “Yes” a c00001? y/n"),
-            "{screen}"
-        );
+        assert!(screen.contains(" Enviar "), "{screen}");
     }
+}
+
+#[test]
+fn the_enter_and_the_send_button_that_answer_wait_like_any_other_write() {
+    let mut f = asking(127, 64);
+    highlight(&mut f, SHIP);
+    let enter = KeyEvent::from(KeyCode::Enter);
+    assert!(
+        !f.app.key_may_write(enter),
+        "nothing picked: it writes nothing"
+    );
+    f.press(KeyCode::Char('2'));
+    assert!(f.app.key_may_write(enter));
+    f.screen();
+    let down = |at| mouse(MouseEventKind::Down(MouseButton::Left), at);
+    let send = button_at(&f, |k| *k == DetailButton::SendAnswer(id(SHIP))).expect("send");
+    assert!(f.app.mouse_may_write(down(send)));
+    let option = |k: &DetailButton| {
+        *k == DetailButton::Answer {
+            question: id(SHIP),
+            option: 0,
+        }
+    };
+    let option = button_at(&f, option).expect("an option");
+    assert!(!f.app.mouse_may_write(down(option)), "an option only picks");
+}
+
+#[test]
+fn a_pick_is_forgotten_once_its_question_is_answered_elsewhere() {
+    let mut f = asking(127, 64);
+    highlight(&mut f, SHIP);
+    f.press(KeyCode::Char('2'));
+    assert!(f.app.detail().picked().is_some());
+    let mut tasks = f.app.data().tasks().to_vec();
+    let today = f.today;
+    let mut answer = written(today, 9, "Yes", "Diego");
+    answer.reply_to = Some(id(SHIP));
+    tasks
+        .iter_mut()
+        .find(|t| t.id == today)
+        .unwrap()
+        .comments
+        .push(answer);
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(f.app.detail().picked(), None);
 }

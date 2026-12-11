@@ -268,7 +268,7 @@ fn factory_view() {
         tasks.iter_mut().find(|t| t.id == id).unwrap().stage = Some(stage);
     }
     set_tasks(&mut f.app, tasks);
-    f.press(KeyCode::Char('v'));
+    f.press(KeyCode::Char('f'));
     assert!(f.app.list().factory());
     assert_screen(
         "factory_view",
@@ -310,8 +310,6 @@ fn blinking_stages(phase: anim::BlinkPhase) -> Fixture {
         tasks.iter_mut().find(|t| t.id == id).unwrap().stage = Some(stage);
     }
     set_tasks(&mut f.app, tasks);
-    f.app.set_blink(true);
-    f.app.set_stage_pill(true);
     f.app.set_blink_phase(phase);
     f
 }
@@ -347,16 +345,6 @@ fn the_stage_pill_goes_before_the_date_and_the_labels() {
     };
     assert!(at("in review") < at("15 Oct"), "{pills}");
     assert!(at("15 Oct") < at("bug"), "{pills}");
-}
-
-#[test]
-fn the_stage_pill_can_be_turned_off() {
-    let mut f = blinking_stages(anim::BlinkPhase::On);
-    assert!(f.screen().contains("ϟ in progress"));
-    f.app.set_stage_pill(false);
-    let screen = f.screen();
-    assert!(!screen.contains("ϟ in progress"), "{screen}");
-    assert!(!screen.contains("ϟ refining"), "{screen}");
 }
 
 #[test]
@@ -529,7 +517,7 @@ fn detail_with_a_chosen_link() {
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     f.screen();
-    f.press(KeyCode::Char('F'));
+    f.press(KeyCode::Char('['));
     assert_eq!(f.app.detail().link(), Some(1));
     f.screen();
     assert!(f.app.detail_scroll().is_some_and(|line| line > 0));
@@ -552,8 +540,8 @@ fn detail_with_a_chosen_wrapped_web_link() {
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     f.screen();
-    f.press(KeyCode::Char('f'));
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.app.detail().link(), Some(1));
     assert_screen(
         "detail_with_a_chosen_wrapped_web_link",

@@ -3,30 +3,30 @@ source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "80x30: the settings tab with the icons row focused: its help and a glyph sample"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
-|                               ╭──────────╮                                     |
-|   Labels    Stats    Factory  │ Settings │  About                              |
-|───────────────────────────────┘          └─────────────────────────────────────|
+| ╭──────────╮                                                                   |
+| │ Settings │  Stats    Labels    Factory    About                              |
+|─┘          └───────────────────────────────────────────────────────────────────|
 |  These settings apply to every project.                                        |
 |                                                                                |
-|   Theme                       default      default                             |
-|   Density                     compact      file                                |
-| ▸ Icons                     ‹ on        ›  default                             |
-|   Blink                       on           default                             |
-|   Stage pill                  on           file                                |
-|   Key hints                   on           default                             |
-|   Language                    Automatic    default                             |
-|   Server                      http://127.0.0.1:8443    default                 |
+| ▸ Icons                     ‹ on        ›                                      |
+|   Theme                       default                                          |
+|   Density                     compact                                          |
+|   Key hints                   on                                               |
+|   Language                    Automatic                                        |
+|   Comment author              Ada Lovelace                                     |
+|   Server                      http://127.0.0.1:8443                            |
 |   Automatic backups                        changed where the server runs       |
 |   Backups folder                  changed where the server runs                |
 |   Backups to keep                 changed where the server runs                |
 |   Daily backups for (days)        changed where the server runs                |
 |   Wait before a backup (s)        changed where the server runs                |
-|   Comment author              Ada Lovelace    default                          |
-|   Start nudod                 on           default                             |
+|   Start nudod                 on                                               |
 |                                                                                |
 |  Nerd Font icons. If you see boxes below, install a Nerd Font and pick it in   |
 |  your terminal, or turn icons off.                                             |
 |  Sample:                                                                    |
+|                                                                                |
+|                                                                                |
 |                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|

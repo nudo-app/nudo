@@ -1,6 +1,6 @@
 # 0098. The list's buttons and the stage marks are quieter
 
-- Status: Accepted; amends [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) and [0076](0076-automatic-marks-are-text-and-the-project-leads-the-title.md)
+- Status: Accepted; amends [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) and [0076](0076-automatic-marks-are-text-and-the-project-leads-the-title.md); amended by [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md)
 - Date: 2026-12-08
 
 ## Context

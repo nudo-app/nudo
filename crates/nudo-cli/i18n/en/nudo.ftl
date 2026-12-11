@@ -574,11 +574,10 @@ tui-project-tasks =
 tui-confirm-delete-task = Delete task { $name }? y/n
 # Asked before deleting the highlighted comment; `$name` is the start of its first line.
 tui-confirm-delete-comment = Delete comment { $name }? y/n
-# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
-tui-confirm-answer = Answer { $name } to { $id }? y/n
 # What a question without buttons says once answered, or withdrawn.
 tui-question-answered = answered
 tui-question-withdrawn = withdrawn
+tui-question-send = Send
 # Asked before removing a dependency of the open task; `$name` is the title of the task it depends on.
 tui-confirm-delete-dependency = Remove the dependency on { $name }? y/n
 # Asked before removing a task that depends on the open one; `$name` is its title.
@@ -972,23 +971,17 @@ tui-settings-scope = These settings apply to every project.
 tui-settings-theme = Theme
 tui-settings-density = Density
 tui-settings-icons = Icons
-tui-settings-blink = Blink
-tui-settings-stage-pill = Stage pill
 tui-settings-key-hints = Key hints
 tui-settings-density-compact = compact
 tui-settings-density-comfortable = comfortable
 tui-settings-on = on
 tui-settings-off = off
-tui-settings-source-file = file
-tui-settings-source-default = default
 tui-settings-fixed-by-env = fixed by { $var }
 tui-settings-fixed-status = { $var } is set in the environment, so it wins over the config file.
 tui-settings-no-config = There is no config file path, so nothing can be changed here.
 tui-settings-help-theme = The colors of the TUI.
 tui-settings-help-density = How much room the list leaves between rows.
 tui-settings-help-icons = Nerd Font icons. If you see boxes below, install a Nerd Font and pick it in your terminal, or turn icons off.
-tui-settings-help-blink = Makes the symbol of tasks in a working stage blink (the ones the theme marks); off, it stays still.
-tui-settings-help-stage-pill = Shows the stage as a pill with its name, first among the task's pills; off, only the symbol remains.
 tui-settings-help-key-hints = Shows at the bottom the keys of the task list; off, their row goes to the panels and ? still opens the help. The dashboard, the search and the popups keep theirs.
 tui-settings-icons-sample = Sample:
 

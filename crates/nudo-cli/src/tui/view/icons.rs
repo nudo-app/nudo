@@ -47,17 +47,18 @@ pub const OFFLINE: &str = "\u{f4ad}";
 pub const NOTES: &str = "\u{eb26}";
 /// Comment discussion (`nf-cod-comment_discussion`), a task with comments.
 pub const COMMENTS: &str = "\u{eac7}";
-/// Question mark in a circle (`nf-fa-question_circle`), a task with open questions.
-pub const QUESTION: &str = "\u{f059}";
+/// Question mark in an outlined circle (`nf-fa-question_circle_o`), a task with open questions.
+pub const QUESTION: &str = "\u{f29c}";
 /// Between two icons of a task row: a space after the glyph, so the terminal draws it
-/// large, then a middle dot with a non-breaking space on each side, so the dot never
-/// starts a line.
-pub const MARK_GAP: &str = " \u{a0}·\u{a0}";
+/// large, then a non-breaking space to set it off the next.
+pub const MARK_GAP: &str = " \u{a0}";
 /// Bolt (`nf-fa-bolt`), before a task's stage, which is set automatically.
 pub const AUTO: &str = "\u{f0e7}";
 /// Pencil (`nf-fa-pencil`), the button that edits a comment.
 pub const EDIT: &str = "\u{f040}";
 /// Trash can (`nf-fa-trash_o`), the button that deletes a comment.
 pub const DELETE: &str = "\u{f014}";
+/// Curved arrow (`nf-fa-reply`), the button that replies to a comment.
+pub const REPLY: &str = "\u{f112}";
 /// Warning sign (`nf-fa-warning`), overdue.
 pub const OVERDUE: &str = "\u{f071}";

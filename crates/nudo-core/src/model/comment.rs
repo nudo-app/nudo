@@ -107,6 +107,38 @@ impl Task {
             .filter(|c| c.is_live_question() && c.answers(self).next().is_none())
             .collect()
     }
+
+    /// The comments of this task in threads: each one, oldest first, followed by its
+    /// replies, each of those followed by its own, and so on. A reply whose comment is not
+    /// among them (deleted) stands where it was written.
+    pub fn threaded_comments(&self) -> Vec<&Comment> {
+        let is_here = |id: &CommentId| self.comments.iter().any(|c| c.id == *id);
+        let mut out = Vec::with_capacity(self.comments.len());
+        let roots = self
+            .comments
+            .iter()
+            .filter(|c| !c.reply_to.as_ref().is_some_and(is_here));
+        for root in roots {
+            self.push_thread(root, &mut out);
+        }
+        // Only replies that answer each other in a loop are left; they go at the end.
+        for comment in &self.comments {
+            self.push_thread(comment, &mut out);
+        }
+        out
+    }
+
+    /// Pushes `comment` and, under it, its replies with theirs. A comment already pushed is
+    /// not pushed again, so a loop of replies cannot run forever.
+    fn push_thread<'a>(&'a self, comment: &'a Comment, out: &mut Vec<&'a Comment>) {
+        if out.iter().any(|c| c.id == comment.id) {
+            return;
+        }
+        out.push(comment);
+        for reply in comment.answers(self) {
+            self.push_thread(reply, out);
+        }
+    }
 }
 
 /// Wire form of `Comment`: keep its fields in sync.
@@ -171,6 +203,49 @@ mod tests {
             comments,
             ..crate::model::tests::fixed_task()
         }
+    }
+
+    /// The ids of `task`'s comments in threads, as their numbers.
+    fn threaded(task: &Task) -> Vec<u128> {
+        (task.threaded_comments().iter())
+            .map(|c| c.id.as_uuid().as_u128())
+            .collect()
+    }
+
+    #[test]
+    fn a_reply_comes_right_under_its_comment_and_a_reply_to_it_under_it() {
+        use CommentKind::Note;
+        let task = task_with(vec![
+            comment(1, Note, None),
+            comment(2, Note, None),
+            comment(3, Note, Some(1)),
+            comment(4, Note, Some(2)),
+            comment(5, Note, Some(3)),
+            comment(6, Note, Some(1)),
+        ]);
+        assert_eq!(threaded(&task), [1, 3, 5, 6, 2, 4]);
+    }
+
+    #[test]
+    fn a_reply_to_a_deleted_comment_stays_where_it_was_written() {
+        use CommentKind::Note;
+        let task = task_with(vec![
+            comment(1, Note, None),
+            comment(2, Note, Some(9)),
+            comment(3, Note, None),
+        ]);
+        assert_eq!(threaded(&task), [1, 2, 3]);
+    }
+
+    #[test]
+    fn replies_that_answer_each_other_still_show_once() {
+        use CommentKind::Note;
+        let task = task_with(vec![
+            comment(1, Note, None),
+            comment(2, Note, Some(3)),
+            comment(3, Note, Some(2)),
+        ]);
+        assert_eq!(threaded(&task), [1, 2, 3]);
     }
 
     #[test]

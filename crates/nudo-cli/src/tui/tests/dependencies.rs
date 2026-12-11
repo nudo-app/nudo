@@ -133,7 +133,7 @@ fn the_short_ids_of_loaded_dependencies_are_links_to_follow() {
             crate::tui::app::select::LinkTo::Task(blocked),
         ]
     );
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     f.press(KeyCode::Enter);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.late));
 }

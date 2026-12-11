@@ -508,6 +508,7 @@ mod tests {
         project_deletable: false,
         to_parent: false,
         beside: true,
+        factory: false,
     };
 
     fn props<'a>(modal: &'a Modal, status: Option<&'a Status>) -> FooterProps<'a> {

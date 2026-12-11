@@ -17,20 +17,20 @@ pub use stats::{Stats, StatsState, heat, heat_cuts};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DashboardTab {
     #[default]
-    Labels,
-    Stats,
-    Factory,
     Settings,
+    Stats,
+    Labels,
+    Factory,
     About,
 }
 
 impl DashboardTab {
     /// Every tab, in order.
     pub const ALL: [Self; 5] = [
-        Self::Labels,
-        Self::Stats,
-        Self::Factory,
         Self::Settings,
+        Self::Stats,
+        Self::Labels,
+        Self::Factory,
         Self::About,
     ];
 
@@ -208,6 +208,12 @@ impl App {
         self.wants_server_backup() && self.dashboard.server_backup == ServerBackup::Unknown
     }
 
+    /// Whether the tab the dashboard shows needs a reload: for its stats, or for the
+    /// backups folder of a remote server.
+    pub(in crate::tui) fn dashboard_needs_reload(&self) -> bool {
+        self.dashboard_needs_stats() || self.dashboard_needs_server_backup()
+    }
+
     /// A server setting was saved: the local nudod restarts [`SERVER_RESTART_DELAY`] after the
     /// last of them.
     pub(in crate::tui) fn arm_server_restart(&mut self, now: Instant) {
@@ -254,16 +260,16 @@ mod tests {
 
     #[test]
     fn tabs_cycle_and_wrap() {
-        assert_eq!(DashboardTab::Labels.next(), DashboardTab::Stats);
-        assert_eq!(DashboardTab::About.next(), DashboardTab::Labels);
-        assert_eq!(DashboardTab::Labels.prev(), DashboardTab::About);
-        assert_eq!(DashboardTab::Settings.prev(), DashboardTab::Factory);
+        assert_eq!(DashboardTab::Settings.next(), DashboardTab::Stats);
+        assert_eq!(DashboardTab::About.next(), DashboardTab::Settings);
+        assert_eq!(DashboardTab::Settings.prev(), DashboardTab::About);
+        assert_eq!(DashboardTab::Labels.prev(), DashboardTab::Stats);
     }
 
     #[test]
     fn tabs_are_numbered_from_one() {
-        assert_eq!(DashboardTab::nth(1), Some(DashboardTab::Labels));
-        assert_eq!(DashboardTab::nth(3), Some(DashboardTab::Factory));
+        assert_eq!(DashboardTab::nth(1), Some(DashboardTab::Settings));
+        assert_eq!(DashboardTab::nth(3), Some(DashboardTab::Labels));
         assert_eq!(DashboardTab::nth(5), Some(DashboardTab::About));
         assert_eq!(DashboardTab::nth(0), None);
         assert_eq!(DashboardTab::nth(6), None);

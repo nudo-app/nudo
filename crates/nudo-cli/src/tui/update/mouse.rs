@@ -80,7 +80,7 @@ pub(super) fn dashboard(app: &mut App, event: MouseEvent) -> Option<Effect> {
         .and_then(|&(_, tab)| DashboardTab::ALL.get(tab).copied());
     let tab = tab?;
     app.set_dashboard_tab(tab);
-    app.dashboard_needs_stats().then_some(Effect::Reload)
+    app.dashboard_needs_reload().then_some(Effect::Reload)
 }
 
 /// A press of the left button on a button of the row below the new-task input applies it, as
@@ -172,7 +172,7 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
         match button {
             HeaderButton::Dashboard => {
                 app.open_dashboard();
-                return app.dashboard_needs_stats().then_some(Effect::Reload);
+                return app.dashboard_needs_reload().then_some(Effect::Reload);
             }
             HeaderButton::FilterLabels => app.open_label_filter(),
             HeaderButton::ClearLabels => {

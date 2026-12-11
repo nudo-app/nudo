@@ -1,5 +1,5 @@
 //! Keys in the open task: the arrows go through its dependencies, its subtasks and its
-//! comments and scroll it, `f`/`F` choose a link to another task and `enter` follows it,
+//! comments and scroll it, `]`/`[` choose a link to another task and `enter` follows it,
 //! `del` deletes the highlighted comment or dependency, `e` edits the comment, and the other
 //! keys for a task act on the highlighted subtask, or else on the open task.
 
@@ -116,8 +116,8 @@ impl Items {
             leading: dependencies
                 .chain(subtasks.iter().map(|t| DetailItem::Subtask(t.id)))
                 .collect(),
-            // Oldest first, as the detail shows them.
-            comments: open.comments.iter().map(|c| c.id).collect(),
+            // In threads, as the detail shows them.
+            comments: open.threaded_comments().iter().map(|c| c.id).collect(),
             on_screen: lines.iter().flatten().copied().collect(),
             top: lines.first().copied().flatten(),
             cursor: app.detail().item(),
@@ -340,9 +340,19 @@ pub(super) fn press_button(app: &mut App, task: TaskId, button: DetailButton) ->
             ask_delete_comment(app, id);
             None
         }
+        DetailButton::Reply(id) => {
+            app.highlight_comment(Some(id));
+            open_reply_input(app, id);
+            None
+        }
         DetailButton::Answer { question, option } => {
             app.highlight_comment(Some(question));
-            super::answer::effect(app, question, usize::from(option))
+            app.pick_answer(question, usize::from(option));
+            None
+        }
+        DetailButton::SendAnswer(question) => {
+            app.highlight_comment(Some(question));
+            super::answer::send(app, question)
         }
         DetailButton::DeleteDependency {
             task: waits,

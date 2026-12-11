@@ -75,7 +75,7 @@ What follows, good and bad, including what is not built yet.
 | [0030](0030-task-comments.md) | Comments travel inside their task and are deleted for good | 2026-11-13 | Accepted, amended by 0031, 0040, 0041, 0077, 0096 and 0100 |
 | [0031](0031-look-up-one-comment.md) | One comment can be looked up by a fragment of its ID | 2026-11-13 | Accepted, amended by 0065 |
 | [0032](0032-tui-links-as-osc-8-hyperlinks.md) | Links in the TUI are OSC 8 hyperlinks | 2026-11-13 | Accepted; amends 0028, amended by 0033 |
-| [0033](0033-tui-opens-web-links-on-a-plain-click.md) | The TUI opens web, mail and file links on a plain click | 2026-11-13 | Accepted; amends 0032 |
+| [0033](0033-tui-opens-web-links-on-a-plain-click.md) | The TUI opens web, mail and file links on a plain click | 2026-11-13 | Accepted; amends 0032; amended by 0108 |
 | [0034](0034-remote-links-to-items-of-several-remotes.md) | Remote links: a task can be linked to items of several remotes | 2026-11-14 | Superseded by 0038 |
 | [0035](0035-tui-role-folders-are-layers.md) | The TUI's role folders are layers | 2026-11-15 | Accepted |
 | [0036](0036-tui-wheel-scrolls-and-click-selects.md) | The mouse is not the keyboard: the wheel scrolls and the click selects | 2026-11-15 | Accepted |
@@ -115,8 +115,8 @@ What follows, good and bad, including what is not built yet.
 | [0070](0070-layout-rows-are-not-copied.md) | Layout rows of the detail are not copied | 2026-11-28 | Accepted; amends 0061 |
 | [0071](0071-a-project-follows-a-repo-whose-remote-changes.md) | A project follows a repo whose remote changes | 2026-11-29 | Accepted; amends 0014 and 0023, amended by 0095 |
 | [0072](0072-a-task-has-a-stage.md) | A task has a stage | 2026-12-03 | Accepted; amends 0038; amended by 0073, 0074, 0081 and 0099 |
-| [0073](0073-the-theme-says-which-stages-blink.md) | The theme says which stages blink | 2026-12-03 | Accepted; amends 0072; amended by 0081 |
-| [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md) | Automatic pills are square, and a task shows its stage as one | 2026-12-03 | Accepted; amends 0072; amended by 0076 |
+| [0073](0073-the-theme-says-which-stages-blink.md) | The theme says which stages blink | 2026-12-03 | Accepted; amends 0072; amended by 0081 and 0106 |
+| [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md) | Automatic pills are square, and a task shows its stage as one | 2026-12-03 | Accepted; amends 0072; amended by 0076 and 0106 |
 | [0075](0075-pill-text-is-black-or-white-by-apca.md) | Pill text is black or white by APCA | 2026-12-03 | Accepted; amends 0029 |
 | [0076](0076-automatic-marks-are-text-and-the-project-leads-the-title.md) | Automatic marks are text, and the project leads the title | 2026-12-05 | Accepted; amends 0074, amended by 0098 |
 | [0077](0077-a-highlighted-comment-has-a-faint-background.md) | A highlighted comment has a faint background, and its byline is a plain line | 2026-12-06 | Accepted; amends 0030, 0045 and 0061 |
@@ -131,7 +131,7 @@ What follows, good and bad, including what is not built yet.
 | [0086](0086-popups-and-the-search-take-the-mouse.md) | Popups and the search input take the mouse | 2026-12-08 | Accepted; amends 0042 and 0084 |
 | [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) | The TUI writes config.toml from the dashboard | 2026-12-08 | Accepted; amends 0047, amended by 0089, 0090, 0091, 0092 and 0093 |
 | [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md) | A project's completions arrive in UTC quarter hours | 2026-12-08 | Accepted |
-| [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) | The TUI also reloads blink, stage pill, key hints and author | 2026-12-08 | Accepted; amends 0047 and 0087 |
+| [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) | The TUI also reloads blink, stage pill, key hints and author | 2026-12-08 | Accepted; amends 0047 and 0087; amended by 0106 |
 | [0090](0090-the-settings-tab-checks-a-server-url-before-saving-it.md) | The settings tab checks a server URL before saving it | 2026-12-08 | Accepted; amends 0087 |
 | [0091](0091-the-settings-tab-edits-the-backups-folder-of-a-local-nudod.md) | The settings tab edits the backups folder of a local nudod | 2026-12-08 | Accepted; amends 0087, amended by 0093 |
 | [0092](0092-the-tui-changes-its-language-while-it-is-open.md) | The TUI changes its language while it is open | 2026-12-08 | Accepted; amends 0047 and 0087 |
@@ -139,8 +139,8 @@ What follows, good and bad, including what is not built yet.
 | [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md) | Remote links: every known forge, any web URL, and several tasks per item | 2026-12-08 | Accepted, amended by 0104; amends 0038, 0039 and 0046 |
 | [0095](0095-project-keys-use-the-forges-repo-path.md) | Project keys use the forge's repo path | 2026-12-08 | Accepted; amends 0010, 0023 and 0071 |
 | [0096](0096-the-detail-shows-the-comments-oldest-first.md) | The detail shows the comments oldest first, the newest at the end | 2026-12-08 | Accepted; amends 0077 and 0030 |
-| [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072, amended by 0098 and 0099 |
-| [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) | The list's buttons and the stage marks are quieter | 2026-12-08 | Accepted; amends 0097 and 0076 |
+| [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072, amended by 0098, 0099, 0107 and 0108 |
+| [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) | The list's buttons and the stage marks are quieter | 2026-12-08 | Accepted; amends 0097 and 0076; amended by 0108 |
 | [0099](0099-a-completed-task-keeps-the-stage-it-had.md) | A completed task keeps the stage it had | 2026-12-09 | Accepted; amends 0072 and 0097 |
 | [0100](0100-adding-a-comment-announces-a-comment-added-event.md) | Adding a comment announces a `comment_added` event | 2026-12-09 | Accepted; amends 0030 and 0026 |
 | [0101](0101-nudo-follows-events-through-a-shared-reader.md) | `nudo` follows `/events` through a shared reader | 2026-12-09 | Accepted; amends 0018 |
@@ -148,3 +148,6 @@ What follows, good and bad, including what is not built yet.
 | [0103](0103-a-question-holds-its-task-in-needs-input.md) | A question holds its task in `needs-input` | 2026-12-09 | Accepted; amends 0030, 0041 and 0072 |
 | [0104](0104-a-link-can-have-a-name-shown-instead-of-its-reference.md) | A link can have a name that the detail shows instead of its short reference | 2026-12-09 | Accepted; amends 0046 and 0094 |
 | [0105](0105-terminal-app-draws-block-glyphs-as-backgrounds.md) | Terminal.app draws block glyphs as backgrounds | 2026-12-10 | Accepted |
+| [0106](0106-blink-and-the-stage-pill-are-not-settings.md) | Blink and the stage pill are not settings | 2026-12-11 | Accepted; amends 0073, 0074 and 0089 |
+| [0107](0107-the-factory-view-has-no-search.md) | The factory view has no search | 2026-12-11 | Accepted; amends 0097 |
+| [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md) | The factory view switches with `f`, and links are chosen with `]` and `[` | 2026-12-11 | Accepted; amends 0033, 0097 and 0098 |

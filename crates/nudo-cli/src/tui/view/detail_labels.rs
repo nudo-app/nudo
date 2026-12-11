@@ -122,24 +122,20 @@ pub(super) fn title_with_labels(
 pub(super) struct SubtaskPills {
     pub(super) theme: Theme,
     pub(super) icons: bool,
-    /// Whether the stage pill is shown.
-    pub(super) stage: bool,
     /// The client's today, for the due date.
     pub(super) today: NaiveDate,
 }
 
 impl SubtaskPills {
-    /// A subtask's pills, in the list's order: its stage when `stage` says to show it, its
-    /// due date in full (none on a completed one), "waiting" when an open dependency blocks
+    /// A subtask's pills, in the list's order: its stage, its due date in full (none on a completed one), "waiting" when an open dependency blocks
     /// it, then its labels.
     fn of(&self, task: &Task) -> Vec<Pill> {
         let Self {
             theme,
             icons,
-            stage,
             today,
         } = *self;
-        let stage = stage_to_show(task).filter(|_| stage);
+        let stage = stage_to_show(task);
         let due = task
             .due_date
             .filter(|_| !task.is_completed())

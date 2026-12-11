@@ -38,7 +38,7 @@ fn on(snapshot: Snapshot, setting: Setting) -> Fixture {
     let mut f = standard(100, 30);
     f.app.set_server_is_local(true);
     f.press(KeyCode::Char('p'));
-    f.press(KeyCode::Char('4'));
+    f.press(KeyCode::Char('1'));
     f.app.set_settings(snapshot);
     while f.app.dashboard().setting() != setting {
         f.press(KeyCode::Down);
@@ -51,7 +51,7 @@ fn remote(values: BackupValues) -> Fixture {
     let mut f = standard(100, 30);
     f.app.set_server_is_local(false);
     f.press(KeyCode::Char('p'));
-    f.press(KeyCode::Char('4'));
+    f.press(KeyCode::Char('1'));
     f.app.set_settings(snapshot());
     f.app.set_server_backup(ServerBackup::Known(values));
     f

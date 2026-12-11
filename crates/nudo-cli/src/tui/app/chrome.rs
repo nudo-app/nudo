@@ -78,8 +78,6 @@ struct Clocks {
     blink_origin: Instant,
     /// The look of a blinking symbol at the last tick.
     blink: BlinkPhase,
-    /// Blink the symbol of the tasks in a stage that works (the `tui.blink` setting).
-    blink_wanted: bool,
 }
 
 impl Default for Clocks {
@@ -93,7 +91,6 @@ impl Default for Clocks {
             animating: false,
             blink_origin: Instant::now(),
             blink: BlinkPhase::Steady,
-            blink_wanted: false,
         }
     }
 }
@@ -107,8 +104,6 @@ pub struct Chrome {
     theme: Theme,
     /// Show Nerd Font icons (the `tui.icons` setting).
     icons: bool,
-    /// Show the stage of a task as a pill (the `tui.stage_pill` setting).
-    stage_pill: bool,
     /// Show the keys of the main view in the footer (the `tui.key_hints` setting).
     key_hints: bool,
     /// Room between the rows of the list (the `tui.density` setting).
@@ -135,7 +130,6 @@ impl Chrome {
         Self {
             theme: Theme::default(),
             icons: false,
-            stage_pill: false,
             key_hints: true,
             density: Density::default(),
             lang: None,
@@ -167,11 +161,6 @@ impl Chrome {
         self.icons
     }
 
-    /// Whether a task shows its stage as a pill.
-    pub fn stage_pill(&self) -> bool {
-        self.stage_pill
-    }
-
     /// Whether the footer shows the keys that do something now.
     pub fn key_hints(&self) -> bool {
         self.key_hints
@@ -180,11 +169,6 @@ impl Chrome {
     /// The look of a blinking task symbol in this frame.
     pub fn blink_phase(&self) -> BlinkPhase {
         self.clocks.blink
-    }
-
-    /// Whether the `tui.blink` setting is on.
-    pub(super) fn blink(&self) -> bool {
-        self.clocks.blink_wanted
     }
 
     /// Until the blink changes phase, from `now`.
@@ -270,10 +254,6 @@ impl Chrome {
         self.icons = icons;
     }
 
-    pub(super) fn set_stage_pill(&mut self, stage_pill: bool) {
-        self.stage_pill = stage_pill;
-    }
-
     pub(super) fn set_key_hints(&mut self, key_hints: bool) {
         self.key_hints = key_hints;
     }
@@ -287,30 +267,12 @@ impl Chrome {
         true
     }
 
-    pub(super) fn set_blink(&mut self, blink: bool) {
-        self.clocks.blink_wanted = blink;
-        self.clocks.blink = if blink {
-            self.blink_phase_at(Instant::now())
-        } else {
-            BlinkPhase::Steady
-        };
-    }
-
-    fn blink_phase_at(&self, now: Instant) -> BlinkPhase {
-        if anim::blink_on(self.clocks.blink_origin, now) {
+    /// The blink phase for the frame, from `now`. Returns whether it changed.
+    pub(super) fn tick_blink(&mut self, now: Instant) -> bool {
+        let phase = if anim::blink_on(self.clocks.blink_origin, now) {
             BlinkPhase::On
         } else {
             BlinkPhase::Off
-        }
-    }
-
-    /// The blink phase for the frame, from `now`: steady when `tui.blink` is off. Returns
-    /// whether it changed.
-    pub(super) fn tick_blink(&mut self, now: Instant) -> bool {
-        let phase = if self.clocks.blink_wanted {
-            self.blink_phase_at(now)
-        } else {
-            BlinkPhase::Steady
         };
         let changed = phase != self.clocks.blink;
         self.clocks.blink = phase;
@@ -454,19 +416,9 @@ impl App {
         self.rows_changed(rows);
     }
 
-    /// The `tui.stage_pill` setting.
-    pub fn set_stage_pill(&mut self, stage_pill: bool) {
-        self.chrome.set_stage_pill(stage_pill);
-    }
-
     /// The `tui.key_hints` setting.
     pub fn set_key_hints(&mut self, key_hints: bool) {
         self.chrome.set_key_hints(key_hints);
-    }
-
-    /// The `tui.blink` setting.
-    pub fn set_blink(&mut self, blink: bool) {
-        self.chrome.set_blink(blink);
     }
 
     /// Moves the blink to `now`; whether the frame changes, which it does only if a task
@@ -492,7 +444,8 @@ impl App {
 
     /// Until the next phase of the blink, when a task shown blinks.
     pub fn blink_wait(&self, now: Instant) -> Option<Duration> {
-        (self.chrome.blink() && self.has_blinking_task()).then(|| self.chrome.blink_wait(now))
+        self.has_blinking_task()
+            .then(|| self.chrome.blink_wait(now))
     }
 
     /// What `i` does: shows or hides the short id of the tasks.
@@ -527,18 +480,16 @@ mod tests {
     }
 
     #[test]
-    fn the_blink_follows_its_setting_and_reports_each_phase_change() {
+    fn the_blink_reports_each_phase_change() {
         let mut chrome = chrome();
         let origin = chrome.clocks.blink_origin;
         let half = anim::BLINK_HALF;
-        assert_eq!(chrome.blink_phase(), BlinkPhase::Steady, "off until set");
-        assert!(!chrome.tick_blink(origin), "no change while it is off");
-        chrome.set_blink(true);
-        assert!(chrome.blink());
-        assert!(
-            !chrome.tick_blink(origin),
-            "set_blink already started it on"
+        assert_eq!(
+            chrome.blink_phase(),
+            BlinkPhase::Steady,
+            "until the first tick"
         );
+        assert!(chrome.tick_blink(origin), "the first tick starts it on");
         assert_eq!(chrome.blink_phase(), BlinkPhase::On);
         assert!(!chrome.tick_blink(origin + half / 2));
         assert!(chrome.tick_blink(origin + half));
@@ -546,8 +497,6 @@ mod tests {
         assert!(chrome.tick_blink(origin + half * 2));
         assert_eq!(chrome.blink_phase(), BlinkPhase::On);
         assert_eq!(chrome.blink_wait(origin + half * 2), half);
-        chrome.set_blink(false);
-        assert_eq!(chrome.blink_phase(), BlinkPhase::Steady);
     }
 
     #[test]

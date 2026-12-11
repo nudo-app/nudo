@@ -86,12 +86,11 @@ fn a_blinking_task_wakes_the_loop_when_it_changes_phase() {
 }
 
 #[test]
-fn the_blink_timer_needs_the_setting_and_an_open_blinking_task() {
+fn the_blink_timer_needs_an_open_blinking_task() {
     let mut f = fixture();
     let (worker, _requests, _responses) = fake_channels();
     let now = Instant::now();
     let blink = |app: &App| Timers::of(app, &worker, &Reloads::default(), now).blink;
-    f.app.set_blink(true);
     assert_eq!(blink(&f.app), None, "no task is in a stage");
     let mut tasks = f.app.data().tasks().to_vec();
     let open = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
@@ -112,10 +111,6 @@ fn the_blink_timer_needs_the_setting_and_an_open_blinking_task() {
     other.stage = Some(nudo_core::model::Stage::Wip);
     set_tasks(&mut f.app, elsewhere);
     assert_eq!(blink(&f.app), None, "a task outside the view");
-    set_tasks(&mut f.app, tasks.clone());
-    f.app.set_blink(false);
-    assert_eq!(blink(&f.app), None, "`tui.blink` is off");
-    f.app.set_blink(true);
     let done = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
     done.completed_at = Some(done.created_at);
     set_tasks(&mut f.app, tasks);
@@ -128,7 +123,6 @@ fn the_open_task_arms_the_blink_even_when_the_list_does_not_show_it() {
     let (worker, _requests, _responses) = fake_channels();
     let now = Instant::now();
     let blink = |app: &App| Timers::of(app, &worker, &Reloads::default(), now).blink;
-    f.app.set_blink(true);
     let mut tasks = f.app.data().tasks().to_vec();
     let open = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
     open.stage = Some(nudo_core::model::Stage::Wip);

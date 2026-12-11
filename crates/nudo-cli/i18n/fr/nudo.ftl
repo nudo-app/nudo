@@ -449,11 +449,10 @@ tui-project-tasks =
     } ({ $parts })
 tui-confirm-delete-task = Supprimer la tâche { $name } ? y/n
 tui-confirm-delete-comment = Supprimer le commentaire { $name } ? y/n
-# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
-tui-confirm-answer = Répondre { $name } à { $id } ? y/n
 # What a question without buttons says once answered, or withdrawn.
 tui-question-answered = répondue
 tui-question-withdrawn = retirée
+tui-question-send = Envoyer
 tui-confirm-delete-dependency = Supprimer la dépendance à { $name } ? y/n
 tui-confirm-delete-dependent = { $name } ne dépendra plus de cette tâche ? y/n
 tui-confirm-delete-task-subtasks = Supprimer la tâche { $name } et { $subtasks } ? y/n
@@ -748,23 +747,17 @@ tui-settings-scope = Ces réglages valent pour tous les projets.
 tui-settings-theme = Thème
 tui-settings-density = Densité
 tui-settings-icons = Icônes
-tui-settings-blink = Clignotement
-tui-settings-stage-pill = Pastille d'étape
 tui-settings-key-hints = Raccourcis
 tui-settings-density-compact = compacte
 tui-settings-density-comfortable = confortable
 tui-settings-on = oui
 tui-settings-off = non
-tui-settings-source-file = fichier
-tui-settings-source-default = par défaut
 tui-settings-fixed-by-env = fixé par { $var }
 tui-settings-fixed-status = { $var } est définie dans l’environnement, elle l’emporte donc sur le fichier de configuration.
 tui-settings-no-config = Il n’y a pas de chemin pour le fichier de configuration, rien ne peut donc être changé ici.
 tui-settings-help-theme = Les couleurs de la TUI.
 tui-settings-help-density = La place que la liste laisse entre les lignes.
 tui-settings-help-icons = Icônes Nerd Font. Si vous voyez des carrés ci-dessous, installez une Nerd Font et choisissez-la dans votre terminal, ou désactivez les icônes.
-tui-settings-help-blink = Fait clignoter le symbole des tâches dans une étape en cours (celles que le thème désigne) ; désactivé, il reste fixe.
-tui-settings-help-stage-pill = Affiche l'étape comme une pastille avec son nom, la première de celles de la tâche ; désactivé, il ne reste que le symbole.
 tui-settings-help-key-hints = Affiche en bas les touches de la liste des tâches ; désactivé, leur ligne passe aux panneaux et ? ouvre toujours l'aide. Le tableau de bord, la recherche et les popups gardent les leurs.
 tui-settings-icons-sample = Exemple :
 

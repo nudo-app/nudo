@@ -586,6 +586,7 @@ impl App {
             _ => {}
         }
         self.drop_gone_highlight();
+        self.drop_stale_pick();
     }
 
     /// Where the user is now.

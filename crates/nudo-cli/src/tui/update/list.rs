@@ -74,6 +74,8 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             app.toggle_factory();
             None
         }
+        // The factory view has no search: its results would come without the stages.
+        Search if app.list().factory() => None,
         Search => {
             let input = Input::new(InputKind::Search, app.search().filter());
             app.open(Modal::Input(input));
@@ -88,7 +90,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
         // `enter` opens the task as `→` does; a link is followed from the open task.
         Dashboard => {
             app.open_dashboard();
-            app.dashboard_needs_stats().then_some(Effect::Reload)
+            app.dashboard_needs_reload().then_some(Effect::Reload)
         }
         // A reply goes to a highlighted comment, which only the open task has.
         Reply => None,
@@ -100,7 +102,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
     }
 }
 
-/// `f` or `F` out of the open task: with one open, the focus goes there and the link is
+/// `]` or `[` out of the open task: with one open, the focus goes there and the link is
 /// chosen in it.
 fn links_from_the_list(app: &mut App, forward: bool) {
     if app.detail().task().is_some() {

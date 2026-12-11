@@ -32,6 +32,7 @@ pub(in crate::tui) fn footer_hints(context: HintContext) -> Vec<(&'static str, S
     };
     actions
         .into_iter()
+        .filter(|a| !(context.factory && *a == Action::Search))
         .filter_map(|action| {
             let (key, what) = action.hint()?;
             Some((key, hint_label(action, what, context)))

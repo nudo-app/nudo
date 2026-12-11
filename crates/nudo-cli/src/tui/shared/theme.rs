@@ -443,8 +443,8 @@ impl Theme {
             .map_or_else(Style::new, |look| self.fit_style(look.style))
     }
 
-    /// Whether the mark of a task in this stage blinks, as the theme says (ADR 0073); `Unknown`
-    /// does not. `tui.blink` can still turn every blinking off.
+    /// Whether the mark of a task in this stage blinks, as the theme says (ADRs 0073 and 0106);
+    /// `Unknown` does not.
     pub fn stage_blinks(self, stage: Stage) -> bool {
         self.stage_look(stage).is_some_and(|look| look.blink)
     }

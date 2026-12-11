@@ -19,10 +19,6 @@ pub struct Config {
     lang: Setting<Option<String>>,
     /// Show Nerd Font icons in the TUI.
     tui_icons: Setting<bool>,
-    /// Blink the symbol of the tasks in a stage that is working.
-    tui_blink: Setting<bool>,
-    /// Show the stage of a task as a pill.
-    tui_stage_pill: Setting<bool>,
     tui_key_hints: Setting<bool>,
     /// Name of the TUI's theme (ADR 0045).
     tui_theme: Setting<String>,
@@ -130,16 +126,6 @@ impl Config {
                 file.tui.icons,
                 config::DEFAULT_TUI_ICONS,
             ),
-            tui_blink: resolve(
-                flag("tui.blink")?,
-                file.tui.blink,
-                config::DEFAULT_TUI_BLINK,
-            ),
-            tui_stage_pill: resolve(
-                flag("tui.stage_pill")?,
-                file.tui.stage_pill,
-                config::DEFAULT_TUI_STAGE_PILL,
-            ),
             tui_key_hints: resolve(
                 flag("tui.key_hints")?,
                 file.tui.key_hints,
@@ -177,14 +163,6 @@ impl Config {
 
     pub fn tui_icons(&self) -> bool {
         self.tui_icons.value
-    }
-
-    pub fn tui_blink(&self) -> bool {
-        self.tui_blink.value
-    }
-
-    pub fn tui_stage_pill(&self) -> bool {
-        self.tui_stage_pill.value
     }
 
     pub fn tui_key_hints(&self) -> bool {
@@ -233,14 +211,6 @@ impl Config {
             "tui.icons" => (
                 Some(self.tui_icons.value.to_string()),
                 self.tui_icons.source,
-            ),
-            "tui.blink" => (
-                Some(self.tui_blink.value.to_string()),
-                self.tui_blink.source,
-            ),
-            "tui.stage_pill" => (
-                Some(self.tui_stage_pill.value.to_string()),
-                self.tui_stage_pill.source,
             ),
             "tui.key_hints" => (
                 Some(self.tui_key_hints.value.to_string()),
@@ -340,8 +310,6 @@ mod tests {
             autostart: resolve(None, None, config::DEFAULT_AUTOSTART),
             lang: resolve_opt(None, None),
             tui_icons: resolve(None, None, config::DEFAULT_TUI_ICONS),
-            tui_blink: resolve(None, None, config::DEFAULT_TUI_BLINK),
-            tui_stage_pill: resolve(None, None, config::DEFAULT_TUI_STAGE_PILL),
             tui_key_hints: resolve(None, None, config::DEFAULT_TUI_KEY_HINTS),
             tui_theme: resolve(None, None, config::DEFAULT_TUI_THEME.to_string()),
             tui_density: resolve(None, None, "compact".to_string()),

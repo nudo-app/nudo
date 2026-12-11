@@ -1,6 +1,6 @@
 //! Links between tasks in the detail: the short ids written in a task's notes and comments
 //! that name another loaded task are underlined, and the frame keeps where each one is. A
-//! click on one, or `enter` on the one `f`/`F` chose, opens that task wherever it is, and
+//! click on one, or `enter` on the one `]`/`[` chose, opens that task wherever it is, and
 //! `-` goes back.
 
 use nudo_core::model::short_id;
@@ -559,22 +559,22 @@ fn f_and_shift_f_choose_the_links_in_turn_and_go_round() {
     assert_eq!(f.app.detail().link(), None);
     assert!(!reversed(&mut f, late));
 
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.app.detail().link(), Some(0));
     assert!(reversed(&mut f, late));
     assert!(!reversed(&mut f, elsewhere));
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.app.detail().link(), Some(1));
     assert!(reversed(&mut f, elsewhere));
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.app.detail().link(), Some(0), "past the last, the first");
-    f.press(KeyCode::Char('F'));
+    f.press(KeyCode::Char('['));
     assert_eq!(f.app.detail().link(), Some(1), "before the first, the last");
 
-    // From nothing chosen, `F` starts at the last one.
+    // From nothing chosen, `[` starts at the last one.
     f.press(KeyCode::Esc);
     assert_eq!(f.app.detail().link(), None);
-    f.press(KeyCode::Char('F'));
+    f.press(KeyCode::Char('['));
     assert_eq!(f.app.detail().link(), Some(1));
 }
 
@@ -583,8 +583,8 @@ fn enter_follows_the_chosen_link_and_minus_comes_back() {
     let mut f = fixture();
     let elsewhere = id_of(&f.app, "other today");
     open_naming(f.today, &[f.late, elsewhere], &mut f);
-    f.press(KeyCode::Char('f'));
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.press(KeyCode::Enter), None);
     assert_eq!(f.app.list().view(), View::Project(f.other));
     assert!(opened(&f.app, elsewhere));
@@ -612,7 +612,7 @@ fn enter_with_no_link_chosen_does_nothing() {
 fn esc_lets_go_of_the_chosen_link_before_it_closes_the_task() {
     let mut f = fixture();
     open_naming(f.today, &[f.late], &mut f);
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     f.press(KeyCode::Esc);
     assert_eq!(f.app.detail().link(), None);
     assert!(f.app.detail_open());
@@ -624,7 +624,7 @@ fn esc_lets_go_of_the_chosen_link_before_it_closes_the_task() {
 fn the_arrows_let_go_of_the_chosen_link() {
     let mut f = fixture();
     open_naming(f.today, &[f.late], &mut f);
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     f.press(KeyCode::Down);
     assert_eq!(f.app.detail().link(), None);
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
@@ -636,7 +636,7 @@ fn a_chosen_link_takes_the_highlight_off_a_subtask() {
     open_naming(f.today, &[f.late], &mut f);
     f.press(KeyCode::Down);
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(
         f.app.detail_subtask(),
         None,
@@ -648,7 +648,7 @@ fn a_chosen_link_takes_the_highlight_off_a_subtask() {
 fn a_task_with_no_links_says_so() {
     let mut f = fixture();
     open_naming(f.today, &[], &mut f);
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.app.detail().link(), None);
     assert_eq!(status(&f.app), Some("No links here"));
 }
@@ -659,7 +659,7 @@ fn f_in_the_list_chooses_a_link_in_the_open_task() {
     open_naming(f.today, &[f.late], &mut f);
     f.press(KeyCode::Left);
     assert_eq!(f.app.focus(), Focus::List);
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.app.focus(), Focus::Detail);
     assert_eq!(f.app.detail().link(), Some(0));
     assert_eq!(f.press(KeyCode::Enter), None);
@@ -670,7 +670,7 @@ fn f_in_the_list_chooses_a_link_in_the_open_task() {
 fn f_in_the_list_with_no_task_open_does_nothing_and_enter_opens_the_selected_one() {
     let mut f = fixture();
     assert!(!f.app.detail_open());
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.app.focus(), Focus::List);
     assert_eq!(status(&f.app), None);
     assert_eq!(f.press(KeyCode::Enter), None);
@@ -757,7 +757,7 @@ fn going_back_from_the_parent_returns_to_the_subtask() {
 #[test]
 fn f_chooses_the_parents_id_and_enter_follows_it() {
     let mut f = subtask_open();
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.app.detail().item(), Some(DetailItem::Link(0)));
     assert_eq!(f.press(KeyCode::Enter), None);
     assert!(opened(&f.app, f.today));

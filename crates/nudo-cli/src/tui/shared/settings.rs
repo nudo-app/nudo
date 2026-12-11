@@ -8,14 +8,15 @@ use nudo_core::config::{Density, Source};
 /// A row of the settings tab, in the order they show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Setting {
+    Icons,
     Theme,
     Density,
-    Icons,
-    Blink,
-    StagePill,
     KeyHints,
     /// The language of nudo's text; empty means "automatic", from the locale.
     Lang,
+    /// The name new comments are written under, typed in an input; empty means the system
+    /// user's name.
+    Author,
     /// The nudo server's URL, typed in an input and checked before it is saved.
     Server,
     /// Whether the server takes automatic backups.
@@ -28,30 +29,25 @@ pub enum Setting {
     BackupDays,
     /// The seconds without changes before it takes one, typed in an input.
     BackupDelay,
-    /// The name new comments are written under, typed in an input; empty means the system
-    /// user's name.
-    Author,
     /// Whether nudo starts a local nudod when it needs one.
     Autostart,
 }
 
 impl Setting {
     /// Every row, in order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 13] = [
+        Self::Icons,
         Self::Theme,
         Self::Density,
-        Self::Icons,
-        Self::Blink,
-        Self::StagePill,
         Self::KeyHints,
         Self::Lang,
+        Self::Author,
         Self::Server,
         Self::BackupEnabled,
         Self::BackupDir,
         Self::BackupKeep,
         Self::BackupDays,
         Self::BackupDelay,
-        Self::Author,
         Self::Autostart,
     ];
 
@@ -61,8 +57,6 @@ impl Setting {
             Self::Theme => "tui.theme",
             Self::Density => "tui.density",
             Self::Icons => "tui.icons",
-            Self::Blink => "tui.blink",
-            Self::StagePill => "tui.stage_pill",
             Self::KeyHints => "tui.key_hints",
             Self::Lang => "lang",
             Self::Server => "server",
@@ -156,8 +150,6 @@ pub struct Snapshot {
     pub theme: Entry,
     pub density: Entry,
     pub icons: Entry,
-    pub blink: Entry,
-    pub stage_pill: Entry,
     pub key_hints: Entry,
     /// Empty when nothing sets it: the language follows the locale.
     pub lang: Entry,
@@ -185,8 +177,6 @@ impl Snapshot {
             Setting::Theme => &self.theme,
             Setting::Density => &self.density,
             Setting::Icons => &self.icons,
-            Setting::Blink => &self.blink,
-            Setting::StagePill => &self.stage_pill,
             Setting::KeyHints => &self.key_hints,
             Setting::Lang => &self.lang,
             Setting::Server => &self.server,
@@ -205,12 +195,9 @@ impl Snapshot {
         match setting {
             Setting::Theme => self.themes.clone(),
             Setting::Density => Density::ALL.map(|d| d.as_str().to_owned()).to_vec(),
-            Setting::Icons
-            | Setting::Blink
-            | Setting::StagePill
-            | Setting::KeyHints
-            | Setting::Autostart
-            | Setting::BackupEnabled => vec!["true".to_owned(), "false".to_owned()],
+            Setting::Icons | Setting::KeyHints | Setting::Autostart | Setting::BackupEnabled => {
+                vec!["true".to_owned(), "false".to_owned()]
+            }
             Setting::Lang => std::iter::once(String::new())
                 .chain(crate::i18n::LANGUAGES.map(|(tag, _)| tag.to_owned()))
                 .collect(),
@@ -264,14 +251,6 @@ mod tests {
                 value: "true".into(),
                 source: Source::Env,
             },
-            blink: Entry {
-                value: "true".into(),
-                source: Source::Default,
-            },
-            stage_pill: Entry {
-                value: "false".into(),
-                source: Source::File,
-            },
             key_hints: Entry {
                 value: "true".into(),
                 source: Source::Env,
@@ -300,20 +279,18 @@ mod tests {
     /// here, and the test below then fails until it is in [`Setting::ALL`] too.
     fn after(setting: Setting) -> Option<Setting> {
         match setting {
+            Setting::Icons => Some(Setting::Theme),
             Setting::Theme => Some(Setting::Density),
-            Setting::Density => Some(Setting::Icons),
-            Setting::Icons => Some(Setting::Blink),
-            Setting::Blink => Some(Setting::StagePill),
-            Setting::StagePill => Some(Setting::KeyHints),
+            Setting::Density => Some(Setting::KeyHints),
             Setting::KeyHints => Some(Setting::Lang),
-            Setting::Lang => Some(Setting::Server),
+            Setting::Lang => Some(Setting::Author),
+            Setting::Author => Some(Setting::Server),
             Setting::Server => Some(Setting::BackupEnabled),
             Setting::BackupEnabled => Some(Setting::BackupDir),
             Setting::BackupDir => Some(Setting::BackupKeep),
             Setting::BackupKeep => Some(Setting::BackupDays),
             Setting::BackupDays => Some(Setting::BackupDelay),
-            Setting::BackupDelay => Some(Setting::Author),
-            Setting::Author => Some(Setting::Autostart),
+            Setting::BackupDelay => Some(Setting::Autostart),
             Setting::Autostart => None,
         }
     }
@@ -334,8 +311,7 @@ mod tests {
         assert_eq!(s.stepped(Setting::Theme, -1).as_deref(), Some("mono"));
         assert_eq!(s.stepped(Setting::Density, 1).as_deref(), Some("compact"));
         assert_eq!(s.stepped(Setting::Icons, 1).as_deref(), Some("false"));
-        assert_eq!(s.stepped(Setting::Blink, 1).as_deref(), Some("false"));
-        assert_eq!(s.stepped(Setting::StagePill, 1).as_deref(), Some("true"));
+        assert_eq!(s.stepped(Setting::KeyHints, 1).as_deref(), Some("false"));
     }
 
     #[test]

@@ -155,6 +155,9 @@ fn normal_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     if answer::digit(app, key) {
         return None;
     }
+    if let Some(effect) = answer::enter(app, key) {
+        return Some(effect);
+    }
     let action = app.key_action(key);
     match by_focus(app, action) {
         None if action.is_some_and(Action::moves) => load_more_near_the_end(app),

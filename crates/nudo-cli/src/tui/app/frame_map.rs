@@ -111,7 +111,8 @@ impl App {
     }
 
     /// Whether a mouse event would write as things are now: a press on a label's pill in
-    /// the open task, which takes that label off it, with nothing open over the panels or
+    /// the open task, which takes that label off it, or on the send button of a question,
+    /// which answers it, with nothing open over the panels or
     /// with the search input open, which a press closes before it acts (ADR 0086). Over
     /// anything else open the mouse writes nothing.
     pub fn mouse_may_write(&self, event: MouseEvent) -> bool {
@@ -121,13 +122,11 @@ impl App {
             Modal::Input(input) => input.kind == InputKind::Search && !self.dashboard.is_open(),
             _ => false,
         };
-        event.kind == MouseEventKind::Down(MouseButton::Left)
-            && open
-            && self
-                .frame_map
-                .detail_labels
-                .iter()
-                .any(|(area, _)| area.contains(at))
+        let map = &self.frame_map;
+        let on_pill = map.detail_labels.iter().any(|(area, _)| area.contains(at));
+        let on_send = (map.detail_buttons.iter())
+            .any(|(area, b)| matches!(b, DetailButton::SendAnswer(_)) && area.contains(at));
+        event.kind == MouseEventKind::Down(MouseButton::Left) && open && (on_pill || on_send)
     }
 }
 
@@ -267,9 +266,13 @@ pub enum DetailButton {
     Edit(CommentId),
     /// Asks before deleting a comment, as `del` does.
     Delete(CommentId),
-    /// Answers the open question `question` with its option number `option` (counted from
-    /// 0), as its digit does after asking.
+    /// Opens a reply to a comment, as `R` does.
+    Reply(CommentId),
+    /// Picks the option number `option` (counted from 0) of the open question `question`, as
+    /// its digit does; a second click takes the pick off.
     Answer { question: CommentId, option: u8 },
+    /// Answers the open question with the option picked for it.
+    SendAnswer(CommentId),
     /// Asks before removing a dependency: `task` waits for `depends_on`.
     DeleteDependency { task: TaskId, depends_on: TaskId },
 }
@@ -287,7 +290,7 @@ pub enum HeaderButton {
     Search,
     /// Clears the search.
     ClearSearch,
-    /// Switches the factory view, as `v` does.
+    /// Switches the factory view, as `f` does.
     Factory,
     /// Shows the next way of listing completed tasks, as `c` does.
     CycleDone,

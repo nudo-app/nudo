@@ -1779,7 +1779,7 @@ fn a_lone_list_has_an_accent_line_above_it_with_its_buttons_centered() {
     // A narrow list shows every button by its key.
     let screen = render(&mut f.app, 30, 15);
     let row = screen.lines().find(|l| l.starts_with(" «")).unwrap();
-    assert!(row.contains(" v   c   l   s "), "{screen}");
+    assert!(row.contains(" f   c   l   s "), "{screen}");
     assert!(!row.contains("labels"), "{screen}");
 }
 

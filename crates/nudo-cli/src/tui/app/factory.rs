@@ -14,6 +14,10 @@ impl App {
     /// Switches between the factory view and the usual one, and says which.
     pub(in crate::tui) fn toggle_factory(&mut self) {
         let on = !self.list.factory();
+        // The factory view has no search, so turning it on ends the one under way.
+        if on && !self.search.filter().is_empty() {
+            self.set_filter(String::new());
+        }
         self.set_factory(on);
         let text = if on {
             fl!("tui-factory-on")

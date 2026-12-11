@@ -460,11 +460,10 @@ tui-project-tasks =
     } ({ $parts })
 tui-confirm-delete-task = Удалить задачу { $name }? y/n
 tui-confirm-delete-comment = Удалить комментарий { $name }? y/n
-# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
-tui-confirm-answer = Ответить { $name } на { $id }? y/n
 # What a question without buttons says once answered, or withdrawn.
 tui-question-answered = есть ответ
 tui-question-withdrawn = отозван
+tui-question-send = Отправить
 tui-confirm-delete-dependency = Убрать зависимость от { $name }? y/n
 tui-confirm-delete-dependent = Убрать зависимость { $name } от этой задачи? y/n
 tui-confirm-delete-task-subtasks = Удалить задачу { $name } и { $subtasks }? y/n
@@ -757,23 +756,17 @@ tui-settings-scope = Эти настройки действуют для все�
 tui-settings-theme = Тема
 tui-settings-density = Плотность
 tui-settings-icons = Значки
-tui-settings-blink = Мигание
-tui-settings-stage-pill = Метка этапа
 tui-settings-key-hints = Подсказки клавиш
 tui-settings-density-compact = компактная
 tui-settings-density-comfortable = свободная
 tui-settings-on = вкл
 tui-settings-off = выкл
-tui-settings-source-file = файл
-tui-settings-source-default = по умолчанию
 tui-settings-fixed-by-env = задано через { $var }
 tui-settings-fixed-status = { $var } задана в окружении, поэтому она главнее файла конфигурации.
 tui-settings-no-config = Нет пути к файлу конфигурации, поэтому здесь ничего нельзя изменить.
 tui-settings-help-theme = Цвета TUI.
 tui-settings-help-density = Сколько места список оставляет между строками.
 tui-settings-help-icons = Значки Nerd Font. Если ниже вы видите квадраты, установите Nerd Font и выберите её в терминале или отключите значки.
-tui-settings-help-blink = Заставляет мигать символ задач на рабочем этапе (тех, что отмечает тема); выключено — он остаётся неподвижным.
-tui-settings-help-stage-pill = Показывает этап как метку с его названием, первой среди меток задачи; выключено — остаётся только символ.
 tui-settings-help-key-hints = Показывает внизу клавиши списка задач; выключено — их строка отдаётся панелям, а ? по-прежнему открывает справку. Панель проекта, поиск и всплывающие окна сохраняют свои.
 tui-settings-icons-sample = Пример:
 

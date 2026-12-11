@@ -428,11 +428,10 @@ tui-confirm-delete-project = 删除项目 { $name } 及{ $tasks }？y/n
 tui-project-tasks = 其 { $total } 个任务（{ $parts }）
 tui-confirm-delete-task = 删除任务 { $name }？y/n
 tui-confirm-delete-comment = 删除评论 { $name }？y/n
-# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
-tui-confirm-answer = 用 { $name } 回答 { $id }？y/n
 # What a question without buttons says once answered, or withdrawn.
 tui-question-answered = 已回答
 tui-question-withdrawn = 已撤回
+tui-question-send = 发送
 tui-confirm-delete-dependency = 移除对 { $name } 的依赖？y/n
 tui-confirm-delete-dependent = 移除 { $name } 对本任务的依赖？y/n
 tui-confirm-delete-task-subtasks = 删除任务 { $name } 及{ $subtasks }？y/n
@@ -707,23 +706,17 @@ tui-settings-scope = 这些设置适用于所有项目。
 tui-settings-theme = 主题
 tui-settings-density = 密度
 tui-settings-icons = 图标
-tui-settings-blink = 闪烁
-tui-settings-stage-pill = 阶段标签
 tui-settings-key-hints = 按键提示
 tui-settings-density-compact = 紧凑
 tui-settings-density-comfortable = 宽松
 tui-settings-on = 开
 tui-settings-off = 关
-tui-settings-source-file = 文件
-tui-settings-source-default = 默认
 tui-settings-fixed-by-env = 由 { $var } 固定
 tui-settings-fixed-status = { $var } 已在环境中设置，因此优先于配置文件。
 tui-settings-no-config = 没有配置文件路径，因此这里无法更改任何内容。
 tui-settings-help-theme = TUI 的颜色。
 tui-settings-help-density = 列表行与行之间留多少空间。
 tui-settings-help-icons = 图标使用 Nerd Font。如果下面显示为方框，请安装 Nerd Font 并在终端中选用，或关闭图标。
-tui-settings-help-blink = 让处于工作阶段的任务符号闪烁（主题标记的那些）；关闭后保持不动。
-tui-settings-help-stage-pill = 把阶段显示为带名称的标签，排在任务标签的最前；关闭后只保留符号。
 tui-settings-help-key-hints = 在底部显示任务列表的按键；关闭后，其所在行让给面板，? 仍可打开帮助。仪表盘、搜索和弹窗仍显示各自的提示。
 tui-settings-icons-sample = 示例：
 

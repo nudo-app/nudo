@@ -4,7 +4,7 @@ description: "44x30: the stats tab with only the weekly bars"
 ---
 | « nudo [git] (/srv/code/nudo)              |
 |   ╭───────╮                                |
-| ‹ │ Stats │  Factory    Settings   2/5 ›   |
+| ‹ │ Stats │  Labels    Factory   2/5 ›     |
 |───┘       └────────────────────────────────|
 |╭ Today ──────╮╭ Open ──────╮╭ This week ──╮|
 |│      2      ││      5     ││      2      │|

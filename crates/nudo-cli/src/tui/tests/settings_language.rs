@@ -32,7 +32,7 @@ fn snapshot(lang: &str, source: Source) -> Snapshot {
 fn on_language_row(snapshot: Snapshot) -> Fixture {
     let mut f = standard(80, 24);
     f.press(KeyCode::Char('p'));
-    f.press(KeyCode::Char('4'));
+    f.press(KeyCode::Char('1'));
     f.app.set_settings(snapshot);
     while f.app.dashboard().setting() != Setting::Lang {
         f.press(KeyCode::Down);

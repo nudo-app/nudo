@@ -22,10 +22,10 @@ fn opened() -> Fixture {
 }
 
 #[test]
-fn p_opens_it_on_the_current_project_in_labels() {
+fn p_opens_it_on_the_current_project_in_settings() {
     let f = opened();
     assert_eq!(f.app.dashboard().project(), Some(f.nudo));
-    assert_eq!(f.app.dashboard().tab(), DashboardTab::Labels);
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Settings);
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn tab_and_shift_tab_cycle_through_the_tabs_and_wrap() {
         seen.push(f.app.dashboard().tab());
     }
     assert_eq!(seen[..5], DashboardTab::ALL);
-    assert_eq!(seen[5], DashboardTab::Labels, "it wraps around");
+    assert_eq!(seen[5], DashboardTab::Settings, "it wraps around");
     f.press(KeyCode::BackTab);
     assert_eq!(f.app.dashboard().tab(), DashboardTab::About);
 }
@@ -80,10 +80,10 @@ fn the_digits_pick_a_tab() {
 #[test]
 fn it_remembers_the_last_tab_for_the_session() {
     let mut f = opened();
-    char_key(&mut f, '4');
+    char_key(&mut f, '3');
     f.press(KeyCode::Esc);
     char_key(&mut f, 'p');
-    assert_eq!(f.app.dashboard().tab(), DashboardTab::Settings);
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Labels);
 }
 
 #[test]
@@ -310,6 +310,7 @@ fn the_help_lists_p() {
 fn snapshot_wide() {
     let mut f = standard(80, 24);
     char_key(&mut f, 'p');
+    char_key(&mut f, '3');
     assert_screen(
         "dashboard_labels",
         "the dashboard open on the Labels tab, empty",
@@ -321,7 +322,7 @@ fn snapshot_wide() {
 fn snapshot_with_another_tab() {
     let mut f = standard(80, 12);
     char_key(&mut f, 'p');
-    char_key(&mut f, '3');
+    char_key(&mut f, '4');
     assert_screen(
         "dashboard_factory",
         "the dashboard open on the Factory tab, empty",
@@ -350,11 +351,11 @@ fn narrow_on_the_last_tab_it_fills_to_the_left_with_no_arrow_on_the_right() {
     let screen = f.screen();
     let tabs = screen.lines().nth(2).unwrap_or_default();
     assert!(
-        tabs.contains("‹") && tabs.contains("Settings") && tabs.contains("About"),
+        tabs.contains("‹") && tabs.contains("Factory") && tabs.contains("About"),
         "{screen}"
     );
     assert!(tabs.contains("5/5") && !tabs.contains("›"), "{screen}");
-    assert!(!tabs.contains("Factory"), "{screen}");
+    assert!(!tabs.contains("Labels"), "{screen}");
 }
 
 #[test]
@@ -368,4 +369,17 @@ fn wide_every_tab_shows_with_no_arrows_or_counter() {
         "{screen}"
     );
     assert!(!tabs.contains("‹") && !tabs.contains("1/5"), "{screen}");
+}
+
+#[test]
+fn a_click_on_the_settings_tab_asks_a_remote_server_for_its_backups_folder() {
+    let mut f = standard(100, 24);
+    f.app.set_server_is_local(false);
+    f.press(KeyCode::Char('p'));
+    f.press(KeyCode::Char('2'));
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Stats);
+    f.screen();
+    let settings = tab_at(&f, 0).expect("the settings tab");
+    assert_eq!(click(&mut f.app, settings), Some(Effect::Reload));
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Settings);
 }

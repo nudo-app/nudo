@@ -449,11 +449,10 @@ tui-project-tasks =
     } ({ $parts })
 tui-confirm-delete-task = Aufgabe { $name } löschen? y/n
 tui-confirm-delete-comment = Kommentar { $name } löschen? y/n
-# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
-tui-confirm-answer = { $name } auf { $id } antworten? y/n
 # What a question without buttons says once answered, or withdrawn.
 tui-question-answered = beantwortet
 tui-question-withdrawn = zurückgezogen
+tui-question-send = Senden
 tui-confirm-delete-dependency = Abhängigkeit von { $name } entfernen? y/n
 tui-confirm-delete-dependent = { $name } nicht mehr von dieser Aufgabe abhängig machen? y/n
 tui-confirm-delete-task-subtasks = Aufgabe { $name } und { $subtasks } löschen? y/n
@@ -740,23 +739,17 @@ tui-settings-scope = Diese Einstellungen gelten für alle Projekte.
 tui-settings-theme = Theme
 tui-settings-density = Dichte
 tui-settings-icons = Symbole
-tui-settings-blink = Blinken
-tui-settings-stage-pill = Phasen-Pille
 tui-settings-key-hints = Tastenhinweise
 tui-settings-density-compact = kompakt
 tui-settings-density-comfortable = geräumig
 tui-settings-on = an
 tui-settings-off = aus
-tui-settings-source-file = Datei
-tui-settings-source-default = Standard
 tui-settings-fixed-by-env = festgelegt durch { $var }
 tui-settings-fixed-status = { $var } ist in der Umgebung gesetzt und hat deshalb Vorrang vor der Konfigurationsdatei.
 tui-settings-no-config = Es gibt keinen Pfad für die Konfigurationsdatei, daher lässt sich hier nichts ändern.
 tui-settings-help-theme = Die Farben der TUI.
 tui-settings-help-density = Wie viel Platz die Liste zwischen den Zeilen lässt.
 tui-settings-help-icons = Nerd-Font-Symbole. Siehst du unten Kästchen, installiere eine Nerd Font und wähle sie im Terminal, oder schalte die Symbole aus.
-tui-settings-help-blink = Lässt das Symbol von Aufgaben in einer laufenden Phase blinken (die, die das Theme markiert); aus, bleibt es ruhig.
-tui-settings-help-stage-pill = Zeigt die Phase als Pille mit ihrem Namen, als erste der Pillen der Aufgabe; aus, bleibt nur das Symbol.
 tui-settings-help-key-hints = Zeigt unten die Tasten der Aufgabenliste; aus, geht ihre Zeile an die Bereiche und ? öffnet weiterhin die Hilfe. Das Dashboard, die Suche und die Popups behalten ihre.
 tui-settings-icons-sample = Beispiel:
 

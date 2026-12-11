@@ -33,7 +33,7 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         }
         _ => return in_tab(app, tab, key),
     }
-    (app.dashboard_needs_stats() || app.dashboard_needs_server_backup()).then_some(Effect::Reload)
+    app.dashboard_needs_reload().then_some(Effect::Reload)
 }
 
 fn in_tab(app: &mut App, tab: DashboardTab, key: KeyEvent) -> Option<Effect> {

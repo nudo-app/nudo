@@ -263,18 +263,18 @@ fn f_goes_through_task_and_web_links_in_reading_order() {
             &LinkTo::Url(open_url("mailto:ana@example.com")),
         ]
     );
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.press(KeyCode::Enter), None);
     assert_eq!(
         f.app.take_link_to_open(),
         Some(open_url("https://example.com/d"))
     );
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today), "it stays");
-    f.press(KeyCode::Char('F'));
+    f.press(KeyCode::Char('['));
     assert_eq!(f.app.detail().link(), Some(2), "before the first, the last");
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.app.detail().link(), Some(0), "past the last, the first");
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     f.press(KeyCode::Enter);
     assert_eq!(f.app.take_link_to_open(), None);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.late), "followed");
@@ -284,7 +284,7 @@ fn f_goes_through_task_and_web_links_in_reading_order() {
 fn enter_on_a_chosen_web_link_over_ssh_copies_it() {
     let mut f = opened_at_size("[the docs](https://example.com/docs)");
     f.app.set_over_ssh(true);
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     f.press(KeyCode::Enter);
     assert_eq!(f.app.take_link_to_open(), None);
     assert_eq!(
@@ -303,8 +303,8 @@ fn a_wrapped_web_link_is_one_stop_reversed_on_every_row() {
     assert_eq!(text.links.len(), 1);
     let pieces = text.links[0].pieces.clone();
     assert!(pieces.len() > 1, "it wraps: {pieces:?}");
-    f.press(KeyCode::Char('f'));
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
+    f.press(KeyCode::Char(']'));
     assert_eq!(f.app.detail().link(), Some(0), "one stop");
     let buffer = drawn(&mut f.app);
     let text = f.app.frame_map().detail_text.as_ref().unwrap();
@@ -341,7 +341,7 @@ fn a_remote_link_a_note_and_a_comment_are_chosen_in_reading_order_and_open_their
         [remote, note, comment_url].map(|u| LinkTo::Url(open_url(u)))
     );
     for (n, url) in [remote, note, comment_url].into_iter().enumerate() {
-        f.press(KeyCode::Char('f'));
+        f.press(KeyCode::Char(']'));
         assert_eq!(f.app.detail().link(), Some(n));
         f.screen();
         assert_eq!(click_url(&mut f, url, KeyModifiers::NONE), None);
@@ -416,7 +416,7 @@ fn a_path_that_exists_is_a_file_hyperlink_and_one_that_does_not_is_plain_text() 
 #[test]
 fn enter_on_a_path_opens_it_and_over_ssh_copies_its_address() {
     let (_dir, root, mut f) = with_paths();
-    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char(']'));
     f.press(KeyCode::Enter);
     assert_eq!(
         f.app.take_link_to_open(),

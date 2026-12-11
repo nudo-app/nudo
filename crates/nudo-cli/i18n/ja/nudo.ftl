@@ -428,11 +428,10 @@ tui-confirm-delete-project = プロジェクト { $name } と{ $tasks }を削除
 tui-project-tasks = そのタスク { $total } 件（{ $parts }）
 tui-confirm-delete-task = タスク { $name } を削除しますか？ y/n
 tui-confirm-delete-comment = コメント { $name } を削除しますか？ y/n
-# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
-tui-confirm-answer = { $id } に { $name } と回答しますか？ y/n
 # What a question without buttons says once answered, or withdrawn.
 tui-question-answered = 回答済み
 tui-question-withdrawn = 取り下げ済み
+tui-question-send = 送信
 tui-confirm-delete-dependency = { $name } への依存を削除しますか？ y/n
 tui-confirm-delete-dependent = { $name } のこのタスクへの依存を削除しますか？ y/n
 tui-confirm-delete-task-subtasks = タスク { $name } と{ $subtasks }を削除しますか？ y/n
@@ -707,23 +706,17 @@ tui-settings-scope = この設定はすべてのプロジェクトに適用さ�
 tui-settings-theme = テーマ
 tui-settings-density = 密度
 tui-settings-icons = アイコン
-tui-settings-blink = 点滅
-tui-settings-stage-pill = ステージのピル
 tui-settings-key-hints = キーのヒント
 tui-settings-density-compact = コンパクト
 tui-settings-density-comfortable = ゆったり
 tui-settings-on = オン
 tui-settings-off = オフ
-tui-settings-source-file = ファイル
-tui-settings-source-default = 既定
 tui-settings-fixed-by-env = { $var } で固定
 tui-settings-fixed-status = { $var } が環境に設定されているため、設定ファイルより優先されます。
 tui-settings-no-config = 設定ファイルのパスがないため、ここでは何も変更できません。
 tui-settings-help-theme = TUI の色。
 tui-settings-help-density = リストの行間の広さ。
 tui-settings-help-icons = Nerd Font のアイコン。下に四角が見える場合は、Nerd Font をインストールしてターミナルで選ぶか、アイコンをオフにしてください。
-tui-settings-help-blink = 作業中のステージにあるタスクの記号を点滅させます（テーマが指定するもの）。オフにすると動きません。
-tui-settings-help-stage-pill = ステージを名前付きのピルとして、タスクのピルの先頭に表示します。オフにすると記号だけが残ります。
 tui-settings-help-key-hints = タスク一覧のキーを下部に表示します。オフでもその行はパネルに回り、? でヘルプを開けます。ダッシュボード、検索、ポップアップのヒントは表示されたままです。
 tui-settings-icons-sample = サンプル:
 

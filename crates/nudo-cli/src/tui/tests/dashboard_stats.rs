@@ -19,7 +19,7 @@ fn slot(back: u64, count: u32) -> CompletionSlot {
 /// The fixture with the Stats tab shown and nothing loaded for it yet.
 fn on_stats(width: u16, height: u16) -> Fixture {
     let mut f = standard(width, height);
-    assert_eq!(f.press(KeyCode::Char('p')), None);
+    f.press(KeyCode::Char('p'));
     assert_eq!(f.press(KeyCode::Char('2')), Some(Effect::Reload));
     f
 }

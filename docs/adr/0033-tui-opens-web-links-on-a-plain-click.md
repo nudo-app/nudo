@@ -1,6 +1,6 @@
 # 0033. The TUI opens web, mail and file links on a plain click
 
-- Status: Accepted; amends 0032
+- Status: Accepted; amends 0032; amended by [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md)
 - Date: 2026-11-13
 
 ## Context

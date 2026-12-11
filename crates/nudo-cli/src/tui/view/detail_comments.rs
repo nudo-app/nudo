@@ -9,7 +9,7 @@
 //! moved to it.
 
 use chrono::{Local, NaiveDate};
-use nudo_core::model::{Comment, Rgb, Task};
+use nudo_core::model::{Comment, CommentId, Rgb, Task};
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -65,6 +65,8 @@ pub(super) struct CommentsProps<'a> {
     pub theme: Theme,
     /// The subtask or comment the keys act on.
     pub highlighted: Option<DetailItem>,
+    /// The option picked for an open question, not sent yet.
+    pub picked: Option<(CommentId, usize)>,
     /// The short ids that name another task, drawn as links.
     pub refs: &'a TaskRefs,
     /// Whether Nerd Font icons are shown.
@@ -77,7 +79,7 @@ pub(super) struct CommentsProps<'a> {
 /// tab's lines show the button that adds a comment when it fits. Where the buttons are, and
 /// the line of the closing rule, come back with them.
 pub(super) fn comment_lines(props: &CommentsProps, width: usize, first: usize) -> LaidComments {
-    let comments = &props.task.comments;
+    let comments = props.task.threaded_comments();
     let on_button = props.highlighted == Some(DetailItem::CommentButton);
     let style = if on_button {
         props.theme.selection().fg(props.theme.accent())
@@ -109,7 +111,7 @@ pub(super) fn comment_lines(props: &CommentsProps, width: usize, first: usize) -
         })
         .collect();
     let mut links = Vec::new();
-    for comment in comments {
+    for &comment in &comments {
         let item = Some(DetailItem::Comment(comment.id));
         let (rows, comment_links, spots) = one_comment(props, comment, width);
         let ids = hyperlink::count(&links);
@@ -287,16 +289,24 @@ fn byline_lines(
     icons: bool,
     theme: Theme,
 ) -> (Vec<Line<'static>>, Vec<ButtonAt>) {
-    // An icon takes a column and is followed by a space, which the font may need.
-    let (edit, delete) = if icons {
-        (
-            format!("{} ", super::icons::EDIT),
-            format!("{} ", super::icons::DELETE),
-        )
+    // An icon takes a column and is followed by a space, which the font may need. Reply
+    // is the last, at the right edge.
+    let glyphs = if icons {
+        [
+            super::icons::EDIT,
+            super::icons::DELETE,
+            super::icons::REPLY,
+        ]
+        .map(|icon| format!("{icon} "))
     } else {
-        ("✎".to_string(), "✕".to_string())
+        ["✎", "✕", "↩"].map(str::to_string)
     };
-    let buttons = edit.width() + GAP + delete.width();
+    let kinds = [
+        DetailButton::Edit(comment.id),
+        DetailButton::Delete(comment.id),
+        DetailButton::Reply(comment.id),
+    ];
+    let buttons = glyphs.iter().map(|g| g.width() + GAP).sum::<usize>() - GAP;
     let author: String = comment.author.chars().filter(|c| !c.is_control()).collect();
     let author = author.trim();
     let author_style = Style::new()
@@ -323,16 +333,18 @@ fn byline_lines(
     if used + GAP + buttons <= width {
         let button = Style::new().fg(theme.accent());
         spans.push(Span::raw(" ".repeat(width - used - buttons)));
-        spans.push(Span::styled(edit.clone(), button));
-        spans.push(Span::raw(" ".repeat(GAP)));
-        spans.push(Span::styled(delete.clone(), button));
-        spots.push((
-            DetailButton::Edit(comment.id),
-            line,
-            delete.width() + GAP,
-            edit.width(),
-        ));
-        spots.push((DetailButton::Delete(comment.id), line, 0, delete.width()));
+        // Columns from the right edge to the end of the button being placed.
+        let mut right = buttons;
+        for (n, (glyph, kind)) in glyphs.into_iter().zip(kinds).enumerate() {
+            if n > 0 {
+                spans.push(Span::raw(" ".repeat(GAP)));
+                right -= GAP;
+            }
+            let w = glyph.width();
+            right -= w;
+            spots.push((kind, line, right, w));
+            spans.push(Span::styled(glyph, button));
+        }
     }
     lines.push(Line::from(spans));
     (lines, spots)
@@ -363,7 +375,11 @@ fn one_comment(props: &CommentsProps, comment: &Comment, width: usize) -> OneCom
         .map(|link| link.clone().shifted(lines.len(), 0, 0))
         .collect();
     lines.extend(body.rows.iter().cloned());
-    let question = detail_question::question_rows(comment, props.task, width, props.theme);
+    let picked = (props.picked)
+        .filter(|(question, _)| *question == comment.id)
+        .map(|(_, option)| option);
+    let question =
+        detail_question::question_rows(comment, props.task, (width, picked), props.theme);
     spots.extend(
         (question.buttons.into_iter())
             .map(|(kind, line, right, w)| (kind, lines.len() + line, right, w)),
@@ -465,6 +481,7 @@ mod tests {
             today: "2026-10-19".parse().unwrap(),
             theme: Theme::default(),
             highlighted,
+            picked: None,
             refs: Box::leak(Box::default()),
             icons,
         }
@@ -628,7 +645,7 @@ mod tests {
             .iter()
             .filter(|s| s.style.fg == Some(theme.accent()))
             .collect();
-        assert_eq!(buttons.len(), 2);
+        assert_eq!(buttons.len(), 3);
     }
 
     #[test]
@@ -704,7 +721,7 @@ mod tests {
     }
 
     #[test]
-    fn fallback_buttons_are_a_pencil_and_a_cross_on_the_byline() {
+    fn fallback_buttons_are_a_pencil_a_cross_and_a_reply_arrow_on_the_byline() {
         let t = commented(&["ana"], &["one"]);
         let date = moment_of(&t);
         let wide = laid(&t, 40, None);
@@ -713,7 +730,8 @@ mod tests {
             byline.starts_with(&format!("ana{SEPARATOR}{date}")),
             "{byline:?}"
         );
-        assert!(byline.ends_with("✎  ✕"), "{byline:?}");
+        let gap = " ".repeat(GAP);
+        assert!(byline.ends_with(&format!("✎{gap}✕{gap}↩")), "{byline:?}");
         assert_eq!(byline.width(), 40);
         let id = t.comments[0].id;
         let buttons: Vec<_> = wide
@@ -721,16 +739,16 @@ mod tests {
             .iter()
             .filter(|b| b.kind != DetailButton::Add)
             .collect();
-        assert_eq!(buttons.len(), 2);
-        // The buttons are on the byline's row, the delete one at the edge.
+        // The buttons are on the byline's row, the reply one at the edge.
         assert!(buttons.iter().all(|b| b.line == 4));
+        let spots: Vec<_> = buttons.iter().map(|b| (b.kind, b.right, b.width)).collect();
         assert_eq!(
-            (buttons[1].kind, buttons[1].right, buttons[1].width),
-            (DetailButton::Delete(id), 0, 1)
-        );
-        assert_eq!(
-            (buttons[0].kind, buttons[0].right, buttons[0].width),
-            (DetailButton::Edit(id), 1 + GAP, 1)
+            spots,
+            [
+                (DetailButton::Edit(id), 2 + 2 * GAP, 1),
+                (DetailButton::Delete(id), 1 + GAP, 1),
+                (DetailButton::Reply(id), 0, 1)
+            ]
         );
     }
 
@@ -747,7 +765,8 @@ mod tests {
         // The date and the short id are all that is left beside the separator.
         assert_eq!(texts[5].matches(SEPARATOR).count(), 1, "{texts:?}");
         assert!(texts[5].contains(&t.comments[0].short_id()), "{texts:?}");
-        assert!(texts[5].ends_with("✎  ✕"), "{texts:?}");
+        let gap = " ".repeat(GAP);
+        assert!(texts[5].ends_with(&format!("✎{gap}✕{gap}↩")), "{texts:?}");
         assert!(texts[6].starts_with('╌'), "the rule under both: {texts:?}");
         assert!(
             two.buttons
@@ -778,11 +797,17 @@ mod tests {
     }
 
     #[test]
-    fn with_icons_the_buttons_are_a_pencil_and_a_trash_can_each_before_a_space() {
+    fn with_icons_the_buttons_are_a_pencil_a_trash_can_and_a_reply_each_before_a_space() {
         let t = commented(&["ana"], &["one"]);
         let laid = comment_lines(&props(&t, true, None), 40, 0);
         let byline = text(&laid.lines[4].0.0);
-        let tail = format!("{} {}{} ", icons::EDIT, " ".repeat(GAP), icons::DELETE);
+        let gap = " ".repeat(GAP);
+        let tail = format!(
+            "{} {gap}{} {gap}{} ",
+            icons::EDIT,
+            icons::DELETE,
+            icons::REPLY
+        );
         assert!(byline.ends_with(&tail), "{byline:?}");
         assert_eq!(byline.width(), 40);
         let buttons: Vec<_> = laid
@@ -790,8 +815,9 @@ mod tests {
             .iter()
             .filter(|b| b.kind != DetailButton::Add)
             .collect();
-        assert_eq!((buttons[1].right, buttons[1].width), (0, 2));
-        assert_eq!((buttons[0].right, buttons[0].width), (2 + GAP, 2));
+        assert_eq!((buttons[2].right, buttons[2].width), (0, 2));
+        assert_eq!((buttons[1].right, buttons[1].width), (2 + GAP, 2));
+        assert_eq!((buttons[0].right, buttons[0].width), (4 + 2 * GAP, 2));
     }
 
     #[test]

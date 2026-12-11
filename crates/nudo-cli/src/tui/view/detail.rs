@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use chrono::NaiveDate;
 use nudo_core::config::Density;
-use nudo_core::model::Task;
+use nudo_core::model::{CommentId, Task};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::Style;
@@ -55,6 +55,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub subtask_counts: (usize, usize),
     /// The subtask, the comment or the link the keys act on.
     pub highlighted: Option<DetailItem>,
+    /// The option picked for an open question, not sent yet.
+    pub picked: Option<(CommentId, usize)>,
     /// The highlight has just moved to a comment or a link: scroll it into sight.
     pub reveal: bool,
     /// The short ids in its notes and comments that name another task, drawn as links.
@@ -71,8 +73,6 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub today: NaiveDate,
     pub theme: Theme,
     pub icons: bool,
-    /// The subtasks show their stage as a pill (`tui.stage_pill`).
-    pub stage_pill: bool,
     /// The look of a blinking task symbol in this frame: the open task's and its subtasks'.
     pub blink: BlinkPhase,
     /// The comfortable one spaces the subtasks like the list's tasks.
@@ -384,6 +384,7 @@ impl DetailPane<'_> {
             today: self.today,
             theme: self.theme,
             highlighted: self.highlighted,
+            picked: self.picked,
             refs: &self.refs,
             icons: self.icons,
         };
@@ -507,6 +508,7 @@ mod tests {
             ),
             subtasks,
             highlighted: None,
+            picked: None,
             reveal: false,
             refs: TaskRefs::default(),
             unloaded: Vec::new(),
@@ -516,7 +518,6 @@ mod tests {
             today: day("2026-10-19"),
             theme: Theme::default(),
             icons: false,
-            stage_pill: false,
             blink: BlinkPhase::Steady,
             density: Density::Compact,
             ids: false,
@@ -949,10 +950,7 @@ mod tests {
         let area = Rect::new(0, 0, 40, 30);
         for (icons, marks) in [
             (false, " ≡ ❝"),
-            (
-                true,
-                " \u{eb26} \u{a0}·\u{a0}\u{eac7} \u{a0}·\u{a0}\u{e725} ",
-            ),
+            (true, " \u{eb26} \u{a0}\u{eac7} \u{a0}\u{e725} "),
         ] {
             let mut buf = Buffer::empty(area);
             let mut pane = pane(&parent, subtasks.to_vec());

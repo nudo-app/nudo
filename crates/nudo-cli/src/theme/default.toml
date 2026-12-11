@@ -97,7 +97,6 @@ code = { dark = { fg = "#b1b9f9" }, light = { fg = "#5769f7" } }
 # The mark of a task (`○`) in each stage. A task with no stage keeps the mark it has.
 # `blink = true` makes the mark alternate between `○` and `●` in the stage colour; it sits
 # beside `dark` and `light`, and a theme that extends this one inherits it unless it sets it.
-# `tui.blink = false` stops every blinking.
 [stages]
 open = { dark = { fg = 87 }, light = { fg = 30 } }
 refinement = { dark = { fg = 226 }, light = { fg = 136 } }

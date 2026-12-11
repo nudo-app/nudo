@@ -3,6 +3,8 @@
 
 use nudo_core::model::{Comment, CommentId, Task, TaskId};
 
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
 use super::{App, focus::Focus};
 
 /// What the highlight in the open task is on: a subtask, which the keys for a task act on
@@ -57,6 +59,8 @@ struct OpenTask {
     /// Where the comment at the top of the screen was in the last frame, when the screen is
     /// in the comments.
     anchor: Option<CommentAnchor>,
+    /// The option picked for an open question, counted from 0, which its send button writes.
+    picked: Option<(CommentId, usize)>,
 }
 
 #[derive(Default)]
@@ -127,7 +131,28 @@ impl Detail {
             from_parent: None,
             alone: false,
             anchor: None,
+            picked: None,
         });
+    }
+
+    /// The option picked for an open question of the open task, not sent yet.
+    pub fn picked(&self) -> Option<(CommentId, usize)> {
+        self.open.as_ref()?.picked
+    }
+
+    /// Picks `option` of `question`, or takes the pick off when it was already the one.
+    pub(super) fn pick(&mut self, question: CommentId, option: usize) {
+        if let Some(open) = &mut self.open {
+            let again = open.picked == Some((question, option));
+            open.picked = (!again).then_some((question, option));
+        }
+    }
+
+    /// Forgets the picked option.
+    pub(super) fn unpick(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.picked = None;
+        }
     }
 
     /// The comment the last frame had at the top of the screen, if it was in the comments.
@@ -219,7 +244,7 @@ impl App {
         self.detail.set_from_parent(parent);
     }
 
-    /// Moves the keys to the open task from the mouse or from `f`/`F`. Arriving from
+    /// Moves the keys to the open task from the mouse or from `]`/`[`. Arriving from
     /// another panel is an entry from the list, so the origin is forgotten; a click while
     /// the keys are already there keeps it.
     pub(in crate::tui) fn enter_open_detail(&mut self) {
@@ -250,6 +275,41 @@ impl App {
     /// Highlights a comment of the open task, or nothing.
     pub(in crate::tui) fn highlight_comment(&mut self, id: Option<CommentId>) {
         self.detail.highlight(id.map(DetailItem::Comment));
+    }
+
+    /// Picks `option` of the open question `question`, or takes the pick off when it was
+    /// already the one; nothing is written until it is sent.
+    pub(in crate::tui) fn pick_answer(&mut self, question: CommentId, option: usize) {
+        self.detail.pick(question, option);
+    }
+
+    /// Forgets the picked option, once it is sent.
+    pub(in crate::tui) fn unpick_answer(&mut self) {
+        self.detail.unpick();
+    }
+
+    /// Forgets the picked option once its question is no longer open, answered or withdrawn
+    /// elsewhere, so that it does not come back if the question opens again.
+    pub(super) fn drop_stale_pick(&mut self) {
+        let Some((question, _)) = self.detail.picked() else {
+            return;
+        };
+        let open =
+            (self.open_task()).is_some_and(|t| t.open_questions().iter().any(|c| c.id == question));
+        if !open {
+            self.detail.unpick();
+        }
+    }
+
+    /// Whether `key` is the `enter` that sends the option picked for the highlighted
+    /// question, which writes, so it waits like any other key that does.
+    pub(in crate::tui) fn enter_sends_answer(&self, key: KeyEvent) -> bool {
+        let held = KeyModifiers::CONTROL | KeyModifiers::ALT;
+        let highlighted = self.detail_comment().map(|c| c.id);
+        key.code == KeyCode::Enter
+            && !key.modifiers.intersects(held)
+            && self.focus == Focus::Detail
+            && (self.detail.picked()).is_some_and(|(question, _)| highlighted == Some(question))
     }
 
     /// A comment of the open task.

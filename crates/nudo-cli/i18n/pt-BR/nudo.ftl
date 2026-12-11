@@ -449,11 +449,10 @@ tui-project-tasks =
     } ({ $parts })
 tui-confirm-delete-task = Excluir a tarefa { $name }? y/n
 tui-confirm-delete-comment = Excluir o comentário { $name }? y/n
-# Asked before answering a question with one of its options (`1`-`9`); `$name` is the option, `$id` the question's short ID.
-tui-confirm-answer = Responder { $name } a { $id }? y/n
 # What a question without buttons says once answered, or withdrawn.
 tui-question-answered = respondida
 tui-question-withdrawn = retirada
+tui-question-send = Enviar
 tui-confirm-delete-dependency = Remover a dependência de { $name }? y/n
 tui-confirm-delete-dependent = Fazer { $name } deixar de depender desta tarefa? y/n
 tui-confirm-delete-task-subtasks = Excluir a tarefa { $name } e { $subtasks }? y/n
@@ -748,23 +747,17 @@ tui-settings-scope = Estas configurações valem para todos os projetos.
 tui-settings-theme = Tema
 tui-settings-density = Densidade
 tui-settings-icons = Ícones
-tui-settings-blink = Piscar
-tui-settings-stage-pill = Etiqueta de etapa
 tui-settings-key-hints = Atalhos
 tui-settings-density-compact = compacta
 tui-settings-density-comfortable = confortável
 tui-settings-on = sim
 tui-settings-off = não
-tui-settings-source-file = arquivo
-tui-settings-source-default = padrão
 tui-settings-fixed-by-env = fixado por { $var }
 tui-settings-fixed-status = { $var } está definida no ambiente, então prevalece sobre o arquivo de configuração.
 tui-settings-no-config = Não há caminho para o arquivo de configuração, então nada pode ser alterado aqui.
 tui-settings-help-theme = As cores da TUI.
 tui-settings-help-density = Quanto espaço a lista deixa entre as linhas.
 tui-settings-help-icons = Ícones Nerd Font. Se você vir quadrados abaixo, instale uma Nerd Font e escolha-a no terminal, ou desative os ícones.
-tui-settings-help-blink = Faz o símbolo das tarefas em uma etapa de trabalho piscar (as que o tema marca); desligado, fica parado.
-tui-settings-help-stage-pill = Mostra a etapa como uma etiqueta com seu nome, a primeira das da tarefa; desligado, só o símbolo permanece.
 tui-settings-help-key-hints = Mostra embaixo as teclas da lista de tarefas; desligado, a linha delas vai para os painéis e ? ainda abre a ajuda. O painel do projeto, a busca e os popups mantêm as suas.
 tui-settings-icons-sample = Amostra:
 

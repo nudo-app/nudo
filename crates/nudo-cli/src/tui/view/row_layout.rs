@@ -46,8 +46,6 @@ pub(in crate::tui) struct RowContext<'a> {
     pub today: NaiveDate,
     pub theme: Theme,
     pub icons: bool,
-    /// A task shows its stage as a pill (`tui.stage_pill`).
-    pub stage_pill: bool,
     /// The look of a blinking task symbol in this frame.
     pub blink: BlinkPhase,
     pub density: Density,
@@ -125,13 +123,8 @@ impl<'a> ListRows<'a> {
 
     /// The stage pill of a task, which goes first, when it shows one (see [`stage_to_show`]).
     fn stage_pill(&mut self, task: &Task) -> Option<Pill> {
-        let RowContext {
-            theme,
-            stage_pill,
-            icons,
-            ..
-        } = self.context;
-        let stage = stage_to_show(task).filter(|_| stage_pill)?;
+        let RowContext { theme, icons, .. } = self.context;
+        let stage = stage_to_show(task)?;
         let pill = self
             .stages
             .entry(stage)
@@ -415,7 +408,7 @@ pub(super) fn pill_room(width: usize, left_width: usize) -> usize {
 }
 
 /// The marks after the title of a task with notes, comments or links: the plain ones of
-/// [`crate::marks`], or their icons set a middle dot apart.
+/// [`crate::marks`], or their icons set apart by `icons::MARK_GAP`.
 pub(super) fn row_marks(task: &Task, icons: bool) -> Cow<'static, str> {
     let plain = crate::marks::marks(task);
     if !icons || plain.is_empty() {
@@ -557,7 +550,6 @@ pub(super) mod testing {
                 today: "2026-10-19".parse().unwrap(),
                 theme: Theme::default(),
                 icons: false,
-                stage_pill: false,
                 blink: BlinkPhase::Steady,
                 density: Density::Compact,
                 global,
@@ -743,14 +735,14 @@ mod tests {
         let task = marked(2, true, 1);
         assert_eq!(
             row_marks(&task, true),
-            " \u{eb26} \u{a0}·\u{a0}\u{eac7} \u{a0}·\u{a0}\u{e725} "
+            " \u{eb26} \u{a0}\u{eac7} \u{a0}\u{e725} "
         );
     }
 
     #[test]
-    fn row_marks_set_the_icons_apart_with_a_middle_dot() {
+    fn row_marks_set_the_icons_apart_with_a_non_breaking_space() {
         let (n, c, g) = ("\u{eb26}", "\u{eac7}", "\u{e725}");
-        let gap = "\u{20}\u{a0}·\u{a0}";
+        let gap = "\u{20}\u{a0}";
         for (notes, comments, links, marks) in [
             (true, 0, 0, format!(" {n} ")),
             (false, 1, 0, format!(" {c} ")),
@@ -765,7 +757,7 @@ mod tests {
             assert!(got.ends_with(' '));
             assert_eq!(got.width(), marks.chars().count());
         }
-        assert_eq!(row_marks(&marked(1, true, 1), true).width(), 13);
+        assert_eq!(row_marks(&marked(1, true, 1), true).width(), 9);
     }
 
     #[test]
@@ -778,10 +770,10 @@ mod tests {
     fn open_questions_have_an_icon_that_follows_the_others() {
         let mut task = marked(0, false, 1);
         task.comments[0].kind = nudo_core::model::CommentKind::Question;
-        let gap = "\u{20}\u{a0}·\u{a0}";
+        let gap = "\u{20}\u{a0}";
         let got = row_marks(&task, true);
         assert_eq!(got, format!(" \u{eac7}{gap}{} ", icons::QUESTION));
-        assert_eq!(got.width(), 8);
+        assert_eq!(got.width(), 6);
         assert_eq!(row_marks(&task, false), " ❝ ⁇");
     }
 

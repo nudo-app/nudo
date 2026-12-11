@@ -62,8 +62,6 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         (true, Setting::Theme) => fl!("tui-settings-help-theme"),
         (true, Setting::Density) => fl!("tui-settings-help-density"),
         (true, Setting::Icons) => fl!("tui-settings-help-icons"),
-        (true, Setting::Blink) => fl!("tui-settings-help-blink"),
-        (true, Setting::StagePill) => fl!("tui-settings-help-stage-pill"),
         (true, Setting::KeyHints) => fl!("tui-settings-help-key-hints"),
         (true, Setting::Lang) => fl!("tui-settings-help-language"),
         (true, Setting::Server) => fl!("tui-settings-help-server"),
@@ -107,8 +105,8 @@ fn row(app: &App, setting: Setting, backups_on: bool) -> Row {
         _ if remote => fl!("tui-settings-backup-remote-note"),
         _ if idle => fl!("tui-settings-backup-off-note"),
         Source::Env => fl!("tui-settings-fixed-by-env", var = setting.env()),
-        Source::File => fl!("tui-settings-source-file"),
-        Source::Default => fl!("tui-settings-source-default"),
+        // Where an ordinary value comes from says nothing worth the room.
+        Source::File | Source::Default => String::new(),
     };
     let fallback = setting == Setting::Author && entry.value.is_empty();
     let value = match (remote, dashboard.server_backup()) {
@@ -134,8 +132,6 @@ fn label(setting: Setting) -> String {
         Setting::Theme => fl!("tui-settings-theme"),
         Setting::Density => fl!("tui-settings-density"),
         Setting::Icons => fl!("tui-settings-icons"),
-        Setting::Blink => fl!("tui-settings-blink"),
-        Setting::StagePill => fl!("tui-settings-stage-pill"),
         Setting::KeyHints => fl!("tui-settings-key-hints"),
         Setting::Lang => fl!("tui-settings-language"),
         Setting::Server => fl!("tui-settings-server"),
@@ -186,21 +182,11 @@ fn shown(setting: Setting, value: &str) -> String {
         (Setting::Density, "compact") => fl!("tui-settings-density-compact"),
         (Setting::Density, "comfortable") => fl!("tui-settings-density-comfortable"),
         (
-            Setting::Icons
-            | Setting::Blink
-            | Setting::StagePill
-            | Setting::KeyHints
-            | Setting::BackupEnabled
-            | Setting::Autostart,
+            Setting::Icons | Setting::KeyHints | Setting::BackupEnabled | Setting::Autostart,
             "true",
         ) => fl!("tui-settings-on"),
         (
-            Setting::Icons
-            | Setting::Blink
-            | Setting::StagePill
-            | Setting::KeyHints
-            | Setting::BackupEnabled
-            | Setting::Autostart,
+            Setting::Icons | Setting::KeyHints | Setting::BackupEnabled | Setting::Autostart,
             "false",
         ) => fl!("tui-settings-off"),
         (Setting::Lang, "") => fl!("tui-settings-language-auto"),

@@ -9,7 +9,7 @@
 //! subtask opens in its parent, highlighted. [`History`] remembers where each link was
 //! followed from, for `-` to go back there.
 //!
-//! From the keyboard, `f` and `F` choose the next or the previous link the detail drew, to
+//! From the keyboard, `]` and `[` choose the next or the previous link the detail drew, to
 //! a task or not, and `enter` follows the chosen one. A web, mail or file link, clicked or
 //! chosen, goes to the system's opener; over SSH, where that would open it on the wrong
 //! machine, its address is copied instead, for the terminal's modifier-click (ADR 0033).
@@ -104,7 +104,7 @@ impl App {
         self.reached(reached)
     }
 
-    /// `f` (`forward`) or `F`: chooses the link after or before the chosen one in the open
+    /// `]` (`forward`) or `[`: chooses the link after or before the chosen one in the open
     /// task, going round at the ends; with none chosen, the first or the
     /// last. A task with no links says so.
     pub(in crate::tui) fn step_link(&mut self, forward: bool) {

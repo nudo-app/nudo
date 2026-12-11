@@ -5,7 +5,7 @@ description: "40x14: the narrow list with icons, the sidebar button as an icon"
 |   nudo  (/srv/code/nudo)             |
 | done: today ✕                          |
 |                                        |
-|   ──────────         ─────────────|
+|   ───────   ─   ─   ─   ──────────|
 | ⏷  Overdue  1                        █|
 |▌  ○ late one                          █|
 |▌    ⏰ 15 Oct                          |

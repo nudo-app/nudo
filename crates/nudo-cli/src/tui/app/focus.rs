@@ -52,6 +52,8 @@ pub struct HintContext {
     pub to_parent: bool,
     /// The list is visible beside the detail, so the completed filter applies.
     pub beside: bool,
+    /// The list is grouped by stage, which has no search.
+    pub factory: bool,
 }
 
 impl App {
@@ -77,6 +79,7 @@ impl App {
             project_deletable: self.deletable_project().is_some(),
             to_parent: self.back_to_parent().is_some(),
             beside,
+            factory: self.list.factory(),
         }
     }
 

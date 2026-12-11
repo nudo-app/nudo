@@ -105,7 +105,6 @@ impl DetailPane<'_> {
         SubtaskPills {
             theme: self.theme,
             icons: self.icons,
-            stage: self.stage_pill,
             today: self.today,
         }
     }

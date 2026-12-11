@@ -28,7 +28,7 @@ pub enum BlinkPhase {
     On,
     /// The second look: `○`.
     Off,
-    /// No blinking: `tui.blink` is off, or the stage does not blink.
+    /// No blinking: the stage does not blink, or no tick has come yet.
     #[default]
     Steady,
 }

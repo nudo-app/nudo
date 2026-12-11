@@ -1,6 +1,6 @@
 # 0089. The TUI also reloads blink, stage pill, key hints and author
 
-- Status: Accepted; amends [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) and [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md)
+- Status: Accepted; amends [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) and [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md); amended by [0106](0106-blink-and-the-stage-pill-are-not-settings.md)
 - Date: 2026-12-08
 
 ## Context

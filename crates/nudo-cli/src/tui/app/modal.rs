@@ -352,7 +352,9 @@ impl App {
     pub fn key_may_write(&self, key: KeyEvent) -> bool {
         match &self.modal {
             Modal::None if self.dashboard.is_open() => self.dashboard.tab().key_may_write(key),
-            Modal::None => self.key_action(key).is_some_and(Action::may_write),
+            Modal::None => {
+                self.key_action(key).is_some_and(Action::may_write) || self.enter_sends_answer(key)
+            }
             Modal::Help(_) => false,
             Modal::Input(input) => input.may_write(key),
             Modal::Pick(_) => key.code == KeyCode::Enter,

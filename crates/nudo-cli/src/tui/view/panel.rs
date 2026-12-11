@@ -4,7 +4,7 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::Style;
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{
     Block, BorderType, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState,
     StatefulWidget, Widget, Wrap,
@@ -270,22 +270,61 @@ pub(super) fn top_line(row: Rect, buf: &mut Buffer, theme: Theme) {
 /// Draws the buttons that switch the factory view, choose the completed tasks, filter the
 /// list by labels and search it centered on `row`, the top edge of the list, between the
 /// buttons at its ends, with a blank before the first and after the last,
-/// and returns where to click them. Without icons each one is its name in a box, and when the
+/// and returns where to click them. With icons each one is its icon and, with `key_hints`, its
+/// key in brackets, with a bit of the line between each two; when they do not fit the keys
+/// go first, then the bits of line. Without icons each one is its name in a box, and when the
 /// names do not all fit, its key; those that still do not fit go, from the first. The factory
 /// view lists no completed task, so it has no button for them (ADR 0097).
 pub(super) fn list_buttons(
     icons: bool,
+    key_hints: bool,
     factory: bool,
     row: Rect,
     buf: &mut Buffer,
     theme: Theme,
 ) -> Vec<(Rect, HeaderButton)> {
-    // Each button: its icon, or its name in a box; when the names do not all fit, the key
-    // that does the same in a box.
+    if row.height == 0 {
+        return Vec::new();
+    }
+    // From the right: the corner, a `─`, the maximize button's two columns and its blank
+    // (five columns, `maximize_button`), then three `─` and the blank after the last button.
+    let last_end = row.right().saturating_sub(9);
+    let room = usize::from(last_end.saturating_sub(row.x + 4));
+    let mut buttons = list_button_texts(factory, icons, key_hints, room);
+    let gap = fit_list_buttons(&mut buttons, icons, room);
+    if buttons.is_empty() {
+        return Vec::new();
+    }
+    // Centered on the panel, but never over the buttons at either end.
+    let width = list_buttons_width(&buttons, gap);
+    let centered = (row.x + row.width / 2).saturating_sub(width / 2);
+    let mut x = centered.clamp(row.x + 4, last_end - width);
+    let mut drawn = Vec::new();
+    for button in buttons {
+        let on = button.which == HeaderButton::Factory && factory;
+        let at = draw_list_button(&button, (x, row.y), (icons, on), buf, theme);
+        drawn.push((at, button.which));
+        x += at.width + gap;
+    }
+    drawn
+}
+
+/// A button on the list's top edge: what it shows, the key after it in a dim color, if
+/// any, and what it does.
+struct ListButton {
+    text: String,
+    key: String,
+    which: HeaderButton,
+}
+
+/// The list's buttons, in order, as they show when there is room for all of `room`: their
+/// icon, followed by their key with `key_hints`, or their name in a box; when the names do
+/// not all fit, the key that does the same in a box.
+fn list_button_texts(factory: bool, icons: bool, key_hints: bool, room: usize) -> Vec<ListButton> {
     let mut buttons = vec![(
         icons::FACTORY,
         fl!("tui-header-factory-button"),
-        "v",
+        "f",
         HeaderButton::Factory,
     )];
     if !factory {
@@ -302,63 +341,83 @@ pub(super) fn list_buttons(
         "l",
         HeaderButton::FilterLabels,
     ));
-    buttons.push((
-        icons::SEARCH,
-        fl!("tui-hint-search"),
-        "s",
-        HeaderButton::Search,
-    ));
-    if row.height == 0 {
-        return Vec::new();
+    // The factory view has no search: its results would come without the stages.
+    if !factory {
+        buttons.push((
+            icons::SEARCH,
+            fl!("tui-hint-search"),
+            "s",
+            HeaderButton::Search,
+        ));
     }
-    // From the right: the corner, a `─`, the maximize button's two columns and its blank
-    // (five columns, `maximize_button`), then three `─` and the blank after the last button.
-    let last_end = row.right().saturating_sub(9);
-    let room = usize::from(last_end.saturating_sub(row.x + 4));
     let names: usize = buttons.iter().map(|(_, name, ..)| name.width() + 3).sum();
     let short = names.saturating_sub(1) > room;
-    let buttons = buttons.into_iter().map(|(icon, name, key, which)| {
-        let text = match (icons, short) {
-            (true, _) => format!("{icon} "),
-            (false, false) => format!(" {name} "),
-            (false, true) => format!(" {key} "),
+    let texts = buttons.into_iter().map(|(icon, name, key, which)| {
+        let (text, key) = match (icons, short) {
+            (true, _) if key_hints => (format!("{icon} "), format!("[{key}]")),
+            (true, _) => (format!("{icon} "), String::new()),
+            (false, false) => (format!(" {name} "), String::new()),
+            (false, true) => (format!(" {key} "), String::new()),
         };
-        (text, which)
+        ListButton { text, key, which }
     });
-    let mut buttons: Vec<_> = buttons.collect();
-    // The width of the buttons with a blank between each two.
-    let total = |buttons: &[(String, HeaderButton)]| {
-        let widths: usize = buttons.iter().map(|(text, _)| text.width() + 1).sum();
-        to_u16(widths.saturating_sub(1))
-    };
-    while !buttons.is_empty() && usize::from(total(&buttons)) > room {
+    texts.collect()
+}
+
+/// Makes `buttons` fit in `room` and returns the gap between each two: with icons, a bit
+/// of the line sets each one off the next. When they do not fit, the keys go first, then
+/// the bits of line, then the buttons, from the first.
+fn fit_list_buttons(buttons: &mut Vec<ListButton>, icons: bool, room: usize) -> u16 {
+    let mut gap: u16 = if icons { 3 } else { 1 };
+    let over = |buttons: &[ListButton], gap| usize::from(list_buttons_width(buttons, gap)) > room;
+    if over(buttons, gap) {
+        for button in buttons.iter_mut() {
+            button.key.clear();
+        }
+    }
+    if over(buttons, gap) {
+        gap = 1;
+    }
+    while !buttons.is_empty() && over(buttons, gap) {
         buttons.remove(0);
     }
-    if buttons.is_empty() {
-        return Vec::new();
-    }
-    // Centered on the panel, but never over the buttons at either end.
-    let width = total(&buttons);
-    let centered = (row.x + row.width / 2).saturating_sub(width / 2);
-    let mut x = centered.clamp(row.x + 4, last_end - width);
-    buf[(x - 1, row.y)].set_symbol(" ");
-    let mut drawn = Vec::new();
-    for (text, which) in buttons {
-        let width = to_u16(text.width());
-        let at = Rect::new(x, row.y, width, 1);
-        let on = which == HeaderButton::Factory && factory;
-        let color = if on { theme.warning() } else { theme.accent() };
-        let style = if icons {
-            Style::new().fg(color)
-        } else {
-            Style::new().fg(color).bg(theme.selection_bg())
-        };
-        Paragraph::new(Line::styled(text, style)).render(at, buf);
-        buf[(x + width, row.y)].set_symbol(" ");
-        drawn.push((at, which));
-        x += width + 1;
-    }
-    drawn
+    gap
+}
+
+/// The width of `buttons` with `gap` between each two.
+fn list_buttons_width(buttons: &[ListButton], gap: u16) -> u16 {
+    let widths: usize = buttons
+        .iter()
+        .map(|button| button.text.width() + button.key.width() + usize::from(gap))
+        .sum();
+    to_u16(widths.saturating_sub(usize::from(gap)))
+}
+
+/// Draws `button` from `at` with a blank on each side, in the warning color when `on`, and
+/// in a box without `icons`; returns where to click it.
+fn draw_list_button(
+    button: &ListButton,
+    (x, y): (u16, u16),
+    (icons, on): (bool, bool),
+    buf: &mut Buffer,
+    theme: Theme,
+) -> Rect {
+    let width = to_u16(button.text.width() + button.key.width());
+    let at = Rect::new(x, y, width, 1);
+    let color = if on { theme.warning() } else { theme.accent() };
+    let style = if icons {
+        Style::new().fg(color)
+    } else {
+        Style::new().fg(color).bg(theme.selection_bg())
+    };
+    buf[(x - 1, y)].set_symbol(" ");
+    Paragraph::new(Line::from(vec![
+        Span::styled(button.text.clone(), style),
+        Span::styled(button.key.clone(), Style::new().fg(theme.dim_color())),
+    ]))
+    .render(at, buf);
+    buf[(x + width, y)].set_symbol(" ");
+    at
 }
 
 /// Draws the button for `nav` at the start of `row`, after the margin, and returns where to
