@@ -8,11 +8,11 @@ use std::time::Duration;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nudo_core::api::{
-    API_VERSION_QUESTIONS, AddComment, AddDependency, AddLink, CLIENT_HEADER, CompletionHistory,
-    CompletionsQuery, CreatePairing, Device, EditComment, ErrorBody, Health, LabelsQuery,
-    LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
-    ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
-    ResolveRequest, SESSION_HEADER, SearchQuery, SetStages,
+    API_VERSION_NOTES_EXTEND, API_VERSION_QUESTIONS, AddComment, AddDependency, AddLink,
+    CLIENT_HEADER, CompletionHistory, CompletionsQuery, CreatePairing, Device, EditComment,
+    ErrorBody, Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest,
+    Paired, Pairing, ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest,
+    ReorderRequest, ResolveRequest, SESSION_HEADER, SearchQuery, SetStages,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -295,7 +295,13 @@ impl Client {
     }
 
     /// `reference` as in [`Client::task`].
+    ///
+    /// Adding to the notes needs a server that knows how, which would otherwise ignore it
+    /// and still succeed.
     pub fn edit_task(&self, reference: &str, patch: &TaskPatch) -> Result<Task> {
+        if patch.notes_prepend.is_some() || patch.notes_append.is_some() {
+            self.require_api_version(API_VERSION_NOTES_EXTEND)?;
+        }
         self.patch(&format!("/tasks/{}", path_segment(reference)), patch)
     }
 

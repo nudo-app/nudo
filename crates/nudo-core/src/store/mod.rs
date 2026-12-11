@@ -33,6 +33,7 @@ mod ids;
 mod labels;
 mod link_sync;
 mod links;
+mod notes;
 mod pairings;
 mod projects;
 mod purge;

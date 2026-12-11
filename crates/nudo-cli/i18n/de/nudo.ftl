@@ -46,7 +46,7 @@ cli-comment-withdrawn = Frage { $id } zurückgezogen
 # `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
 error-open-questions = die Aufgabe { $task } hat offene Fragen ({ $questions })
 cli-hint-open-questions = antworte mit `nudo comment add <Aufgabe> --reply-to <Frage>` oder ziehe die Frage mit `nudo comment withdraw <Frage>` zurück
-cli-nothing-to-change = nichts zu ändern: verwende --title, --due, --no-due, --notes, --parent, --no-parent, --project, --stage, --no-stage, --label oder --unlabel
+cli-nothing-to-change = nichts zu ändern: verwende --title, --due, --no-due, --notes, --append-notes, --prepend-notes, --parent, --no-parent, --project, --stage, --no-stage, --label oder --unlabel
 cli-parent-unsupported = der Server ist zu alt, um die übergeordnete Aufgabe zu ändern; aktualisiere nudod
 cli-subtask-moves-with-parent = eine Unteraufgabe wird mit ihrer übergeordneten Aufgabe verschoben
 cli-hint-move-parent = verschiebe stattdessen die übergeordnete Aufgabe: `nudo edit { $parent } --project <Projekt>`

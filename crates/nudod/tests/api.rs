@@ -155,7 +155,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 12);
+    assert_eq!(body["api_version"], 13);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -1273,6 +1273,36 @@ async fn setting_stages_announces_the_project_and_then_each_task_it_moved() {
     assert_eq!(seen[0].1["project"]["id"], project_id.as_str());
     assert_eq!(seen[1].1["task"]["id"], moving["id"]);
     assert_eq!(seen[1].1["task"]["stage"], "preparing");
+}
+
+#[tokio::test]
+async fn a_patch_adds_to_the_notes_and_announces_the_task() {
+    let app = app(None);
+    let project = project(&app).await;
+    let task = add(&app, &project, "t", None).await;
+    let uri = format!("/tasks/{}", task["short_id"].as_str().unwrap());
+    let (status, _) = call(&app, "PATCH", &uri, Some(json!({ "notes_md": "first" }))).await;
+    assert_eq!(status, StatusCode::OK);
+    let mut events = EventReader::open(&app).await;
+    let inbox = {
+        let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+        inbox["id"].as_str().unwrap().to_string()
+    };
+
+    let patch = json!({ "notes_append": "last", "notes_prepend": "zero" });
+    let (status, patched) = call(&app, "PATCH", &uri, Some(patch)).await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["notes_md"], "zero\n\nfirst\n\nlast");
+
+    let both = json!({ "notes_md": "x", "notes_append": "y" });
+    let (status, err) = call(&app, "PATCH", &uri, Some(both)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["code"], "invalid");
+
+    let seen = events.until_sentinel(&app, &inbox).await;
+    let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["task_updated"]);
+    assert_eq!(seen[0].1["task"]["notes_md"], "zero\n\nfirst\n\nlast");
 }
 
 #[track_caller]

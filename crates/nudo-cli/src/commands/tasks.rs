@@ -243,8 +243,11 @@ impl Ctx<'_> {
         };
         let stage = self.stage_change(args)?;
         let target = self.move_target(args)?;
+        let (notes_prepend, notes_append) = Self::notes_additions(args);
         if args.title.is_none()
             && args.notes.is_none()
+            && notes_prepend.is_none()
+            && notes_append.is_none()
             && due_date.is_none()
             && parent_id.is_none()
             && target.is_none()
@@ -257,6 +260,8 @@ impl Ctx<'_> {
         let patch = TaskPatch {
             title: args.title.clone(),
             notes_md: args.notes.clone(),
+            notes_prepend,
+            notes_append,
             due_date,
             due_time,
             parent_id,
@@ -299,6 +304,13 @@ impl Ctx<'_> {
             Ok(task) => super::comments::open_questions_error(&task).unwrap_or(err),
             Err(_) => err,
         }
+    }
+
+    /// The text `edit` adds at the start and at the end of the notes; blank text counts as
+    /// absent.
+    fn notes_additions(args: &EditArgs) -> (Option<String>, Option<String>) {
+        let text = |text: &Option<String>| text.clone().filter(|text| !text.trim().is_empty());
+        (text(&args.prepend_notes), text(&args.append_notes))
     }
 
     /// The stage `edit` writes: `Some(None)` clears it, `None` leaves it. Asking for either
@@ -568,6 +580,8 @@ mod tests {
             due: None,
             no_due: false,
             notes: None,
+            append_notes: None,
+            prepend_notes: None,
             parent: None,
             project: None,
             no_parent: false,

@@ -46,7 +46,7 @@ cli-comment-withdrawn = Question { $id } retirée
 # `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
 error-open-questions = la tâche { $task } a des questions ouvertes ({ $questions })
 cli-hint-open-questions = réponds avec `nudo comment add <tâche> --reply-to <question>` ou retire la question avec `nudo comment withdraw <question>`
-cli-nothing-to-change = rien à modifier : utilisez --title, --due, --no-due, --notes, --parent, --no-parent, --project, --stage, --no-stage, --label ou --unlabel
+cli-nothing-to-change = rien à modifier : utilisez --title, --due, --no-due, --notes, --append-notes, --prepend-notes, --parent, --no-parent, --project, --stage, --no-stage, --label ou --unlabel
 cli-parent-unsupported = le serveur est trop ancien pour changer la tâche parente ; mettez nudod à jour
 cli-subtask-moves-with-parent = une sous-tâche suit sa tâche parente
 cli-hint-move-parent = déplacez plutôt la tâche parente : `nudo edit { $parent } --project <projet>`

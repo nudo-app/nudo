@@ -62,7 +62,9 @@ pub struct Health {
 ///   (`open_questions`, 409; losing the stage is allowed, ADR 0114); `POST /comments/{id}/withdraw` (ADR 0103).
 /// - 12: a project has its own `stages`, set by `PUT /projects/{id}/stages`, and a task's
 ///   stage must be one of them (`stage_not_in_project`; `stage_in_use`, 409) (ADR 0112).
-pub const API_VERSION: u32 = 12;
+/// - 13: a task patch can add text to the notes with `notes_append` and `notes_prepend`
+///   instead of replacing them.
+pub const API_VERSION: u32 = 13;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -107,6 +109,10 @@ pub const API_VERSION_QUESTIONS: u32 = 11;
 /// The API level that per-project stages need: a server below it has no
 /// `PUT /projects/{id}/stages` and lets a task have any stage (ADR 0112).
 pub const API_VERSION_STAGES_CONFIG: u32 = 12;
+
+/// The API level that adding to a task's notes needs: a server below it ignores
+/// `notes_append` and `notes_prepend` and answers success without changing anything.
+pub const API_VERSION_NOTES_EXTEND: u32 = 13;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,12 +1,11 @@
 //! Tasks: adding, finding, listing, changing, completing, reordering, deleting and
 //! restoring them. Their labels are read and written through `labels`.
 
-use std::borrow::Cow;
-
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Timelike, Utc};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::labels::{carry_labels, clean_label_names, label_ids, labels_change, set_task_labels};
+use super::notes::{NotesEdit, clean_notes, edited_notes};
 use super::stages::{check_stage, patch_stage};
 use super::{
     SqlArgs, Store, TASK_COLS, attach_details, check_text, is_id_fragment, single, task_conditions,
@@ -14,10 +13,10 @@ use super::{
 };
 use crate::api::Anchor;
 use crate::model::{
-    MAX_NOTES_CHARS, MAX_TITLE_CHARS, NewTask, ProjectId, StageId, StatusFilter, Task, TaskCount,
-    TaskFilter, TaskId, TaskPatch,
+    MAX_TITLE_CHARS, NewTask, ProjectId, StageId, StatusFilter, Task, TaskCount, TaskFilter,
+    TaskId, TaskPatch,
 };
-use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
+use crate::text::forbidden_in_line;
 use crate::{Entity, Error, Rejection, Result, TextField};
 
 /// Below this gap between two neighbours, a new position would lose precision: the siblings
@@ -235,6 +234,8 @@ impl Store {
         let TaskPatch {
             title,
             notes_md,
+            notes_prepend,
+            notes_append,
             due_date,
             due_time,
             stage,
@@ -244,7 +245,8 @@ impl Store {
             remove_labels,
         } = patch;
         let task = self.live_task(id)?;
-        let (mut patched, mut changed) = patched_task(&task, title, notes_md)?;
+        let notes = NotesEdit::from_patch(notes_md, notes_prepend, notes_append)?;
+        let (mut patched, mut changed) = patched_task(&task, title, notes)?;
         changed.due_date = patch_due(&task, &mut patched, due_date, due_time)?;
         let add_labels = clean_label_names(&add_labels)?;
         let remove_labels = clean_label_names(&remove_labels)?;
@@ -580,14 +582,12 @@ impl Changed {
 /// The task with the title and the notes of the patch applied, and the fields the patch
 /// changes.
 ///
-/// A title or notes may predate a rule (the title's length, control characters), so only
-/// new ones are checked: sending back what is stored never fails. The notes may differ
-/// from the stored ones and clean to the same text (a Windows line ending is a newline),
-/// which is no change.
+/// A title may predate a rule (its length, control characters), so only a new one is
+/// checked: sending back what is stored never fails. The notes follow [`edited_notes`].
 fn patched_task(
     task: &Task,
     title: Option<String>,
-    notes_md: Option<String>,
+    notes: Option<NotesEdit>,
 ) -> Result<(Task, Changed)> {
     let mut patched = task.clone();
     let mut changed = Changed::default();
@@ -595,10 +595,13 @@ fn patched_task(
         patched.title = clean_title(&title)?.to_string();
         changed.title = true;
     }
-    if let Some(notes) = notes_md.filter(|notes| *notes != task.notes_md) {
-        let notes = clean_notes(&notes)?;
-        changed.notes = notes.as_ref() != task.notes_md;
-        patched.notes_md = notes.into_owned();
+    if let Some(notes) = notes
+        .map(|edit| edited_notes(&task.notes_md, edit))
+        .transpose()?
+        .flatten()
+    {
+        patched.notes_md = notes;
+        changed.notes = true;
     }
     Ok((patched, changed))
 }
@@ -669,28 +672,13 @@ fn clean_title(title: &str) -> Result<&str> {
     Ok(title)
 }
 
-/// Notes with their line ends as `\n`, rejected if they have a control character other
-/// than a line break or a tab ([`forbidden_in_notes`]). `\r\n` and a lone `\r` become `\n`:
-/// text copied from elsewhere often has them, and a raw `\r` would let text overwrite its
-/// own line in a terminal.
-fn clean_notes(notes: &str) -> Result<Cow<'_, str>> {
-    let notes = normalize_line_breaks(notes);
-    let chars = notes.chars().count();
-    if chars > MAX_NOTES_CHARS {
-        return Err(Error::Invalid(format!(
-            "task notes can have at most {MAX_NOTES_CHARS} characters (these have {chars})"
-        )));
-    }
-    check_text(&notes, TextField::Notes, forbidden_in_notes)?;
-    Ok(notes)
-}
-
 #[cfg(test)]
 mod tests {
     use chrono::NaiveDate;
 
     use super::super::testing::{store_with_factory, store_with_task};
     use super::*;
+    use crate::model::MAX_NOTES_CHARS;
 
     #[test]
     fn position_between_takes_the_midpoint_or_one_past_an_end() {

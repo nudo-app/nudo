@@ -60,7 +60,7 @@ cli-comment-withdrawn = Withdrew question { $id }
 # `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
 error-open-questions = task { $task } has open questions ({ $questions })
 cli-hint-open-questions = answer with `nudo comment add <task> --reply-to <question>` or withdraw with `nudo comment withdraw <question>`
-cli-nothing-to-change = nothing to change: use --title, --due, --no-due, --notes, --parent, --no-parent, --project, --stage, --no-stage, --label or --unlabel
+cli-nothing-to-change = nothing to change: use --title, --due, --no-due, --notes, --append-notes, --prepend-notes, --parent, --no-parent, --project, --stage, --no-stage, --label or --unlabel
 # Error from `nudo edit --parent` or `--no-parent` when nudod ignored the change.
 cli-parent-unsupported = the server is too old to change a task's parent; update nudod
 # Error from `nudo edit --project` on a subtask, which moves with its parent.

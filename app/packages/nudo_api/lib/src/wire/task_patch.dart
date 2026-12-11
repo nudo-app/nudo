@@ -33,7 +33,14 @@ abstract class TaskPatch with _$TaskPatch {
     @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false)
     @Default(Patch<LocalTime>.keep())
     Patch<LocalTime> dueTime,
+
+    /// Text for the end of the notes, as `notes_prepend` (API level 13).
+    @JsonKey(name: 'notes_append', includeIfNull: false) String? notesAppend,
     @JsonKey(name: 'notes_md', includeIfNull: false) String? notesMd,
+
+    /// Text for the start of the notes, joined to them by a blank line in the same write
+    /// (API level 13). Refused together with `notes_md`; blank text changes nothing.
+    @JsonKey(name: 'notes_prepend', includeIfNull: false) String? notesPrepend,
     @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false)
     @Default(Patch<TaskId>.keep())
     Patch<TaskId> parentId,

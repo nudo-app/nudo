@@ -672,6 +672,13 @@ pub struct TaskPatch {
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes_md: Option<String>,
+    /// Text for the start of the notes, joined to them by a blank line in the same write
+    /// (API level 13). Refused together with `notes_md`; blank text changes nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_prepend: Option<String>,
+    /// Text for the end of the notes, as `notes_prepend` (API level 13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_append: Option<String>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

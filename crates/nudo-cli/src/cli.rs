@@ -212,6 +212,22 @@ pub(crate) struct EditArgs {
     /// Replace the notes.
     #[arg(short, long, allow_hyphen_values = true)]
     pub(crate) notes: Option<String>,
+    /// Add text at the end of the notes, after a blank line, without reading them first.
+    #[arg(
+        long,
+        value_name = "TEXT",
+        allow_hyphen_values = true,
+        conflicts_with = "notes"
+    )]
+    pub(crate) append_notes: Option<String>,
+    /// Add text at the start of the notes, before a blank line, without reading them first.
+    #[arg(
+        long,
+        value_name = "TEXT",
+        allow_hyphen_values = true,
+        conflicts_with = "notes"
+    )]
+    pub(crate) prepend_notes: Option<String>,
     /// Make it a subtask of this task.
     #[arg(short, long, value_name = "ID")]
     pub(crate) parent: Option<String>,

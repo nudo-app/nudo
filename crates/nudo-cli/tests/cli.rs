@@ -1481,6 +1481,40 @@ fn links_are_all_found_before_any_is_unlinked() {
 }
 
 #[test]
+fn edit_adds_to_the_notes_without_replacing_them() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = env.json(&repo, &["add", "write", "--notes", "first"]);
+    let id = short(&task);
+
+    let edited = env.json(&repo, &["edit", &id, "--append-notes", "- last"]);
+    assert_eq!(edited["notes_md"], "first\n\n- last");
+    let edited = env.json(&repo, &["edit", &id, "--prepend-notes", "zero"]);
+    assert_eq!(edited["notes_md"], "zero\n\nfirst\n\n- last");
+    // Together with a stage, in one call; blank text alone changes nothing to ask for.
+    let edited = env.json(
+        &repo,
+        &[
+            "edit",
+            &id,
+            "--append-notes",
+            "more",
+            "--stage",
+            "needs-input",
+        ],
+    );
+    assert_eq!(edited["notes_md"], "zero\n\nfirst\n\n- last\n\nmore");
+    assert_eq!(edited["stage"], "needs-input");
+    let err = env.fails(&repo, &["edit", &id, "--append-notes", "  "]);
+    assert!(err.contains("--append-notes"), "{err}");
+
+    let out = env.run(&repo, &["edit", &id, "--notes", "x", "--append-notes", "y"]);
+    assert_eq!(out.status.code(), Some(2));
+    let shown = env.json(&repo, &["show", &id]);
+    assert_eq!(shown["task"]["notes_md"], "zero\n\nfirst\n\n- last\n\nmore");
+}
+
+#[test]
 fn edit_changes_the_parent() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
@@ -3898,6 +3932,7 @@ fn dependencies_need_a_server_that_knows_them() {
         &["dep", "add", "aaa", "bbb"][..],
         &["dep", "rm", "aaa", "bbb"],
         &["ls", "--all", "--unblocked"],
+        &["edit", "aaa", "--append-notes", "x"],
         &["remote", "find", "https://github.com/acme/app/issues/1"],
         &[
             "remote",

@@ -13,7 +13,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 - The project comes from the working directory. To act on another one, pass `-C <dir>`; for the global view, `ls --all`.
 - Never run `nudo init`, `nudo link`, `nudo rename`, `nudo projects rm`, `nudo rm`, `nudo comment rm`, `nudo remote rm`, `nudo dep rm`, `nudo stop`, `nudo backup` or `nudo config set/unset` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`. If its hint mentions `nudo link`, or `nudo init` fails with code `project_moved`, the project may have moved: tell the user and offer the hint's commands instead, and never run them unasked. The same goes for `nudo init` failing with `project_exists`: the project exists but has no path on this machine, so tell the user and offer the hint (`nudo link <project>`).
 - Never run plain `nudo config` (with or without `--json`): it prints the whole config file, the server's token included. Use `nudo config get <key> --json`.
-- Write titles as the user would: short and imperative, in the user's language. Put details in `--notes` (Markdown), not in the title: titles are limited to 230 characters on one line, with no tabs or other control characters.
+- Write titles as the user would: short and imperative, in the user's language. Put details in `--notes` (Markdown), not in the title (to add text to notes that already exist use `--append-notes` or `--prepend-notes`; never read the notes, modify them and write them back with `--notes`, a failed read would wipe them): titles are limited to 230 characters on one line, with no tabs or other control characters.
 - Pass due dates as the user said them; the CLI understands `today`, `tomorrow`, weekdays, `+3d`, `+2w`, `2026-10-20`, and the same words in Spanish, French, German, Portuguese, Russian, Chinese and Japanese (`hoy`, `mañana`, `viernes`, `demain`, `morgen`, `завтра`, `明天`, `明日`); every language is accepted whatever the environment. A bare weekday means the next one, never today.
 - Refer to tasks by their `short_id`, both with the user and in CLI calls. Copy it verbatim from the latest CLI output; never cut it from `id` or retype it from memory.
 - For "what's pending?", list open tasks with their `short_id`, grouped (overdue, today, upcoming, no date) and keeping the CLI order inside each group. Do not dump JSON.
@@ -31,6 +31,7 @@ nudo show <id> --json                 # task (with its comments, links and depen
 nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339
 nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"] [--parent <id> | --no-parent]
                                       # [--project <name|id>]  (moves it, with its subtasks, to that project)
+                                      # [--append-notes "…"] [--prepend-notes "…"]  (add text to the notes after a blank line; not with --notes)
                                       # [-l <label>]... [--unlabel <label>]... [--stage <stage> | --no-stage]
 nudo stage ls --json [-p <project>]  # the project's stages; see `stage init|add|edit|rm|mv` below
 nudo reorder <id> (--before <id> | --after <id>) --json  # among siblings only; returns the task with its new position
