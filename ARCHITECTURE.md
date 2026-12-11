@@ -140,6 +140,7 @@ Each line comes from the module's own `//!` comment where it has one.
 - `report.rs`: what `main` prints on stderr when a command fails, as text with an optional hint or as one JSON object.
 - `i18n.rs`: translation with Fluent and the `fl!` macro. The catalogs are in `i18n/<lang>/nudo.ftl`.
 - `cloud.rs`: synced cloud folders on this machine, to suggest a backup folder.
+- `terminal_font.rs`: in Terminal.app, the default of `tui.icons`, from the fonts of its default and startup profiles in its preferences (ADR 0109); read once per run, only on macOS.
 - `width.rs`: display width of text in the terminal.
 - `tui/`: the terminal UI, described in [TUI: today and target](#tui-today-and-target).
   - `mod.rs`: terminal setup and restore, and `Tty`, the real terminal of the event loop.
@@ -407,7 +408,7 @@ Names of the client's own concepts. Before T06 (#407) they were metaphors or mis
 | Offscreen changes | Changes outside the visible list, counted per project for the footer. | `OffscreenChanges` in `tui/app/changes.rs` |
 | Viewpoint | Where the user is, to tell afterwards whether they moved on. | `tui::app::Viewpoint` |
 | Frame map | What the last frame drew: where each panel is and what each of its lines stands for, for the mouse, and the scroll offsets it settled. Returned by `view::draw`, kept by `App::drawn`. | `tui::app::frame_map::FrameMap`, `PanelMap`, `PanelScroll` |
-| Client settings | Server, token, auto-start, language, icons, theme and author, with their precedence. | `nudo-cli/src/client_settings.rs` |
+| Client settings | Server, token, auto-start, language, icons, theme and author, with their precedence; the default of icons in Terminal.app comes from its profiles' font. | `nudo-cli/src/client_settings.rs`, `nudo-cli/src/terminal_font.rs` |
 | Config file | Reading and editing the config file (`nudo config`). | `nudo-cli/src/config_file.rs` |
 
 ## Golden paths

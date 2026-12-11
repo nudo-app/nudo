@@ -18,7 +18,9 @@ pub struct Config {
     /// Language of nudo's text; `None` means resolve it from the locale.
     lang: Setting<Option<String>>,
     /// Show Nerd Font icons in the TUI.
-    tui_icons: Setting<bool>,
+    tui_icons: Setting<Option<bool>>,
+    /// The default of `tui.icons` when nothing sets it (ADR 0109); a field so tests can fix it.
+    detect_icons: fn() -> bool,
     tui_key_hints: Setting<bool>,
     /// Name of the TUI's theme (ADR 0045).
     tui_theme: Setting<String>,
@@ -121,11 +123,8 @@ impl Config {
                 config::DEFAULT_AUTOSTART,
             ),
             lang: resolve_opt(env("lang"), file.lang),
-            tui_icons: resolve(
-                flag("tui.icons")?,
-                file.tui.icons,
-                config::DEFAULT_TUI_ICONS,
-            ),
+            tui_icons: resolve_opt(flag("tui.icons")?, file.tui.icons),
+            detect_icons: crate::terminal_font::icons_by_default_cached,
             tui_key_hints: resolve(
                 flag("tui.key_hints")?,
                 file.tui.key_hints,
@@ -162,7 +161,7 @@ impl Config {
     }
 
     pub fn tui_icons(&self) -> bool {
-        self.tui_icons.value
+        self.tui_icons.value.unwrap_or_else(self.detect_icons)
     }
 
     pub fn tui_key_hints(&self) -> bool {
@@ -208,10 +207,7 @@ impl Config {
             ),
             "lang" => (self.lang.value.clone(), self.lang.source),
             "author" => (self.author.value.clone(), self.author.source),
-            "tui.icons" => (
-                Some(self.tui_icons.value.to_string()),
-                self.tui_icons.source,
-            ),
+            "tui.icons" => (Some(self.tui_icons().to_string()), self.tui_icons.source),
             "tui.key_hints" => (
                 Some(self.tui_key_hints.value.to_string()),
                 self.tui_key_hints.source,
@@ -309,12 +305,33 @@ mod tests {
             token: resolve_opt(None, None),
             autostart: resolve(None, None, config::DEFAULT_AUTOSTART),
             lang: resolve_opt(None, None),
-            tui_icons: resolve(None, None, config::DEFAULT_TUI_ICONS),
+            tui_icons: resolve_opt(None, None),
+            detect_icons: || true,
             tui_key_hints: resolve(None, None, config::DEFAULT_TUI_KEY_HINTS),
             tui_theme: resolve(None, None, config::DEFAULT_TUI_THEME.to_string()),
             tui_density: resolve(None, None, "compact".to_string()),
             author: resolve_opt(None, None),
         }
+    }
+
+    #[test]
+    fn the_detected_icons_default_loses_to_an_explicit_value() {
+        let mut config = config();
+        config.detect_icons = || false;
+        assert!(!config.tui_icons());
+        assert_eq!(
+            config.effective("tui.icons", None),
+            (Some("false".to_string()), Source::Default)
+        );
+        config.tui_icons = resolve_opt(Some(true), None);
+        assert!(config.tui_icons());
+        assert_eq!(
+            config.effective("tui.icons", None),
+            (Some("true".to_string()), Source::Env)
+        );
+        config.tui_icons = resolve_opt(None, Some(true));
+        assert!(config.tui_icons());
+        assert_eq!(config.effective("tui.icons", None).1, Source::File);
     }
 
     #[test]

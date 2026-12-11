@@ -21,6 +21,7 @@ mod output_links;
 mod output_stage;
 mod qr;
 mod report;
+mod terminal_font;
 mod theme;
 mod tui;
 mod width;

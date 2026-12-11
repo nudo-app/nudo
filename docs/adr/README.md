@@ -151,4 +151,5 @@ What follows, good and bad, including what is not built yet.
 | [0106](0106-blink-and-the-stage-pill-are-not-settings.md) | Blink and the stage pill are not settings | 2026-12-11 | Accepted; amends 0073, 0074 and 0089 |
 | [0107](0107-the-factory-view-has-no-search.md) | The factory view has no search | 2026-12-11 | Accepted; amends 0097 |
 | [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md) | The factory view switches with `f`, and links are chosen with `]` and `[` | 2026-12-11 | Accepted; amends 0033, 0097 and 0098 |
+| [0109](0109-terminal-app-turns-icons-off-when-its-font-is-not-a-nerd-font.md) | Terminal.app turns icons off when its font is not a Nerd Font | 2026-12-11 | Accepted; amends 0087 |
 | [0111](0111-the-selection-bar-is-a-whole-cell-in-every-terminal.md) | The selection bar is a whole cell in every terminal | 2026-12-11 | Accepted; amends 0105 |

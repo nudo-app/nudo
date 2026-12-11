@@ -17,6 +17,7 @@ i18n-embed = { version = "0.16.0", features = ["fluent-system"] }
 i18n-embed-fl = "0.10.1"
 nudo-core.workspace = true
 percent-encoding.workspace = true
+plist = { version = "1", default-features = false }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 qrcode.workspace = true
 ratatui = { version = "0.30.2", features = ["unstable-rendered-line-info"] }
