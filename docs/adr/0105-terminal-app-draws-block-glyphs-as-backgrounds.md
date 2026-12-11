@@ -1,6 +1,6 @@
 # 0105. Terminal.app draws block glyphs as backgrounds
 
-- Status: Accepted
+- Status: Accepted; §1 amended by [0111](0111-the-selection-bar-is-a-whole-cell-in-every-terminal.md) for `▌ ▐ ▗ ▝`
 - Date: 2026-12-10
 
 ## Context

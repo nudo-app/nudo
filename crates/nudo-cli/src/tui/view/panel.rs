@@ -94,7 +94,9 @@ pub(super) fn gap_owner<T: Copy + PartialEq>(
 /// column onto the cell of the frame's left line, from that line on. The right line is left
 /// alone; the background stops half a cell short of it. The half lines a comfortable list
 /// puts above and below the selection (`▗`, `▝` in the first column) then fill that column
-/// too, and leave the frame's line whole.
+/// too, and leave the frame's line whole. On their way to the terminal, `solid_bars`
+/// (`terminal_app.rs`) paints every `▌ ▐` as a whole cell in the accent and empties `▗ ▝`,
+/// so this buffer keeps the glyphs but the terminal shows no gap.
 pub(super) fn bar_against_frame(inner: Rect, buf: &mut Buffer, theme: Theme) {
     let Some(left) = inner.x.checked_sub(1) else {
         return;

@@ -1,8 +1,9 @@
-//! Block glyphs for Terminal.app, which draws them with gaps between rows: a pass over the
-//! frame, on its way to the terminal, that turns them into cells with a background color.
+//! Block glyphs on their way to the terminal. `solid_bars` runs in every terminal and turns
+//! the selection bars into whole cells with a background color; `flatten` runs only in
+//! Terminal.app, which draws the other block glyphs with gaps between rows, and does the same
+//! for them.
 //!
-//! Like [`dot_underlines`] it never runs in a test and only runs on the way to the
-//! terminal, and `flatten` only in Terminal.app, so every other terminal gets the glyphs.
+//! Like [`dot_underlines`] they never run in a test, only on the way to the terminal.
 
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
@@ -11,15 +12,37 @@ use ratatui::style::Modifier;
 use super::hyperlink::dot_underlines;
 use crate::tui::app::frame_map::{FrameMap, PanelScroll};
 
-/// The frame as the terminal gets it. Terminal.app does not know the dotted underline (see
-/// `knows_underline_styles`), so it keeps the plain one and gets the block glyphs
-/// flattened; every other terminal gets the underlines dotted and the glyphs as they are.
+/// The frame as the terminal gets it. Every terminal gets the selection bars as whole cells
+/// (`solid_bars`). Terminal.app does not know the dotted underline (see
+/// `knows_underline_styles`), so it keeps the plain one and gets the other block glyphs
+/// flattened; every other terminal gets the underlines dotted and those glyphs as they are.
 pub(in crate::tui) fn to_terminal(buf: &mut Buffer, map: &FrameMap, apple_terminal: bool) {
+    solid_bars(buf);
     if apple_terminal {
         let thumbs: Vec<Rect> = map.scrollbars.iter().map(thumb).collect();
         flatten(buf, &thumbs);
     } else {
         dot_underlines(buf);
+    }
+}
+
+/// The selection bars as whole cells, in every terminal: `▌ ▐` become a space with the
+/// accent as background and the half-row corners `▗ ▝` lose their glyph. A half cell leaves a
+/// gap between the bar and the selection background; a whole one sits flush against it. The
+/// buffer keeps the glyphs, so the layout code and its snapshots do not change.
+pub(in crate::tui) fn solid_bars(buf: &mut Buffer) {
+    let area = buf.area;
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            let cell = &mut buf[(x, y)];
+            match cell.symbol() {
+                "▌" | "▐" => paint(cell),
+                "▗" | "▝" => {
+                    cell.set_symbol(" ");
+                }
+                _ => {}
+            }
+        }
     }
 }
 
@@ -36,9 +59,9 @@ fn thumb(bar: &PanelScroll) -> Rect {
 }
 
 /// Replaces the block glyphs of `buf` with spaces that have a background:
-/// - the thumb of the scrollbars (`█` or `│` inside one of `thumbs`), the selection bars
-///   `▌` `▐` and the full bars of the dashboard (`▅▆▇█`) take their color as background;
-/// - the half rows `▄ ▀ ▗ ▝` and the short bars `▁▂▃` lose their glyph and keep the
+/// - the thumb of the scrollbars (`█` or `│` inside one of `thumbs`) and the full bars of
+///   the dashboard (`▅▆▇█`) take their color as background;
+/// - the half rows `▄ ▀` and the short bars `▁▂▃` lose their glyph and keep the
 ///   background the cell already had, so a half row joins its neighbour.
 pub(in crate::tui) fn flatten(buf: &mut Buffer, thumbs: &[Rect]) {
     let area = buf.area;
@@ -52,9 +75,9 @@ pub(in crate::tui) fn flatten(buf: &mut Buffer, thumbs: &[Rect]) {
 
 fn flatten_cell(cell: &mut Cell, in_thumb: bool) {
     match cell.symbol() {
-        "█" | "▌" | "▐" | "▅" | "▆" | "▇" => paint(cell),
+        "█" | "▅" | "▆" | "▇" => paint(cell),
         "│" if in_thumb => paint(cell),
-        "▄" | "▀" | "▗" | "▝" | "▁" | "▂" | "▃" => {
+        "▄" | "▀" | "▁" | "▂" | "▃" => {
             cell.set_symbol(" ");
         }
         _ => {}
@@ -110,6 +133,7 @@ mod tests {
     fn a_thumb_in_the_terminal_foreground_is_reversed() {
         let mut buf = buffer(&[("█", fg(Color::Reset)), ("▌", Style::new())]);
         flatten(&mut buf, &[]);
+        solid_bars(&mut buf);
         for x in 0..2 {
             let cell = &buf[(x, 0)];
             assert_eq!(cell.symbol(), " ");
@@ -148,32 +172,47 @@ mod tests {
     }
 
     #[test]
-    fn selection_bars_and_tall_bars_become_background() {
+    fn tall_bars_become_background() {
+        let mut buf = buffer(&[("▅", fg(Color::Cyan)), ("▇", fg(Color::Cyan))]);
+        flatten(&mut buf, &[]);
+        for x in 0..2 {
+            assert_eq!((buf[(x, 0)].symbol(), buf[(x, 0)].bg), (" ", Color::Cyan));
+        }
+    }
+
+    #[test]
+    fn selection_bars_become_whole_cells_and_their_corners_are_emptied() {
+        let style = Style::new().fg(Color::Red).bg(Color::Blue);
         let mut buf = buffer(&[
             ("▌", fg(Color::Red)),
             ("▐", fg(Color::Red)),
-            ("▅", fg(Color::Cyan)),
-            ("▇", fg(Color::Cyan)),
+            ("▗", style),
+            ("▝", style),
         ]);
-        flatten(&mut buf, &[]);
-        for x in 0..4 {
-            assert_eq!(buf[(x, 0)].symbol(), " ");
+        solid_bars(&mut buf);
+        for x in 0..2 {
+            assert_eq!((buf[(x, 0)].symbol(), buf[(x, 0)].bg), (" ", Color::Red));
         }
-        assert_eq!((buf[(0, 0)].bg, buf[(2, 0)].bg), (Color::Red, Color::Cyan));
+        for x in 2..4 {
+            assert_eq!((buf[(x, 0)].symbol(), buf[(x, 0)].bg), (" ", Color::Blue));
+        }
+    }
+
+    #[test]
+    fn flatten_leaves_the_selection_bars_to_solid_bars() {
+        let style = fg(Color::Red);
+        let mut buf = buffer(&[("▌", style), ("▐", style), ("▗", style), ("▝", style)]);
+        let before = buf.clone();
+        flatten(&mut buf, &[]);
+        assert_eq!(buf, before);
     }
 
     #[test]
     fn half_rows_and_short_bars_keep_the_background() {
         let style = Style::new().fg(Color::Red).bg(Color::Blue);
-        let mut buf = buffer(&[
-            ("▄", style),
-            ("▀", style),
-            ("▗", style),
-            ("▝", style),
-            ("▂", style),
-        ]);
+        let mut buf = buffer(&[("▄", style), ("▀", style), ("▂", style)]);
         flatten(&mut buf, &[]);
-        for x in 0..5 {
+        for x in 0..3 {
             assert_eq!((buf[(x, 0)].symbol(), buf[(x, 0)].bg), (" ", Color::Blue));
         }
     }
@@ -195,5 +234,29 @@ mod tests {
         to_terminal(&mut buf, &FrameMap::default(), true);
         assert_eq!(buf[(0, 0)].symbol(), " ");
         assert_eq!(buf[(1, 0)].symbol(), " ");
+    }
+}
+
+#[cfg(test)]
+mod every_terminal {
+    use ratatui::style::{Color, Style};
+
+    use super::*;
+
+    #[test]
+    fn every_terminal_gets_the_selection_bars_solid() {
+        for apple in [false, true] {
+            let mut buf = Buffer::empty(Rect::new(0, 0, 2, 1));
+            buf[(0, 0)]
+                .set_symbol("▐")
+                .set_style(Style::new().fg(Color::Red));
+            buf[(1, 0)]
+                .set_symbol("▄")
+                .set_style(Style::new().fg(Color::Red));
+            to_terminal(&mut buf, &FrameMap::default(), apple);
+            assert_eq!((buf[(0, 0)].symbol(), buf[(0, 0)].bg), (" ", Color::Red));
+            // The half row is only flattened in Terminal.app.
+            assert_eq!(buf[(1, 0)].symbol() == " ", apple);
+        }
     }
 }

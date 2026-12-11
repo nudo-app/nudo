@@ -144,7 +144,8 @@ fn cell((above, below): Halves) -> (&'static str, Style) {
     }
 }
 
-/// The first column: like the others, but a selected neighbour takes only its quarter.
+/// The first column: like the others, but a selected neighbour takes only its quarter
+/// (`solid_bars` empties it on its way to the terminal, so the band starts after the bar).
 fn first_cell(halves: Halves) -> Span<'static> {
     match halves {
         (Some(a), _) if a.selected => Span::styled("▝", Style::new().fg(a.color)),
