@@ -2,30 +2,53 @@
 
 use std::collections::HashMap;
 
-use nudo_core::model::{StageId, Task, TaskId};
+use nudo_core::model::{StageDef, StageId, Task, TaskId};
 
 use super::grouped::Grouped;
-use super::{CompletedFilter, Data, ListView, RowsChanged, SectionKey};
+use super::{CompletedFilter, Data, ListView, RowsChanged, SectionKey, View};
 
-impl SectionKey {
+impl ListView {
+    /// Whether the factory view is of one project that has no factory, to say how to set
+    /// one up.
+    pub fn factory_hint(&self, data: &Data) -> bool {
+        self.factory
+            && match self.view {
+                View::Project(id) => {
+                    let stages = data.stage_defs(id);
+                    !stages.is_empty() && stages.iter().all(StageDef::is_mandatory)
+                }
+                View::Today | View::Upcoming | View::All => false,
+            }
+    }
+
+    /// Takes the stages the view's projects have, which order the factory view's sections.
+    pub(super) fn set_stage_order(&mut self, data: &Data) {
+        self.stages = data.view_stage_defs(self.view);
+    }
+
     /// The section of a stage: the sections sort by their rank, which is the position of the
-    /// stage in the flow; any other id (from a newer server) follows, alphabetically, and
-    /// `unknown` is last.
-    pub(super) fn stage(stage: StageId) -> Self {
+    /// stage in the view's stages; any other id follows, alphabetically, and `unknown` is
+    /// last.
+    pub(super) fn stage_key(&self, stage: StageId) -> SectionKey {
         let rank = if stage == StageId::UNKNOWN {
             u16::MAX
         } else {
-            stage
-                .flow_rank()
-                .unwrap_or(StageId::FLOW.len())
+            self.stages
+                .iter()
+                .position(|def| def.id == stage)
+                .unwrap_or(self.stages.len())
                 .try_into()
                 .unwrap_or(u16::MAX - 1)
         };
-        Self::Stage(rank, stage)
+        SectionKey::Stage(rank, stage)
     }
-}
 
-impl ListView {
+    /// The name of a stage's section: the one its first project gives it.
+    pub(super) fn stage_title(&self, stage: StageId) -> String {
+        let def: Option<&StageDef> = self.stages.iter().find(|def| def.id == stage);
+        crate::i18n::stage_label(stage, def)
+    }
+
     /// Whether the list is the factory view.
     pub fn factory(&self) -> bool {
         self.factory
@@ -84,7 +107,7 @@ impl ListView {
             self.finished_in_factory(task)
                 .then_some(SectionKey::FactoryDone)
         } else {
-            task.stage.map(SectionKey::stage)
+            task.stage.map(|stage| self.stage_key(stage))
         }
     }
 
@@ -99,14 +122,11 @@ impl ListView {
         shown.iter().map(|t| (t.id, *t)).collect()
     }
 
-    /// In the factory view, a section for each stage, empty or not.
+    /// In the factory view, a section for each stage of the view's projects, empty or not.
     pub(super) fn seed_stages(&self, grouped: &mut Grouped) {
         if self.factory {
-            for stage in StageId::FLOW {
-                grouped
-                    .sections
-                    .entry(SectionKey::stage(stage))
-                    .or_default();
+            for def in &self.stages {
+                grouped.sections.entry(self.stage_key(def.id)).or_default();
             }
             grouped.sections.entry(SectionKey::FactoryDone).or_default();
         }

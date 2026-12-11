@@ -199,6 +199,7 @@ mod tests {
             selected: selected.unwrap_or(0),
             show_selection: selected.is_some(),
             searching: false,
+            hint: None,
             free: false,
             selection: None,
             panel: PanelProps {

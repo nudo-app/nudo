@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::config::Density;
-use nudo_core::model::{ProjectId, SHORT_ID_LEN, StageId, Task, TaskId};
+use nudo_core::model::{ProjectId, SHORT_ID_LEN, StageDef, StageId, Task, TaskId};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
@@ -32,6 +32,8 @@ pub(in crate::tui) trait TaskSource {
     fn project_name(&self, id: ProjectId) -> Cow<'_, str>;
     /// Whether a task changed elsewhere stands out.
     fn is_highlighted(&self, id: TaskId) -> bool;
+    /// What a project calls a stage and how it draws it, if it has it.
+    fn stage_def(&self, project: ProjectId, stage: StageId) -> Option<&StageDef>;
 }
 
 /// What the rows of the list are drawn from, besides the rows themselves.
@@ -63,7 +65,7 @@ pub(in crate::tui) struct ListRows<'a> {
     pub(super) width: usize,
     due: HashMap<(NaiveDate, Option<NaiveTime>), Pill>,
     projects: HashMap<ProjectId, String>,
-    stages: HashMap<StageId, Pill>,
+    stages: HashMap<(ProjectId, StageId), Pill>,
 }
 
 /// An item of the list as drawn: a row, or the blank line before a section or, in the
@@ -123,12 +125,24 @@ impl<'a> ListRows<'a> {
 
     /// The stage pill of a task, which goes first, when it shows one (see [`stage_to_show`]).
     fn stage_pill(&mut self, task: &Task) -> Option<Pill> {
-        let RowContext { theme, icons, .. } = self.context;
+        let RowContext {
+            theme,
+            icons,
+            source,
+            ..
+        } = self.context;
         let stage = stage_to_show(task)?;
         let pill = self
             .stages
-            .entry(stage)
-            .or_insert_with(|| stage_pill_of(stage, icons, theme));
+            .entry((task.project_id, stage))
+            .or_insert_with(|| {
+                stage_pill_of(
+                    stage,
+                    source.stage_def(task.project_id, stage),
+                    icons,
+                    theme,
+                )
+            });
         Some(pill.clone())
     }
 
@@ -539,6 +553,17 @@ pub(super) mod testing {
 
         fn is_highlighted(&self, id: TaskId) -> bool {
             self.highlighted.contains(&id)
+        }
+
+        fn stage_def(&self, _: ProjectId, stage: StageId) -> Option<&StageDef> {
+            static SIX: std::sync::LazyLock<Vec<StageDef>> = std::sync::LazyLock::new(|| {
+                StageDef::MANDATORY
+                    .iter()
+                    .chain(&StageDef::TEMPLATE)
+                    .cloned()
+                    .collect()
+            });
+            SIX.iter().find(|def| def.id == stage)
         }
     }
 

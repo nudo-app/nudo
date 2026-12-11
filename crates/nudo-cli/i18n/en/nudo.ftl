@@ -441,6 +441,8 @@ tui-done-today = today
 tui-done-shown = Completed tasks shown: { $what }
 tui-factory-on = Factory view: tasks by stage
 tui-factory-off = Usual view
+# Under the sections of the factory view of a project that has only the stages every project has.
+tui-factory-hint = This project has no factory yet. Set one up with p › 4 Factory.
 
 ## TUI: connection and header
 

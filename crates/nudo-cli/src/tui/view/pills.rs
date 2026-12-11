@@ -3,7 +3,7 @@
 //! when icons are on, a box the app makes, or bare text the app makes (ADR 0076).
 
 use chrono::{Days, NaiveDate, NaiveTime};
-use nudo_core::model::{StageId, Task};
+use nudo_core::model::{StageDef, StageId, Task};
 use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 use unicode_width::UnicodeWidthStr;
@@ -108,14 +108,24 @@ pub(super) fn stage_to_show(task: &Task) -> Option<StageId> {
 /// label; with icons, [`icons::AUTO`] takes its place.
 pub(super) const AUTO_MARK: &str = "ϟ";
 
-/// The pill of a stage: its translated name after an automatic mark (a bolt with icons,
-/// [`AUTO_MARK`] without), as bare text with no padding in the stage's colour, or in the quiet
-/// pill's colour when the theme gives it none. It never blinks: the task's mark does
+/// The definition of `stage` among the stages of a project, if it has it.
+pub(super) fn stage_in(stages: &[StageDef], stage: Option<StageId>) -> Option<&StageDef> {
+    stages.iter().find(|def| Some(def.id) == stage)
+}
+
+/// The pill of a stage: its name in its project (`def`) after an automatic mark (a bolt with
+/// icons, [`AUTO_MARK`] without), as bare text with no padding in the stage's colour, or in
+/// the quiet pill's colour when it has none. It never blinks: the task's mark does
 /// (ADR 0074).
-pub(super) fn stage_pill_of(stage: StageId, icons: bool, theme: Theme) -> Pill {
+pub(super) fn stage_pill_of(
+    stage: StageId,
+    def: Option<&StageDef>,
+    icons: bool,
+    theme: Theme,
+) -> Pill {
     let mark = if icons { icons::AUTO } else { AUTO_MARK };
-    let text = format!("{mark} {}", crate::i18n::stage_name(stage));
-    let fg = theme.stage(stage).fg.unwrap_or(theme.soft_text());
+    let text = format!("{mark} {}", crate::i18n::stage_label(stage, def));
+    let fg = theme.stage(def).0.fg.unwrap_or(theme.soft_text());
     Pill::text(text, fg)
 }
 
@@ -259,21 +269,32 @@ mod tests {
     #[test]
     fn a_stage_is_text_in_the_stage_colour_after_its_mark() {
         let theme = Theme::default();
-        let pill = stage_pill_of(StageId::IN_PROGRESS, false, theme);
+        let def = StageDef::TEMPLATE[2].clone();
+        let pill = stage_pill_of(StageId::IN_PROGRESS, Some(&def), false, theme);
         assert_eq!(pill.kind, PillKind::Text);
         let name = crate::i18n::stage_name(StageId::IN_PROGRESS);
         assert_eq!(pill.text, format!("{AUTO_MARK} {name}"));
-        assert_eq!(pill.fg, theme.stage(StageId::IN_PROGRESS).fg.unwrap());
+        assert_eq!(pill.fg, theme.stage(Some(&def)).0.fg.unwrap());
         assert_eq!(pill.spans(true)[0].style.bg, None);
         assert_eq!(pill.width(), pill.text.width());
         assert_eq!(pill.spans(false)[0].content, pill.text);
-        let with_icons = stage_pill_of(StageId::IN_PROGRESS, true, theme);
+        let with_icons = stage_pill_of(StageId::IN_PROGRESS, Some(&def), true, theme);
         assert_eq!(with_icons.text, format!("{} {name}", icons::AUTO));
+        let named = StageDef {
+            name: Some("Doing".into()),
+            ..def
+        };
+        let pill = stage_pill_of(StageId::IN_PROGRESS, Some(&named), false, theme);
+        assert_eq!(
+            pill.text,
+            format!("{AUTO_MARK} Doing"),
+            "the project's name wins"
+        );
     }
 
     #[test]
-    fn a_stage_without_a_colour_in_the_theme_falls_back_to_soft_text() {
-        let pill = stage_pill_of(StageId::UNKNOWN, false, Theme::default());
+    fn a_stage_without_a_definition_falls_back_to_soft_text() {
+        let pill = stage_pill_of(StageId::UNKNOWN, None, false, Theme::default());
         assert_eq!(pill.fg, Theme::default().soft_text());
     }
 

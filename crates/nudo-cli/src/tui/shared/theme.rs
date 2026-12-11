@@ -4,11 +4,11 @@
 use std::time::Duration;
 
 use nudo_core::color::text_color;
-use nudo_core::model::{Rgb, StageId};
+use nudo_core::model::{Rgb, StageDef};
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::theme::{
-    Loaded, Markdown, StageLook, Styles, Surface, Syntax, color_rgb, default_styles, nearest_256,
+    Loaded, Markdown, Styles, Surface, Syntax, color_rgb, default_styles, nearest_256,
 };
 
 pub use crate::theme::GLOW_LEN;
@@ -416,30 +416,20 @@ impl Theme {
         self.styles.syntax.map(|style| self.fit_style(style))
     }
 
-    /// The look of a stage in the theme; `Unknown` has none.
-    fn stage_look(self, stage: StageId) -> Option<StageLook> {
-        let stages = self.styles.stages;
-        Some(match stage {
-            StageId::OPEN => stages.open,
-            StageId::NEEDS_INPUT => stages.needs_input,
-            StageId::PREPARING => stages.preparing,
-            StageId::READY => stages.ready,
-            StageId::IN_PROGRESS => stages.in_progress,
-            StageId::ON_REVIEW => stages.on_review,
-            _ => return None,
-        })
-    }
-
-    /// The style of the mark and the name of a stage; `Unknown` has none.
-    pub fn stage(self, stage: StageId) -> Style {
-        self.stage_look(stage)
-            .map_or_else(Style::new, |look| self.fit_style(look.style))
-    }
-
-    /// Whether the mark of a task in this stage blinks, as the theme says (ADRs 0073 and 0106);
-    /// `Unknown` does not.
-    pub fn stage_blinks(self, stage: StageId) -> bool {
-        self.stage_look(stage).is_some_and(|look| look.blink)
+    /// The style of the mark and the name of a stage, and whether its mark blinks, from the
+    /// project's definition of it (ADRs 0106 and 0112): its colour, the light one on a light
+    /// terminal when it has one. A stage with no definition (`Unknown`, or one the project
+    /// no longer has) is drawn plain and steady. The colours stay in `mono`, like those of
+    /// the labels.
+    pub fn stage(self, def: Option<&StageDef>) -> (Style, bool) {
+        let Some(def) = def else {
+            return (Style::new(), false);
+        };
+        let rgb = match def.color_light {
+            Some(light) if self.light => light,
+            _ => def.color,
+        };
+        (Style::new().fg(self.rgb_color(rgb)), def.blink)
     }
 
     /// The glow of the logo's pen, brightest first.

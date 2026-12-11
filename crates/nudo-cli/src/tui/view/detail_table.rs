@@ -32,7 +32,7 @@ use super::detail_remotes::remote_cell;
 use super::hyperlink::Hyperlink;
 use super::icons;
 use super::markdown_inline;
-use super::pills::AUTO_MARK;
+use super::pills::{AUTO_MARK, stage_in};
 use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::DetailButton;
 use crate::tui::shared::text::Join;
@@ -421,13 +421,14 @@ impl DetailPane<'_> {
         }
         fields.extend(self.dependency_cells());
         if let Some(stage) = task.stage {
+            let def = stage_in(self.stages, Some(stage));
             // The mark the list puts before it, which says it is set automatically.
             let mark = if self.icons { icons::AUTO } else { AUTO_MARK };
             fields.push(field(
                 fl!("tui-field-stage"),
                 vec![Span::styled(
-                    format!("{mark} {}", crate::i18n::stage_name(stage)),
-                    theme.stage(stage),
+                    format!("{mark} {}", crate::i18n::stage_label(stage, def)),
+                    theme.stage(def).0,
                 )],
             ));
         }

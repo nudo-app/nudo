@@ -5,10 +5,10 @@
 use ratatui::style::{Color, Modifier, Style};
 
 use super::file::{
-    Colour, MarkdownFile, Modal, PaletteFile, PaletteKey, StageSpec, StagesFile, StyleSpec,
-    SurfaceFile, SurfacesFile, SyntaxFile, ThemeFile,
+    Colour, MarkdownFile, Modal, PaletteFile, PaletteKey, StyleSpec, SurfaceFile, SurfacesFile,
+    SyntaxFile, ThemeFile,
 };
-use super::{Markdown, Palette, StageLook, Stages, Styles, Surface, Surfaces, Syntax};
+use super::{Markdown, Palette, Styles, Surface, Surfaces, Syntax};
 
 pub(super) fn resolve(file: &ThemeFile, light: bool) -> Result<Styles, String> {
     let palette = palette(&file.palette, light)?;
@@ -18,7 +18,6 @@ pub(super) fn resolve(file: &ThemeFile, light: bool) -> Result<Styles, String> {
         surfaces: surfaces(&file.surfaces, light)?,
         markdown,
         syntax: syntax(&file.syntax, light, &palette, markdown.code),
-        stages: stages(&file.stages, light, &palette)?,
     })
 }
 
@@ -160,27 +159,6 @@ fn syntax(file: &SyntaxFile, light: bool, palette: &Palette, code: Style) -> Syn
         operator: pick(&file.operator),
         punctuation: pick(&file.punctuation),
     }
-}
-
-/// The marks of the stages: every stage must have a style; `blink` is `false` unless set.
-fn stages(file: &StagesFile, light: bool, palette: &Palette) -> Result<Stages, String> {
-    let style = |value: &Option<StageSpec>, key: &str| {
-        let look = value.as_ref().and_then(|spec| spec.look.as_ref());
-        let spec = need(look, &format!("stages.{key}"), light)?;
-        let blink = value.as_ref().and_then(|spec| spec.blink).unwrap_or(false);
-        Ok::<_, String>(StageLook {
-            style: style(spec, palette),
-            blink,
-        })
-    };
-    Ok(Stages {
-        open: style(&file.open, "open")?,
-        needs_input: style(&file.needs_input, "needs_input")?,
-        preparing: style(&file.preparing, "preparing")?,
-        ready: style(&file.ready, "ready")?,
-        in_progress: style(&file.in_progress, "in_progress")?,
-        on_review: style(&file.on_review, "on_review")?,
-    })
 }
 
 fn style(spec: &StyleSpec, palette: &Palette) -> Style {

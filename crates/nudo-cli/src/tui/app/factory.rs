@@ -11,6 +11,12 @@ impl App {
         }
     }
 
+    /// Whether the list says how to set up a factory: it is the factory view of a project
+    /// that has none.
+    pub fn factory_hint(&self) -> bool {
+        self.list.factory_hint(&self.data)
+    }
+
     /// Switches between the factory view and the usual one, and says which.
     pub(in crate::tui) fn toggle_factory(&mut self) {
         let on = !self.list.factory();

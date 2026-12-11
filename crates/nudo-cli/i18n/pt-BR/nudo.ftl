@@ -354,6 +354,7 @@ tui-done-today = hoje
 tui-done-shown = Tarefas concluídas exibidas: { $what }
 tui-factory-on = Visão de fábrica: tarefas por etapa
 tui-factory-off = Visão habitual
+tui-factory-hint = Este projeto ainda não tem fábrica. Configure-a com p › 4 Fábrica.
 
 ## TUI: connection and header
 

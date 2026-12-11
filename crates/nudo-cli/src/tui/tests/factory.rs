@@ -1,6 +1,6 @@
 //! The factory view (ADR 0097): `f` or the factory button group the list by stage.
 
-use nudo_core::model::StageId;
+use nudo_core::model::{ProjectId, StageDef, StageId};
 
 use super::labels::give_labels;
 use super::*;
@@ -406,4 +406,180 @@ fn a_reopened_task_leaves_the_section() {
     set_tasks(&mut f.app, tasks);
     assert_eq!(done_section(&f.app), Some(0));
     assert!(!titles(&f.app).contains(&"late one".to_string()));
+}
+
+/// A stage a project defines itself, `name` and all.
+fn stage(id: &str, name: Option<&str>, rgb: &str) -> StageDef {
+    StageDef {
+        id: StageId::parse(id).unwrap(),
+        name: name.map(Into::into),
+        color: rgb.parse().unwrap(),
+        color_light: None,
+        blink: false,
+    }
+}
+
+/// Gives each project the stages `stages` says, as the server sends them, keyed by name.
+fn set_stages(app: &mut App, stages: &[(&str, Vec<StageDef>)]) {
+    edit_projects(app, |projects| {
+        for p in projects {
+            if let Some((_, defs)) = stages.iter().find(|(name, _)| *name == p.project.name) {
+                p.project.stages.clone_from(defs);
+            }
+        }
+    });
+}
+
+fn section_titles(app: &App) -> Vec<String> {
+    app.rows()
+        .iter()
+        .filter_map(|r| match r {
+            Row::Section { title, .. } => Some(title.clone()),
+            Row::Task { .. } => None,
+        })
+        .collect()
+}
+
+fn stage_ids(app: &App) -> Vec<String> {
+    counts(app)
+        .into_iter()
+        .map(|(stage, _)| stage.to_string())
+        .collect()
+}
+
+#[test]
+fn data_gives_the_definition_a_project_has_of_a_stage_and_none_for_one_it_lacks() {
+    let mut f = fixture();
+    let qa = stage("qa", Some("QA"), "ff00ff");
+    let mut with_qa = StageDef::MANDATORY.to_vec();
+    with_qa.push(qa.clone());
+    set_stages(&mut f.app, &[("nudo", with_qa)]);
+    let data = f.app.data();
+    assert_eq!(data.stage_def(f.nudo, qa.id), Some(&qa));
+    assert_eq!(data.stage_def(f.other, qa.id), None, "another project's");
+    assert_eq!(
+        data.stage_def(f.other, StageId::READY).map(|d| d.id),
+        Some(StageId::READY),
+        "a server that sends none means the six"
+    );
+    assert_eq!(data.stage_def(f.nudo, StageId::READY), None);
+    assert_eq!(data.stage_def(f.nudo, StageId::UNKNOWN), None);
+    assert_eq!(data.stage_def(ProjectId::now_v7(), StageId::OPEN), None);
+}
+
+#[test]
+fn the_sections_are_the_union_of_the_visible_projects_stages_in_sidebar_order() {
+    let mut f = fixture();
+    let mandatory = StageDef::MANDATORY.to_vec();
+    let mut nudo = mandatory.clone();
+    nudo.extend([stage("qa", None, "ff00ff"), StageDef::TEMPLATE[1].clone()]);
+    let mut other = mandatory.clone();
+    other.push(StageDef::TEMPLATE[0].clone());
+    // The inbox comes first in the sidebar and has no factory: its mandatory ones only.
+    set_stages(
+        &mut f.app,
+        &[("Inbox", mandatory), ("nudo", nudo), ("other", other)],
+    );
+    f.app.open_view(View::All);
+    f.press(KeyCode::Char('f'));
+    assert_eq!(
+        stage_ids(&f.app),
+        ["open", "needs-input", "qa", "ready", "preparing"],
+        "the view of every project"
+    );
+    // A project's view has only that project's.
+    f.app.open_view(View::Project(f.nudo));
+    assert_eq!(stage_ids(&f.app), ["open", "needs-input", "qa", "ready"]);
+    f.app.open_view(View::Project(f.other));
+    assert_eq!(stage_ids(&f.app), ["open", "needs-input", "preparing"]);
+}
+
+#[test]
+fn a_stage_no_visible_project_has_follows_the_union_and_unknown_is_last() {
+    let mut f = fixture();
+    let mandatory = StageDef::MANDATORY.to_vec();
+    set_stages(
+        &mut f.app,
+        &[
+            ("Inbox", mandatory.clone()),
+            ("nudo", mandatory.clone()),
+            ("other", mandatory),
+        ],
+    );
+    let (qa, zeta) = (
+        StageId::parse("qa").unwrap(),
+        StageId::parse("zeta").unwrap(),
+    );
+    stage_tasks(
+        &mut f.app,
+        &[(f.late, StageId::UNKNOWN), (f.today, zeta), (f.later, qa)],
+    );
+    f.app.open_view(View::All);
+    f.press(KeyCode::Char('f'));
+    assert_eq!(
+        stage_ids(&f.app),
+        ["open", "needs-input", "qa", "zeta", "unknown"]
+    );
+}
+
+#[test]
+fn the_first_project_to_have_a_stage_names_it() {
+    let mut f = fixture();
+    let (mut first, mut second) = (StageDef::MANDATORY.to_vec(), StageDef::MANDATORY.to_vec());
+    first[0].name = Some("Backlog".into());
+    second[0].name = Some("Todo".into());
+    second[1].name = Some("Stuck".into());
+    set_stages(
+        &mut f.app,
+        &[
+            ("Inbox", first),
+            ("nudo", second.clone()),
+            ("other", second),
+        ],
+    );
+    f.app.open_view(View::All);
+    f.press(KeyCode::Char('f'));
+    // The first project's definition wins whole: its `needs-input` has no name, so the
+    // later project's `Stuck` does not show.
+    assert_eq!(&section_titles(&f.app)[..2], ["Backlog", "needs input"]);
+    // In nudo's view, the name nudo gave.
+    f.app.open_view(View::Project(f.nudo));
+    assert_eq!(&section_titles(&f.app)[..2], ["Todo", "Stuck"]);
+}
+
+#[test]
+fn a_project_without_a_factory_says_how_to_set_one_up_in_the_factory_view() {
+    let mut f = fixture();
+    set_stages(&mut f.app, &[("nudo", StageDef::MANDATORY.to_vec())]);
+    f.app.open_view(View::Project(f.nudo));
+    f.press(KeyCode::Char('f'));
+    let screen = render(&mut f.app, 120, 30);
+    assert!(screen.contains("p › 4 Factory"), "{screen}");
+    // Not in the usual view, nor in a project that has a factory, nor in a mix of projects.
+    f.press(KeyCode::Char('f'));
+    assert!(!render(&mut f.app, 120, 30).contains("p › 4 Factory"));
+    f.app.open_view(View::Project(f.other));
+    f.press(KeyCode::Char('f'));
+    assert!(!render(&mut f.app, 120, 30).contains("p › 4 Factory"));
+    f.app.open_view(View::All);
+    assert!(!render(&mut f.app, 120, 30).contains("p › 4 Factory"));
+}
+
+#[test]
+fn the_pill_of_a_task_takes_the_name_of_its_project_and_a_stage_that_blinks_wakes_the_loop() {
+    let mut f = fixture();
+    let mut defs = StageDef::MANDATORY.to_vec();
+    let mut qa = stage("qa", Some("Checking"), "ff00ff");
+    qa.blink = true;
+    defs.push(qa);
+    set_stages(&mut f.app, &[("nudo", defs)]);
+    stage_tasks(&mut f.app, &[(f.today, StageId::parse("qa").unwrap())]);
+    f.app.open_view(View::Project(f.nudo));
+    let now = std::time::Instant::now();
+    assert!(f.app.blink_wait(now).is_some(), "a stage that blinks");
+    let screen = render(&mut f.app, 120, 30);
+    assert!(screen.contains("Checking"), "{screen}");
+    // Without the stage in the project, nothing blinks.
+    set_stages(&mut f.app, &[("nudo", StageDef::MANDATORY.to_vec())]);
+    assert!(f.app.blink_wait(now).is_none());
 }

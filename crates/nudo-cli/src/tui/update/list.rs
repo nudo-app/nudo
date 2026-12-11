@@ -8,7 +8,7 @@ use nudo_core::model::{LinkKind, LinkState, ProjectId, StageId, Task, TaskId};
 use nudo_core::remote::item_reference;
 
 use super::Selected;
-use crate::i18n::stage_name;
+use crate::i18n::stage_label;
 use crate::tui::app::drafts::DraftKey;
 use crate::tui::app::{
     AddDraft, App, CompletedFilter, Focus, Input, InputKind, Modal, Row, SectionKey, View,
@@ -185,7 +185,10 @@ fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Ef
         }
         Some(other) => {
             app.set_status(
-                fl!("tui-error-open-in-stage", stage = stage_name(other)),
+                fl!(
+                    "tui-error-open-in-stage",
+                    stage = stage_label(other, app.data().stage_def(task.project_id, other))
+                ),
                 true,
             );
             return None;

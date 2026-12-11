@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use chrono::NaiveDate;
 use nudo_core::config::Density;
-use nudo_core::model::{CommentId, Task};
+use nudo_core::model::{CommentId, StageDef, Task};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::Style;
@@ -22,6 +22,7 @@ use super::detail_section::{SECTION_LEAD, section_header};
 use super::detail_table::{HeaderTable, is_boxed};
 use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_frame, panel};
+use super::pills::stage_in;
 use super::task_row::{check_and_title, title_spans};
 use super::text_selection;
 use crate::tui::app::frame_map::{DetailButton, Nav, PanelMap, PanelScroll, ScrollPanel};
@@ -44,6 +45,8 @@ pub(in crate::tui) const LABEL_WIDTH: usize = 9;
 )]
 pub(in crate::tui) struct DetailPane<'a> {
     pub task: &'a Task,
+    /// The stages of the task's project, which name and colour its stage and its subtasks'.
+    pub stages: &'a [StageDef],
     /// The name of its project.
     pub project: Cow<'a, str>,
     /// Its parent, when it is a subtask of a task that is there.
@@ -421,7 +424,8 @@ impl DetailPane<'_> {
     fn title_lines(&self, width: usize) -> Vec<DetailLine> {
         let task = self.task;
         // The mark is the list's, with the title's weight on top.
-        let (mut check, title_style) = check_and_title(task, self.theme, self.blink);
+        let def = stage_in(self.stages, task.stage);
+        let (mut check, title_style) = check_and_title(task, def, self.theme, self.blink);
         check.style = check.style.bold();
         let title_style = Style::new().bold().patch(title_style);
         let title = markdown_inline::inline(&task.title, self.theme);
@@ -500,6 +504,7 @@ mod tests {
     fn pane<'a>(task: &'a Task, subtasks: Vec<&'a Task>) -> DetailPane<'a> {
         DetailPane {
             task,
+            stages: &[],
             project: "nudo".into(),
             parent: None,
             subtask_counts: (
@@ -605,7 +610,13 @@ mod tests {
             let mut open = task(0xab_c100, "parent", None);
             open.stage = stage;
             open.completed_at = done.then_some(open.created_at);
+            let defs: Vec<StageDef> = StageDef::MANDATORY
+                .iter()
+                .chain(&StageDef::TEMPLATE)
+                .cloned()
+                .collect();
             let mut detail = pane(&open, Vec::new());
+            detail.stages = &defs;
             detail.blink = phase;
             let (line, _) = detail.title_lines(30).remove(0);
             (line.spans[0].clone(), line.spans[1].style)
@@ -617,7 +628,7 @@ mod tests {
         assert_eq!(on.0.content, "● ");
         assert_eq!(off.0.content, "○ ");
         assert_eq!(steady.0.content, "○ ");
-        let styled = theme.stage(StageId::IN_PROGRESS).bold();
+        let styled = theme.stage(Some(&StageDef::TEMPLATE[2])).0.bold();
         for (look, _) in [&on, &off, &steady] {
             assert_eq!(look.style, styled);
         }
@@ -625,7 +636,10 @@ mod tests {
         // A stage that does not blink, and no stage at all, stay `○`.
         let refinement = mark(Some(StageId::PREPARING), false, BlinkPhase::On);
         assert_eq!(refinement.0.content, "○ ");
-        assert_eq!(refinement.0.style, theme.stage(StageId::PREPARING).bold());
+        assert_eq!(
+            refinement.0.style,
+            theme.stage(Some(&StageDef::TEMPLATE[0])).0.bold()
+        );
         assert_eq!(mark(None, false, BlinkPhase::On).0.content, "○ ");
         // Completed: the green `◉`, whatever the stage and the phase.
         let done = mark(wip, true, BlinkPhase::On);

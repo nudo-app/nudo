@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use nudo_core::model::Task;
+use nudo_core::model::{StageDef, Task};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
@@ -205,7 +205,10 @@ fn task_text(
     (selected, branch): (bool, Branch),
 ) -> (Text<'static>, Vec<TextRow>) {
     let context = rows.context;
-    let (check, title_style) = check_and_title(task, context.theme, context.blink);
+    let def = task
+        .stage
+        .and_then(|stage| context.source.stage_def(task.project_id, stage));
+    let (check, title_style) = check_and_title(task, def, context.theme, context.blink);
     let marks = row_marks(task, context.icons);
     // The lines of a title that wraps start under the id, not under the title, and the
     // pills go on the last of them or below it.
@@ -478,9 +481,10 @@ pub(super) fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> 
 /// The mark of a task (`○` open, in the colour of its stage; `◉` completed) and the style of
 /// its title, in the list, among the subtasks of the open task, or in front of the open task's
 /// own title. A selected row only adds the selection's background and weight. In a stage the
-/// theme says blinks, the mark is `●` in the `On` phase and `○` otherwise, in the stage colour.
+/// project says blinks, the mark is `●` in the `On` phase and `○` otherwise, in the stage colour.
 pub(super) fn check_and_title(
     task: &Task,
+    def: Option<&StageDef>,
     theme: Theme,
     blink: BlinkPhase,
 ) -> (Span<'static>, Style) {
@@ -490,10 +494,7 @@ pub(super) fn check_and_title(
             theme.dim(),
         )
     } else {
-        let mark = task
-            .stage
-            .map_or_else(Style::new, |stage| theme.stage(stage));
-        let blinks = task.stage.is_some_and(|stage| theme.stage_blinks(stage));
+        let (mark, blinks) = theme.stage(def);
         let symbol = if blinks && blink == BlinkPhase::On {
             "● "
         } else {
@@ -1121,6 +1122,15 @@ mod tests {
         }
     }
 
+    /// The definition of a stage in a project with the six stages of the template.
+    fn def_of(stage: Option<nudo_core::model::StageId>) -> Option<StageDef> {
+        StageDef::MANDATORY
+            .iter()
+            .chain(&StageDef::TEMPLATE)
+            .find(|def| Some(def.id) == stage)
+            .cloned()
+    }
+
     #[test]
     fn the_mark_of_an_open_task_takes_the_colour_of_its_stage() {
         use nudo_core::model::StageId;
@@ -1128,7 +1138,9 @@ mod tests {
         let mark = |stage: Option<StageId>| {
             let mut open = task(1, "ship it", None);
             open.stage = stage;
-            check_and_title(&open, theme, BlinkPhase::Steady).0.style
+            check_and_title(&open, def_of(stage).as_ref(), theme, BlinkPhase::Steady)
+                .0
+                .style
         };
         for stage in [
             StageId::OPEN,
@@ -1141,7 +1153,11 @@ mod tests {
         ] {
             let style = mark(Some(stage));
             assert!(style.fg.is_some(), "{stage:?}");
-            assert_eq!(style, theme.stage(stage), "{stage:?}");
+            assert_eq!(
+                style,
+                theme.stage(def_of(Some(stage)).as_ref()).0,
+                "{stage:?}"
+            );
         }
         assert_eq!(mark(None), Style::new());
         assert_eq!(mark(Some(StageId::UNKNOWN)), Style::new());
@@ -1153,7 +1169,7 @@ mod tests {
         let mut done = task(1, "ship it", None);
         done.stage = Some(StageId::IN_PROGRESS);
         done.completed_at = Some(done.created_at);
-        let (check, _) = check_and_title(&done, theme, BlinkPhase::Off);
+        let (check, _) = check_and_title(&done, None, theme, BlinkPhase::Off);
         assert_eq!(check.style.fg, Some(theme.success()));
     }
 
@@ -1164,7 +1180,10 @@ mod tests {
         let symbol = |stage: Option<StageId>, phase| {
             let mut open = task(1, "ship it", None);
             open.stage = stage;
-            check_and_title(&open, theme, phase).0.content.to_string()
+            check_and_title(&open, def_of(stage).as_ref(), theme, phase)
+                .0
+                .content
+                .to_string()
         };
         let looks =
             |stage| [BlinkPhase::On, BlinkPhase::Off, BlinkPhase::Steady].map(|p| symbol(stage, p));
@@ -1189,9 +1208,10 @@ mod tests {
         let theme = Theme::default();
         let mut open = task(1, "ship it", None);
         open.stage = Some(StageId::IN_PROGRESS);
-        let [on, off] =
-            [BlinkPhase::On, BlinkPhase::Off].map(|p| check_and_title(&open, theme, p).0.style);
-        assert_eq!(on, theme.stage(StageId::IN_PROGRESS));
+        let def = def_of(open.stage);
+        let [on, off] = [BlinkPhase::On, BlinkPhase::Off]
+            .map(|p| check_and_title(&open, def.as_ref(), theme, p).0.style);
+        assert_eq!(on, theme.stage(def.as_ref()).0);
         assert_eq!(on, off);
     }
 }

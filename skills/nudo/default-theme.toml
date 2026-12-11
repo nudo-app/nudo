@@ -94,17 +94,6 @@ table_header = { bold = true }
 # lavender light on a dark terminal and deep on a light one.
 code = { dark = { fg = "#b1b9f9" }, light = { fg = "#5769f7" } }
 
-# The mark of a task (`○`) in each stage. A task with no stage keeps the mark it has.
-# `blink = true` makes the mark alternate between `○` and `●` in the stage colour; it sits
-# beside `dark` and `light`, and a theme that extends this one inherits it unless it sets it.
-[stages]
-open = { dark = { fg = 87 }, light = { fg = 30 } }
-preparing = { dark = { fg = 226 }, light = { fg = 136 } }
-ready = { fg = "success" }
-in_progress = { dark = { fg = 75 }, light = { fg = 26 }, blink = true }
-on_review = { dark = { fg = 226 }, light = { fg = 136 }, blink = true }
-needs_input = { dark = { fg = 210 }, light = { fg = 160 } }
-
 # The tokens of a code block that names its language (```rust). A key left out is drawn as
 # `markdown.code`; a block with no language, or one that is not known, is all `markdown.code`.
 [syntax]

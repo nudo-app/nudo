@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use chrono::{Datelike, Days, Local, NaiveDate};
-use nudo_core::model::{ProjectId, StageId, Task, TaskId};
+use nudo_core::model::{ProjectId, StageDef, StageId, Task, TaskId};
 
 use super::data::{Data, Results, RowsStale};
 use super::label_filter::LabelFilter;
@@ -52,8 +52,8 @@ pub enum SectionKey {
     /// cannot hide what a search found.
     CompletedResults,
     /// The tasks in a stage, in the factory view. The rank orders the sections: the stage's
-    /// position in the flow, then any other id (alphabetically), then `unknown`; see
-    /// [`SectionKey::stage`].
+    /// position in the view's stages, then any other id (alphabetically), then `unknown`; see
+    /// [`ListView::stage_key`].
     Stage(u16, StageId),
     /// The tasks finished in the factory today and yesterday, in the factory view: the
     /// last section.
@@ -139,6 +139,9 @@ pub struct ListView {
     labels: LabelFilter,
     /// The factory view: grouped by stage, in every view.
     factory: bool,
+    /// The stages of the projects the view shows, in the order of the factory view's
+    /// sections (see [`ListView::stage_key`]).
+    stages: Vec<StageDef>,
     collapsed: HashSet<(View, SectionKey)>,
     /// The tasks whose subtasks are folded, in every view.
     folded: HashSet<TaskId>,
@@ -164,6 +167,7 @@ impl ListView {
             done: CompletedFilter::DEFAULT,
             labels: LabelFilter::default(),
             factory: false,
+            stages: Vec::new(),
             collapsed: HashSet::new(),
             folded: HashSet::new(),
             today,
@@ -332,6 +336,7 @@ impl ListView {
     /// list; when the list was empty, it goes to the first task.
     fn refresh(&mut self, data: &Data) -> RowsChanged {
         let selected = self.rows.get(self.selected).cloned();
+        self.set_stage_order(data);
         let (rows, lone) = self.build_rows(data);
         let old = std::mem::replace(&mut self.rows, rows);
         self.lone = lone;
@@ -639,7 +644,7 @@ impl ListView {
             }
             SectionKey::CompletedToday => fl!("tui-section-completed-today"),
             SectionKey::Yesterday => fl!("tui-section-yesterday"),
-            SectionKey::Stage(_, stage) => crate::i18n::stage_name(stage),
+            SectionKey::Stage(_, stage) => self.stage_title(stage),
             SectionKey::Date(d) if Some(d) == self.today.checked_add_days(Days::new(1)) => {
                 fl!("tui-section-tomorrow")
             }

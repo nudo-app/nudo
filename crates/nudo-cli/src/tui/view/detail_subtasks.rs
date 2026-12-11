@@ -10,6 +10,7 @@ use super::detail::{DetailLine, DetailPane, selected_line};
 use super::detail_labels::SubtaskPills;
 use super::detail_section::{SECTION_LEAD, section_header};
 use super::panel::{dashed_rule, gap_owner, half_line};
+use super::pills::stage_in;
 use super::row_layout::{ids_width, row_marks};
 use super::task_row::{check_and_title, marks_style, title_spans};
 use super::{detail_comments, detail_labels};
@@ -101,8 +102,9 @@ impl DetailPane<'_> {
     }
 
     /// What the pills of this detail's subtasks depend on.
-    fn subtask_pills(&self) -> SubtaskPills {
+    fn subtask_pills(&self) -> SubtaskPills<'_> {
         SubtaskPills {
+            stages: self.stages,
             theme: self.theme,
             icons: self.icons,
             today: self.today,
@@ -133,7 +135,8 @@ impl DetailPane<'_> {
     fn subtask_rows(&self, sub: &Task, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
         let item = Some(DetailItem::Subtask(sub.id));
         let selected = self.highlighted == item;
-        let (check, title_style) = check_and_title(sub, self.theme, self.blink);
+        let def = stage_in(self.stages, sub.stage);
+        let (check, title_style) = check_and_title(sub, def, self.theme, self.blink);
         let title = markdown_inline::inline(&sub.title, self.theme);
         // The marks follow the title as in the list: on its first line if it fits in one,
         // else on its last.

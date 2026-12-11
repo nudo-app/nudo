@@ -359,6 +359,7 @@ tui-done-today = сегодня
 tui-done-shown = Показаны выполненные задачи: { $what }
 tui-factory-on = Вид фабрики: задачи по этапам
 tui-factory-off = Обычный вид
+tui-factory-hint = У этого проекта ещё нет фабрики. Настройте её через p › 4 Фабрика.
 
 ## TUI: connection and header
 

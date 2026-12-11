@@ -41,12 +41,3 @@ string = { dark = { fg = "white" }, light = { fg = "black" } }
 number = { dark = { fg = "white" }, light = { fg = "black" } }
 type = { dark = { fg = "gray", italic = true }, light = { fg = 240, italic = true } }
 operator = { dark = { fg = "gray" }, light = { fg = 240 } }
-
-# The marks of the stages: grays too, the detail also names the stage.
-[stages]
-open = { dark = { fg = "gray" }, light = { fg = 240 } }
-preparing = { dark = { fg = "gray" }, light = { fg = 240 } }
-ready = { fg = "reset" }
-in_progress = { dark = { fg = "gray" }, light = { fg = 240 } }
-on_review = { dark = { fg = "gray" }, light = { fg = 240 } }
-needs_input = { dark = { fg = "gray" }, light = { fg = 240 } }

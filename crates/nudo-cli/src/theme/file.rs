@@ -178,7 +178,10 @@ pub(super) struct ThemeFile {
     pub surfaces: SurfacesFile,
     pub markdown: MarkdownFile,
     pub syntax: SyntaxFile,
-    pub stages: StagesFile,
+    /// The stages are a project's now (ADR 0112): a theme that still has the table is read and
+    /// the table is ignored.
+    #[allow(dead_code, reason = "read only to be ignored")]
+    pub stages: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -255,72 +258,6 @@ pub(super) struct SyntaxFile {
     pub punctuation: Option<Modal<StyleSpec>>,
 }
 
-/// How the mark of a task in one stage is written: its style, as for any other key, and
-/// `blink`, which sits beside `dark` and `light` because it does not change with the mode.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct StageSpec {
-    pub look: Option<Modal<StyleSpec>>,
-    pub blink: Option<bool>,
-}
-
-impl StageSpec {
-    /// This entry with every field `child` sets laid over it: a theme that only changes the
-    /// colour keeps the parent's `blink`, and one that only sets `blink` keeps its colour.
-    fn under(self, child: Self) -> Self {
-        Self {
-            look: child.look.or(self.look),
-            blink: child.blink.or(self.blink),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for StageSpec {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let mut value = toml::Value::deserialize(deserializer)?;
-        let mut blink = None;
-        if let toml::Value::Table(table) = &mut value {
-            if let Some(flag) = table.remove("blink") {
-                let toml::Value::Boolean(flag) = flag else {
-                    return Err(de::Error::custom(format!(
-                        "`blink` must be true or false, found {}",
-                        flag.type_str()
-                    )));
-                };
-                blink = Some(flag);
-            }
-            if table.is_empty() {
-                return Ok(Self { look: None, blink });
-            }
-        }
-        let look = Modal::<StyleSpec>::deserialize(value).map_err(de::Error::custom)?;
-        Ok(Self {
-            look: Some(look),
-            blink,
-        })
-    }
-}
-
-/// The mark of a task in each stage.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct StagesFile {
-    pub open: Option<StageSpec>,
-    pub needs_input: Option<StageSpec>,
-    /// `refinement` in the themes written before ADR 0112.
-    #[serde(alias = "refinement")]
-    pub preparing: Option<StageSpec>,
-    pub ready: Option<StageSpec>,
-    /// `wip` in the themes written before ADR 0112.
-    #[serde(alias = "wip")]
-    pub in_progress: Option<StageSpec>,
-    pub on_review: Option<StageSpec>,
-    /// The `ci` stage is gone (ADR 0112): a theme that still styles it is read and the key
-    /// is ignored.
-    #[serde(default)]
-    #[allow(dead_code, reason = "read only to be ignored")]
-    pub ci: Option<serde::de::IgnoredAny>,
-}
-
 /// `child`'s value for every key it sets, `parent`'s for the rest.
 macro_rules! overlay {
     ($parent:ident, $child:ident, $table:ident { $($key:ident),* $(,)? }) => {
@@ -383,20 +320,6 @@ impl ThemeFile {
                 punctuation
             }
         );
-        let (p, c) = (self.stages, child.stages);
-        let under = |parent: Option<StageSpec>, child: Option<StageSpec>| match (parent, child) {
-            (Some(parent), Some(child)) => Some(parent.under(child)),
-            (parent, child) => child.or(parent),
-        };
-        let stages = StagesFile {
-            open: under(p.open, c.open),
-            needs_input: under(p.needs_input, c.needs_input),
-            preparing: under(p.preparing, c.preparing),
-            ready: under(p.ready, c.ready),
-            in_progress: under(p.in_progress, c.in_progress),
-            on_review: under(p.on_review, c.on_review),
-            ci: None,
-        };
         let (p, c) = (self.surfaces, child.surfaces);
         let surfaces = SurfacesFile {
             selection: SurfaceFile::under(p.selection, c.selection),
@@ -415,7 +338,7 @@ impl ThemeFile {
             surfaces,
             markdown,
             syntax,
-            stages,
+            stages: None,
         }
     }
 }
@@ -489,92 +412,11 @@ mod tests {
         }
     }
 
-    fn stages(text: &str) -> Result<StagesFile, toml::de::Error> {
-        toml::from_str(text)
-    }
-
     #[test]
-    fn a_stage_may_say_whether_it_blinks_beside_its_style() {
-        let file = stages(
-            "in_progress = { dark = { fg = 75 }, light = { fg = 26 }, blink = true }\n\
-             on_review = { fg = 177, blink = false }\n\
-             ready = { fg = 2 }\n\
-             preparing = { blink = true }",
-        )
-        .unwrap();
-        let in_progress = file.in_progress.unwrap();
-        assert_eq!(in_progress.blink, Some(true));
-        assert!(matches!(in_progress.look, Some(Modal::Pair { .. })));
-        let on_review = file.on_review.unwrap();
-        assert_eq!(on_review.blink, Some(false));
-        assert!(matches!(on_review.look, Some(Modal::Both(_))));
-        assert_eq!(file.ready.unwrap().blink, None);
-        let preparing = file.preparing.unwrap();
-        assert_eq!((preparing.look, preparing.blink), (None, Some(true)));
-    }
-
-    #[test]
-    fn the_old_stage_keys_are_read_as_the_new_ones_and_ci_is_ignored() {
-        let file = stages(
-            "wip = { fg = 75, blink = true }\n\
-             refinement = { fg = 226 }\n\
-             ci = { fg = 177, blink = true }",
-        )
-        .unwrap();
-        assert_eq!(file.in_progress.unwrap().blink, Some(true));
-        assert!(file.preparing.unwrap().look.is_some());
-        assert!(file.ci.is_some());
-        assert!(stages("ci = 3").is_ok(), "whatever it says");
-    }
-
-    #[test]
-    fn a_blink_that_is_not_a_boolean_or_sits_in_a_mode_is_refused() {
-        for text in [
-            "in_progress = { fg = 75, blink = 'yes' }",
-            "in_progress = { fg = 75, blink = 1 }",
-            "in_progress = { dark = { fg = 75, blink = true }, light = { fg = 26 } }",
-        ] {
-            assert!(stages(text).is_err(), "{text}");
-        }
-    }
-
-    #[test]
-    fn a_child_stage_inherits_the_blink_and_the_colour_it_does_not_set() {
-        let parent = ThemeFile {
-            stages: stages(
-                "in_progress = { fg = 75, blink = true }\non_review = { fg = 177, blink = true }",
-            )
-            .unwrap(),
-            ..ThemeFile::default()
-        };
-        let child = ThemeFile {
-            stages: stages("in_progress = { fg = 26 }\non_review = { blink = false }").unwrap(),
-            ..ThemeFile::default()
-        };
-        let merged = parent.under(child).stages;
-        let in_progress = merged.in_progress.unwrap();
-        assert_eq!(
-            in_progress.blink,
-            Some(true),
-            "a new colour keeps the blink"
-        );
-        assert_eq!(
-            in_progress.look,
-            stages("in_progress = { fg = 26 }")
-                .unwrap()
-                .in_progress
-                .unwrap()
-                .look
-        );
-        let on_review = merged.on_review.unwrap();
-        assert_eq!(on_review.blink, Some(false), "`blink = false` turns it off");
-        assert_eq!(
-            on_review.look,
-            stages("on_review = { fg = 177 }")
-                .unwrap()
-                .on_review
-                .unwrap()
-                .look
-        );
+    fn a_theme_that_still_has_stages_is_read_and_they_are_ignored() {
+        let file: ThemeFile =
+            toml::from_str("[stages]\nwip = { fg = 75, blink = true }\nci = 3\nanything = 'goes'")
+                .unwrap();
+        assert!(file.stages.is_some());
     }
 }

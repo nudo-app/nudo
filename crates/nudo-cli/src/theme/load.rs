@@ -308,13 +308,6 @@ mod tests {
         }
     }
 
-    /// The foreground and the background of each style, the ones that are set.
-    fn stage_colours(styles: &[ratatui::style::Style]) -> Vec<(&'static str, Color)> {
-        let fg = styles.iter().filter_map(|s| s.fg).map(|c| ("stage fg", c));
-        let bg = styles.iter().filter_map(|s| s.bg).map(|c| ("stage bg", c));
-        fg.chain(bg).collect()
-    }
-
     #[test]
     fn every_colour_of_mono_is_a_gray_in_both_modes() {
         let mono = load(None, Source::Name("mono")).unwrap();
@@ -380,21 +373,6 @@ mod tests {
                 colours.extend(style.fg.map(|c| ("syntax fg", c)));
                 colours.extend(style.bg.map(|c| ("syntax bg", c)));
             }
-            let t = styles.stages;
-            colours.extend(stage_colours(&[
-                t.open.style,
-                t.needs_input.style,
-                t.preparing.style,
-                t.ready.style,
-                t.in_progress.style,
-                t.on_review.style,
-            ]));
-            // Mono inherits which stages blink from the default theme.
-            assert!(t.in_progress.blink && t.on_review.blink, "{mode}");
-            assert!(
-                !t.open.blink && !t.preparing.blink && !t.needs_input.blink,
-                "{mode}"
-            );
             for (what, colour) in colours {
                 assert!(is_gray(colour), "{mode} {what}: {colour:?}");
             }

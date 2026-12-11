@@ -4,11 +4,13 @@
 
 use chrono::NaiveDate;
 use nudo_core::config::Density;
-use nudo_core::model::Task;
+use nudo_core::model::{StageDef, Task};
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
-use super::pills::{Pill, due_label, label_pills, stage_pill_of, stage_to_show, waiting_pill};
+use super::pills::{
+    Pill, due_label, label_pills, stage_in, stage_pill_of, stage_to_show, waiting_pill,
+};
 use super::row_layout::{PillLine, wrapped_pills};
 use crate::tui::shared::text::{Join, to_u16};
 use crate::tui::shared::theme::Theme;
@@ -119,18 +121,21 @@ pub(super) fn title_with_labels(
 
 /// What a subtask's pills depend on besides the subtask itself.
 #[derive(Clone, Copy)]
-pub(super) struct SubtaskPills {
+pub(super) struct SubtaskPills<'a> {
+    /// The stages of the subtasks' project.
+    pub(super) stages: &'a [StageDef],
     pub(super) theme: Theme,
     pub(super) icons: bool,
     /// The client's today, for the due date.
     pub(super) today: NaiveDate,
 }
 
-impl SubtaskPills {
+impl SubtaskPills<'_> {
     /// A subtask's pills, in the list's order: its stage, its due date in full (none on a completed one), "waiting" when an open dependency blocks
     /// it, then its labels.
     fn of(&self, task: &Task) -> Vec<Pill> {
         let Self {
+            stages,
             theme,
             icons,
             today,
@@ -141,7 +146,7 @@ impl SubtaskPills {
             .filter(|_| !task.is_completed())
             .map(|due| due_label(due, task.due_time, today, icons, theme));
         stage
-            .map(|stage| stage_pill_of(stage, icons, theme))
+            .map(|stage| stage_pill_of(stage, stage_in(stages, Some(stage)), icons, theme))
             .into_iter()
             .chain(due)
             .chain(task.is_blocked().then(|| waiting_pill(theme)))

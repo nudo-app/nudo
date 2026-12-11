@@ -11,7 +11,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::Instant;
 
-use nudo_core::model::{ProjectId, Task, TaskId};
+use nudo_core::model::{ProjectId, StageDef, StageId, Task, TaskId};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -193,6 +193,7 @@ fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: 
         selected: app.list().selected(),
         show_selection: app.has_selection(),
         searching: app.search_active(),
+        hint: app.factory_hint().then(|| fl!("tui-factory-hint")),
         free: app.scroll().list_free,
         selection: app.list_selection(),
         panel,
@@ -220,6 +221,7 @@ pub(in crate::tui) fn draw_detail(
     let all = app.subtasks(task.id);
     let detail = DetailPane {
         task,
+        stages: app.data().stage_defs(task.project_id),
         project: app.project_name(task.project_id),
         parent: task.parent_id.and_then(|id| app.task(id)),
         subtask_counts: (all.iter().filter(|t| !t.is_completed()).count(), all.len()),
@@ -384,6 +386,10 @@ impl TaskSource for App {
 
     fn is_highlighted(&self, id: TaskId) -> bool {
         Self::is_highlighted(self, id)
+    }
+
+    fn stage_def(&self, project: ProjectId, stage: StageId) -> Option<&StageDef> {
+        self.data().stage_def(project, stage)
     }
 }
 

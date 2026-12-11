@@ -33,7 +33,6 @@ pub struct Styles {
     pub surfaces: Surfaces,
     pub markdown: Markdown,
     pub syntax: Syntax,
-    pub stages: Stages,
 }
 
 /// The colours the TUI is drawn with.
@@ -113,25 +112,6 @@ pub struct Syntax {
     pub r#type: Style,
     pub operator: Style,
     pub punctuation: Style,
-}
-
-/// The mark of a task in one stage: its style, and whether it blinks (ADR 0073).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct StageLook {
-    pub style: Style,
-    pub blink: bool,
-}
-
-/// The mark of a task in each stage (ADR 0072). A task with no stage, or one this build does
-/// not know, keeps the mark it has.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Stages {
-    pub open: StageLook,
-    pub needs_input: StageLook,
-    pub preparing: StageLook,
-    pub ready: StageLook,
-    pub in_progress: StageLook,
-    pub on_review: StageLook,
 }
 
 impl Syntax {
@@ -316,21 +296,6 @@ mod tests {
         );
     }
 
-    /// The marks of the stages in the default theme: which ones blink, and their colours.
-    fn expected_stages(light: bool, success: Color) -> Stages {
-        let look = |style, blink| StageLook { style, blink };
-        let fg =
-            |dark, in_light| Style::new().fg(Color::Indexed(if light { in_light } else { dark }));
-        Stages {
-            open: look(fg(87, 30), false),
-            needs_input: look(fg(210, 160), false),
-            preparing: look(fg(226, 136), false),
-            ready: look(Style::new().fg(success), false),
-            in_progress: look(fg(75, 26), true),
-            on_review: look(fg(226, 136), true),
-        }
-    }
-
     /// The surfaces of the default theme, written out as [`expected`] does.
     fn expected_surfaces(light: bool) -> Surfaces {
         fn pick<T>(light: bool, dark: T, lt: T) -> T {
@@ -447,7 +412,6 @@ mod tests {
                 operator: Style::new().fg(Color::LightRed),
                 punctuation: code,
             },
-            stages: expected_stages(light, success),
         }
     }
 

@@ -196,9 +196,9 @@ You can edit the file by hand or with `nudo config` (`nudo config set <key> <val
 nudo config set tui.icons false   # or NUDO_TUI_ICONS=false
 ```
 
-The symbol of a task in a stage the theme marks `blink = true` (`in_progress` and `on_review` in the default theme) alternates `○` and `●` in the stage colour, every half second and all in sync; a theme that sets `blink = false` on a stage keeps its `○` steady.
+The symbol of a task in a stage that its project marks as blinking (`nudo stage edit <id> --blink`; `in-progress` and `on-review` do after `nudo stage init`) alternates `○` and `●` in the stage colour, every half second and all in sync. The name and the colour of a stage come from its project (`nudo stage`), not from the theme: a theme's `[stages]` table is accepted and ignored, and the `mono` theme keeps the stage colours.
 
-A task in a stage shows its name after a bolt (with `tui.icons`) or `ϟ`, as text in the stage colour with no box, first among its pills (before the date, `waiting` and the labels), in the list and under the subtasks of the detail. It never blinks, and a completed task has none.
+A task in a stage shows its name (the project's, if it gave one) after a bolt (with `tui.icons`) or `ϟ`, as text in the stage colour with no box, first among its pills (before the date, `waiting` and the labels), in the list and under the subtasks of the detail. It never blinks, and a completed task has none.
 
 `tui.key_hints` is on by default: the footer shows the keys that do something now, with `? help` at the right. Set `tui.key_hints` to false (or `NUDO_TUI_KEY_HINTS=false`) to hide the key bar of the main view (list, detail and sidebar) and give its row to the list; `?` still opens the help. The dashboard's keys, the search help, the popups' keys, and messages, errors, inputs and confirmations still show.
 

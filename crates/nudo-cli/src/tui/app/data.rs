@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 
 use nudo_core::api::Anchor;
 use nudo_core::model::{
-    ProjectId, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount, TaskId,
+    Project, ProjectId, ProjectKind, ProjectPath, ProjectSummary, StageDef, StageId, Task,
+    TaskCount, TaskId,
 };
 use nudo_core::project::ProjectIdentity;
 
@@ -88,6 +89,20 @@ impl Data {
     #[cfg(test)]
     pub fn projects(&self) -> &[ProjectSummary] {
         &self.projects
+    }
+
+    /// The definition a project gives a stage: its name, colours and blink. `None` for a
+    /// stage the project does not have (`Unknown` among them) or a project not loaded.
+    pub fn stage_def(&self, project: ProjectId, stage: StageId) -> Option<&StageDef> {
+        self.stage_defs(project).iter().find(|def| def.id == stage)
+    }
+
+    /// The stages of a project, in order; none for a project not loaded.
+    pub fn stage_defs(&self, project: ProjectId) -> &[StageDef] {
+        self.projects
+            .iter()
+            .find(|p| p.project.id == project)
+            .map_or(&[], |p| p.project.stage_defs())
     }
 
     /// The loaded tasks, in the server's order but for the moves made with `J`/`K`.
@@ -208,6 +223,31 @@ impl Data {
         projects.sort_by_key(|p| p.kind != ProjectKind::Inbox);
         views.extend(projects.into_iter().map(|p| View::Project(p.id)));
         views
+    }
+
+    /// The stages of the projects a view shows, in sidebar order: the union by id of the
+    /// projects' resolved lists, where the first project to have a stage gives its name,
+    /// colours and blink. A project without a factory has its mandatory stages. The Project
+    /// view has only that project's.
+    pub(super) fn view_stage_defs(&self, view: View) -> Vec<StageDef> {
+        let shown = |id| match view {
+            View::Project(only) => only == id,
+            View::Today | View::Upcoming | View::All => true,
+        };
+        let mut projects: Vec<_> = self
+            .projects
+            .iter()
+            .map(|p| &p.project)
+            .filter(|p| shown(p.id))
+            .collect();
+        projects.sort_by_key(|p| p.kind != ProjectKind::Inbox);
+        let mut defs: Vec<StageDef> = Vec::new();
+        for def in projects.into_iter().flat_map(Project::stage_defs) {
+            if !defs.iter().any(|seen| seen.id == def.id) {
+                defs.push(def.clone());
+            }
+        }
+        defs
     }
 
     /// The kind of the project of a view, if it is one.

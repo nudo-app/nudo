@@ -428,10 +428,15 @@ impl App {
     }
 
     /// Whether an open task in the list's rows, the open task or one of its subtasks in the
-    /// detail, is in a stage whose symbol blinks in the theme.
+    /// detail, is in a stage whose symbol blinks in its project.
     fn has_blinking_task(&self) -> bool {
         let theme = self.chrome.theme();
-        let blinks = |t: &Task| !t.is_completed() && t.stage.is_some_and(|s| theme.stage_blinks(s));
+        let blinks = |t: &Task| {
+            !t.is_completed()
+                && t.stage
+                    .and_then(|s| self.data().stage_def(t.project_id, s))
+                    .is_some_and(|def| theme.stage(Some(def)).1)
+        };
         let listed = self.rows().iter().any(|row| match row {
             Row::Task { id, .. } => self.task(*id).is_some_and(blinks),
             Row::Section { .. } => false,

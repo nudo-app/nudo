@@ -31,6 +31,9 @@ pub(in crate::tui) struct TaskList<'a> {
     pub show_selection: bool,
     /// A search narrows the list, for what an empty one says.
     pub searching: bool,
+    /// Said under the rows when there is room: the factory view of a project that has no
+    /// factory says how to set one up.
+    pub hint: Option<String>,
     /// The mouse scrolled the list: it stays where it is, only kept from passing the end,
     /// instead of scrolling to the selection.
     pub free: bool,
@@ -125,6 +128,24 @@ impl<'a> TaskList<'a> {
         })
     }
 
+    /// The hint after the last row and a blank line, when they leave room for it.
+    fn draw_hint(&self, area: Rect, shown: usize, buf: &mut Buffer) {
+        let Some(hint) = &self.hint else {
+            return;
+        };
+        let at = shown + 1;
+        if at < area.height as usize {
+            let rect = Rect {
+                y: area.y + to_u16(at),
+                height: 1,
+                ..area
+            };
+            Paragraph::new(hint.as_str())
+                .style(self.context.theme.dim())
+                .render(rect.inner(Margin::new(1, 0)), buf);
+        }
+    }
+
     /// The rows laid out to fit `area`, and where the selected one is among them. Alone, the
     /// list has its scrollbar in its last column: when it scrolls, its rows leave a blank
     /// column before it, so they are laid out a column narrower, in the area that comes back.
@@ -206,6 +227,7 @@ impl<'a> TaskList<'a> {
                 texts.push(text);
             }
         }
+        self.draw_hint(area, content_rows.saturating_sub(top), buf);
         let half = self.half_line_below_last(&items, (content_rows, top), area, buf);
         let owned = half.is_some_and(|tint| tint.selected);
         lines.extend(owned.then(|| items.get(selected).and_then(|item| item.row)));
@@ -448,6 +470,7 @@ mod tests {
             selected: 3,
             show_selection: true,
             searching: false,
+            hint: None,
             free: false,
             selection: None,
             panel: PanelProps {
