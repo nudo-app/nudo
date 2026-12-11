@@ -1,6 +1,6 @@
 //! The keys of the Factory tab: `↑`/`↓` (`k`/`j`) move between stages, `b` toggles blink,
-//! `enter` renames, `a` adds a stage after the selected one, `K`/`J` move it, `d` or `delete`
-//! deletes it and `i` sets up the template. Every change sends the whole list of stages
+//! `enter` renames, `c` chooses its colour, `a` adds a stage after the selected one, `K`/`J`
+//! move it, `d` or `delete` deletes it and `i` sets up the template. Every change sends the whole list of stages
 //! (`Effect::SetStages`), so a refusal such as a stage that still has tasks shows in the
 //! footer as the server says it. What is shown follows from the reload that comes after.
 
@@ -12,6 +12,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::i18n::stage_label;
 use crate::tui::app::{App, FactoryStages, Input, InputKind, Modal, stage_list};
+use crate::tui::components::color_picker::{Chosen, ColorPicker};
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::picker::{Destination, Picker, Purpose};
 use crate::tui::shared::effect::Effect;
@@ -28,6 +29,20 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
             return Some(set(&factory, stages));
         }
         KeyCode::Enter => rename(app, &factory, &selected),
+        KeyCode::Char('c') => {
+            let name = stage_label(selected.id, Some(&selected));
+            let on_light = app.chrome().theme().is_light();
+            let shown = selected
+                .color_light
+                .filter(|_| on_light)
+                .unwrap_or(selected.color);
+            let picker = ColorPicker::new(name, shown, on_light);
+            app.open(Modal::Color {
+                project: factory.project,
+                stage: selected.id,
+                picker,
+            });
+        }
         KeyCode::Char('a') => {
             let kind = InputKind::NewStage(factory.project, selected.id);
             app.open(Modal::Input(Input::new(kind, "")));
@@ -79,6 +94,23 @@ pub(in crate::tui::update) fn set_name(
     let name = (!text.is_empty()).then(|| text.to_owned());
     let stages = stage_list::edited(&factory.stages, id, |s| s.name = name);
     Some(set(&factory, stages))
+}
+
+/// Sets the colours of a stage: a swatch gives both; the field only the colour of the
+/// background it was on, and the other one stays as it was. `None` when nothing changes.
+pub(in crate::tui::update) fn set_color(
+    app: &App,
+    project: ProjectId,
+    id: StageId,
+    chosen: Chosen,
+) -> Option<Effect> {
+    let factory = app.factory_stages().filter(|f| f.project == project)?;
+    let stages = stage_list::edited(&factory.stages, id, |s| match chosen {
+        Chosen::Pair(dark, light) => (s.color, s.color_light) = (dark, Some(light)),
+        Chosen::Dark(color) => s.color = color,
+        Chosen::Light(color) => s.color_light = Some(color),
+    });
+    (stages != factory.stages).then(|| set(&factory, stages))
 }
 
 /// Adds the stage `text` names after `after`, or says in the footer why it can't.

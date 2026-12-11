@@ -829,6 +829,17 @@ tui-prompt-new-stage = 新阶段
 tui-prompt-new-stage-hint = 其 id：小写字母、数字和连字符
 tui-dashboard-hint-rename = 重命名
 tui-dashboard-hint-blink = 闪烁
+tui-dashboard-hint-color = 颜色
+# Heading of the popup that chooses the colour of a stage.
+tui-color-heading = 阶段颜色
+# Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
+tui-color-hint-swatches = ←↑↓→ 选择 · tab 十六进制 · enter 保存 · esc 取消
+# Foot of the colour popup while the keys are in the hex field.
+tui-color-hint-field = tab 色板 · enter 保存 · esc 取消
+# The hex field of the colour popup holds something that is not a colour.
+tui-color-invalid = 不是颜色：请用六位十六进制，如 5fffff
+# Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
+tui-color-both = 深色 #{ $dark } · 浅色 #{ $light }
 tui-dashboard-hint-add = 添加
 tui-dashboard-hint-reorder = 移动
 tui-dashboard-hint-delete = 删除

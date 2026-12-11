@@ -829,6 +829,17 @@ tui-prompt-new-stage = 新しいステージ
 tui-prompt-new-stage-hint = id：小文字、数字、ハイフン
 tui-dashboard-hint-rename = 名前変更
 tui-dashboard-hint-blink = 点滅
+tui-dashboard-hint-color = 色
+# Heading of the popup that chooses the colour of a stage.
+tui-color-heading = ステージの色
+# Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
+tui-color-hint-swatches = ←↑↓→ で選択 · tab で hex · enter で保存 · esc で取消
+# Foot of the colour popup while the keys are in the hex field.
+tui-color-hint-field = tab で色見本 · enter で保存 · esc で取消
+# The hex field of the colour popup holds something that is not a colour.
+tui-color-invalid = 色ではありません：5fffff のような 16 進 6 桁
+# Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
+tui-color-both = 暗 #{ $dark } · 明 #{ $light }
 tui-dashboard-hint-add = 追加
 tui-dashboard-hint-reorder = 移動
 tui-dashboard-hint-delete = 削除

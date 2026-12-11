@@ -4,14 +4,17 @@
 use std::collections::BTreeMap;
 
 use nudo_core::api::SetStages;
-use nudo_core::model::{StageDef, StageId};
+use nudo_core::color::STAGE_PALETTE;
+use nudo_core::model::{Rgb, StageDef, StageId};
 
 use super::screens::{assert_screen, standard};
 use super::*;
 use crate::error::Error;
 use crate::tui::app::{DashboardTab, InputKind, Modal, stage_list};
+use crate::tui::components::color_picker::Focus;
 use crate::tui::components::picker::{Destination, Purpose};
 use crate::tui::runtime::write;
+use crate::tui::shared::theme::Theme;
 
 /// The stages of the project of the dashboard, as the server sends them.
 fn configure(f: &mut Fixture, stages: &[StageDef]) {
@@ -461,4 +464,205 @@ fn a_reload_renames_the_stages_the_open_picker_offers() {
     let names: Vec<String> = picker.matches().into_iter().map(|(_, name)| name).collect();
     assert_eq!(names.first().map(String::as_str), Some("Backlog"));
     assert_eq!(names.last().map(String::as_str), Some("No stage"));
+}
+
+/// The stages with the colours of the first one changed, as sending a colour makes them.
+fn recoloured(color: Rgb, light: Option<Rgb>) -> Vec<StageDef> {
+    let mut stages = all();
+    stages[0].color = color;
+    stages[0].color_light = light;
+    stages
+}
+
+/// The colour popup, opened with `c` on the first stage and drawn once, so that the mouse
+/// knows where its swatches are.
+fn colour_popup() -> Fixture {
+    let mut f = opened(&all());
+    assert_eq!(f.press(KeyCode::Char('c')), None);
+    f.screen();
+    f
+}
+
+fn swatch_at(f: &Fixture, index: usize) -> (u16, u16) {
+    let cell = f.app.frame_map().popup_cells[index];
+    (cell.x + 1, cell.y)
+}
+
+fn pair(index: usize) -> (Rgb, Option<Rgb>) {
+    let pair = STAGE_PALETTE[index];
+    (pair.dark, Some(pair.light))
+}
+
+fn clear_field(f: &mut Fixture) {
+    for _ in 0..8 {
+        f.press(KeyCode::Backspace);
+    }
+}
+
+#[test]
+fn c_opens_the_colour_popup_on_the_swatch_of_the_stage_colour() {
+    let mut f = opened(&all());
+    let open = all()[0].color;
+    let at = STAGE_PALETTE.iter().position(|p| p.dark == open).unwrap();
+    assert_eq!(f.press(KeyCode::Char('c')), None);
+    let Modal::Color {
+        project,
+        stage,
+        picker,
+    } = f.app.modal()
+    else {
+        panic!("the colour popup, not {:?}", f.app.modal());
+    };
+    assert_eq!((*project, *stage), (f.nudo, StageId::OPEN));
+    assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, at));
+}
+
+#[test]
+fn a_colour_out_of_the_palette_opens_on_the_field_with_it() {
+    let mut stages = all();
+    stages[0].color = Rgb::new(1, 2, 3);
+    stages[0].color_light = None;
+    let mut f = opened(&stages);
+    f.press(KeyCode::Char('c'));
+    let Modal::Color { picker, .. } = f.app.modal() else {
+        panic!("the colour popup");
+    };
+    assert_eq!((picker.focus(), picker.text()), (Focus::Field, "010203"));
+}
+
+#[test]
+fn enter_on_a_swatch_sends_both_colours_of_a_single_changed_stage() {
+    let mut f = colour_popup();
+    for code in [KeyCode::Right, KeyCode::Down] {
+        f.press(code);
+    }
+    let (dark, light) = pair(7);
+    assert_eq!(f.press(KeyCode::Enter), sent(&f, recoloured(dark, light)));
+    assert_eq!(f.app.modal(), &Modal::None);
+}
+
+/// Types `#12ab9f` in the field of the popup that is open.
+fn type_hex(f: &mut Fixture) -> Rgb {
+    f.press(KeyCode::Tab);
+    clear_field(f);
+    type_text(f, "#12ab9f");
+    Rgb::new(0x12, 0xab, 0x9f)
+}
+
+#[test]
+fn enter_in_the_field_on_a_dark_background_sets_the_colour_and_keeps_the_light_one() {
+    let mut f = colour_popup();
+    let color = type_hex(&mut f);
+    let kept = all()[0].color_light;
+    assert!(kept.is_some());
+    assert_eq!(f.press(KeyCode::Enter), sent(&f, recoloured(color, kept)));
+}
+
+#[test]
+fn enter_in_the_field_on_a_light_background_sets_only_the_light_colour() {
+    let mut f = opened(&all());
+    f.app.set_theme(Theme::new(true, true));
+    f.press(KeyCode::Char('c'));
+    let color = type_hex(&mut f);
+    let kept = all()[0].color;
+    assert_eq!(
+        f.press(KeyCode::Enter),
+        sent(&f, recoloured(kept, Some(color)))
+    );
+}
+
+#[test]
+fn a_light_background_opens_with_the_light_colour_of_the_stage() {
+    let mut stages = all();
+    stages[0].color_light = Some(Rgb::new(4, 5, 6));
+    let mut f = opened(&stages);
+    f.app.set_theme(Theme::new(true, true));
+    f.press(KeyCode::Char('c'));
+    let Modal::Color { picker, .. } = f.app.modal() else {
+        panic!("the colour popup");
+    };
+    assert_eq!((picker.focus(), picker.text()), (Focus::Field, "040506"));
+}
+
+#[test]
+fn choosing_the_colour_a_stage_has_sends_nothing() {
+    let mut f = colour_popup();
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(f.app.modal(), &Modal::None);
+}
+
+#[test]
+fn an_invalid_hex_keeps_the_popup_open_with_the_error() {
+    let mut f = colour_popup();
+    f.press(KeyCode::Tab);
+    clear_field(&mut f);
+    type_text(&mut f, "12zz");
+    assert!(!f.app.key_may_write(key(KeyCode::Enter)));
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert!(matches!(f.app.modal(), Modal::Color { .. }));
+    assert_screen(
+        "color_picker_hex_error",
+        "the colour popup after an enter on a hex that is not a colour",
+        &mut f,
+    );
+}
+
+#[test]
+fn esc_closes_the_colour_popup_and_sends_nothing() {
+    let mut f = colour_popup();
+    f.press(KeyCode::Right);
+    assert_eq!(f.press(KeyCode::Esc), None);
+    assert_eq!(f.app.modal(), &Modal::None);
+}
+
+#[test]
+fn a_click_on_a_swatch_chooses_it_and_a_click_outside_cancels() {
+    let mut f = colour_popup();
+    let at = swatch_at(&f, 9);
+    assert_eq!(click(&mut f.app, at), None);
+    let (dark, light) = pair(9);
+    assert_eq!(f.press(KeyCode::Enter), sent(&f, recoloured(dark, light)));
+    let mut f = colour_popup();
+    assert_eq!(click(&mut f.app, (0, 0)), None);
+    assert_eq!(f.app.modal(), &Modal::None);
+}
+
+#[test]
+fn a_click_inside_the_popup_but_not_on_a_swatch_does_nothing() {
+    let mut f = colour_popup();
+    let popup = f.app.frame_map().popup.unwrap();
+    assert_eq!(click(&mut f.app, (popup.x + 1, popup.y + 1)), None);
+    assert!(matches!(f.app.modal(), Modal::Color { .. }));
+}
+
+#[test]
+fn only_an_enter_that_saves_a_colour_waits_for_the_writes_before_it() {
+    let f = colour_popup();
+    assert!(f.app.key_may_write(key(KeyCode::Enter)));
+    assert!(!f.app.key_may_write(key(KeyCode::Right)));
+}
+
+#[test]
+fn the_popup_is_drawn_with_the_swatches_the_field_and_the_preview() {
+    let mut f = colour_popup();
+    f.press(KeyCode::Right);
+    assert_screen(
+        "color_picker_dark",
+        "the colour popup on a dark terminal with the second swatch chosen",
+        &mut f,
+    );
+    f.app.set_theme(Theme::new(true, true));
+    let cells = f.app.frame_map().popup_cells.clone();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let first = terminal.backend().buffer()[(cells[0].x, cells[0].y)].bg;
+    assert_eq!(
+        first,
+        Theme::new(true, true).rgb_color(STAGE_PALETTE[0].light)
+    );
+    assert_screen(
+        "color_picker_light",
+        "the colour popup on a light terminal, whose swatches take the light colours",
+        &mut f,
+    );
 }

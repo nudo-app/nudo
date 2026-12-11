@@ -862,6 +862,17 @@ tui-prompt-new-stage = Neue Stufe
 tui-prompt-new-stage-hint = ihre ID: Kleinbuchstaben, Ziffern und Bindestriche
 tui-dashboard-hint-rename = umbenennen
 tui-dashboard-hint-blink = Blinken
+tui-dashboard-hint-color = Farbe
+# Heading of the popup that chooses the colour of a stage.
+tui-color-heading = Farbe der Stufe
+# Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
+tui-color-hint-swatches = ←↑↓→ wählen · tab Hex · enter speichern · esc abbrechen
+# Foot of the colour popup while the keys are in the hex field.
+tui-color-hint-field = tab Farbfelder · enter speichern · esc abbrechen
+# The hex field of the colour popup holds something that is not a colour.
+tui-color-invalid = Keine Farbe: sechs Hex-Ziffern wie 5fffff verwenden
+# Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
+tui-color-both = dunkel #{ $dark } · hell #{ $light }
 tui-dashboard-hint-add = hinzufügen
 tui-dashboard-hint-reorder = verschieben
 tui-dashboard-hint-delete = löschen

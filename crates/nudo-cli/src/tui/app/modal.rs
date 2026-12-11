@@ -8,6 +8,7 @@ use nudo_core::model::{
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{App, Focus};
+use crate::tui::components::color_picker::ColorPicker;
 use crate::tui::components::confirm::{self, Confirm};
 use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::LabelPicker;
@@ -332,6 +333,12 @@ pub enum Modal {
         input: Input,
         picker: LabelPicker,
     },
+    /// Choosing the colour of a stage of a project.
+    Color {
+        project: ProjectId,
+        stage: StageId,
+        picker: ColorPicker,
+    },
 }
 
 impl Modal {
@@ -339,7 +346,11 @@ impl Modal {
     pub fn is_popup(&self) -> bool {
         matches!(
             self,
-            Self::Help(_) | Self::Pick(_) | Self::Labels(_) | Self::AddLabels { .. }
+            Self::Help(_)
+                | Self::Pick(_)
+                | Self::Labels(_)
+                | Self::AddLabels { .. }
+                | Self::Color { .. }
         )
     }
 
@@ -375,6 +386,7 @@ impl App {
             Modal::Input(input) => input.may_write(key),
             Modal::Pick(_) => key.code == KeyCode::Enter,
             Modal::Labels(picker) | Modal::AddLabels { picker, .. } => picker.may_write(key),
+            Modal::Color { picker, .. } => picker.may_write(key),
             Modal::Confirm(_) => confirm::is_yes(key),
         }
     }

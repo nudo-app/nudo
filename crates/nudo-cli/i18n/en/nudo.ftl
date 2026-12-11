@@ -1101,6 +1101,17 @@ tui-prompt-new-stage-hint = its id: lowercase letters, digits and hyphens
 # Keys in the footer of the Factory tab.
 tui-dashboard-hint-rename = rename
 tui-dashboard-hint-blink = blink
+tui-dashboard-hint-color = colour
+# Heading of the popup that chooses the colour of a stage.
+tui-color-heading = Stage colour
+# Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
+tui-color-hint-swatches = ←↑↓→ choose · tab hex · enter save · esc cancel
+# Foot of the colour popup while the keys are in the hex field.
+tui-color-hint-field = tab swatches · enter save · esc cancel
+# The hex field of the colour popup holds something that is not a colour.
+tui-color-invalid = Not a colour: use six hex digits such as 5fffff
+# Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
+tui-color-both = dark #{ $dark } · light #{ $light }
 tui-dashboard-hint-add = add
 tui-dashboard-hint-reorder = move
 tui-dashboard-hint-delete = delete

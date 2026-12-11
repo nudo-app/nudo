@@ -171,6 +171,11 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
             map.popup = Some(popup);
             map.popup_rows = Some(rows);
         }
+        Modal::Color { picker, .. } => {
+            let (popup, cells) = picker.render(frame, screen, theme);
+            map.popup = Some(popup);
+            map.popup_cells = cells;
+        }
         _ => {}
     }
     map

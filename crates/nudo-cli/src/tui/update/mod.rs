@@ -80,7 +80,7 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
         let at = Position::new(event.column, event.row);
         let key = match event.kind {
             MouseEventKind::Down(_) if app.frame_map().popup.is_some_and(|p| p.contains(at)) => {
-                click_label_row(app, at);
+                click_popup(app, at);
                 return None;
             }
             MouseEventKind::Down(_) => KeyCode::Esc,
@@ -115,9 +115,28 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     effect
 }
 
-/// A press inside the popup of labels on one of its rows checks or unchecks it. Where its
-/// rows are comes from the last frame.
-fn click_label_row(app: &mut App, at: Position) {
+/// A press inside a popup: on a row of the popup of labels it checks or unchecks it, and on a
+/// swatch of the colour popup it chooses it. Where they are comes from the last frame.
+fn click_popup(app: &mut App, at: Position) {
+    if let Modal::Color { .. } = app.modal() {
+        let cells = &app.frame_map().popup_cells;
+        let swatch = cells.iter().position(|cell| cell.contains(at));
+        if let Some(index) = swatch
+            && let Modal::Color {
+                project,
+                stage,
+                mut picker,
+            } = app.take_modal()
+        {
+            picker.click(index);
+            app.open(Modal::Color {
+                project,
+                stage,
+                picker,
+            });
+        }
+        return;
+    }
     let Some(rows) = app.frame_map().popup_rows.filter(|r| r.contains(at)) else {
         return;
     };

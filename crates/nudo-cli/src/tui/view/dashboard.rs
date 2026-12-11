@@ -276,6 +276,7 @@ pub(in crate::tui) fn hints(tab: DashboardTab) -> Vec<(&'static str, String)> {
     if tab == DashboardTab::Factory {
         hints.push(("↑↓", fl!("tui-dashboard-hint-move")));
         hints.push(("enter", fl!("tui-dashboard-hint-rename")));
+        hints.push(("c", fl!("tui-dashboard-hint-color")));
         hints.push(("b", fl!("tui-dashboard-hint-blink")));
         hints.push(("a", fl!("tui-dashboard-hint-add")));
         hints.push(("K J", fl!("tui-dashboard-hint-reorder")));

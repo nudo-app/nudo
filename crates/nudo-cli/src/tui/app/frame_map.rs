@@ -77,6 +77,9 @@ pub struct FrameMap {
     pub popup: Option<Rect>,
     /// Where the rows of the popup of labels are, when it is open.
     pub popup_rows: Option<Rect>,
+    /// Where the swatches of the colour popup are, in the order of the palette, when it is
+    /// open.
+    pub popup_cells: Vec<Rect>,
     /// The scrollbars on screen, for the mouse to drag. A panel whose lines fit has none.
     pub scrollbars: Vec<PanelScroll>,
 }

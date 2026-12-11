@@ -12,6 +12,7 @@ use crate::error::Error;
 use crate::tui::app::drafts::DraftKey;
 use crate::tui::app::{App, Chip, Input, InputKind, Modal, View};
 use crate::tui::components::Outcome;
+use crate::tui::components::color_picker::ColorPicker;
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::{LabelChange, LabelPicker, LabelPurpose};
@@ -34,6 +35,32 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         Modal::Pick(picker) => pick_key(app, picker, key),
         Modal::Labels(picker) => labels_key(app, picker, key),
         Modal::AddLabels { input, picker } => add_labels_key(app, input, picker, key),
+        Modal::Color {
+            project,
+            stage,
+            picker,
+        } => color_key(app, (project, stage), picker, key),
+    }
+}
+
+/// Hands the key to the colour picker, then saves the colour chosen for the stage.
+fn color_key(
+    app: &mut App,
+    (project, stage): (ProjectId, StageId),
+    mut picker: ColorPicker,
+    key: KeyEvent,
+) -> Option<Effect> {
+    match picker.handle_key(key) {
+        Outcome::Submit(chosen) => factory::set_color(app, project, stage, chosen),
+        Outcome::Cancel => None,
+        Outcome::Consumed | Outcome::Ignored => {
+            app.open(Modal::Color {
+                project,
+                stage,
+                picker,
+            });
+            None
+        }
     }
 }
 

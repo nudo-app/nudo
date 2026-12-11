@@ -870,6 +870,17 @@ tui-prompt-new-stage = Nova etapa
 tui-prompt-new-stage-hint = seu id: minúsculas, dígitos e hifens
 tui-dashboard-hint-rename = renomear
 tui-dashboard-hint-blink = piscar
+tui-dashboard-hint-color = cor
+# Heading of the popup that chooses the colour of a stage.
+tui-color-heading = Cor da etapa
+# Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
+tui-color-hint-swatches = ←↑↓→ escolher · tab hex · enter salvar · esc cancelar
+# Foot of the colour popup while the keys are in the hex field.
+tui-color-hint-field = tab amostras · enter salvar · esc cancelar
+# The hex field of the colour popup holds something that is not a colour.
+tui-color-invalid = Não é uma cor: use seis dígitos hex como 5fffff
+# Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
+tui-color-both = escuro #{ $dark } · claro #{ $light }
 tui-dashboard-hint-add = adicionar
 tui-dashboard-hint-reorder = mover
 tui-dashboard-hint-delete = excluir

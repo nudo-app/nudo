@@ -11,6 +11,7 @@ use ratatui::text::{Span, Text};
 
 use crate::tui::shared::theme::Theme;
 
+pub mod color_picker;
 pub mod confirm;
 pub mod help;
 pub mod label_picker;
