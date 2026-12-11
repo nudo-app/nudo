@@ -806,3 +806,30 @@ error-stage-in-use = 阶段 '{ $stage }' 仍有 { $tasks } 个任务
 error-mandatory-stage = 阶段 '{ $stage }' 是必需的：每个项目都有它
 error-invalid-stage-id = 阶段 ID 无效：'{ $id }'
 error-too-many-stages = 一个项目最多有 { $max } 个阶段
+
+## TUI：仪表盘的 Factory 标签页
+
+tui-factory-none = 此项目还没有工厂。
+tui-factory-about = 工厂按阶段把任务交给智能体：任务在准备、处理和审核的过程中从一个阶段进入下一个阶段。每个项目都有 open 和 needs input；模板会添加其余阶段。
+tui-factory-apply = 套用此模板
+tui-factory-other-flows = 还可以用 a、d 和 K/J 搭建其他流程：
+tui-factory-flow-short = Open › Preparing › In progress › On review
+tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-unsupported = 服务器无法配置阶段；请更新 nudod
+tui-factory-open = { $count } 个未完成
+tui-factory-blink = 闪烁
+tui-factory-mandatory = “{ $name }”是必需的：每个项目都有它
+tui-confirm-delete-stage = 删除阶段 { $name }？y/n
+tui-picker-no-stage = 无阶段
+tui-picker-stage-title = 将“{ $name }”的任务移到
+tui-picker-stage-hint = enter 移动并删除 · esc 取消
+tui-prompt-stage-name = 阶段名称
+tui-prompt-stage-name-hint = 留空则使用其 id
+tui-prompt-new-stage = 新阶段
+tui-prompt-new-stage-hint = 其 id：小写字母、数字和连字符
+tui-dashboard-hint-rename = 重命名
+tui-dashboard-hint-blink = 闪烁
+tui-dashboard-hint-add = 添加
+tui-dashboard-hint-reorder = 移动
+tui-dashboard-hint-delete = 删除
+tui-dashboard-hint-template = 模板

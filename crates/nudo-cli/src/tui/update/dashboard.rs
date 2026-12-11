@@ -7,7 +7,7 @@ use crate::tui::app::{App, DashboardTab};
 use crate::tui::shared::effect::Effect;
 
 mod about;
-mod factory;
+pub(super) mod factory;
 mod labels;
 mod settings;
 mod stats;

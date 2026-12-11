@@ -847,3 +847,30 @@ error-stage-in-use = a etapa '{ $stage }' ainda tem { $tasks } tarefa(s)
 error-mandatory-stage = a etapa '{ $stage }' é obrigatória: todo projeto a tem
 error-invalid-stage-id = id de etapa inválido: '{ $id }'
 error-too-many-stages = um projeto tem no máximo { $max } etapas
+
+## TUI: a aba Factory do painel
+
+tui-factory-none = Este projeto ainda não tem fábrica.
+tui-factory-about = A fábrica entrega tarefas aos agentes por etapa: uma tarefa passa de uma etapa à seguinte conforme é preparada, trabalhada e revisada. Todo projeto tem open e needs input; o modelo acrescenta o resto.
+tui-factory-apply = aplicar este modelo
+tui-factory-other-flows = Outros fluxos que você pode montar com a, d e K/J:
+tui-factory-flow-short = Open › Preparing › In progress › On review
+tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-unsupported = O servidor não consegue configurar etapas; atualize o nudod
+tui-factory-open = { $count } abertas
+tui-factory-blink = pisca
+tui-factory-mandatory = “{ $name }” é obrigatória: todo projeto a tem
+tui-confirm-delete-stage = Excluir a etapa { $name }? y/n
+tui-picker-no-stage = Sem etapa
+tui-picker-stage-title = Mover as tarefas de “{ $name }” para
+tui-picker-stage-hint = enter mover e excluir · esc cancelar
+tui-prompt-stage-name = Nome da etapa
+tui-prompt-stage-name-hint = vazio para usar o id
+tui-prompt-new-stage = Nova etapa
+tui-prompt-new-stage-hint = seu id: minúsculas, dígitos e hifens
+tui-dashboard-hint-rename = renomear
+tui-dashboard-hint-blink = piscar
+tui-dashboard-hint-add = adicionar
+tui-dashboard-hint-reorder = mover
+tui-dashboard-hint-delete = excluir
+tui-dashboard-hint-template = modelo

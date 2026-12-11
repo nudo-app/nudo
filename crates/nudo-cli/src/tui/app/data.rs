@@ -105,6 +105,22 @@ impl Data {
             .map_or(&[], |p| p.project.stage_defs())
     }
 
+    /// Whether the project is loaded and its server sends its stages, which only a server of
+    /// level 12 or later does: an older one leaves the list empty, and has none to configure.
+    pub fn stages_configurable(&self, project: ProjectId) -> bool {
+        self.projects
+            .iter()
+            .any(|p| p.project.id == project && !p.project.stages.is_empty())
+    }
+
+    /// The open tasks of a project that are in `stage`, subtasks included, among those loaded.
+    pub fn open_in_stage(&self, project: ProjectId, stage: StageId) -> usize {
+        self.tasks
+            .iter()
+            .filter(|t| t.project_id == project && t.stage == Some(stage) && !t.is_completed())
+            .count()
+    }
+
     /// The loaded tasks, in the server's order but for the moves made with `J`/`K`.
     pub fn tasks(&self) -> &[Task] {
         &self.tasks

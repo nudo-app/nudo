@@ -5,7 +5,7 @@
 //! calls the server is in `runtime/effect.rs` (ADR 0035).
 
 use chrono::{NaiveDate, NaiveTime};
-use nudo_core::api::Anchor;
+use nudo_core::api::{Anchor, SetStages};
 use nudo_core::model::{CommentId, ProjectId, StageId, Task, TaskId};
 
 use super::undo::Undo;
@@ -152,6 +152,13 @@ pub enum Effect {
         last: bool,
     },
     RenameProject(ProjectId, String),
+    /// Replaces the stages of a project with the list of the request, moving the tasks of
+    /// the stages that go where it says (ADR 0112), from the Factory tab. `u` does not take it
+    /// back.
+    SetStages {
+        project: ProjectId,
+        set: SetStages,
+    },
     /// Counts the tasks of a project, to ask before deleting them with it.
     AskDeleteProject {
         id: ProjectId,
@@ -220,6 +227,7 @@ impl Effect {
             | Self::Reorder(..)
             | Self::Undo { .. }
             | Self::RenameProject(..)
+            | Self::SetStages { .. }
             | Self::DeleteProject { .. } => true,
         }
     }

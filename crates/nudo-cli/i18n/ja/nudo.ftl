@@ -806,3 +806,30 @@ error-stage-in-use = ステージ '{ $stage }' にはまだ { $tasks } 件のタ
 error-mandatory-stage = ステージ '{ $stage }' は必須です: すべてのプロジェクトにあります
 error-invalid-stage-id = ステージ ID が無効です: '{ $id }'
 error-too-many-stages = プロジェクトのステージは最大 { $max } 個です
+
+## TUI：ダッシュボードの Factory タブ
+
+tui-factory-none = このプロジェクトにはまだファクトリーがありません。
+tui-factory-about = ファクトリーはタスクをステージごとにエージェントへ渡します。タスクは準備、作業、レビューの進行に合わせて次のステージへ進みます。どのプロジェクトにも open と needs input があり、テンプレートが残りを追加します。
+tui-factory-apply = このテンプレートを適用
+tui-factory-other-flows = a、d、K/J で作れるほかのフロー：
+tui-factory-flow-short = Open › Preparing › In progress › On review
+tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-unsupported = サーバーはステージを設定できません。nudod を更新してください
+tui-factory-open = 未完了 { $count }
+tui-factory-blink = 点滅
+tui-factory-mandatory = 「{ $name }」は必須です。どのプロジェクトにもあります
+tui-confirm-delete-stage = ステージ { $name } を削除しますか？ y/n
+tui-picker-no-stage = ステージなし
+tui-picker-stage-title = 「{ $name }」のタスクの移動先
+tui-picker-stage-hint = enter で移動して削除 · esc で取消
+tui-prompt-stage-name = ステージ名
+tui-prompt-stage-name-hint = 空にすると id を使います
+tui-prompt-new-stage = 新しいステージ
+tui-prompt-new-stage-hint = id：小文字、数字、ハイフン
+tui-dashboard-hint-rename = 名前変更
+tui-dashboard-hint-blink = 点滅
+tui-dashboard-hint-add = 追加
+tui-dashboard-hint-reorder = 移動
+tui-dashboard-hint-delete = 削除
+tui-dashboard-hint-template = テンプレート

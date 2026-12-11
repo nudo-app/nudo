@@ -1,16 +1,28 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "80x12: the dashboard open on the Factory tab, empty"
+description: "80x24: the factory tab of a project with only the mandatory stages"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 |                                ╭─────────╮                                     |
 |   Settings    Stats    Labels  │ Factory │  About                              |
 |────────────────────────────────┘         └─────────────────────────────────────|
+|  This project has no factory yet.                                              |
+|  The factory hands tasks to agents by stage: a task moves from one stage to    |
+|  the next as it is prepared, worked on and reviewed. Every project has open    |
+|  and needs input; the template adds the rest.                                  |
 |                                                                                |
+|  ● open › ● needs input › ● preparing › ● ready › ● in progress › ● in review  |
+|  i set up this template                                                        |
 |                                                                                |
-|                                     Pending                                    |
+|  Other flows you could build with a, d and K/J:                                |
+|    Open › Preparing › In progress › On review                                  |
+|    Open › Preparing › In progress › Agent review › Pull request                |
+|                                                                                |
+|  ● open                                                                0 open  |
+|  ● needs input                                                         0 open  |
 |                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  tab tabs  esc close                                                           |
+|  tab tabs  ↑↓ move  enter rename  b blink  a add  K J move  d delete           |
+|  i template  esc close                                                         |
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

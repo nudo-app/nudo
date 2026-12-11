@@ -839,3 +839,30 @@ error-stage-in-use = die Phase '{ $stage }' hat noch { $tasks } Aufgabe(n)
 error-mandatory-stage = die Phase '{ $stage }' ist verpflichtend: jedes Projekt hat sie
 error-invalid-stage-id = ungültige Phasen-ID: '{ $id }'
 error-too-many-stages = ein Projekt hat höchstens { $max } Phasen
+
+## TUI: der Tab Factory des Dashboards
+
+tui-factory-none = Dieses Projekt hat noch keine Fabrik.
+tui-factory-about = Die Fabrik übergibt Aufgaben stufenweise an Agenten: Eine Aufgabe wandert von Stufe zu Stufe, während sie vorbereitet, bearbeitet und geprüft wird. Jedes Projekt hat open und needs input; die Vorlage fügt den Rest hinzu.
+tui-factory-apply = diese Vorlage einrichten
+tui-factory-other-flows = Weitere Abläufe, die du mit a, d und K/J bauen kannst:
+tui-factory-flow-short = Open › Preparing › In progress › On review
+tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-unsupported = Der Server kann keine Stufen konfigurieren; aktualisiere nudod
+tui-factory-open = { $count } offen
+tui-factory-blink = blinkt
+tui-factory-mandatory = „{ $name }“ ist Pflicht: Jedes Projekt hat sie
+tui-confirm-delete-stage = Stufe { $name } löschen? y/n
+tui-picker-no-stage = Keine Stufe
+tui-picker-stage-title = Aufgaben von „{ $name }“ verschieben nach
+tui-picker-stage-hint = enter verschieben und löschen · esc abbrechen
+tui-prompt-stage-name = Name der Stufe
+tui-prompt-stage-name-hint = leer, um die ID zu verwenden
+tui-prompt-new-stage = Neue Stufe
+tui-prompt-new-stage-hint = ihre ID: Kleinbuchstaben, Ziffern und Bindestriche
+tui-dashboard-hint-rename = umbenennen
+tui-dashboard-hint-blink = Blinken
+tui-dashboard-hint-add = hinzufügen
+tui-dashboard-hint-reorder = verschieben
+tui-dashboard-hint-delete = löschen
+tui-dashboard-hint-template = Vorlage

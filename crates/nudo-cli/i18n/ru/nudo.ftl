@@ -856,3 +856,30 @@ error-stage-in-use = в стадии '{ $stage }' ещё есть задач: { 
 error-mandatory-stage = стадия '{ $stage }' обязательна: она есть у каждого проекта
 error-invalid-stage-id = недопустимый идентификатор стадии: '{ $id }'
 error-too-many-stages = в проекте не больше { $max } стадий
+
+## TUI: вкладка Factory панели проекта
+
+tui-factory-none = В этом проекте ещё нет фабрики.
+tui-factory-about = Фабрика передаёт задачи агентам по этапам: задача переходит от этапа к этапу по мере подготовки, работы и проверки. В каждом проекте есть open и needs input; шаблон добавляет остальное.
+tui-factory-apply = применить этот шаблон
+tui-factory-other-flows = Другие потоки, которые можно собрать с помощью a, d и K/J:
+tui-factory-flow-short = Open › Preparing › In progress › On review
+tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-unsupported = Сервер не умеет настраивать этапы; обновите nudod
+tui-factory-open = { $count } открыто
+tui-factory-blink = мигает
+tui-factory-mandatory = «{ $name }» обязателен: он есть в каждом проекте
+tui-confirm-delete-stage = Удалить этап { $name }? y/n
+tui-picker-no-stage = Без этапа
+tui-picker-stage-title = Перенести задачи этапа «{ $name }» в
+tui-picker-stage-hint = enter перенести и удалить · esc отмена
+tui-prompt-stage-name = Название этапа
+tui-prompt-stage-name-hint = пусто, чтобы использовать id
+tui-prompt-new-stage = Новый этап
+tui-prompt-new-stage-hint = его id: строчные буквы, цифры и дефисы
+tui-dashboard-hint-rename = переименовать
+tui-dashboard-hint-blink = мигание
+tui-dashboard-hint-add = добавить
+tui-dashboard-hint-reorder = переместить
+tui-dashboard-hint-delete = удалить
+tui-dashboard-hint-template = шаблон

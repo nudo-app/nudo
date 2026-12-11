@@ -4,12 +4,14 @@
 
 use std::time::{Duration, Instant};
 
-use nudo_core::model::ProjectId;
-use ratatui::crossterm::event::KeyEvent;
+use nudo_core::model::{ProjectId, StageId};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::App;
 use crate::tui::shared::settings::{BackupValues, Setting, Snapshot};
 
+pub mod factory;
+pub use factory::FactoryStages;
 mod stats;
 pub use stats::{Stats, StatsState, heat, heat_cuts};
 
@@ -65,10 +67,11 @@ impl DashboardTab {
         n.checked_sub(1).and_then(|i| Self::ALL.get(i).copied())
     }
 
-    /// Whether the key, with this tab shown, may write. No tab writes yet.
-    #[expect(clippy::unused_self, reason = "each tab will decide for its own keys")]
-    pub fn key_may_write(self, _key: KeyEvent) -> bool {
-        false
+    /// Whether the key, with this tab shown, may write: on the Factory tab, those that send
+    /// the stages (the template, blink, moving a stage). The others only open an input, a
+    /// question or a popup, whose own keys write.
+    pub fn key_may_write(self, key: KeyEvent) -> bool {
+        self == Self::Factory && matches!(key.code, KeyCode::Char('i' | 'b' | 'J' | 'K'))
     }
 }
 
@@ -99,6 +102,9 @@ pub struct Dashboard {
     setting: usize,
     /// What the stats tab shows.
     stats: StatsState,
+    /// The stage of the Factory tab with the selection; the first row when it is none or the
+    /// project has no such stage.
+    stage: Option<StageId>,
     /// The backups folder of a remote server, for the settings tab.
     server_backup: ServerBackup,
     /// When the local nudod restarts to read the server settings saved since.

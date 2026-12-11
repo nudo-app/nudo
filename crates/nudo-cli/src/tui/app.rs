@@ -72,7 +72,10 @@ mod views;
 
 use changes::Changes;
 pub use chrome::{Chrome, Live, Status};
-pub use dashboard::{Dashboard, DashboardTab, ServerBackup, Stats, StatsState, heat, heat_cuts};
+pub use dashboard::factory as stage_list;
+pub use dashboard::{
+    Dashboard, DashboardTab, FactoryStages, ServerBackup, Stats, StatsState, heat, heat_cuts,
+};
 pub use data::Data;
 use data::RowsStale;
 pub use detail::{CommentAnchor, Detail, DetailItem};
@@ -249,6 +252,9 @@ impl App {
                     .task(id)
                     .map_or_else(|| short_id(&id), |t| t.title.clone()),
                 Destination::TopLevel => fl!("tui-picker-no-parent"),
+                Destination::Stage(stage) => {
+                    stage_list::stage_name(&self.data, self.dashboard.project(), stage)
+                }
             });
         }
         if let Some(home) = self.session.home_project()

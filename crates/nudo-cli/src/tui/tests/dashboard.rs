@@ -319,18 +319,6 @@ fn snapshot_wide() {
 }
 
 #[test]
-fn snapshot_with_another_tab() {
-    let mut f = standard(80, 12);
-    char_key(&mut f, 'p');
-    char_key(&mut f, '4');
-    assert_screen(
-        "dashboard_factory",
-        "the dashboard open on the Factory tab, empty",
-        &mut f,
-    );
-}
-
-#[test]
 fn snapshot_narrow_shows_the_tabs_that_fit() {
     let mut f = standard(32, 12);
     char_key(&mut f, 'p');

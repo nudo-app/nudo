@@ -4,7 +4,7 @@
 //! of `App`: `App` hands it the names when it opens it and again when they change, and
 //! decides what choosing one does.
 
-use nudo_core::model::{ProjectId, TaskId, short_id};
+use nudo_core::model::{ProjectId, StageId, TaskId, short_id};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -28,6 +28,8 @@ pub enum Destination {
     Project(ProjectId),
     /// The task the chosen one depends on, which is no place to move to.
     Task(TaskId),
+    /// Another stage of the project, or none: where the tasks of a stage that is deleted go.
+    Stage(Option<StageId>),
 }
 
 impl Destination {
@@ -38,6 +40,7 @@ impl Destination {
             Self::Parent(_) => 1,
             Self::Project(_) => 2,
             Self::Task(_) => 3,
+            Self::Stage(_) => 4,
         }
     }
 }
@@ -51,6 +54,14 @@ pub enum Purpose {
     Goto,
     /// Make the task depend on the task chosen.
     DependOn { id: TaskId, title: String },
+    /// Move the open tasks of the stage being deleted to the stage chosen, or to none, and
+    /// delete it.
+    StageTasks {
+        project: ProjectId,
+        stage: StageId,
+        /// The name the stage is shown by.
+        name: String,
+    },
 }
 
 /// A candidate with the text it shows and that text folded, both worked out when the
@@ -309,6 +320,13 @@ impl Picker {
                 fl!("tui-picker-move-hint"),
             ),
             Purpose::Goto => (fl!("tui-picker-goto-title"), fl!("tui-picker-goto-hint")),
+            Purpose::StageTasks { name, .. } => (
+                fl!(
+                    "tui-picker-stage-title",
+                    name = truncate(name, room.saturating_sub(24))
+                ),
+                fl!("tui-picker-stage-hint"),
+            ),
             Purpose::DependOn { title, .. } => (
                 fl!(
                     "tui-picker-depend-title",
@@ -775,6 +793,7 @@ mod tests {
             Destination::Parent(_) => "gone".into(),
             Destination::Project(_) => "renamed".into(),
             Destination::Task(_) => "task".into(),
+            Destination::Stage(_) => "stage".into(),
         });
         assert_eq!(
             names(&p),
@@ -797,6 +816,33 @@ mod tests {
         assert!(screen.contains("nudo"), "{screen}");
         assert!(!screen.contains('>'), "{screen}");
         assert!(!screen.contains(['│', '┌', '└']), "{screen}");
+    }
+
+    #[test]
+    fn the_stage_popup_lists_the_stages_then_none_in_the_order_given() {
+        let purpose = Purpose::StageTasks {
+            project: ProjectId::now_v7(),
+            stage: StageId::READY,
+            name: "ready".into(),
+        };
+        let mut p = Picker::new(
+            purpose,
+            vec![
+                (Destination::Stage(Some(StageId::OPEN)), "open".into()),
+                (
+                    Destination::Stage(Some(StageId::NEEDS_INPUT)),
+                    "needs".into(),
+                ),
+                (Destination::Stage(None), "No stage".into()),
+            ],
+        );
+        assert_eq!(names(&p), ["open", "needs", "No stage"]);
+        assert_eq!(p.selected(), Some(Destination::Stage(Some(StageId::OPEN))));
+        type_text(&mut p, "no s");
+        assert_eq!(p.selected(), Some(Destination::Stage(None)));
+        let (screen, _) = draw(&mut p, 60, 16);
+        assert!(screen.contains("Move the tasks of “ready” to"), "{screen}");
+        assert!(screen.contains("enter move and delete"), "{screen}");
     }
 
     /// The picker drawn alone on a `width` × `height` screen, as the buffer and the popup.

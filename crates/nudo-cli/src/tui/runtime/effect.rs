@@ -7,7 +7,7 @@
 //! works the same way, with [`Load`].
 
 use chrono::{DateTime, Local, NaiveDate, NaiveTime, Utc};
-use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest};
+use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest, SetStages};
 use nudo_core::model::{
     CommentId, Completion, NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StatusFilter,
     Task, TaskCount, TaskFilter, TaskId, TaskPatch, short_id,
@@ -249,6 +249,7 @@ impl Effect {
             Self::Reorder(id, anchor) => reorder(client, id, anchor),
             Self::Undo { entry, last } => revert(client, entry, last),
             Self::RenameProject(id, name) => rename_project(client, id, name),
+            Self::SetStages { project, set } => set_stages(client, project, &set),
             Self::AskDeleteProject { id, name } => ask_delete(client, Deleting::Project(id), name),
             Self::DeleteProject { id, name } => delete_project(client, id, name),
             Self::SaveSetting { key, value } => super::settings::save_setting(key, &value),
@@ -491,6 +492,12 @@ pub(in crate::tui) fn reverted(client: &Client, entry: &Undo) -> Result<Task> {
             patch.remove_labels.clone_from(remove);
         }),
     }
+}
+
+/// Sends the stages of a project; the reload that follows brings them back.
+fn set_stages(client: &Client, project: ProjectId, set: &SetStages) -> Result<EffectResult> {
+    client.set_stages(project, set)?;
+    Ok(EffectResult::default())
 }
 
 fn rename_project(client: &Client, id: ProjectId, name: String) -> Result<EffectResult> {

@@ -17,8 +17,10 @@ use crate::tui::view::{icons, project_title};
 mod settings;
 pub(in crate::tui) use settings::{SettingsBody, body as settings_body};
 mod bars;
+mod factory;
 mod heatmap;
 mod stats;
+pub(in crate::tui) use factory::{FactoryBody, body as factory_body};
 pub(in crate::tui) use stats::{StatsBody, body as stats_body};
 
 /// Columns the title leaves free after the path: its " ()" and the last column.
@@ -46,6 +48,8 @@ pub(in crate::tui) struct DashboardProps<'a> {
     pub settings: Option<SettingsBody>,
     /// The body of the stats tab, when it is the one shown.
     pub stats: Option<StatsBody>,
+    /// The body of the factory tab, when it is the one shown.
+    pub factory: Option<FactoryBody>,
 }
 
 impl DashboardProps<'_> {
@@ -253,7 +257,11 @@ impl Widget for Dashboard<'_> {
             stats.render(body, buf);
             return;
         }
-        // Every tab is empty for now: the text goes in the middle of the body.
+        if let Some(factory) = &self.props.factory {
+            factory.render(body, buf);
+            return;
+        }
+        // The other tabs are empty for now: the text goes in the middle of the body.
         centered_text(body, self.empty, self.props.theme.dim(), buf);
     }
 }
@@ -264,6 +272,15 @@ pub(in crate::tui) fn hints(tab: DashboardTab) -> Vec<(&'static str, String)> {
     if tab == DashboardTab::Settings {
         hints.push(("↑↓", fl!("tui-dashboard-hint-move")));
         hints.push(("←→", fl!("tui-dashboard-hint-change")));
+    }
+    if tab == DashboardTab::Factory {
+        hints.push(("↑↓", fl!("tui-dashboard-hint-move")));
+        hints.push(("enter", fl!("tui-dashboard-hint-rename")));
+        hints.push(("b", fl!("tui-dashboard-hint-blink")));
+        hints.push(("a", fl!("tui-dashboard-hint-add")));
+        hints.push(("K J", fl!("tui-dashboard-hint-reorder")));
+        hints.push(("d", fl!("tui-dashboard-hint-delete")));
+        hints.push(("i", fl!("tui-dashboard-hint-template")));
     }
     hints.push(("esc", fl!("tui-dashboard-hint-close")));
     hints
@@ -287,6 +304,7 @@ mod tests {
             icons: false,
             settings: None,
             stats: None,
+            factory: None,
         }
     }
 

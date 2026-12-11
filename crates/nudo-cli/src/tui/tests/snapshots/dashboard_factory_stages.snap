@@ -1,0 +1,28 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "80x24: the factory tab with the six stages, one renamed and tasks in two"
+---
+| « nudo [git] (/srv/code/nudo)                                                  |
+|                                ╭─────────╮                                     |
+|   Settings    Stats    Labels  │ Factory │  About                              |
+|────────────────────────────────┘         └─────────────────────────────────────|
+|  ● open                                                                0 open  |
+|  ● needs input                                                         0 open  |
+|  ● preparing                                                           0 open  |
+|  ● Good to go  ready                                                   1 open  |
+|  ● in progress  blinks                                                 2 open  |
+|  ● in review  blinks                                                   0 open  |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  tab tabs  ↑↓ move  enter rename  b blink  a add  K J move  d delete           |
+|  i template  esc close                                                         |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

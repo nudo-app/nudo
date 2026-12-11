@@ -1072,3 +1072,36 @@ error-stage-in-use = stage '{ $stage }' still has { $tasks } task(s)
 error-mandatory-stage = the stage '{ $stage }' is mandatory: every project has it
 error-invalid-stage-id = invalid stage id: '{ $id }'
 error-too-many-stages = a project has at most { $max } stages
+
+## TUI: the dashboard's Factory tab
+
+# Heading of the Factory tab of a project that has only the stages every project has.
+tui-factory-none = This project has no factory yet.
+tui-factory-about = The factory hands tasks to agents by stage: a task moves from one stage to the next as it is prepared, worked on and reviewed. Every project has open and needs input; the template adds the rest.
+# After the key `i`.
+tui-factory-apply = set up this template
+tui-factory-other-flows = Other flows you could build with a, d and K/J:
+tui-factory-flow-short = Open › Preparing › In progress › On review
+tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-unsupported = The server cannot configure stages; update nudod
+# Open tasks a stage has, at the right of its row.
+tui-factory-open = { $count } open
+# Said after the name of a stage whose mark blinks.
+tui-factory-blink = blinks
+tui-factory-mandatory = “{ $name }” is mandatory: every project has it
+tui-confirm-delete-stage = Delete the stage { $name }? y/n
+# Picker that says where the tasks of a deleted stage go; `$name` is the stage.
+tui-picker-no-stage = No stage
+tui-picker-stage-title = Move the tasks of “{ $name }” to
+tui-picker-stage-hint = enter move and delete · esc cancel
+tui-prompt-stage-name = Stage name
+tui-prompt-stage-name-hint = empty to use its id
+tui-prompt-new-stage = New stage
+tui-prompt-new-stage-hint = its id: lowercase letters, digits and hyphens
+# Keys in the footer of the Factory tab.
+tui-dashboard-hint-rename = rename
+tui-dashboard-hint-blink = blink
+tui-dashboard-hint-add = add
+tui-dashboard-hint-reorder = move
+tui-dashboard-hint-delete = delete
+tui-dashboard-hint-template = template

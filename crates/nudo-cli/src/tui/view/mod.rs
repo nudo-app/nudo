@@ -322,6 +322,8 @@ fn dashboard_props(app: &App) -> Option<DashboardProps<'_>> {
         settings: (app.dashboard().tab() == DashboardTab::Settings)
             .then(|| dashboard::settings_body(app)),
         stats: (app.dashboard().tab() == DashboardTab::Stats).then(|| dashboard::stats_body(app)),
+        factory: (app.dashboard().tab() == DashboardTab::Factory)
+            .then(|| dashboard::factory_body(app)),
     })
 }
 

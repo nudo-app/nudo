@@ -2,7 +2,8 @@
 //! question or a popup.
 
 use nudo_core::model::{
-    CommentId, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, ProjectId, Rgb, TaskId,
+    CommentId, MAX_PROJECT_NAME_CHARS, MAX_STAGE_ID_LEN, MAX_STAGE_NAME_CHARS, MAX_TITLE_CHARS,
+    ProjectId, Rgb, StageId, TaskId,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -37,6 +38,10 @@ pub enum InputKind {
     EditComment(CommentId),
     /// The name of a project.
     ProjectName(ProjectId),
+    /// The name of a stage of a project, which may be left empty to remove it.
+    StageName(ProjectId, StageId),
+    /// The id of a new stage of a project, to put after the stage it holds.
+    NewStage(ProjectId, StageId),
     /// The server URL of the settings tab.
     ServerUrl,
     /// The backups directory of the settings tab.
@@ -155,6 +160,8 @@ impl Input {
             InputKind::Add { .. } => field.limited(MAX_TITLE_CHARS, Count::BeforeAtDate),
             InputKind::Title(_) => field.limited(MAX_TITLE_CHARS, Count::All),
             InputKind::ProjectName(_) => field.limited(MAX_PROJECT_NAME_CHARS, Count::All),
+            InputKind::StageName(..) => field.limited(MAX_STAGE_NAME_CHARS, Count::All),
+            InputKind::NewStage(..) => field.limited(MAX_STAGE_ID_LEN, Count::All),
             InputKind::Notes(_)
             | InputKind::Comment(_)
             | InputKind::Reply(_)
@@ -224,6 +231,14 @@ impl Input {
                 Some(fl!("tui-prompt-notes-hint")),
             ),
             InputKind::ProjectName(_) => (fl!("tui-prompt-project-name"), None),
+            InputKind::StageName(..) => (
+                fl!("tui-prompt-stage-name"),
+                Some(fl!("tui-prompt-stage-name-hint")),
+            ),
+            InputKind::NewStage(..) => (
+                fl!("tui-prompt-new-stage"),
+                Some(fl!("tui-prompt-new-stage-hint")),
+            ),
             InputKind::ServerUrl => (
                 fl!("tui-prompt-server-url"),
                 Some(fl!("tui-prompt-server-url-hint")),
@@ -277,6 +292,7 @@ impl Input {
             InputKind::Add { .. }
                 | InputKind::Title(_)
                 | InputKind::ProjectName(_)
+                | InputKind::NewStage(..)
                 | InputKind::ServerUrl
                 | InputKind::Comment(_)
                 | InputKind::Reply(_)

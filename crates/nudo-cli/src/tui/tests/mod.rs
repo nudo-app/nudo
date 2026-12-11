@@ -264,6 +264,7 @@ mod comments;
 mod completed;
 mod control_chars;
 mod dashboard;
+mod dashboard_factory;
 mod dashboard_settings;
 mod dashboard_settings_backup;
 mod dashboard_stats;

@@ -1923,6 +1923,13 @@ fn all_effects() -> Vec<Effect> {
             last: true,
         },
         Effect::RenameProject(project, "x".into()),
+        Effect::SetStages {
+            project,
+            set: nudo_core::api::SetStages {
+                stages: nudo_core::model::StageDef::MANDATORY.to_vec(),
+                moves: std::collections::BTreeMap::default(),
+            },
+        },
         Effect::AskDeleteProject {
             id: project,
             name: "x".into(),
@@ -1966,6 +1973,7 @@ fn all_effects() -> Vec<Effect> {
             | Effect::Reorder(..)
             | Effect::Undo { .. }
             | Effect::RenameProject(..)
+            | Effect::SetStages { .. }
             | Effect::AskDeleteProject { .. }
             | Effect::DeleteProject { .. }
             | Effect::SaveSetting { .. }

@@ -7,6 +7,7 @@ use nudo_core::model::{CommentId, ProjectId, StageId, TaskId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
+use super::dashboard::factory;
 use crate::error::Error;
 use crate::tui::app::drafts::DraftKey;
 use crate::tui::app::{App, Chip, Input, InputKind, Modal, View};
@@ -121,7 +122,7 @@ fn pick_key(app: &mut App, mut picker: Picker, key: KeyEvent) -> Option<Effect> 
                 Destination::Parent(parent) => Some(Effect::reparent(app, *id, Some(parent))),
                 Destination::TopLevel => Some(Effect::reparent(app, *id, None)),
                 // Moving only offers places.
-                Destination::Task(_) => None,
+                Destination::Task(_) | Destination::Stage(_) => None,
             },
             Purpose::DependOn { id, .. } => match target {
                 Destination::Task(depends_on) => Some(Effect::AddDependency {
@@ -131,13 +132,21 @@ fn pick_key(app: &mut App, mut picker: Picker, key: KeyEvent) -> Option<Effect> 
                 // Depending only offers tasks.
                 _ => None,
             },
+            Purpose::StageTasks { project, stage, .. } => match target {
+                Destination::Stage(to) => factory::delete_to(app, *project, *stage, to),
+                // Deleting a stage only offers stages.
+                _ => None,
+            },
             Purpose::Goto => match target {
                 Destination::Project(project) => {
                     let changed = app.set_view(View::Project(project));
                     app.view_changed(changed)
                 }
                 // Goto only offers projects.
-                Destination::Parent(_) | Destination::TopLevel | Destination::Task(_) => None,
+                Destination::Parent(_)
+                | Destination::TopLevel
+                | Destination::Task(_)
+                | Destination::Stage(_) => None,
             },
         },
         Outcome::Cancel => None,
@@ -368,6 +377,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
         InputKind::Add { .. }
         | InputKind::Title(_)
         | InputKind::ProjectName(_)
+        | InputKind::NewStage(..)
         | InputKind::ServerUrl
         | InputKind::Comment(_)
         | InputKind::Reply(_)
@@ -405,6 +415,8 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
         InputKind::Reply(comment) => reply(app, comment, text),
         InputKind::EditComment(id) => app.comment_edit(id, text),
         InputKind::ProjectName(id) => Some(Effect::RenameProject(id, text)),
+        InputKind::StageName(project, id) => factory::set_name(app, project, id, &text),
+        InputKind::NewStage(project, after) => factory::add(app, project, after, &text),
         InputKind::ServerUrl => Some(Effect::SaveServer { url: text }),
         InputKind::BackupDir => Some(Effect::SaveBackupDir { dir: text }),
         InputKind::Author => Some(Effect::SaveSetting {
