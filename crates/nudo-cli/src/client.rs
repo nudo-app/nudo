@@ -259,6 +259,12 @@ impl Client {
         self.get(&format!("/projects/{id}/completions?{query}"))
     }
 
+    /// The quarter hours in which any project completed tasks, from `since` on (ADR 0123).
+    pub fn all_completions(&self, since: Option<DateTime<Utc>>) -> Result<CompletionHistory> {
+        let query = query_string(&CompletionsQuery { since });
+        self.get(&format!("/completions?{query}"))
+    }
+
     pub fn rename_project(&self, id: ProjectId, request: &RenameProjectRequest) -> Result<Project> {
         self.patch(&format!("/projects/{id}"), request)
     }
@@ -1642,6 +1648,33 @@ pub(crate) mod tests {
                 .len(),
             0
         );
+    }
+
+    #[test]
+    fn every_projects_completions_round_trip_through_the_server() {
+        let client = nudod();
+        let first = client.init(&resolve_request("/tmp/all-a")).unwrap().project;
+        let second = client.init(&resolve_request("/tmp/all-b")).unwrap().project;
+        assert_eq!(client.all_completions(None).unwrap().slots.len(), 0);
+        for project in [&first, &second] {
+            let new = NewTask {
+                project_id: project.id,
+                title: "t".into(),
+                ..Default::default()
+            };
+            let task = client.add_task(&new).unwrap();
+            client.complete(task.id, None).unwrap();
+        }
+        let total: u32 = client
+            .all_completions(None)
+            .unwrap()
+            .slots
+            .iter()
+            .map(|s| s.count)
+            .sum();
+        assert_eq!(total, 2);
+        let future = Utc::now() + chrono::TimeDelta::days(1);
+        assert_eq!(client.all_completions(Some(future)).unwrap().slots.len(), 0);
     }
 
     #[test]

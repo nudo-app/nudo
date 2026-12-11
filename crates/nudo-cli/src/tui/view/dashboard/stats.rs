@@ -1,4 +1,4 @@
-//! The body of the dashboard's Stats tab: a row of cards with the project's numbers, over
+//! The body of the dashboard's Stats tab: a row of cards with the numbers of a project or of every project, over
 //! the room left for the heatmap and the bars. Everything counts the tasks completed per
 //! local day.
 
@@ -10,7 +10,7 @@ use ratatui::widgets::{Block, BorderType, Paragraph, Widget};
 
 use super::bars::Bars;
 use super::heatmap::{self, Heatmap};
-use crate::tui::app::{App, Stats, StatsState, View};
+use crate::tui::app::{App, DashboardScope, Stats, StatsState, View};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::panel::centered_text;
 
@@ -50,17 +50,24 @@ pub(in crate::tui) fn body(app: &App) -> StatsBody {
     let theme = app.chrome().theme();
     let dashboard = app.dashboard();
     let stats = match dashboard.stats() {
-        StatsState::Unsupported => return StatsBody::Message(fl!("tui-stats-unsupported"), theme),
-        StatsState::Ready(stats) if Some(stats.project()) == dashboard.project() => stats,
-        StatsState::Loading | StatsState::Ready(_) => {
+        StatsState::Unsupported(scope) if Some(*scope) == dashboard.scope() => {
+            return StatsBody::Message(fl!("tui-stats-unsupported"), theme);
+        }
+        StatsState::Ready(stats) if Some(stats.scope()) == dashboard.scope() => stats,
+        StatsState::Loading | StatsState::Unsupported(_) | StatsState::Ready(_) => {
             return StatsBody::Message(fl!("tui-stats-loading"), theme);
         }
     };
     let today = app.today();
-    // The counts of the sidebar: the open tasks of the project, sub-tasks too, and the
-    // overdue ones as the server counted them.
-    let view = View::Project(stats.project());
-    let (open, overdue) = (app.view_count(view) as u64, app.overdue_count(view));
+    // The counts of the sidebar: the open tasks of the project (of every project in All),
+    // sub-tasks too, and the overdue ones as the server counted them.
+    let (open, overdue) = match stats.scope() {
+        DashboardScope::Project(id) => {
+            let view = View::Project(id);
+            (app.view_count(view) as u64, app.overdue_count(view))
+        }
+        DashboardScope::All => (app.view_count(View::All) as u64, app.overdue_total()),
+    };
     let month = Stats::month_start(today);
     let card = |name: String, value: u64| Card {
         name,

@@ -6,7 +6,7 @@ use nudo_core::api::{CompletionHistory, CompletionSlot};
 use super::screens::{assert_screen, standard};
 use super::*;
 use crate::tui::app::frame_map::HeaderButton;
-use crate::tui::app::{DashboardTab, Stats, StatsState};
+use crate::tui::app::{DashboardScope, DashboardTab, Stats, StatsState};
 use crate::tui::runtime::effect::Load;
 use crate::tui::runtime::stats::StatsQuery;
 
@@ -25,7 +25,11 @@ fn on_stats(width: u16, height: u16) -> Fixture {
 }
 
 fn ready(f: &mut Fixture, slots: Vec<CompletionSlot>) {
-    let stats = Stats::from_history(f.nudo, &CompletionHistory { slots }, &Local);
+    let stats = Stats::from_history(
+        DashboardScope::Project(f.nudo),
+        &CompletionHistory { slots },
+        &Local,
+    );
     f.app.set_stats(StatsState::Ready(stats));
 }
 
@@ -132,7 +136,8 @@ fn before_the_first_answer_it_says_it_is_loading() {
 #[test]
 fn an_old_server_says_to_update_it() {
     let mut f = on_stats(80, 24);
-    f.app.set_stats(StatsState::Unsupported);
+    f.app
+        .set_stats(StatsState::Unsupported(DashboardScope::Project(f.nudo)));
     assert_screen(
         "dashboard_stats_unsupported",
         "the stats tab with an old nudod",
@@ -233,4 +238,85 @@ fn the_window_starts_before_the_oldest_day_the_tab_draws() {
     let today = day(TODAY);
     let start = Stats::window_start(today);
     assert!(start <= today.checked_sub_days(Days::new(52 * 7)).unwrap());
+}
+
+/// The fixture on Today with the dashboard of every project open on its Stats tab.
+fn all_on_stats(width: u16, height: u16) -> Fixture {
+    let mut f = standard(width, height);
+    f.app.set_view(View::Today);
+    f.press(KeyCode::Char('p'));
+    assert_eq!(f.app.dashboard().scope(), Some(DashboardScope::All));
+    assert_eq!(f.press(KeyCode::Char('2')), Some(Effect::Reload));
+    f
+}
+
+fn ready_all(f: &mut Fixture, slots: Vec<CompletionSlot>) {
+    let stats = Stats::from_history(DashboardScope::All, &CompletionHistory { slots }, &Local);
+    f.app.set_stats(StatsState::Ready(stats));
+}
+
+#[test]
+fn every_projects_stats_ask_for_the_completions_of_every_project() {
+    let mut f = standard(80, 24);
+    f.app.set_view(View::Today);
+    f.press(KeyCode::Char('p'));
+    assert_eq!(StatsQuery::of(&f.app), None);
+    f.press(KeyCode::Char('2'));
+    let query = StatsQuery::of(&f.app).expect("the stats tab asks");
+    assert_eq!(query, StatsQuery::of(&f.app).unwrap());
+    ready_all(&mut f, vec![]);
+    // Loaded for All: no new reload when it is shown again.
+    f.press(KeyCode::Esc);
+    assert_eq!(f.press(KeyCode::Char('p')), None);
+}
+
+#[test]
+fn every_projects_cards_add_up_the_open_and_the_overdue_tasks() {
+    let mut f = all_on_stats(100, 24);
+    let open = f.app.view_count(View::All);
+    edit_projects(&mut f.app, |projects| {
+        for p in projects.iter_mut().take(2) {
+            p.overdue_tasks = 2;
+        }
+    });
+    assert_eq!(f.app.overdue_total(), 4);
+    // The sidebar's counter of the All view is not touched.
+    assert_eq!(f.app.overdue_count(View::All), 0);
+    ready_all(&mut f, vec![slot(0, 3)]);
+    let screen = f.screen();
+    assert!(screen.contains("· 4 overdue"), "{screen}");
+    assert!(screen.contains(&open.to_string()), "{screen}");
+}
+
+#[test]
+fn an_old_server_in_all_does_not_leave_a_project_saying_to_update_it() {
+    let mut f = all_on_stats(80, 24);
+    f.app
+        .set_stats(StatsState::Unsupported(DashboardScope::All));
+    assert!(f.screen().contains("update nudod"));
+    f.press(KeyCode::Esc);
+    f.app.set_view(View::Project(f.nudo));
+    assert_eq!(f.press(KeyCode::Char('p')), Some(Effect::Reload));
+    assert!(!f.screen().contains("update nudod"));
+}
+
+#[test]
+fn a_projects_stats_are_not_shown_in_all() {
+    let mut f = on_stats(80, 24);
+    ready(&mut f, vec![slot(0, 1)]);
+    f.press(KeyCode::Esc);
+    f.app.set_view(View::Today);
+    assert_eq!(f.press(KeyCode::Char('p')), Some(Effect::Reload));
+    assert!(f.screen().contains("Loading"));
+}
+
+#[test]
+fn every_projects_stats_show_the_cards() {
+    let mut f = all_on_stats(80, 24);
+    ready_all(&mut f, vec![slot(0, 2), slot(1, 1), slot(40, 3)]);
+    assert_screen(
+        "dashboard_stats_all",
+        "the stats tab of every project",
+        &mut f,
+    );
 }

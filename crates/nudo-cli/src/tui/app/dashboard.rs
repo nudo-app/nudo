@@ -37,7 +37,7 @@ impl DashboardTab {
     ];
 
     /// The tabs of the dashboard of every project: those that are not of one project.
-    pub const GLOBAL: [Self; 2] = [Self::Settings, Self::About];
+    pub const GLOBAL: [Self; 3] = [Self::Settings, Self::Stats, Self::About];
 
     /// The tabs a dashboard of `scope` shows, in order.
     pub fn of(scope: DashboardScope) -> &'static [Self] {
@@ -207,23 +207,28 @@ impl App {
         self.dashboard.stats = stats;
     }
 
-    /// The project whose stats the reload must bring: the one the dashboard shows, while it
-    /// is open on the Stats tab.
-    pub(in crate::tui) fn stats_project(&self) -> Option<ProjectId> {
-        let open = self.dashboard.project()?;
+    /// Overdue tasks of every project together, for the Stats tab of All (ADR 0123).
+    pub fn overdue_total(&self) -> u64 {
+        self.data.overdue_total()
+    }
+
+    /// What the stats the reload must bring are of: what the dashboard shows, while it is
+    /// open on the Stats tab.
+    pub(in crate::tui) fn stats_scope(&self) -> Option<DashboardScope> {
+        let open = self.dashboard.scope()?;
         (self.dashboard.tab() == DashboardTab::Stats).then_some(open)
     }
 
     /// Whether the Stats tab is shown with nothing to show yet, so that a reload has to
-    /// bring it: it was never loaded, or it is of another project.
+    /// bring it: it was never loaded, or it is of another scope.
     pub(in crate::tui) fn dashboard_needs_stats(&self) -> bool {
-        let Some(project) = self.stats_project() else {
+        let Some(scope) = self.stats_scope() else {
             return false;
         };
         match &self.dashboard.stats {
             StatsState::Loading => true,
-            StatsState::Unsupported => false,
-            StatsState::Ready(stats) => stats.project() != project,
+            StatsState::Unsupported(of) => *of != scope,
+            StatsState::Ready(stats) => stats.scope() != scope,
         }
     }
 
@@ -291,8 +296,10 @@ mod tests {
         assert_eq!(DashboardTab::Settings.prev(ALL), DashboardTab::About);
         assert_eq!(DashboardTab::Labels.prev(ALL), DashboardTab::Stats);
         // Every project's dashboard skips the tabs of a project.
-        assert_eq!(DashboardTab::Settings.next(GLOBAL), DashboardTab::About);
+        assert_eq!(DashboardTab::Settings.next(GLOBAL), DashboardTab::Stats);
+        assert_eq!(DashboardTab::Stats.next(GLOBAL), DashboardTab::About);
         assert_eq!(DashboardTab::About.next(GLOBAL), DashboardTab::Settings);
+        assert_eq!(DashboardTab::Settings.prev(GLOBAL), DashboardTab::About);
     }
 
     #[test]
@@ -302,7 +309,8 @@ mod tests {
         assert_eq!(DashboardTab::nth(ALL, 5), Some(DashboardTab::About));
         assert_eq!(DashboardTab::nth(ALL, 0), None);
         assert_eq!(DashboardTab::nth(ALL, 6), None);
-        assert_eq!(DashboardTab::nth(GLOBAL, 2), Some(DashboardTab::About));
-        assert_eq!(DashboardTab::nth(GLOBAL, 3), None);
+        assert_eq!(DashboardTab::nth(GLOBAL, 2), Some(DashboardTab::Stats));
+        assert_eq!(DashboardTab::nth(GLOBAL, 3), Some(DashboardTab::About));
+        assert_eq!(DashboardTab::nth(GLOBAL, 4), None);
     }
 }

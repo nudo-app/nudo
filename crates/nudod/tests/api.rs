@@ -155,7 +155,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 16);
+    assert_eq!(body["api_version"], 17);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -2014,6 +2014,40 @@ async fn a_project_gives_its_completions_in_utc_quarter_hours() {
     let (status, err) = call(&app, "GET", &unknown, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(err["code"], "not_found");
+}
+
+#[tokio::test]
+async fn every_projects_completions_come_together() {
+    let app = app(None);
+    let uri = "/completions";
+    let (status, body) = call(&app, "GET", uri, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({ "slots": [] }));
+
+    for _ in 0..2 {
+        let id = project(&app).await;
+        let task = add(&app, &id, "done", None).await;
+        let short = task["short_id"].as_str().unwrap();
+        call(&app, "POST", &format!("/tasks/{short}/complete"), None).await;
+    }
+    let (_, body) = call(&app, "GET", uri, None).await;
+    let total: u64 = body["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["count"].as_u64().unwrap())
+        .sum();
+    assert_eq!(total, 2);
+
+    let (_, body) = call(
+        &app,
+        "GET",
+        &format!("{uri}?since=2999-01-01T00:00:00Z"),
+        None,
+    )
+    .await;
+    assert_eq!(body, json!({ "slots": [] }));
+    assert_invalid(&app, "GET", &format!("{uri}?since=soon"), None, "").await;
 }
 
 #[tokio::test]

@@ -304,6 +304,13 @@ impl Data {
         }
     }
 
+    /// Overdue tasks of every project together, as the server counted them for each.
+    pub(super) fn overdue_total(&self) -> u64 {
+        self.projects
+            .iter()
+            .fold(0, |sum, p| sum.saturating_add(p.overdue_tasks))
+    }
+
     /// The project loaded with this identity: by its key or one of its aliases, else by
     /// its path on this machine (a project keyed by a path made elsewhere).
     pub(super) fn project_of(&self, identity: &ProjectIdentity) -> Option<ProjectId> {

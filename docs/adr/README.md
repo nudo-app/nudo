@@ -161,7 +161,8 @@ What follows, good and bad, including what is not built yet.
 | [0116](0116-notes-keep-their-previous-20-versions.md) | Notes keep their previous 20 versions | 2026-12-11 | Accepted |
 | [0117](0117-each-stage-is-ordered-by-entry.md) | Each stage of the factory view is ordered by entry | 2026-12-11 | Accepted; amends 0097; amended by 0120 |
 | [0118](0118-the-dashboard-gear-shows-in-every-view.md) | The dashboard gear shows in every view | 2026-12-11 | Accepted; amends 0085 and 0098; amended by 0119 |
-| [0119](0119-today-upcoming-and-all-open-every-projects-dashboard.md) | Today, Upcoming and All open every project's dashboard | 2026-12-11 | Accepted; amends 0118 |
+| [0119](0119-today-upcoming-and-all-open-every-projects-dashboard.md) | Today, Upcoming and All open every project's dashboard | 2026-12-11 | Accepted; amends 0118; amended by 0123 |
 | [0120](0120-j-and-k-reorder-and-only-the-arrows-move.md) | j and k reorder, and only the arrows move | 2026-12-11 | Accepted; amends 0019, 0036 and 0117 |
 | [0121](0121-the-help-groups-its-keys.md) | The help groups its keys | 2026-12-11 | Accepted |
 | [0122](0122-the-settings-tab-switches-between-a-local-and-a-remote-server.md) | The settings tab switches between a local and a remote server | 2026-12-11 | Accepted; amends 0090 and 0093 |
+| [0123](0123-every-projects-dashboard-shows-the-stats-of-every-project.md) | Every project's dashboard shows the stats of every project | 2026-12-11 | Accepted; amends 0119 and extends 0088 |

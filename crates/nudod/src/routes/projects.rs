@@ -151,6 +151,16 @@ pub(crate) async fn completions(
     Ok(Json(store.completion_history(id, query.since)?))
 }
 
+/// The completions of every project together, in UTC quarter hours (ADR 0123).
+pub(crate) async fn all_completions(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<CompletionsQuery>,
+) -> ApiResult<Json<CompletionHistory>> {
+    Ok(Json(
+        state.store().await.all_completion_history(query.since)?,
+    ))
+}
+
 /// Paths of every project on a machine. The server can't see that machine's disk: telling
 /// which paths are gone is up to the client.
 pub(crate) async fn project_paths(

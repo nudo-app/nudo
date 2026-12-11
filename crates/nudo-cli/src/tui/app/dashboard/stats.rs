@@ -1,17 +1,18 @@
-//! What the dashboard's Stats tab counts: the tasks a project completed on each local day,
-//! out of the quarter hours the server gives (ADR 0088). Everything here is pure: the time
+//! What the dashboard's Stats tab counts: the tasks a project, or every project, completed
+//! on each local day, out of the quarter hours the server gives (ADR 0088, ADR 0123). Everything here is pure: the time
 //! zone and "today" come from the caller, which is the client.
 
 use std::collections::BTreeMap;
 
 use chrono::{Datelike, Days, Months, NaiveDate, TimeZone};
 use nudo_core::api::CompletionHistory;
-use nudo_core::model::ProjectId;
 
-/// The tasks a project completed on each local day.
+use super::DashboardScope;
+
+/// The tasks a project, or every project, completed on each local day.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stats {
-    project: ProjectId,
+    scope: DashboardScope,
     days: BTreeMap<NaiveDate, u32>,
 }
 
@@ -21,8 +22,8 @@ pub enum StatsState {
     /// Nothing has come yet.
     #[default]
     Loading,
-    /// The server is too old to have the route.
-    Unsupported,
+    /// The server is too old to have the route, for this scope.
+    Unsupported(DashboardScope),
     Ready(Stats),
 }
 
@@ -52,10 +53,10 @@ impl Stats {
         day.with_day(1).unwrap_or(day)
     }
 
-    /// The completions of `project` in `history`, each on the day its quarter hour starts in
+    /// The completions of `scope` in `history`, each on the day its quarter hour starts in
     /// `tz`. Every zone in use is a multiple of 15 minutes, so a slot never straddles two days.
     pub fn from_history<Tz: TimeZone>(
-        project: ProjectId,
+        scope: DashboardScope,
         history: &CompletionHistory,
         tz: &Tz,
     ) -> Self {
@@ -64,12 +65,12 @@ impl Stats {
             let day = slot.start.with_timezone(tz).date_naive();
             *days.entry(day).or_insert(0u32) += slot.count;
         }
-        Self { project, days }
+        Self { scope, days }
     }
 
-    /// The project these are of.
-    pub fn project(&self) -> ProjectId {
-        self.project
+    /// What these are of.
+    pub fn scope(&self) -> DashboardScope {
+        self.scope
     }
 
     /// Whether no task was ever completed in the window.
@@ -199,6 +200,7 @@ pub fn heat(count: u32, cuts: [u32; 3]) -> u8 {
 mod tests {
     use chrono::{DateTime, FixedOffset, Utc};
     use nudo_core::api::CompletionSlot;
+    use nudo_core::model::ProjectId;
 
     use super::*;
 
@@ -215,7 +217,7 @@ mod tests {
 
     fn stats(days: &[(NaiveDate, u32)]) -> Stats {
         Stats {
-            project: ProjectId::now_v7(),
+            scope: DashboardScope::All,
             days: days.iter().copied().collect(),
         }
     }
@@ -228,7 +230,7 @@ mod tests {
                 slot("2026-12-08T00:00:00Z", 2),
             ],
         };
-        let id = ProjectId::now_v7();
+        let id = DashboardScope::Project(ProjectId::now_v7());
         let utc = Stats::from_history(id, &history, &Utc);
         assert_eq!(utc.completed_on(day(2026, 12, 7)), 1);
         assert_eq!(utc.completed_on(day(2026, 12, 8)), 2);
@@ -240,7 +242,7 @@ mod tests {
         let west = FixedOffset::west_opt(5 * 3600).unwrap();
         let west = Stats::from_history(id, &history, &west);
         assert_eq!(west.completed_on(day(2026, 12, 7)), 3);
-        assert_eq!(west.project(), id);
+        assert_eq!(west.scope(), id);
     }
 
     #[test]
@@ -251,11 +253,11 @@ mod tests {
                 slot("2026-12-08T09:15:00Z", 4),
             ],
         };
-        let stats = Stats::from_history(ProjectId::now_v7(), &history, &Utc);
+        let stats = Stats::from_history(DashboardScope::All, &history, &Utc);
         assert_eq!(stats.completed_on(day(2026, 12, 8)), 5);
         assert!(!stats.is_empty());
         assert!(
-            Stats::from_history(ProjectId::now_v7(), &CompletionHistory::default(), &Utc)
+            Stats::from_history(DashboardScope::All, &CompletionHistory::default(), &Utc)
                 .is_empty()
         );
     }

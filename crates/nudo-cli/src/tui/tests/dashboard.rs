@@ -182,7 +182,7 @@ fn without_a_home_project_or_an_inbox_the_gear_still_opens_every_projects_dashbo
 }
 
 #[test]
-fn every_projects_dashboard_is_titled_all_and_has_only_the_tabs_of_no_project() {
+fn every_projects_dashboard_is_titled_all_and_has_only_the_tabs_that_are_not_of_one_project() {
     let mut f = fixture();
     f.app.set_view(View::Today);
     char_key(&mut f, 'p');
@@ -190,22 +190,30 @@ fn every_projects_dashboard_is_titled_all_and_has_only_the_tabs_of_no_project() 
     let top: String = screen.lines().take(6).collect::<Vec<_>>().join("\n");
     assert!(top.contains("All"), "{screen}");
     assert!(!top.contains("nudo"), "{screen}");
-    for tab in ["Settings", "About"] {
+    for tab in ["Settings", "Stats", "About"] {
         assert!(top.contains(tab), "{tab}: {screen}");
     }
-    for tab in ["Stats", "Labels", "Factory"] {
+    for tab in ["Labels", "Factory"] {
         assert!(!top.contains(tab), "{tab}: {screen}");
     }
-    // The keys and tab go through those two only.
+    // The keys and tab go through those three only.
     assert_eq!(f.app.dashboard().tab(), DashboardTab::Settings);
+    f.app.handle_key(key(KeyCode::Tab));
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Stats);
     f.app.handle_key(key(KeyCode::Tab));
     assert_eq!(f.app.dashboard().tab(), DashboardTab::About);
     f.app.handle_key(key(KeyCode::Tab));
     assert_eq!(f.app.dashboard().tab(), DashboardTab::Settings);
     char_key(&mut f, '2');
-    assert_eq!(f.app.dashboard().tab(), DashboardTab::About);
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Stats);
     char_key(&mut f, '3');
-    assert_eq!(f.app.dashboard().tab(), DashboardTab::About, "no third tab");
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::About);
+    char_key(&mut f, '4');
+    assert_eq!(
+        f.app.dashboard().tab(),
+        DashboardTab::About,
+        "no fourth tab"
+    );
 }
 
 #[test]

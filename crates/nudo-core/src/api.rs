@@ -70,7 +70,9 @@ pub struct Health {
 ///   `GET /tasks/{task}/notes/history`, and a task patch can carry the `author` of the
 ///   change (ADR 0116).
 /// - 16: a task has `stage_entered_at`, when it entered its current stage (ADR 0117).
-pub const API_VERSION: u32 = 16;
+/// - 17: `GET /completions` gives the completion history of every project together
+///   (ADR 0123).
+pub const API_VERSION: u32 = 17;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -95,6 +97,10 @@ pub const API_VERSION_STAGES: u32 = 5;
 /// The API level that a project's completion history needs: a server below it has no
 /// `GET /projects/{id}/completions` (ADR 0088).
 pub const API_VERSION_COMPLETIONS: u32 = 6;
+
+/// The API level that the completion history of every project needs: a server below it has
+/// no `GET /completions` (ADR 0123).
+pub const API_VERSION_ALL_COMPLETIONS: u32 = 17;
 
 /// The API level that shared links need: a server below it has no `GET /links/tasks`, and
 /// answers `link_taken` when a second task links an item (ADR 0094).
