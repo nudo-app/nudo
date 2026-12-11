@@ -127,7 +127,7 @@ What follows, good and bad, including what is not built yet.
 | [0082](0082-the-grooming-stage-is-called-refinement.md) | The grooming stage is called refinement | 2026-12-06 | Accepted; amends 0072, 0073 and 0081; amended by 0112 |
 | [0083](0083-o-sends-a-ready-task-back-to-open.md) | `o` sends a ready task back to open | 2026-12-06 | Accepted; amends 0081; amended by 0114 |
 | [0084](0084-the-dashboard-is-a-screen-below-the-modals.md) | The dashboard is a screen below the modals | 2026-12-06 | Accepted; amended by 0085 and 0086 |
-| [0085](0085-the-dashboard-takes-clicks-on-its-own-buttons.md) | The dashboard takes clicks on its own buttons | 2026-12-07 | Accepted; amends 0084 |
+| [0085](0085-the-dashboard-takes-clicks-on-its-own-buttons.md) | The dashboard takes clicks on its own buttons | 2026-12-07 | Accepted; amends 0084; amended by 0118 |
 | [0086](0086-popups-and-the-search-take-the-mouse.md) | Popups and the search input take the mouse | 2026-12-08 | Accepted; amends 0042 and 0084; amended by 0113 |
 | [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) | The TUI writes config.toml from the dashboard | 2026-12-08 | Accepted; amends 0047, amended by 0089, 0090, 0091, 0092 and 0093 |
 | [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md) | A project's completions arrive in UTC quarter hours | 2026-12-08 | Accepted |
@@ -140,7 +140,7 @@ What follows, good and bad, including what is not built yet.
 | [0095](0095-project-keys-use-the-forges-repo-path.md) | Project keys use the forge's repo path | 2026-12-08 | Accepted; amends 0010, 0023 and 0071 |
 | [0096](0096-the-detail-shows-the-comments-oldest-first.md) | The detail shows the comments oldest first, the newest at the end | 2026-12-08 | Accepted; amends 0077 and 0030 |
 | [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072, amended by 0098, 0099, 0107, 0108, 0112 and 0117 |
-| [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) | The list's buttons and the stage marks are quieter | 2026-12-08 | Accepted; amends 0097 and 0076; amended by 0108 |
+| [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) | The list's buttons and the stage marks are quieter | 2026-12-08 | Accepted; amends 0097 and 0076; amended by 0108 and 0118 |
 | [0099](0099-a-completed-task-keeps-the-stage-it-had.md) | A completed task keeps the stage it had | 2026-12-09 | Accepted; amends 0072 and 0097; amended by 0112 |
 | [0100](0100-adding-a-comment-announces-a-comment-added-event.md) | Adding a comment announces a `comment_added` event | 2026-12-09 | Accepted; amends 0030 and 0026 |
 | [0101](0101-nudo-follows-events-through-a-shared-reader.md) | `nudo` follows `/events` through a shared reader | 2026-12-09 | Accepted; amends 0018 |
@@ -160,3 +160,4 @@ What follows, good and bad, including what is not built yet.
 | [0115](0115-an-edit-of-the-notes-can-require-that-they-did-not-change.md) | An edit of the notes can require that they did not change | 2026-12-11 | Accepted |
 | [0116](0116-notes-keep-their-previous-20-versions.md) | Notes keep their previous 20 versions | 2026-12-11 | Accepted |
 | [0117](0117-each-stage-is-ordered-by-entry.md) | Each stage of the factory view is ordered by entry | 2026-12-11 | Accepted; amends 0097 |
+| [0118](0118-the-dashboard-gear-shows-in-every-view.md) | The dashboard gear shows in every view | 2026-12-11 | Accepted; amends 0085 and 0098 |

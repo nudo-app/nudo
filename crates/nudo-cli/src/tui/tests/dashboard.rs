@@ -140,14 +140,52 @@ fn the_gear_before_the_projects_name_opens_it() {
     assert_eq!(f.app.dashboard().project(), Some(f.nudo));
 }
 
+/// Clicks the gear of the last frame.
+fn click_the_gear(f: &mut Fixture) {
+    let gear = (f.app.frame_map().header.iter())
+        .find(|(_, b)| *b == HeaderButton::Dashboard)
+        .map(|(area, _)| (area.x, area.y))
+        .expect("the gear");
+    click(&mut f.app, gear);
+}
+
 #[test]
-fn the_gear_shows_only_in_a_projects_view() {
-    let mut f = fixture();
-    f.app.set_view(View::Today);
+fn the_gear_shows_in_the_smart_views_and_opens_the_home_project() {
+    for view in [View::Today, View::Upcoming, View::All] {
+        let mut f = fixture();
+        f.app.set_view(view);
+        let screen = f.screen();
+        assert!(screen.starts_with(" ⚙ "), "{view:?}: {screen}");
+        click_the_gear(&mut f);
+        assert_eq!(f.app.dashboard().project(), Some(f.nudo), "{view:?}");
+    }
+}
+
+#[test]
+fn from_today_without_a_home_project_the_gear_opens_the_inbox() {
+    let mut f = Fixture::standard().without_home().build();
+    let screen = f.screen();
+    assert!(screen.starts_with(" ⚙ "), "{screen}");
+    click_the_gear(&mut f);
+    assert_eq!(f.app.dashboard().project(), f.app.inbox());
+    assert!(f.app.inbox().is_some());
+}
+
+#[test]
+fn with_neither_a_home_project_nor_an_inbox_there_is_no_gear() {
+    let mut f = Fixture::standard()
+        .without_home()
+        .at_view(View::Today)
+        .build();
+    edit_projects(&mut f.app, |p| {
+        p.retain(|p| p.project.kind != ProjectKind::Inbox);
+    });
     let screen = f.screen();
     assert!(!screen.contains('⚙'), "{screen}");
     let header = &f.app.frame_map().header;
     assert!(!header.iter().any(|(_, b)| *b == HeaderButton::Dashboard));
+    char_key(&mut f, 'p');
+    assert!(!f.app.dashboard().is_open());
 }
 
 #[test]

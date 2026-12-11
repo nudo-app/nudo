@@ -275,7 +275,7 @@ fn narrow_layout_is_just_the_list() {
     let screen = render(&mut f.app, 40, 16);
     let body: Vec<&str> = screen.lines().skip(1).collect();
     assert!(!body.iter().any(|l| l.contains("Upcoming")), "{screen}");
-    assert!(screen.starts_with(" Today  "), "{screen}");
+    assert!(screen.starts_with(" ⚙ Today  "), "{screen}");
     // Mixed views show each task's project.
     assert!(screen.contains("other"), "{screen}");
     assert!(screen.lines().all(|l| l.chars().count() <= 40));

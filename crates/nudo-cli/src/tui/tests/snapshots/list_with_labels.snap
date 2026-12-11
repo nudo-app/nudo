@@ -2,7 +2,7 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x20: the All view with label pills after the due date and the project, a subtask's too"
 ---
-| All                                                                                done: today ✕   |
+| ⚙ All                                                                              done: today ✕   |
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|

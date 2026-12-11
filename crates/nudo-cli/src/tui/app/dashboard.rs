@@ -155,7 +155,13 @@ impl App {
     /// Opens the dashboard on the project the view targets, or the inbox when it targets
     /// none. Nothing else changes: closing it leaves everything as it was.
     pub(in crate::tui) fn open_dashboard(&mut self) {
-        self.dashboard.open = self.target_project().or_else(|| self.inbox());
+        self.dashboard.open = self.dashboard_target();
+    }
+
+    /// The project the dashboard opens on from the current view: the view's project, else the
+    /// home project, else the inbox. `None` when there is none, and then the header has no gear.
+    pub(in crate::tui) fn dashboard_target(&self) -> Option<ProjectId> {
+        self.target_project().or_else(|| self.inbox())
     }
 
     pub(in crate::tui) fn close_dashboard(&mut self) {

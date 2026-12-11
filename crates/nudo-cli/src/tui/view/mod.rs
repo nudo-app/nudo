@@ -294,7 +294,7 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
     HeaderProps {
         title: app.view_title(app.list().view()),
         git: app.view_is_git(app.list().view()),
-        dashboard: matches!(app.list().view(), View::Project(_)),
+        dashboard: app.dashboard_target().is_some(),
         path: app.view_path(app.list().view()),
         search: match app.modal() {
             Modal::Input(input) if input.kind == InputKind::Search => Some(input.field.text()),

@@ -30,7 +30,8 @@ pub(in crate::tui) struct HeaderProps<'a> {
     pub title: String,
     /// The view is a project that is a git repo.
     pub git: bool,
-    /// The view is a project: a gear before its name opens its dashboard.
+    /// The view has a dashboard to open (its project's, the home project's or the inbox's): a gear
+    /// before its name opens it.
     pub dashboard: bool,
     /// Where the view's project is on this machine.
     pub path: Option<&'a str>,
