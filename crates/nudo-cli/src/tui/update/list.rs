@@ -157,8 +157,9 @@ fn toggle_done(app: &App, row: Option<Row>, task: Option<Task>) -> Option<Effect
 
 /// `o`: hands a task with no stage to agents (`open`), or takes an `open` one back; a
 /// `ready` one goes back to `open`, naming its issue when that is still open on the forge
-/// (ADR 0083). Any other stage, `needs-input` included, and a completed task are left as
-/// they are.
+/// (ADR 0083). A task in `needs-input` loses its stage, its questions staying open, and a
+/// task with no stage and open questions goes back to `needs-input` instead of `open`
+/// (ADR 0114). Any other stage and a completed task are left as they are.
 fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Effect> {
     let task = match (row, task) {
         (Some(Row::Section { .. }), _) | (_, None) => return None,
@@ -170,8 +171,9 @@ fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Ef
             app.set_status(fl!("tui-error-open-completed"), true);
             return None;
         }
+        None if !task.open_questions().is_empty() => Some(StageId::NEEDS_INPUT),
         None => Some(StageId::OPEN),
-        Some(StageId::OPEN) => None,
+        Some(StageId::OPEN | StageId::NEEDS_INPUT) => None,
         Some(StageId::READY) => {
             issue = task
                 .links

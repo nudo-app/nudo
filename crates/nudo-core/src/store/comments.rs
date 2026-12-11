@@ -94,7 +94,10 @@ impl Store {
                     comment.reply_to,
                 ],
             )?;
-            store.hold_for_questions(task)
+            if comment.kind == CommentKind::Question {
+                store.hold_for_questions(task)?;
+            }
+            Ok(())
         })?;
         Ok(comment)
     }
@@ -148,15 +151,20 @@ impl Store {
 
     /// Deletes a comment for good, and returns the task it was on. Like
     /// [`Self::find_comment`], it doesn't reach comments of deleted tasks. Deleting the
-    /// answer to a question reopens it, and the task goes back to `needs-input`; the
+    /// answer to a question reopens it, and the task goes back to `needs-input`, even when
+    /// it had no stage; deleting anything else moves nothing. The
     /// answers to a question that is deleted lose their `reply_to` (ADR 0103).
     pub fn delete_comment(&mut self, id: CommentId) -> Result<TaskId> {
         let task = self.find_comment(&id.to_string())?.task_id;
         self.immediate(|store| {
+            let before = store.task(task)?.open_questions().len();
             store
                 .conn
                 .execute("DELETE FROM comments WHERE id = ?1", params![id])?;
-            store.hold_for_questions(task)
+            if store.task(task)?.open_questions().len() > before {
+                store.hold_for_questions(task)?;
+            }
+            Ok(())
         })?;
         Ok(task)
     }

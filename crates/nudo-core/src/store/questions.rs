@@ -1,7 +1,8 @@
 //! Questions among the comments of a task, and what they do to its stage (ADR 0103): a
-//! live task that is not completed and has open questions is in `needs-input`. A question
-//! moves the task there, the task can't leave while a question is open, and deleting an
-//! answer, or reopening the task, applies the rule again. Which questions are open is
+//! live task that is not completed and has open questions is in `needs-input`, or has no
+//! stage at all (parked). A question moves the task there, the task can lose its stage but
+//! can't go to another one while a question is open, and deleting an answer, or reopening
+//! the task, applies the rule again; a note or an answer moves nothing. Which questions are open is
 //! decided once, by [`Task::open_questions`].
 
 use chrono::Utc;
@@ -11,11 +12,11 @@ use super::Store;
 use crate::model::{Comment, CommentId, CommentKind, StageId, Task};
 use crate::{Error, Rejection, Result};
 
-/// Refuses a stage patch that takes a task with open questions out of `needs-input`,
-/// `None` included. Completing is not a stage patch: it is allowed, and the questions stay
-/// open without effect.
+/// Refuses a stage patch that gives a task with open questions a stage other than
+/// `needs-input`. Losing the stage (`None`) is allowed: the task is parked and its
+/// questions stay open without effect, like when it is completed (ADR 0114).
 pub(super) fn check_stage_leaves(task: &Task, new_stage: Option<StageId>) -> Result<()> {
-    if task.is_completed() || new_stage == Some(StageId::NEEDS_INPUT) {
+    if task.is_completed() || new_stage.is_none() || new_stage == Some(StageId::NEEDS_INPUT) {
         return Ok(());
     }
     let open = task.open_questions();
@@ -143,7 +144,11 @@ mod tests {
         let (mut store, task) = store_with_factory("t");
         let first = question(&mut store, task, "one?");
         let second = question(&mut store, task, "two?");
-        for stage in [Some(StageId::IN_PROGRESS), None] {
+        for stage in [
+            Some(StageId::IN_PROGRESS),
+            Some(StageId::OPEN),
+            Some(StageId::READY),
+        ] {
             match set_stage(&mut store, task, stage).unwrap_err() {
                 Error::OpenQuestions { task: t, questions } => {
                     assert_eq!(t, task);
@@ -153,6 +158,67 @@ mod tests {
             }
         }
         set_stage(&mut store, task, Some(StageId::NEEDS_INPUT)).unwrap();
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+    }
+
+    #[test]
+    fn a_task_with_open_questions_can_lose_its_stage() {
+        let (mut store, task) = store_with_factory("t");
+        question(&mut store, task, "one?");
+        set_stage(&mut store, task, None).unwrap();
+        assert_eq!(stage(&store, task), None);
+        assert_eq!(store.task(task).unwrap().open_questions().len(), 1);
+        for other in [StageId::OPEN, StageId::READY] {
+            assert!(matches!(
+                set_stage(&mut store, task, Some(other)).unwrap_err(),
+                Error::OpenQuestions { .. }
+            ));
+        }
+        set_stage(&mut store, task, Some(StageId::NEEDS_INPUT)).unwrap();
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+    }
+
+    fn note(store: &mut Store, task: TaskId) -> crate::model::Comment {
+        store
+            .add_comment(
+                task,
+                &NewComment {
+                    body_md: "a note".into(),
+                    ..NewComment::default()
+                },
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn a_note_an_answer_or_a_deleted_note_does_not_move_a_task_without_stage() {
+        let (mut store, task) = store_with_factory("t");
+        let first = question(&mut store, task, "one?");
+        set_stage(&mut store, task, None).unwrap();
+        let n = note(&mut store, task);
+        assert_eq!(stage(&store, task), None);
+        store.delete_comment(n.id).unwrap();
+        assert_eq!(stage(&store, task), None);
+        answer(&mut store, task, first.id);
+        assert_eq!(stage(&store, task), None);
+        question(&mut store, task, "two?");
+        set_stage(&mut store, task, None).unwrap();
+        store.withdraw_comment(first.id).unwrap();
+        assert_eq!(stage(&store, task), None);
+    }
+
+    #[test]
+    fn a_new_question_or_a_deleted_answer_moves_a_task_without_stage_to_needs_input() {
+        let (mut store, task) = store_with_factory("t");
+        let first = question(&mut store, task, "one?");
+        answer(&mut store, task, first.id);
+        let reply = store.task(task).unwrap().comments.last().unwrap().id;
+        set_stage(&mut store, task, None).unwrap();
+        store.delete_comment(reply).unwrap();
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+
+        set_stage(&mut store, task, None).unwrap();
+        question(&mut store, task, "two?");
         assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
     }
 

@@ -9,7 +9,7 @@
 
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::Anchor;
-use nudo_core::model::TaskId;
+use nudo_core::model::{StageId, TaskId};
 
 use super::effect::{ConfirmDelete, Deleting, EffectResult, Feedback, LabelChoices, Select};
 use crate::autostart::Applied;
@@ -297,6 +297,17 @@ fn question(confirm: ConfirmDelete) -> Confirm<Effect> {
     }
 }
 
+impl Feedback {
+    /// What a stage change did: back in `needs-input`, handed to agents, or cleared.
+    pub(super) fn stage_set(stage: Option<StageId>, issue: Option<String>) -> Self {
+        match stage {
+            Some(StageId::NEEDS_INPUT) => Self::StageHeld,
+            Some(_) => Self::StageOpen { issue },
+            None => Self::StageCleared,
+        }
+    }
+}
+
 /// What an effect did, for the footer. The changes that `u` can take back say so.
 pub fn feedback_text(feedback: &Feedback) -> String {
     match feedback {
@@ -317,6 +328,7 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::StageOpen { issue: Some(issue) } => {
             fl!("tui-stage-open-set-issue", issue = issue.as_str())
         }
+        Feedback::StageHeld => fl!("tui-stage-needs-input-set"),
         Feedback::StageCleared => fl!("tui-stage-open-cleared"),
         Feedback::NotesSaved => fl!("tui-notes-saved"),
         Feedback::Commented { ready: false } => fl!("tui-comment-added"),

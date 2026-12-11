@@ -210,6 +210,10 @@ fn every_feedback_has_its_words() {
             },
             "Handed to agents (open); its issue issues/588 is still open on the forge",
         ),
+        (
+            Feedback::StageHeld,
+            "Back in needs-input: it has open questions",
+        ),
         (Feedback::CommentEdited, "Comment edited"),
         (Feedback::CommentDeleted, "Comment deleted"),
         (Feedback::DependencyAdded, "Dependency added"),

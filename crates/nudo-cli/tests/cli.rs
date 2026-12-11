@@ -1112,6 +1112,12 @@ fn questions_are_asked_answered_withdrawn_and_shown() {
         "{err}"
     );
 
+    env.ok(&repo, &["edit", &task, "--no-stage"]);
+    let parked = env.ok(&repo, &["ls", "--stage", "needs-input"]);
+    assert!(!parked.contains(&task), "{parked}");
+    assert!(env.ok(&repo, &["ls"]).contains(&task));
+    assert!(env.ok(&repo, &["ls"]).contains("\u{2047}"));
+
     let reply = env.json(
         &repo,
         &[

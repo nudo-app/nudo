@@ -125,7 +125,7 @@ What follows, good and bad, including what is not built yet.
 | [0080](0080-local-paths-that-exist-are-file-links.md) | Local paths that exist are `file://` links | 2026-12-06 | Accepted |
 | [0081](0081-the-open-stage-hands-a-task-to-agents.md) | The `open` stage hands a task to agents | 2026-12-06 | Accepted; amends 0072 and 0073 |
 | [0082](0082-the-grooming-stage-is-called-refinement.md) | The grooming stage is called refinement | 2026-12-06 | Accepted; amends 0072, 0073 and 0081; amended by 0112 |
-| [0083](0083-o-sends-a-ready-task-back-to-open.md) | `o` sends a ready task back to open | 2026-12-06 | Accepted; amends 0081 |
+| [0083](0083-o-sends-a-ready-task-back-to-open.md) | `o` sends a ready task back to open | 2026-12-06 | Accepted; amends 0081; amended by 0114 |
 | [0084](0084-the-dashboard-is-a-screen-below-the-modals.md) | The dashboard is a screen below the modals | 2026-12-06 | Accepted; amended by 0085 and 0086 |
 | [0085](0085-the-dashboard-takes-clicks-on-its-own-buttons.md) | The dashboard takes clicks on its own buttons | 2026-12-07 | Accepted; amends 0084 |
 | [0086](0086-popups-and-the-search-take-the-mouse.md) | Popups and the search input take the mouse | 2026-12-08 | Accepted; amends 0042 and 0084; amended by 0113 |
@@ -145,7 +145,7 @@ What follows, good and bad, including what is not built yet.
 | [0100](0100-adding-a-comment-announces-a-comment-added-event.md) | Adding a comment announces a `comment_added` event | 2026-12-09 | Accepted; amends 0030 and 0026 |
 | [0101](0101-nudo-follows-events-through-a-shared-reader.md) | `nudo` follows `/events` through a shared reader | 2026-12-09 | Accepted; amends 0018 |
 | [0102](0102-terminal-app-keeps-the-plain-underline.md) | Terminal.app keeps the plain underline | 2026-12-09 | Accepted; amends 0079 |
-| [0103](0103-a-question-holds-its-task-in-needs-input.md) | A question holds its task in `needs-input` | 2026-12-09 | Accepted; amends 0030, 0041 and 0072 |
+| [0103](0103-a-question-holds-its-task-in-needs-input.md) | A question holds its task in `needs-input` | 2026-12-09 | Accepted; amends 0030, 0041 and 0072; amended by 0114 |
 | [0104](0104-a-link-can-have-a-name-shown-instead-of-its-reference.md) | A link can have a name that the detail shows instead of its short reference | 2026-12-09 | Accepted; amends 0046 and 0094 |
 | [0105](0105-terminal-app-draws-block-glyphs-as-backgrounds.md) | Terminal.app draws block glyphs as backgrounds | 2026-12-10 | Accepted |
 | [0106](0106-blink-and-the-stage-pill-are-not-settings.md) | Blink and the stage pill are not settings | 2026-12-11 | Accepted; amends 0073, 0074 and 0089; amended by 0112 |
@@ -156,3 +156,4 @@ What follows, good and bad, including what is not built yet.
 | [0111](0111-the-selection-bar-is-a-whole-cell-in-every-terminal.md) | The selection bar is a whole cell in every terminal | 2026-12-11 | Accepted; amends 0105 |
 | [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md) | A stage is a free id, `refinement` and `wip` are renamed, and `ci` goes | 2026-12-11 | Accepted; supersedes 0073; amends 0072, 0082, 0097, 0099 and 0106 |
 | [0113](0113-the-help-popup-has-a-draggable-scrollbar.md) | The help popup has a draggable scrollbar | 2026-12-11 | Accepted; amends 0037 and 0086 |
+| [0114](0114-a-task-with-open-questions-can-lose-its-stage.md) | A task with open questions can lose its stage | 2026-12-11 | Accepted; amends 0083 and 0103 |

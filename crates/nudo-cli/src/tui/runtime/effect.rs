@@ -75,6 +75,8 @@ pub enum Feedback {
     StageOpen {
         issue: Option<String>,
     },
+    /// The task is back in `needs-input`, because it has open questions.
+    StageHeld,
     /// The task has no stage any more.
     StageCleared,
     NotesSaved,
@@ -180,10 +182,7 @@ impl Effect {
             Self::SetStage { id, stage, issue } => {
                 edit(client, id, |patch| patch.stage = Some(stage))
                     .map_err(|err| super::comments::questions_error(client, err, id))?;
-                Ok(feedback(match stage {
-                    Some(_) => Feedback::StageOpen { issue },
-                    None => Feedback::StageCleared,
-                }))
+                Ok(feedback(Feedback::stage_set(stage, issue)))
             }
             Self::SetDue {
                 id,

@@ -42,13 +42,7 @@ fn o_toggles_a_task_between_no_stage_and_open() {
 
 #[test]
 fn o_does_not_write_in_another_stage_and_says_so() {
-    for stage in [
-        StageId::NEEDS_INPUT,
-        StageId::IN_PROGRESS,
-        StageId::ON_REVIEW,
-        StageId::ON_REVIEW,
-        StageId::PREPARING,
-    ] {
+    for stage in [StageId::IN_PROGRESS, StageId::ON_REVIEW, StageId::PREPARING] {
         let mut f = fixture();
         select(&mut f.app, f.today);
         set_stage(&mut f.app, f.today, Some(stage));
@@ -60,6 +54,53 @@ fn o_does_not_write_in_another_stage_and_says_so() {
             "{stage:?}: {text}"
         );
     }
+}
+
+/// Gives `due today` an open question.
+fn ask(f: &mut Fixture) {
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.comments = vec![nudo_core::model::Comment {
+        kind: nudo_core::model::CommentKind::Question,
+        ..comment(f.today, "which one?", local_noon(TODAY))
+    }];
+    set_tasks(&mut f.app, tasks);
+}
+
+#[test]
+fn o_takes_a_task_out_of_needs_input() {
+    for questions in [false, true] {
+        let mut f = fixture();
+        if questions {
+            ask(&mut f);
+        }
+        select(&mut f.app, f.today);
+        set_stage(&mut f.app, f.today, Some(StageId::NEEDS_INPUT));
+        assert_eq!(
+            press_o(&mut f),
+            Some(Effect::SetStage {
+                id: f.today,
+                stage: None,
+                issue: None,
+            }),
+            "questions: {questions}"
+        );
+    }
+}
+
+#[test]
+fn o_sends_a_task_without_stage_with_open_questions_to_needs_input() {
+    let mut f = fixture();
+    ask(&mut f);
+    select(&mut f.app, f.today);
+    assert_eq!(
+        press_o(&mut f),
+        Some(Effect::SetStage {
+            id: f.today,
+            stage: Some(StageId::NEEDS_INPUT),
+            issue: None,
+        })
+    );
 }
 
 #[test]

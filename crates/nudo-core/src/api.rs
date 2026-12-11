@@ -58,8 +58,8 @@ pub struct Health {
 /// - 9: adding a comment also announces `comment_added` on `/events` (ADR 0100).
 /// - 10: a link has a `name` the user gives it, set by `AddLink.name` (ADR 0104).
 /// - 11: comments have a `kind`, `options`, `reply_to` and `withdrawn_at`, a question moves
-///   its task to `needs-input`, and a task with open questions cannot leave it
-///   (`open_questions`, 409); `POST /comments/{id}/withdraw` (ADR 0103).
+///   its task to `needs-input`, and a task with open questions cannot go to another stage
+///   (`open_questions`, 409; losing the stage is allowed, ADR 0114); `POST /comments/{id}/withdraw` (ADR 0103).
 /// - 12: a project has its own `stages`, set by `PUT /projects/{id}/stages`, and a task's
 ///   stage must be one of them (`stage_not_in_project`; `stage_in_use`, 409) (ADR 0112).
 pub const API_VERSION: u32 = 12;

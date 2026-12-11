@@ -941,7 +941,7 @@ async fn a_question_holds_its_task_in_needs_input_until_it_is_answered() {
 
     // The task left `needs-input` is refused, with the question named.
     let task_uri = format!("/tasks/{short}");
-    for stage in [json!("in-progress"), Value::Null] {
+    for stage in [json!("in-progress"), json!("open")] {
         let (status, err) = call(&app, "PATCH", &task_uri, Some(json!({ "stage": stage }))).await;
         assert_eq!(status, StatusCode::CONFLICT, "{err}");
         assert_eq!(err["code"], "open_questions");
@@ -953,6 +953,21 @@ async fn a_question_holds_its_task_in_needs_input_until_it_is_answered() {
             "{err}"
         );
     }
+
+    // Losing the stage is allowed and keeps the question open; `open` is still refused.
+    let (status, parked) = call(&app, "PATCH", &task_uri, Some(json!({ "stage": null }))).await;
+    assert_eq!(status, StatusCode::OK, "{parked}");
+    assert_eq!(parked["stage"], Value::Null);
+    let (status, err) = call(&app, "PATCH", &task_uri, Some(json!({ "stage": "open" }))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{err}");
+    let (status, back) = call(
+        &app,
+        "PATCH",
+        &task_uri,
+        Some(json!({ "stage": "needs-input" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{back}");
 
     // An answer, by fragment, does not move the task; leaving is then allowed.
     let reply = json!({ "body_md": "a", "reply_to": question["short_id"] });

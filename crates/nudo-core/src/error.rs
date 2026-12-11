@@ -252,7 +252,7 @@ pub enum Error {
         depends_on: crate::model::TaskId,
     },
 
-    /// The task has open questions, so it can't leave `needs-input` (ADR 0103).
+    /// The task has open questions, so it can lose its stage but not take another one but `needs-input` (ADR 0103, 0114).
     #[error(
         "task {} has open questions ({}); answer or withdraw them first",
         crate::model::short_id(.task),
