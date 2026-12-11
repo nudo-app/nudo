@@ -277,11 +277,13 @@ pub(super) fn top_line(row: Rect, buf: &mut Buffer, theme: Theme) {
 /// key in brackets, with a bit of the line between each two; when they do not fit the keys
 /// go first, then the bits of line. Without icons each one is its name in a box, and when the
 /// names do not all fit, its key; those that still do not fit go, from the first. The factory
-/// view lists no completed task, so it has no button for them (ADR 0097).
+/// view lists no completed task, so it has no button for them (ADR 0097). `factory` is
+/// `None` when the view has no factory, which has no button (ADR 0128), and otherwise
+/// whether the factory view is on.
 pub(super) fn list_buttons(
     icons: bool,
     key_hints: bool,
-    factory: bool,
+    factory: Option<bool>,
     row: Rect,
     buf: &mut Buffer,
     theme: Theme,
@@ -304,7 +306,7 @@ pub(super) fn list_buttons(
     let mut x = centered.clamp(row.x + 4, last_end - width);
     let mut drawn = Vec::new();
     for button in buttons {
-        let on = button.which == HeaderButton::Factory && factory;
+        let on = button.which == HeaderButton::Factory && factory == Some(true);
         let at = draw_list_button(&button, (x, row.y), (icons, on), buf, theme);
         drawn.push((at, button.which));
         x += at.width + gap;
@@ -323,14 +325,23 @@ struct ListButton {
 /// The list's buttons, in order, as they show when there is room for all of `room`: their
 /// icon, followed by their key with `key_hints`, or their name in a box; when the names do
 /// not all fit, the key that does the same in a box.
-fn list_button_texts(factory: bool, icons: bool, key_hints: bool, room: usize) -> Vec<ListButton> {
-    let mut buttons = vec![(
-        icons::FACTORY,
-        fl!("tui-header-factory-button"),
-        "f",
-        HeaderButton::Factory,
-    )];
-    if !factory {
+fn list_button_texts(
+    factory: Option<bool>,
+    icons: bool,
+    key_hints: bool,
+    room: usize,
+) -> Vec<ListButton> {
+    let on = factory == Some(true);
+    let mut buttons = Vec::new();
+    if factory.is_some() {
+        buttons.push((
+            icons::FACTORY,
+            fl!("tui-header-factory-button"),
+            "f",
+            HeaderButton::Factory,
+        ));
+    }
+    if !on {
         buttons.push((
             icons::DONE_FILTER,
             fl!("tui-hint-completed"),
@@ -345,7 +356,7 @@ fn list_button_texts(factory: bool, icons: bool, key_hints: bool, room: usize) -
         HeaderButton::FilterLabels,
     ));
     // The factory view has no search: its results would come without the stages.
-    if !factory {
+    if !on {
         buttons.push((
             icons::SEARCH,
             fl!("tui-hint-search"),
@@ -476,6 +487,20 @@ mod tests {
                 row.trim_end().to_string()
             })
             .collect()
+    }
+
+    #[test]
+    fn a_view_without_a_factory_has_no_factory_button() {
+        let has = |factory| {
+            list_button_texts(factory, true, true, 80)
+                .iter()
+                .any(|b| b.which == HeaderButton::Factory)
+        };
+        assert!(!has(None));
+        assert!(has(Some(false)));
+        assert!(has(Some(true)));
+        let none = list_button_texts(None, true, true, 80);
+        assert!(none.iter().any(|b| b.which == HeaderButton::CycleDone));
     }
 
     #[test]

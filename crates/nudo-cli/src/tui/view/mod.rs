@@ -220,7 +220,6 @@ fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: 
         selected: app.list().selected(),
         show_selection: app.has_selection(),
         searching: app.search_active(),
-        hint: app.factory_hint().then(|| fl!("tui-factory-hint")),
         free: app.scroll().list_free,
         selection: app.list_selection(),
         panel,

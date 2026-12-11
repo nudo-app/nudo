@@ -356,6 +356,7 @@ tui-done-shown = 表示する完了タスク：{ $what }
 tui-factory-on = ファクトリービュー：ステージ別のタスク
 tui-factory-off = 通常のビュー
 tui-factory-hint = このプロジェクトにはまだファクトリーがありません。p › 4 ファクトリー で設定できます。
+tui-factory-hint-all = ファクトリーを持つプロジェクトはまだありません。プロジェクトのダッシュボードの p › 4 ファクトリー で設定できます。
 
 ## TUI: connection and header
 

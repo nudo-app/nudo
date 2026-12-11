@@ -356,6 +356,7 @@ tui-done-shown = 显示的已完成任务：{ $what }
 tui-factory-on = 工厂视图：按阶段显示任务
 tui-factory-off = 常规视图
 tui-factory-hint = 此项目还没有工厂。可通过 p › 4 工厂 设置。
+tui-factory-hint-all = 还没有项目有工厂。可在项目的仪表盘中通过 p › 4 工厂 设置。
 
 ## TUI: connection and header
 

@@ -138,7 +138,7 @@ pub struct ListView {
     /// The labels a task must have to show, in every view.
     labels: LabelFilter,
     /// The factory view: grouped by stage, in every view.
-    factory: bool,
+    factory_wanted: bool,
     /// The stages of the projects the view shows, in the order of the factory view's
     /// sections (see [`ListView::stage_key`]).
     stages: Vec<StageDef>,
@@ -166,7 +166,7 @@ impl ListView {
             view,
             done: CompletedFilter::DEFAULT,
             labels: LabelFilter::default(),
-            factory: false,
+            factory_wanted: false,
             stages: Vec::new(),
             collapsed: HashSet::new(),
             folded: HashSet::new(),
@@ -491,7 +491,7 @@ impl ListView {
     /// end of the list to load the next page of completed tasks, if they show and there
     /// is one.
     pub(super) fn near_the_end(&self, data: &Data, reach: usize) -> bool {
-        !self.factory
+        !self.factory()
             && self.done == CompletedFilter::All
             && self.older_not_loaded(data) > 0
             && self.selected.max(reach) + LOAD_AHEAD >= self.rows.len()

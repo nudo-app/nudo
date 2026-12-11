@@ -314,7 +314,7 @@ fn remembered(app: &App) -> State {
     State {
         sidebar: app.chrome().sidebar(),
         ids: app.chrome().ids(),
-        factory: app.list().factory(),
+        factory: app.list().factory_wanted(),
         folded,
     }
 }
@@ -325,7 +325,7 @@ fn unchanged(saved: &State, app: &App) -> bool {
     let folded = app.list().folded();
     saved.sidebar == app.chrome().sidebar()
         && saved.ids == app.chrome().ids()
-        && saved.factory == app.list().factory()
+        && saved.factory == app.list().factory_wanted()
         && saved.folded.len() == folded.len()
         && saved.folded.iter().all(|id| folded.contains(id))
 }

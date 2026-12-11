@@ -5,22 +5,9 @@ use std::collections::HashMap;
 use nudo_core::model::{StageDef, StageId, Task, TaskId};
 
 use super::grouped::Grouped;
-use super::{CompletedFilter, Data, ListView, RowsChanged, SectionKey, View};
+use super::{CompletedFilter, Data, ListView, RowsChanged, SectionKey};
 
 impl ListView {
-    /// Whether the factory view is of one project that has no factory, to say how to set
-    /// one up.
-    pub fn factory_hint(&self, data: &Data) -> bool {
-        self.factory
-            && match self.view {
-                View::Project(id) => {
-                    let stages = data.stage_defs(id);
-                    !stages.is_empty() && stages.iter().all(StageDef::is_mandatory)
-                }
-                View::Today | View::Upcoming | View::All => false,
-            }
-    }
-
     /// Takes the stages the view's projects have, which order the factory view's sections.
     pub(super) fn set_stage_order(&mut self, data: &Data) {
         self.stages = data.view_stage_defs(self.view);
@@ -49,9 +36,20 @@ impl ListView {
         crate::i18n::stage_label(stage, def)
     }
 
-    /// Whether the list is the factory view.
+    /// Whether the view has a factory: some of its projects has a stage besides the
+    /// mandatory ones, as `Project::has_factory` says (ADR 0128).
+    pub fn factory_available(&self) -> bool {
+        self.stages.iter().any(|def| !def.is_mandatory())
+    }
+
+    /// Whether the list is the factory view: wanted, and the view has a factory.
     pub fn factory(&self) -> bool {
-        self.factory
+        self.factory_wanted && self.factory_available()
+    }
+
+    /// Whether the user wants the factory view, which is what `tui.json` remembers.
+    pub fn factory_wanted(&self) -> bool {
+        self.factory_wanted
     }
 
     /// Shows or hides the factory view, from its first task. Returns the rows when it
@@ -61,10 +59,10 @@ impl ListView {
         on: bool,
         data: &Data,
     ) -> Option<RowsChanged> {
-        if self.factory == on {
+        if self.factory_wanted == on {
             return None;
         }
-        self.factory = on;
+        self.factory_wanted = on;
         let rows = self.refresh(data);
         self.select_first_task();
         Some(rows)
@@ -73,7 +71,7 @@ impl ListView {
     /// Whether the factory view leaves a task out: it lists only those with a stage and
     /// the completed ones finished in the factory today or yesterday.
     pub(super) fn factory_hides(&self, task: &Task) -> bool {
-        self.factory
+        self.factory()
             && if task.is_completed() {
                 !self.finished_in_factory(task)
             } else {
@@ -84,7 +82,7 @@ impl ListView {
     /// The completed filter that applies: in the factory view the window is always
     /// today's and yesterday's, whatever `c` says, as the TUI loads no more.
     pub(super) fn done_in_factory(&self, done: CompletedFilter) -> CompletedFilter {
-        if self.factory {
+        if self.factory() {
             CompletedFilter::Recent
         } else {
             done
@@ -100,7 +98,7 @@ impl ListView {
 
     /// The section of a task in the factory view: its stage's, or the completed ones'.
     pub(super) fn stage_section(&self, task: &Task) -> Option<SectionKey> {
-        if !self.factory {
+        if !self.factory() {
             return None;
         }
         if task.is_completed() {
@@ -114,7 +112,7 @@ impl ListView {
     /// Whether a subtask goes under its parent: always, but in the factory view, where it
     /// does only if the parent is in the same stage's section.
     pub(super) fn nests_under(&self, task: &Task, parent: &Task) -> bool {
-        !self.factory || task.stage == parent.stage
+        !self.factory() || task.stage == parent.stage
     }
 
     /// The tasks by id, to find the parent of a subtask.
@@ -124,7 +122,7 @@ impl ListView {
 
     /// In the factory view, a section for each stage of the view's projects, empty or not.
     pub(super) fn seed_stages(&self, grouped: &mut Grouped) {
-        if self.factory {
+        if self.factory() {
             for def in &self.stages {
                 grouped.sections.entry(self.stage_key(def.id)).or_default();
             }

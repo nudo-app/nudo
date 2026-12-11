@@ -446,7 +446,7 @@ impl App {
 
     /// The rows were rebuilt: keeps the open task on the selection.
     fn rows_changed(&mut self, _rows: RowsChanged) {
-        self.sync_detail();
+        self.sync_detail_and_end_factory_search();
     }
 
     /// Whether the list shows a selected row.

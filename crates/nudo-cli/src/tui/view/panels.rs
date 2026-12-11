@@ -198,7 +198,7 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
         let buttons = list_buttons(
             app.chrome().icons(),
             app.chrome().key_hints(),
-            app.list().factory(),
+            app.list().factory_available().then(|| app.list().factory()),
             edge,
             buf,
             app.chrome().theme(),

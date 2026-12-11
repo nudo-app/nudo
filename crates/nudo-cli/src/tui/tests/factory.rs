@@ -566,12 +566,15 @@ fn the_sections_are_the_union_of_the_visible_projects_stages_in_sidebar_order() 
 fn a_stage_no_visible_project_has_follows_the_union_and_unknown_is_last() {
     let mut f = fixture();
     let mandatory = StageDef::MANDATORY.to_vec();
+    // Only the view of some project with a factory is the factory view (ADR 0128).
+    let mut other = mandatory.clone();
+    other.push(stage("qa", None, "ff00ff"));
     set_stages(
         &mut f.app,
         &[
             ("Inbox", mandatory.clone()),
-            ("nudo", mandatory.clone()),
-            ("other", mandatory),
+            ("nudo", mandatory),
+            ("other", other),
         ],
     );
     let (qa, zeta) = (
@@ -597,6 +600,7 @@ fn the_first_project_to_have_a_stage_names_it() {
     first[0].name = Some("Backlog".into());
     second[0].name = Some("Todo".into());
     second[1].name = Some("Stuck".into());
+    second.push(stage("qa", None, "ff00ff"));
     set_stages(
         &mut f.app,
         &[
@@ -616,21 +620,107 @@ fn the_first_project_to_have_a_stage_names_it() {
 }
 
 #[test]
-fn a_project_without_a_factory_says_how_to_set_one_up_in_the_factory_view() {
+fn a_project_without_a_factory_has_no_factory_button_and_f_says_how_to_set_one_up() {
     let mut f = fixture();
     set_stages(&mut f.app, &[("nudo", StageDef::MANDATORY.to_vec())]);
     f.app.open_view(View::Project(f.nudo));
+    render(&mut f.app, 120, 30);
+    assert_eq!(button(&f.app, HeaderButton::Factory), None);
+    assert!(button(&f.app, HeaderButton::CycleDone).is_some());
+    assert!(button(&f.app, HeaderButton::Search).is_some());
+    f.app.set_filter("a".into());
     f.press(KeyCode::Char('f'));
-    let screen = render(&mut f.app, 120, 30);
-    assert!(screen.contains("p › 4 Factory"), "{screen}");
-    // Not in the usual view, nor in a project that has a factory, nor in a mix of projects.
-    f.press(KeyCode::Char('f'));
-    assert!(!render(&mut f.app, 120, 30).contains("p › 4 Factory"));
+    assert!(!f.app.list().factory_wanted());
+    assert_eq!(f.app.search().filter(), "a", "the search goes on");
+    assert!(status(&f.app).is_some_and(|s| s.contains("p › 4 Factory")));
+    // With a factory the button is there.
+    f.app.open_view(View::Project(f.other));
+    render(&mut f.app, 120, 30);
+    assert!(button(&f.app, HeaderButton::Factory).is_some());
+}
+
+#[test]
+fn switching_to_a_project_without_a_factory_shows_the_tasks_and_coming_back_shows_the_factory_again()
+ {
+    let mut f = fixture();
+    set_stages(&mut f.app, &[("nudo", StageDef::MANDATORY.to_vec())]);
     f.app.open_view(View::Project(f.other));
     f.press(KeyCode::Char('f'));
-    assert!(!render(&mut f.app, 120, 30).contains("p › 4 Factory"));
+    assert!(f.app.list().factory());
+    f.app.open_view(View::Project(f.nudo));
+    assert!(!f.app.list().factory());
+    assert!(f.app.list().factory_wanted());
+    f.app.open_view(View::Project(f.other));
+    assert!(f.app.list().factory());
+    assert!(f.app.list().factory_wanted());
+}
+
+#[test]
+fn the_global_views_have_the_button_when_some_project_has_a_factory() {
+    let mut f = fixture();
+    let mandatory = StageDef::MANDATORY.to_vec();
     f.app.open_view(View::All);
-    assert!(!render(&mut f.app, 120, 30).contains("p › 4 Factory"));
+    render(&mut f.app, 120, 30);
+    assert!(button(&f.app, HeaderButton::Factory).is_some());
+    set_stages(
+        &mut f.app,
+        &[
+            ("Inbox", mandatory.clone()),
+            ("nudo", mandatory.clone()),
+            ("other", mandatory),
+        ],
+    );
+    render(&mut f.app, 120, 30);
+    assert_eq!(button(&f.app, HeaderButton::Factory), None);
+    f.press(KeyCode::Char('f'));
+    assert!(!f.app.list().factory_wanted());
+    assert!(status(&f.app).is_some_and(|s| s.contains("No project has a factory")));
+}
+
+#[test]
+fn the_inbox_alone_has_no_factory_button() {
+    let mut f = fixture();
+    let inbox = f
+        .app
+        .data()
+        .projects()
+        .iter()
+        .find(|p| p.project.kind == nudo_core::model::ProjectKind::Inbox)
+        .map(|p| p.project.id)
+        .unwrap();
+    set_stages(&mut f.app, &[("Inbox", StageDef::MANDATORY.to_vec())]);
+    f.app.open_view(View::Project(inbox));
+    render(&mut f.app, 120, 30);
+    assert_eq!(button(&f.app, HeaderButton::Factory), None);
+}
+
+#[test]
+fn setting_up_or_removing_the_factory_while_open_switches_the_view() {
+    let mut f = fixture();
+    set_stages(&mut f.app, &[("nudo", StageDef::MANDATORY.to_vec())]);
+    f.app.open_view(View::Project(f.nudo));
+    f.app.set_factory(true);
+    assert!(!f.app.list().factory());
+    let mut with_template = StageDef::MANDATORY.to_vec();
+    with_template.extend(StageDef::TEMPLATE);
+    set_stages(&mut f.app, &[("nudo", with_template)]);
+    assert!(f.app.list().factory());
+    set_stages(&mut f.app, &[("nudo", StageDef::MANDATORY.to_vec())]);
+    assert!(!f.app.list().factory());
+    assert!(f.app.list().factory_wanted());
+}
+
+#[test]
+fn entering_a_factory_ends_the_search_under_way() {
+    let mut f = fixture();
+    set_stages(&mut f.app, &[("nudo", StageDef::MANDATORY.to_vec())]);
+    f.app.open_view(View::Project(f.nudo));
+    f.app.set_factory(true);
+    f.app.set_filter("a".into());
+    assert_eq!(f.app.search().filter(), "a");
+    f.app.open_view(View::Project(f.other));
+    assert!(f.app.list().factory());
+    assert_eq!(f.app.search().filter(), "");
 }
 
 #[test]
