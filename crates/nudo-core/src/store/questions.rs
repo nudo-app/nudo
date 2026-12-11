@@ -75,7 +75,7 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::store_with_task;
+    use super::super::testing::{store_with_factory, store_with_task};
     use crate::model::{CommentKind, NewComment, StageId, TaskId, TaskPatch};
     use crate::{Error, Rejection, Store};
 
@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn a_task_with_open_questions_cannot_leave_needs_input() {
-        let (mut store, task) = store_with_task("t");
+        let (mut store, task) = store_with_factory("t");
         let first = question(&mut store, task, "one?");
         let second = question(&mut store, task, "two?");
         for stage in [Some(StageId::IN_PROGRESS), None] {
@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn leaving_is_allowed_once_answered_or_withdrawn_and_answering_does_not_move_it() {
-        let (mut store, task) = store_with_task("t");
+        let (mut store, task) = store_with_factory("t");
         let first = question(&mut store, task, "one?");
         let second = question(&mut store, task, "two?");
         answer(&mut store, task, first.id);
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn deleting_the_only_answer_reopens_the_question() {
-        let (mut store, task) = store_with_task("t");
+        let (mut store, task) = store_with_factory("t");
         let asked = question(&mut store, task, "one?");
         answer(&mut store, task, asked.id);
         set_stage(&mut store, task, Some(StageId::IN_PROGRESS)).unwrap();

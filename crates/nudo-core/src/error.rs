@@ -1,7 +1,8 @@
 use thiserror::Error;
 
 use crate::model::{
-    MAX_OPTION_CHARS, MAX_OPTIONS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, is_id_char,
+    MAX_OPTION_CHARS, MAX_OPTIONS, MAX_STAGES, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, StageId,
+    is_id_char,
 };
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -105,6 +106,16 @@ pub enum Rejection {
     OptionTooLong { chars: usize },
     #[error("an option can't be repeated: '{option}'")]
     OptionRepeated { option: String },
+    /// `valid` is the stages the project has, joined by commas, so that an old client can
+    /// show them without knowing the reason.
+    #[error("stage '{stage}' is not a stage of this project; valid stages: {valid}")]
+    StageNotInProject { stage: StageId, valid: String },
+    #[error("the stage '{stage}' is mandatory: every project has it")]
+    MandatoryStage { stage: StageId },
+    #[error("invalid stage id: '{id}'")]
+    InvalidStageId { id: String },
+    #[error("a project has at most {MAX_STAGES} stages")]
+    TooManyStages,
 }
 
 impl Rejection {
@@ -130,6 +141,10 @@ impl Rejection {
             Self::OptionEmpty => "option_empty",
             Self::OptionTooLong { .. } => "option_too_long",
             Self::OptionRepeated { .. } => "option_repeated",
+            Self::StageNotInProject { .. } => "stage_not_in_project",
+            Self::MandatoryStage { .. } => "mandatory_stage",
+            Self::InvalidStageId { .. } => "invalid_stage_id",
+            Self::TooManyStages => "too_many_stages",
         }
     }
 
@@ -156,6 +171,12 @@ impl Rejection {
                 ("chars", chars.to_string()),
             ],
             Self::OptionRepeated { option } => vec![("option", option.clone())],
+            Self::StageNotInProject { stage, valid } => {
+                vec![("stage", stage.to_string()), ("valid", valid.clone())]
+            }
+            Self::MandatoryStage { stage } => vec![("stage", stage.to_string())],
+            Self::InvalidStageId { id } => vec![("id", id.clone())],
+            Self::TooManyStages => vec![("max", MAX_STAGES.to_string())],
             _ => Vec::new(),
         }
     }
@@ -241,6 +262,11 @@ pub enum Error {
         task: crate::model::TaskId,
         questions: Vec<crate::model::CommentId>,
     },
+
+    /// `tasks` live tasks are in a stage that the new list of stages drops, and no `move`
+    /// says where they go (ADR 0112).
+    #[error("stage '{stage}' has {tasks} task(s): say where they go with a move")]
+    StageInUse { stage: StageId, tasks: usize },
 
     /// The config file cannot be read or parsed.
     #[error("{0}")]
@@ -345,6 +371,7 @@ impl Error {
             Self::ProjectExists { .. } => "project_exists",
             Self::DependencyCycle { .. } => "dependency_cycle",
             Self::OpenQuestions { .. } => "open_questions",
+            Self::StageInUse { .. } => "stage_in_use",
         }
     }
 }
@@ -359,10 +386,11 @@ pub enum TextField {
     Comment,
     Author,
     DeviceName,
+    StageName,
 }
 
 impl TextField {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Title,
         Self::Notes,
         Self::ProjectName,
@@ -370,6 +398,7 @@ impl TextField {
         Self::Comment,
         Self::Author,
         Self::DeviceName,
+        Self::StageName,
     ];
 
     /// The rule this text breaks, which starts the error's English message. Clients find
@@ -387,6 +416,7 @@ impl TextField {
             }
             Self::Author => "a comment author can't contain control characters",
             Self::DeviceName => "a device name can't contain control characters",
+            Self::StageName => "a stage name can't contain control characters",
         }
     }
 }
@@ -582,6 +612,57 @@ mod tests {
             ),
         ];
         check_rejections(cases);
+    }
+
+    #[test]
+    fn every_stage_rejection_keeps_its_text_and_reason() {
+        let cases = [
+            (
+                Rejection::StageNotInProject {
+                    stage: StageId::READY,
+                    valid: "open, needs-input".into(),
+                },
+                "stage_not_in_project",
+                "stage 'ready' is not a stage of this project; valid stages: open, needs-input",
+                vec![("stage", "ready"), ("valid", "open, needs-input")],
+            ),
+            (
+                Rejection::MandatoryStage {
+                    stage: StageId::OPEN,
+                },
+                "mandatory_stage",
+                "the stage 'open' is mandatory: every project has it",
+                vec![("stage", "open")],
+            ),
+            (
+                Rejection::InvalidStageId {
+                    id: "unknown".into(),
+                },
+                "invalid_stage_id",
+                "invalid stage id: 'unknown'",
+                vec![("id", "unknown")],
+            ),
+            (
+                Rejection::TooManyStages,
+                "too_many_stages",
+                "a project has at most 32 stages",
+                vec![("max", "32")],
+            ),
+        ];
+        check_rejections(cases);
+    }
+
+    #[test]
+    fn a_stage_in_use_is_a_conflict_with_its_own_code() {
+        let err = Error::StageInUse {
+            stage: StageId::READY,
+            tasks: 2,
+        };
+        assert_eq!(err.code(), "stage_in_use");
+        assert_eq!(
+            err.to_string(),
+            "stage 'ready' has 2 task(s): say where they go with a move"
+        );
     }
 
     #[test]

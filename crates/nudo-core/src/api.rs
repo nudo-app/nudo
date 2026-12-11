@@ -8,7 +8,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::model::{Comment, CommentKind, Project, ProjectId, Task, TaskId};
+use crate::model::{Comment, CommentKind, Project, ProjectId, StageDef, StageId, Task, TaskId};
 use crate::project::ProjectIdentity;
 
 mod pair_link;
@@ -60,7 +60,9 @@ pub struct Health {
 /// - 11: comments have a `kind`, `options`, `reply_to` and `withdrawn_at`, a question moves
 ///   its task to `needs-input`, and a task with open questions cannot leave it
 ///   (`open_questions`, 409); `POST /comments/{id}/withdraw` (ADR 0103).
-pub const API_VERSION: u32 = 11;
+/// - 12: a project has its own `stages`, set by `PUT /projects/{id}/stages`, and a task's
+///   stage must be one of them (`stage_not_in_project`; `stage_in_use`, 409) (ADR 0112).
+pub const API_VERSION: u32 = 12;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -101,6 +103,10 @@ pub const API_VERSION_LINK_NAMES: u32 = 10;
 /// The API level that questions need: a server below it drops the `kind`, `options` and
 /// `reply_to` of a new comment and has no `POST /comments/{id}/withdraw` (ADR 0103).
 pub const API_VERSION_QUESTIONS: u32 = 11;
+
+/// The API level that per-project stages need: a server below it has no
+/// `PUT /projects/{id}/stages` and lets a task have any stage (ADR 0112).
+pub const API_VERSION_STAGES_CONFIG: u32 = 12;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -252,6 +258,22 @@ pub struct RekeyProjectRequest {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct RenameProjectRequest {
     pub name: String,
+}
+
+/// Body of `PUT /projects/{id}/stages`: the stages the project has from now on, in order
+/// (ADR 0112).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct SetStages {
+    pub stages: Vec<StageDef>,
+    /// Where the tasks of each stage that disappears go: to a stage of the new list, or to
+    /// `null` for none. A disappearing stage with live tasks needs one.
+    #[serde(default)]
+    #[cfg_attr(
+        feature = "json-schema",
+        schemars(with = "BTreeMap<String, Option<String>>")
+    )]
+    pub moves: BTreeMap<StageId, Option<StageId>>,
 }
 
 /// Where to put a task relative to one of its siblings.
@@ -558,6 +580,7 @@ mod tests {
             created_at: Utc::now(),
             updated_at: Utc::now(),
             archived_at: None,
+            stages: Vec::new(),
         }
     }
 

@@ -6,6 +6,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import '../wire_time.dart';
 import 'ids.dart';
 import 'project_kind.dart';
+import 'stage_def.dart';
 
 part 'project_summary.freezed.dart';
 part 'project_summary.g.dart';
@@ -24,6 +25,10 @@ abstract class ProjectSummary with _$ProjectSummary {
     @JsonKey(name: 'open_tasks') required int openTasks,
     @JsonKey(name: 'archived_at') @NullableUtcConverter() DateTime? archivedAt,
     @JsonKey(name: 'overdue_tasks') @Default(0) int overdueTasks,
+
+    /// The stages of the project, resolved: a server of level 12 always sends at least
+    /// `open` and `needs-input`. See [`Project::stage_defs`].
+    @Default(<StageDef>[]) List<StageDef> stages,
   }) = _ProjectSummary;
 
   factory ProjectSummary.fromJson(Map<String, dynamic> json) => _$ProjectSummaryFromJson(json);

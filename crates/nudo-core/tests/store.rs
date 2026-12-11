@@ -1,11 +1,11 @@
 //! Store behavior on an in-memory database.
 
 use chrono::{Days, NaiveDate, NaiveTime, TimeDelta, Utc};
-use nudo_core::api::Anchor;
+use nudo_core::api::{Anchor, SetStages};
 use nudo_core::model::{
     DueFilter, MAX_NOTES_CHARS, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN,
-    NewTask, Project, ProjectId, ProjectKind, StageId, StatusFilter, Task, TaskFilter, TaskId,
-    TaskPatch, short_id,
+    NewTask, Project, ProjectId, ProjectKind, StageDef, StageId, StatusFilter, Task, TaskFilter,
+    TaskId, TaskPatch, short_id,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Rejection, Store, TextField};
@@ -19,6 +19,17 @@ fn store_with_project() -> (Store, Project) {
     let project = store
         .resolve_project(&git_identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
         .unwrap();
+    (store, project)
+}
+
+/// As [`store_with_project`], with the stages of a factory in the project.
+fn store_with_factory() -> (Store, Project) {
+    let (mut store, project) = store_with_project();
+    let set = SetStages {
+        stages: [StageDef::MANDATORY.to_vec(), StageDef::TEMPLATE.to_vec()].concat(),
+        moves: std::collections::BTreeMap::new(),
+    };
+    let project = store.set_stages(project.id, &set).unwrap().project;
     (store, project)
 }
 
@@ -3802,7 +3813,7 @@ fn in_stage(store: &mut Store, id: TaskId, stage: StageId) {
 
 #[test]
 fn completing_keeps_the_stage_in_completed_from_and_reopening_clears_it() {
-    let (mut store, project) = store_with_project();
+    let (mut store, project) = store_with_factory();
     let id = add(&mut store, &project, "t", None);
     assert_eq!(store.task(id).unwrap().completed_from, None);
 
@@ -3826,7 +3837,7 @@ fn completing_keeps_the_stage_in_completed_from_and_reopening_clears_it() {
 
 #[test]
 fn complete_task_at_keeps_the_stage_of_an_open_task_and_a_task_without_one_has_none() {
-    let (mut store, project) = store_with_project();
+    let (mut store, project) = store_with_factory();
     let staged = add(&mut store, &project, "a", None);
     in_stage(&mut store, staged, StageId::IN_PROGRESS);
     let done = store
@@ -3840,7 +3851,7 @@ fn complete_task_at_keeps_the_stage_of_an_open_task_and_a_task_without_one_has_n
 
 #[test]
 fn search_still_returns_the_snippet_with_completed_from_in_the_task() {
-    let (mut store, project) = store_with_project();
+    let (mut store, project) = store_with_factory();
     let id = add(&mut store, &project, "Deploy", None);
     store
         .update_task(

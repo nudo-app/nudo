@@ -3,7 +3,7 @@
 use nudo_core::api::{
     AddComment, AddDependency, AddLink, CreatePairing, Device, EditComment, ErrorBody, Event,
     EventEnvelope, Health, LabelsQuery, LinkQuery, PairRequest, Paired, Pairing, ProjectsQuery,
-    RenameProjectRequest, ReorderRequest, SearchQuery,
+    RenameProjectRequest, ReorderRequest, SearchQuery, SetStages,
 };
 use nudo_core::model::{
     Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit, Task,
@@ -54,6 +54,7 @@ fn register(generator: &mut SchemaGenerator) {
     root::<AddDependency>(generator);
     root::<ReorderRequest>(generator);
     root::<RenameProjectRequest>(generator);
+    root::<SetStages>(generator);
     root::<CreatePairing>(generator);
     root::<Pairing>(generator);
     root::<PairRequest>(generator);

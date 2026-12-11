@@ -84,6 +84,7 @@ fn seeded_projects() -> Vec<ProjectSummary> {
                     created_at: noon(day(MADE)),
                     updated_at: noon(day(MADE)),
                     archived_at: None,
+                    stages: Vec::new(),
                 },
                 open_tasks: 0,
                 overdue_tasks: 0,

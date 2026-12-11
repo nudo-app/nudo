@@ -61,6 +61,8 @@ final Map<String, WireCodec> wireCodecs = {
     toJson: (value) => (value as ReorderRequest).toJson(),
   ),
   'SearchHit': (fromJson: SearchHit.fromJson, toJson: (value) => (value as SearchHit).toJson()),
+  'SetStages': (fromJson: SetStages.fromJson, toJson: (value) => (value as SetStages).toJson()),
+  'StageDef': (fromJson: StageDef.fromJson, toJson: (value) => (value as StageDef).toJson()),
   'Task': (fromJson: Task.fromJson, toJson: (value) => (value as Task).toJson()),
   'TaskCount': (fromJson: TaskCount.fromJson, toJson: (value) => (value as TaskCount).toJson()),
   'TaskLink': (fromJson: TaskLink.fromJson, toJson: (value) => (value as TaskLink).toJson()),

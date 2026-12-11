@@ -8,12 +8,12 @@ use nudo_core::api::{
     CreatePairing, Device, EditComment, ErrorBody, Event, EventEnvelope, Health, LabelsQuery,
     LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
     ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
-    ResolveRequest, SearchQuery,
+    ResolveRequest, SearchQuery, SetStages,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
     Comment, Completion, InitOutcome, Label, LabelSummary, NewTask, Project, ProjectPath,
-    ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskLink, TaskPatch, TaskRef,
+    ProjectSummary, SearchHit, StageDef, Task, TaskCount, TaskFilter, TaskLink, TaskPatch, TaskRef,
 };
 use nudo_core::project::ProjectIdentity;
 use serde::de::DeserializeOwned;
@@ -29,6 +29,7 @@ const WIRE_FILES: &[&str] = &[
     "crates/nudo-core/src/model/comment.rs",
     "crates/nudo-core/src/model/dependencies.rs",
     "crates/nudo-core/src/model/link_kind.rs",
+    "crates/nudo-core/src/model/stage.rs",
     "crates/nudo-core/src/backup.rs",
     "crates/nudo-core/src/project.rs",
 ];
@@ -116,6 +117,7 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<MoveProjectRequest>(json!({ "machine": "m", "from": "/a", "to": "/b" })),
         from_json::<RekeyProjectRequest>(merged(&identity, &json!({ "machine": "m" }))),
         from_json::<RenameProjectRequest>(json!({ "name": "n" })),
+        from_json::<SetStages>(json!({ "stages": [] })),
         from_json::<ReorderRequest>(json!({})),
         from_query::<ProjectsQuery>(""),
         from_query::<ProjectPathsQuery>("machine=m"),
@@ -153,6 +155,7 @@ fn minimal_payloads() -> Vec<Payload> {
         // model
         from_json::<Project>(project.clone()),
         from_json::<ProjectSummary>(merged(&project, &json!({ "open_tasks": 0 }))),
+        from_json::<StageDef>(json!({ "id": "open", "color": "5fffff" })),
         from_json::<ProjectPath>(json!({ "project_id": id, "path": "/p" })),
         from_json::<InitOutcome>(json!({ "project": project, "nested_paths": [] })),
         from_json::<Task>(task.clone()),

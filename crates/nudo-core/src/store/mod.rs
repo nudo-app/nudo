@@ -4,7 +4,7 @@
 //! [`Store`] is one type with one `impl` block per aggregate: project resolution and
 //! paths in `resolve`, projects in `projects`, tasks in `tasks`, labels in `labels`,
 //! comments in `comments` and the questions among them in `questions`, pairing codes in `pairings`, remote links in `links` and their sync state rule in `link_sync`, search in `search`, users and sessions in
-//! `sessions` and the purge in `purge`. `ids` writes and reads ids and colors in SQLite.
+//! `sessions`, the stages of a project in `stages` and the purge in `purge`. `ids` writes and reads ids and colors in SQLite.
 //! This module opens the database and holds what they share.
 
 use std::fmt::Write;
@@ -19,6 +19,7 @@ pub use self::sessions::{
     ENV_TOKEN_DEVICE, MAX_DEVICE_NAME_CHARS, Session, TOKEN_PREFIX, TokenHash, generate_token,
     hash_token,
 };
+pub use self::stages::StagesSet;
 pub use self::tasks::Added;
 use crate::model::{
     DueFilter, SearchHit, StageId, StatusFilter, Task, TaskFilter, TaskId, is_id_fragment,
@@ -39,6 +40,7 @@ mod questions;
 mod resolve;
 mod search;
 mod sessions;
+mod stages;
 mod tasks;
 
 mod embedded {
@@ -336,7 +338,8 @@ mod testing {
     use std::path::PathBuf;
 
     use super::Store;
-    use crate::model::{NewTask, ProjectKind, TaskId};
+    use crate::api::SetStages;
+    use crate::model::{NewTask, ProjectKind, StageDef, TaskId};
     use crate::project::ProjectIdentity;
 
     /// A store with one project and a task in it, titled `title`.
@@ -356,6 +359,19 @@ mod testing {
             ..Default::default()
         };
         let id = store.add_task(&task).unwrap().id;
+        (store, id)
+    }
+
+    /// As [`store_with_task`], with the stages of a factory in the project: the mandatory
+    /// ones and the template.
+    pub(super) fn store_with_factory(title: &str) -> (Store, TaskId) {
+        let (mut store, id) = store_with_task(title);
+        let project = store.task(id).unwrap().project_id;
+        let set = SetStages {
+            stages: [StageDef::MANDATORY.to_vec(), StageDef::TEMPLATE.to_vec()].concat(),
+            moves: std::collections::BTreeMap::new(),
+        };
+        store.set_stages(project, &set).unwrap();
         (store, id)
     }
 }
@@ -541,6 +557,61 @@ mod tests {
             ]
         );
         assert!(rows.iter().all(|r| r.3 == "2026-01-01T00:00:00Z"));
+    }
+
+    #[test]
+    fn the_stages_migration_seeds_the_projects_that_use_stages_beyond_the_mandatory_ones() {
+        let (_dir, path) = database_at(
+            17,
+            &[
+                ("a", "in-progress", None, false),
+                ("b", "needs-input", Some("open"), false),
+            ],
+        );
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        // A second project with only the mandatory stages, one with a completed task that
+        // came from `ready`, and one with a deleted task in `on-review`.
+        for (id, stage, from, deleted) in [
+            ("q", "'open'", "NULL", false),
+            ("r", "NULL", "'ready'", false),
+            ("s", "'on-review'", "NULL", true),
+        ] {
+            let project = format!("p-{id}");
+            conn.execute_batch(&format!(
+                "INSERT INTO projects (id, key, name, kind, created_at, updated_at)
+                 VALUES ('{project}', '{project}', '{project}', 'dir', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+                 INSERT INTO tasks (id, project_id, title, position, created_at, updated_at, stage, completed_from, deleted_at)
+                 VALUES ('{id}', '{project}', '{id}', 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z',
+                         {stage}, {from}, {deleted});",
+                deleted = if deleted { "'2026-01-02T00:00:00Z'" } else { "NULL" },
+            ))
+            .unwrap();
+        }
+        drop(conn);
+
+        let store = Store::open(&path).unwrap();
+        let ids = |project: &str| -> Vec<String> {
+            let mut stmt = store
+                .conn
+                .prepare("SELECT id FROM project_stages WHERE project_id = ?1 ORDER BY position")
+                .unwrap();
+            stmt.query_map([project], |r| r.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        let template = [
+            "open",
+            "needs-input",
+            "preparing",
+            "ready",
+            "in-progress",
+            "on-review",
+        ];
+        assert_eq!(ids("p"), template);
+        assert_eq!(ids("p-q"), Vec::<String>::new());
+        assert_eq!(ids("p-r"), template);
+        assert_eq!(ids("p-s"), template);
     }
 
     #[test]

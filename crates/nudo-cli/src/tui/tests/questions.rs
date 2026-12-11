@@ -3,7 +3,7 @@
 //! reply, and the refusal of the server when a task with open questions is taken out of
 //! `needs-input`.
 
-use nudo_core::model::{Comment, CommentId, CommentKind, StageId, TaskId};
+use nudo_core::model::{Comment, CommentId, CommentKind, StageDef, StageId, TaskId};
 
 use super::screens::{assert_screen, standard};
 use super::undo::{run, server, session, status};
@@ -308,6 +308,12 @@ fn answering_through_the_server_closes_the_question_and_the_notice() {
 #[test]
 fn taking_a_task_out_of_needs_input_names_its_open_questions() {
     let s = server();
+    let stages = [StageDef::MANDATORY.to_vec(), StageDef::TEMPLATE.to_vec()].concat();
+    let set = nudo_core::api::SetStages {
+        stages,
+        moves: std::collections::BTreeMap::new(),
+    };
+    s.client.set_stages(s.project.id, &set).unwrap();
     let task = s.add("decide");
     let ask = s
         .client

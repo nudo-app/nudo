@@ -12,7 +12,7 @@ use nudo_core::api::{
     CompletionsQuery, CreatePairing, Device, EditComment, ErrorBody, Health, LabelsQuery,
     LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
     ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
-    ResolveRequest, SESSION_HEADER, SearchQuery,
+    ResolveRequest, SESSION_HEADER, SearchQuery, SetStages,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -260,6 +260,18 @@ impl Client {
 
     pub fn rename_project(&self, id: ProjectId, request: &RenameProjectRequest) -> Result<Project> {
         self.patch(&format!("/projects/{id}"), request)
+    }
+
+    /// Sets the stages of the project, moving the tasks of the ones that go (ADR 0112).
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the `nudo stage` commands, a later change, call it"
+        )
+    )]
+    pub fn set_stages(&self, id: ProjectId, request: &SetStages) -> Result<Project> {
+        self.put(&format!("/projects/{id}/stages"), request)
     }
 
     /// Removes the project and all its tasks for good.
@@ -538,6 +550,11 @@ impl Client {
         })
     }
 
+    #[cfg_attr(not(test), expect(dead_code, reason = "only `set_stages` uses it"))]
+    fn put<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
+        self.send(|| self.prepare(self.agent.put(self.url(path))).send_json(body))
+    }
+
     fn delete(&self, path: &str) -> Result<()> {
         self.send(|| self.prepare(self.agent.delete(self.url(path))).call())
     }
@@ -737,11 +754,11 @@ pub(crate) mod tests {
     use nudo_core::Store;
     use nudo_core::api::{
         API_VERSION, API_VERSION_DEVICES, CLIENT_HEADER, MoveProjectRequest, ReorderRequest,
-        ResolveRequest, SESSION_HEADER,
+        ResolveRequest, SESSION_HEADER, SetStages,
     };
     use nudo_core::model::{
-        Completion, DueFilter, NewTask, ProjectId, ProjectKind, StageId, StatusFilter, TaskFilter,
-        TaskId, TaskPatch,
+        Completion, DueFilter, NewTask, ProjectId, ProjectKind, StageDef, StageId, StatusFilter,
+        TaskFilter, TaskId, TaskPatch,
     };
     use nudo_core::project::ProjectIdentity;
     use serde_json::{Value, json};
@@ -1284,6 +1301,28 @@ pub(crate) mod tests {
                 other => panic!("{reference}: {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn stages_are_set_with_a_put_and_checked_by_the_server() {
+        let client = nudod();
+        let project = client
+            .init(&resolve_request("/tmp/stages"))
+            .unwrap()
+            .project;
+        assert_eq!(project.stages, StageDef::MANDATORY);
+        let set = SetStages {
+            stages: [StageDef::MANDATORY.to_vec(), StageDef::TEMPLATE.to_vec()].concat(),
+            moves: std::collections::BTreeMap::new(),
+        };
+        let configured = client.set_stages(project.id, &set).unwrap();
+        assert_eq!(configured.stages, set.stages);
+        assert!(configured.has_factory());
+
+        let mut without_open = set;
+        without_open.stages.remove(0);
+        let err = client.set_stages(project.id, &without_open).unwrap_err();
+        assert_eq!(err.code(), "invalid");
     }
 
     #[test]

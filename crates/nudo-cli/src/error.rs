@@ -328,6 +328,7 @@ fn localize(
                 TextField::DeviceName => {
                     fl!("error-control-character-device-name", char = found)
                 }
+                TextField::StageName => fl!("error-control-character-stage-name", char = found),
             })
         }
         _ => None,

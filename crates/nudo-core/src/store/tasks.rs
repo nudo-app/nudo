@@ -7,7 +7,7 @@ use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Timelike, Utc};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::labels::{carry_labels, clean_label_names, label_ids, labels_change, set_task_labels};
-use super::questions::check_stage_leaves;
+use super::stages::{check_stage, patch_stage};
 use super::{
     SqlArgs, Store, TASK_COLS, attach_details, check_text, is_id_fragment, single, task_conditions,
     task_from_row,
@@ -73,7 +73,7 @@ impl Store {
         let id = new.id.unwrap_or_else(TaskId::now_v7);
         let now = Utc::now();
         check_due_time(new.due_date, new.due_time)?;
-        check_stage(new.stage)?;
+        check_stage(&self.conn, new.project_id, new.stage)?;
         let tx = self.conn.transaction()?;
         let position = next_position(&tx, new.project_id, new.parent_id)?;
         tx.execute(
@@ -246,10 +246,12 @@ impl Store {
         let task = self.live_task(id)?;
         let (mut patched, mut changed) = patched_task(&task, title, notes_md)?;
         changed.due_date = patch_due(&task, &mut patched, due_date, due_time)?;
-        changed.stage = patch_stage(&task, &mut patched, stage)?;
         let add_labels = clean_label_names(&add_labels)?;
         let remove_labels = clean_label_names(&remove_labels)?;
         let target = self.project_moved_to(&task, project_id)?;
+        // The stage is checked against the project the task ends up in.
+        let destination = target.unwrap_or(task.project_id);
+        changed.stage = patch_stage(&self.conn, &task, destination, &mut patched, stage)?;
         let new_parent = parent_id.filter(|p| *p != task.parent_id);
         if let Some(parent) = new_parent {
             if target.is_some() {
@@ -288,9 +290,14 @@ impl Store {
         if let Some(project) = target {
             // Subtasks keep their positions, which only order them under their parent.
             // Deleted ones go too: a subtask is always in its parent's project.
+            // A subtask keeps its stage if the project has it, as its parent does.
             tx.execute(
-                "UPDATE tasks SET project_id = ?2, updated_at = ?3 WHERE parent_id = ?1",
-                params![id, project, now],
+                "UPDATE tasks SET project_id = ?2, updated_at = ?3,
+                     stage = CASE WHEN stage IN (?4, ?5)
+                                    OR stage IN (SELECT id FROM project_stages WHERE project_id = ?2)
+                                  THEN stage END
+                 WHERE parent_id = ?1",
+                params![id, project, now, StageId::OPEN, StageId::NEEDS_INPUT],
             )?;
             tx.execute(
                 "UPDATE tasks SET project_id = ?2, position = ?3 WHERE id = ?1",
@@ -534,43 +541,6 @@ fn patch_due(
     Ok(patched.due_date != task.due_date || patched.due_time != task.due_time)
 }
 
-/// Applies the stage of a patch to `patched`, and says whether it changes. A stage this
-/// build does not know is refused, and so is a stage on a completed task, which has none
-/// (ADR 0072).
-#[expect(
-    clippy::option_option,
-    reason = "a patch tells an absent field from null with Option<Option<T>>"
-)]
-fn patch_stage(task: &Task, patched: &mut Task, stage: Option<Option<StageId>>) -> Result<bool> {
-    let Some(stage) = stage else {
-        return Ok(false);
-    };
-    check_stage(stage)?;
-    if stage.is_some() && task.is_completed() {
-        return Err(Error::Invalid("a completed task has no stage".into()));
-    }
-    if stage != task.stage {
-        check_stage_leaves(task, stage)?;
-    }
-    patched.stage = stage;
-    Ok(stage != task.stage)
-}
-
-/// Only the stages of the flow can be written (ADR 0072, ADR 0112). The message lists the
-/// valid ones, for a skill that still writes an old id such as `wip`.
-fn check_stage(stage: Option<StageId>) -> Result<()> {
-    match stage {
-        Some(id) if id.flow_rank().is_none() => {
-            let valid: Vec<&str> = StageId::FLOW.iter().map(StageId::as_str).collect();
-            Err(Error::Invalid(format!(
-                "unknown stage '{id}'; valid stages: {}",
-                valid.join(", ")
-            )))
-        }
-        _ => Ok(()),
-    }
-}
-
 /// A time needs a day, and has minute precision (ADR 0054).
 fn check_due_time(date: Option<NaiveDate>, time: Option<NaiveTime>) -> Result<()> {
     let Some(time) = time else {
@@ -719,7 +689,7 @@ fn clean_notes(notes: &str) -> Result<Cow<'_, str>> {
 mod tests {
     use chrono::NaiveDate;
 
-    use super::super::testing::store_with_task;
+    use super::super::testing::{store_with_factory, store_with_task};
     use super::*;
 
     #[test]
@@ -895,7 +865,7 @@ mod tests {
 
     #[test]
     fn a_stage_is_set_changed_and_cleared_by_a_patch() {
-        let (mut store, id) = store_with_task("t");
+        let (mut store, id) = store_with_factory("t");
         assert_eq!(store.task(id).unwrap().stage, None);
         let task = store
             .update_task(id, stage_patch(Some(StageId::ON_REVIEW)))
@@ -929,7 +899,7 @@ mod tests {
 
     #[test]
     fn a_patch_that_sets_the_stage_it_has_writes_nothing() {
-        let (mut store, id) = store_with_task("t");
+        let (mut store, id) = store_with_factory("t");
         let first = store
             .update_task(id, stage_patch(Some(StageId::ON_REVIEW)))
             .unwrap();
@@ -941,7 +911,7 @@ mod tests {
 
     #[test]
     fn a_new_task_can_start_in_a_stage() {
-        let (mut store, id) = store_with_task("t");
+        let (mut store, id) = store_with_factory("t");
         let project_id = store.task(id).unwrap().project_id;
         let new = NewTask {
             project_id,
@@ -956,12 +926,15 @@ mod tests {
     }
 
     #[test]
-    fn a_stage_outside_the_flow_is_refused_and_the_message_lists_the_valid_ones() {
-        let (mut store, id) = store_with_task("t");
+    fn a_stage_outside_the_project_is_refused_and_the_message_lists_the_valid_ones() {
+        let (mut store, id) = store_with_factory("t");
         let old = StageId::parse("wip").unwrap();
-        let Err(Error::Invalid(message)) = store.update_task(id, stage_patch(Some(old))) else {
+        let Err(err @ Error::Rejected(Rejection::StageNotInProject { .. })) =
+            store.update_task(id, stage_patch(Some(old)))
+        else {
             panic!("an old id is refused");
         };
+        let message = err.to_string();
         assert!(message.contains("'wip'"), "{message}");
         assert!(message.contains("in-progress"), "{message}");
         assert!(message.contains("preparing"), "{message}");
@@ -969,10 +942,10 @@ mod tests {
 
     #[test]
     fn the_unknown_stage_is_refused_on_write() {
-        let (mut store, id) = store_with_task("t");
+        let (mut store, id) = store_with_factory("t");
         assert!(matches!(
             store.update_task(id, stage_patch(Some(StageId::UNKNOWN))),
-            Err(Error::Invalid(_))
+            Err(Error::Rejected(_))
         ));
         let project_id = store.task(id).unwrap().project_id;
         let new = NewTask {
@@ -981,7 +954,7 @@ mod tests {
             stage: Some(StageId::UNKNOWN),
             ..Default::default()
         };
-        assert!(matches!(store.add_task(&new), Err(Error::Invalid(_))));
+        assert!(matches!(store.add_task(&new), Err(Error::Rejected(_))));
         assert_eq!(store.task(id).unwrap().stage, None);
     }
 
@@ -997,7 +970,7 @@ mod tests {
 
     #[test]
     fn completing_clears_the_stage_and_reopening_does_not_bring_it_back() {
-        let (mut store, id) = store_with_task("t");
+        let (mut store, id) = store_with_factory("t");
         store
             .update_task(id, stage_patch(Some(StageId::IN_PROGRESS)))
             .unwrap();
@@ -1014,7 +987,7 @@ mod tests {
 
     #[test]
     fn a_completed_task_cannot_be_given_a_stage() {
-        let (mut store, id) = store_with_task("t");
+        let (mut store, id) = store_with_factory("t");
         store.complete_task(id).unwrap();
         assert!(matches!(
             store.update_task(id, stage_patch(Some(StageId::IN_PROGRESS))),
@@ -1029,7 +1002,7 @@ mod tests {
 
     #[test]
     fn the_stage_filter_lists_the_tasks_in_that_stage() {
-        let (mut store, a) = store_with_task("a");
+        let (mut store, a) = store_with_factory("a");
         let project_id = store.task(a).unwrap().project_id;
         let b = store
             .add_task(&NewTask {

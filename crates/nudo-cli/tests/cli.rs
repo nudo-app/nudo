@@ -1068,8 +1068,10 @@ fn comments_are_added_listed_and_shown() {
 
 #[test]
 fn questions_are_asked_answered_withdrawn_and_shown() {
-    let env = Env::new();
+    let env = Env::with_db();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&repo, &["ls"]);
+    env.give_factory_stages();
     let task = short(&env.json(&repo, &["add", "ship it"]));
 
     let asked = env.json(
@@ -3829,8 +3831,10 @@ fn reorder_needs_exactly_one_of_before_and_after() {
 
 #[test]
 fn stages_are_set_changed_cleared_and_filtered() {
-    let env = Env::new();
+    let env = Env::with_db();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&repo, &["ls"]);
+    env.give_factory_stages();
 
     let added = env.json(&repo, &["add", "first", "--stage", "on-review"]);
     assert_eq!(added["stage"], "on-review");

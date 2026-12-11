@@ -17,11 +17,11 @@ use axum::extract::FromRequestParts;
 use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use nudo_core::Store;
-use nudo_core::api::{AddComment, EventEnvelope, SESSION_HEADER};
+use nudo_core::api::{AddComment, EventEnvelope, SESSION_HEADER, SetStages};
 use nudo_core::model::{
     Comment, CommentId, InitOutcome, NewComment, Project, ProjectId, Task, TaskId,
 };
-use nudo_core::store::Added;
+use nudo_core::store::{Added, StagesSet};
 use uuid::Uuid;
 
 use crate::{AppState, Event};
@@ -286,6 +286,29 @@ impl Writer {
                 project: written.project().clone(),
             }]
         })
+        .await
+    }
+
+    /// Replaces the stages of a project and announces it as `project_updated`, then each
+    /// live task that moved to another stage as `task_updated`.
+    pub(crate) async fn set_stages(
+        &self,
+        id: ProjectId,
+        set: &SetStages,
+    ) -> nudo_core::Result<StagesSet> {
+        self.write_announced(
+            |store| store.set_stages(id, set),
+            |done| {
+                let project = Event::ProjectUpdated {
+                    project: done.project.clone(),
+                };
+                let moved = done
+                    .moved
+                    .iter()
+                    .map(|task| Event::TaskUpdated { task: task.clone() });
+                std::iter::once(project).chain(moved).collect::<Vec<_>>()
+            },
+        )
         .await
     }
 

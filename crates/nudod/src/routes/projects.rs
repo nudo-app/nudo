@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use nudo_core::Store;
 use nudo_core::api::{
     CompletionHistory, CompletionsQuery, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery,
-    ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ResolveRequest,
+    ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ResolveRequest, SetStages,
 };
 use nudo_core::model::{InitOutcome, Project, ProjectId, ProjectPath, ProjectSummary};
 
@@ -115,6 +115,20 @@ pub(crate) async fn rename_project(
         .write_project(|store| store.rename_project(id, &req.name))
         .await?;
     Ok(Json(project))
+}
+
+/// Sets the stages of a project (ADR 0112). 400 for a list without `open` or `needs-input`,
+/// with a repeated, `unknown` or too long id or name, or with more than 32 stages, or for a
+/// move that does not go from a stage that disappears to one that stays; 409 `stage_in_use`
+/// if a stage that disappears has live tasks and no move. Announces the project and each
+/// task it moved.
+pub(crate) async fn set_stages(
+    writer: Writer,
+    ApiPath(id): ApiPath<ProjectId>,
+    ApiJson(req): ApiJson<SetStages>,
+) -> ApiResult<Json<Project>> {
+    let set = writer.set_stages(id, &req).await?;
+    Ok(Json(set.project))
 }
 
 /// Removes a project and all its tasks for good (400 for the inbox).

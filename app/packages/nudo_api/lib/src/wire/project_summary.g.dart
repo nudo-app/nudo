@@ -16,6 +16,11 @@ _ProjectSummary _$ProjectSummaryFromJson(Map<String, dynamic> json) => _ProjectS
   openTasks: (json['open_tasks'] as num).toInt(),
   archivedAt: const NullableUtcConverter().fromJson(json['archived_at'] as String?),
   overdueTasks: (json['overdue_tasks'] as num?)?.toInt() ?? 0,
+  stages:
+      (json['stages'] as List<dynamic>?)
+          ?.map((e) => StageDef.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const <StageDef>[],
 );
 
 Map<String, dynamic> _$ProjectSummaryToJson(_ProjectSummary instance) => <String, dynamic>{
@@ -28,6 +33,7 @@ Map<String, dynamic> _$ProjectSummaryToJson(_ProjectSummary instance) => <String
   'open_tasks': instance.openTasks,
   'archived_at': const NullableUtcConverter().toJson(instance.archivedAt),
   'overdue_tasks': instance.overdueTasks,
+  'stages': instance.stages,
 };
 
 const _$ProjectKindEnumMap = {

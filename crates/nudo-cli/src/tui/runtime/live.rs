@@ -137,6 +137,7 @@ mod tests {
             created_at: task.created_at,
             updated_at: task.updated_at,
             archived_at: None,
+            stages: Vec::new(),
         };
         vec![
             api::Event::TaskCreated { task: task.clone() },

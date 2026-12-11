@@ -87,7 +87,8 @@ fn core_parts(err: &Error) -> (StatusCode, &'static str, String) {
         | Error::PathTaken { .. }
         | Error::ProjectExists { .. }
         | Error::DependencyCycle { .. }
-        | Error::OpenQuestions { .. } => StatusCode::CONFLICT,
+        | Error::OpenQuestions { .. }
+        | Error::StageInUse { .. } => StatusCode::CONFLICT,
         Error::Invalid(_) | Error::Rejected(_) | Error::ControlCharacter { .. } => {
             StatusCode::BAD_REQUEST
         }
@@ -272,6 +273,7 @@ mod tests {
             Error::ProjectExists { .. } => (StatusCode::CONFLICT, "project_exists"),
             Error::DependencyCycle { .. } => (StatusCode::CONFLICT, "dependency_cycle"),
             Error::OpenQuestions { .. } => (StatusCode::CONFLICT, "open_questions"),
+            Error::StageInUse { .. } => (StatusCode::CONFLICT, "stage_in_use"),
             Error::Invalid(_) | Error::Rejected(_) => (StatusCode::BAD_REQUEST, "invalid"),
             Error::ControlCharacter { .. } => (StatusCode::BAD_REQUEST, "control_character"),
             Error::Db(_)
@@ -322,6 +324,10 @@ mod tests {
             Error::OpenQuestions {
                 task: TaskId::now_v7(),
                 questions: vec![nudo_core::model::CommentId::now_v7()],
+            },
+            Error::StageInUse {
+                stage: nudo_core::model::StageId::READY,
+                tasks: 1,
             },
             Error::Config("bad".into()),
             Error::Corrupt("bad".into()),

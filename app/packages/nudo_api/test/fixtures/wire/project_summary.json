@@ -8,6 +8,22 @@
     "name": "nudo",
     "open_tasks": 4,
     "overdue_tasks": 1,
+    "stages": [
+      {
+        "blink": false,
+        "color": "5fffff",
+        "color_light": "008787",
+        "id": "open",
+        "name": null
+      },
+      {
+        "blink": true,
+        "color": "ff8787",
+        "color_light": null,
+        "id": "needs-input",
+        "name": "Waiting"
+      }
+    ],
     "updated_at": "2026-11-09T10:20:30.123456Z"
   },
   "type": "ProjectSummary",

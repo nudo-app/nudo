@@ -100,6 +100,28 @@ async fn add(app: &Router, project_id: &str, title: &str, due: Option<&str>) -> 
     task
 }
 
+/// The stage definitions of a factory: the mandatory stages and the template, as JSON.
+fn factory() -> Vec<Value> {
+    let defs = [
+        ("open", "5fffff", false),
+        ("needs-input", "ff8787", false),
+        ("preparing", "ffff00", false),
+        ("ready", "00d75f", false),
+        ("in-progress", "5fafff", true),
+        ("on-review", "ffff00", true),
+    ];
+    defs.iter()
+        .map(|(id, color, blink)| json!({ "id": id, "color": color, "blink": blink }))
+        .collect()
+}
+
+/// Gives the project the stages of a factory.
+async fn give_factory(app: &Router, project_id: &str) {
+    let uri = format!("/projects/{project_id}/stages");
+    let (status, body) = call(app, "PUT", &uri, Some(json!({ "stages": factory() }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
 /// A request with these headers and no body.
 fn request(method: &str, uri: &str, headers: &[(&str, &str)]) -> Request<Body> {
     let mut req = Request::builder().method(method).uri(uri);
@@ -133,7 +155,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 11);
+    assert_eq!(body["api_version"], 12);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -900,6 +922,7 @@ async fn link_errors_map_to_http_statuses() {
 async fn a_question_holds_its_task_in_needs_input_until_it_is_answered() {
     let app = app(None);
     let project = project(&app).await;
+    give_factory(&app, &project).await;
     let task = add(&app, &project, "t", None).await;
     let short = task["short_id"].as_str().unwrap();
     let mut events = EventReader::open(&app).await;
@@ -1029,6 +1052,7 @@ async fn patch_rejects_an_empty_title() {
 async fn a_task_has_a_stage_that_the_api_sets_filters_and_completing_clears() {
     let app = app(None);
     let project_id = project(&app).await;
+    give_factory(&app, &project_id).await;
     let task = add(&app, &project_id, "staged", None).await;
     let other = add(&app, &project_id, "plain", None).await;
     assert_eq!(task["stage"], Value::Null);
@@ -1085,6 +1109,155 @@ async fn a_task_has_a_stage_that_the_api_sets_filters_and_completing_clears() {
     let uri = format!("/tasks/{}", born["id"].as_str().unwrap());
     let (_, cleared) = call(&app, "PATCH", &uri, Some(json!({ "stage": null }))).await;
     assert_eq!(cleared["stage"], Value::Null);
+}
+
+/// The ids of the stages of a project, as the API sends them.
+fn stage_ids(project: &Value) -> Vec<String> {
+    let stages = project["stages"].as_array().unwrap();
+    stages
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_project_has_the_mandatory_stages_until_it_sets_its_own() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let uri = format!("/projects/{project_id}/stages");
+    let listed = async |app: &Router| -> Value {
+        let (_, all) = call(app, "GET", "/projects", None).await;
+        let all = all.as_array().unwrap().clone();
+        all.into_iter()
+            .find(|p| p["id"] == project_id.as_str())
+            .unwrap()
+    };
+    assert_eq!(stage_ids(&listed(&app).await), ["open", "needs-input"]);
+
+    let (status, set) = call(&app, "PUT", &uri, Some(json!({ "stages": factory() }))).await;
+    assert_eq!(status, StatusCode::OK, "{set}");
+    assert_eq!(stage_ids(&set).len(), 6);
+    assert_eq!(set["stages"][4]["blink"], true);
+    assert_eq!(set["stages"][0]["color_light"], Value::Null);
+    assert_eq!(stage_ids(&listed(&app).await), stage_ids(&set));
+
+    // The project's stages are what a task may have.
+    let task = add(&app, &project_id, "t", None).await;
+    let task_uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+    let (status, staged) = call(&app, "PATCH", &task_uri, Some(json!({ "stage": "ready" }))).await;
+    assert_eq!(status, StatusCode::OK, "{staged}");
+    let (status, err) = call(&app, "PATCH", &task_uri, Some(json!({ "stage": "qa" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["reason"], "stage_not_in_project");
+    assert_eq!(
+        err["args"]["valid"],
+        "open, needs-input, preparing, ready, in-progress, on-review"
+    );
+
+    // Back to the mandatory ones: the task must say where it goes.
+    let mandatory: Vec<Value> = factory().into_iter().take(2).collect();
+    let (status, err) = call(&app, "PUT", &uri, Some(json!({ "stages": mandatory }))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["code"], "stage_in_use");
+    let moves = json!({ "ready": null, "preparing": null, "in-progress": null, "on-review": null });
+    let body = json!({ "stages": mandatory, "moves": moves });
+    let (status, set) = call(&app, "PUT", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{set}");
+    assert_eq!(stage_ids(&set), ["open", "needs-input"]);
+    let (_, read) = call(&app, "GET", &task_uri, None).await;
+    assert_eq!(read["stage"], Value::Null);
+}
+
+#[tokio::test]
+async fn setting_stages_refuses_what_is_not_a_valid_list() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let uri = format!("/projects/{project_id}/stages");
+    let put =
+        async |stages: Vec<Value>| call(&app, "PUT", &uri, Some(json!({ "stages": stages }))).await;
+    let without =
+        |id: &str| -> Vec<Value> { factory().into_iter().filter(|s| s["id"] != id).collect() };
+    for id in ["open", "needs-input"] {
+        let (status, err) = put(without(id)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+        assert_eq!(err["reason"], "mandatory_stage");
+        assert_eq!(err["args"]["stage"], id);
+    }
+    // An id that is not one reads as `unknown`, so both are refused the same way.
+    for id in ["unknown", "Not An Id"] {
+        let mut stages = factory();
+        stages.push(json!({ "id": id, "color": "000000" }));
+        let (status, err) = put(stages).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+        assert_eq!(err["reason"], "invalid_stage_id");
+    }
+    let mut repeated = factory();
+    repeated.push(json!({ "id": "ready", "color": "000000" }));
+    assert_eq!(put(repeated).await.0, StatusCode::BAD_REQUEST);
+    let mut long = factory();
+    long[2]["name"] = json!("n".repeat(33));
+    assert_eq!(put(long).await.0, StatusCode::BAD_REQUEST);
+    let mut control = factory();
+    control[2]["name"] = json!("a\u{7}");
+    let (status, err) = put(control).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["code"], "control_character");
+    let mut many = factory();
+    many.extend((0..30).map(|i| json!({ "id": format!("s{i}"), "color": "000000" })));
+    let (status, err) = put(many).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["reason"], "too_many_stages");
+    let missing = format!("/projects/{}/stages", uuid::Uuid::now_v7());
+    let body = json!({ "stages": factory() });
+    assert_eq!(
+        call(&app, "PUT", &missing, Some(body)).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    // A move from a stage that stays, or to one that goes, is refused.
+    give_factory(&app, &project_id).await;
+    let body = json!({ "stages": without("ready"), "moves": { "preparing": null } });
+    assert_eq!(
+        call(&app, "PUT", &uri, Some(body)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let body = json!({ "stages": without("ready"), "moves": { "ready": "ready" } });
+    let (status, err) = call(&app, "PUT", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["reason"], "stage_not_in_project");
+}
+
+#[tokio::test]
+async fn setting_stages_announces_the_project_and_then_each_task_it_moved() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    give_factory(&app, &project_id).await;
+    let moving = add(&app, &project_id, "moving", None).await;
+    let still = add(&app, &project_id, "still", None).await;
+    for (task, stage) in [(&moving, "ready"), (&still, "preparing")] {
+        let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+        let (status, _) = call(&app, "PATCH", &uri, Some(json!({ "stage": stage }))).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+    let inbox = inbox["id"].as_str().unwrap().to_string();
+    let mut events = EventReader::open(&app).await;
+
+    let stages: Vec<Value> = factory()
+        .into_iter()
+        .filter(|s| s["id"] != "ready")
+        .collect();
+    let body = json!({ "stages": stages, "moves": { "ready": "preparing" } });
+    let uri = format!("/projects/{project_id}/stages");
+    let (status, set) = call(&app, "PUT", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{set}");
+
+    let seen = events.until_sentinel(&app, &inbox).await;
+    let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["project_updated", "task_updated"]);
+    assert_eq!(seen[0].1["project"]["id"], project_id.as_str());
+    assert_eq!(seen[1].1["task"]["id"], moving["id"]);
+    assert_eq!(seen[1].1["task"]["stage"], "preparing");
 }
 
 #[track_caller]
@@ -2840,6 +3013,7 @@ enum WriteRoute {
     MoveProject,
     RekeyProject,
     RenameProject,
+    SetStages,
     DeleteProject,
     AddTask,
     UpdateTask,
@@ -2857,12 +3031,13 @@ enum WriteRoute {
 }
 
 impl WriteRoute {
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 20] = [
         Self::InitProject,
         Self::LinkPath,
         Self::MoveProject,
         Self::RekeyProject,
         Self::RenameProject,
+        Self::SetStages,
         Self::DeleteProject,
         Self::AddTask,
         Self::UpdateTask,
@@ -2919,6 +3094,11 @@ impl WriteRoute {
                 })),
             ),
             RenameProject => ("PATCH", project(""), Some(json!({ "name": "renamed" }))),
+            SetStages => (
+                "PUT",
+                project("/stages"),
+                Some(json!({ "stages": factory() })),
+            ),
             DeleteProject => ("DELETE", project(""), None),
             AddTask => (
                 "POST",
@@ -2963,7 +3143,7 @@ impl WriteRoute {
         let one = |name, subject| vec![(name, subject)];
         match self {
             InitProject => one("project_updated", response["project"]["id"].clone()),
-            LinkPath | MoveProject | RekeyProject | RenameProject => {
+            LinkPath | MoveProject | RekeyProject | RenameProject | SetStages => {
                 one("project_updated", json!(setup.project))
             }
             DeleteProject => one("project_deleted", json!(setup.project)),

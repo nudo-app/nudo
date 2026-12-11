@@ -35,6 +35,7 @@ pub(in crate::tui) fn project(name: &str, kind: ProjectKind) -> ProjectSummary {
             created_at: Utc::now(),
             updated_at: Utc::now(),
             archived_at: None,
+            stages: Vec::new(),
         },
         open_tasks: 0,
         overdue_tasks: 0,

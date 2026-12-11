@@ -3,6 +3,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use super::stages::{all_project_stages, project_stages, resolved};
 use super::{INBOX_KEY, Store, check_text, conversion_error};
 use crate::model::{MAX_PROJECT_NAME_CHARS, Project, ProjectId, ProjectKind, ProjectSummary};
 use crate::text::forbidden_in_line;
@@ -61,7 +62,14 @@ impl Store {
                 overdue_tasks: r.get("overdue_tasks")?,
             })
         })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let mut summaries = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        // One query for the stages of all of them.
+        let mut stages = all_project_stages(&self.conn)?;
+        for summary in &mut summaries {
+            let own = stages.remove(&summary.project.id).unwrap_or_default();
+            summary.project.stages = resolved(own);
+        }
+        Ok(summaries)
     }
 
     /// Changes what a project is called. Only the name: its key, paths and tasks stay, and
@@ -93,6 +101,10 @@ impl Store {
         // Their labels go with them, through the `task_labels` cascade.
         tx.execute("DELETE FROM tasks WHERE project_id = ?1", params![id])?;
         tx.execute("DELETE FROM labels WHERE project_id = ?1", params![id])?;
+        tx.execute(
+            "DELETE FROM project_stages WHERE project_id = ?1",
+            params![id],
+        )?;
         tx.execute(
             "DELETE FROM project_paths WHERE project_id = ?1",
             params![id],
@@ -147,13 +159,19 @@ pub(super) fn query_project(
     filter: &str,
     args: impl rusqlite::Params,
 ) -> Result<Option<Project>> {
-    Ok(conn
+    let project = conn
         .query_row(
             &format!("SELECT {PROJECT_COLS} FROM projects {filter}"),
             args,
             project_from_row,
         )
-        .optional()?)
+        .optional()?;
+    project
+        .map(|project| {
+            let stages = project_stages(conn, project.id)?;
+            Ok(Project { stages, ..project })
+        })
+        .transpose()
 }
 
 fn project_from_row(r: &Row) -> rusqlite::Result<Project> {
@@ -167,6 +185,7 @@ fn project_from_row(r: &Row) -> rusqlite::Result<Project> {
         created_at: r.get(4)?,
         updated_at: r.get(5)?,
         archived_at: r.get(6)?,
+        stages: Vec::new(),
     })
 }
 

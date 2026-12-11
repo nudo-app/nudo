@@ -215,6 +215,7 @@ error-control-character-label = el nombre de una etiqueta no puede contener cara
 error-control-character-comment = un comentario no puede contener caracteres de control, salvo saltos de línea y tabuladores (se encontró { $char })
 error-control-character-author = el autor de un comentario no puede contener caracteres de control (se encontró { $char })
 error-control-character-device-name = el nombre de un dispositivo no puede contener caracteres de control (se encontró { $char })
+error-control-character-stage-name = el nombre de una etapa no puede contener caracteres de control (se encontró { $char })
 error-unauthorized = este dispositivo no tiene una sesión válida: falta el token o es desconocido (ejecuta `nudo login`)
 error-session-revoked = la sesión de este dispositivo fue revocada (ejecuta `nudo login` para volver a emparejarlo)
 error-invalid-code = este código de emparejamiento no es válido: puede ser incorrecto, haber caducado o estar ya usado

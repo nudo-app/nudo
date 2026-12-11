@@ -79,6 +79,7 @@ fn project(n: u128, name: &str, kind: ProjectKind) -> Project {
         created_at: at("2026-11-01T08:00:00Z"),
         updated_at: at("2026-11-02T09:30:00.5Z"),
         archived_at: None,
+        stages: Vec::new(),
     }
 }
 

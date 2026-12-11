@@ -92,6 +92,21 @@ impl Env {
             .unwrap();
     }
 
+    /// Gives every project of the server ([`Env::with_db`]) the stages of a factory, the
+    /// mandatory ones and the template, as a project that was configured would have.
+    pub fn give_factory_stages(&self) {
+        self.sql(
+            "WITH template (id, color, light, blink, position) AS (
+                 VALUES ('open', 6291455, 34695, 0, 0), ('needs-input', 16746375, 14090240, 0, 1),
+                        ('preparing', 16776960, 11503360, 0, 2), ('ready', 55135, 44800, 0, 3),
+                        ('in-progress', 6270975, 24535, 1, 4), ('on-review', 16776960, 11503360, 1, 5)
+             )
+             INSERT INTO project_stages (project_id, id, color, color_light, blink, position)
+             SELECT p.id, t.id, t.color, t.light, t.blink, t.position FROM projects p, template t",
+            [],
+        );
+    }
+
     pub fn path(&self, rel: &str) -> PathBuf {
         let path = self.tmp.path().join(rel);
         std::fs::create_dir_all(&path).unwrap();

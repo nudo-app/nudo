@@ -34,6 +34,8 @@ export 'rename_project_request.dart';
 export 'reorder_request.dart';
 export 'search_hit.dart';
 export 'search_query.dart';
+export 'set_stages.dart';
+export 'stage_def.dart';
 export 'status_filter.dart';
 export 'task.dart';
 export 'task_count.dart';

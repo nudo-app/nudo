@@ -14,6 +14,11 @@ _Project _$ProjectFromJson(Map<String, dynamic> json) => _Project(
   createdAt: const UtcConverter().fromJson(json['created_at'] as String),
   updatedAt: const UtcConverter().fromJson(json['updated_at'] as String),
   archivedAt: const NullableUtcConverter().fromJson(json['archived_at'] as String?),
+  stages:
+      (json['stages'] as List<dynamic>?)
+          ?.map((e) => StageDef.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const <StageDef>[],
 );
 
 Map<String, dynamic> _$ProjectToJson(_Project instance) => <String, dynamic>{
@@ -24,6 +29,7 @@ Map<String, dynamic> _$ProjectToJson(_Project instance) => <String, dynamic>{
   'created_at': const UtcConverter().toJson(instance.createdAt),
   'updated_at': const UtcConverter().toJson(instance.updatedAt),
   'archived_at': const NullableUtcConverter().toJson(instance.archivedAt),
+  'stages': instance.stages,
 };
 
 const _$ProjectKindEnumMap = {

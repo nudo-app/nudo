@@ -1,0 +1,26 @@
+{
+  "json": {
+    "moves": {
+      "preparing": "open",
+      "ready": null
+    },
+    "stages": [
+      {
+        "blink": false,
+        "color": "5fffff",
+        "color_light": "008787",
+        "id": "open",
+        "name": null
+      },
+      {
+        "blink": false,
+        "color": "ff8787",
+        "color_light": null,
+        "id": "needs-input",
+        "name": null
+      }
+    ]
+  },
+  "type": "SetStages",
+  "unknown": false
+}

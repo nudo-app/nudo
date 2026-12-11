@@ -4,6 +4,8 @@ use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use super::{Project, Rgb};
+
 /// The longest stage id, in characters.
 pub const MAX_STAGE_ID_LEN: usize = 32;
 
@@ -89,6 +91,127 @@ impl StageId {
             self,
             Self::OPEN | Self::NEEDS_INPUT | Self::PREPARING | Self::READY | Self::UNKNOWN
         )
+    }
+}
+
+/// The most stages a project can have, so that the union of the stages of all projects
+/// stays bounded in the TUI.
+pub const MAX_STAGES: usize = 32;
+
+/// The longest stage name, in characters.
+pub const MAX_STAGE_NAME_CHARS: usize = 32;
+
+/// A stage of a project: its id and how it looks (ADR 0112). The colours are those of a
+/// dark and, when given, a light terminal; `blink` marks work in progress.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct StageDef {
+    pub id: StageId,
+    /// What the stage is called when it is not its id.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// The colour on a dark terminal.
+    pub color: Rgb,
+    /// The colour on a light terminal; the dark one when it is absent.
+    #[serde(default)]
+    pub color_light: Option<Rgb>,
+    #[serde(default)]
+    pub blink: bool,
+}
+
+impl StageDef {
+    const fn plain(id: StageId, dark: Rgb, light: Rgb, blink: bool) -> Self {
+        Self {
+            id,
+            name: None,
+            color: dark,
+            color_light: Some(light),
+            blink,
+        }
+    }
+
+    const OPEN: Self = Self::plain(
+        StageId::OPEN,
+        Rgb::new(0x5f, 0xff, 0xff),
+        Rgb::new(0x00, 0x87, 0x87),
+        false,
+    );
+    const NEEDS_INPUT: Self = Self::plain(
+        StageId::NEEDS_INPUT,
+        Rgb::new(0xff, 0x87, 0x87),
+        Rgb::new(0xd7, 0x00, 0x00),
+        false,
+    );
+    const PREPARING: Self = Self::plain(
+        StageId::PREPARING,
+        Rgb::new(0xff, 0xff, 0x00),
+        Rgb::new(0xaf, 0x87, 0x00),
+        false,
+    );
+    const READY: Self = Self::plain(
+        StageId::READY,
+        Rgb::new(0x00, 0xd7, 0x5f),
+        Rgb::new(0x00, 0xaf, 0x00),
+        false,
+    );
+    const IN_PROGRESS: Self = Self::plain(
+        StageId::IN_PROGRESS,
+        Rgb::new(0x5f, 0xaf, 0xff),
+        Rgb::new(0x00, 0x5f, 0xd7),
+        true,
+    );
+    const ON_REVIEW: Self = Self::plain(
+        StageId::ON_REVIEW,
+        Rgb::new(0xff, 0xff, 0x00),
+        Rgb::new(0xaf, 0x87, 0x00),
+        true,
+    );
+
+    /// The two stages every project has: `open` and `needs-input`, in this order.
+    pub const MANDATORY: [Self; 2] = [Self::OPEN, Self::NEEDS_INPUT];
+
+    /// The stages `nudo stage init` offers, after the mandatory ones.
+    pub const TEMPLATE: [Self; 4] = [
+        Self::PREPARING,
+        Self::READY,
+        Self::IN_PROGRESS,
+        Self::ON_REVIEW,
+    ];
+
+    /// What a server older than level 12 implies: the mandatory stages and the template.
+    const LEGACY: [Self; 6] = [
+        Self::OPEN,
+        Self::NEEDS_INPUT,
+        Self::PREPARING,
+        Self::READY,
+        Self::IN_PROGRESS,
+        Self::ON_REVIEW,
+    ];
+
+    /// Whether `open` or `needs-input`, which no project can lack.
+    pub fn is_mandatory(&self) -> bool {
+        self.id == StageId::OPEN || self.id == StageId::NEEDS_INPUT
+    }
+}
+
+/// What a server older than level 12 implies; a `static` so that it can be borrowed.
+static LEGACY: [StageDef; 6] = StageDef::LEGACY;
+
+impl Project {
+    /// The stages of the project, in order. A server of level 12 always sends them, with at
+    /// least the mandatory ones; an empty list comes from an older server and reads as the
+    /// mandatory stages and the template.
+    pub fn stage_defs(&self) -> &[StageDef] {
+        if self.stages.is_empty() {
+            &LEGACY
+        } else {
+            &self.stages
+        }
+    }
+
+    /// Whether the project has any stage besides the mandatory ones.
+    pub fn has_factory(&self) -> bool {
+        self.stage_defs().iter().any(|s| !s.is_mandatory())
     }
 }
 
@@ -198,5 +321,70 @@ mod tests {
         }
         let newer: StageId = serde_json::from_value(json!("blocked")).unwrap();
         assert_eq!(newer.as_str(), "blocked");
+    }
+
+    fn project(stages: &[StageDef]) -> Project {
+        serde_json::from_value(json!({
+            "id": "0190a8a0-0000-7000-8000-000000000001", "key": "k", "name": "n", "kind": "dir",
+            "created_at": "2026-11-09T00:00:00Z", "updated_at": "2026-11-09T00:00:00Z",
+            "stages": stages,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_template_colours_are_the_ones_of_the_decision() {
+        let seen: Vec<(String, String, String, bool)> = StageDef::LEGACY
+            .iter()
+            .map(|s| {
+                (
+                    s.id.to_string(),
+                    s.color.to_string(),
+                    s.color_light.unwrap().to_string(),
+                    s.blink,
+                )
+            })
+            .collect();
+        let expected = [
+            ("open", "5fffff", "008787", false),
+            ("needs-input", "ff8787", "d70000", false),
+            ("preparing", "ffff00", "af8700", false),
+            ("ready", "00d75f", "00af00", false),
+            ("in-progress", "5fafff", "005fd7", true),
+            ("on-review", "ffff00", "af8700", true),
+        ];
+        assert_eq!(seen.len(), expected.len());
+        for (seen, (id, dark, light, blink)) in seen.iter().zip(expected) {
+            assert_eq!(seen, &(id.into(), dark.into(), light.into(), blink));
+        }
+        assert!(StageDef::MANDATORY.iter().all(StageDef::is_mandatory));
+        assert!(!StageDef::TEMPLATE.iter().any(StageDef::is_mandatory));
+    }
+
+    #[test]
+    fn a_project_without_stages_reads_as_the_legacy_flow_and_has_a_factory() {
+        let old = project(&[]);
+        let ids: Vec<StageId> = old.stage_defs().iter().map(|s| s.id).collect();
+        assert_eq!(ids, StageId::FLOW);
+        assert!(old.has_factory());
+    }
+
+    #[test]
+    fn a_project_with_stages_has_a_factory_only_beyond_the_mandatory_ones() {
+        let plain = project(&StageDef::MANDATORY);
+        assert_eq!(plain.stage_defs(), StageDef::MANDATORY);
+        assert!(!plain.has_factory());
+        let mut stages = StageDef::MANDATORY.to_vec();
+        stages.push(StageDef::TEMPLATE[1].clone());
+        assert!(project(&stages).has_factory());
+    }
+
+    #[test]
+    fn a_stage_def_reads_with_only_its_id_and_colour() {
+        let def: StageDef =
+            serde_json::from_value(json!({ "id": "qa", "color": "ff0000" })).unwrap();
+        assert_eq!(def.name, None);
+        assert_eq!(def.color_light, None);
+        assert!(!def.blink);
     }
 }

@@ -177,7 +177,7 @@ mod tests {
     use chrono::{DateTime, TimeDelta, Utc};
     use rusqlite::params;
 
-    use super::super::testing::store_with_task;
+    use super::super::testing::{store_with_factory, store_with_task};
     use super::Store;
     use crate::model::{LinkState, NewTask, StageId, TaskId, TaskPatch};
     use crate::remote::{RemoteItem, parse_item_url};
@@ -253,7 +253,7 @@ mod tests {
 
     #[test]
     fn completing_from_the_forge_clears_the_stage_and_reopening_does_not_restore_it() {
-        let (mut store, task) = store_with_task("t");
+        let (mut store, task) = store_with_factory("t");
         link(&mut store, task, 1);
         store
             .update_task(
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn reopening_from_the_forge_clears_where_the_task_was_completed_from() {
-        let (mut store, task) = store_with_task("t");
+        let (mut store, task) = store_with_factory("t");
         link(&mut store, task, 1);
         store
             .update_task(

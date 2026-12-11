@@ -16,7 +16,7 @@ pub use comment::{Comment, CommentKind, MAX_OPTION_CHARS, MAX_OPTIONS, NewCommen
 pub use dependencies::{DependencyAdded, TaskRef};
 pub use link_kind::{LinkKind, LinkState};
 pub use rgb::{InvalidColor, Rgb};
-pub use stage::{MAX_STAGE_ID_LEN, StageId};
+pub use stage::{MAX_STAGE_ID_LEN, MAX_STAGE_NAME_CHARS, MAX_STAGES, StageDef, StageId};
 
 /// The id of a task: a `UUIDv7`, written as the hyphenated lowercase text of the UUID on the
 /// wire, in `--json` output and in the database. It is a different type from
@@ -319,6 +319,10 @@ pub struct Project {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub archived_at: Option<DateTime<Utc>>,
+    /// The stages of the project, resolved: a server of level 12 always sends at least
+    /// `open` and `needs-input`. See [`Project::stage_defs`].
+    #[serde(default)]
+    pub stages: Vec<StageDef>,
 }
 
 /// A project with its number of open tasks, for listings. `overdue_tasks` counts the open
@@ -1179,6 +1183,7 @@ mod tests {
             "created_at": Utc::now(),
             "updated_at": Utc::now(),
             "archived_at": null,
+            "stages": [],
             "open_tasks": 3,
         });
         let summary: ProjectSummary = serde_json::from_value(json).unwrap();
@@ -1390,6 +1395,7 @@ mod tests {
             created_at: task.created_at,
             updated_at: task.updated_at,
             archived_at: None,
+            stages: Vec::new(),
         };
         let mut json = serde_json::to_value(&project).unwrap();
         json["kind"] = json!("cloud");

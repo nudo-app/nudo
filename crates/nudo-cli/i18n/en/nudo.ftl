@@ -264,6 +264,7 @@ error-control-character-label = a label name can't contain control characters (f
 error-control-character-comment = a comment can't contain control characters other than line breaks and tabs (found { $char })
 error-control-character-author = a comment author can't contain control characters (found { $char })
 error-control-character-device-name = a device name can't contain control characters (found { $char })
+error-control-character-stage-name = a stage name can't contain control characters (found { $char })
 error-unauthorized = this device has no valid session: the token is missing or unknown (run `nudo login`)
 error-session-revoked = this device's session was revoked (run `nudo login` to pair it again)
 error-invalid-code = this pairing code is not valid: it may be wrong, expired or already used

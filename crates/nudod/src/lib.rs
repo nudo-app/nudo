@@ -69,7 +69,7 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use nudo_core::Store;
 use tokio::sync::{broadcast, watch};
 use tower_http::catch_panic::CatchPanicLayer;
@@ -238,6 +238,7 @@ pub fn router(state: AppState) -> Router {
         .route("/projects/{id}/paths", post(projects::link_path))
         .route("/projects/{id}/move", post(projects::move_project))
         .route("/projects/{id}/rekey", post(projects::rekey_project))
+        .route("/projects/{id}/stages", put(projects::set_stages))
         .route("/projects/{id}/completions", get(projects::completions))
         .route("/tasks", get(tasks::list_tasks).post(tasks::add_task))
         .route("/tasks/count", get(tasks::count_tasks))

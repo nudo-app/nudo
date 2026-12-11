@@ -12,10 +12,11 @@ use std::collections::BTreeMap;
 use nudo_core::api::{
     AddComment, AddDependency, AddLink, CreatePairing, Device, EditComment, ErrorBody, Event,
     EventEnvelope, Health, PairRequest, Paired, Pairing, RenameProjectRequest, ReorderRequest,
+    SetStages,
 };
 use nudo_core::model::{
-    Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit, Task,
-    TaskCount, TaskLink, TaskPatch, TaskRef,
+    Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit,
+    StageDef, Task, TaskCount, TaskLink, TaskPatch, TaskRef,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -71,6 +72,10 @@ fn project(kind: &str) -> Value {
     json!({
         "id": id(1), "key": "github:github.com/o/nudo", "name": "nudo", "kind": kind,
         "created_at": T0, "updated_at": T1, "archived_at": null,
+        "stages": [
+            { "id": "open", "name": null, "color": "5fffff", "color_light": "008787", "blink": false },
+            { "id": "needs-input", "name": "Waiting", "color": "ff8787", "color_light": null, "blink": true },
+        ],
     })
 }
 
@@ -268,6 +273,23 @@ fn requests() -> Vec<(&'static str, Value)> {
         (
             "rename_project",
             exact::<RenameProjectRequest>(json!({ "name": "new" })),
+        ),
+        (
+            "stage_def",
+            exact::<StageDef>(json!({
+                "id": "in-progress", "name": "Doing", "color": "5fafff", "color_light": "005fd7",
+                "blink": true,
+            })),
+        ),
+        (
+            "set_stages",
+            exact::<SetStages>(json!({
+                "stages": [
+                    { "id": "open", "name": null, "color": "5fffff", "color_light": "008787", "blink": false },
+                    { "id": "needs-input", "name": null, "color": "ff8787", "color_light": null, "blink": false },
+                ],
+                "moves": { "preparing": "open", "ready": null },
+            })),
         ),
     ]
 }
