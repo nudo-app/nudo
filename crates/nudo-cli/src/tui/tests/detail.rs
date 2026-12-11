@@ -345,11 +345,17 @@ fn help_scrolls_when_it_does_not_fit() {
     let screen = render(&mut f.app, 60, 12);
     assert!(screen.contains("quit"), "{screen}");
 
-    // A taller window brings the offset back, and any key closes the help again.
+    // A taller window brings the offset back; movement keeps the help open and any other
+    // key closes it.
     let screen = render(&mut f.app, 60, 80);
     assert!(screen.contains("esc close"), "{screen}");
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Down));
+    assert!(
+        matches!(f.app.modal(), Modal::Help(_)),
+        "it fits, down keeps it open"
+    );
+    f.app.handle_key(key(KeyCode::Char('x')));
     assert_eq!(*f.app.modal(), Modal::None);
 
     // It opens at the top, and a key that does not move closes it.
@@ -366,7 +372,12 @@ fn help_and_detail_render() {
     f.app.handle_key(key(KeyCode::Char('?')));
     assert!(render(&mut f.app, 100, 80).contains("esc close"));
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(*f.app.modal(), Modal::None, "any key closes help");
+    assert!(
+        matches!(f.app.modal(), Modal::Help(_)),
+        "down keeps help open"
+    );
+    f.app.handle_key(key(KeyCode::Char('x')));
+    assert_eq!(*f.app.modal(), Modal::None, "any other key closes help");
 
     f.app.handle_key(key(KeyCode::Char('?')));
     let screen = render(&mut f.app, 127, 80);

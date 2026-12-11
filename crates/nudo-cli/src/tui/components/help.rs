@@ -1,6 +1,7 @@
 //! The popup that lists the keys, read from the `keymap` table, and scrolls while it does
-//! not fit. It knows nothing of `App`: the keys that scroll it are its own, and any other
-//! key closes it, which the caller does.
+//! not fit. It knows nothing of `App`: the keys that move it are its own (they never close
+//! it, even when it fits, so the wheel, which arrives as `↓`/`↑`, leaves it open), and any
+//! other key closes it, which the caller does.
 
 use std::convert::Infallible;
 
@@ -36,13 +37,10 @@ pub struct HelpScroll {
 }
 
 impl Help {
-    /// While the help does not fit, the keys that move scroll it and are consumed. Any
-    /// other key, and every key while it fits, cancels it.
+    /// The keys that move scroll it, within `[0, last]`, and are consumed even when it fits
+    /// in full (then there is nothing to move). Any other key cancels it.
     pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<Infallible> {
         let HelpScroll { offset: line, last } = self.scroll;
-        if last == 0 {
-            return Outcome::Cancel;
-        }
         let line = match keymap::action(key) {
             Some(Action::MoveDown) => line + 1,
             Some(Action::MoveUp) => line.saturating_sub(1),
@@ -207,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn a_taller_window_brings_the_offset_back_and_then_any_key_closes_it() {
+    fn a_taller_window_brings_the_offset_back_and_movement_keeps_it_open() {
         let mut help = Help::default();
         draw(&mut help, 60, 12);
         press(&mut help, KeyCode::End);
@@ -217,7 +215,9 @@ mod tests {
         assert_eq!(help.scroll.offset, 0);
         assert!(screen.contains("esc close"), "{screen}");
         assert!(!screen.contains("↑↓ scroll"), "{screen}");
-        assert_eq!(press(&mut help, KeyCode::Down), Outcome::Cancel);
+        assert_eq!(press(&mut help, KeyCode::Down), Outcome::Consumed);
+        assert_eq!(help.scroll.offset, 0);
+        assert_eq!(press(&mut help, KeyCode::Char('x')), Outcome::Cancel);
     }
 
     #[test]
@@ -230,9 +230,11 @@ mod tests {
     }
 
     #[test]
-    fn before_it_is_drawn_any_key_closes_it() {
+    fn before_it_is_drawn_movement_keeps_it_open_and_other_keys_close_it() {
         let mut help = Help::default();
-        assert_eq!(press(&mut help, KeyCode::Down), Outcome::Cancel);
+        assert_eq!(press(&mut help, KeyCode::Down), Outcome::Consumed);
+        assert_eq!(help.scroll.offset, 0);
+        assert_eq!(press(&mut help, KeyCode::Char('x')), Outcome::Cancel);
     }
 
     #[test]

@@ -435,6 +435,44 @@ fn the_wheel_moves_through_a_popup() {
 }
 
 #[test]
+fn the_wheel_leaves_a_help_that_fits_open() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('?')));
+    screen(&mut f.app, (120, 60));
+    let scroll = f.app.frame_map().help_scroll.expect("the help is drawn");
+    assert_eq!(scroll.last, 0, "the help fits");
+    let popup = f.app.frame_map().popup.unwrap();
+    let inside = (popup.x + 2, popup.y + 2);
+    for kind in [MouseEventKind::ScrollDown, MouseEventKind::ScrollUp] {
+        f.app.handle_mouse(mouse(kind, inside), Instant::now());
+        assert!(matches!(f.app.modal(), Modal::Help(_)), "{kind:?}");
+    }
+}
+
+#[test]
+fn the_wheel_at_the_ends_of_the_help_keeps_it_open() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('?')));
+    screen(&mut f.app, (127, 16));
+    let popup = f.app.frame_map().popup.unwrap();
+    let inside = (popup.x + 2, popup.y + 2);
+    // At the top, one notch up.
+    f.app
+        .handle_mouse(mouse(MouseEventKind::ScrollUp, inside), Instant::now());
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
+    // At the bottom, one notch down.
+    f.app.handle_key(key(KeyCode::End));
+    screen(&mut f.app, (127, 16));
+    let last = f.app.frame_map().help_scroll.unwrap();
+    assert_eq!(last.offset, last.last);
+    f.app
+        .handle_mouse(mouse(MouseEventKind::ScrollDown, inside), Instant::now());
+    screen(&mut f.app, (127, 16));
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
+    assert_eq!(f.app.frame_map().help_scroll.unwrap().offset, last.last);
+}
+
+#[test]
 fn a_click_on_a_row_of_the_label_filter_checks_it() {
     let mut f = fixture();
     super::labels::give_labels(&mut f.app, f.late, &[("bug", "d93f0b"), ("ui", "fbca04")]);

@@ -40,11 +40,13 @@ fn drawing_changes_nothing_until_the_frame_is_kept() {
     assert!(map.list.is_some() && map.help_scroll.is_some());
     assert_eq!(f.app.scroll(), scroll, "the app has not taken it in");
     assert!(f.app.frame_map().list.is_none(), "nothing to click yet");
-    // Not kept, the help is as before any frame: any key closes it.
+    // Not kept, the help is as before any frame: a key that does not
+    // move closes it.
     let mut unkept = fixture();
     unkept.press(KeyCode::Char('?'));
     draw_only(&unkept.app, 100, 10);
     unkept.press(KeyCode::Down);
+    unkept.press(KeyCode::Char('x'));
     assert_eq!(*unkept.app.modal(), Modal::None);
 
     f.app.drawn(map);
@@ -162,7 +164,10 @@ fn the_help_scroll_is_capped_by_a_taller_frame() {
         screen.contains("move (open task"),
         "back to the top:\n{screen}"
     );
-    // Everything fits, so there is nothing to scroll and the next key closes it.
+    // Everything fits, so there is nothing to scroll: movement keeps it open and the next
+    // other key closes it.
     f.press(KeyCode::Up);
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
+    f.press(KeyCode::Char('x'));
     assert_eq!(*f.app.modal(), Modal::None);
 }
