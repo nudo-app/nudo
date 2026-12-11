@@ -524,7 +524,7 @@ fn set_notes(app: &mut App, id: TaskId, text: String) -> Option<Effect> {
             None
         }
         Some(task) if task.notes_md == text => None,
-        Some(_) => Some(Effect::SetNotes(id, text)),
+        Some(_) => Some(Effect::set_notes(app, id, text)),
     }
 }
 

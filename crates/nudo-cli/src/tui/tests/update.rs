@@ -276,7 +276,7 @@ fn notes_go_to_the_server_only_when_they_changed() {
     type_text(&mut f.app, "!");
     assert_eq!(
         f.update(key_msg(key(KeyCode::Enter))),
-        Some(Effect::SetNotes(f.late, "as it was!".into()))
+        Some(notes_effect(f.late, "as it was!", "as it was"))
     );
 }
 

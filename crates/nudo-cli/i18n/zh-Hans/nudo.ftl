@@ -711,6 +711,7 @@ tui-dashboard-hint-close = 关闭
 tui-draft-kept = 草稿已保留；再次打开即可继续
 tui-draft-restored = 草稿已恢复
 tui-error-draft-kept = { $error }；文本已保留为草稿
+tui-notes-changed = 编辑期间备注已被更改；你的文本已保留为草稿，再次打开即可在当前备注上继续
 tui-dashboard-hint-move = 移动
 tui-dashboard-hint-change = 更改
 tui-settings-scope = 这些设置适用于所有项目。

@@ -2,7 +2,7 @@
 
 use nudo_core::model::CommentId;
 
-use super::undo::{run, server, session, status};
+use super::undo::{Server, run, server, session, status};
 use super::*;
 
 fn input_kind(app: &App) -> Option<&InputKind> {
@@ -152,7 +152,7 @@ fn a_failed_write_keeps_the_text_and_n_brings_it_back() {
     select(&mut app, task.id);
     let text = too_long();
     app.store_draft(DraftKey::Notes(task.id), text.clone());
-    run(&s, &mut app, |_| Effect::SetNotes(task.id, text.clone()));
+    run(&s, &mut app, |_| notes_effect(task.id, &text, ""));
     let (footer, error) = status(&app);
     assert!(error);
     assert!(
@@ -216,4 +216,90 @@ fn a_draft_with_line_breaks_reopens_in_the_input_and_the_editor_ignores_it() {
         press(&mut f.app, 'N'),
         Some(Effect::EditInEditor(InEditor::Notes(f.today)))
     );
+}
+
+/// Another client sets the notes of the task behind the app's back.
+fn change_notes_elsewhere(s: &Server, id: TaskId, notes: &str) {
+    let patch = nudo_core::model::TaskPatch {
+        notes_md: Some(notes.into()),
+        ..Default::default()
+    };
+    s.client.edit_task(&id.to_string(), &patch).unwrap();
+}
+
+/// A session with `a` and `n` typed on a fresh task, and the effect of `enter`.
+fn typed_notes(s: &Server, text: &str) -> (App, TaskId, Effect) {
+    let task = s.add("shared");
+    let mut app = session(s);
+    app.handle_key(key(KeyCode::Char('3')));
+    select(&mut app, task.id);
+    press(&mut app, 'n');
+    type_text(&mut app, text);
+    let effect = app.handle_key(key(KeyCode::Enter)).unwrap();
+    (app, task.id, effect)
+}
+
+#[test]
+fn the_notes_save_carries_the_hash_of_the_notes_it_opened_over() {
+    let s = server();
+    let (_, id, effect) = typed_notes(&s, "mine");
+    assert_eq!(effect, notes_effect(id, "mine", ""));
+}
+
+#[test]
+fn notes_changed_elsewhere_are_not_overwritten_and_the_text_stays_a_draft() {
+    let s = server();
+    let (mut app, id, effect) = typed_notes(&s, "mine");
+    change_notes_elsewhere(&s, id, "theirs");
+    run(&s, &mut app, |_| effect);
+
+    let (footer, error) = status(&app);
+    assert!(error);
+    assert!(footer.starts_with("The notes changed while"), "{footer}");
+    assert_eq!(s.task(id).notes_md, "theirs");
+    assert!(app.has_draft(DraftKey::Notes(id)));
+    assert_eq!(app.notes_base(id), None);
+
+    // Opening again brings the draft, over the notes as they are now.
+    crate::tui::load(&s.client, &mut app).unwrap();
+    select(&mut app, id);
+    press(&mut app, 'n');
+    assert_eq!(input_text(&app), "mine");
+    let effect = app.handle_key(key(KeyCode::Enter)).unwrap();
+    assert_eq!(effect, notes_effect(id, "mine", "theirs"));
+    run(&s, &mut app, |_| effect);
+    assert_eq!(s.task(id).notes_md, "mine");
+    assert!(!app.has_draft(DraftKey::Notes(id)));
+    assert_eq!(app.notes_base(id), None);
+}
+
+#[test]
+fn a_live_update_of_the_notes_does_not_move_the_base() {
+    let s = server();
+    let (mut app, id, effect) = typed_notes(&s, "mine");
+    change_notes_elsewhere(&s, id, "theirs");
+    // The app learns of the change before the save goes out.
+    crate::tui::load(&s.client, &mut app).unwrap();
+    run(&s, &mut app, |_| effect);
+    assert_eq!(s.task(id).notes_md, "theirs");
+    assert!(status(&app).0.starts_with("The notes changed while"));
+}
+
+#[test]
+fn the_editor_save_is_checked_against_the_notes_it_opened() {
+    let s = server();
+    let task = s.add("shared");
+    let mut app = session(&s);
+    app.handle_key(key(KeyCode::Char('3')));
+    select(&mut app, task.id);
+    let effect =
+        crate::tui::runtime::write::from_editor(&mut app, InEditor::Notes(task.id), |_, _| {
+            Ok(Some("edited".into()))
+        })
+        .unwrap();
+    assert_eq!(effect, notes_effect(task.id, "edited", ""));
+    change_notes_elsewhere(&s, task.id, "theirs");
+    run(&s, &mut app, |_| effect);
+    assert_eq!(s.task(task.id).notes_md, "theirs");
+    assert!(app.has_draft(DraftKey::Notes(task.id)));
 }

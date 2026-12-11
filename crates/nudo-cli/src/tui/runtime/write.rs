@@ -119,15 +119,21 @@ pub fn from_editor(
     what: InEditor,
     edit: impl FnOnce(&App, InEditor) -> Result<Option<String>>,
 ) -> Option<Effect> {
+    if let InEditor::Notes(id) = what {
+        // The editor opens the notes on screen, so the save is checked against them.
+        app.open_notes_base(id, true);
+    }
     match edit(app, what) {
         Ok(text) => text
             .and_then(|text| match what {
-                InEditor::Notes(id) => Some(Effect::SetNotes(id, text)),
+                InEditor::Notes(id) => Some(Effect::set_notes(app, id, text)),
                 InEditor::Comment(id) => app.comment_edit(id, text.trim_end().to_owned()),
             })
             // The editor's text is kept like an input's, until the write succeeds.
             .inspect(|effect| match effect {
-                Effect::SetNotes(id, text) => app.store_draft(DraftKey::Notes(*id), text.clone()),
+                Effect::SetNotes { id, notes, .. } => {
+                    app.store_draft(DraftKey::Notes(*id), notes.clone());
+                }
                 Effect::EditComment { id, body } => {
                     app.store_draft(DraftKey::EditComment(*id), body.clone());
                 }
@@ -245,8 +251,15 @@ fn failed(app: &mut App, pending: &PendingWrite, e: &Error, writes: bool) {
     } else {
         failure(pending, e, writes)
     };
-    if pending.draft.is_some() {
-        why = fl!("tui-error-draft-kept", error = why);
+    match pending.draft {
+        Some(DraftKey::Notes(id)) if e.code() == "notes_changed" => {
+            // The next editing opens over the notes as they are now, with this text as its
+            // draft.
+            app.drop_notes_base(id);
+            why = fl!("tui-notes-changed");
+        }
+        Some(_) => why = fl!("tui-error-draft-kept", error = why),
+        None => {}
     }
     // A setting that was refused comes back in its input, as typed, with the reason above.
     if let Some((kind, text)) = &pending.retype

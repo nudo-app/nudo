@@ -987,6 +987,7 @@ tui-dashboard-hint-close = close
 tui-draft-kept = Draft kept; open it again to continue
 tui-draft-restored = Draft restored
 tui-error-draft-kept = { $error }; the text is kept as a draft
+tui-notes-changed = The notes changed while you were editing them; your text is kept as a draft, open it again to continue over the current notes
 tui-dashboard-hint-move = move
 tui-dashboard-hint-change = change
 tui-settings-scope = These settings apply to every project.

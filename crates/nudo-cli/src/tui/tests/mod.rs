@@ -37,6 +37,16 @@ fn without_band_end(screen: &str) -> Vec<&str> {
     lines
 }
 
+/// The effect that saves `notes` over notes that were `saved` when the editing opened.
+fn notes_effect(id: TaskId, notes: &str, saved: &str) -> Effect {
+    Effect::SetNotes {
+        id,
+        notes: notes.into(),
+        base: Some(nudo_core::model::notes_hash(saved)),
+        author: String::new(),
+    }
+}
+
 fn day(s: &str) -> NaiveDate {
     s.parse().unwrap()
 }

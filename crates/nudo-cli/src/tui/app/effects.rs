@@ -39,6 +39,17 @@ impl Effect {
         }
     }
 
+    /// Saves `notes` as the notes of the task `id`, checked against the notes its editing
+    /// opened over and written by the app's author.
+    pub fn set_notes(app: &App, id: TaskId, notes: String) -> Self {
+        Self::SetNotes {
+            id,
+            notes,
+            base: app.notes_base(id),
+            author: app.author().to_string(),
+        }
+    }
+
     /// Writes the whole due value of the task `id`: the date and the time, or neither
     /// with `None` as the date.
     pub fn set_due_at(

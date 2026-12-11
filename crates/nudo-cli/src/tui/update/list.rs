@@ -255,7 +255,10 @@ fn edit(app: &mut App, action: Action, task: &Task) -> Option<Effect> {
         Action::EditNotes
             if !task.notes_md.contains(['\n', '\r']) || app.has_draft(DraftKey::Notes(task.id)) =>
         {
-            app.input_with_draft(InputKind::Notes(task.id), &task.notes_md)
+            let input = app.input_with_draft(InputKind::Notes(task.id), &task.notes_md);
+            // A draft that was dropped for being what is saved has no base to keep.
+            app.open_notes_base(task.id, !app.has_draft(DraftKey::Notes(task.id)));
+            input
         }
         Action::EditNotes | Action::EditNotesExternal => {
             return Some(Effect::EditInEditor(InEditor::Notes(task.id)));

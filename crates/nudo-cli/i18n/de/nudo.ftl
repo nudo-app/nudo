@@ -747,6 +747,7 @@ tui-dashboard-hint-close = schließen
 tui-draft-kept = Entwurf gespeichert; öffne ihn erneut, um weiterzumachen
 tui-draft-restored = Entwurf wiederhergestellt
 tui-error-draft-kept = { $error }; der Text bleibt als Entwurf erhalten
+tui-notes-changed = Die Notizen wurden während der Bearbeitung geändert; dein Text bleibt als Entwurf erhalten, öffne ihn erneut, um die aktuellen Notizen zu sehen
 tui-dashboard-hint-move = bewegen
 tui-dashboard-hint-change = ändern
 tui-settings-scope = Diese Einstellungen gelten für alle Projekte.

@@ -541,7 +541,7 @@ fn n_opens_the_notes_in_an_input_and_enter_saves_them() {
     type_text(&mut f.app, "call Ana");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Effect::SetNotes(f.later, "call Ana".into()))
+        Some(notes_effect(f.later, "call Ana", ""))
     );
     assert_eq!(*f.app.modal(), Modal::None);
 
@@ -554,7 +554,7 @@ fn n_opens_the_notes_in_an_input_and_enter_saves_them() {
     type_text(&mut f.app, " today");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Effect::SetNotes(f.later, "call Ana today".into()))
+        Some(notes_effect(f.later, "call Ana today", "call Ana"))
     );
 }
 
@@ -686,7 +686,7 @@ fn the_notes_take_new_lines_with_shift_alt_enter_and_ctrl_j() {
     type_text(&mut f.app, "d");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Effect::SetNotes(f.later, "a\nb\nc\n\nd".into()))
+        Some(notes_effect(f.later, "a\nb\nc\n\nd", ""))
     );
 }
 
@@ -700,7 +700,7 @@ fn only_the_end_of_the_notes_is_trimmed() {
     type_text(&mut f.app, "  ");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Effect::SetNotes(f.later, "  - item\n\n    indented".into()))
+        Some(notes_effect(f.later, "  - item\n\n    indented", ""))
     );
 
     // The write succeeded, which drops the draft.
@@ -714,7 +714,7 @@ fn only_the_end_of_the_notes_is_trimmed() {
     type_text(&mut f.app, "  ");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Effect::SetNotes(f.later, String::new()))
+        Some(notes_effect(f.later, "", "x"))
     );
 }
 

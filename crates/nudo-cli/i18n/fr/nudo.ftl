@@ -755,6 +755,7 @@ tui-dashboard-hint-close = fermer
 tui-draft-kept = Brouillon conservé ; rouvrez-le pour continuer
 tui-draft-restored = Brouillon restauré
 tui-error-draft-kept = { $error } ; le texte est conservé comme brouillon
+tui-notes-changed = Les notes ont changé pendant que vous les modifiiez ; votre texte est conservé comme brouillon, rouvrez-le pour continuer sur les notes actuelles
 tui-dashboard-hint-move = déplacer
 tui-dashboard-hint-change = changer
 tui-settings-scope = Ces réglages valent pour tous les projets.

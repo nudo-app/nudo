@@ -71,8 +71,17 @@ pub enum Effect {
         /// The task as the app had it, as for `SetDone`.
         before: Option<Task>,
     },
-    /// The notes, saved as they are.
-    SetNotes(TaskId, String),
+    /// The notes, saved as they are, if they are still the ones the editing started from.
+    SetNotes {
+        id: TaskId,
+        notes: String,
+        /// The [`nudo_core::model::notes_hash`] of the notes the editing opened over: the
+        /// server refuses the write if they are not those any more. `None` when it is not
+        /// known, which writes without checking.
+        base: Option<String>,
+        /// Who writes them, as resolved on the client, for their history; blank sends none.
+        author: String,
+    },
     Move {
         id: TaskId,
         project: ProjectId,
@@ -215,7 +224,7 @@ impl Effect {
             | Self::SetTitle(..)
             | Self::SetStage { .. }
             | Self::SetDue { .. }
-            | Self::SetNotes(..)
+            | Self::SetNotes { .. }
             | Self::Move { .. }
             | Self::Reparent { .. }
             | Self::Delete(_)

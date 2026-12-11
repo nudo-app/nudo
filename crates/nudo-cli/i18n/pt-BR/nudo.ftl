@@ -755,6 +755,7 @@ tui-dashboard-hint-close = fechar
 tui-draft-kept = Rascunho guardado; abra de novo para continuar
 tui-draft-restored = Rascunho restaurado
 tui-error-draft-kept = { $error }; o texto fica guardado como rascunho
+tui-notes-changed = As notas mudaram enquanto você as editava; seu texto fica guardado como rascunho, abra de novo para continuar sobre as notas atuais
 tui-dashboard-hint-move = mover
 tui-dashboard-hint-change = alterar
 tui-settings-scope = Estas configurações valem para todos os projetos.

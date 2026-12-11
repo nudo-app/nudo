@@ -711,6 +711,7 @@ tui-dashboard-hint-close = 閉じる
 tui-draft-kept = 下書きを保存しました。開き直すと続きから書けます
 tui-draft-restored = 下書きを復元しました
 tui-error-draft-kept = { $error }。テキストは下書きとして保存されています
+tui-notes-changed = 編集中にノートが変更されました。テキストは下書きとして保存されています。開き直すと現在のノートに続けて編集できます
 tui-dashboard-hint-move = 移動
 tui-dashboard-hint-change = 変更
 tui-settings-scope = この設定はすべてのプロジェクトに適用されます。

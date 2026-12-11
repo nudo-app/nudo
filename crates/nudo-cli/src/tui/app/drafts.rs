@@ -34,7 +34,7 @@ impl DraftKey {
     /// The draft that a write closes once it succeeds.
     pub fn of_effect(effect: &Effect) -> Option<Self> {
         match effect {
-            Effect::SetNotes(id, _) => Some(Self::Notes(*id)),
+            Effect::SetNotes { id, .. } => Some(Self::Notes(*id)),
             Effect::AddComment {
                 reply_to: Some(comment),
                 ..
@@ -48,19 +48,27 @@ impl DraftKey {
 
 /// The drafts of the session.
 #[derive(Debug, Default)]
-pub struct Drafts(HashMap<DraftKey, String>);
+pub struct Drafts {
+    texts: HashMap<DraftKey, String>,
+    /// For the notes of a task being edited: the hash of the notes the editing started from,
+    /// which the save sends so that notes changed by someone else are not overwritten.
+    bases: HashMap<TaskId, String>,
+}
 
 impl Drafts {
     pub(super) fn get(&self, key: DraftKey) -> Option<&str> {
-        self.0.get(&key).map(String::as_str)
+        self.texts.get(&key).map(String::as_str)
     }
 
     pub(super) fn store(&mut self, key: DraftKey, text: String) {
-        self.0.insert(key, text);
+        self.texts.insert(key, text);
     }
 
     pub(super) fn remove(&mut self, key: DraftKey) {
-        self.0.remove(&key);
+        self.texts.remove(&key);
+        if let DraftKey::Notes(id) = key {
+            self.bases.remove(&id);
+        }
     }
 }
 
@@ -78,6 +86,34 @@ impl App {
     /// Keeps `text` as the draft of `key`.
     pub fn store_draft(&mut self, key: DraftKey, text: String) {
         self.session.drafts_mut().store(key, text);
+    }
+
+    /// Takes the notes on screen of task `id` as the base of the editing that opens. A draft
+    /// that still has its base keeps it: its text was written over those older notes, and the
+    /// save is checked against them. `fresh` starts over, as the editor always opens the
+    /// notes on screen.
+    pub fn open_notes_base(&mut self, id: TaskId, fresh: bool) {
+        let Some(task) = self.task(id) else {
+            return;
+        };
+        let hash = nudo_core::model::notes_hash(&task.notes_md);
+        let bases = &mut self.session.drafts_mut().bases;
+        if fresh {
+            bases.insert(id, hash);
+        } else {
+            bases.entry(id).or_insert(hash);
+        }
+    }
+
+    /// The hash of the notes the editing of task `id` started from.
+    pub fn notes_base(&self, id: TaskId) -> Option<String> {
+        self.session().drafts().bases.get(&id).cloned()
+    }
+
+    /// Forgets the base of task `id`, so that the next editing takes the current notes. The
+    /// draft stays.
+    pub fn drop_notes_base(&mut self, id: TaskId) {
+        self.session.drafts_mut().bases.remove(&id);
     }
 
     /// Forgets the draft of `key`.

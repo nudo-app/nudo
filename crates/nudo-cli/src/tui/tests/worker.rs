@@ -1871,7 +1871,7 @@ fn all_effects() -> Vec<Effect> {
             time: DueTime::Keep,
             before: None,
         },
-        Effect::SetNotes(id, "x".into()),
+        notes_effect(id, "x", ""),
         Effect::Move {
             id,
             project,
@@ -1957,7 +1957,7 @@ fn all_effects() -> Vec<Effect> {
             | Effect::SetTitle(..)
             | Effect::SetStage { .. }
             | Effect::SetDue { .. }
-            | Effect::SetNotes(..)
+            | Effect::SetNotes { .. }
             | Effect::Move { .. }
             | Effect::Reparent { .. }
             | Effect::AskLabels { .. }
@@ -2070,10 +2070,7 @@ fn notes_in_the_editor(edited: crate::error::Result<Option<String>>) -> (Fake, O
 fn the_editor_runs_on_the_main_thread() {
     let (w, opened) = notes_in_the_editor(Ok(Some("call Ana".into())));
     assert_eq!(opened, Some(InEditor::Notes(w.f.later)));
-    assert_eq!(
-        w.effects(),
-        [Effect::SetNotes(w.f.later, "call Ana".into())]
-    );
+    assert_eq!(w.effects(), [notes_effect(w.f.later, "call Ana", "")]);
     assert!(w.worker.saving());
 
     // Unchanged: nothing goes, and nothing holds the keys.

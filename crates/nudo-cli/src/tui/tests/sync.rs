@@ -146,7 +146,7 @@ fn every_write_of_the_tui_counts_as_its_own() {
         &|_| Effect::SetTitle(first.id, "renamed".into()),
         &|app| Effect::set_due(app, first.id, Some(day("2026-11-02"))),
         &|app| Effect::set_due(app, first.id, None),
-        &|_| Effect::SetNotes(first.id, "notes".into()),
+        &|_| notes_effect(first.id, "notes", ""),
         &|_| Effect::Reorder(second.id, Anchor::Before(first.id)),
         &|app| Effect::move_to(app, first.id, other),
     ];

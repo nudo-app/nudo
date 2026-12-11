@@ -757,6 +757,7 @@ tui-dashboard-hint-close = cerrar
 tui-draft-kept = Borrador guardado; ábrelo de nuevo para continuar
 tui-draft-restored = Borrador recuperado
 tui-error-draft-kept = { $error }; el texto se guarda como borrador
+tui-notes-changed = Las notas cambiaron mientras las editabas; tu texto se guarda como borrador, ábrelo de nuevo para continuar sobre las notas actuales
 tui-dashboard-hint-move = mover
 tui-dashboard-hint-change = cambiar
 tui-settings-scope = Estos ajustes valen para todos los proyectos.

@@ -765,6 +765,7 @@ tui-dashboard-hint-close = закрыть
 tui-draft-kept = Черновик сохранён; откройте его снова, чтобы продолжить
 tui-draft-restored = Черновик восстановлен
 tui-error-draft-kept = { $error }; текст сохранён как черновик
+tui-notes-changed = Заметки изменились, пока вы их редактировали; ваш текст сохранён как черновик, откройте его снова, чтобы продолжить с текущими заметками
 tui-dashboard-hint-move = перейти
 tui-dashboard-hint-change = изменить
 tui-settings-scope = Эти настройки действуют для всех проектов.

@@ -190,10 +190,12 @@ impl Effect {
                 time,
                 before,
             } => set_due(client, id, due, time, before),
-            Self::SetNotes(id, notes) => {
-                edit(client, id, |patch| patch.notes_md = Some(notes))?;
-                Ok(feedback(Feedback::NotesSaved))
-            }
+            Self::SetNotes {
+                id,
+                notes,
+                base,
+                author,
+            } => super::notes::save(client, id, notes, base, author),
             Self::Move {
                 id,
                 project,

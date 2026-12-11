@@ -72,7 +72,7 @@ fn every_effect_says_what_it_did() {
         "Taken back from agents"
     );
     assert_eq!(
-        says(&|_| Effect::SetNotes(task.id, "call Ana".into())),
+        says(&|_| notes_effect(task.id, "call Ana", "")),
         "Notes saved"
     );
     assert_eq!(
