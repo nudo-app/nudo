@@ -11,7 +11,7 @@ description: "100x22: all four show `○`; `in-progress` and `on-review` in thei
 |│  ● host:7878                 ││                                                                  █|
 |│───────────────────────────── ││ ⏷ Today  2                                                       █|
 |│  Today                     3 ││  ○ due today                                                   ⏶ █|
-|│  Upcoming                  2 ││  │ ϟ preparing                                                   █|
+|│  Upcoming                  2 ││  │ ϟ planning                                                    █|
 |│  All                       7 ││  ╰──○ a subtask                                                  █|
 |│───────────────────────────── ││       ϟ in review                                                █|
 |│  Inbox                       ││                                                                  █|

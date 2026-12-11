@@ -159,7 +159,7 @@ fn the_selection_moves_with_the_arrows_and_stops_at_the_ends() {
     assert_eq!(selected(&f), StageId::OPEN);
     f.press(KeyCode::Down);
     f.press(KeyCode::Down);
-    assert_eq!(selected(&f), StageId::PREPARING);
+    assert_eq!(selected(&f), StageId::PLANNING);
     f.press(KeyCode::Up);
     assert_eq!(selected(&f), StageId::NEEDS_INPUT);
     for _ in 0..10 {
@@ -356,7 +356,7 @@ fn deleting_a_stage_with_tasks_asks_where_they_go() {
         [
             Some(StageId::OPEN),
             Some(StageId::NEEDS_INPUT),
-            Some(StageId::PREPARING),
+            Some(StageId::PLANNING),
             Some(StageId::IN_PROGRESS),
             Some(StageId::ON_REVIEW),
             None

@@ -1,7 +1,7 @@
 {
   "json": {
     "moves": {
-      "preparing": "open",
+      "planning": "open",
       "ready": null
     },
     "stages": [

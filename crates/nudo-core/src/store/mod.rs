@@ -500,6 +500,15 @@ mod tests {
         (dir, path)
     }
 
+    /// Applies the migrations up to `version` and no further.
+    fn migrate_to(path: &std::path::Path, version: i32) {
+        let mut conn = rusqlite::Connection::open(path).unwrap();
+        embedded::migrations::runner()
+            .set_target(refinery::Target::Version(version))
+            .run(&mut conn)
+            .unwrap();
+    }
+
     /// `(id, stage, completed_from, updated_at)`; `completed_from` is read from V14 on.
     fn raw_stages(path: &std::path::Path) -> Vec<(String, String, Option<String>, String)> {
         let conn = rusqlite::Connection::open(path).unwrap();
@@ -557,8 +566,7 @@ mod tests {
                 ("e", "needs-input", Some("ready"), true),
             ],
         );
-        let store = Store::open(&path).unwrap();
-        drop(store);
+        migrate_to(&path, 17);
 
         let rows = raw_stages(&path);
         let seen: Vec<(&str, Option<&str>)> = rows
@@ -608,10 +616,10 @@ mod tests {
         }
         drop(conn);
 
-        let store = Store::open(&path).unwrap();
+        migrate_to(&path, 18);
+        let conn = rusqlite::Connection::open(&path).unwrap();
         let ids = |project: &str| -> Vec<String> {
-            let mut stmt = store
-                .conn
+            let mut stmt = conn
                 .prepare("SELECT id FROM project_stages WHERE project_id = ?1 ORDER BY position")
                 .unwrap();
             stmt.query_map([project], |r| r.get(0))
@@ -631,6 +639,77 @@ mod tests {
         assert_eq!(ids("p-q"), Vec::<String>::new());
         assert_eq!(ids("p-r"), template);
         assert_eq!(ids("p-s"), template);
+    }
+
+    #[test]
+    fn the_planning_migration_renames_preparing_in_stages_and_tasks() {
+        let (_dir, path) = database_at(
+            20,
+            &[
+                ("a", "preparing", None, false),
+                ("b", "preparing", None, true),
+                ("c", "ready", Some("preparing"), false),
+                ("d", "open", None, false),
+            ],
+        );
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        // `p` uses the template (with an own name and colour for `preparing`); `q` also has
+        // an own `planning` stage and a task in `preparing`.
+        conn.execute_batch(
+            "INSERT INTO project_stages (project_id, id, name, color, color_light, blink, position)
+             VALUES ('p', 'open', 'open', 1, 1, 0, 0), ('p', 'needs-input', 'needs-input', 1, 1, 0, 1),
+                    ('p', 'preparing', 'Prep', 1234, 1234, 0, 2), ('p', 'ready', 'ready', 1, 1, 0, 3);
+             INSERT INTO projects (id, key, name, kind, created_at, updated_at)
+             VALUES ('q', 'q', 'q', 'dir', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+             INSERT INTO project_stages (project_id, id, name, color, color_light, blink, position)
+             VALUES ('q', 'open', 'open', 1, 1, 0, 0), ('q', 'preparing', 'preparing', 2, 2, 0, 1),
+                    ('q', 'planning', 'planning', 3, 3, 0, 2);
+             INSERT INTO tasks (id, project_id, title, position, created_at, updated_at, stage, completed_from, stage_entered_at)
+             VALUES ('e', 'q', 'e', 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'preparing', 'preparing', '2026-01-03T00:00:00Z');
+             UPDATE tasks SET stage_entered_at = '2026-01-03T00:00:00Z' WHERE id IN ('a', 'b');",
+        )
+        .unwrap();
+        drop(conn);
+
+        drop(Store::open(&path).unwrap());
+
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        let rows = raw_stages(&path);
+        let by_id = |id: &str| rows.iter().find(|t| t.0 == id).unwrap();
+        assert_eq!(by_id("a").1, "planning");
+        assert_eq!(by_id("b").1, "planning");
+        assert_eq!(by_id("c").2.as_deref(), Some("planning"));
+        assert_eq!(by_id("d").1, "open");
+        assert_eq!(
+            (by_id("e").1.as_str(), by_id("e").2.as_deref()),
+            ("preparing", Some("preparing"))
+        );
+        assert!(rows.iter().all(|t| t.3 == "2026-01-01T00:00:00Z"));
+        let entered: String = conn
+            .query_row(
+                "SELECT stage_entered_at FROM tasks WHERE id = 'b'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(entered, "2026-01-03T00:00:00Z");
+
+        let stage = |project: &str, id: &str| -> Option<(String, i64, i64)> {
+            conn.query_row(
+                "SELECT name, color, position FROM project_stages WHERE project_id = ?1 AND id = ?2",
+                [project, id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .ok()
+        };
+        let renamed = stage("p", "planning").unwrap();
+        assert_eq!(
+            (renamed.0.as_str(), renamed.1, renamed.2),
+            ("Prep", 1234, 2)
+        );
+        assert_eq!(stage("p", "preparing"), None);
+        assert_eq!(stage("q", "preparing").unwrap().0, "preparing");
+        assert_eq!(stage("q", "planning").unwrap().1, 3);
     }
 
     #[test]

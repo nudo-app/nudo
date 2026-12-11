@@ -152,7 +152,7 @@ mod tests {
             [
                 "open",
                 "needs-input",
-                "preparing",
+                "planning",
                 "ready",
                 "in-progress",
                 "on-review"
@@ -187,7 +187,7 @@ mod tests {
         let down = moved(&list, StageId::OPEN, false);
         assert_eq!(ids(&down)[..2], ["needs-input", "open"]);
         let up = moved(&list, StageId::READY, true);
-        assert_eq!(ids(&up)[2..4], ["ready", "preparing"]);
+        assert_eq!(ids(&up)[2..4], ["ready", "planning"]);
         let gone = StageId::parse("zzz").unwrap();
         assert_eq!(moved(&list, gone, true), list);
     }

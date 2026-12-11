@@ -744,7 +744,7 @@ cli-theme-valid = { $path } : le thème est valide
 ## Task stages
 
 stage-open = open
-stage-preparing = en préparation
+stage-planning = en planification
 stage-ready = prête
 stage-in-progress = en cours
 stage-on-review = en revue
@@ -882,11 +882,11 @@ error-too-many-stages = un projet a au plus { $max } étapes
 ## TUI : l’onglet Factory du tableau de bord
 
 tui-factory-none = Ce projet n’a pas encore d’usine.
-tui-factory-about = L’usine confie les tâches aux agents par étape : une tâche passe d’une étape à la suivante à mesure qu’elle est préparée, travaillée et relue. Tout projet a open et needs input ; le modèle ajoute le reste.
+tui-factory-about = L’usine confie les tâches aux agents par étape : une tâche passe d’une étape à la suivante à mesure qu’elle est planifiée, travaillée et relue. Tout projet a open et needs input ; le modèle ajoute le reste.
 tui-factory-apply = appliquer ce modèle
 tui-factory-other-flows = Autres flux possibles avec a, d et k/j :
-tui-factory-flow-short = Open › Preparing › In progress › On review
-tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-flow-short = Open › Planning › In progress › On review
+tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = Le serveur ne peut pas configurer les étapes ; mettez nudod à jour
 tui-factory-open = { $count } ouvertes
 tui-factory-blink = clignote

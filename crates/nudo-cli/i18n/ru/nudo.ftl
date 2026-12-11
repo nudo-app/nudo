@@ -754,7 +754,7 @@ cli-theme-valid = { $path }: тема корректна
 ## Task stages
 
 stage-open = open
-stage-preparing = в подготовке
+stage-planning = в планировании
 stage-ready = готова
 stage-in-progress = в работе
 stage-on-review = на ревью
@@ -892,11 +892,11 @@ error-too-many-stages = в проекте не больше { $max } стади�
 ## TUI: вкладка Factory панели проекта
 
 tui-factory-none = В этом проекте ещё нет фабрики.
-tui-factory-about = Фабрика передаёт задачи агентам по этапам: задача переходит от этапа к этапу по мере подготовки, работы и проверки. В каждом проекте есть open и needs input; шаблон добавляет остальное.
+tui-factory-about = Фабрика передаёт задачи агентам по этапам: задача переходит от этапа к этапу по мере планирования, работы и проверки. В каждом проекте есть open и needs input; шаблон добавляет остальное.
 tui-factory-apply = применить этот шаблон
 tui-factory-other-flows = Другие потоки, которые можно собрать с помощью a, d и k/j:
-tui-factory-flow-short = Open › Preparing › In progress › On review
-tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-flow-short = Open › Planning › In progress › On review
+tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = Сервер не умеет настраивать этапы; обновите nudod
 tui-factory-open = { $count } открыто
 tui-factory-blink = мигает

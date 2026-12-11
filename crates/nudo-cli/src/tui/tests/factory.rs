@@ -420,7 +420,7 @@ fn what_was_completed_from_another_stage_or_from_none_stays_out() {
             (f.late, Some(StageId::NEEDS_INPUT), "2026-10-19"),
             (f.later, Some(StageId::READY), "2026-10-19"),
             (f.today, Some(StageId::OPEN), "2026-10-19"),
-            (f.child, Some(StageId::PREPARING), "2026-10-19"),
+            (f.child, Some(StageId::PLANNING), "2026-10-19"),
         ],
     );
     assert_eq!(done_section(&f.app), Some(0));
@@ -552,14 +552,14 @@ fn the_sections_are_the_union_of_the_visible_projects_stages_in_sidebar_order() 
     f.press(KeyCode::Char('f'));
     assert_eq!(
         stage_ids(&f.app),
-        ["open", "needs-input", "qa", "ready", "preparing"],
+        ["open", "needs-input", "qa", "ready", "planning"],
         "the view of every project"
     );
     // A project's view has only that project's.
     f.app.open_view(View::Project(f.nudo));
     assert_eq!(stage_ids(&f.app), ["open", "needs-input", "qa", "ready"]);
     f.app.open_view(View::Project(f.other));
-    assert_eq!(stage_ids(&f.app), ["open", "needs-input", "preparing"]);
+    assert_eq!(stage_ids(&f.app), ["open", "needs-input", "planning"]);
 }
 
 #[test]

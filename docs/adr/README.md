@@ -168,3 +168,4 @@ What follows, good and bad, including what is not built yet.
 | [0123](0123-every-projects-dashboard-shows-the-stats-of-every-project.md) | Every project's dashboard shows the stats of every project | 2026-12-11 | Accepted; amends 0119 and extends 0088 |
 | [0124](0124-several-remote-servers-are-kept-each-with-its-own-token.md) | Several remote servers are kept, each with its own token | 2026-12-11 | Accepted; amends 0122 and 0048 |
 | [0125](0125-the-sidebar-searches-its-projects-and-g-goes.md) | The sidebar searches its projects, and `g` goes | 2026-12-11 | Accepted; amends 0052 and 0086 |
+| [0126](0126-the-preparing-stage-is-called-planning.md) | The preparing stage is called planning | 2026-12-11 | Accepted; amends 0112 |

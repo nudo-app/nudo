@@ -60,7 +60,7 @@ pub fn stage_name(stage: StageId) -> String {
     match stage {
         StageId::OPEN => fl!("stage-open"),
         StageId::NEEDS_INPUT => fl!("stage-needs-input"),
-        StageId::PREPARING => fl!("stage-preparing"),
+        StageId::PLANNING => fl!("stage-planning"),
         StageId::READY => fl!("stage-ready"),
         StageId::IN_PROGRESS => fl!("stage-in-progress"),
         StageId::ON_REVIEW => fl!("stage-on-review"),

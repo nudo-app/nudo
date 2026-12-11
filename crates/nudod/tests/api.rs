@@ -105,7 +105,7 @@ fn factory() -> Vec<Value> {
     let defs = [
         ("open", "5fffff", false),
         ("needs-input", "ff8787", false),
-        ("preparing", "ffff00", false),
+        ("planning", "ffff00", false),
         ("ready", "00d75f", false),
         ("in-progress", "5fafff", true),
         ("on-review", "ffff00", true),
@@ -1124,10 +1124,10 @@ async fn a_task_has_a_stage_that_the_api_sets_filters_and_completing_clears() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
 
     // A new task may carry one, and a patch with `null` clears it.
-    let body = json!({ "project_id": project_id, "title": "born", "stage": "preparing" });
+    let body = json!({ "project_id": project_id, "title": "born", "stage": "planning" });
     let (status, born) = call(&app, "POST", "/tasks", Some(body)).await;
     assert_eq!(status, StatusCode::CREATED, "{born}");
-    assert_eq!(born["stage"], "preparing");
+    assert_eq!(born["stage"], "planning");
     let uri = format!("/tasks/{}", born["id"].as_str().unwrap());
     let (_, cleared) = call(&app, "PATCH", &uri, Some(json!({ "stage": null }))).await;
     assert_eq!(cleared["stage"], Value::Null);
@@ -1173,7 +1173,7 @@ async fn a_project_has_the_mandatory_stages_until_it_sets_its_own() {
     assert_eq!(err["reason"], "stage_not_in_project");
     assert_eq!(
         err["args"]["valid"],
-        "open, needs-input, preparing, ready, in-progress, on-review"
+        "open, needs-input, planning, ready, in-progress, on-review"
     );
 
     // Back to the mandatory ones: the task must say where it goes.
@@ -1181,7 +1181,7 @@ async fn a_project_has_the_mandatory_stages_until_it_sets_its_own() {
     let (status, err) = call(&app, "PUT", &uri, Some(json!({ "stages": mandatory }))).await;
     assert_eq!(status, StatusCode::CONFLICT, "{err}");
     assert_eq!(err["code"], "stage_in_use");
-    let moves = json!({ "ready": null, "preparing": null, "in-progress": null, "on-review": null });
+    let moves = json!({ "ready": null, "planning": null, "in-progress": null, "on-review": null });
     let body = json!({ "stages": mandatory, "moves": moves });
     let (status, set) = call(&app, "PUT", &uri, Some(body)).await;
     assert_eq!(status, StatusCode::OK, "{set}");
@@ -1238,7 +1238,7 @@ async fn setting_stages_refuses_what_is_not_a_valid_list() {
 
     // A move from a stage that stays, or to one that goes, is refused.
     give_factory(&app, &project_id).await;
-    let body = json!({ "stages": without("ready"), "moves": { "preparing": null } });
+    let body = json!({ "stages": without("ready"), "moves": { "planning": null } });
     assert_eq!(
         call(&app, "PUT", &uri, Some(body)).await.0,
         StatusCode::BAD_REQUEST
@@ -1256,7 +1256,7 @@ async fn setting_stages_announces_the_project_and_then_each_task_it_moved() {
     give_factory(&app, &project_id).await;
     let moving = add(&app, &project_id, "moving", None).await;
     let still = add(&app, &project_id, "still", None).await;
-    for (task, stage) in [(&moving, "ready"), (&still, "preparing")] {
+    for (task, stage) in [(&moving, "ready"), (&still, "planning")] {
         let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
         let (status, _) = call(&app, "PATCH", &uri, Some(json!({ "stage": stage }))).await;
         assert_eq!(status, StatusCode::OK);
@@ -1269,7 +1269,7 @@ async fn setting_stages_announces_the_project_and_then_each_task_it_moved() {
         .into_iter()
         .filter(|s| s["id"] != "ready")
         .collect();
-    let body = json!({ "stages": stages, "moves": { "ready": "preparing" } });
+    let body = json!({ "stages": stages, "moves": { "ready": "planning" } });
     let uri = format!("/projects/{project_id}/stages");
     let (status, set) = call(&app, "PUT", &uri, Some(body)).await;
     assert_eq!(status, StatusCode::OK, "{set}");
@@ -1279,7 +1279,7 @@ async fn setting_stages_announces_the_project_and_then_each_task_it_moved() {
     assert_eq!(names, ["project_updated", "task_updated"]);
     assert_eq!(seen[0].1["project"]["id"], project_id.as_str());
     assert_eq!(seen[1].1["task"]["id"], moving["id"]);
-    assert_eq!(seen[1].1["task"]["stage"], "preparing");
+    assert_eq!(seen[1].1["task"]["stage"], "planning");
 }
 
 #[tokio::test]

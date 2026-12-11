@@ -917,13 +917,10 @@ mod tests {
         let new = NewTask {
             project_id,
             title: "n".into(),
-            stage: Some(StageId::PREPARING),
+            stage: Some(StageId::PLANNING),
             ..Default::default()
         };
-        assert_eq!(
-            store.add_task(&new).unwrap().stage,
-            Some(StageId::PREPARING)
-        );
+        assert_eq!(store.add_task(&new).unwrap().stage, Some(StageId::PLANNING));
     }
 
     #[test]
@@ -938,7 +935,7 @@ mod tests {
         let message = err.to_string();
         assert!(message.contains("'wip'"), "{message}");
         assert!(message.contains("in-progress"), "{message}");
-        assert!(message.contains("preparing"), "{message}");
+        assert!(message.contains("planning"), "{message}");
     }
 
     #[test]

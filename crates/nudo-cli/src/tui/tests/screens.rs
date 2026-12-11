@@ -284,19 +284,19 @@ fn the_stage_row_has_the_bolt_of_the_stage_pill_with_icons() {
     f.app.set_icons(true);
     let mut tasks = f.app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().stage =
-        Some(nudo_core::model::StageId::PREPARING);
+        Some(nudo_core::model::StageId::PLANNING);
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     let screen = f.screen();
     let row = screen.lines().find(|l| l.contains("stage")).unwrap();
     assert!(
-        row.contains(&format!("{} preparing", crate::tui::view::icons::AUTO)),
+        row.contains(&format!("{} planning", crate::tui::view::icons::AUTO)),
         "{screen}"
     );
 }
 
-/// `late one` in `in-progress`, `due today` in `preparing` (which does not blink) and `a subtask` in
+/// `late one` in `in-progress`, `due today` in `planning` (which does not blink) and `a subtask` in
 /// `on-review`, drawn in `phase`.
 fn blinking_stages(phase: anim::BlinkPhase) -> Fixture {
     use nudo_core::model::StageId;
@@ -304,7 +304,7 @@ fn blinking_stages(phase: anim::BlinkPhase) -> Fixture {
     let mut tasks = f.app.data().tasks().to_vec();
     for (id, stage) in [
         (f.late, StageId::IN_PROGRESS),
-        (f.today, StageId::PREPARING),
+        (f.today, StageId::PLANNING),
         (f.child, StageId::ON_REVIEW),
         (f.later, StageId::READY),
     ] {
@@ -361,7 +361,7 @@ fn a_task_in_an_unknown_stage_or_completed_has_no_stage_pill() {
     let screen = f.screen();
     assert!(!screen.contains("ϟ unknown"), "{screen}");
     assert!(!screen.contains("ϟ ready"), "{screen}");
-    assert!(screen.contains("ϟ preparing"), "{screen}");
+    assert!(screen.contains("ϟ planning"), "{screen}");
 }
 
 #[test]
@@ -399,7 +399,7 @@ fn stage_marks_in_the_on_phase_of_the_blink() {
     let mut f = blinking_stages(anim::BlinkPhase::On);
     assert_screen(
         "stage_marks_blink_on",
-        "`in-progress` and the `on-review` subtask show `●` in their colours, `preparing` and `ready` show `○`; each stage also has its pill",
+        "`in-progress` and the `on-review` subtask show `●` in their colours, `planning` and `ready` show `○`; each stage also has its pill",
         &mut f,
     );
 }

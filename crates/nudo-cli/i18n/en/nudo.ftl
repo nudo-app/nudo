@@ -976,7 +976,7 @@ cli-theme-valid = { $path }: the theme is valid
 
 # Name of a task stage, shown by the CLI and the TUI.
 stage-open = open
-stage-preparing = preparing
+stage-planning = planning
 stage-ready = ready
 stage-in-progress = in progress
 stage-on-review = in review
@@ -1115,12 +1115,12 @@ error-too-many-stages = a project has at most { $max } stages
 
 # Heading of the Factory tab of a project that has only the stages every project has.
 tui-factory-none = This project has no factory yet.
-tui-factory-about = The factory hands tasks to agents by stage: a task moves from one stage to the next as it is prepared, worked on and reviewed. Every project has open and needs input; the template adds the rest.
+tui-factory-about = The factory hands tasks to agents by stage: a task moves from one stage to the next as it is planned, worked on and reviewed. Every project has open and needs input; the template adds the rest.
 # After the key `i`.
 tui-factory-apply = set up this template
 tui-factory-other-flows = Other flows you could build with a, d and k/j:
-tui-factory-flow-short = Open › Preparing › In progress › On review
-tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-flow-short = Open › Planning › In progress › On review
+tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = The server cannot configure stages; update nudod
 # Open tasks a stage has, at the right of its row.
 tui-factory-open = { $count } open

@@ -9,7 +9,7 @@ description: "100x26: the factory view with icons: a section per stage, with its
 |│  ╵╵ ╰╯ └╯ ╰╯                 ││                                                                  │|
 |│  vx.y.z                      ││ ⏷ needs input  0                                                 │|
 |│   host:7878                 ││                                                                  │|
-|│───────────────────────────── ││ ⏷ preparing  0                                                   │|
+|│───────────────────────────── ││ ⏷ planning  0                                                    │|
 |│   Today                   3 ││                                                                  │|
 |│   Upcoming                2 ││ ⏷ ready  1                                                       │|
 |│   All                     7 │▐  ○ next week                                                     │|

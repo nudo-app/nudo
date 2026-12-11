@@ -8,7 +8,7 @@ description: "80x24: the factory tab with the six stages, one renamed and tasks 
 |────────────────────────────────┘         └─────────────────────────────────────|
 |  ● open                                                                0 open  |
 |  ● needs input                                                         0 open  |
-|  ● preparing                                                           0 open  |
+|  ● planning                                                            0 open  |
 |  ● Good to go  ready                                                   1 open  |
 |  ● in progress  blinks                                                 2 open  |
 |  ● in review  blinks                                                   0 open  |

@@ -98,7 +98,7 @@ impl Env {
         self.sql(
             "WITH template (id, color, light, blink, position) AS (
                  VALUES ('open', 6291455, 34695, 0, 0), ('needs-input', 16746375, 14090240, 0, 1),
-                        ('preparing', 16776960, 11503360, 0, 2), ('ready', 55135, 44800, 0, 3),
+                        ('planning', 16776960, 11503360, 0, 2), ('ready', 55135, 44800, 0, 3),
                         ('in-progress', 6270975, 24535, 1, 4), ('on-review', 16776960, 11503360, 1, 5)
              )
              INSERT INTO project_stages (project_id, id, color, color_light, blink, position)

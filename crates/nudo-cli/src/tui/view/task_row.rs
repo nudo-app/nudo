@@ -1110,7 +1110,7 @@ mod tests {
         };
         for stage in [
             StageId::OPEN,
-            StageId::PREPARING,
+            StageId::PLANNING,
             StageId::READY,
             StageId::IN_PROGRESS,
             StageId::ON_REVIEW,
@@ -1158,7 +1158,7 @@ mod tests {
         }
         for stage in [
             Some(StageId::OPEN),
-            Some(StageId::PREPARING),
+            Some(StageId::PLANNING),
             Some(StageId::READY),
             Some(StageId::NEEDS_INPUT),
             Some(StageId::UNKNOWN),

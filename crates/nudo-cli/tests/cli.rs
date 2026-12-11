@@ -4231,7 +4231,7 @@ fn stage_options_are_checked() {
     let err = env.fails(&repo, &["add", "x", "--stage", "Bad_Id"]);
     assert!(err.contains("invalid value"), "{err}");
     // A valid id the project does not have is the server's refusal, with advice.
-    for other in ["blocked", "wip", "refinement", "ci"] {
+    for other in ["blocked", "wip", "refinement", "ci", "preparing"] {
         let err = env.fails(&repo, &["edit", &id, "--stage", other]);
         assert!(
             err.contains("not a stage of this project"),
@@ -4464,7 +4464,7 @@ fn stage_init_sets_up_the_template_once_and_keeps_edited_mandatory_stages() {
         [
             "open",
             "needs-input",
-            "preparing",
+            "planning",
             "ready",
             "in-progress",
             "on-review"

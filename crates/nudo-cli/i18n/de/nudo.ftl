@@ -736,7 +736,7 @@ cli-theme-valid = { $path }: das Theme ist gültig
 ## Task stages
 
 stage-open = open
-stage-preparing = in Vorbereitung
+stage-planning = in Planung
 stage-ready = bereit
 stage-in-progress = in Arbeit
 stage-on-review = im Review
@@ -874,11 +874,11 @@ error-too-many-stages = ein Projekt hat höchstens { $max } Phasen
 ## TUI: der Tab Factory des Dashboards
 
 tui-factory-none = Dieses Projekt hat noch keine Fabrik.
-tui-factory-about = Die Fabrik übergibt Aufgaben stufenweise an Agenten: Eine Aufgabe wandert von Stufe zu Stufe, während sie vorbereitet, bearbeitet und geprüft wird. Jedes Projekt hat open und needs input; die Vorlage fügt den Rest hinzu.
+tui-factory-about = Die Fabrik übergibt Aufgaben stufenweise an Agenten: Eine Aufgabe wandert von Stufe zu Stufe, während sie geplant, bearbeitet und geprüft wird. Jedes Projekt hat open und needs input; die Vorlage fügt den Rest hinzu.
 tui-factory-apply = diese Vorlage einrichten
 tui-factory-other-flows = Weitere Abläufe, die du mit a, d und k/j bauen kannst:
-tui-factory-flow-short = Open › Preparing › In progress › On review
-tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-flow-short = Open › Planning › In progress › On review
+tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = Der Server kann keine Stufen konfigurieren; aktualisiere nudod
 tui-factory-open = { $count } offen
 tui-factory-blink = blinkt

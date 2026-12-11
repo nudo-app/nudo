@@ -306,7 +306,7 @@ mod tests {
             [
                 "open",
                 "needs-input",
-                "preparing",
+                "planning",
                 "ready",
                 "in-progress",
                 "on-review"
@@ -331,7 +331,7 @@ mod tests {
                 "open",
                 "a",
                 "needs-input",
-                "preparing",
+                "planning",
                 "ready",
                 "in-progress",
                 "on-review",
@@ -354,7 +354,7 @@ mod tests {
             moved_to(StageId::OPEN, Place::After(StageId::ON_REVIEW)),
             [
                 "needs-input",
-                "preparing",
+                "planning",
                 "ready",
                 "in-progress",
                 "on-review",

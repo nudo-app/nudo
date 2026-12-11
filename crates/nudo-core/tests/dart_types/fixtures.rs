@@ -234,7 +234,7 @@ fn requests() -> Vec<(&'static str, Value)> {
             exact::<NewTask>(json!({
                 "id": id(20), "project_id": id(1), "parent_id": id(10), "title": "t",
                 "notes_md": "n", "due_date": "2026-12-01", "due_time": "18:00:00",
-                "stage": "preparing", "labels": ["bug", "ui"],
+                "stage": "planning", "labels": ["bug", "ui"],
             })),
         ),
         ("completion_now", exact::<Completion>(json!({}))),
@@ -289,7 +289,7 @@ fn requests() -> Vec<(&'static str, Value)> {
                     { "id": "open", "name": null, "color": "5fffff", "color_light": "008787", "blink": false },
                     { "id": "needs-input", "name": null, "color": "ff8787", "color_light": null, "blink": false },
                 ],
-                "moves": { "preparing": "open", "ready": null },
+                "moves": { "planning": "open", "ready": null },
             })),
         ),
     ]

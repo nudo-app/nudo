@@ -26,7 +26,7 @@ impl StageId {
     /// Set and cleared by the user: the green light that hands a task to agents (ADR 0081).
     pub const OPEN: Self = Self::of("open");
     pub const NEEDS_INPUT: Self = Self::of("needs-input");
-    pub const PREPARING: Self = Self::of("preparing");
+    pub const PLANNING: Self = Self::of("planning");
     pub const READY: Self = Self::of("ready");
     pub const IN_PROGRESS: Self = Self::of("in-progress");
     pub const ON_REVIEW: Self = Self::of("on-review");
@@ -39,7 +39,7 @@ impl StageId {
     pub const FLOW: [Self; 6] = [
         Self::OPEN,
         Self::NEEDS_INPUT,
-        Self::PREPARING,
+        Self::PLANNING,
         Self::READY,
         Self::IN_PROGRESS,
         Self::ON_REVIEW,
@@ -84,12 +84,12 @@ impl StageId {
     }
 
     /// Whether a task completed from this stage was finished in the factory: it was being
-    /// worked on, reviewed or checked, not waiting for the user or still to be prepared
+    /// worked on, reviewed or checked, not waiting for the user or still being planned
     /// (ADR 0099). Any user stage counts. The single source of that rule.
     pub fn finished_in_factory(self) -> bool {
         !matches!(
             self,
-            Self::OPEN | Self::NEEDS_INPUT | Self::PREPARING | Self::READY | Self::UNKNOWN
+            Self::OPEN | Self::NEEDS_INPUT | Self::PLANNING | Self::READY | Self::UNKNOWN
         )
     }
 }
@@ -142,8 +142,8 @@ impl StageDef {
         Rgb::new(0xd7, 0x00, 0x00),
         false,
     );
-    const PREPARING: Self = Self::plain(
-        StageId::PREPARING,
+    const PLANNING: Self = Self::plain(
+        StageId::PLANNING,
         Rgb::new(0xff, 0xff, 0x00),
         Rgb::new(0xaf, 0x87, 0x00),
         false,
@@ -172,7 +172,7 @@ impl StageDef {
 
     /// The stages `nudo stage init` offers, after the mandatory ones.
     pub const TEMPLATE: [Self; 4] = [
-        Self::PREPARING,
+        Self::PLANNING,
         Self::READY,
         Self::IN_PROGRESS,
         Self::ON_REVIEW,
@@ -182,7 +182,7 @@ impl StageDef {
     const LEGACY: [Self; 6] = [
         Self::OPEN,
         Self::NEEDS_INPUT,
-        Self::PREPARING,
+        Self::PLANNING,
         Self::READY,
         Self::IN_PROGRESS,
         Self::ON_REVIEW,
@@ -348,7 +348,7 @@ mod tests {
         let expected = [
             ("open", "5fffff", "008787", false),
             ("needs-input", "ff8787", "d70000", false),
-            ("preparing", "ffff00", "af8700", false),
+            ("planning", "ffff00", "af8700", false),
             ("ready", "00d75f", "00af00", false),
             ("in-progress", "5fafff", "005fd7", true),
             ("on-review", "ffff00", "af8700", true),

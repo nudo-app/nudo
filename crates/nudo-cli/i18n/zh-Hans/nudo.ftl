@@ -700,7 +700,7 @@ cli-theme-valid = { $path }：主题有效
 ## Task stages
 
 stage-open = open
-stage-preparing = 准备中
+stage-planning = 规划中
 stage-ready = 就绪
 stage-in-progress = 进行中
 stage-on-review = 评审中
@@ -838,11 +838,11 @@ error-too-many-stages = 一个项目最多有 { $max } 个阶段
 ## TUI：仪表盘的 Factory 标签页
 
 tui-factory-none = 此项目还没有工厂。
-tui-factory-about = 工厂按阶段把任务交给智能体：任务在准备、处理和审核的过程中从一个阶段进入下一个阶段。每个项目都有 open 和 needs input；模板会添加其余阶段。
+tui-factory-about = 工厂按阶段把任务交给智能体：任务在规划、处理和审核的过程中从一个阶段进入下一个阶段。每个项目都有 open 和 needs input；模板会添加其余阶段。
 tui-factory-apply = 套用此模板
 tui-factory-other-flows = 还可以用 a、d 和 k/j 搭建其他流程：
-tui-factory-flow-short = Open › Preparing › In progress › On review
-tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-flow-short = Open › Planning › In progress › On review
+tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = 服务器无法配置阶段；请更新 nudod
 tui-factory-open = { $count } 个未完成
 tui-factory-blink = 闪烁

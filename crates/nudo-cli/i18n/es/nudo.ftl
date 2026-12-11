@@ -746,7 +746,7 @@ cli-theme-valid = { $path }: el tema es válido
 ## Task stages
 
 stage-open = open
-stage-preparing = preparando
+stage-planning = planeando
 stage-ready = lista
 stage-in-progress = en curso
 stage-on-review = en revisión
@@ -884,11 +884,11 @@ error-too-many-stages = un proyecto tiene como máximo { $max } etapas
 ## TUI: la pestaña Factory del panel
 
 tui-factory-none = Este proyecto aún no tiene fábrica.
-tui-factory-about = La fábrica reparte tareas a los agentes por etapas: una tarea pasa de una etapa a la siguiente a medida que se prepara, se trabaja y se revisa. Todo proyecto tiene open y needs input; la plantilla añade el resto.
+tui-factory-about = La fábrica reparte tareas a los agentes por etapas: una tarea pasa de una etapa a la siguiente a medida que se planifica, se trabaja y se revisa. Todo proyecto tiene open y needs input; la plantilla añade el resto.
 tui-factory-apply = aplicar esta plantilla
 tui-factory-other-flows = Otros flujos que puedes montar con a, d y k/j:
-tui-factory-flow-short = Open › Preparing › In progress › On review
-tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-flow-short = Open › Planning › In progress › On review
+tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = El servidor no puede configurar etapas; actualiza nudod
 tui-factory-open = { $count } abiertas
 tui-factory-blink = parpadea

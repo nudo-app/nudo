@@ -700,7 +700,7 @@ cli-theme-valid = { $path }：テーマは有効です
 ## Task stages
 
 stage-open = open
-stage-preparing = 準備中
+stage-planning = 計画中
 stage-ready = 準備完了
 stage-in-progress = 作業中
 stage-on-review = レビュー中
@@ -838,11 +838,11 @@ error-too-many-stages = プロジェクトのステージは最大 { $max } 個�
 ## TUI：ダッシュボードの Factory タブ
 
 tui-factory-none = このプロジェクトにはまだファクトリーがありません。
-tui-factory-about = ファクトリーはタスクをステージごとにエージェントへ渡します。タスクは準備、作業、レビューの進行に合わせて次のステージへ進みます。どのプロジェクトにも open と needs input があり、テンプレートが残りを追加します。
+tui-factory-about = ファクトリーはタスクをステージごとにエージェントへ渡します。タスクは計画、作業、レビューの進行に合わせて次のステージへ進みます。どのプロジェクトにも open と needs input があり、テンプレートが残りを追加します。
 tui-factory-apply = このテンプレートを適用
 tui-factory-other-flows = a、d、k/j で作れるほかのフロー：
-tui-factory-flow-short = Open › Preparing › In progress › On review
-tui-factory-flow-long = Open › Preparing › In progress › Agent review › Pull request
+tui-factory-flow-short = Open › Planning › In progress › On review
+tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = サーバーはステージを設定できません。nudod を更新してください
 tui-factory-open = 未完了 { $count }
 tui-factory-blink = 点滅

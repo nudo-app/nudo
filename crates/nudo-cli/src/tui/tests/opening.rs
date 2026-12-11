@@ -42,7 +42,7 @@ fn o_toggles_a_task_between_no_stage_and_open() {
 
 #[test]
 fn o_does_not_write_in_another_stage_and_says_so() {
-    for stage in [StageId::IN_PROGRESS, StageId::ON_REVIEW, StageId::PREPARING] {
+    for stage in [StageId::IN_PROGRESS, StageId::ON_REVIEW, StageId::PLANNING] {
         let mut f = fixture();
         select(&mut f.app, f.today);
         set_stage(&mut f.app, f.today, Some(stage));

@@ -638,7 +638,7 @@ pub(crate) struct StageArgs {
 pub(crate) enum StageAction {
     /// List the stages with their colours.
     Ls,
-    /// Set up the stages of a factory (preparing, ready, in-progress, on-review) after the
+    /// Set up the stages of a factory (planning, ready, in-progress, on-review) after the
     /// ones the project has.
     Init,
     /// Add a stage; at the end of the list unless told otherwise.

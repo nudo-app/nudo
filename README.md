@@ -263,7 +263,7 @@ nudo edit ca7389 --parent 4f2e1b                 # make it a subtask; --no-paren
 nudo edit ca7389 --project api                   # move it, with its subtasks, to another project (name or id)
 nudo edit ca7389 -l "type/bug" --unlabel ui      # labels of this project, created on first use; also add -l
 nudo labels                                      # this project's labels with their open tasks
-nudo stage ls                                    # this project's stages with their colours; `init` adds preparing, ready, in-progress and on-review, `add`, `edit`, `rm --to` and `mv` change the list (`-p` for another project)
+nudo stage ls                                    # this project's stages with their colours; `init` adds planning, ready, in-progress and on-review, `add`, `edit`, `rm --to` and `mv` change the list (`-p` for another project)
 nudo comment add ca7389 "Wait for the release?"  # signed as --author, NUDO_AUTHOR, `author` in the config or your system name; also: comment ls ca7389, comment edit <comment> -- <text>, comment rm <comment>… (deleted for good)
 nudo remote add ca7389 https://github.com/acme/app/pull/7  # link a task to an issue, PR or web page; --service for an unknown host
 nudo remote ls ca7389                            # also: remote rm ca7389 <link>…, remote find <url> (the tasks linked to it)
