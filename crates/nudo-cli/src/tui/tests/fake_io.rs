@@ -27,6 +27,7 @@ use crate::tui::runtime::state::State;
 use crate::tui::runtime::worker::{Request, Response, Worker, serve};
 use crate::tui::shared::effect::InEditor;
 use crate::tui::shared::links::OpenUrl;
+use crate::tui::shared::theme::TerminalAnswer;
 
 /// How long a step may wait for the loop before the test fails.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -147,6 +148,19 @@ pub(super) fn shows(text: impl Into<String>) -> Step {
     })
 }
 
+/// The keys crossterm makes of a late answer of the terminal to the question for its
+/// colours, `ESC ] 11 ; rgb:2121/2525/2b2b` and the terminator, ST or BEL.
+pub(super) fn late_reply(bel: bool) -> Vec<Step> {
+    let mut events = vec![Step::Event(Event::Key(alt(']')))];
+    events.extend("11;rgb:2121/2525/2b2b".chars().map(press));
+    events.push(if bel {
+        Step::Event(Event::Key(ctrl('g')))
+    } else {
+        Step::Event(Event::Key(alt('\\')))
+    });
+    events
+}
+
 /// Lets the loop run for `time`.
 pub(super) fn pause(time: Duration) -> Step {
     until("the end of a pause", move |io| io.waited() >= time)
@@ -168,6 +182,10 @@ pub(super) struct FakeIo {
     pub(super) mouse_changes: Vec<bool>,
     /// What the terminal answers when asked for its colours again.
     pub(super) terminal_theme: Option<crate::tui::shared::theme::Theme>,
+    /// While set, it answers late instead.
+    pub(super) terminal_late: bool,
+    /// Every time it was asked, whether for the periodic check or not.
+    pub(super) terminal_asked: Vec<bool>,
     /// Whether mouse capture was on each time the editor was opened.
     pub(super) mouse_in_the_editor: Vec<bool>,
     pub(super) copied: Vec<String>,
@@ -208,6 +226,8 @@ impl FakeIo {
             mouse: false,
             mouse_changes: Vec::new(),
             terminal_theme: None,
+            terminal_late: false,
+            terminal_asked: Vec::new(),
             mouse_in_the_editor: Vec::new(),
             copied: Vec::new(),
             opened: Vec::new(),
@@ -336,8 +356,12 @@ impl Io for FakeIo {
         self.today
     }
 
-    fn terminal_theme(&mut self, _idle: bool) -> Option<crate::tui::shared::theme::Theme> {
-        self.terminal_theme
+    fn terminal_theme(&mut self, idle: bool) -> Option<TerminalAnswer> {
+        self.terminal_asked.push(idle);
+        if self.terminal_late {
+            return Some(TerminalAnswer::Late);
+        }
+        self.terminal_theme.map(TerminalAnswer::Colours)
     }
 }
 

@@ -262,6 +262,81 @@ fn a_terminal_that_turned_light_is_drawn_light_after_a_while_without_input() {
 }
 
 #[test]
+fn a_late_answer_of_the_terminal_does_not_arrive_as_keys() {
+    for bel in [false, true] {
+        let s = session(&["buy milk"]);
+        let mut script = vec![shows("buy milk")];
+        script.extend(late_reply(bel));
+        // Typed as keys, the answer would have opened "Go to project" and `q` would be
+        // text in it.
+        script.extend([pause(Duration::from_millis(300)), press('q')]);
+        let ran = s.run(script);
+        assert!(ran.result.is_ok(), "bel {bel}: {:?}", ran.result);
+        assert_eq!(count(&ran.log, Sent::Load), 1, "no reload, bel {bel}");
+    }
+}
+
+#[test]
+fn a_real_key_after_a_start_that_is_no_answer_is_not_lost() {
+    let s = session(&["buy milk"]);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        Step::Event(Event::Key(alt(']'))),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn a_start_with_nothing_after_it_is_let_go_as_a_key() {
+    let s = session(&["buy milk"]);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        Step::Event(Event::Key(alt(']'))),
+        pause(Duration::from_millis(300)),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn a_late_answer_does_not_stop_the_terminal_from_being_asked_when_the_focus_comes_back() {
+    let s = session(&["buy milk"]);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(|io| io.terminal_late = true),
+        Step::Event(Event::FocusGained),
+        until("the first question", |io| !io.terminal_asked.is_empty()),
+        Step::Event(Event::FocusGained),
+        until("the second question", |io| io.terminal_asked.len() >= 2),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(
+        ran.io.terminal_asked[..2],
+        [false, false],
+        "asked for the focus"
+    );
+}
+
+#[test]
+fn a_late_answer_makes_the_idle_check_wait_longer() {
+    let s = session(&["buy milk"]);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(|io| io.terminal_late = true),
+        until("the first idle question", |io| {
+            !io.terminal_asked.is_empty()
+        }),
+        // The next is due 4 s after, not 2.
+        pause(Duration::from_millis(2800)),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.terminal_asked, [true], "once");
+}
+
+#[test]
 fn the_sidebar_shown_or_hidden_is_saved() {
     let s = session(&["buy milk"]);
     let ran = s.run(vec![

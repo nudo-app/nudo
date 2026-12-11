@@ -9,8 +9,8 @@ use ratatui::crossterm::event::{Event, KeyEventKind};
 use super::*;
 use crate::tui::app::LoadState;
 use crate::tui::runtime::event_loop::{
-    BUSY_POLL, IDLE_WAIT, LiveAction, RELOAD_CAP, RELOAD_DEBOUNCE, Reloads, Timers, on_live,
-    sidebar_visible, wants_mouse,
+    BUSY_POLL, COLOUR_CHECK, COLOUR_CHECK_MAX, IDLE_WAIT, LiveAction, RELOAD_CAP, RELOAD_DEBOUNCE,
+    Reloads, Timers, colour_check_after, on_live, sidebar_visible, wants_mouse,
 };
 use crate::tui::runtime::live::LiveEvent;
 use crate::tui::runtime::msg::{Background, BgMsg};
@@ -600,4 +600,22 @@ fn a_restart_waiting_for_the_server_settings_wakes_the_loop() {
         ..idle()
     };
     assert_eq!(waiting.wait(), ms(40));
+}
+
+#[test]
+fn the_colour_check_doubles_with_each_late_answer_up_to_64_seconds_and_a_good_one_resets_it() {
+    use crate::tui::shared::theme::{TerminalAnswer, Theme};
+    let mut every = COLOUR_CHECK;
+    let mut seen = Vec::new();
+    for _ in 0..7 {
+        every = colour_check_after(every, TerminalAnswer::Late);
+        seen.push(every.as_secs());
+    }
+    assert_eq!(seen, [4, 8, 16, 32, 64, 64, 64]);
+    assert_eq!(every, COLOUR_CHECK_MAX);
+    // What says nothing about the terminal's speed leaves it as it is.
+    assert_eq!(colour_check_after(every, TerminalAnswer::Garbled), every);
+    assert_eq!(colour_check_after(every, TerminalAnswer::Silent), every);
+    let good = TerminalAnswer::Colours(Theme::new(false, true));
+    assert_eq!(colour_check_after(every, good), COLOUR_CHECK);
 }

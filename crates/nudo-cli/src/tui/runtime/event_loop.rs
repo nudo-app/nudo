@@ -17,6 +17,7 @@ use chrono::NaiveDate;
 use nudo_core::model::TaskId;
 use ratatui::crossterm::event::Event;
 
+use super::late_reply::LateReply;
 use super::live::LiveEvent;
 use super::msg::{Background, BgMsg};
 use super::state::State;
@@ -31,7 +32,7 @@ use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 use crate::tui::shared::links::OpenUrl;
 use crate::tui::shared::msg::{self, Read};
-use crate::tui::shared::theme::Theme;
+use crate::tui::shared::theme::TerminalAnswer;
 
 /// How long live notices have to stop before they reload, so that a burst reloads once.
 pub(in crate::tui) const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
@@ -48,7 +49,11 @@ pub(in crate::tui) const IDLE_WAIT: Duration = Duration::from_millis(200);
 /// dark made while the TUI was not focused (a focus report alone misses one made from
 /// another pane of a multiplexer); only once no input has come for as long, since the loop
 /// waits for the answer, a round trip over SSH, and a key typed meanwhile could be lost.
-const COLOUR_CHECK: Duration = Duration::from_secs(2);
+/// Each late answer doubles it, up to [`COLOUR_CHECK_MAX`], and the first good one brings it
+/// back (ADR 0110).
+pub(in crate::tui) const COLOUR_CHECK: Duration = Duration::from_secs(2);
+/// The longest [`COLOUR_CHECK`] gets while the terminal answers late.
+pub(in crate::tui) const COLOUR_CHECK_MAX: Duration = Duration::from_secs(64);
 /// How long input must have stopped after the focus came back before the terminal is asked
 /// for its colours: the click that focused it may still be sending mouse reports, which
 /// would come between the question and its answer.
@@ -79,10 +84,20 @@ pub(in crate::tui) trait Io {
     fn save_state(&mut self, state: &State);
     /// The local date.
     fn today(&self) -> NaiveDate;
-    /// How the terminal shows colours now (its mode and background), asked again; `None`
-    /// when it does not answer, or is not asked. `idle` for the periodic check, which is
+    /// What the terminal answers when asked again how it shows colours (its mode and
+    /// background); `None` when it is not asked. `idle` for the periodic check, which is
     /// skipped where a question is slow.
-    fn terminal_theme(&mut self, idle: bool) -> Option<Theme>;
+    fn terminal_theme(&mut self, idle: bool) -> Option<TerminalAnswer>;
+}
+
+/// How long to leave between two questions for the colours, after `answer` to one asked
+/// when it was `every`.
+pub(in crate::tui) fn colour_check_after(every: Duration, answer: TerminalAnswer) -> Duration {
+    match answer {
+        TerminalAnswer::Colours(_) => COLOUR_CHECK,
+        TerminalAnswer::Late => (every * 2).min(COLOUR_CHECK_MAX),
+        TerminalAnswer::Silent | TerminalAnswer::Garbled => every,
+    }
 }
 
 /// What the loop wakes up for while it waits for keys.
@@ -272,6 +287,8 @@ pub(in crate::tui) fn event_loop(
         coloured: Instant::now(),
         input: Instant::now(),
         refocused: false,
+        colour_check: COLOUR_CHECK,
+        late: LateReply::default(),
     };
     while !app.session().quitting() {
         state.save_state(io, app);
@@ -332,6 +349,11 @@ struct LoopState<F> {
     input: Instant,
     /// The focus came back and the terminal has not been asked for its colours since.
     refocused: bool,
+    /// How long without input before the terminal is asked again: [`COLOUR_CHECK`] unless
+    /// it answers late.
+    colour_check: Duration,
+    /// Holds what may be the start of a late answer of the terminal to its colours.
+    late: LateReply,
 }
 
 impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
@@ -371,7 +393,11 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
     /// keys faster than a frame per key could keep up with. Batches still end every
     /// [`FRAME_BUDGET`], so the list keeps moving while the keys come.
     fn read_input(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) -> Result<()> {
-        let mut wait = Timers::of(app, worker, &self.reloads, Instant::now()).wait();
+        let now = Instant::now();
+        let mut wait = Timers::of(app, worker, &self.reloads, now).wait();
+        if let Some(held) = self.late.wait(now) {
+            wait = wait.min(held);
+        }
         let mut batch = None;
         while !app.session().quitting()
             && batch.is_none_or(|start: Instant| start.elapsed() < FRAME_BUDGET)
@@ -380,18 +406,29 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             wait = Duration::ZERO;
             batch.get_or_insert_with(Instant::now);
             self.input = Instant::now();
-            match msg::read(io.read()?, Instant::now(), app.scroll_dragging()) {
-                Read::Ignore => {}
-                Read::Redraw => self.redraw = true,
-                Read::Focused => self.refocused = true,
-                Read::Msg(msg) => {
-                    self.redraw = true;
-                    self.queue.push(msg, worker, app);
-                    self.drain(io, app, worker);
-                }
+            for event in self.late.push(io.read()?, Instant::now()) {
+                self.handle(event, io, app, worker);
             }
         }
+        // What was held for a late answer that never ended is keys after all.
+        for event in self.late.expire(Instant::now()) {
+            self.handle(event, io, app, worker);
+        }
         Ok(())
+    }
+
+    /// Takes in one event of the terminal.
+    fn handle(&mut self, event: Event, io: &mut impl Io, app: &mut App, worker: &mut Worker) {
+        match msg::read(event, Instant::now(), app.scroll_dragging()) {
+            Read::Ignore => {}
+            Read::Redraw => self.redraw = true,
+            Read::Focused => self.refocused = true,
+            Read::Msg(msg) => {
+                self.redraw = true;
+                self.queue.push(msg, worker, app);
+                self.drain(io, app, worker);
+            }
+        }
     }
 
     /// Asks the terminal how it shows colours again, as it may have switched between light
@@ -400,7 +437,11 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
     fn recolour(&mut self, io: &mut impl Io, app: &mut App, idle: bool) {
         self.coloured = Instant::now();
         self.refocused = false;
-        let Some(detected) = io.terminal_theme(idle) else {
+        let Some(answer) = io.terminal_theme(idle) else {
+            return;
+        };
+        self.colour_check = colour_check_after(self.colour_check, answer);
+        let TerminalAnswer::Colours(detected) = answer else {
             return;
         };
         if !detected.same_terminal(app.chrome().theme()) {
@@ -471,7 +512,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         Self::restart_server(app, worker);
         let quiet = self.input.elapsed();
         let refocused = self.refocused && quiet >= FOCUS_SETTLE;
-        let idle = self.coloured.elapsed() >= COLOUR_CHECK && quiet >= COLOUR_CHECK;
+        let idle = self.coloured.elapsed() >= self.colour_check && quiet >= COLOUR_CHECK;
         // Never with input waiting: it would come before the answer.
         if (refocused || idle) && !io.poll(Duration::ZERO).unwrap_or(true) {
             self.recolour(io, app, !refocused);

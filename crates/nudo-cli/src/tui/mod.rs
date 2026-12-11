@@ -368,19 +368,17 @@ impl Io for Tty<'_> {
         event::read().map_err(|e| Error::Terminal(e.to_string()))
     }
 
-    fn terminal_theme(&mut self, idle: bool) -> Option<shared::theme::Theme> {
+    fn terminal_theme(&mut self, idle: bool) -> Option<TerminalAnswer> {
         // Over SSH the loop would stop for a round trip every few seconds: only on focus.
         if !self.answers || (idle && self.over_ssh) {
             return None;
         }
-        match shared::theme::Theme::ask_terminal() {
-            TerminalAnswer::Colours(theme) => Some(theme),
-            TerminalAnswer::Silent => {
-                self.answers = false;
-                None
-            }
-            TerminalAnswer::Garbled => None,
+        let answer = shared::theme::Theme::ask_terminal();
+        // Only a terminal that cannot answer is given up on; a slow one is `Late`.
+        if answer == TerminalAnswer::Silent {
+            self.answers = false;
         }
+        Some(answer)
     }
 
     fn set_mouse(&mut self, on: bool) {

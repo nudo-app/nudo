@@ -89,7 +89,7 @@ What follows, good and bad, including what is not built yet.
 | [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) | The new-task input opens the labels popup from a «more…» button | 2026-11-16 | Accepted; amends 0043 |
 | [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047, 0055, 0061 and 0077 |
 | [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted, amended by 0094 and 0104; amends 0038 and 0039 |
-| [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045, amended by 0087, 0089 and 0092 |
+| [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045, amended by 0087, 0089, 0092 and 0110 |
 | [0048](0048-devices-pair-with-a-single-use-code.md) | Devices pair with a single-use code | 2026-11-17 | Accepted; amends 0012, amended by 0066 |
 | [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md) | nudod speaks plain HTTP behind a proxy | 2026-11-17 | Accepted; refines 0012 |
 | [0050](0050-nudod-names-the-client-by-its-trusted-proxies.md) | nudod names the client by its trusted proxies | 2026-11-17 | Accepted; refines 0049, amended by 0057 and 0066 |
@@ -152,4 +152,5 @@ What follows, good and bad, including what is not built yet.
 | [0107](0107-the-factory-view-has-no-search.md) | The factory view has no search | 2026-12-11 | Accepted; amends 0097 |
 | [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md) | The factory view switches with `f`, and links are chosen with `]` and `[` | 2026-12-11 | Accepted; amends 0033, 0097 and 0098 |
 | [0109](0109-terminal-app-turns-icons-off-when-its-font-is-not-a-nerd-font.md) | Terminal.app turns icons off when its font is not a Nerd Font | 2026-12-11 | Accepted; amends 0087 |
+| [0110](0110-the-tui-follows-the-terminal-and-a-late-answer-is-never-a-key.md) | The TUI follows the terminal's mode, and a late answer is never a key | 2026-12-11 | Accepted; amends 0047 |
 | [0111](0111-the-selection-bar-is-a-whole-cell-in-every-terminal.md) | The selection bar is a whole cell in every terminal | 2026-12-11 | Accepted; amends 0105 |

@@ -95,7 +95,9 @@ impl Theme {
         let answer = Self::ask_terminal();
         let theme = match answer {
             TerminalAnswer::Colours(theme) => theme,
-            TerminalAnswer::Silent | TerminalAnswer::Garbled => Self::new(false, truecolor()),
+            TerminalAnswer::Silent | TerminalAnswer::Late | TerminalAnswer::Garbled => {
+                Self::new(false, truecolor())
+            }
         };
         (theme, answer)
     }
@@ -105,15 +107,7 @@ impl Theme {
         let mut options = terminal_colorsaurus::QueryOptions::default();
         // Terminals that cannot answer are told apart at once; this only bounds a slow link.
         options.timeout = Duration::from_millis(300);
-        match terminal_colorsaurus::color_palette(options) {
-            Ok(palette) => {
-                let light = palette.theme_mode() == terminal_colorsaurus::ThemeMode::Light;
-                let theme = Self::new(light, truecolor());
-                TerminalAnswer::Colours(theme.with_background(palette.background.scale_to_8bit()))
-            }
-            Err(terminal_colorsaurus::Error::Parse(_)) => TerminalAnswer::Garbled,
-            Err(_) => TerminalAnswer::Silent,
-        }
+        answer_of(terminal_colorsaurus::color_palette(options), truecolor())
     }
 
     /// Whether `other` sees the terminal the same way: its mode, its colours and its
@@ -461,13 +455,37 @@ impl Theme {
     }
 }
 
+/// What the terminal's answer to the question for its colours says (ADR 0110): a timeout
+/// is [`TerminalAnswer::Late`], not silence, because the answer may only be slow (and
+/// `UnsupportedTerminal` already tells the terminals that cannot answer, as the `DA1` that
+/// comes after the question answers at once).
+fn answer_of(
+    result: Result<terminal_colorsaurus::ColorPalette, terminal_colorsaurus::Error>,
+    truecolor: bool,
+) -> TerminalAnswer {
+    use terminal_colorsaurus::Error;
+    match result {
+        Ok(palette) => {
+            let light = palette.theme_mode() == terminal_colorsaurus::ThemeMode::Light;
+            let theme = Theme::new(light, truecolor);
+            TerminalAnswer::Colours(theme.with_background(palette.background.scale_to_8bit()))
+        }
+        Err(Error::Timeout(_)) => TerminalAnswer::Late,
+        Err(Error::Parse(_)) => TerminalAnswer::Garbled,
+        Err(_) => TerminalAnswer::Silent,
+    }
+}
+
 /// What a terminal answers when asked for its colours (see [`Theme::ask_terminal`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TerminalAnswer {
     /// Its mode and background.
     Colours(Theme),
-    /// Nothing in time, or that it cannot tell: asking again would only make the TUI wait.
+    /// That it cannot tell: asking again would only make the TUI wait.
     Silent,
+    /// Nothing in time, which a slow link also does: asking again is fine, less often, and
+    /// whatever comes later is not a key (`runtime/late_reply.rs`).
+    Late,
     /// Something else came first, such as a key pressed just then.
     Garbled,
 }
@@ -482,6 +500,19 @@ mod tests {
     use super::*;
 
     const SELECTION: f32 = 0.14;
+
+    #[test]
+    fn a_timeout_is_a_late_answer_and_a_broken_terminal_is_silent() {
+        use terminal_colorsaurus::Error;
+        let answer = |error| answer_of(Err(error), true);
+        assert_eq!(
+            answer(Error::Timeout(Duration::from_millis(300))),
+            TerminalAnswer::Late
+        );
+        assert_eq!(answer(Error::Parse(b"x".to_vec())), TerminalAnswer::Garbled);
+        let io = std::io::Error::other("broken pipe");
+        assert_eq!(answer(Error::Io(io)), TerminalAnswer::Silent);
+    }
 
     #[test]
     fn a_hex_colour_of_a_theme_is_the_nearest_of_the_256_without_truecolor() {
