@@ -34,6 +34,10 @@ abstract class TaskPatch with _$TaskPatch {
     @Default(Patch<LocalTime>.keep())
     Patch<LocalTime> dueTime,
 
+    /// The [`notes_hash`] of the notes the client read: if the notes are not those any more,
+    /// the patch is refused with `notes_changed` and nothing is written (API level 14).
+    @JsonKey(name: 'if_notes_hash', includeIfNull: false) String? ifNotesHash,
+
     /// Text for the end of the notes, as `notes_prepend` (API level 13).
     @JsonKey(name: 'notes_append', includeIfNull: false) String? notesAppend,
     @JsonKey(name: 'notes_md', includeIfNull: false) String? notesMd,

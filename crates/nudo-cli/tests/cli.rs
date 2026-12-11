@@ -1515,6 +1515,55 @@ fn edit_adds_to_the_notes_without_replacing_them() {
 }
 
 #[test]
+fn edit_refuses_notes_that_changed_since_they_were_read() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = env.json(&repo, &["add", "write", "--notes", "first"]);
+    let id = short(&task);
+    let shown = env.json(&repo, &["show", &id]);
+    let hash = shown["task"]["notes_hash"].as_str().unwrap().to_string();
+    assert_eq!(hash, nudo_core::model::notes_hash("first"));
+
+    // A change of stage in between does not matter: only the notes are compared.
+    env.json(&repo, &["edit", &id, "--stage", "needs-input"]);
+    let edited = env.json(
+        &repo,
+        &["edit", &id, "--notes", "second", "--if-unchanged", &hash],
+    );
+    assert_eq!(edited["notes_md"], "second");
+    assert_eq!(edited["notes_hash"], nudo_core::model::notes_hash("second"));
+
+    // The hash is stale now.
+    let out = env.run(
+        &repo,
+        &[
+            "--json",
+            "edit",
+            &id,
+            "--notes",
+            "third",
+            "--if-unchanged",
+            &hash,
+        ],
+    );
+    assert_eq!(out.status.code(), Some(1));
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "notes_changed");
+    assert!(
+        err["hint"].as_str().unwrap().contains("notes_hash"),
+        "{err}"
+    );
+    let shown = env.json(&repo, &["show", &id]);
+    assert_eq!(shown["task"]["notes_md"], "second");
+
+    let out = env.run(
+        &repo,
+        &["edit", &id, "--title", "x", "--if-unchanged", &hash],
+    );
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
 fn edit_changes_the_parent() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
@@ -3933,6 +3982,14 @@ fn dependencies_need_a_server_that_knows_them() {
         &["dep", "rm", "aaa", "bbb"],
         &["ls", "--all", "--unblocked"],
         &["edit", "aaa", "--append-notes", "x"],
+        &[
+            "edit",
+            "aaa",
+            "--notes",
+            "x",
+            "--if-unchanged",
+            "0123456789abcdef",
+        ],
         &["remote", "find", "https://github.com/acme/app/issues/1"],
         &[
             "remote",

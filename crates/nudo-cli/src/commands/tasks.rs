@@ -262,6 +262,7 @@ impl Ctx<'_> {
             notes_md: args.notes.clone(),
             notes_prepend,
             notes_append,
+            if_notes_hash: args.if_unchanged.clone(),
             due_date,
             due_time,
             parent_id,
@@ -297,6 +298,9 @@ impl Ctx<'_> {
     /// `err`, from editing the task `reference`, with the ids of its open questions and what
     /// to do about them when the server refused to take it out of `needs-input`.
     fn edit_error(&self, err: Error, reference: &str) -> Error {
+        if err.code() == "notes_changed" {
+            return err.hint_if("notes_changed", &fl!("cli-hint-notes-changed"));
+        }
         if err.code() != "open_questions" {
             return err;
         }
@@ -581,6 +585,7 @@ mod tests {
             no_due: false,
             notes: None,
             append_notes: None,
+            if_unchanged: None,
             prepend_notes: None,
             parent: None,
             project: None,

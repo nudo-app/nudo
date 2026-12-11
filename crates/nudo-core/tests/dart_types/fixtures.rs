@@ -16,7 +16,7 @@ use nudo_core::api::{
 };
 use nudo_core::model::{
     Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit,
-    StageDef, Task, TaskCount, TaskLink, TaskPatch, TaskRef,
+    StageDef, Task, TaskCount, TaskLink, TaskPatch, TaskRef, notes_hash,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -122,7 +122,7 @@ fn task_ref(n: u32, completed_at: &Value) -> Value {
 fn bare_task() -> Value {
     json!({
         "id": id(10), "short_id": short(10), "project_id": id(1), "parent_id": null,
-        "title": "Write it", "notes_md": "", "due_date": null, "due_time": null,
+        "title": "Write it", "notes_md": "", "notes_hash": notes_hash(""),"due_date": null, "due_time": null,
         "stage": null, "completed_from": null, "completed_at": null, "position": 1.0, "created_at": T0, "updated_at": T0,
         "deleted_at": null, "labels": [], "comments": [], "links": [], "depends_on": [],
         "blocks": [], "blocked": false,
@@ -132,7 +132,8 @@ fn bare_task() -> Value {
 fn full_task() -> Value {
     json!({
         "id": id(11), "short_id": short(11), "project_id": id(1), "parent_id": id(10),
-        "title": "Ship it", "notes_md": "- one\n- two", "due_date": "2026-12-01",
+        "title": "Ship it", "notes_md": "- one\n- two",
+        "notes_hash": notes_hash("- one\n- two"),"due_date": "2026-12-01",
         "due_time": "09:30:00", "stage": "on-review", "completed_from": "ci", "completed_at": T1, "position": 2.5, "created_at": T0,
         "updated_at": T1, "deleted_at": T1, "labels": [label()], "comments": [comment()],
         "links": [link("pull_request", "merged")], "depends_on": [task_ref(12, &json!(null))],
@@ -300,7 +301,7 @@ fn patches() -> Vec<(&'static str, Value)> {
         (
             "task_patch_fields",
             exact::<TaskPatch>(json!({
-                "title": "t", "notes_md": "n", "project_id": id(2),
+                "title": "t", "notes_md": "n", "if_notes_hash": notes_hash("old"), "project_id": id(2),
                 "add_labels": ["a"], "remove_labels": ["b"],
             })),
         ),

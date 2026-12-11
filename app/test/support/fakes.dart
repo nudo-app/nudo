@@ -72,6 +72,7 @@ Task aTask(
   projectId: ProjectId(project),
   title: title ?? 'Task $id',
   notesMd: '',
+  notesHash: 'cbf29ce484222325',
   position: 1,
   createdAt: _epoch,
   updatedAt: _epoch,

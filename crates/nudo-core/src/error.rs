@@ -263,6 +263,10 @@ pub enum Error {
         questions: Vec<crate::model::CommentId>,
     },
 
+    /// The notes of `task` are not the ones the client read (`if_notes_hash`, ADR 0115).
+    #[error("the notes of task {} changed since they were read", crate::model::short_id(.task))]
+    NotesChanged { task: crate::model::TaskId },
+
     /// `tasks` live tasks are in a stage that the new list of stages drops, and no `move`
     /// says where they go (ADR 0112).
     #[error("stage '{stage}' has {tasks} task(s): say where they go with a move")]
@@ -372,6 +376,7 @@ impl Error {
             Self::DependencyCycle { .. } => "dependency_cycle",
             Self::OpenQuestions { .. } => "open_questions",
             Self::StageInUse { .. } => "stage_in_use",
+            Self::NotesChanged { .. } => "notes_changed",
         }
     }
 }
@@ -662,6 +667,20 @@ mod tests {
         assert_eq!(
             err.to_string(),
             "stage 'ready' has 2 task(s): say where they go with a move"
+        );
+    }
+
+    #[test]
+    fn changed_notes_are_a_conflict_with_their_own_code() {
+        let task = crate::model::TaskId::now_v7();
+        let err = Error::NotesChanged { task };
+        assert_eq!(err.code(), "notes_changed");
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "the notes of task {} changed since they were read",
+                crate::model::short_id(&task)
+            )
         );
     }
 

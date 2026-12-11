@@ -157,3 +157,4 @@ What follows, good and bad, including what is not built yet.
 | [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md) | A stage is a free id, `refinement` and `wip` are renamed, and `ci` goes | 2026-12-11 | Accepted; supersedes 0073; amends 0072, 0082, 0097, 0099 and 0106 |
 | [0113](0113-the-help-popup-has-a-draggable-scrollbar.md) | The help popup has a draggable scrollbar | 2026-12-11 | Accepted; amends 0037 and 0086 |
 | [0114](0114-a-task-with-open-questions-can-lose-its-stage.md) | A task with open questions can lose its stage | 2026-12-11 | Accepted; amends 0083 and 0103 |
+| [0115](0115-an-edit-of-the-notes-can-require-that-they-did-not-change.md) | An edit of the notes can require that they did not change | 2026-12-11 | Accepted |

@@ -228,6 +228,10 @@ pub(crate) struct EditArgs {
         conflicts_with = "notes"
     )]
     pub(crate) prepend_notes: Option<String>,
+    /// With `--notes`: fail with `notes_changed` unless the notes still have this hash, the
+    /// `notes_hash` of `show --json` from when they were read.
+    #[arg(long, value_name = "NOTES_HASH", requires = "notes")]
+    pub(crate) if_unchanged: Option<String>,
     /// Make it a subtask of this task.
     #[arg(short, long, value_name = "ID")]
     pub(crate) parent: Option<String>,

@@ -9,12 +9,14 @@ use uuid::Uuid;
 mod comment;
 mod dependencies;
 mod link_kind;
+mod notes;
 mod rgb;
 mod stage;
 
 pub use comment::{Comment, CommentKind, MAX_OPTION_CHARS, MAX_OPTIONS, NewComment};
 pub use dependencies::{DependencyAdded, TaskRef};
 pub use link_kind::{LinkKind, LinkState};
+pub use notes::notes_hash;
 pub use rgb::{InvalidColor, Rgb};
 pub use stage::{MAX_STAGE_ID_LEN, MAX_STAGE_NAME_CHARS, MAX_STAGES, StageDef, StageId};
 
@@ -501,6 +503,8 @@ struct TaskWire<'a> {
     parent_id: &'a Option<TaskId>,
     title: &'a str,
     notes_md: &'a str,
+    /// [`notes_hash`] of `notes_md`, for `TaskPatch::if_notes_hash`; deserializing ignores it.
+    notes_hash: String,
     due_date: &'a Option<NaiveDate>,
     due_time: &'a Option<NaiveTime>,
     stage: &'a Option<StageId>,
@@ -527,6 +531,7 @@ impl Serialize for Task {
             parent_id: &self.parent_id,
             title: &self.title,
             notes_md: &self.notes_md,
+            notes_hash: notes_hash(&self.notes_md),
             due_date: &self.due_date,
             due_time: &self.due_time,
             stage: &self.stage,
@@ -679,6 +684,10 @@ pub struct TaskPatch {
     /// Text for the end of the notes, as `notes_prepend` (API level 13).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes_append: Option<String>,
+    /// The [`notes_hash`] of the notes the client read: if the notes are not those any more,
+    /// the patch is refused with `notes_changed` and nothing is written (API level 14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub if_notes_hash: Option<String>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -967,6 +976,7 @@ mod tests {
                 "parent_id": "00000000-0000-0000-0000-000000000003",
                 "title": "write tests",
                 "notes_md": "the *notes*",
+                "notes_hash": "11e9107d3d3dce5f",
                 "due_date": "2026-11-09",
                 "due_time": "10:00:00",
                 "stage": null,

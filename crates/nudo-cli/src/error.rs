@@ -329,6 +329,10 @@ fn localize(
             let tasks = text.split_once("' has ")?.1.split_once(' ')?.0;
             Some(fl!("error-stage-in-use", stage = stage, tasks = tasks))
         }
+        "notes_changed" => {
+            let task = text.strip_prefix("the notes of task ")?.split_once(' ')?.0;
+            Some(fl!("error-notes-changed", task = task))
+        }
         "unauthorized" => Some(fl!("error-unauthorized")),
         "session_revoked" => Some(fl!("error-session-revoked")),
         "invalid_code" => Some(fl!("error-invalid-code")),
@@ -690,6 +694,19 @@ mod tests {
         for (name, args, shown) in cases {
             assert_eq!(invalid_with(name, &args).localized(), shown, "{name}");
         }
+    }
+
+    #[test]
+    fn changed_notes_name_their_task() {
+        let err = api(
+            "notes_changed",
+            "the notes of task 0a1b2c changed since they were read",
+        );
+        assert_eq!(
+            err.localized(),
+            "the notes of task 0a1b2c changed since you read them"
+        );
+        assert_eq!(api("notes_changed", "odd").localized(), "odd");
     }
 
     #[test]

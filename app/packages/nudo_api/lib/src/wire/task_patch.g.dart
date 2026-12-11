@@ -9,6 +9,7 @@ part of 'task_patch.dart';
 _TaskPatch _$TaskPatchFromJson(Map<String, dynamic> json) => _TaskPatch(
   addLabels:
       (json['add_labels'] as List<dynamic>?)?.map((e) => e as String).toList() ?? const <String>[],
+  ifNotesHash: json['if_notes_hash'] as String?,
   notesAppend: json['notes_append'] as String?,
   notesMd: json['notes_md'] as String?,
   notesPrepend: json['notes_prepend'] as String?,
@@ -21,6 +22,7 @@ _TaskPatch _$TaskPatchFromJson(Map<String, dynamic> json) => _TaskPatch(
 
 Map<String, dynamic> _$TaskPatchToJson(_TaskPatch instance) => <String, dynamic>{
   'add_labels': instance.addLabels,
+  'if_notes_hash': ?instance.ifNotesHash,
   'notes_append': ?instance.notesAppend,
   'notes_md': ?instance.notesMd,
   'notes_prepend': ?instance.notesPrepend,

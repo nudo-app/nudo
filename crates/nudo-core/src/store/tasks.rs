@@ -5,7 +5,7 @@ use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Timelike, Utc};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::labels::{carry_labels, clean_label_names, label_ids, labels_change, set_task_labels};
-use super::notes::{NotesEdit, clean_notes, edited_notes};
+use super::notes::{NotesEdit, check_notes_hash, clean_notes, edited_notes};
 use super::stages::{check_stage, patch_stage};
 use super::{
     SqlArgs, Store, TASK_COLS, attach_details, check_text, is_id_fragment, single, task_conditions,
@@ -236,6 +236,7 @@ impl Store {
             notes_md,
             notes_prepend,
             notes_append,
+            if_notes_hash,
             due_date,
             due_time,
             stage,
@@ -245,6 +246,7 @@ impl Store {
             remove_labels,
         } = patch;
         let task = self.live_task(id)?;
+        check_notes_hash(&task, if_notes_hash.as_deref())?;
         let notes = NotesEdit::from_patch(notes_md, notes_prepend, notes_append)?;
         let (mut patched, mut changed) = patched_task(&task, title, notes)?;
         changed.due_date = patch_due(&task, &mut patched, due_date, due_time)?;

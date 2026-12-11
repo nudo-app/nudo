@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use super::check_text;
-use crate::model::MAX_NOTES_CHARS;
+use crate::model::{MAX_NOTES_CHARS, Task, notes_hash};
 use crate::text::{forbidden_in_notes, normalize_line_breaks};
 use crate::{Error, Result, TextField};
 
@@ -38,6 +38,16 @@ impl NotesEdit {
     }
 }
 
+/// Refuses a patch that says it read other notes than the task has now (ADR 0115).
+pub(super) fn check_notes_hash(task: &Task, read: Option<&str>) -> Result<()> {
+    match read {
+        Some(read) if read != notes_hash(&task.notes_md) => {
+            Err(Error::NotesChanged { task: task.id })
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The notes `edit` leaves in a task that has `current`, or `None` if they stay as they are.
 ///
 /// Notes may predate a rule (the length, control characters), so only new text is checked:
@@ -53,11 +63,15 @@ pub(super) fn edited_notes(current: &str, edit: NotesEdit) -> Result<Option<Stri
         NotesEdit::Replace(notes) if notes == current => return Ok(None),
         NotesEdit::Replace(notes) => clean_notes(&notes)?.into_owned(),
         NotesEdit::Extend { prepend, append } => {
+            let (prepend, append) = (added_text(prepend)?, added_text(append)?);
+            if prepend.is_none() && append.is_none() {
+                return Ok(None);
+            }
             let mut notes = current.to_string();
-            if let Some(text) = added_text(prepend)? {
+            if let Some(text) = prepend {
                 notes = join(&text, &notes);
             }
-            if let Some(text) = added_text(append)? {
+            if let Some(text) = append {
                 notes = join(&notes, &text);
             }
             let chars = notes.chars().count();
@@ -117,7 +131,7 @@ fn too_long(chars: usize) -> Error {
 mod tests {
     use super::super::testing::store_with_task;
     use super::*;
-    use crate::model::{TaskFilter, TaskId, TaskPatch};
+    use crate::model::{StageId, TaskFilter, TaskId, TaskPatch};
     use crate::store::Store;
 
     fn extend(prepend: Option<&str>, append: Option<&str>) -> TaskPatch {
@@ -207,6 +221,13 @@ mod tests {
     }
 
     #[test]
+    fn blank_text_changes_nothing_even_if_the_notes_are_over_the_limit() {
+        let (mut store, id) = with_notes(&"a".repeat(MAX_NOTES_CHARS + 5));
+        let task = store.update_task(id, extend(None, Some("  "))).unwrap();
+        assert_eq!(task.notes_md.chars().count(), MAX_NOTES_CHARS + 5);
+    }
+
+    #[test]
     fn replacing_and_adding_together_is_refused() {
         let (mut store, id) = store_with_task("t");
         for patch in [
@@ -226,6 +247,67 @@ mod tests {
                 Err(Error::Invalid(_))
             ));
         }
+    }
+
+    fn guarded(hash: &str, notes: Option<&str>, stage: Option<StageId>) -> TaskPatch {
+        TaskPatch {
+            if_notes_hash: Some(hash.into()),
+            notes_md: notes.map(Into::into),
+            stage: stage.map(Some),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn notes_are_replaced_when_the_hash_matches() {
+        let (mut store, id) = with_notes("old");
+        let patch = guarded(&notes_hash("old"), Some("new"), None);
+        assert_eq!(notes_after(&mut store, id, patch), "new");
+    }
+
+    #[test]
+    fn stale_notes_are_refused_and_nothing_is_written() {
+        let (mut store, id) = with_notes("old");
+        let before = store.live_task(id).unwrap();
+        let patch = guarded(
+            &notes_hash("older"),
+            Some("new"),
+            Some(StageId::NEEDS_INPUT),
+        );
+        let err = store.update_task(id, patch).unwrap_err();
+        assert!(
+            matches!(err, Error::NotesChanged { task } if task == id),
+            "{err:?}"
+        );
+        assert_eq!(store.live_task(id).unwrap(), before);
+    }
+
+    #[test]
+    fn the_hash_is_checked_before_nothing_changes_is_decided() {
+        let (mut store, id) = with_notes("old");
+        let err = store
+            .update_task(id, guarded("0000000000000000", Some("old"), None))
+            .unwrap_err();
+        assert!(matches!(err, Error::NotesChanged { .. }), "{err:?}");
+    }
+
+    #[test]
+    fn a_change_of_stage_in_between_is_no_conflict() {
+        let (mut store, id) = with_notes("old");
+        let hash = notes_hash("old");
+        store
+            .update_task(
+                id,
+                TaskPatch {
+                    stage: Some(Some(StageId::NEEDS_INPUT)),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let task = store
+            .update_task(id, guarded(&hash, Some("new"), None))
+            .unwrap();
+        assert_eq!(task.notes_md, "new");
     }
 
     #[test]

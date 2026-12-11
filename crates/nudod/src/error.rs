@@ -88,7 +88,8 @@ fn core_parts(err: &Error) -> (StatusCode, &'static str, String) {
         | Error::ProjectExists { .. }
         | Error::DependencyCycle { .. }
         | Error::OpenQuestions { .. }
-        | Error::StageInUse { .. } => StatusCode::CONFLICT,
+        | Error::StageInUse { .. }
+        | Error::NotesChanged { .. } => StatusCode::CONFLICT,
         Error::Invalid(_) | Error::Rejected(_) | Error::ControlCharacter { .. } => {
             StatusCode::BAD_REQUEST
         }
@@ -274,6 +275,7 @@ mod tests {
             Error::DependencyCycle { .. } => (StatusCode::CONFLICT, "dependency_cycle"),
             Error::OpenQuestions { .. } => (StatusCode::CONFLICT, "open_questions"),
             Error::StageInUse { .. } => (StatusCode::CONFLICT, "stage_in_use"),
+            Error::NotesChanged { .. } => (StatusCode::CONFLICT, "notes_changed"),
             Error::Invalid(_) | Error::Rejected(_) => (StatusCode::BAD_REQUEST, "invalid"),
             Error::ControlCharacter { .. } => (StatusCode::BAD_REQUEST, "control_character"),
             Error::Db(_)
@@ -328,6 +330,9 @@ mod tests {
             Error::StageInUse {
                 stage: nudo_core::model::StageId::READY,
                 tasks: 1,
+            },
+            Error::NotesChanged {
+                task: TaskId::now_v7(),
             },
             Error::Config("bad".into()),
             Error::Corrupt("bad".into()),

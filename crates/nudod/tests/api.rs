@@ -155,7 +155,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 13);
+    assert_eq!(body["api_version"], 14);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -1303,6 +1303,29 @@ async fn a_patch_adds_to_the_notes_and_announces_the_task() {
     let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["task_updated"]);
     assert_eq!(seen[0].1["task"]["notes_md"], "zero\n\nfirst\n\nlast");
+}
+
+#[tokio::test]
+async fn a_patch_with_stale_notes_is_a_conflict_and_writes_nothing() {
+    let app = app(None);
+    let project = project(&app).await;
+    let task = add(&app, &project, "t", None).await;
+    let uri = format!("/tasks/{}", task["short_id"].as_str().unwrap());
+    let (status, patched) = call(&app, "PATCH", &uri, Some(json!({ "notes_md": "first" }))).await;
+    assert_eq!(status, StatusCode::OK);
+    let hash = patched["notes_hash"].as_str().unwrap().to_string();
+    assert_eq!(hash, nudo_core::model::notes_hash("first"));
+
+    let patch = json!({ "notes_md": "second", "if_notes_hash": hash });
+    let (status, patched) = call(&app, "PATCH", &uri, Some(patch.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["notes_md"], "second");
+
+    let (status, err) = call(&app, "PATCH", &uri, Some(patch)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["code"], "notes_changed");
+    let (_, current) = call(&app, "GET", &uri, None).await;
+    assert_eq!(current["notes_md"], "second");
 }
 
 #[track_caller]

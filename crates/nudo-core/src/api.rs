@@ -64,7 +64,9 @@ pub struct Health {
 ///   stage must be one of them (`stage_not_in_project`; `stage_in_use`, 409) (ADR 0112).
 /// - 13: a task patch can add text to the notes with `notes_append` and `notes_prepend`
 ///   instead of replacing them.
-pub const API_VERSION: u32 = 13;
+/// - 14: a task patch can carry `if_notes_hash` and is refused with `notes_changed` (409) if
+///   the notes changed; tasks have a `notes_hash` (ADR 0115).
+pub const API_VERSION: u32 = 14;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -113,6 +115,10 @@ pub const API_VERSION_STAGES_CONFIG: u32 = 12;
 /// The API level that adding to a task's notes needs: a server below it ignores
 /// `notes_append` and `notes_prepend` and answers success without changing anything.
 pub const API_VERSION_NOTES_EXTEND: u32 = 13;
+
+/// The API level that the notes precondition needs: a server below it ignores
+/// `if_notes_hash` and overwrites the notes without checking anything (ADR 0115).
+pub const API_VERSION_NOTES_PRECONDITION: u32 = 14;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

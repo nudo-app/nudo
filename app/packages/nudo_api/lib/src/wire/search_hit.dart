@@ -24,6 +24,9 @@ abstract class SearchHit with _$SearchHit {
     @JsonKey(name: 'project_id') @ProjectIdConverter() required ProjectId projectId,
     required String title,
     @JsonKey(name: 'notes_md') required String notesMd,
+
+    /// [`notes_hash`] of `notes_md`, for `TaskPatch::if_notes_hash`; deserializing ignores it.
+    @JsonKey(name: 'notes_hash') required String notesHash,
     required double position,
     @JsonKey(name: 'created_at') @UtcConverter() required DateTime createdAt,
     @JsonKey(name: 'updated_at') @UtcConverter() required DateTime updatedAt,
