@@ -154,7 +154,10 @@ pub struct Snapshot {
     pub editable: bool,
     pub theme: Entry,
     pub density: Entry,
+    /// Empty when nothing sets it: the detection decides (ADR 0127).
     pub icons: Entry,
+    /// What the detection says, shown beside Automatic (ADR 0109).
+    pub icons_detected: bool,
     pub key_hints: Entry,
     /// Empty when nothing sets it: the language follows the locale.
     pub lang: Entry,
@@ -204,7 +207,8 @@ impl Snapshot {
         match setting {
             Setting::Theme => self.themes.clone(),
             Setting::Density => Density::ALL.map(|d| d.as_str().to_owned()).to_vec(),
-            Setting::Icons | Setting::KeyHints | Setting::Autostart | Setting::BackupEnabled => {
+            Setting::Icons => vec![String::new(), "true".to_owned(), "false".to_owned()],
+            Setting::KeyHints | Setting::Autostart | Setting::BackupEnabled => {
                 vec!["true".to_owned(), "false".to_owned()]
             }
             Setting::Lang => std::iter::once(String::new())
@@ -271,6 +275,7 @@ mod tests {
                 value: "true".into(),
                 source: Source::Env,
             },
+            icons_detected: true,
             key_hints: Entry {
                 value: "true".into(),
                 source: Source::Env,
@@ -344,8 +349,21 @@ mod tests {
         assert_eq!(s.stepped(Setting::Theme, 1).as_deref(), Some("mono"));
         assert_eq!(s.stepped(Setting::Theme, -1).as_deref(), Some("mono"));
         assert_eq!(s.stepped(Setting::Density, 1).as_deref(), Some("compact"));
-        assert_eq!(s.stepped(Setting::Icons, 1).as_deref(), Some("false"));
         assert_eq!(s.stepped(Setting::KeyHints, 1).as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn the_icons_go_from_automatic_to_on_to_off_and_back() {
+        let mut s = snapshot();
+        s.icons = Entry {
+            value: String::new(),
+            source: Source::Default,
+        };
+        assert_eq!(s.choices(Setting::Icons), ["", "true", "false"]);
+        assert_eq!(s.stepped(Setting::Icons, 1).as_deref(), Some("true"));
+        assert_eq!(s.stepped(Setting::Icons, -1).as_deref(), Some("false"));
+        s.icons.value = "false".into();
+        assert_eq!(s.stepped(Setting::Icons, 1).as_deref(), Some(""));
     }
 
     #[test]

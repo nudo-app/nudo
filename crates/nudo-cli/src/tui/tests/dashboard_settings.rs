@@ -21,7 +21,8 @@ fn snapshot() -> Snapshot {
         editable: true,
         theme: entry("default", Source::Default),
         density: entry("compact", Source::File),
-        icons: entry("true", Source::Default),
+        icons: entry("", Source::Default),
+        icons_detected: true,
         key_hints: entry("true", Source::Default),
         lang: entry("", Source::Default),
         server: entry("http://127.0.0.1:8443", Source::Default),
@@ -113,12 +114,36 @@ fn right_and_left_save_the_next_and_the_previous_theme_and_h_l_do_not() {
 #[test]
 fn density_and_icons_save_the_other_value() {
     let mut f = opened(snapshot());
-    assert_eq!(f.press(KeyCode::Enter), Some(save("tui.icons", "false")));
+    assert_eq!(f.press(KeyCode::Enter), Some(save("tui.icons", "true")));
+    assert_eq!(f.press(KeyCode::Left), Some(save("tui.icons", "false")));
     focus(&mut f, Setting::Density);
     assert_eq!(
         f.press(KeyCode::Right),
         Some(save("tui.density", "comfortable"))
     );
+}
+
+#[test]
+fn icons_go_back_to_automatic_and_say_what_was_detected() {
+    let mut set = snapshot();
+    set.icons = entry("false", Source::File);
+    let mut f = opened(set);
+    assert_eq!(f.press(KeyCode::Right), Some(save("tui.icons", "")));
+    let mut auto = snapshot();
+    auto.icons_detected = false;
+    let mut f = opened(auto);
+    assert!(f.screen().contains("Automatic (off)"), "{}", f.screen());
+    let mut f = opened(snapshot());
+    assert!(f.screen().contains("Automatic (on)"));
+}
+
+#[test]
+fn icons_fixed_by_the_environment_have_no_automatic() {
+    let mut fixed = snapshot();
+    fixed.icons = entry("true", Source::Env);
+    let mut f = opened(fixed);
+    assert_eq!(f.press(KeyCode::Right), None);
+    assert!(f.screen().contains("fixed by NUDO_TUI_ICONS"));
 }
 
 #[test]

@@ -63,6 +63,11 @@ pub fn snapshot(config: &Config) -> Snapshot {
             source,
         }
     };
+    // Icons with no key anywhere are "automatic": the detection decides (ADR 0127).
+    let mut icons = entry(Setting::Icons);
+    if icons.source == nudo_core::config::Source::Default {
+        icons.value = String::new();
+    }
     let dir = nudo_core::config::themes_dir();
     let current = config.tui_theme();
     let mut themes: Vec<String> = crate::theme::list(dir.as_deref())
@@ -90,7 +95,8 @@ pub fn snapshot(config: &Config) -> Snapshot {
         editable: nudo_core::config::path().is_some(),
         theme: entry(Setting::Theme),
         density: entry(Setting::Density),
-        icons: entry(Setting::Icons),
+        icons,
+        icons_detected: config.tui_icons_detected(),
         key_hints: entry(Setting::KeyHints),
         lang: entry(Setting::Lang),
         server,
@@ -116,21 +122,22 @@ pub fn apply_flags(app: &mut crate::tui::app::App, config: &Config) {
 
 /// Writes `value` for `key` to the config file, which the watcher then reloads. A theme that
 /// does not load is refused, since the next start would fail on it (ADR 0047). An empty
-/// language is "automatic": the key is removed.
+/// language or icons value is "automatic": the key is removed.
 pub fn save(key: &str, value: &str) -> Result<()> {
     if key == Setting::Theme.key() {
         let dir = nudo_core::config::themes_dir();
         crate::theme::load(dir.as_deref(), Source::Name(value))
             .map_err(|e| Error::Config(e.to_string()))?;
     }
-    // An empty value is "not set": the language follows the locale, the author is the
-    // system user's name. A name is saved trimmed.
+    // An empty value is "not set": the language follows the locale, icons follow the
+    // detection, the author is the system user's name. A name is saved trimmed.
     let value = if key == Setting::Author.key() {
         value.trim()
     } else {
         value
     };
-    if (key == Setting::Lang.key() || key == Setting::Author.key()) && value.is_empty() {
+    let unsettable = [Setting::Lang, Setting::Author, Setting::Icons];
+    if unsettable.iter().any(|s| s.key() == key) && value.is_empty() {
         return crate::config_file::unset(key).map(|_| ());
     }
     // A number left empty goes back to its default, as `nudo config unset` does.

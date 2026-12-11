@@ -1,6 +1,6 @@
 # 0109. Terminal.app turns icons off when its font is not a Nerd Font
 
-- Status: Accepted; amends [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) (point 6)
+- Status: Accepted; amends [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) (point 6); amended by [0127](0127-the-icons-row-can-go-back-to-automatic.md) (point 3)
 - Date: 2026-12-11
 
 ## Context

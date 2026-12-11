@@ -773,6 +773,7 @@ tui-settings-scope = Ces réglages valent pour tous les projets.
 tui-settings-theme = Thème
 tui-settings-density = Densité
 tui-settings-icons = Icônes
+tui-settings-icons-auto = Automatique ({ $value })
 tui-settings-key-hints = Raccourcis
 tui-settings-density-compact = compacte
 tui-settings-density-comfortable = confortable
@@ -783,7 +784,7 @@ tui-settings-fixed-status = { $var } est définie dans l’environnement, elle l
 tui-settings-no-config = Il n’y a pas de chemin pour le fichier de configuration, rien ne peut donc être changé ici.
 tui-settings-help-theme = Les couleurs de la TUI.
 tui-settings-help-density = La place que la liste laisse entre les lignes.
-tui-settings-help-icons = Icônes Nerd Font. Si vous voyez des carrés ci-dessous, installez une Nerd Font et choisissez-la dans votre terminal, ou désactivez les icônes.
+tui-settings-help-icons = Icônes Nerd Font. Si vous voyez des carrés ci-dessous, installez une Nerd Font et choisissez-la dans votre terminal, ou désactivez les icônes. En automatique, nudo les désactive dans Terminal.app si sa police n'est pas une Nerd Font.
 tui-settings-help-key-hints = Affiche en bas les touches de la liste des tâches ; désactivé, leur ligne passe aux panneaux et ? ouvre toujours l'aide. Le tableau de bord, la recherche et les popups gardent les leurs.
 tui-settings-icons-sample = Exemple :
 

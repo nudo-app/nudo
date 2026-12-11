@@ -10,7 +10,7 @@ use ratatui::widgets::{Paragraph, Widget, Wrap};
 use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::App;
-use crate::tui::shared::settings::Setting;
+use crate::tui::shared::settings::{Setting, Snapshot};
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
@@ -112,7 +112,7 @@ fn row(app: &App, setting: Setting, backups_on: bool) -> Row {
         }
         value
     } else {
-        shown(setting, &entry.value)
+        shown(setting, &entry.value, snapshot)
     };
     Row {
         label: label(setting),
@@ -177,7 +177,7 @@ fn is_backup_detail(setting: Setting) -> bool {
 }
 
 /// The value as the user reads it.
-fn shown(setting: Setting, value: &str) -> String {
+fn shown(setting: Setting, value: &str, snapshot: &Snapshot) -> String {
     match (setting, value) {
         (Setting::Density, "compact") => fl!("tui-settings-density-compact"),
         (Setting::Density, "comfortable") => fl!("tui-settings-density-comfortable"),
@@ -189,6 +189,14 @@ fn shown(setting: Setting, value: &str) -> String {
             Setting::Icons | Setting::KeyHints | Setting::BackupEnabled | Setting::Autostart,
             "false",
         ) => fl!("tui-settings-off"),
+        (Setting::Icons, "") => fl!(
+            "tui-settings-icons-auto",
+            value = if snapshot.icons_detected {
+                fl!("tui-settings-on")
+            } else {
+                fl!("tui-settings-off")
+            }
+        ),
         (Setting::Lang, "") => fl!("tui-settings-language-auto"),
         (Setting::Lang, tag) => crate::i18n::LANGUAGES
             .iter()

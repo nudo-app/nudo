@@ -8,7 +8,7 @@ description: "80x30: the Server row on the second of two remote servers, not pai
 |─┘          └───────────────────────────────────────────────────────────────────|
 |  These settings apply to every project.                                        |
 |                                                                                |
-|   Icons                       on                                               |
+|   Icons                       Automatic (on)                                   |
 |   Theme                       default                                          |
 |   Density                     compact                                          |
 |   Key hints                   on                                               |

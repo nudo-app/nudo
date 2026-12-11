@@ -729,6 +729,7 @@ tui-settings-scope = この設定はすべてのプロジェクトに適用さ�
 tui-settings-theme = テーマ
 tui-settings-density = 密度
 tui-settings-icons = アイコン
+tui-settings-icons-auto = 自動（{ $value }）
 tui-settings-key-hints = キーのヒント
 tui-settings-density-compact = コンパクト
 tui-settings-density-comfortable = ゆったり
@@ -739,7 +740,7 @@ tui-settings-fixed-status = { $var } が環境に設定されているため、�
 tui-settings-no-config = 設定ファイルのパスがないため、ここでは何も変更できません。
 tui-settings-help-theme = TUI の色。
 tui-settings-help-density = リストの行間の広さ。
-tui-settings-help-icons = Nerd Font のアイコン。下に四角が見える場合は、Nerd Font をインストールしてターミナルで選ぶか、アイコンをオフにしてください。
+tui-settings-help-icons = Nerd Font のアイコン。下に四角が見える場合は、Nerd Font をインストールしてターミナルで選ぶか、アイコンをオフにしてください。自動では、Terminal.app のフォントが Nerd Font でない場合にオフになります。
 tui-settings-help-key-hints = タスク一覧のキーを下部に表示します。オフでもその行はパネルに回り、? でヘルプを開けます。ダッシュボード、検索、ポップアップのヒントは表示されたままです。
 tui-settings-icons-sample = サンプル:
 

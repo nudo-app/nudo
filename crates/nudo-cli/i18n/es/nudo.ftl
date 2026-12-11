@@ -775,6 +775,7 @@ tui-settings-scope = Estos ajustes valen para todos los proyectos.
 tui-settings-theme = Tema
 tui-settings-density = Densidad
 tui-settings-icons = Iconos
+tui-settings-icons-auto = Automático ({ $value })
 tui-settings-key-hints = Atajos
 tui-settings-density-compact = compacta
 tui-settings-density-comfortable = cómoda
@@ -785,7 +786,7 @@ tui-settings-fixed-status = { $var } está definida en el entorno, así que mand
 tui-settings-no-config = No hay ruta del archivo de configuración, así que aquí no se puede cambiar nada.
 tui-settings-help-theme = Los colores de la TUI.
 tui-settings-help-density = Cuánto espacio deja la lista entre filas.
-tui-settings-help-icons = Iconos Nerd Font. Si ves cuadros debajo, instala una Nerd Font y elígela en tu terminal, o desactiva los iconos.
+tui-settings-help-icons = Iconos Nerd Font. Si ves cuadros debajo, instala una Nerd Font y elígela en tu terminal, o desactiva los iconos. En automático, nudo los apaga en Terminal.app si su fuente no es una Nerd Font.
 tui-settings-help-key-hints = Muestra abajo las teclas de la lista de tareas; desactivado, su fila pasa a los paneles y ? sigue abriendo la ayuda. El panel del proyecto, la búsqueda y los popups conservan las suyas.
 tui-settings-icons-sample = Muestra:
 

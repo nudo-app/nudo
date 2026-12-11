@@ -783,6 +783,7 @@ tui-settings-scope = Эти настройки действуют для все�
 tui-settings-theme = Тема
 tui-settings-density = Плотность
 tui-settings-icons = Значки
+tui-settings-icons-auto = Автоматически ({ $value })
 tui-settings-key-hints = Подсказки клавиш
 tui-settings-density-compact = компактная
 tui-settings-density-comfortable = свободная
@@ -793,7 +794,7 @@ tui-settings-fixed-status = { $var } задана в окружении, поэ�
 tui-settings-no-config = Нет пути к файлу конфигурации, поэтому здесь ничего нельзя изменить.
 tui-settings-help-theme = Цвета TUI.
 tui-settings-help-density = Сколько места список оставляет между строками.
-tui-settings-help-icons = Значки Nerd Font. Если ниже вы видите квадраты, установите Nerd Font и выберите её в терминале или отключите значки.
+tui-settings-help-icons = Значки Nerd Font. Если ниже вы видите квадраты, установите Nerd Font и выберите её в терминале или отключите значки. В автоматическом режиме nudo отключает их в Terminal.app, если шрифт не Nerd Font.
 tui-settings-help-key-hints = Показывает внизу клавиши списка задач; выключено — их строка отдаётся панелям, а ? по-прежнему открывает справку. Панель проекта, поиск и всплывающие окна сохраняют свои.
 tui-settings-icons-sample = Пример:
 

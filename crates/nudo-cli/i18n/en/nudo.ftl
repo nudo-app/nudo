@@ -1005,6 +1005,7 @@ tui-settings-scope = These settings apply to every project.
 tui-settings-theme = Theme
 tui-settings-density = Density
 tui-settings-icons = Icons
+tui-settings-icons-auto = Automatic ({ $value })
 tui-settings-key-hints = Key hints
 tui-settings-density-compact = compact
 tui-settings-density-comfortable = comfortable
@@ -1015,7 +1016,7 @@ tui-settings-fixed-status = { $var } is set in the environment, so it wins over 
 tui-settings-no-config = There is no config file path, so nothing can be changed here.
 tui-settings-help-theme = The colors of the TUI.
 tui-settings-help-density = How much room the list leaves between rows.
-tui-settings-help-icons = Nerd Font icons. If you see boxes below, install a Nerd Font and pick it in your terminal, or turn icons off.
+tui-settings-help-icons = Nerd Font icons. If you see boxes below, install a Nerd Font and pick it in your terminal, or turn icons off. Automatic turns them off in Terminal.app when its font is not a Nerd Font.
 tui-settings-help-key-hints = Shows at the bottom the keys of the task list; off, their row goes to the panels and ? still opens the help. The dashboard, the search and the popups keep theirs.
 tui-settings-icons-sample = Sample:
 

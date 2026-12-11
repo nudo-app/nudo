@@ -129,7 +129,7 @@ What follows, good and bad, including what is not built yet.
 | [0084](0084-the-dashboard-is-a-screen-below-the-modals.md) | The dashboard is a screen below the modals | 2026-12-06 | Accepted; amended by 0085 and 0086 |
 | [0085](0085-the-dashboard-takes-clicks-on-its-own-buttons.md) | The dashboard takes clicks on its own buttons | 2026-12-07 | Accepted; amends 0084; amended by 0118 |
 | [0086](0086-popups-and-the-search-take-the-mouse.md) | Popups and the search input take the mouse | 2026-12-08 | Accepted; amends 0042 and 0084; amended by 0113 and 0125 |
-| [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) | The TUI writes config.toml from the dashboard | 2026-12-08 | Accepted; amends 0047, amended by 0089, 0090, 0091, 0092 and 0093 |
+| [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) | The TUI writes config.toml from the dashboard | 2026-12-08 | Accepted; amends 0047, amended by 0089, 0090, 0091, 0092, 0093 and 0127 |
 | [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md) | A project's completions arrive in UTC quarter hours | 2026-12-08 | Accepted |
 | [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) | The TUI also reloads blink, stage pill, key hints and author | 2026-12-08 | Accepted; amends 0047 and 0087; amended by 0106 |
 | [0090](0090-the-settings-tab-checks-a-server-url-before-saving-it.md) | The settings tab checks a server URL before saving it | 2026-12-08 | Accepted; amends 0087; amended by 0122 |
@@ -151,7 +151,7 @@ What follows, good and bad, including what is not built yet.
 | [0106](0106-blink-and-the-stage-pill-are-not-settings.md) | Blink and the stage pill are not settings | 2026-12-11 | Accepted; amends 0073, 0074 and 0089; amended by 0112 |
 | [0107](0107-the-factory-view-has-no-search.md) | The factory view has no search | 2026-12-11 | Accepted; amends 0097 |
 | [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md) | The factory view switches with `f`, and links are chosen with `]` and `[` | 2026-12-11 | Accepted; amends 0033, 0097 and 0098 |
-| [0109](0109-terminal-app-turns-icons-off-when-its-font-is-not-a-nerd-font.md) | Terminal.app turns icons off when its font is not a Nerd Font | 2026-12-11 | Accepted; amends 0087 |
+| [0109](0109-terminal-app-turns-icons-off-when-its-font-is-not-a-nerd-font.md) | Terminal.app turns icons off when its font is not a Nerd Font | 2026-12-11 | Accepted; amends 0087; amended by 0127 |
 | [0110](0110-the-tui-follows-the-terminal-and-a-late-answer-is-never-a-key.md) | The TUI follows the terminal's mode, and a late answer is never a key | 2026-12-11 | Accepted; amends 0047 |
 | [0111](0111-the-selection-bar-is-a-whole-cell-in-every-terminal.md) | The selection bar is a whole cell in every terminal | 2026-12-11 | Accepted; amends 0105 |
 | [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md) | A stage is a free id, `refinement` and `wip` are renamed, and `ci` goes | 2026-12-11 | Accepted; supersedes 0073; amends 0072, 0082, 0097, 0099 and 0106 |
@@ -169,3 +169,4 @@ What follows, good and bad, including what is not built yet.
 | [0124](0124-several-remote-servers-are-kept-each-with-its-own-token.md) | Several remote servers are kept, each with its own token | 2026-12-11 | Accepted; amends 0122 and 0048 |
 | [0125](0125-the-sidebar-searches-its-projects-and-g-goes.md) | The sidebar searches its projects, and `g` goes | 2026-12-11 | Accepted; amends 0052 and 0086 |
 | [0126](0126-the-preparing-stage-is-called-planning.md) | The preparing stage is called planning | 2026-12-11 | Accepted; amends 0112 |
+| [0127](0127-the-icons-row-can-go-back-to-automatic.md) | The icons row can go back to automatic | 2026-12-11 | Accepted; amends 0087 and 0109 |

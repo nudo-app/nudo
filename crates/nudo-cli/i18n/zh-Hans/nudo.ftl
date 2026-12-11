@@ -729,6 +729,7 @@ tui-settings-scope = 这些设置适用于所有项目。
 tui-settings-theme = 主题
 tui-settings-density = 密度
 tui-settings-icons = 图标
+tui-settings-icons-auto = 自动（{ $value }）
 tui-settings-key-hints = 按键提示
 tui-settings-density-compact = 紧凑
 tui-settings-density-comfortable = 宽松
@@ -739,7 +740,7 @@ tui-settings-fixed-status = { $var } 已在环境中设置，因此优先于配�
 tui-settings-no-config = 没有配置文件路径，因此这里无法更改任何内容。
 tui-settings-help-theme = TUI 的颜色。
 tui-settings-help-density = 列表行与行之间留多少空间。
-tui-settings-help-icons = 图标使用 Nerd Font。如果下面显示为方框，请安装 Nerd Font 并在终端中选用，或关闭图标。
+tui-settings-help-icons = 图标使用 Nerd Font。如果下面显示为方框，请安装 Nerd Font 并在终端中选用，或关闭图标。自动模式下，如果 Terminal.app 的字体不是 Nerd Font，则会关闭图标。
 tui-settings-help-key-hints = 在底部显示任务列表的按键；关闭后，其所在行让给面板，? 仍可打开帮助。仪表盘、搜索和弹窗仍显示各自的提示。
 tui-settings-icons-sample = 示例：
 

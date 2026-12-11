@@ -8,8 +8,8 @@ description: "80x30: the settings tab at 80x30 with the theme row focused"
 |─┘          └───────────────────────────────────────────────────────────────────|
 |  These settings apply to every project.                                        |
 |                                                                                |
-|   Icons                       on                                               |
-| ▸ Theme                     ‹ default   ›                                      |
+|   Icons                       Automatic (on)                                   |
+| ▸ Theme                     ‹ default        ›                                 |
 |   Density                     compact                                          |
 |   Key hints                   on                                               |
 |   Language                    Automatic                                        |

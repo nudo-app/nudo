@@ -241,6 +241,11 @@ impl Config {
         self.tui_icons.value.unwrap_or_else(self.detect_icons)
     }
 
+    /// What the detection says about icons, whatever sets `tui.icons` (ADR 0127).
+    pub fn tui_icons_detected(&self) -> bool {
+        (self.detect_icons)()
+    }
+
     pub fn tui_key_hints(&self) -> bool {
         self.tui_key_hints.value
     }
@@ -473,6 +478,7 @@ mod tests {
         );
         config.tui_icons = resolve_opt(None, Some(true));
         assert!(config.tui_icons());
+        assert!(!config.tui_icons_detected());
         assert_eq!(config.effective("tui.icons", None).1, Source::File);
     }
 
