@@ -11,8 +11,8 @@
 
 use nudo_core::model::TaskId;
 
-use super::App;
 use super::frame_map::ScrollPanel;
+use super::{App, Modal};
 
 /// A scrollbar held with the button down: the panel it scrolls, and the row of the thumb
 /// the pointer holds it by, so that the thumb does not jump under the pointer. Where the
@@ -72,6 +72,11 @@ impl App {
                 self.leave_list_scrolled();
             }
             ScrollPanel::Detail => self.set_detail_scroll(line),
+            ScrollPanel::Help => {
+                if let Modal::Help(help) = &mut self.modal {
+                    help.scroll_to(line);
+                }
+            }
         }
     }
 

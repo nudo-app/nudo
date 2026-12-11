@@ -311,3 +311,90 @@ fn dragging_the_list_near_the_end_asks_for_the_next_page() {
     assert!(asked, "the rows on screen got near the end");
     assert_eq!(f.app.list().selected(), 0);
 }
+
+/// The help open in a window too short for it.
+fn open_help(size: (u16, u16)) -> Fixture {
+    let mut f = Fixture::standard().with_size(size.0, size.1).build();
+    f.press(KeyCode::Char('?'));
+    f.screen();
+    f
+}
+
+fn help_offset(app: &App) -> usize {
+    app.frame_map()
+        .help_scroll
+        .expect("the help is drawn")
+        .offset
+}
+
+#[test]
+fn dragging_the_help_scrollbar_scrolls_it_and_keeps_it_open() {
+    let mut f = open_help((100, 16));
+    let help = bar(&f.app, ScrollPanel::Help);
+    let popup = f.app.frame_map().popup.expect("a popup");
+    assert_eq!(help.track.x, popup.right() - 1, "the popup's last column");
+    assert_eq!(help_offset(&f.app), 0);
+    let grab = help.thumb_len() - 1;
+
+    assert_eq!(down(&mut f.app, on_track(help, grab)), None);
+    assert!(f.app.dragging().is_some());
+    assert_eq!(
+        help_offset(&f.app),
+        0,
+        "a press on the thumb does not move it"
+    );
+    drag(&mut f.app, on_track(help, grab + 3));
+    f.screen();
+    assert_eq!(help_offset(&f.app), help.top_for(3));
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
+    up(&mut f.app, on_track(help, grab + 3));
+    assert_eq!(f.app.dragging(), None);
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
+}
+
+#[test]
+fn a_press_on_the_help_track_off_the_thumb_jumps_there() {
+    let mut f = open_help((100, 16));
+    let help = bar(&f.app, ScrollPanel::Help);
+    let row = usize::from(help.track.height) - 1;
+    down(&mut f.app, on_track(help, row));
+    f.screen();
+    assert!(help_offset(&f.app) > 0);
+    assert_eq!(
+        help_offset(&f.app),
+        f.app.frame_map().help_scroll.unwrap().last,
+        "the bottom of the track is the end"
+    );
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
+}
+
+#[test]
+fn a_help_that_fits_has_no_scrollbar() {
+    let f = open_help((120, 60));
+    assert!(f.app.frame_map().scrollbar(ScrollPanel::Help).is_none());
+}
+
+#[test]
+fn a_press_in_the_help_that_is_not_on_the_track_still_does_nothing() {
+    let mut f = open_help((100, 16));
+    let popup = f.app.frame_map().popup.expect("a popup");
+    down(&mut f.app, (popup.x + 2, popup.y + 2));
+    assert_eq!(f.app.dragging(), None);
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
+    down(&mut f.app, (popup.x.saturating_sub(1), popup.y));
+    assert!(matches!(f.app.modal(), Modal::None));
+}
+
+#[test]
+fn a_pointer_move_lets_go_of_the_help_scrollbar() {
+    let mut f = open_help((100, 16));
+    let help = bar(&f.app, ScrollPanel::Help);
+    down(&mut f.app, on_track(help, 0));
+    f.app.handle_mouse(
+        mouse(MouseEventKind::Moved, on_track(help, 5)),
+        Instant::now(),
+    );
+    assert_eq!(f.app.dragging(), None);
+    drag(&mut f.app, on_track(help, 5));
+    assert_eq!(help_offset(&f.app), 0);
+}

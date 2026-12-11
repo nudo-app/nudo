@@ -19,7 +19,7 @@ use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
 
 use super::app::{App, CompletedFilter, DashboardTab, Focus, InputKind, Modal, View};
-use crate::tui::app::frame_map::FrameMap;
+use crate::tui::app::frame_map::{FrameMap, ScrollPanel};
 use crate::tui::shared::anim;
 use crate::tui::shared::theme::Theme;
 use dashboard::{Dashboard, DashboardProps};
@@ -28,7 +28,7 @@ use footer::{Footer, FooterProps};
 use header::{Header, HeaderProps};
 use header_filter::FilterProps;
 use list::TaskList;
-use panel::PanelProps;
+use panel::{PanelProps, PanelScrollbar};
 use panels::Panels;
 use row_layout::{RowContext, TaskSource};
 use sidebar::{SidebarEntry, SidebarView};
@@ -156,9 +156,17 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     }
     match app.modal() {
         Modal::Help(help) => {
-            let (scroll, popup) = help.render(screen, frame.buffer_mut(), theme);
-            map.help_scroll = Some(scroll);
-            map.popup = Some(popup);
+            let drawn = help.render(screen, frame.buffer_mut(), theme);
+            let bar = PanelScrollbar {
+                panel: ScrollPanel::Help,
+                total: drawn.total,
+                top: drawn.scroll.offset,
+                thick: true,
+            };
+            map.scrollbars
+                .extend(bar.render(drawn.popup, drawn.text, frame.buffer_mut(), theme));
+            map.help_scroll = Some(drawn.scroll);
+            map.popup = Some(drawn.popup);
         }
         Modal::Pick(picker) => {
             let (first, popup) = picker.render(frame, screen, theme);

@@ -165,6 +165,8 @@ pub enum ScrollPanel {
     Sidebar,
     List,
     Detail,
+    /// The help popup, which has no panel behind it: its bar is in the popup's last column.
+    Help,
 }
 
 /// A scrollbar on screen: which panel it scrolls, where its track is and what is in it.

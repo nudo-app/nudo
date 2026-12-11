@@ -24,6 +24,17 @@ pub struct Help {
     scroll: HelpScroll,
 }
 
+/// What a frame drew of the help: how far it scrolled, and where, for the scrollbar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HelpDrawn {
+    pub scroll: HelpScroll,
+    pub popup: Rect,
+    /// The rows of text, without the padding at the sides.
+    pub text: Rect,
+    /// Every row of the help, wrapped for this width.
+    pub total: usize,
+}
+
 /// How far the help is scrolled. Only drawing knows the size of the window, so each frame
 /// settles it for the window it draws in and [`Help::drawn`] keeps that: a window resized
 /// while the help is open may leave less to scroll, or nothing.
@@ -54,14 +65,20 @@ impl Help {
         Outcome::Consumed
     }
 
+    /// Scrolls so that `line` is the first visible row, as dragging its scrollbar does,
+    /// within `[0, last]`.
+    pub fn scroll_to(&mut self, line: usize) {
+        self.scroll.offset = line.min(self.scroll.last);
+    }
+
     /// Takes in how far the frame that drew it scrolled it (see [`Help::render`]).
     pub fn drawn(&mut self, scroll: HelpScroll) {
         self.scroll = scroll;
     }
 
     /// Draws the popup in the middle of `area`, scrolled as far as the keys took it and
-    /// the window allows, and returns how far that is.
-    pub fn render(&self, area: Rect, buf: &mut Buffer, theme: Theme) -> (HelpScroll, Rect) {
+    /// the window allows, and returns what it drew.
+    pub fn render(&self, area: Rect, buf: &mut Buffer, theme: Theme) -> HelpDrawn {
         // The key, padded to `KEY_COLUMN`, comes before each description.
         const KEY_COLUMN: usize = 10;
         let room = Panel::room(area);
@@ -103,10 +120,16 @@ impl Help {
             width: to_u16(room),
             ..body
         };
+        let total = lines.len();
         Paragraph::new(lines)
             .scroll((to_u16(offset), 0))
             .render(text, buf);
-        (HelpScroll { offset, last }, popup)
+        HelpDrawn {
+            scroll: HelpScroll { offset, last },
+            popup,
+            text,
+            total,
+        }
     }
 }
 
@@ -129,8 +152,8 @@ mod tests {
     fn draw(help: &mut Help, width: u16, height: u16) -> String {
         let area = Rect::new(0, 0, width, height);
         let mut buf = Buffer::empty(area);
-        let (scroll, _) = help.render(area, &mut buf, Theme::default());
-        help.drawn(scroll);
+        let drawn = help.render(area, &mut buf, Theme::default());
+        help.drawn(drawn.scroll);
         (0..height)
             .map(|y| (0..width).map(|x| buf[(x, y)].symbol()).collect::<String>())
             .collect::<Vec<_>>()
@@ -221,6 +244,17 @@ mod tests {
     }
 
     #[test]
+    fn scroll_to_goes_to_the_row_within_the_ends() {
+        let mut help = Help::default();
+        draw(&mut help, 60, 12);
+        let last = help.scroll.last;
+        help.scroll_to(3);
+        assert_eq!(help.scroll.offset, 3);
+        help.scroll_to(last + 50);
+        assert_eq!(help.scroll.offset, last);
+    }
+
+    #[test]
     fn a_key_that_does_not_move_closes_it() {
         let mut help = Help::default();
         draw(&mut help, 60, 12);
@@ -253,10 +287,10 @@ mod tests {
         assert!(!screen.contains(['│', '┌', '└', '─']), "{screen}");
         let area = Rect::new(0, 0, 100, 60);
         let mut buf = Buffer::empty(area);
-        let (_, popup) = help.render(area, &mut buf, Theme::default());
-        assert_eq!(popup.width, 60);
-        let (_, popup) = help.render(Rect::new(0, 0, 40, 60), &mut buf, Theme::default());
-        assert_eq!(popup.width, 40);
+        let drawn = help.render(area, &mut buf, Theme::default());
+        assert_eq!(drawn.popup.width, 60);
+        let drawn = help.render(Rect::new(0, 0, 40, 60), &mut buf, Theme::default());
+        assert_eq!(drawn.popup.width, 40);
     }
 
     #[test]

@@ -468,6 +468,37 @@ fn select_from(app: &mut App, text: &DetailText, (anchor, head): (Point, Point),
     });
 }
 
+/// With the help open, a press on the track of its scrollbar holds it, a drag moves it and
+/// letting go releases it (ADR 0113). Says whether the event was one of those; anything else
+/// is the popup's, which lets go of a scrollbar held.
+pub(super) fn help_bar(app: &mut App, event: MouseEvent) -> bool {
+    let at = Position::new(event.column, event.row);
+    let held = app.dragging().filter(|h| h.panel == ScrollPanel::Help);
+    match (event.kind, held) {
+        (MouseEventKind::Down(MouseButton::Left), _) => {
+            let Some(bar) = app.frame_map().scrollbar(ScrollPanel::Help) else {
+                return false;
+            };
+            if !bar.track.contains(at) {
+                return false;
+            }
+            press_track(app, bar, at.y);
+            true
+        }
+        (MouseEventKind::Drag(MouseButton::Left), Some(held)) => {
+            if let Some(bar) = app.frame_map().scrollbar(ScrollPanel::Help) {
+                scroll_by_thumb(app, bar, at.y, held.grab);
+            }
+            true
+        }
+        (MouseEventKind::Up(MouseButton::Left), Some(_)) => {
+            app.end_drag();
+            true
+        }
+        _ => false,
+    }
+}
+
 /// A press on row `row` of the screen, on the track of `bar`, holds the scrollbar there,
 /// without moving the focus. On the thumb, by the row pressed, so that it does not jump;
 /// off it, by its middle row, and it jumps there.
@@ -509,7 +540,7 @@ fn scroll_by_thumb(app: &mut App, bar: PanelScroll, row: u16, grab: u16) -> Opti
     app.scroll_to(bar.panel, bar.top_at(row, grab));
     match bar.panel {
         ScrollPanel::List => super::load_more_near_the_end(app),
-        ScrollPanel::Sidebar | ScrollPanel::Detail => None,
+        ScrollPanel::Sidebar | ScrollPanel::Detail | ScrollPanel::Help => None,
     }
 }
 
