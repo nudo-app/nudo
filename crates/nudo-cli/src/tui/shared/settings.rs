@@ -139,6 +139,14 @@ impl Default for Entry {
     }
 }
 
+/// A remote server kept in the config file, as the Server row lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RemoteRow {
+    pub url: String,
+    /// There is a token in use for it.
+    pub paired: bool,
+}
+
 /// The settings the tab shows, as the config and the themes folder say them now.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Snapshot {
@@ -153,9 +161,8 @@ pub struct Snapshot {
     pub server: Entry,
     /// Whether `server` is a nudod on this machine, which nudo may start.
     pub server_local: bool,
-    /// The remote server to go to from a local one: `remote_server`, or `server` while that
-    /// is remote; empty when there is none.
-    pub remote_server: String,
+    /// The remote servers kept, in the order of the config file (ADR 0124).
+    pub remotes: Vec<RemoteRow>,
     /// What `backup.enabled` says here.
     pub backup_enabled: Entry,
     /// What `backup.dir` says here: empty when the server's default is in use.
@@ -212,6 +219,17 @@ impl Snapshot {
         }
     }
 
+    /// The place of the server in use among the Server row's choices: Local (0) and each
+    /// remote one in order (`1..`).
+    pub fn active_server_place(&self) -> usize {
+        if self.server_local {
+            return 0;
+        }
+        let url = self.server.value.trim_end_matches('/');
+        let at = self.remotes.iter().position(|r| r.url == url);
+        at.map_or(0, |i| i + 1)
+    }
+
     /// Whether the tab can change the row: not when the environment fixes it or there is
     /// no file.
     pub fn is_editable(&self, setting: Setting) -> bool {
@@ -262,7 +280,7 @@ mod tests {
                 source: Source::File,
             },
             server_local: true,
-            remote_server: String::new(),
+            remotes: Vec::new(),
             lang: Entry::default(),
             backup_enabled: Entry::default(),
             backup_dir: Entry::default(),

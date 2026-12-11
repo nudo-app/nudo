@@ -1945,8 +1945,12 @@ fn all_effects() -> Vec<Effect> {
         Effect::SaveServer {
             url: "http://x".into(),
         },
-        Effect::UseLocalServer {
-            remote: "https://x".into(),
+        Effect::SwitchServer {
+            url: "https://x".into(),
+        },
+        Effect::UseLocalServer,
+        Effect::RemoveRemote {
+            url: "https://x".into(),
         },
         Effect::SaveBackupDir { dir: "/x".into() },
         Effect::RestartLocalServer,
@@ -1981,7 +1985,9 @@ fn all_effects() -> Vec<Effect> {
             | Effect::DeleteProject { .. }
             | Effect::SaveSetting { .. }
             | Effect::SaveServer { .. }
-            | Effect::UseLocalServer { .. }
+            | Effect::SwitchServer { .. }
+            | Effect::UseLocalServer
+            | Effect::RemoveRemote { .. }
             | Effect::SaveBackupDir { .. }
             | Effect::RestartLocalServer => {}
         }
@@ -2003,7 +2009,9 @@ fn only_effects_that_change_something_write() {
                 | Effect::AskDeleteProject { .. }
                 | Effect::SaveSetting { .. }
                 | Effect::SaveServer { .. }
-                | Effect::UseLocalServer { .. }
+                | Effect::SwitchServer { .. }
+                | Effect::UseLocalServer
+                | Effect::RemoveRemote { .. }
                 | Effect::SaveBackupDir { .. }
                 | Effect::RestartLocalServer
         );

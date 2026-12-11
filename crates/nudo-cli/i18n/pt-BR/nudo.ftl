@@ -767,6 +767,7 @@ tui-error-draft-kept = { $error }; o texto fica guardado como rascunho
 tui-notes-changed = As notas mudaram enquanto você as editava; seu texto fica guardado como rascunho, abra de novo para continuar sobre as notas atuais
 tui-dashboard-hint-move = mover
 tui-dashboard-hint-change = alterar
+tui-dashboard-hint-remove = remover
 tui-settings-scope = Estas configurações valem para todos os projetos.
 tui-settings-theme = Tema
 tui-settings-density = Densidade
@@ -800,10 +801,16 @@ tui-prompt-server-url-hint = endereço do servidor do nudo
 tui-settings-server = Servidor
 tui-settings-server-local = Local
 tui-settings-server-no-remote = Não há servidor remoto guardado: enter para digitar um.
-tui-settings-help-server = Onde ficam as tarefas do nudo: Local, um nudod nesta máquina que o nudo inicia quando precisa, ou um servidor remoto. ← → alternam entre os dois mantendo o remoto; enter digita um endereço remoto, verificado antes de ser salvo. O nudo o usa a partir da próxima vez que iniciar.
+tui-settings-help-server = Onde ficam as tarefas do nudo: Local, um nudod nesta máquina que o nudo inicia quando precisa, ou um servidor remoto. ← → percorrem Local e cada servidor remoto; enter adiciona um, verificado antes de ser salvo; d remove deste dispositivo o escolhido. O nudo o usa a partir da próxima vez que iniciar.
 tui-settings-server-saved = Servidor salvo. Vale ao reiniciar o nudo.
 tui-settings-server-not-nudo = { $url } responde, mas não é um servidor do nudo.
 tui-settings-server-needs-pairing = Este servidor pede pareamento: nudo login { $url } <código>
+tui-settings-server-remove-question = Remover deste dispositivo o servidor remoto { $url } e seu token?
+tui-settings-server-removed = { $url } removido deste dispositivo. Continua pareado no servidor.
+tui-settings-server-local-not-removable = Local não pode ser removido.
+tui-settings-server-not-in-use = fora de uso
+tui-settings-server-not-paired = não pareado
+tui-settings-server-added-unpaired = { $url } adicionado, mas pede pareamento: nudo login { $url } <código>
 
 # The Stats tab's bars of completed tasks.
 tui-stats-chart-weeks = Por semana

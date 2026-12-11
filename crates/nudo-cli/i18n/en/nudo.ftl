@@ -999,6 +999,7 @@ tui-error-draft-kept = { $error }; the text is kept as a draft
 tui-notes-changed = The notes changed while you were editing them; your text is kept as a draft, open it again to continue over the current notes
 tui-dashboard-hint-move = move
 tui-dashboard-hint-change = change
+tui-dashboard-hint-remove = remove
 tui-settings-scope = These settings apply to every project.
 tui-settings-theme = Theme
 tui-settings-density = Density
@@ -1032,10 +1033,16 @@ tui-prompt-server-url-hint = address of the nudo server
 tui-settings-server = Server
 tui-settings-server-local = Local
 tui-settings-server-no-remote = There is no remote server kept: enter to type one.
-tui-settings-help-server = Where nudo’s tasks are: Local, a nudod on this machine that nudo starts when it needs it, or a remote server. ← → switch between them, keeping the remote one; enter types a remote address, checked before it is saved. nudo uses it from its next start.
+tui-settings-help-server = Where nudo’s tasks are: Local, a nudod on this machine that nudo starts when it needs it, or a remote server. ← → go through Local and each remote server; enter adds one, checked before it is saved; d removes the chosen one from this device. nudo uses it from its next start.
 tui-settings-server-saved = Server saved. It applies when you restart nudo.
 tui-settings-server-not-nudo = { $url } answers, but it is not a nudo server.
 tui-settings-server-needs-pairing = This server asks for pairing: nudo login { $url } <code>
+tui-settings-server-remove-question = Remove the remote server { $url } and its token from this device?
+tui-settings-server-removed = Removed { $url } from this device. It stays paired on the server.
+tui-settings-server-local-not-removable = Local cannot be removed.
+tui-settings-server-not-in-use = not in use
+tui-settings-server-not-paired = not paired
+tui-settings-server-added-unpaired = Added { $url }, but it asks for pairing: nudo login { $url } <code>
 
 # The Stats tab's bars of completed tasks.
 tui-stats-chart-weeks = Per week

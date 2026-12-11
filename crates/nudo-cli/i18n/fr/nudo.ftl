@@ -767,6 +767,7 @@ tui-error-draft-kept = { $error } ; le texte est conservé comme brouillon
 tui-notes-changed = Les notes ont changé pendant que vous les modifiiez ; votre texte est conservé comme brouillon, rouvrez-le pour continuer sur les notes actuelles
 tui-dashboard-hint-move = déplacer
 tui-dashboard-hint-change = changer
+tui-dashboard-hint-remove = retirer
 tui-settings-scope = Ces réglages valent pour tous les projets.
 tui-settings-theme = Thème
 tui-settings-density = Densité
@@ -800,10 +801,16 @@ tui-prompt-server-url-hint = adresse du serveur nudo
 tui-settings-server = Serveur
 tui-settings-server-local = Local
 tui-settings-server-no-remote = Aucun serveur distant gardé : entrée pour en saisir un.
-tui-settings-help-server = Où sont les tâches de nudo : Local, un nudod sur cette machine que nudo démarre au besoin, ou un serveur distant. ← → passent de l’un à l’autre en gardant le distant ; entrée saisit une adresse distante, vérifiée avant d’être enregistrée. nudo l’utilise dès son prochain démarrage.
+tui-settings-help-server = Où sont les tâches de nudo : Local, un nudod sur cette machine que nudo démarre au besoin, ou un serveur distant. ← → parcourent Local et chaque serveur distant ; entrée en ajoute un, vérifié avant d’être enregistré ; d retire de cet appareil celui qui est choisi. nudo l’utilise dès son prochain démarrage.
 tui-settings-server-saved = Serveur enregistré. Il s'applique au redémarrage de nudo.
 tui-settings-server-not-nudo = { $url } répond, mais ce n'est pas un serveur nudo.
 tui-settings-server-needs-pairing = Ce serveur demande un appairage : nudo login { $url } <code>
+tui-settings-server-remove-question = Retirer de cet appareil le serveur distant { $url } et son jeton ?
+tui-settings-server-removed = { $url } retiré de cet appareil. Il reste appairé sur le serveur.
+tui-settings-server-local-not-removable = Local ne peut pas être retiré.
+tui-settings-server-not-in-use = non utilisé
+tui-settings-server-not-paired = non appairé
+tui-settings-server-added-unpaired = { $url } ajouté, mais il demande un appairage : nudo login { $url } <code>
 
 # The Stats tab's bars of completed tasks.
 tui-stats-chart-weeks = Par semaine

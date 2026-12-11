@@ -6,6 +6,7 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::tui::app::{App, Input, InputKind, Modal};
+use crate::tui::components::confirm::Confirm;
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::settings::Setting;
 
@@ -14,6 +15,11 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         KeyCode::Up => app.move_setting(-1),
         KeyCode::Down => app.move_setting(1),
         KeyCode::Left => return change(app, -1),
+        KeyCode::Char('d') | KeyCode::Delete | KeyCode::Backspace
+            if app.dashboard().setting() == Setting::Server =>
+        {
+            return remove_server(app);
+        }
         KeyCode::Enter if app.dashboard().setting().is_text() => return type_in(app),
         KeyCode::Right | KeyCode::Char(' ') | KeyCode::Enter => {
             return change(app, 1);
@@ -66,7 +72,7 @@ fn change(app: &mut App, step: isize) -> Option<Effect> {
     }
     let setting = app.dashboard().setting();
     if setting == Setting::Server {
-        return switch_server(app);
+        return switch_server(app, step);
     }
     if setting.is_text() {
         return None;
@@ -78,18 +84,45 @@ fn change(app: &mut App, step: isize) -> Option<Effect> {
     })
 }
 
-/// Goes from a local server to the remote one kept, or from a remote one to a local nudod,
-/// keeping the remote one to come back to (ADR 0122).
-fn switch_server(app: &mut App) -> Option<Effect> {
+/// Goes to the Local server or to the remote one `step` places from the cursor of the row,
+/// wrapping around (ADR 0124). The cursor moves at once, and stays on a remote that is
+/// refused, so that the next arrow skips it or `d` removes it.
+fn switch_server(app: &mut App, step: isize) -> Option<Effect> {
     let snapshot = app.dashboard().settings();
-    if !snapshot.server_local {
-        let remote = snapshot.server.value.clone();
-        return Some(Effect::UseLocalServer { remote });
-    }
-    if snapshot.remote_server.is_empty() {
+    if snapshot.remotes.is_empty() {
         app.set_status(fl!("tui-settings-server-no-remote"), true);
         return None;
     }
-    let url = snapshot.remote_server.clone();
-    Some(Effect::SaveServer { url })
+    let places = isize::try_from(snapshot.remotes.len() + 1).ok()?;
+    let at = isize::try_from(app.dashboard().server_place()).ok()?;
+    let target = usize::try_from((at + step).rem_euclid(places)).ok()?;
+    let Some(remote) = target.checked_sub(1).map(|i| &snapshot.remotes[i]) else {
+        app.set_server_cursor(None);
+        return Some(Effect::UseLocalServer);
+    };
+    let url = remote.url.clone();
+    app.set_server_cursor(Some(url.clone()));
+    Some(Effect::SwitchServer { url })
+}
+
+/// Asks before removing the remote server under the cursor of the row from this device, or
+/// says that Local cannot be removed.
+fn remove_server(app: &mut App) -> Option<Effect> {
+    if let Some(why) = blocked(app) {
+        app.set_status(why, true);
+        return None;
+    }
+    let Some(remote) = app.dashboard().server_under_cursor() else {
+        app.set_status(fl!("tui-settings-server-local-not-removable"), true);
+        return None;
+    };
+    let url = remote.url.clone();
+    let gone = Effect::RemoveRemote { url: url.clone() };
+    let question = Confirm::new(
+        url,
+        |url| fl!("tui-settings-server-remove-question", url = url),
+        gone,
+    );
+    app.open(Modal::Confirm(question));
+    None
 }

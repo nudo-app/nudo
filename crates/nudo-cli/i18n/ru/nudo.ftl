@@ -777,6 +777,7 @@ tui-error-draft-kept = { $error }; текст сохранён как черно
 tui-notes-changed = Заметки изменились, пока вы их редактировали; ваш текст сохранён как черновик, откройте его снова, чтобы продолжить с текущими заметками
 tui-dashboard-hint-move = перейти
 tui-dashboard-hint-change = изменить
+tui-dashboard-hint-remove = убрать
 tui-settings-scope = Эти настройки действуют для всех проектов.
 tui-settings-theme = Тема
 tui-settings-density = Плотность
@@ -810,10 +811,16 @@ tui-prompt-server-url-hint = адрес сервера nudo
 tui-settings-server = Сервер
 tui-settings-server-local = Локальный
 tui-settings-server-no-remote = Удалённый сервер не сохранён: enter, чтобы ввести его.
-tui-settings-help-server = Где хранятся задачи nudo: Локальный — nudod на этой машине, который nudo запускает при необходимости, — или удалённый сервер. ← → переключают между ними, сохраняя удалённый; enter вводит удалённый адрес, который проверяется перед сохранением. nudo использует его со следующего запуска.
+tui-settings-help-server = Где хранятся задачи nudo: Локальный — nudod на этой машине, который nudo запускает при необходимости, — или удалённый сервер. ← → проходят по Локальному и каждому удалённому серверу; enter добавляет сервер, который проверяется перед сохранением; d убирает выбранный с этого устройства. nudo использует его со следующего запуска.
 tui-settings-server-saved = Сервер сохранён. Применится после перезапуска nudo.
 tui-settings-server-not-nudo = { $url } отвечает, но это не сервер nudo.
 tui-settings-server-needs-pairing = Этот сервер требует сопряжения: nudo login { $url } <код>
+tui-settings-server-remove-question = Убрать с этого устройства удалённый сервер { $url } и его токен?
+tui-settings-server-removed = { $url } убран с этого устройства. На сервере он остаётся сопряжённым.
+tui-settings-server-local-not-removable = Локальный нельзя убрать.
+tui-settings-server-not-in-use = не используется
+tui-settings-server-not-paired = не сопряжён
+tui-settings-server-added-unpaired = { $url } добавлен, но требует сопряжения: nudo login { $url } <код>
 
 # The Stats tab's bars of completed tasks.
 tui-stats-chart-weeks = По неделям

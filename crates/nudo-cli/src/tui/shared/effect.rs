@@ -188,10 +188,19 @@ pub enum Effect {
     SaveServer {
         url: String,
     },
-    /// Makes the server a local nudod, which nudo starts when it needs it, and keeps the
-    /// remote one in `remote_server` to come back to (ADR 0122).
-    UseLocalServer {
-        remote: String,
+    /// Makes the remote server `url`, one of those kept, the server once it has answered as a
+    /// nudo with its own token (ADR 0124). The Server row's arrows send it, so a refusal is
+    /// not given back in an input.
+    SwitchServer {
+        url: String,
+    },
+    /// Makes the server a local nudod, which nudo starts when it needs it. Every remote server
+    /// stays kept (ADR 0124).
+    UseLocalServer,
+    /// Removes the remote server `url`, and its token, from the config file: only from this
+    /// device. If it was the server in use, the server becomes the local nudod.
+    RemoveRemote {
+        url: String,
     },
     /// Saves the backups directory typed in the settings tab once the folder takes a file
     /// (ADR 0091), and restarts the local nudod so it reads it. Empty goes back to the default.
@@ -221,7 +230,9 @@ impl Effect {
             | Self::AskProjectLabels { .. }
             | Self::SaveSetting { .. }
             | Self::SaveServer { .. }
-            | Self::UseLocalServer { .. }
+            | Self::SwitchServer { .. }
+            | Self::UseLocalServer
+            | Self::RemoveRemote { .. }
             | Self::SaveBackupDir { .. }
             | Self::RestartLocalServer => false,
             Self::SetDone { .. }

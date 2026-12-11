@@ -327,6 +327,10 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::Done(title) => undoable(fl!("tui-task-done", title = title.as_str())),
         Feedback::Reopened(title) => undoable(fl!("tui-task-reopened", title = title.as_str())),
         Feedback::ServerSaved => fl!("tui-settings-server-saved"),
+        Feedback::ServerAddedUnpaired(url) => {
+            fl!("tui-settings-server-added-unpaired", url = url.as_str())
+        }
+        Feedback::RemoteRemoved(url) => fl!("tui-settings-server-removed", url = url.as_str()),
         Feedback::ServerRestarted(restart) => match restart {
             Applied::Restarted => fl!("tui-settings-backup-restarted"),
             Applied::RestartYourself => fl!("tui-settings-backup-restart-yourself"),

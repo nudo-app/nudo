@@ -23,6 +23,7 @@ use super::app::{
 };
 use crate::tui::app::frame_map::{FrameMap, ScrollPanel};
 use crate::tui::shared::anim;
+use crate::tui::shared::settings::Setting;
 use crate::tui::shared::theme::Theme;
 use dashboard::{Dashboard, DashboardProps};
 use detail::DetailPane;
@@ -428,10 +429,12 @@ fn footer_props(app: &App, beside: bool) -> FooterProps<'_> {
         slow_write: app.chrome().slow_write(),
         ready: app.session().is_ready(),
         hints: app.hint_context(beside),
-        dashboard_hints: app
-            .dashboard()
-            .is_open()
-            .then(|| dashboard::hints(app.dashboard().tab())),
+        dashboard_hints: app.dashboard().is_open().then(|| {
+            dashboard::hints(
+                app.dashboard().tab(),
+                app.dashboard().setting() == Setting::Server,
+            )
+        }),
         key_hints: app.chrome().key_hints(),
         add_target,
         theme: app.chrome().theme(),

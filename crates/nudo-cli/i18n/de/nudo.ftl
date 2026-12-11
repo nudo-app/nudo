@@ -759,6 +759,7 @@ tui-error-draft-kept = { $error }; der Text bleibt als Entwurf erhalten
 tui-notes-changed = Die Notizen wurden während der Bearbeitung geändert; dein Text bleibt als Entwurf erhalten, öffne ihn erneut, um die aktuellen Notizen zu sehen
 tui-dashboard-hint-move = bewegen
 tui-dashboard-hint-change = ändern
+tui-dashboard-hint-remove = entfernen
 tui-settings-scope = Diese Einstellungen gelten für alle Projekte.
 tui-settings-theme = Theme
 tui-settings-density = Dichte
@@ -792,10 +793,16 @@ tui-prompt-server-url-hint = Adresse des nudo-Servers
 tui-settings-server = Server
 tui-settings-server-local = Lokal
 tui-settings-server-no-remote = Kein entfernter Server gespeichert: Enter, um einen einzugeben.
-tui-settings-help-server = Wo nudos Aufgaben liegen: Lokal, ein nudod auf diesem Rechner, den nudo bei Bedarf startet, oder ein entfernter Server. ← → wechseln zwischen beiden und behalten den entfernten; Enter gibt eine entfernte Adresse ein, die vor dem Speichern geprüft wird. nudo nutzt sie ab dem nächsten Start.
+tui-settings-help-server = Wo nudos Aufgaben liegen: Lokal, ein nudod auf diesem Rechner, den nudo bei Bedarf startet, oder ein entfernter Server. ← → gehen durch Lokal und jeden entfernten Server; Enter fügt einen hinzu, der vor dem Speichern geprüft wird; d entfernt den gewählten von diesem Gerät. nudo nutzt ihn ab dem nächsten Start.
 tui-settings-server-saved = Server gespeichert. Gilt nach einem Neustart von nudo.
 tui-settings-server-not-nudo = { $url } antwortet, ist aber kein nudo-Server.
 tui-settings-server-needs-pairing = Dieser Server verlangt eine Kopplung: nudo login { $url } <Code>
+tui-settings-server-remove-question = Den entfernten Server { $url } und seinen Token von diesem Gerät entfernen?
+tui-settings-server-removed = { $url } von diesem Gerät entfernt. Auf dem Server bleibt es gekoppelt.
+tui-settings-server-local-not-removable = Lokal kann nicht entfernt werden.
+tui-settings-server-not-in-use = nicht in Gebrauch
+tui-settings-server-not-paired = nicht gekoppelt
+tui-settings-server-added-unpaired = { $url } hinzugefügt, verlangt aber eine Kopplung: nudo login { $url } <Code>
 
 # The Stats tab's bars of completed tasks.
 tui-stats-chart-weeks = Pro Woche

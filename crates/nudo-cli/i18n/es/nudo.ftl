@@ -769,6 +769,7 @@ tui-error-draft-kept = { $error }; el texto se guarda como borrador
 tui-notes-changed = Las notas cambiaron mientras las editabas; tu texto se guarda como borrador, ábrelo de nuevo para continuar sobre las notas actuales
 tui-dashboard-hint-move = mover
 tui-dashboard-hint-change = cambiar
+tui-dashboard-hint-remove = quitar
 tui-settings-scope = Estos ajustes valen para todos los proyectos.
 tui-settings-theme = Tema
 tui-settings-density = Densidad
@@ -802,10 +803,16 @@ tui-prompt-server-url-hint = dirección del servidor de nudo
 tui-settings-server = Servidor
 tui-settings-server-local = Local
 tui-settings-server-no-remote = No hay un servidor remoto guardado: enter para escribirlo.
-tui-settings-help-server = Dónde están las tareas de nudo: Local, un nudod en este equipo que nudo arranca cuando lo necesita, o un servidor remoto. ← → cambian entre los dos sin olvidar el remoto; enter escribe una dirección remota, que se comprueba antes de guardarla. nudo la usa desde el próximo arranque.
+tui-settings-help-server = Dónde están las tareas de nudo: Local, un nudod en este equipo que nudo arranca cuando lo necesita, o un servidor remoto. ← → recorren Local y cada servidor remoto; enter añade uno, que se comprueba antes de guardarlo; d quita de este equipo el elegido. nudo lo usa desde el próximo arranque.
 tui-settings-server-saved = Servidor guardado. Se aplica al reiniciar nudo.
 tui-settings-server-not-nudo = { $url } responde, pero no es un servidor de nudo.
 tui-settings-server-needs-pairing = Este servidor pide emparejar: nudo login { $url } <código>
+tui-settings-server-remove-question = ¿Quitar de este equipo el servidor remoto { $url } y su token?
+tui-settings-server-removed = { $url } quitado de este equipo. Sigue emparejado en el servidor.
+tui-settings-server-local-not-removable = Local no se puede quitar.
+tui-settings-server-not-in-use = sin usar
+tui-settings-server-not-paired = sin emparejar
+tui-settings-server-added-unpaired = { $url } añadido, pero pide emparejar: nudo login { $url } <código>
 
 # The Stats tab's bars of completed tasks.
 tui-stats-chart-weeks = Por semana

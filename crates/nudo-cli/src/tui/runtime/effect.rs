@@ -108,6 +108,11 @@ pub enum Feedback {
     ProjectDeleted(String),
     /// The server URL was saved; the TUI keeps using the one it started with.
     ServerSaved,
+    /// A remote server was added without a token, as it asks for pairing: the command that
+    /// pairs it.
+    ServerAddedUnpaired(String),
+    /// The remote server was removed from the config file.
+    RemoteRemoved(String),
     /// The local nudod was restarted to read the settings saved, or why it was not.
     ServerRestarted(crate::autostart::Applied),
 }
@@ -254,7 +259,9 @@ impl Effect {
             Self::DeleteProject { id, name } => delete_project(client, id, name),
             Self::SaveSetting { key, value } => super::settings::save_setting(key, &value),
             Self::SaveServer { url } => super::server_url::save(&url),
-            Self::UseLocalServer { .. } => super::server_url::use_local(),
+            Self::SwitchServer { url } => super::server_url::switch(&url),
+            Self::UseLocalServer => super::server_url::use_local(),
+            Self::RemoveRemote { url } => super::server_url::remove(&url),
             Self::SaveBackupDir { dir } => super::backup_dir::save(&dir),
             Self::RestartLocalServer => super::server_keys::restart(client),
         }

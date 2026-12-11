@@ -267,11 +267,14 @@ impl Widget for Dashboard<'_> {
 }
 
 /// The footer's keys while the dashboard is open.
-pub(in crate::tui) fn hints(tab: DashboardTab) -> Vec<(&'static str, String)> {
+pub(in crate::tui) fn hints(tab: DashboardTab, on_server: bool) -> Vec<(&'static str, String)> {
     let mut hints = vec![("tab", fl!("tui-dashboard-hint-tabs"))];
     if tab == DashboardTab::Settings {
         hints.push(("↑↓", fl!("tui-dashboard-hint-move")));
         hints.push(("←→", fl!("tui-dashboard-hint-change")));
+        if on_server {
+            hints.push(("d", fl!("tui-dashboard-hint-remove")));
+        }
     }
     if tab == DashboardTab::Factory {
         hints.push(("↑↓", fl!("tui-dashboard-hint-move")));

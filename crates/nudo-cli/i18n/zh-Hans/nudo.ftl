@@ -723,6 +723,7 @@ tui-error-draft-kept = { $error }；文本已保留为草稿
 tui-notes-changed = 编辑期间备注已被更改；你的文本已保留为草稿，再次打开即可在当前备注上继续
 tui-dashboard-hint-move = 移动
 tui-dashboard-hint-change = 更改
+tui-dashboard-hint-remove = 移除
 tui-settings-scope = 这些设置适用于所有项目。
 tui-settings-theme = 主题
 tui-settings-density = 密度
@@ -756,10 +757,16 @@ tui-prompt-server-url-hint = nudo 服务器的地址
 tui-settings-server = 服务器
 tui-settings-server-local = 本地
 tui-settings-server-no-remote = 没有保存的远程服务器：按 enter 输入一个。
-tui-settings-help-server = nudo 任务所在的位置：本地（nudo 在需要时启动的本机 nudod）或远程服务器。← → 在两者之间切换并保留远程服务器；enter 输入远程地址，保存前会先检查。nudo 从下次启动起使用它。
+tui-settings-help-server = nudo 任务所在的位置：本地（nudo 在需要时启动的本机 nudod）或远程服务器。← → 依次切换本地和每个远程服务器；enter 添加一个，保存前会先检查；d 从本设备移除所选的服务器。nudo 从下次启动起使用它。
 tui-settings-server-saved = 服务器已保存。重启 nudo 后生效。
 tui-settings-server-not-nudo = { $url } 有响应，但它不是 nudo 服务器。
 tui-settings-server-needs-pairing = 此服务器要求配对：nudo login { $url } <代码>
+tui-settings-server-remove-question = 从本设备移除远程服务器 { $url } 及其令牌？
+tui-settings-server-removed = 已从本设备移除 { $url }。它在服务器上仍保持配对。
+tui-settings-server-local-not-removable = 本地无法移除。
+tui-settings-server-not-in-use = 未使用
+tui-settings-server-not-paired = 未配对
+tui-settings-server-added-unpaired = 已添加 { $url }，但它要求配对：nudo login { $url } <代码>
 
 # The Stats tab's bars of completed tasks.
 tui-stats-chart-weeks = 每周

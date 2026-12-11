@@ -95,17 +95,22 @@ fn row(app: &App, setting: Setting, backups_on: bool) -> Row {
     let snapshot = dashboard.settings();
     let entry = snapshot.entry(setting);
     let idle = !backups_on && is_backup_detail(setting);
-    let source = match entry.source {
+    let mut source = match entry.source {
         _ if idle => fl!("tui-settings-backup-off-note"),
         Source::Env => fl!("tui-settings-fixed-by-env", var = setting.env()),
         // Where an ordinary value comes from says nothing worth the room.
         Source::File | Source::Default => String::new(),
     };
-    let fallback = setting == Setting::Author && entry.value.is_empty();
+    let mut fallback = setting == Setting::Author && entry.value.is_empty();
     let value = if fallback {
         snapshot.author_default.clone()
-    } else if setting == Setting::Server && snapshot.server_local {
-        fl!("tui-settings-server-local")
+    } else if setting == Setting::Server {
+        let (value, note) = server_value(app);
+        fallback = dashboard.server_place() != snapshot.active_server_place();
+        if let Some(note) = note {
+            source = note;
+        }
+        value
     } else {
         shown(setting, &entry.value)
     };
@@ -120,6 +125,29 @@ fn row(app: &App, setting: Setting, backups_on: bool) -> Row {
         toggles: setting == Setting::Server,
         fallback,
     }
+}
+
+/// What the Server row shows for the choice under its cursor: Local, or a remote server, with
+/// its place among the choices when there are several remote ones, and the note about it
+/// when it has no token or is not in use.
+fn server_value(app: &App) -> (String, Option<String>) {
+    let dashboard = app.dashboard();
+    let snapshot = dashboard.settings();
+    let remote = dashboard.server_under_cursor();
+    let mut value = remote.map_or_else(|| fl!("tui-settings-server-local"), |r| r.url.clone());
+    if snapshot.remotes.len() > 1 {
+        let place = dashboard.server_place() + 1;
+        value = format!("{value}  {place}/{}", snapshot.remotes.len() + 1);
+    }
+    // One note, as the row has little room: no token says more than not being in use.
+    let note = if remote.is_some_and(|r| !r.paired) {
+        Some(fl!("tui-settings-server-not-paired"))
+    } else if dashboard.server_place() != snapshot.active_server_place() {
+        Some(fl!("tui-settings-server-not-in-use"))
+    } else {
+        None
+    };
+    (value, note)
 }
 
 fn label(setting: Setting) -> String {

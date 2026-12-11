@@ -723,6 +723,7 @@ tui-error-draft-kept = { $error }。テキストは下書きとして保存さ�
 tui-notes-changed = 編集中にノートが変更されました。テキストは下書きとして保存されています。開き直すと現在のノートに続けて編集できます
 tui-dashboard-hint-move = 移動
 tui-dashboard-hint-change = 変更
+tui-dashboard-hint-remove = 削除
 tui-settings-scope = この設定はすべてのプロジェクトに適用されます。
 tui-settings-theme = テーマ
 tui-settings-density = 密度
@@ -756,10 +757,16 @@ tui-prompt-server-url-hint = nudo サーバーのアドレス
 tui-settings-server = サーバー
 tui-settings-server-local = ローカル
 tui-settings-server-no-remote = 保存されたリモートサーバーがありません：enter で入力します。
-tui-settings-help-server = nudo のタスクの場所：ローカル（nudo が必要なときに起動するこのマシンの nudod）またはリモートサーバー。← → で切り替え、リモートは保持されます。enter でリモートのアドレスを入力し、保存前に確認します。nudo は次の起動から使います。
+tui-settings-help-server = nudo のタスクの場所：ローカル（nudo が必要なときに起動するこのマシンの nudod）またはリモートサーバー。← → でローカルと各リモートサーバーを順に切り替えます。enter で追加（保存前に確認）、d で選んだものをこの端末から削除します。nudo は次の起動から使います。
 tui-settings-server-saved = サーバーを保存しました。nudo を再起動すると反映されます。
 tui-settings-server-not-nudo = { $url } は応答しますが、nudo サーバーではありません。
 tui-settings-server-needs-pairing = このサーバーはペアリングを求めています: nudo login { $url } <コード>
+tui-settings-server-remove-question = リモートサーバー { $url } とそのトークンをこの端末から削除しますか？
+tui-settings-server-removed = { $url } をこの端末から削除しました。サーバー側ではペアリングされたままです。
+tui-settings-server-local-not-removable = ローカルは削除できません。
+tui-settings-server-not-in-use = 使用中ではありません
+tui-settings-server-not-paired = 未ペアリング
+tui-settings-server-added-unpaired = { $url } を追加しましたが、ペアリングが必要です: nudo login { $url } <コード>
 
 # The Stats tab's bars of completed tasks.
 tui-stats-chart-weeks = 週ごと

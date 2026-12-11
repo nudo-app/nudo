@@ -7,7 +7,7 @@ use super::*;
 use crate::error::Error;
 use crate::tui::app::{InputKind, Modal};
 use crate::tui::runtime::write;
-use crate::tui::shared::settings::{Entry, Setting, Snapshot};
+use crate::tui::shared::settings::{Entry, RemoteRow, Setting, Snapshot};
 
 fn entry(value: &str, source: Source) -> Entry {
     Entry {
@@ -26,7 +26,7 @@ fn snapshot() -> Snapshot {
         lang: entry("", Source::Default),
         server: entry("http://127.0.0.1:8443", Source::Default),
         server_local: true,
-        remote_server: String::new(),
+        remotes: Vec::new(),
         backup_enabled: entry("true", Source::Default),
         backup_dir: entry("", Source::Default),
         author: entry("", Source::Default),
@@ -375,6 +375,7 @@ fn the_server_row_shows_local_or_the_url_and_its_help() {
     f.app.set_settings(Snapshot {
         server: entry("https://host.example:7878", Source::File),
         server_local: false,
+        remotes: vec![remote("https://host.example:7878", true)],
         ..snapshot()
     });
     assert!(f.screen().contains("https://host.example:7878"));
@@ -478,42 +479,205 @@ fn a_saved_backups_folder_says_what_happened_to_the_local_server() {
     }
 }
 
-#[test]
-fn the_arrows_switch_a_remote_server_to_a_local_one_keeping_the_remote() {
-    let remote = "https://host.example:7878";
+const A: &str = "https://a.test:7878";
+const B: &str = "https://b.test:7878";
+
+fn remote(url: &str, paired: bool) -> RemoteRow {
+    RemoteRow {
+        url: url.into(),
+        paired,
+    }
+}
+
+/// Local in use, with the remote servers A and B kept, on the Server row.
+fn with_two_remotes() -> Fixture {
     let mut f = opened(Snapshot {
-        server: entry(remote, Source::File),
-        server_local: false,
-        remote_server: remote.into(),
+        remotes: vec![remote(A, true), remote(B, false)],
         ..snapshot()
     });
     focus(&mut f, Setting::Server);
-    assert!(f.screen().contains(&format!("‹ {remote} ›")));
+    f
+}
+
+fn switch(url: &str) -> Effect {
+    Effect::SwitchServer { url: url.into() }
+}
+
+#[test]
+fn the_arrows_go_through_local_and_each_remote_and_wrap() {
+    let mut f = with_two_remotes();
+    assert!(f.screen().contains("‹ Local  1/3 ›"), "{}", f.screen());
+    assert_eq!(f.press(KeyCode::Right), Some(switch(A)));
+    assert!(f.screen().contains(&format!("{A}  2/3")), "{}", f.screen());
+    assert_eq!(f.press(KeyCode::Right), Some(switch(B)));
+    assert_eq!(f.press(KeyCode::Right), Some(Effect::UseLocalServer));
+    assert_eq!(f.press(KeyCode::Left), Some(switch(B)));
+    assert_eq!(f.press(KeyCode::Left), Some(switch(A)));
+    assert_eq!(f.press(KeyCode::Char(' ')), Some(switch(B)));
+}
+
+#[test]
+fn from_a_remote_in_use_the_arrow_goes_to_local_or_the_other_remote() {
+    let mut f = opened(Snapshot {
+        server: entry(A, Source::File),
+        server_local: false,
+        remotes: vec![remote(A, true)],
+        ..snapshot()
+    });
+    focus(&mut f, Setting::Server);
+    assert!(f.screen().contains(&format!("‹ {A} ›")));
     for code in [KeyCode::Right, KeyCode::Left, KeyCode::Char(' ')] {
-        assert_eq!(
-            f.press(code),
-            Some(Effect::UseLocalServer {
-                remote: remote.into()
-            }),
-            "{code:?}"
-        );
+        assert_eq!(f.press(code), Some(Effect::UseLocalServer), "{code:?}");
+        f.app.set_server_cursor(Some(A.into()));
     }
 }
 
 #[test]
-fn the_arrows_switch_a_local_server_to_the_remote_one_kept() {
+fn a_remote_that_fails_stays_under_the_cursor_and_the_next_arrow_skips_it() {
+    let mut f = with_two_remotes();
+    assert_eq!(f.press(KeyCode::Right), Some(switch(A)));
+    let effect = Effect::SwitchServer { url: A.into() };
+    let pending = write::begin(&mut f.app, &effect);
+    let why = Err(Error::Unreachable(format!("nothing answers at {A}")));
+    assert!(write::finish(&mut f.app, &pending, why, effect.writes()).is_none());
+    assert!(server_input(&f).is_none(), "no input reopens");
+    let screen = f.screen();
+    assert!(screen.contains(A), "{screen}");
+    assert!(screen.contains("not in use"), "{screen}");
+    assert!(screen.contains("nothing answers"), "{screen}");
+    // A reload for another reason keeps the cursor on the remote that failed.
+    f.app.set_settings(Snapshot {
+        remotes: vec![remote(A, true), remote(B, false)],
+        ..snapshot()
+    });
+    assert!(f.screen().contains(&format!("{A}  2/3")));
+    assert_eq!(f.press(KeyCode::Right), Some(switch(B)));
+}
+
+#[test]
+fn the_cursor_goes_back_to_the_server_in_use_when_it_is_in_use_or_gone() {
+    let mut f = with_two_remotes();
+    f.press(KeyCode::Right);
+    f.app.set_settings(Snapshot {
+        server: entry(A, Source::File),
+        server_local: false,
+        remotes: vec![remote(A, true), remote(B, false)],
+        ..snapshot()
+    });
+    assert_eq!(f.app.dashboard().server_place(), 1, "A is in use now");
+    f.press(KeyCode::Right);
+    f.app.set_settings(Snapshot {
+        remotes: vec![remote(A, true)],
+        ..snapshot()
+    });
+    assert_eq!(f.app.dashboard().server_place(), 0, "B was removed");
+}
+
+#[test]
+fn a_remote_without_a_token_says_it_is_not_paired() {
+    let mut f = with_two_remotes();
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Right);
+    let screen = f.screen();
+    assert!(screen.contains("3/3"), "{screen}");
+    assert!(screen.contains("not paired"), "{screen}");
+    assert!(!screen.contains("not in use"), "{screen}");
+    assert_screen(
+        "dashboard_settings_server_remotes",
+        "the Server row on the second of two remote servers, not paired",
+        &mut f,
+    );
+}
+
+#[test]
+fn d_on_a_remote_asks_and_removes_it_from_the_device_only_on_yes() {
+    let mut f = with_two_remotes();
+    f.press(KeyCode::Right);
+    assert_eq!(f.press(KeyCode::Char('d')), None);
+    assert!(matches!(f.app.modal(), Modal::Confirm(_)));
+    assert!(f.screen().contains(A), "{}", f.screen());
+    assert_eq!(f.press(KeyCode::Char('n')), None);
+    assert_eq!(f.press(KeyCode::Delete), None);
+    assert_eq!(
+        f.press(KeyCode::Char('y')),
+        Some(Effect::RemoveRemote { url: A.into() })
+    );
+    f.press(KeyCode::Left);
+    f.press(KeyCode::Right);
+    assert_eq!(f.press(KeyCode::Backspace), None);
+    assert!(matches!(f.app.modal(), Modal::Confirm(_)));
+}
+
+#[test]
+fn removing_the_remote_in_use_leaves_local_after_the_reload() {
     let mut f = opened(Snapshot {
-        remote_server: "https://host.example:7878".into(),
+        server: entry(A, Source::File),
+        server_local: false,
+        remotes: vec![remote(A, true)],
         ..snapshot()
     });
     focus(&mut f, Setting::Server);
-    assert!(f.screen().contains("‹ Local ›"), "{}", f.screen());
+    f.press(KeyCode::Char('d'));
     assert_eq!(
-        f.press(KeyCode::Right),
-        Some(Effect::SaveServer {
-            url: "https://host.example:7878".into()
-        })
+        f.press(KeyCode::Char('y')),
+        Some(Effect::RemoveRemote { url: A.into() })
     );
+    f.app.set_settings(snapshot());
+    assert!(f.screen().contains("Local"), "{}", f.screen());
+}
+
+#[test]
+fn d_on_local_warns_and_sends_nothing() {
+    let mut f = with_two_remotes();
+    assert_eq!(f.press(KeyCode::Char('d')), None);
+    assert!(matches!(f.app.modal(), Modal::None));
+    let status = f.app.chrome().status().expect("a message");
+    assert!(
+        status.text.contains("Local cannot be removed"),
+        "{}",
+        status.text
+    );
+}
+
+#[test]
+fn d_does_nothing_on_the_other_rows_and_while_the_server_is_fixed() {
+    let mut f = with_two_remotes();
+    f.press(KeyCode::Up);
+    assert_eq!(f.press(KeyCode::Char('d')), None);
+    assert!(matches!(f.app.modal(), Modal::None));
+    let mut fixed = opened(Snapshot {
+        server: entry(A, Source::Env),
+        server_local: false,
+        remotes: vec![remote(A, true)],
+        ..snapshot()
+    });
+    focus(&mut fixed, Setting::Server);
+    assert_eq!(fixed.press(KeyCode::Char('d')), None);
+    assert!(matches!(fixed.app.modal(), Modal::None));
+}
+
+#[test]
+fn a_remote_added_without_a_token_says_how_to_pair_it() {
+    let mut f = opened(snapshot());
+    let effect = Effect::SaveServer { url: A.into() };
+    let pending = write::begin(&mut f.app, &effect);
+    let done = Ok(crate::tui::runtime::effect::EffectResult {
+        feedback: Some(crate::tui::runtime::effect::Feedback::ServerAddedUnpaired(
+            A.into(),
+        )),
+        ..Default::default()
+    });
+    assert!(write::finish(&mut f.app, &pending, done, effect.writes()).is_none());
+    let status = f.app.chrome().status().expect("a message");
+    assert!(status.text.contains("nudo login"), "{}", status.text);
+}
+
+#[test]
+fn the_server_row_hints_the_key_to_remove() {
+    let mut f = with_two_remotes();
+    assert!(f.screen().contains("remove"), "{}", f.screen());
+    f.press(KeyCode::Up);
+    assert!(!f.screen().contains("remove"), "{}", f.screen());
 }
 
 #[test]

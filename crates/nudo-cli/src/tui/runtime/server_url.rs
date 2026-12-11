@@ -34,16 +34,61 @@ pub fn check(raw: &str) -> Result<String> {
 /// Saves what was typed as `server` in the config file, once [`check`] passes: a remote
 /// server also goes to the list of remotes, keeping the token it has there.
 pub fn save(raw: &str) -> Result<EffectResult> {
-    let url = check(raw)?;
+    let url = match check(raw) {
+        Ok(url) => url,
+        // A new remote server that answers as a nudo but asks for pairing is kept without a
+        // token, to pair with `nudo login`, and not made the server.
+        Err(err) if err.code() == "needs_pairing" => return keep_unpaired(raw),
+        Err(err) => return Err(err),
+    };
     if crate::autostart::is_local(&url) {
         crate::config_file::set_local_server(&url)?;
     } else {
         crate::config_file::save_remote(&url, None, true)?;
     }
+    Ok(saved())
+}
+
+/// Keeps the remote server `raw` without a token, if the list has not got it yet; if it has,
+/// its refusal stands.
+fn keep_unpaired(raw: &str) -> Result<EffectResult> {
+    let url = server_url(raw)?;
+    if !crate::config_file::add_unpaired(&url)? {
+        return Err(Error::Refused {
+            code: "needs_pairing",
+            message: fl!("tui-settings-server-needs-pairing", url = url.as_str()),
+        });
+    }
     Ok(EffectResult {
-        feedback: Some(Feedback::ServerSaved),
+        feedback: Some(Feedback::ServerAddedUnpaired(url)),
         ..Default::default()
     })
+}
+
+/// Makes the remote server `url`, one of those kept, the server, once [`check`] passes with
+/// the token kept for it.
+pub fn switch(url: &str) -> Result<EffectResult> {
+    let url = check(url)?;
+    crate::config_file::save_remote(&url, None, true)?;
+    Ok(saved())
+}
+
+/// Removes the remote server `url` and its token from the config file, which makes the
+/// server the local nudod if it was that one. No server is asked: the device stays paired
+/// there.
+pub fn remove(url: &str) -> Result<EffectResult> {
+    crate::config_file::remove_remote(url)?;
+    Ok(EffectResult {
+        feedback: Some(Feedback::RemoteRemoved(url.to_string())),
+        ..Default::default()
+    })
+}
+
+fn saved() -> EffectResult {
+    EffectResult {
+        feedback: Some(Feedback::ServerSaved),
+        ..Default::default()
+    }
 }
 
 /// Makes the server the local nudod of the default address, which nudo starts when it
@@ -51,10 +96,7 @@ pub fn save(raw: &str) -> Result<EffectResult> {
 /// run there until nudo starts it.
 pub fn use_local() -> Result<EffectResult> {
     crate::config_file::use_local()?;
-    Ok(EffectResult {
-        feedback: Some(Feedback::ServerSaved),
-        ..Default::default()
-    })
+    Ok(saved())
 }
 
 /// Asks `url` for its health, as `nudo login` does, and with `with_token` tries `auth` (the

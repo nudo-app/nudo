@@ -47,15 +47,35 @@ fn save_remote_at(path: &Path, url: &str, token: Option<&str>, make_active: bool
     write(path, &doc)
 }
 
+/// Adds the remote server `url` to the list without a token, and without making it the
+/// `server`, unless the list has it already. Returns whether it was added.
+pub fn add_unpaired(url: &str) -> Result<bool> {
+    add_unpaired_at(&path()?, url)
+}
+
+fn add_unpaired_at(path: &Path, url: &str) -> Result<bool> {
+    let url = normalize_server_url(url)?;
+    let _lock = lock(path)?;
+    let mut doc = read(path)?;
+    fold_legacy(&mut doc)?;
+    let entries = entries_mut(&mut doc);
+    if find(entries, &url).is_some() {
+        return Ok(false);
+    }
+    let mut entry = Table::new();
+    entry["url"] = value(url.as_str());
+    entries.push(entry);
+    write(path, &doc)?;
+    Ok(true)
+}
+
 /// Removes the remote server `url` from the list, and `server` too if it is that one, which
 /// makes the local nudod the server. Returns whether it was there. Only the config file
 /// changes: the device stays paired on the server.
-#[allow(dead_code)] // Used by the dashboard's Server row, a follow-up (ADR 0124).
 pub fn remove_remote(url: &str) -> Result<bool> {
     remove_remote_at(&path()?, url)
 }
 
-#[allow(dead_code)]
 fn remove_remote_at(path: &Path, url: &str) -> Result<bool> {
     let url = normalize_server_url(url)?;
     let _lock = lock(path)?;
@@ -161,6 +181,20 @@ mod tests {
         std::fs::write(&file, text).unwrap();
         body(&file);
         std::fs::read_to_string(&file).unwrap()
+    }
+
+    #[test]
+    fn a_remote_added_unpaired_has_no_token_and_is_not_the_server() {
+        let text = with_config("server = \"https://a\"\n", |f| {
+            assert!(add_unpaired_at(f, "https://b/").unwrap());
+            assert!(!add_unpaired_at(f, "https://b").unwrap());
+            assert!(!add_unpaired_at(f, "https://a").unwrap());
+        });
+        let file = nudo_core::config::parse(&text).unwrap();
+        assert_eq!(file.server.as_deref(), Some("https://a"));
+        let urls: Vec<_> = file.remote.iter().map(|e| e.url.as_str()).collect();
+        assert_eq!(urls, ["https://a", "https://b"]);
+        assert_eq!(file.remote[1].token, None);
     }
 
     #[test]

@@ -18,7 +18,7 @@ use super::server_keys;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::theme::{Loaded, Source};
-use crate::tui::shared::settings::{Entry, Setting, Snapshot};
+use crate::tui::shared::settings::{Entry, RemoteRow, Setting, Snapshot};
 
 const POLL: Duration = Duration::from_millis(250);
 
@@ -78,16 +78,14 @@ pub fn snapshot(config: &Config) -> Snapshot {
     }
     let server = entry(Setting::Server);
     let server_local = crate::autostart::is_local(&server.value);
-    let remote_server = if server_local {
-        // The remote to go back to: the first one kept (ADR 0124).
-        config
-            .remotes()
-            .first()
-            .map(|remote| remote.url.clone())
-            .unwrap_or_default()
-    } else {
-        server.value.clone()
-    };
+    let remotes = config
+        .remotes()
+        .iter()
+        .map(|remote| RemoteRow {
+            url: remote.url.clone(),
+            paired: config.token_for(&remote.url).is_some(),
+        })
+        .collect();
     Snapshot {
         editable: nudo_core::config::path().is_some(),
         theme: entry(Setting::Theme),
@@ -97,7 +95,7 @@ pub fn snapshot(config: &Config) -> Snapshot {
         lang: entry(Setting::Lang),
         server,
         server_local,
-        remote_server,
+        remotes,
         backup_enabled: server_keys::entry(Setting::BackupEnabled),
         backup_dir: server_keys::entry(Setting::BackupDir),
         backup_keep: server_keys::entry(Setting::BackupKeep),

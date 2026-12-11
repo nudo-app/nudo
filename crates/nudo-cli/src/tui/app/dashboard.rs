@@ -8,7 +8,7 @@ use nudo_core::model::{ProjectId, StageId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::{App, View};
-use crate::tui::shared::settings::{Setting, Snapshot};
+use crate::tui::shared::settings::{RemoteRow, Setting, Snapshot};
 
 pub mod factory;
 pub use factory::FactoryStages;
@@ -111,6 +111,10 @@ pub struct Dashboard {
     setting: usize,
     /// What the stats tab shows.
     stats: StatsState,
+    /// The remote server under the cursor of the Server row, when it is not the one in use:
+    /// a remote that failed its check stays under it so that it can be skipped or removed.
+    /// `None` follows the server in use.
+    server_cursor: Option<String>,
     /// The stage of the Factory tab with the selection; the first row when it is none or the
     /// project has no such stage.
     stage: Option<StageId>,
@@ -157,6 +161,22 @@ impl Dashboard {
         &self.settings
     }
 
+    /// The place of the Server row's cursor among Local (0) and each remote server (`1..`).
+    pub fn server_place(&self) -> usize {
+        let pinned = self.server_cursor.as_ref().and_then(|url| {
+            let at = self.settings.remotes.iter().position(|r| r.url == *url);
+            at.map(|i| i + 1)
+        });
+        pinned.unwrap_or_else(|| self.settings.active_server_place())
+    }
+
+    /// The remote server under the cursor of the Server row; `None` on Local.
+    pub fn server_under_cursor(&self) -> Option<&RemoteRow> {
+        self.settings
+            .remotes
+            .get(self.server_place().checked_sub(1)?)
+    }
+
     /// What the stats tab shows.
     pub fn stats(&self) -> &StatsState {
         &self.stats
@@ -198,8 +218,27 @@ impl App {
     }
 
     /// Takes in what the config says now, which the settings tab shows.
+    /// The cursor of the Server row goes back to the server in use, unless it is on a remote
+    /// that is still kept and is not in use: one that failed its check.
     pub(in crate::tui) fn set_settings(&mut self, settings: Snapshot) {
         self.dashboard.settings = settings;
+        let dashboard = &mut self.dashboard;
+        let keep = dashboard.server_cursor.as_ref().is_some_and(|url| {
+            let kept = dashboard
+                .settings
+                .remotes
+                .iter()
+                .position(|r| r.url == *url);
+            kept.is_some_and(|i| i + 1 != dashboard.settings.active_server_place())
+        });
+        if !keep {
+            dashboard.server_cursor = None;
+        }
+    }
+
+    /// Puts the cursor of the Server row on the remote server `url`, or on Local with `None`.
+    pub(in crate::tui) fn set_server_cursor(&mut self, url: Option<String>) {
+        self.dashboard.server_cursor = url;
     }
 
     /// Takes in what the server answered for the stats tab.

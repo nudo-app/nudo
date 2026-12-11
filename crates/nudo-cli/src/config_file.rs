@@ -10,10 +10,7 @@ use crate::error::{Error, Result};
 
 mod remotes;
 
-// The Server row of the dashboard, a follow-up (ADR 0124), is what removes a remote.
-#[allow(unused_imports)]
-pub use remotes::remove_remote;
-pub use remotes::{save_remote, set_local_server, use_local};
+pub use remotes::{add_unpaired, remove_remote, save_remote, set_local_server, use_local};
 
 pub fn path() -> Result<PathBuf> {
     config::path().ok_or_else(|| config_err(fl!("cli-config-no-location")))
