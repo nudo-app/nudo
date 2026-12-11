@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
-use nudo_core::model::Stage;
+use nudo_core::model::StageId;
 
 /// Tasks anchored to each repo or directory.
 #[derive(Parser)]
@@ -118,29 +118,27 @@ pub(crate) struct RenameArgs {
     pub(crate) project: Option<String>,
 }
 
-/// The stages a person can set or filter by: [`Stage`] without its `Unknown`.
+/// The stages a person can set or filter by: the stages of [`StageId::FLOW`].
 #[derive(Clone, Copy, ValueEnum)]
 #[value(rename_all = "kebab-case")]
 pub(crate) enum StageArg {
     Open,
-    Refinement,
-    Ready,
-    Wip,
-    OnReview,
-    Ci,
     NeedsInput,
+    Preparing,
+    Ready,
+    InProgress,
+    OnReview,
 }
 
-impl From<StageArg> for Stage {
+impl From<StageArg> for StageId {
     fn from(arg: StageArg) -> Self {
         match arg {
-            StageArg::Open => Self::Open,
-            StageArg::Refinement => Self::Refinement,
-            StageArg::Ready => Self::Ready,
-            StageArg::Wip => Self::Wip,
-            StageArg::OnReview => Self::OnReview,
-            StageArg::Ci => Self::Ci,
-            StageArg::NeedsInput => Self::NeedsInput,
+            StageArg::Open => Self::OPEN,
+            StageArg::NeedsInput => Self::NEEDS_INPUT,
+            StageArg::Preparing => Self::PREPARING,
+            StageArg::Ready => Self::READY,
+            StageArg::InProgress => Self::IN_PROGRESS,
+            StageArg::OnReview => Self::ON_REVIEW,
         }
     }
 }

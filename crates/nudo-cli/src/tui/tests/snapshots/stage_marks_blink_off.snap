@@ -1,6 +1,6 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x22: all four show `○`; `wip` and `ci` in their colours; each stage also has its pill"
+description: "100x22: all four show `○`; `in-progress` and `on-review` in their colours; each stage also has its pill"
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
@@ -11,9 +11,9 @@ description: "100x22: all four show `○`; `wip` and `ci` in their colours; each
 |│  ● host:7878                 ││                                                                  █|
 |│───────────────────────────── ││ ⏷ Today  2                                                       █|
 |│  Today                     3 ││ ⏷ ○ due today                                                    █|
-|│  Upcoming                  2 ││   │ ϟ refining                                                   █|
+|│  Upcoming                  2 ││   │ ϟ preparing                                                  █|
 |│  All                       7 ││   ╰──○ a subtask                                                 █|
-|│───────────────────────────── ││        ϟ CI                                                      █|
+|│───────────────────────────── ││        ϟ in review                                               █|
 |│  Inbox                       ││                                                                  █|
 |│───────────────────────────── ││ ⏷ Upcoming  1                                                    █|
 |│▌ nudo                      5 ││   ○ next week                                                    █|

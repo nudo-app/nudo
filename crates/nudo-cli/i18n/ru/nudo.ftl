@@ -728,11 +728,10 @@ cli-theme-valid = { $path }: тема корректна
 ## Task stages
 
 stage-open = open
-stage-refinement = в подготовке
+stage-preparing = в подготовке
 stage-ready = готова
-stage-wip = в работе
+stage-in-progress = в работе
 stage-on-review = на ревью
-stage-ci = CI
 stage-needs-input = нужен ответ
 stage-unknown = неизвестна
 

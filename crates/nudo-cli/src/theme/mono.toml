@@ -45,9 +45,8 @@ operator = { dark = { fg = "gray" }, light = { fg = 240 } }
 # The marks of the stages: grays too, the detail also names the stage.
 [stages]
 open = { dark = { fg = "gray" }, light = { fg = 240 } }
-refinement = { dark = { fg = "gray" }, light = { fg = 240 } }
+preparing = { dark = { fg = "gray" }, light = { fg = 240 } }
 ready = { fg = "reset" }
-wip = { dark = { fg = "gray" }, light = { fg = 240 } }
+in_progress = { dark = { fg = "gray" }, light = { fg = 240 } }
 on_review = { dark = { fg = "gray" }, light = { fg = 240 } }
-ci = { dark = { fg = "gray" }, light = { fg = 240 } }
 needs_input = { dark = { fg = "gray" }, light = { fg = 240 } }

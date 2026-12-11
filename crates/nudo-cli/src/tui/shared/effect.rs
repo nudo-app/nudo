@@ -6,7 +6,7 @@
 
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::Anchor;
-use nudo_core::model::{CommentId, ProjectId, Stage, Task, TaskId};
+use nudo_core::model::{CommentId, ProjectId, StageId, Task, TaskId};
 
 use super::undo::Undo;
 
@@ -57,7 +57,7 @@ pub enum Effect {
     /// Sets the stage of the task, or clears it with `None`. `u` does not undo it: `o` does.
     SetStage {
         id: TaskId,
-        stage: Option<Stage>,
+        stage: Option<StageId>,
         /// The reference of a linked issue still open on the forge, when a `ready` task
         /// goes back to `open`: the footer names it, and the write goes ahead.
         issue: Option<String>,

@@ -15,7 +15,7 @@ _NewTask _$NewTaskFromJson(Map<String, dynamic> json) => _NewTask(
   labels: (json['labels'] as List<dynamic>?)?.map((e) => e as String).toList() ?? const <String>[],
   notesMd: json['notes_md'] as String? ?? '',
   parentId: const NullableTaskIdConverter().fromJson(json['parent_id'] as String?),
-  stage: $enumDecodeNullable(_$StageEnumMap, json['stage'], unknownValue: Stage.unknown),
+  stage: json['stage'] as String?,
 );
 
 Map<String, dynamic> _$NewTaskToJson(_NewTask instance) => <String, dynamic>{
@@ -27,16 +27,5 @@ Map<String, dynamic> _$NewTaskToJson(_NewTask instance) => <String, dynamic>{
   'labels': instance.labels,
   'notes_md': instance.notesMd,
   'parent_id': const NullableTaskIdConverter().toJson(instance.parentId),
-  'stage': ?_$StageEnumMap[instance.stage],
-};
-
-const _$StageEnumMap = {
-  Stage.refinement: 'refinement',
-  Stage.ready: 'ready',
-  Stage.wip: 'wip',
-  Stage.onReview: 'on-review',
-  Stage.ci: 'ci',
-  Stage.needsInput: 'needs-input',
-  Stage.open: 'open',
-  Stage.unknown: 'unknown',
+  'stage': ?instance.stage,
 };

@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use chrono::{Datelike, Days, Local, NaiveDate};
-use nudo_core::model::{ProjectId, Stage, Task, TaskId};
+use nudo_core::model::{ProjectId, StageId, Task, TaskId};
 
 use super::data::{Data, Results, RowsStale};
 use super::label_filter::LabelFilter;
@@ -51,8 +51,10 @@ pub enum SectionKey {
     /// The completed results of a search. Folded on its own, so that folding Completed
     /// cannot hide what a search found.
     CompletedResults,
-    /// The tasks in a stage, in the factory view.
-    Stage(Stage),
+    /// The tasks in a stage, in the factory view. The rank orders the sections: the stage's
+    /// position in the flow, then any other id (alphabetically), then `unknown`; see
+    /// [`SectionKey::stage`].
+    Stage(u16, StageId),
     /// The tasks finished in the factory today and yesterday, in the factory view: the
     /// last section.
     FactoryDone,
@@ -637,7 +639,7 @@ impl ListView {
             }
             SectionKey::CompletedToday => fl!("tui-section-completed-today"),
             SectionKey::Yesterday => fl!("tui-section-yesterday"),
-            SectionKey::Stage(stage) => crate::i18n::stage_name(stage),
+            SectionKey::Stage(_, stage) => crate::i18n::stage_name(stage),
             SectionKey::Date(d) if Some(d) == self.today.checked_add_days(Days::new(1)) => {
                 fl!("tui-section-tomorrow")
             }

@@ -918,7 +918,7 @@ async fn a_question_holds_its_task_in_needs_input_until_it_is_answered() {
 
     // The task left `needs-input` is refused, with the question named.
     let task_uri = format!("/tasks/{short}");
-    for stage in [json!("wip"), Value::Null] {
+    for stage in [json!("in-progress"), Value::Null] {
         let (status, err) = call(&app, "PATCH", &task_uri, Some(json!({ "stage": stage }))).await;
         assert_eq!(status, StatusCode::CONFLICT, "{err}");
         assert_eq!(err["code"], "open_questions");
@@ -938,7 +938,13 @@ async fn a_question_holds_its_task_in_needs_input_until_it_is_answered() {
     assert_eq!(answer["reply_to"], question["id"]);
     let (_, read) = call(&app, "GET", &task_uri, None).await;
     assert_eq!(read["stage"], "needs-input");
-    let (status, left) = call(&app, "PATCH", &task_uri, Some(json!({ "stage": "wip" }))).await;
+    let (status, left) = call(
+        &app,
+        "PATCH",
+        &task_uri,
+        Some(json!({ "stage": "in-progress" })),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{left}");
 
     // A reply to a comment that does not exist, and a note withdrawn, are refused.
@@ -1050,22 +1056,32 @@ async fn a_task_has_a_stage_that_the_api_sets_filters_and_completing_clears() {
 
     let (_, done) = call(&app, "POST", &format!("{uri}/complete"), None).await;
     assert_eq!(done["stage"], Value::Null);
-    let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "stage": "wip" }))).await;
+    let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "stage": "in-progress" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(err["code"], "invalid");
     let (_, undone) = call(&app, "POST", &format!("{uri}/uncomplete"), None).await;
     assert_eq!(undone["stage"], Value::Null);
 
-    // The old name is not an alias: filtering by it is an error, not an empty list.
-    let (status, err) = call(&app, "GET", "/tasks?stage=grooming", None).await;
+    // An old id is no longer written, and the error lists the valid ones.
+    let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "stage": "wip" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
-    assert_eq!(err["code"], "invalid");
+    assert!(
+        err["error"].as_str().unwrap().contains("in-progress"),
+        "{err}"
+    );
+    // Filtering by an id no stage has is an empty list, not an error; only a text that is
+    // not an id is refused.
+    let (status, none) = call(&app, "GET", "/tasks?stage=grooming", None).await;
+    assert_eq!(status, StatusCode::OK, "{none}");
+    assert_eq!(none, json!([]));
+    let (status, err) = call(&app, "GET", "/tasks?stage=Not%20An%20Id", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
 
     // A new task may carry one, and a patch with `null` clears it.
-    let body = json!({ "project_id": project_id, "title": "born", "stage": "refinement" });
+    let body = json!({ "project_id": project_id, "title": "born", "stage": "preparing" });
     let (status, born) = call(&app, "POST", "/tasks", Some(body)).await;
     assert_eq!(status, StatusCode::CREATED, "{born}");
-    assert_eq!(born["stage"], "refinement");
+    assert_eq!(born["stage"], "preparing");
     let uri = format!("/tasks/{}", born["id"].as_str().unwrap());
     let (_, cleared) = call(&app, "PATCH", &uri, Some(json!({ "stage": null }))).await;
     assert_eq!(cleared["stage"], Value::Null);

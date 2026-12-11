@@ -32,16 +32,12 @@ _Task _$TaskFromJson(Map<String, dynamic> json) => _Task(
       .toList(),
   blocked: json['blocked'] as bool,
   completedAt: const NullableUtcConverter().fromJson(json['completed_at'] as String?),
-  completedFrom: $enumDecodeNullable(
-    _$StageEnumMap,
-    json['completed_from'],
-    unknownValue: Stage.unknown,
-  ),
+  completedFrom: json['completed_from'] as String?,
   deletedAt: const NullableUtcConverter().fromJson(json['deleted_at'] as String?),
   dueDate: json['due_date'] == null ? null : LocalDate.fromJson(json['due_date'] as String),
   dueTime: json['due_time'] == null ? null : LocalTime.fromJson(json['due_time'] as String),
   parentId: const NullableTaskIdConverter().fromJson(json['parent_id'] as String?),
-  stage: $enumDecodeNullable(_$StageEnumMap, json['stage'], unknownValue: Stage.unknown),
+  stage: json['stage'] as String?,
 );
 
 Map<String, dynamic> _$TaskToJson(_Task instance) => <String, dynamic>{
@@ -60,21 +56,10 @@ Map<String, dynamic> _$TaskToJson(_Task instance) => <String, dynamic>{
   'blocks': instance.blocks,
   'blocked': instance.blocked,
   'completed_at': const NullableUtcConverter().toJson(instance.completedAt),
-  'completed_from': _$StageEnumMap[instance.completedFrom],
+  'completed_from': instance.completedFrom,
   'deleted_at': const NullableUtcConverter().toJson(instance.deletedAt),
   'due_date': instance.dueDate,
   'due_time': instance.dueTime,
   'parent_id': const NullableTaskIdConverter().toJson(instance.parentId),
-  'stage': _$StageEnumMap[instance.stage],
-};
-
-const _$StageEnumMap = {
-  Stage.refinement: 'refinement',
-  Stage.ready: 'ready',
-  Stage.wip: 'wip',
-  Stage.onReview: 'on-review',
-  Stage.ci: 'ci',
-  Stage.needsInput: 'needs-input',
-  Stage.open: 'open',
-  Stage.unknown: 'unknown',
+  'stage': instance.stage,
 };

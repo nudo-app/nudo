@@ -305,12 +305,20 @@ impl<'de> Deserialize<'de> for StageSpec {
 #[serde(deny_unknown_fields)]
 pub(super) struct StagesFile {
     pub open: Option<StageSpec>,
-    pub refinement: Option<StageSpec>,
-    pub ready: Option<StageSpec>,
-    pub wip: Option<StageSpec>,
-    pub on_review: Option<StageSpec>,
-    pub ci: Option<StageSpec>,
     pub needs_input: Option<StageSpec>,
+    /// `refinement` in the themes written before ADR 0112.
+    #[serde(alias = "refinement")]
+    pub preparing: Option<StageSpec>,
+    pub ready: Option<StageSpec>,
+    /// `wip` in the themes written before ADR 0112.
+    #[serde(alias = "wip")]
+    pub in_progress: Option<StageSpec>,
+    pub on_review: Option<StageSpec>,
+    /// The `ci` stage is gone (ADR 0112): a theme that still styles it is read and the key
+    /// is ignored.
+    #[serde(default)]
+    #[allow(dead_code, reason = "read only to be ignored")]
+    pub ci: Option<serde::de::IgnoredAny>,
 }
 
 /// `child`'s value for every key it sets, `parent`'s for the rest.
@@ -382,12 +390,12 @@ impl ThemeFile {
         };
         let stages = StagesFile {
             open: under(p.open, c.open),
-            refinement: under(p.refinement, c.refinement),
-            ready: under(p.ready, c.ready),
-            wip: under(p.wip, c.wip),
-            on_review: under(p.on_review, c.on_review),
-            ci: under(p.ci, c.ci),
             needs_input: under(p.needs_input, c.needs_input),
+            preparing: under(p.preparing, c.preparing),
+            ready: under(p.ready, c.ready),
+            in_progress: under(p.in_progress, c.in_progress),
+            on_review: under(p.on_review, c.on_review),
+            ci: None,
         };
         let (p, c) = (self.surfaces, child.surfaces);
         let surfaces = SurfacesFile {
@@ -488,29 +496,43 @@ mod tests {
     #[test]
     fn a_stage_may_say_whether_it_blinks_beside_its_style() {
         let file = stages(
-            "wip = { dark = { fg = 75 }, light = { fg = 26 }, blink = true }\n\
-             ci = { fg = 177, blink = false }\n\
+            "in_progress = { dark = { fg = 75 }, light = { fg = 26 }, blink = true }\n\
+             on_review = { fg = 177, blink = false }\n\
              ready = { fg = 2 }\n\
-             refinement = { blink = true }",
+             preparing = { blink = true }",
         )
         .unwrap();
-        let wip = file.wip.unwrap();
-        assert_eq!(wip.blink, Some(true));
-        assert!(matches!(wip.look, Some(Modal::Pair { .. })));
-        let ci = file.ci.unwrap();
-        assert_eq!(ci.blink, Some(false));
-        assert!(matches!(ci.look, Some(Modal::Both(_))));
+        let in_progress = file.in_progress.unwrap();
+        assert_eq!(in_progress.blink, Some(true));
+        assert!(matches!(in_progress.look, Some(Modal::Pair { .. })));
+        let on_review = file.on_review.unwrap();
+        assert_eq!(on_review.blink, Some(false));
+        assert!(matches!(on_review.look, Some(Modal::Both(_))));
         assert_eq!(file.ready.unwrap().blink, None);
-        let refinement = file.refinement.unwrap();
-        assert_eq!((refinement.look, refinement.blink), (None, Some(true)));
+        let preparing = file.preparing.unwrap();
+        assert_eq!((preparing.look, preparing.blink), (None, Some(true)));
+    }
+
+    #[test]
+    fn the_old_stage_keys_are_read_as_the_new_ones_and_ci_is_ignored() {
+        let file = stages(
+            "wip = { fg = 75, blink = true }\n\
+             refinement = { fg = 226 }\n\
+             ci = { fg = 177, blink = true }",
+        )
+        .unwrap();
+        assert_eq!(file.in_progress.unwrap().blink, Some(true));
+        assert!(file.preparing.unwrap().look.is_some());
+        assert!(file.ci.is_some());
+        assert!(stages("ci = 3").is_ok(), "whatever it says");
     }
 
     #[test]
     fn a_blink_that_is_not_a_boolean_or_sits_in_a_mode_is_refused() {
         for text in [
-            "wip = { fg = 75, blink = 'yes' }",
-            "wip = { fg = 75, blink = 1 }",
-            "wip = { dark = { fg = 75, blink = true }, light = { fg = 26 } }",
+            "in_progress = { fg = 75, blink = 'yes' }",
+            "in_progress = { fg = 75, blink = 1 }",
+            "in_progress = { dark = { fg = 75, blink = true }, light = { fg = 26 } }",
         ] {
             assert!(stages(text).is_err(), "{text}");
         }
@@ -519,26 +541,40 @@ mod tests {
     #[test]
     fn a_child_stage_inherits_the_blink_and_the_colour_it_does_not_set() {
         let parent = ThemeFile {
-            stages: stages("wip = { fg = 75, blink = true }\nci = { fg = 177, blink = true }")
-                .unwrap(),
+            stages: stages(
+                "in_progress = { fg = 75, blink = true }\non_review = { fg = 177, blink = true }",
+            )
+            .unwrap(),
             ..ThemeFile::default()
         };
         let child = ThemeFile {
-            stages: stages("wip = { fg = 26 }\nci = { blink = false }").unwrap(),
+            stages: stages("in_progress = { fg = 26 }\non_review = { blink = false }").unwrap(),
             ..ThemeFile::default()
         };
         let merged = parent.under(child).stages;
-        let wip = merged.wip.unwrap();
-        assert_eq!(wip.blink, Some(true), "a new colour keeps the blink");
+        let in_progress = merged.in_progress.unwrap();
         assert_eq!(
-            wip.look,
-            stages("wip = { fg = 26 }").unwrap().wip.unwrap().look
+            in_progress.blink,
+            Some(true),
+            "a new colour keeps the blink"
         );
-        let ci = merged.ci.unwrap();
-        assert_eq!(ci.blink, Some(false), "`blink = false` turns it off");
         assert_eq!(
-            ci.look,
-            stages("ci = { fg = 177 }").unwrap().ci.unwrap().look
+            in_progress.look,
+            stages("in_progress = { fg = 26 }")
+                .unwrap()
+                .in_progress
+                .unwrap()
+                .look
+        );
+        let on_review = merged.on_review.unwrap();
+        assert_eq!(on_review.blink, Some(false), "`blink = false` turns it off");
+        assert_eq!(
+            on_review.look,
+            stages("on_review = { fg = 177 }")
+                .unwrap()
+                .on_review
+                .unwrap()
+                .look
         );
     }
 }

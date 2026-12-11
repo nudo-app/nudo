@@ -3,7 +3,7 @@
 //! reply, and the refusal of the server when a task with open questions is taken out of
 //! `needs-input`.
 
-use nudo_core::model::{Comment, CommentId, CommentKind, Stage, TaskId};
+use nudo_core::model::{Comment, CommentId, CommentKind, StageId, TaskId};
 
 use super::screens::{assert_screen, standard};
 use super::undo::{run, server, session, status};
@@ -322,7 +322,7 @@ fn taking_a_task_out_of_needs_input_names_its_open_questions() {
     let mut app = session(&s);
     run(&s, &mut app, |_| Effect::SetStage {
         id: task.id,
-        stage: Some(Stage::Wip),
+        stage: Some(StageId::IN_PROGRESS),
         issue: None,
     });
     let (text, error) = status(&app);

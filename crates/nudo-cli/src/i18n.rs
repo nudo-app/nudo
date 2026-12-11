@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 
 use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
 use i18n_embed::{LanguageLoader, select};
-use nudo_core::model::{Project, ProjectKind, Stage};
+use nudo_core::model::{Project, ProjectKind, StageId};
 use rust_embed::RustEmbed;
 use unic_langid::LanguageIdentifier;
 
@@ -55,17 +55,17 @@ pub fn project_name(project: &Project) -> Cow<'_, str> {
 }
 
 /// The name to show for a stage, in the CLI and in the TUI. For display only: `--json` and
-/// the command line use [`Stage::as_str`].
-pub fn stage_name(stage: Stage) -> String {
+/// the command line use [`StageId::as_str`].
+pub fn stage_name(stage: StageId) -> String {
     match stage {
-        Stage::Open => fl!("stage-open"),
-        Stage::Refinement => fl!("stage-refinement"),
-        Stage::Ready => fl!("stage-ready"),
-        Stage::Wip => fl!("stage-wip"),
-        Stage::OnReview => fl!("stage-on-review"),
-        Stage::Ci => fl!("stage-ci"),
-        Stage::NeedsInput => fl!("stage-needs-input"),
-        Stage::Unknown => fl!("stage-unknown"),
+        StageId::OPEN => fl!("stage-open"),
+        StageId::NEEDS_INPUT => fl!("stage-needs-input"),
+        StageId::PREPARING => fl!("stage-preparing"),
+        StageId::READY => fl!("stage-ready"),
+        StageId::IN_PROGRESS => fl!("stage-in-progress"),
+        StageId::ON_REVIEW => fl!("stage-on-review"),
+        StageId::UNKNOWN => fl!("stage-unknown"),
+        other => other.to_string(),
     }
 }
 

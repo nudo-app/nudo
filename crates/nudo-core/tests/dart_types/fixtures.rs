@@ -228,7 +228,7 @@ fn requests() -> Vec<(&'static str, Value)> {
             exact::<NewTask>(json!({
                 "id": id(20), "project_id": id(1), "parent_id": id(10), "title": "t",
                 "notes_md": "n", "due_date": "2026-12-01", "due_time": "18:00:00",
-                "stage": "refinement", "labels": ["bug", "ui"],
+                "stage": "preparing", "labels": ["bug", "ui"],
             })),
         ),
         ("completion_now", exact::<Completion>(json!({}))),

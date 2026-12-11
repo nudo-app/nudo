@@ -14,7 +14,7 @@ use super::{
 };
 use crate::api::Anchor;
 use crate::model::{
-    MAX_NOTES_CHARS, MAX_TITLE_CHARS, NewTask, ProjectId, Stage, StatusFilter, Task, TaskCount,
+    MAX_NOTES_CHARS, MAX_TITLE_CHARS, NewTask, ProjectId, StageId, StatusFilter, Task, TaskCount,
     TaskFilter, TaskId, TaskPatch,
 };
 use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
@@ -541,7 +541,7 @@ fn patch_due(
     clippy::option_option,
     reason = "a patch tells an absent field from null with Option<Option<T>>"
 )]
-fn patch_stage(task: &Task, patched: &mut Task, stage: Option<Option<Stage>>) -> Result<bool> {
+fn patch_stage(task: &Task, patched: &mut Task, stage: Option<Option<StageId>>) -> Result<bool> {
     let Some(stage) = stage else {
         return Ok(false);
     };
@@ -556,12 +556,19 @@ fn patch_stage(task: &Task, patched: &mut Task, stage: Option<Option<Stage>>) ->
     Ok(stage != task.stage)
 }
 
-/// A stage this build does not know cannot be written (ADR 0072).
-fn check_stage(stage: Option<Stage>) -> Result<()> {
-    if stage == Some(Stage::Unknown) {
-        return Err(Error::Invalid("unknown stage".into()));
+/// Only the stages of the flow can be written (ADR 0072, ADR 0112). The message lists the
+/// valid ones, for a skill that still writes an old id such as `wip`.
+fn check_stage(stage: Option<StageId>) -> Result<()> {
+    match stage {
+        Some(id) if id.flow_rank().is_none() => {
+            let valid: Vec<&str> = StageId::FLOW.iter().map(StageId::as_str).collect();
+            Err(Error::Invalid(format!(
+                "unknown stage '{id}'; valid stages: {}",
+                valid.join(", ")
+            )))
+        }
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// A time needs a day, and has minute precision (ADR 0054).
@@ -866,14 +873,14 @@ mod tests {
         ));
     }
 
-    fn stage_patch(stage: Option<Stage>) -> TaskPatch {
+    fn stage_patch(stage: Option<StageId>) -> TaskPatch {
         TaskPatch {
             stage: Some(stage),
             ..Default::default()
         }
     }
 
-    fn in_stage(store: &Store, stage: Stage) -> Vec<TaskId> {
+    fn in_stage(store: &Store, stage: StageId) -> Vec<TaskId> {
         let filter = TaskFilter {
             stage: Some(stage),
             ..Default::default()
@@ -891,16 +898,16 @@ mod tests {
         let (mut store, id) = store_with_task("t");
         assert_eq!(store.task(id).unwrap().stage, None);
         let task = store
-            .update_task(id, stage_patch(Some(Stage::OnReview)))
+            .update_task(id, stage_patch(Some(StageId::ON_REVIEW)))
             .unwrap();
-        assert_eq!(task.stage, Some(Stage::OnReview));
+        assert_eq!(task.stage, Some(StageId::ON_REVIEW));
         let task = store
-            .update_task(id, stage_patch(Some(Stage::Wip)))
+            .update_task(id, stage_patch(Some(StageId::IN_PROGRESS)))
             .unwrap();
-        assert_eq!(task.stage, Some(Stage::Wip));
+        assert_eq!(task.stage, Some(StageId::IN_PROGRESS));
         // A patch without the field leaves it alone.
         let task = store.update_task(id, TaskPatch::default()).unwrap();
-        assert_eq!(task.stage, Some(Stage::Wip));
+        assert_eq!(task.stage, Some(StageId::IN_PROGRESS));
         let task = store.update_task(id, stage_patch(None)).unwrap();
         assert_eq!(task.stage, None);
     }
@@ -909,11 +916,11 @@ mod tests {
     fn the_open_stage_is_saved_read_and_filtered() {
         let (mut store, id) = store_with_task("t");
         let task = store
-            .update_task(id, stage_patch(Some(Stage::Open)))
+            .update_task(id, stage_patch(Some(StageId::OPEN)))
             .unwrap();
-        assert_eq!(task.stage, Some(Stage::Open));
-        assert_eq!(store.task(id).unwrap().stage, Some(Stage::Open));
-        assert_eq!(in_stage(&store, Stage::Open), [id]);
+        assert_eq!(task.stage, Some(StageId::OPEN));
+        assert_eq!(store.task(id).unwrap().stage, Some(StageId::OPEN));
+        assert_eq!(in_stage(&store, StageId::OPEN), [id]);
         assert_eq!(
             store.update_task(id, stage_patch(None)).unwrap().stage,
             None
@@ -923,8 +930,12 @@ mod tests {
     #[test]
     fn a_patch_that_sets_the_stage_it_has_writes_nothing() {
         let (mut store, id) = store_with_task("t");
-        let first = store.update_task(id, stage_patch(Some(Stage::Ci))).unwrap();
-        let again = store.update_task(id, stage_patch(Some(Stage::Ci))).unwrap();
+        let first = store
+            .update_task(id, stage_patch(Some(StageId::ON_REVIEW)))
+            .unwrap();
+        let again = store
+            .update_task(id, stage_patch(Some(StageId::ON_REVIEW)))
+            .unwrap();
         assert_eq!(again.updated_at, first.updated_at);
     }
 
@@ -935,24 +946,39 @@ mod tests {
         let new = NewTask {
             project_id,
             title: "n".into(),
-            stage: Some(Stage::Refinement),
+            stage: Some(StageId::PREPARING),
             ..Default::default()
         };
-        assert_eq!(store.add_task(&new).unwrap().stage, Some(Stage::Refinement));
+        assert_eq!(
+            store.add_task(&new).unwrap().stage,
+            Some(StageId::PREPARING)
+        );
+    }
+
+    #[test]
+    fn a_stage_outside_the_flow_is_refused_and_the_message_lists_the_valid_ones() {
+        let (mut store, id) = store_with_task("t");
+        let old = StageId::parse("wip").unwrap();
+        let Err(Error::Invalid(message)) = store.update_task(id, stage_patch(Some(old))) else {
+            panic!("an old id is refused");
+        };
+        assert!(message.contains("'wip'"), "{message}");
+        assert!(message.contains("in-progress"), "{message}");
+        assert!(message.contains("preparing"), "{message}");
     }
 
     #[test]
     fn the_unknown_stage_is_refused_on_write() {
         let (mut store, id) = store_with_task("t");
         assert!(matches!(
-            store.update_task(id, stage_patch(Some(Stage::Unknown))),
+            store.update_task(id, stage_patch(Some(StageId::UNKNOWN))),
             Err(Error::Invalid(_))
         ));
         let project_id = store.task(id).unwrap().project_id;
         let new = NewTask {
             project_id,
             title: "n".into(),
-            stage: Some(Stage::Unknown),
+            stage: Some(StageId::UNKNOWN),
             ..Default::default()
         };
         assert!(matches!(store.add_task(&new), Err(Error::Invalid(_))));
@@ -960,25 +986,27 @@ mod tests {
     }
 
     #[test]
-    fn a_stage_the_database_has_that_this_build_does_not_know_reads_as_unknown() {
+    fn a_stage_the_database_has_that_is_not_an_id_reads_as_unknown() {
         let (store, id) = store_with_task("t");
         store
             .conn
-            .execute("UPDATE tasks SET stage = 'future-stage'", [])
+            .execute("UPDATE tasks SET stage = 'Future Stage'", [])
             .unwrap();
-        assert_eq!(store.task(id).unwrap().stage, Some(Stage::Unknown));
+        assert_eq!(store.task(id).unwrap().stage, Some(StageId::UNKNOWN));
     }
 
     #[test]
     fn completing_clears_the_stage_and_reopening_does_not_bring_it_back() {
         let (mut store, id) = store_with_task("t");
         store
-            .update_task(id, stage_patch(Some(Stage::Wip)))
+            .update_task(id, stage_patch(Some(StageId::IN_PROGRESS)))
             .unwrap();
         assert_eq!(store.complete_task(id).unwrap().stage, None);
         assert_eq!(store.uncomplete_task(id).unwrap().stage, None);
 
-        store.update_task(id, stage_patch(Some(Stage::Ci))).unwrap();
+        store
+            .update_task(id, stage_patch(Some(StageId::ON_REVIEW)))
+            .unwrap();
         let task = store.complete_task_at(id, Utc::now()).unwrap();
         assert_eq!(task.stage, None);
         assert_eq!(store.uncomplete_task(id).unwrap().stage, None);
@@ -989,7 +1017,7 @@ mod tests {
         let (mut store, id) = store_with_task("t");
         store.complete_task(id).unwrap();
         assert!(matches!(
-            store.update_task(id, stage_patch(Some(Stage::Wip))),
+            store.update_task(id, stage_patch(Some(StageId::IN_PROGRESS))),
             Err(Error::Invalid(_))
         ));
         // Clearing the stage of a completed task is a patch that changes nothing.
@@ -1011,16 +1039,18 @@ mod tests {
             })
             .unwrap()
             .id;
-        store.update_task(a, stage_patch(Some(Stage::Wip))).unwrap();
         store
-            .update_task(b, stage_patch(Some(Stage::Ready)))
+            .update_task(a, stage_patch(Some(StageId::IN_PROGRESS)))
             .unwrap();
-        assert_eq!(in_stage(&store, Stage::Wip), [a]);
-        assert_eq!(in_stage(&store, Stage::Ready), [b]);
-        assert_eq!(in_stage(&store, Stage::Ci), []);
+        store
+            .update_task(b, stage_patch(Some(StageId::READY)))
+            .unwrap();
+        assert_eq!(in_stage(&store, StageId::IN_PROGRESS), [a]);
+        assert_eq!(in_stage(&store, StageId::READY), [b]);
+        assert_eq!(in_stage(&store, StageId::ON_REVIEW), []);
         let count = store
             .count_tasks(&TaskFilter {
-                stage: Some(Stage::Wip),
+                stage: Some(StageId::IN_PROGRESS),
                 ..Default::default()
             })
             .unwrap();

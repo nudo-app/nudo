@@ -1,6 +1,6 @@
 # 0082. The grooming stage is called refinement
 
-- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md), [0073](0073-the-theme-says-which-stages-blink.md) and [0081](0081-the-open-stage-hands-a-task-to-agents.md)
+- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md), [0073](0073-the-theme-says-which-stages-blink.md) and [0081](0081-the-open-stage-hands-a-task-to-agents.md); amended by [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md)
 - Date: 2026-12-06
 
 ## Context

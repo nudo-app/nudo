@@ -711,11 +711,10 @@ cli-theme-valid = { $path }: das Theme ist gültig
 ## Task stages
 
 stage-open = open
-stage-refinement = in Vorbereitung
+stage-preparing = in Vorbereitung
 stage-ready = bereit
-stage-wip = in Arbeit
+stage-in-progress = in Arbeit
 stage-on-review = im Review
-stage-ci = CI
 stage-needs-input = braucht Antwort
 stage-unknown = unbekannt
 

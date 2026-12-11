@@ -58,7 +58,7 @@ fn every_effect_says_what_it_did() {
     assert_eq!(
         says(&|_| Effect::SetStage {
             id: task.id,
-            stage: Some(nudo_core::model::Stage::Open),
+            stage: Some(nudo_core::model::StageId::OPEN),
             issue: None,
         }),
         "Handed to agents (open)"

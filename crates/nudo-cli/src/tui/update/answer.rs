@@ -3,7 +3,7 @@
 //! taken back, and the send button, or `enter`, writes a reply whose text is the option's,
 //! with the app's author.
 
-use nudo_core::model::{Comment, CommentId, Stage};
+use nudo_core::model::{Comment, CommentId, StageId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::tui::app::{App, Focus};
@@ -29,7 +29,7 @@ pub(super) fn effect(app: &App, question: CommentId, option: usize) -> Option<Ef
         reply_to: Some(question),
         ready: app
             .task(task)
-            .is_some_and(|t| t.stage == Some(Stage::Ready)),
+            .is_some_and(|t| t.stage == Some(StageId::READY)),
     })
 }
 

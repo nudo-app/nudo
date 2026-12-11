@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 
-use crate::model::Rgb;
+use crate::model::{Rgb, StageId};
 
 /// A hand-serialized type whose JSON is that of its `*Wire` struct: its schema is the
 /// wire struct's, under the type's own name.
@@ -41,5 +41,20 @@ impl JsonSchema for Rgb {
 
     fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
         json_schema!({ "type": "string", "pattern": "^[0-9a-f]{6}$" })
+    }
+}
+
+/// A stage is a free id: text of lowercase words joined by hyphens, up to 32 characters.
+impl JsonSchema for StageId {
+    fn schema_name() -> Cow<'static, str> {
+        "StageId".into()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "string", "maxLength": 32, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" })
     }
 }

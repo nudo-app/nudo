@@ -599,9 +599,9 @@ mod tests {
 
     #[test]
     fn the_title_mark_of_the_open_task_is_the_lists_with_the_title_bold() {
-        use nudo_core::model::Stage;
+        use nudo_core::model::StageId;
         let theme = Theme::default();
-        let mark = |stage: Option<Stage>, done: bool, phase: BlinkPhase| {
+        let mark = |stage: Option<StageId>, done: bool, phase: BlinkPhase| {
             let mut open = task(0xab_c100, "parent", None);
             open.stage = stage;
             open.completed_at = done.then_some(open.created_at);
@@ -610,22 +610,22 @@ mod tests {
             let (line, _) = detail.title_lines(30).remove(0);
             (line.spans[0].clone(), line.spans[1].style)
         };
-        let wip = Some(Stage::Wip);
+        let wip = Some(StageId::IN_PROGRESS);
         let on = mark(wip, false, BlinkPhase::On);
         let off = mark(wip, false, BlinkPhase::Off);
         let steady = mark(wip, false, BlinkPhase::Steady);
         assert_eq!(on.0.content, "● ");
         assert_eq!(off.0.content, "○ ");
         assert_eq!(steady.0.content, "○ ");
-        let styled = theme.stage(Stage::Wip).bold();
+        let styled = theme.stage(StageId::IN_PROGRESS).bold();
         for (look, _) in [&on, &off, &steady] {
             assert_eq!(look.style, styled);
         }
         assert!(on.1.add_modifier.contains(ratatui::style::Modifier::BOLD));
         // A stage that does not blink, and no stage at all, stay `○`.
-        let refinement = mark(Some(Stage::Refinement), false, BlinkPhase::On);
+        let refinement = mark(Some(StageId::PREPARING), false, BlinkPhase::On);
         assert_eq!(refinement.0.content, "○ ");
-        assert_eq!(refinement.0.style, theme.stage(Stage::Refinement).bold());
+        assert_eq!(refinement.0.style, theme.stage(StageId::PREPARING).bold());
         assert_eq!(mark(None, false, BlinkPhase::On).0.content, "○ ");
         // Completed: the green `◉`, whatever the stage and the phase.
         let done = mark(wip, true, BlinkPhase::On);

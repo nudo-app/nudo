@@ -1,6 +1,6 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "127x34: `due today` open beside the list, in the `wip` stage, with its row in the header"
+description: "127x34: `due today` open beside the list, in the `in-progress` stage, with its row in the header"
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                                                 done: today ✕   |
 |                                                                                                                               |

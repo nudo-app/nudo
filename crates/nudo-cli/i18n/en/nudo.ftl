@@ -943,11 +943,10 @@ cli-theme-valid = { $path }: the theme is valid
 
 # Name of a task stage, shown by the CLI and the TUI.
 stage-open = open
-stage-refinement = refining
+stage-preparing = preparing
 stage-ready = ready
-stage-wip = in progress
+stage-in-progress = in progress
 stage-on-review = in review
-stage-ci = CI
 stage-needs-input = needs input
 stage-unknown = unknown
 

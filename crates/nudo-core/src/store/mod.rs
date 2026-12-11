@@ -21,7 +21,7 @@ pub use self::sessions::{
 };
 pub use self::tasks::Added;
 use crate::model::{
-    DueFilter, SearchHit, Stage, StatusFilter, Task, TaskFilter, TaskId, is_id_fragment,
+    DueFilter, SearchHit, StageId, StatusFilter, Task, TaskFilter, TaskId, is_id_fragment,
 };
 use crate::{Entity, Error, Result, TextField};
 
@@ -302,7 +302,7 @@ fn task_conditions(filter: &TaskFilter, args: &mut SqlArgs) -> Result<String> {
         }
     }
     if let Some(stage) = filter.stage {
-        if stage == Stage::Unknown {
+        if stage == StageId::UNKNOWN {
             return Err(Error::Invalid("unknown stage".into()));
         }
         args.push(Box::new(stage));
@@ -369,7 +369,6 @@ mod tests {
     fn the_task_column_count_is_the_number_of_task_columns() {
         assert_eq!(TASK_COLS.split(',').count(), TASK_COL_COUNT);
     }
-    use crate::model::Stage;
 
     const ORPHAN_SESSION: &str =
         "INSERT INTO sessions (id, user_id, token_hash, device_name, created_at)
@@ -424,48 +423,124 @@ mod tests {
         store.immediate(|_| Ok(())).unwrap();
     }
 
-    #[test]
-    fn the_refinement_migration_renames_the_grooming_stage() {
+    /// A database migrated up to `version`, with one project and the tasks `rows` as
+    /// `(id, stage, completed_from, deleted)`, all stamped 2026-01-01.
+    fn database_at(
+        version: i32,
+        rows: &[(&str, &str, Option<&str>, bool)],
+    ) -> (tempfile::TempDir, std::path::PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("nudo.db");
         let mut conn = rusqlite::Connection::open(&path).unwrap();
         embedded::migrations::runner()
-            .set_target(refinery::Target::Version(11))
+            .set_target(refinery::Target::Version(version))
             .run(&mut conn)
             .unwrap();
         conn.execute_batch(
             "INSERT INTO projects (id, key, name, kind, created_at, updated_at)
-             VALUES ('p', 'p', 'p', 'dir', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
-             INSERT INTO tasks (id, project_id, title, position, created_at, updated_at, stage, deleted_at)
-             VALUES ('a', 'p', 'live', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'grooming', NULL),
-                    ('b', 'p', 'gone', 2, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'grooming', '2026-01-02T00:00:00Z'),
-                    ('c', 'p', 'other', 3, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'wip', NULL)",
+             VALUES ('p', 'p', 'p', 'dir', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
         )
         .unwrap();
+        for (i, (id, stage, from, deleted)) in rows.iter().enumerate() {
+            let from = from.map_or("NULL".to_owned(), |f| format!("'{f}'"));
+            let deleted = if *deleted {
+                "'2026-01-02T00:00:00Z'"
+            } else {
+                "NULL"
+            };
+            let has_from = version >= 14;
+            let sql = if has_from {
+                format!(
+                    "INSERT INTO tasks (id, project_id, title, position, created_at, updated_at, stage, completed_from, deleted_at)
+                     VALUES ('{id}', 'p', '{id}', {i}, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '{stage}', {from}, {deleted})"
+                )
+            } else {
+                format!(
+                    "INSERT INTO tasks (id, project_id, title, position, created_at, updated_at, stage, deleted_at)
+                     VALUES ('{id}', 'p', '{id}', {i}, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '{stage}', {deleted})"
+                )
+            };
+            conn.execute_batch(&sql).unwrap();
+        }
+        (dir, path)
+    }
+
+    /// `(id, stage, completed_from, updated_at)`; `completed_from` is read from V14 on.
+    fn raw_stages(path: &std::path::Path) -> Vec<(String, String, Option<String>, String)> {
+        let conn = rusqlite::Connection::open(path).unwrap();
+        let has_from = conn.prepare("SELECT completed_from FROM tasks").is_ok();
+        let from = if has_from { "completed_from" } else { "NULL" };
+        conn.prepare(&format!(
+            "SELECT id, stage, {from}, updated_at FROM tasks ORDER BY id"
+        ))
+        .unwrap()
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get(3)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+    }
+
+    #[test]
+    fn the_refinement_migration_renames_the_grooming_stage() {
+        let (_dir, path) = database_at(
+            11,
+            &[
+                ("a", "grooming", None, false),
+                ("b", "grooming", None, true),
+                ("c", "wip", None, false),
+            ],
+        );
+        let mut conn = rusqlite::Connection::open(&path).unwrap();
+        embedded::migrations::runner()
+            .set_target(refinery::Target::Version(12))
+            .run(&mut conn)
+            .unwrap();
         drop(conn);
 
+        let rows = raw_stages(&path);
+        let stages: Vec<&str> = rows.iter().map(|r| r.1.as_str()).collect();
+        assert_eq!(stages, ["refinement", "refinement", "wip"]);
+        assert!(rows.iter().all(|r| r.3 == "2026-01-01T00:00:00Z"));
+    }
+
+    #[test]
+    fn the_stage_migration_renames_stages_and_completed_from_without_touching_updated_at() {
+        let (_dir, path) = database_at(
+            16,
+            &[
+                ("a", "ci", Some("wip"), false),
+                ("b", "refinement", Some("refinement"), true),
+                ("c", "wip", Some("ci"), false),
+                ("d", "on-review", None, false),
+                ("e", "needs-input", Some("ready"), true),
+            ],
+        );
         let store = Store::open(&path).unwrap();
-        let rows: Vec<(String, Option<String>, String)> = store
-            .conn
-            .prepare("SELECT id, stage, updated_at FROM tasks ORDER BY id")
-            .unwrap()
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-        let stages: Vec<Option<Stage>> = rows
+        drop(store);
+
+        let rows = raw_stages(&path);
+        let seen: Vec<(&str, Option<&str>)> = rows
             .iter()
-            .map(|(_, s, _)| s.as_deref().and_then(Stage::parse))
+            .map(|r| (r.1.as_str(), r.2.as_deref()))
             .collect();
         assert_eq!(
-            stages,
+            seen,
             [
-                Some(Stage::Refinement),
-                Some(Stage::Refinement),
-                Some(Stage::Wip)
+                ("on-review", Some("in-progress")),
+                ("preparing", Some("preparing")),
+                ("in-progress", Some("on-review")),
+                ("on-review", None),
+                ("needs-input", Some("ready")),
             ]
         );
-        assert!(rows.iter().all(|r| r.2 == "2026-01-01T00:00:00Z"));
+        assert!(rows.iter().all(|r| r.3 == "2026-01-01T00:00:00Z"));
     }
 
     #[test]

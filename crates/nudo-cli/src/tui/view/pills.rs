@@ -3,7 +3,7 @@
 //! when icons are on, a box the app makes, or bare text the app makes (ADR 0076).
 
 use chrono::{Days, NaiveDate, NaiveTime};
-use nudo_core::model::{Stage, Task};
+use nudo_core::model::{StageId, Task};
 use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 use unicode_width::UnicodeWidthStr;
@@ -99,9 +99,9 @@ pub(super) const WAITING_MARK: &str = "\u{23f8}";
 
 /// The stage a task shows as a pill: none for a stage this build does not know, for a task
 /// with no stage, nor for a completed one, which has none anyway (ADR 0072).
-pub(super) fn stage_to_show(task: &Task) -> Option<Stage> {
+pub(super) fn stage_to_show(task: &Task) -> Option<StageId> {
     task.stage
-        .filter(|stage| *stage != Stage::Unknown && !task.is_completed())
+        .filter(|stage| *stage != StageId::UNKNOWN && !task.is_completed())
 }
 
 /// The mark before a stage's name without icons, telling it is set automatically and not a
@@ -112,7 +112,7 @@ pub(super) const AUTO_MARK: &str = "ϟ";
 /// [`AUTO_MARK`] without), as bare text with no padding in the stage's colour, or in the quiet
 /// pill's colour when the theme gives it none. It never blinks: the task's mark does
 /// (ADR 0074).
-pub(super) fn stage_pill_of(stage: Stage, icons: bool, theme: Theme) -> Pill {
+pub(super) fn stage_pill_of(stage: StageId, icons: bool, theme: Theme) -> Pill {
     let mark = if icons { icons::AUTO } else { AUTO_MARK };
     let text = format!("{mark} {}", crate::i18n::stage_name(stage));
     let fg = theme.stage(stage).fg.unwrap_or(theme.soft_text());
@@ -259,21 +259,21 @@ mod tests {
     #[test]
     fn a_stage_is_text_in_the_stage_colour_after_its_mark() {
         let theme = Theme::default();
-        let pill = stage_pill_of(Stage::Wip, false, theme);
+        let pill = stage_pill_of(StageId::IN_PROGRESS, false, theme);
         assert_eq!(pill.kind, PillKind::Text);
-        let name = crate::i18n::stage_name(Stage::Wip);
+        let name = crate::i18n::stage_name(StageId::IN_PROGRESS);
         assert_eq!(pill.text, format!("{AUTO_MARK} {name}"));
-        assert_eq!(pill.fg, theme.stage(Stage::Wip).fg.unwrap());
+        assert_eq!(pill.fg, theme.stage(StageId::IN_PROGRESS).fg.unwrap());
         assert_eq!(pill.spans(true)[0].style.bg, None);
         assert_eq!(pill.width(), pill.text.width());
         assert_eq!(pill.spans(false)[0].content, pill.text);
-        let with_icons = stage_pill_of(Stage::Wip, true, theme);
+        let with_icons = stage_pill_of(StageId::IN_PROGRESS, true, theme);
         assert_eq!(with_icons.text, format!("{} {name}", icons::AUTO));
     }
 
     #[test]
     fn a_stage_without_a_colour_in_the_theme_falls_back_to_soft_text() {
-        let pill = stage_pill_of(Stage::Unknown, false, Theme::default());
+        let pill = stage_pill_of(StageId::UNKNOWN, false, Theme::default());
         assert_eq!(pill.fg, Theme::default().soft_text());
     }
 
@@ -281,11 +281,11 @@ mod tests {
     fn only_an_open_task_in_a_known_stage_shows_one() {
         let mut task = crate::tui::view::row_layout::testing::task(1, "task", None);
         assert_eq!(stage_to_show(&task), None);
-        task.stage = Some(Stage::Ci);
-        assert_eq!(stage_to_show(&task), Some(Stage::Ci));
-        task.stage = Some(Stage::Unknown);
+        task.stage = Some(StageId::ON_REVIEW);
+        assert_eq!(stage_to_show(&task), Some(StageId::ON_REVIEW));
+        task.stage = Some(StageId::UNKNOWN);
         assert_eq!(stage_to_show(&task), None);
-        task.stage = Some(Stage::Ci);
+        task.stage = Some(StageId::ON_REVIEW);
         task.completed_at = Some(chrono::Utc::now());
         assert_eq!(stage_to_show(&task), None);
     }

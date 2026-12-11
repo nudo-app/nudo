@@ -383,17 +383,16 @@ mod tests {
             let t = styles.stages;
             colours.extend(stage_colours(&[
                 t.open.style,
-                t.refinement.style,
-                t.ready.style,
-                t.wip.style,
-                t.on_review.style,
-                t.ci.style,
                 t.needs_input.style,
+                t.preparing.style,
+                t.ready.style,
+                t.in_progress.style,
+                t.on_review.style,
             ]));
             // Mono inherits which stages blink from the default theme.
-            assert!(t.wip.blink && t.on_review.blink && t.ci.blink, "{mode}");
+            assert!(t.in_progress.blink && t.on_review.blink, "{mode}");
             assert!(
-                !t.open.blink && !t.refinement.blink && !t.needs_input.blink,
+                !t.open.blink && !t.preparing.blink && !t.needs_input.blink,
                 "{mode}"
             );
             for (what, colour) in colours {

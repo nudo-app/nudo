@@ -1,6 +1,6 @@
 # 0072. A task has a stage
 
-- Status: Accepted; amends [0038](0038-remote-links-named-by-the-forge.md); amended by [0073](0073-the-theme-says-which-stages-blink.md); amended by [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md); amended by [0081](0081-the-open-stage-hands-a-task-to-agents.md); amended by [0082](0082-the-grooming-stage-is-called-refinement.md); amended by [0099](0099-a-completed-task-keeps-the-stage-it-had.md); amended by [0103](0103-a-question-holds-its-task-in-needs-input.md)
+- Status: Accepted; amends [0038](0038-remote-links-named-by-the-forge.md); amended by [0073](0073-the-theme-says-which-stages-blink.md); amended by [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md); amended by [0081](0081-the-open-stage-hands-a-task-to-agents.md); amended by [0082](0082-the-grooming-stage-is-called-refinement.md); amended by [0099](0099-a-completed-task-keeps-the-stage-it-had.md); amended by [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md); amended by [0103](0103-a-question-holds-its-task-in-needs-input.md)
 - Date: 2026-12-03
 
 ## Context

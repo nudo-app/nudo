@@ -1,6 +1,6 @@
 # 0106. Blink and the stage pill are not settings
 
-- Status: Accepted; amends [0073](0073-the-theme-says-which-stages-blink.md), [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md) and [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md)
+- Status: Accepted; amends [0073](0073-the-theme-says-which-stages-blink.md), [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md) and [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md); amended by [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md)
 - Date: 2026-12-11
 
 ## Context

@@ -4,7 +4,7 @@
 use std::time::Instant;
 
 use nudo_core::api::Anchor;
-use nudo_core::model::{LinkKind, LinkState, ProjectId, Stage, Task, TaskId};
+use nudo_core::model::{LinkKind, LinkState, ProjectId, StageId, Task, TaskId};
 use nudo_core::remote::item_reference;
 
 use super::Selected;
@@ -170,9 +170,9 @@ fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Ef
             app.set_status(fl!("tui-error-open-completed"), true);
             return None;
         }
-        None => Some(Stage::Open),
-        Some(Stage::Open) => None,
-        Some(Stage::Ready) => {
+        None => Some(StageId::OPEN),
+        Some(StageId::OPEN) => None,
+        Some(StageId::READY) => {
             issue = task
                 .links
                 .iter()
@@ -181,7 +181,7 @@ fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Ef
                         && matches!(l.state, LinkState::Open | LinkState::Unknown)
                 })
                 .map(|l| item_reference(l).unwrap_or_else(|| l.url.clone()));
-            Some(Stage::Open)
+            Some(StageId::OPEN)
         }
         Some(other) => {
             app.set_status(

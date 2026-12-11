@@ -196,7 +196,7 @@ You can edit the file by hand or with `nudo config` (`nudo config set <key> <val
 nudo config set tui.icons false   # or NUDO_TUI_ICONS=false
 ```
 
-The symbol of a task in a stage the theme marks `blink = true` (`wip`, `on-review` and `ci` in the default theme) alternates `○` and `●` in the stage colour, every half second and all in sync; a theme that sets `blink = false` on a stage keeps its `○` steady.
+The symbol of a task in a stage the theme marks `blink = true` (`in_progress` and `on_review` in the default theme) alternates `○` and `●` in the stage colour, every half second and all in sync; a theme that sets `blink = false` on a stage keeps its `○` steady.
 
 A task in a stage shows its name after a bolt (with `tui.icons`) or `ϟ`, as text in the stage colour with no box, first among its pills (before the date, `waiting` and the labels), in the list and under the subtasks of the detail. It never blinks, and a completed task has none.
 

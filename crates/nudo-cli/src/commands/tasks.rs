@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use chrono::Local;
 use nudo_core::api::{API_VERSION_DEPENDENCIES, API_VERSION_STAGES};
 use nudo_core::model::{
-    Completion, DueFilter, NewTask, Stage, StatusFilter, Task, TaskFilter, TaskId, TaskPatch,
+    Completion, DueFilter, NewTask, StageId, StatusFilter, Task, TaskFilter, TaskId, TaskPatch,
 };
 use serde::Serialize;
 
@@ -265,7 +265,7 @@ impl Ctx<'_> {
     /// The stage `edit` writes: `Some(None)` clears it, `None` leaves it. Asking for either
     /// needs a server that knows stages, which would otherwise ignore it and still succeed.
     #[allow(clippy::option_option)]
-    fn stage_change(&self, args: &EditArgs) -> Result<Option<Option<Stage>>> {
+    fn stage_change(&self, args: &EditArgs) -> Result<Option<Option<StageId>>> {
         let stage = if args.no_stage {
             Some(None)
         } else {

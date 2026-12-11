@@ -678,11 +678,10 @@ cli-theme-valid = { $path }：テーマは有効です
 ## Task stages
 
 stage-open = open
-stage-refinement = 準備中
+stage-preparing = 準備中
 stage-ready = 準備完了
-stage-wip = 作業中
+stage-in-progress = 作業中
 stage-on-review = レビュー中
-stage-ci = CI
 stage-needs-input = 返答待ち
 stage-unknown = 不明
 

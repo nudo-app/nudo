@@ -353,10 +353,10 @@ fn pending_tells_each_thing_on_its_way_or_wanted() {
     writing.press(KeyCode::Char('x'));
     // Each has one thing pending; searches and subtasks are in `searching.rs`.
     for (what, mut w) in [
-        ("a reload wanted", wanted),
-        ("the home being found", Fake::starting()),
-        ("a reload on its way", loading),
-        ("a write on its way", writing),
+        ("a reload wanted", Box::new(wanted)),
+        ("the home being found", Box::new(Fake::starting())),
+        ("a reload on its way", Box::new(loading)),
+        ("a write on its way", Box::new(writing)),
     ] {
         assert!(w.worker.pending(), "{what}");
         w.settle();

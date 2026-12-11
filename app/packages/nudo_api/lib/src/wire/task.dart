@@ -9,7 +9,6 @@ import '../wire_time.dart';
 import 'comment.dart';
 import 'ids.dart';
 import 'label.dart';
-import 'stage.dart';
 import 'task_link.dart';
 import 'task_ref.dart';
 
@@ -35,12 +34,12 @@ abstract class Task with _$Task {
     required List<TaskRef> blocks,
     required bool blocked,
     @JsonKey(name: 'completed_at') @NullableUtcConverter() DateTime? completedAt,
-    @JsonKey(name: 'completed_from', unknownEnumValue: Stage.unknown) Stage? completedFrom,
+    @JsonKey(name: 'completed_from') String? completedFrom,
     @JsonKey(name: 'deleted_at') @NullableUtcConverter() DateTime? deletedAt,
     @JsonKey(name: 'due_date') LocalDate? dueDate,
     @JsonKey(name: 'due_time') LocalTime? dueTime,
     @JsonKey(name: 'parent_id') @NullableTaskIdConverter() TaskId? parentId,
-    @JsonKey(unknownEnumValue: Stage.unknown) Stage? stage,
+    String? stage,
   }) = _Task;
 
   factory Task.fromJson(Map<String, dynamic> json) => _$TaskFromJson(json);

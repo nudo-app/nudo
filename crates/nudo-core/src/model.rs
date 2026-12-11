@@ -16,7 +16,7 @@ pub use comment::{Comment, CommentKind, MAX_OPTION_CHARS, MAX_OPTIONS, NewCommen
 pub use dependencies::{DependencyAdded, TaskRef};
 pub use link_kind::{LinkKind, LinkState};
 pub use rgb::{InvalidColor, Rgb};
-pub use stage::Stage;
+pub use stage::{MAX_STAGE_ID_LEN, StageId};
 
 /// The id of a task: a `UUIDv7`, written as the hyphenated lowercase text of the UUID on the
 /// wire, in `--json` output and in the database. It is a different type from
@@ -436,12 +436,12 @@ pub struct Task {
     /// Where it is in its working life, if anywhere; cleared when it is completed
     /// (ADR 0072). Missing from an older server's tasks.
     #[serde(default)]
-    pub stage: Option<Stage>,
+    pub stage: Option<StageId>,
     /// The stage it had when it was completed, kept after `stage` is cleared; cleared when
     /// it is reopened (ADR 0099). Missing from an older server's tasks, and from tasks
     /// completed before it existed.
     #[serde(default)]
-    pub completed_from: Option<Stage>,
+    pub completed_from: Option<StageId>,
     pub completed_at: Option<DateTime<Utc>>,
     pub position: f64,
     pub created_at: DateTime<Utc>,
@@ -499,8 +499,8 @@ struct TaskWire<'a> {
     notes_md: &'a str,
     due_date: &'a Option<NaiveDate>,
     due_time: &'a Option<NaiveTime>,
-    stage: &'a Option<Stage>,
-    completed_from: &'a Option<Stage>,
+    stage: &'a Option<StageId>,
+    completed_from: &'a Option<StageId>,
     completed_at: &'a Option<DateTime<Utc>>,
     position: f64,
     created_at: &'a DateTime<Utc>,
@@ -641,7 +641,7 @@ pub struct NewTask {
     pub due_time: Option<NaiveTime>,
     /// Its stage (ADR 0072); `unknown` is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stage: Option<Stage>,
+    pub stage: Option<StageId>,
     /// Names of its labels in its project. A name with no label there creates one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<String>,
@@ -699,9 +699,9 @@ pub struct TaskPatch {
     )]
     #[cfg_attr(
         feature = "json-schema",
-        schemars(with = "Option<Stage>", extend("x-nudo-patch" = true))
+        schemars(with = "Option<StageId>", extend("x-nudo-patch" = true))
     )]
-    pub stage: Option<Option<Stage>>,
+    pub stage: Option<Option<StageId>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<ProjectId>,
     #[serde(
@@ -784,7 +784,7 @@ pub struct TaskFilter {
     pub unblocked: bool,
     /// Only tasks in this stage (ADR 0072).
     #[serde(default)]
-    pub stage: Option<Stage>,
+    pub stage: Option<StageId>,
 }
 
 /// How many tasks match a filter, in total and per project.
@@ -1038,7 +1038,7 @@ mod tests {
     #[test]
     fn a_task_stage_is_always_sent_and_may_be_missing_or_unknown_when_read() {
         let staged = Task {
-            stage: Some(Stage::OnReview),
+            stage: Some(StageId::ON_REVIEW),
             ..fixed_task()
         };
         let mut json = serde_json::to_value(&staged).unwrap();
@@ -1047,10 +1047,13 @@ mod tests {
             serde_json::from_value::<Task>(json.clone()).unwrap(),
             staged
         );
-        // A stage a newer server has reads as unknown.
+        // Any other id is kept; a text that is not an id reads as unknown.
         json["stage"] = json!("blocked");
+        let kept = serde_json::from_value::<Task>(json.clone()).unwrap();
+        assert_eq!(kept.stage, StageId::parse("blocked"));
+        json["stage"] = json!("Not an id");
         let read = serde_json::from_value::<Task>(json.clone()).unwrap();
-        assert_eq!(read.stage, Some(Stage::Unknown));
+        assert_eq!(read.stage, Some(StageId::UNKNOWN));
         // An older server sends none.
         json.as_object_mut().unwrap().remove("stage");
         assert_eq!(serde_json::from_value::<Task>(json).unwrap().stage, None);
@@ -1061,11 +1064,11 @@ mod tests {
     #[test]
     fn a_task_completed_from_is_always_sent_and_may_be_missing_when_read() {
         let done = Task {
-            completed_from: Some(Stage::Ci),
+            completed_from: Some(StageId::ON_REVIEW),
             ..fixed_task()
         };
         let mut json = serde_json::to_value(&done).unwrap();
-        assert_eq!(json["completed_from"], "ci");
+        assert_eq!(json["completed_from"], "on-review");
         assert_eq!(serde_json::from_value::<Task>(json.clone()).unwrap(), done);
         // An older server sends none.
         json.as_object_mut().unwrap().remove("completed_from");
@@ -1079,8 +1082,8 @@ mod tests {
 
     #[test]
     fn task_patch_tells_a_missing_stage_from_a_cleared_one() {
-        let patch: TaskPatch = serde_json::from_value(json!({ "stage": "wip" })).unwrap();
-        assert_eq!(patch.stage, Some(Some(Stage::Wip)));
+        let patch: TaskPatch = serde_json::from_value(json!({ "stage": "in-progress" })).unwrap();
+        assert_eq!(patch.stage, Some(Some(StageId::IN_PROGRESS)));
         let patch: TaskPatch = serde_json::from_value(json!({ "stage": null })).unwrap();
         assert_eq!(patch.stage, Some(None));
         let patch: TaskPatch = serde_json::from_value(json!({})).unwrap();

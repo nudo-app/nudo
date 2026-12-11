@@ -179,7 +179,7 @@ mod tests {
 
     use super::super::testing::store_with_task;
     use super::Store;
-    use crate::model::{LinkState, NewTask, Stage, TaskId, TaskPatch};
+    use crate::model::{LinkState, NewTask, StageId, TaskId, TaskPatch};
     use crate::remote::{RemoteItem, parse_item_url};
 
     fn url(n: u32) -> String {
@@ -259,7 +259,7 @@ mod tests {
             .update_task(
                 task,
                 TaskPatch {
-                    stage: Some(Some(Stage::OnReview)),
+                    stage: Some(Some(StageId::ON_REVIEW)),
                     ..Default::default()
                 },
             )
@@ -271,7 +271,7 @@ mod tests {
         assert_eq!(store.task(task).unwrap().stage, None);
         assert_eq!(
             store.task(task).unwrap().completed_from,
-            Some(Stage::OnReview)
+            Some(StageId::ON_REVIEW)
         );
         assert_eq!(apply(&mut store, 1, LinkState::Open, secs(50)), Some(false));
         assert_eq!(store.task(task).unwrap().stage, None);
@@ -285,13 +285,16 @@ mod tests {
             .update_task(
                 task,
                 TaskPatch {
-                    stage: Some(Some(Stage::Wip)),
+                    stage: Some(Some(StageId::IN_PROGRESS)),
                     ..Default::default()
                 },
             )
             .unwrap();
         apply(&mut store, 1, LinkState::Merged, secs(100));
-        assert_eq!(store.task(task).unwrap().completed_from, Some(Stage::Wip));
+        assert_eq!(
+            store.task(task).unwrap().completed_from,
+            Some(StageId::IN_PROGRESS)
+        );
         assert_eq!(apply(&mut store, 1, LinkState::Open, secs(50)), Some(false));
         assert_eq!(done(&store, task), None);
         assert_eq!(store.task(task).unwrap().completed_from, None);

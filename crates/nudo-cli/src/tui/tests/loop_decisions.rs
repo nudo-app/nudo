@@ -94,11 +94,11 @@ fn the_blink_timer_needs_an_open_blinking_task() {
     assert_eq!(blink(&f.app), None, "no task is in a stage");
     let mut tasks = f.app.data().tasks().to_vec();
     let open = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
-    open.stage = Some(nudo_core::model::Stage::Ready);
+    open.stage = Some(nudo_core::model::StageId::READY);
     set_tasks(&mut f.app, tasks.clone());
     assert_eq!(blink(&f.app), None, "`ready` does not blink");
     let open = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
-    open.stage = Some(nudo_core::model::Stage::Wip);
+    open.stage = Some(nudo_core::model::StageId::IN_PROGRESS);
     set_tasks(&mut f.app, tasks.clone());
     assert!(blink(&f.app).is_some_and(|left| left <= anim::BLINK_HALF));
     // The same stage on a task of another project, outside the view, arms nothing.
@@ -108,7 +108,7 @@ fn the_blink_timer_needs_an_open_blinking_task() {
         .iter_mut()
         .find(|t| t.project_id != f.nudo)
         .unwrap();
-    other.stage = Some(nudo_core::model::Stage::Wip);
+    other.stage = Some(nudo_core::model::StageId::IN_PROGRESS);
     set_tasks(&mut f.app, elsewhere);
     assert_eq!(blink(&f.app), None, "a task outside the view");
     let done = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
@@ -125,7 +125,7 @@ fn the_open_task_arms_the_blink_even_when_the_list_does_not_show_it() {
     let blink = |app: &App| Timers::of(app, &worker, &Reloads::default(), now).blink;
     let mut tasks = f.app.data().tasks().to_vec();
     let open = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
-    open.stage = Some(nudo_core::model::Stage::Wip);
+    open.stage = Some(nudo_core::model::StageId::IN_PROGRESS);
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.late);
     f.app.open_detail();
@@ -143,7 +143,7 @@ fn the_open_task_arms_the_blink_even_when_the_list_does_not_show_it() {
         .iter()
         .any(|row| matches!(row, Row::Task { id, .. } if *id == f.late));
     assert!(!listed, "the row of the open task is folded away");
-    assert!(blink(&f.app).is_some(), "the open task is in `wip`");
+    assert!(blink(&f.app).is_some(), "the open task is in `in-progress`");
 }
 
 #[test]

@@ -16,10 +16,10 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$SearchHit {
 
-@TaskIdConverter() TaskId get id;@JsonKey(name: 'short_id') String get shortId;@JsonKey(name: 'project_id')@ProjectIdConverter() ProjectId get projectId; String get title;@JsonKey(name: 'notes_md') String get notesMd; double get position;@JsonKey(name: 'created_at')@UtcConverter() DateTime get createdAt;@JsonKey(name: 'updated_at')@UtcConverter() DateTime get updatedAt; List<Label> get labels; List<Comment> get comments; List<TaskLink> get links;@JsonKey(name: 'depends_on') List<TaskRef> get dependsOn; List<TaskRef> get blocks; bool get blocked;@JsonKey(name: 'completed_at')@NullableUtcConverter() DateTime? get completedAt;@JsonKey(name: 'completed_from', unknownEnumValue: Stage.unknown) Stage? get completedFrom;@JsonKey(name: 'deleted_at')@NullableUtcConverter() DateTime? get deletedAt;@JsonKey(name: 'due_date') LocalDate? get dueDate;@JsonKey(name: 'due_time') LocalTime? get dueTime;@JsonKey(name: 'parent_id')@NullableTaskIdConverter() TaskId? get parentId;/// A one-line excerpt of the notes with the matched words in `**bold**`, as in
+@TaskIdConverter() TaskId get id;@JsonKey(name: 'short_id') String get shortId;@JsonKey(name: 'project_id')@ProjectIdConverter() ProjectId get projectId; String get title;@JsonKey(name: 'notes_md') String get notesMd; double get position;@JsonKey(name: 'created_at')@UtcConverter() DateTime get createdAt;@JsonKey(name: 'updated_at')@UtcConverter() DateTime get updatedAt; List<Label> get labels; List<Comment> get comments; List<TaskLink> get links;@JsonKey(name: 'depends_on') List<TaskRef> get dependsOn; List<TaskRef> get blocks; bool get blocked;@JsonKey(name: 'completed_at')@NullableUtcConverter() DateTime? get completedAt;@JsonKey(name: 'completed_from') String? get completedFrom;@JsonKey(name: 'deleted_at')@NullableUtcConverter() DateTime? get deletedAt;@JsonKey(name: 'due_date') LocalDate? get dueDate;@JsonKey(name: 'due_time') LocalTime? get dueTime;@JsonKey(name: 'parent_id')@NullableTaskIdConverter() TaskId? get parentId;/// A one-line excerpt of the notes with the matched words in `**bold**`, as in
 /// Markdown. The notes' own emphasis is removed, so `**` only ever marks a match.
 /// `None` when the notes don't match.
- String? get snippet;@JsonKey(unknownEnumValue: Stage.unknown) Stage? get stage;
+ String? get snippet; String? get stage;
 /// Create a copy of SearchHit
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -57,7 +57,7 @@ abstract mixin class $SearchHitCopyWith<$Res>  {
   factory $SearchHitCopyWith(SearchHit value, $Res Function(SearchHit) _then) = _$SearchHitCopyWithImpl;
 @useResult
 $Res call({
-@TaskIdConverter() TaskId id,@JsonKey(name: 'short_id') String shortId,@JsonKey(name: 'project_id')@ProjectIdConverter() ProjectId projectId, String title,@JsonKey(name: 'notes_md') String notesMd, double position,@JsonKey(name: 'created_at')@UtcConverter() DateTime createdAt,@JsonKey(name: 'updated_at')@UtcConverter() DateTime updatedAt, List<Label> labels, List<Comment> comments, List<TaskLink> links,@JsonKey(name: 'depends_on') List<TaskRef> dependsOn, List<TaskRef> blocks, bool blocked,@JsonKey(name: 'completed_at')@NullableUtcConverter() DateTime? completedAt,@JsonKey(name: 'completed_from', unknownEnumValue: Stage.unknown) Stage? completedFrom,@JsonKey(name: 'deleted_at')@NullableUtcConverter() DateTime? deletedAt,@JsonKey(name: 'due_date') LocalDate? dueDate,@JsonKey(name: 'due_time') LocalTime? dueTime,@JsonKey(name: 'parent_id')@NullableTaskIdConverter() TaskId? parentId, String? snippet,@JsonKey(unknownEnumValue: Stage.unknown) Stage? stage
+@TaskIdConverter() TaskId id,@JsonKey(name: 'short_id') String shortId,@JsonKey(name: 'project_id')@ProjectIdConverter() ProjectId projectId, String title,@JsonKey(name: 'notes_md') String notesMd, double position,@JsonKey(name: 'created_at')@UtcConverter() DateTime createdAt,@JsonKey(name: 'updated_at')@UtcConverter() DateTime updatedAt, List<Label> labels, List<Comment> comments, List<TaskLink> links,@JsonKey(name: 'depends_on') List<TaskRef> dependsOn, List<TaskRef> blocks, bool blocked,@JsonKey(name: 'completed_at')@NullableUtcConverter() DateTime? completedAt,@JsonKey(name: 'completed_from') String? completedFrom,@JsonKey(name: 'deleted_at')@NullableUtcConverter() DateTime? deletedAt,@JsonKey(name: 'due_date') LocalDate? dueDate,@JsonKey(name: 'due_time') LocalTime? dueTime,@JsonKey(name: 'parent_id')@NullableTaskIdConverter() TaskId? parentId, String? snippet, String? stage
 });
 
 
@@ -92,13 +92,13 @@ as List<TaskRef>,blocks: null == blocks ? _self.blocks : blocks // ignore: cast_
 as List<TaskRef>,blocked: null == blocked ? _self.blocked : blocked // ignore: cast_nullable_to_non_nullable
 as bool,completedAt: freezed == completedAt ? _self.completedAt : completedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,completedFrom: freezed == completedFrom ? _self.completedFrom : completedFrom // ignore: cast_nullable_to_non_nullable
-as Stage?,deletedAt: freezed == deletedAt ? _self.deletedAt : deletedAt // ignore: cast_nullable_to_non_nullable
+as String?,deletedAt: freezed == deletedAt ? _self.deletedAt : deletedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,dueDate: freezed == dueDate ? _self.dueDate : dueDate // ignore: cast_nullable_to_non_nullable
 as LocalDate?,dueTime: freezed == dueTime ? _self.dueTime : dueTime // ignore: cast_nullable_to_non_nullable
 as LocalTime?,parentId: freezed == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
 as TaskId?,snippet: freezed == snippet ? _self.snippet : snippet // ignore: cast_nullable_to_non_nullable
 as String?,stage: freezed == stage ? _self.stage : stage // ignore: cast_nullable_to_non_nullable
-as Stage?,
+as String?,
   ));
 }
 
@@ -183,7 +183,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'short_id')  String shortId, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'notes_md')  String notesMd,  double position, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt,  List<Label> labels,  List<Comment> comments,  List<TaskLink> links, @JsonKey(name: 'depends_on')  List<TaskRef> dependsOn,  List<TaskRef> blocks,  bool blocked, @JsonKey(name: 'completed_at')@NullableUtcConverter()  DateTime? completedAt, @JsonKey(name: 'completed_from', unknownEnumValue: Stage.unknown)  Stage? completedFrom, @JsonKey(name: 'deleted_at')@NullableUtcConverter()  DateTime? deletedAt, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId,  String? snippet, @JsonKey(unknownEnumValue: Stage.unknown)  Stage? stage)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'short_id')  String shortId, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'notes_md')  String notesMd,  double position, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt,  List<Label> labels,  List<Comment> comments,  List<TaskLink> links, @JsonKey(name: 'depends_on')  List<TaskRef> dependsOn,  List<TaskRef> blocks,  bool blocked, @JsonKey(name: 'completed_at')@NullableUtcConverter()  DateTime? completedAt, @JsonKey(name: 'completed_from')  String? completedFrom, @JsonKey(name: 'deleted_at')@NullableUtcConverter()  DateTime? deletedAt, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId,  String? snippet,  String? stage)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SearchHit() when $default != null:
 return $default(_that.id,_that.shortId,_that.projectId,_that.title,_that.notesMd,_that.position,_that.createdAt,_that.updatedAt,_that.labels,_that.comments,_that.links,_that.dependsOn,_that.blocks,_that.blocked,_that.completedAt,_that.completedFrom,_that.deletedAt,_that.dueDate,_that.dueTime,_that.parentId,_that.snippet,_that.stage);case _:
@@ -204,7 +204,7 @@ return $default(_that.id,_that.shortId,_that.projectId,_that.title,_that.notesMd
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'short_id')  String shortId, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'notes_md')  String notesMd,  double position, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt,  List<Label> labels,  List<Comment> comments,  List<TaskLink> links, @JsonKey(name: 'depends_on')  List<TaskRef> dependsOn,  List<TaskRef> blocks,  bool blocked, @JsonKey(name: 'completed_at')@NullableUtcConverter()  DateTime? completedAt, @JsonKey(name: 'completed_from', unknownEnumValue: Stage.unknown)  Stage? completedFrom, @JsonKey(name: 'deleted_at')@NullableUtcConverter()  DateTime? deletedAt, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId,  String? snippet, @JsonKey(unknownEnumValue: Stage.unknown)  Stage? stage)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'short_id')  String shortId, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'notes_md')  String notesMd,  double position, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt,  List<Label> labels,  List<Comment> comments,  List<TaskLink> links, @JsonKey(name: 'depends_on')  List<TaskRef> dependsOn,  List<TaskRef> blocks,  bool blocked, @JsonKey(name: 'completed_at')@NullableUtcConverter()  DateTime? completedAt, @JsonKey(name: 'completed_from')  String? completedFrom, @JsonKey(name: 'deleted_at')@NullableUtcConverter()  DateTime? deletedAt, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId,  String? snippet,  String? stage)  $default,) {final _that = this;
 switch (_that) {
 case _SearchHit():
 return $default(_that.id,_that.shortId,_that.projectId,_that.title,_that.notesMd,_that.position,_that.createdAt,_that.updatedAt,_that.labels,_that.comments,_that.links,_that.dependsOn,_that.blocks,_that.blocked,_that.completedAt,_that.completedFrom,_that.deletedAt,_that.dueDate,_that.dueTime,_that.parentId,_that.snippet,_that.stage);case _:
@@ -224,7 +224,7 @@ return $default(_that.id,_that.shortId,_that.projectId,_that.title,_that.notesMd
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'short_id')  String shortId, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'notes_md')  String notesMd,  double position, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt,  List<Label> labels,  List<Comment> comments,  List<TaskLink> links, @JsonKey(name: 'depends_on')  List<TaskRef> dependsOn,  List<TaskRef> blocks,  bool blocked, @JsonKey(name: 'completed_at')@NullableUtcConverter()  DateTime? completedAt, @JsonKey(name: 'completed_from', unknownEnumValue: Stage.unknown)  Stage? completedFrom, @JsonKey(name: 'deleted_at')@NullableUtcConverter()  DateTime? deletedAt, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId,  String? snippet, @JsonKey(unknownEnumValue: Stage.unknown)  Stage? stage)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'short_id')  String shortId, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'notes_md')  String notesMd,  double position, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt,  List<Label> labels,  List<Comment> comments,  List<TaskLink> links, @JsonKey(name: 'depends_on')  List<TaskRef> dependsOn,  List<TaskRef> blocks,  bool blocked, @JsonKey(name: 'completed_at')@NullableUtcConverter()  DateTime? completedAt, @JsonKey(name: 'completed_from')  String? completedFrom, @JsonKey(name: 'deleted_at')@NullableUtcConverter()  DateTime? deletedAt, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId,  String? snippet,  String? stage)?  $default,) {final _that = this;
 switch (_that) {
 case _SearchHit() when $default != null:
 return $default(_that.id,_that.shortId,_that.projectId,_that.title,_that.notesMd,_that.position,_that.createdAt,_that.updatedAt,_that.labels,_that.comments,_that.links,_that.dependsOn,_that.blocks,_that.blocked,_that.completedAt,_that.completedFrom,_that.deletedAt,_that.dueDate,_that.dueTime,_that.parentId,_that.snippet,_that.stage);case _:
@@ -239,7 +239,7 @@ return $default(_that.id,_that.shortId,_that.projectId,_that.title,_that.notesMd
 @JsonSerializable()
 
 class _SearchHit implements SearchHit {
-  const _SearchHit({@TaskIdConverter() required this.id, @JsonKey(name: 'short_id') required this.shortId, @JsonKey(name: 'project_id')@ProjectIdConverter() required this.projectId, required this.title, @JsonKey(name: 'notes_md') required this.notesMd, required this.position, @JsonKey(name: 'created_at')@UtcConverter() required this.createdAt, @JsonKey(name: 'updated_at')@UtcConverter() required this.updatedAt, required  List<Label> labels, required  List<Comment> comments, required  List<TaskLink> links, @JsonKey(name: 'depends_on') required  List<TaskRef> dependsOn, required  List<TaskRef> blocks, required this.blocked, @JsonKey(name: 'completed_at')@NullableUtcConverter() this.completedAt, @JsonKey(name: 'completed_from', unknownEnumValue: Stage.unknown) this.completedFrom, @JsonKey(name: 'deleted_at')@NullableUtcConverter() this.deletedAt, @JsonKey(name: 'due_date') this.dueDate, @JsonKey(name: 'due_time') this.dueTime, @JsonKey(name: 'parent_id')@NullableTaskIdConverter() this.parentId, this.snippet, @JsonKey(unknownEnumValue: Stage.unknown) this.stage}): _labels = labels,_comments = comments,_links = links,_dependsOn = dependsOn,_blocks = blocks;
+  const _SearchHit({@TaskIdConverter() required this.id, @JsonKey(name: 'short_id') required this.shortId, @JsonKey(name: 'project_id')@ProjectIdConverter() required this.projectId, required this.title, @JsonKey(name: 'notes_md') required this.notesMd, required this.position, @JsonKey(name: 'created_at')@UtcConverter() required this.createdAt, @JsonKey(name: 'updated_at')@UtcConverter() required this.updatedAt, required  List<Label> labels, required  List<Comment> comments, required  List<TaskLink> links, @JsonKey(name: 'depends_on') required  List<TaskRef> dependsOn, required  List<TaskRef> blocks, required this.blocked, @JsonKey(name: 'completed_at')@NullableUtcConverter() this.completedAt, @JsonKey(name: 'completed_from') this.completedFrom, @JsonKey(name: 'deleted_at')@NullableUtcConverter() this.deletedAt, @JsonKey(name: 'due_date') this.dueDate, @JsonKey(name: 'due_time') this.dueTime, @JsonKey(name: 'parent_id')@NullableTaskIdConverter() this.parentId, this.snippet, this.stage}): _labels = labels,_comments = comments,_links = links,_dependsOn = dependsOn,_blocks = blocks;
   factory _SearchHit.fromJson(Map<String, dynamic> json) => _$SearchHitFromJson(json);
 
 @override@TaskIdConverter() final  TaskId id;
@@ -287,7 +287,7 @@ class _SearchHit implements SearchHit {
 
 @override final  bool blocked;
 @override@JsonKey(name: 'completed_at')@NullableUtcConverter() final  DateTime? completedAt;
-@override@JsonKey(name: 'completed_from', unknownEnumValue: Stage.unknown) final  Stage? completedFrom;
+@override@JsonKey(name: 'completed_from') final  String? completedFrom;
 @override@JsonKey(name: 'deleted_at')@NullableUtcConverter() final  DateTime? deletedAt;
 @override@JsonKey(name: 'due_date') final  LocalDate? dueDate;
 @override@JsonKey(name: 'due_time') final  LocalTime? dueTime;
@@ -296,7 +296,7 @@ class _SearchHit implements SearchHit {
 /// Markdown. The notes' own emphasis is removed, so `**` only ever marks a match.
 /// `None` when the notes don't match.
 @override final  String? snippet;
-@override@JsonKey(unknownEnumValue: Stage.unknown) final  Stage? stage;
+@override final  String? stage;
 
 /// Create a copy of SearchHit
 /// with the given fields replaced by the non-null parameter values.
@@ -333,7 +333,7 @@ abstract mixin class _$SearchHitCopyWith<$Res> implements $SearchHitCopyWith<$Re
   factory _$SearchHitCopyWith(_SearchHit value, $Res Function(_SearchHit) _then) = __$SearchHitCopyWithImpl;
 @override @useResult
 $Res call({
-@TaskIdConverter() TaskId id,@JsonKey(name: 'short_id') String shortId,@JsonKey(name: 'project_id')@ProjectIdConverter() ProjectId projectId, String title,@JsonKey(name: 'notes_md') String notesMd, double position,@JsonKey(name: 'created_at')@UtcConverter() DateTime createdAt,@JsonKey(name: 'updated_at')@UtcConverter() DateTime updatedAt, List<Label> labels, List<Comment> comments, List<TaskLink> links,@JsonKey(name: 'depends_on') List<TaskRef> dependsOn, List<TaskRef> blocks, bool blocked,@JsonKey(name: 'completed_at')@NullableUtcConverter() DateTime? completedAt,@JsonKey(name: 'completed_from', unknownEnumValue: Stage.unknown) Stage? completedFrom,@JsonKey(name: 'deleted_at')@NullableUtcConverter() DateTime? deletedAt,@JsonKey(name: 'due_date') LocalDate? dueDate,@JsonKey(name: 'due_time') LocalTime? dueTime,@JsonKey(name: 'parent_id')@NullableTaskIdConverter() TaskId? parentId, String? snippet,@JsonKey(unknownEnumValue: Stage.unknown) Stage? stage
+@TaskIdConverter() TaskId id,@JsonKey(name: 'short_id') String shortId,@JsonKey(name: 'project_id')@ProjectIdConverter() ProjectId projectId, String title,@JsonKey(name: 'notes_md') String notesMd, double position,@JsonKey(name: 'created_at')@UtcConverter() DateTime createdAt,@JsonKey(name: 'updated_at')@UtcConverter() DateTime updatedAt, List<Label> labels, List<Comment> comments, List<TaskLink> links,@JsonKey(name: 'depends_on') List<TaskRef> dependsOn, List<TaskRef> blocks, bool blocked,@JsonKey(name: 'completed_at')@NullableUtcConverter() DateTime? completedAt,@JsonKey(name: 'completed_from') String? completedFrom,@JsonKey(name: 'deleted_at')@NullableUtcConverter() DateTime? deletedAt,@JsonKey(name: 'due_date') LocalDate? dueDate,@JsonKey(name: 'due_time') LocalTime? dueTime,@JsonKey(name: 'parent_id')@NullableTaskIdConverter() TaskId? parentId, String? snippet, String? stage
 });
 
 
@@ -368,13 +368,13 @@ as List<TaskRef>,blocks: null == blocks ? _self._blocks : blocks // ignore: cast
 as List<TaskRef>,blocked: null == blocked ? _self.blocked : blocked // ignore: cast_nullable_to_non_nullable
 as bool,completedAt: freezed == completedAt ? _self.completedAt : completedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,completedFrom: freezed == completedFrom ? _self.completedFrom : completedFrom // ignore: cast_nullable_to_non_nullable
-as Stage?,deletedAt: freezed == deletedAt ? _self.deletedAt : deletedAt // ignore: cast_nullable_to_non_nullable
+as String?,deletedAt: freezed == deletedAt ? _self.deletedAt : deletedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,dueDate: freezed == dueDate ? _self.dueDate : dueDate // ignore: cast_nullable_to_non_nullable
 as LocalDate?,dueTime: freezed == dueTime ? _self.dueTime : dueTime // ignore: cast_nullable_to_non_nullable
 as LocalTime?,parentId: freezed == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
 as TaskId?,snippet: freezed == snippet ? _self.snippet : snippet // ignore: cast_nullable_to_non_nullable
 as String?,stage: freezed == stage ? _self.stage : stage // ignore: cast_nullable_to_non_nullable
-as Stage?,
+as String?,
   ));
 }
 

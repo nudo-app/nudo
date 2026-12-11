@@ -8,14 +8,14 @@ use chrono::Utc;
 use rusqlite::params;
 
 use super::Store;
-use crate::model::{Comment, CommentId, CommentKind, Stage, Task};
+use crate::model::{Comment, CommentId, CommentKind, StageId, Task};
 use crate::{Error, Rejection, Result};
 
 /// Refuses a stage patch that takes a task with open questions out of `needs-input`,
 /// `None` included. Completing is not a stage patch: it is allowed, and the questions stay
 /// open without effect.
-pub(super) fn check_stage_leaves(task: &Task, new_stage: Option<Stage>) -> Result<()> {
-    if task.is_completed() || new_stage == Some(Stage::NeedsInput) {
+pub(super) fn check_stage_leaves(task: &Task, new_stage: Option<StageId>) -> Result<()> {
+    if task.is_completed() || new_stage == Some(StageId::NEEDS_INPUT) {
         return Ok(());
     }
     let open = task.open_questions();
@@ -35,14 +35,14 @@ impl Store {
     pub(super) fn hold_for_questions(&mut self, id: crate::model::TaskId) -> Result<()> {
         let task = self.task(id)?;
         if task.is_completed()
-            || task.stage == Some(Stage::NeedsInput)
+            || task.stage == Some(StageId::NEEDS_INPUT)
             || task.open_questions().is_empty()
         {
             return Ok(());
         }
         self.conn.execute(
             "UPDATE tasks SET stage = ?2, updated_at = ?3 WHERE id = ?1",
-            params![id, Stage::NeedsInput, Utc::now()],
+            params![id, StageId::NEEDS_INPUT, Utc::now()],
         )?;
         Ok(())
     }
@@ -76,7 +76,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::super::testing::store_with_task;
-    use crate::model::{CommentKind, NewComment, Stage, TaskId, TaskPatch};
+    use crate::model::{CommentKind, NewComment, StageId, TaskId, TaskPatch};
     use crate::{Error, Rejection, Store};
 
     fn question(store: &mut Store, task: TaskId, body: &str) -> crate::model::Comment {
@@ -105,11 +105,11 @@ mod tests {
             .unwrap();
     }
 
-    fn stage(store: &Store, task: TaskId) -> Option<Stage> {
+    fn stage(store: &Store, task: TaskId) -> Option<StageId> {
         store.task(task).unwrap().stage
     }
 
-    fn set_stage(store: &mut Store, task: TaskId, stage: Option<Stage>) -> crate::Result<()> {
+    fn set_stage(store: &mut Store, task: TaskId, stage: Option<StageId>) -> crate::Result<()> {
         store
             .update_task(
                 task,
@@ -131,7 +131,7 @@ mod tests {
         let before = store.task(task).unwrap().updated_at;
         question(&mut store, task, "which one?");
         let moved = store.task(task).unwrap();
-        assert_eq!(moved.stage, Some(Stage::NeedsInput));
+        assert_eq!(moved.stage, Some(StageId::NEEDS_INPUT));
         assert!(moved.updated_at > before);
         question(&mut store, task, "and this?");
         assert_eq!(store.task(task).unwrap().updated_at, moved.updated_at);
@@ -143,7 +143,7 @@ mod tests {
         let (mut store, task) = store_with_task("t");
         let first = question(&mut store, task, "one?");
         let second = question(&mut store, task, "two?");
-        for stage in [Some(Stage::Wip), None] {
+        for stage in [Some(StageId::IN_PROGRESS), None] {
             match set_stage(&mut store, task, stage).unwrap_err() {
                 Error::OpenQuestions { task: t, questions } => {
                     assert_eq!(t, task);
@@ -152,8 +152,8 @@ mod tests {
                 other => panic!("{other}"),
             }
         }
-        set_stage(&mut store, task, Some(Stage::NeedsInput)).unwrap();
-        assert_eq!(stage(&store, task), Some(Stage::NeedsInput));
+        set_stage(&mut store, task, Some(StageId::NEEDS_INPUT)).unwrap();
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
     }
 
     #[test]
@@ -162,12 +162,12 @@ mod tests {
         let first = question(&mut store, task, "one?");
         let second = question(&mut store, task, "two?");
         answer(&mut store, task, first.id);
-        assert_eq!(stage(&store, task), Some(Stage::NeedsInput));
-        assert!(set_stage(&mut store, task, Some(Stage::Wip)).is_err());
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+        assert!(set_stage(&mut store, task, Some(StageId::IN_PROGRESS)).is_err());
         store.withdraw_comment(second.id).unwrap();
-        assert_eq!(stage(&store, task), Some(Stage::NeedsInput));
-        set_stage(&mut store, task, Some(Stage::Wip)).unwrap();
-        assert_eq!(stage(&store, task), Some(Stage::Wip));
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+        set_stage(&mut store, task, Some(StageId::IN_PROGRESS)).unwrap();
+        assert_eq!(stage(&store, task), Some(StageId::IN_PROGRESS));
     }
 
     #[test]
@@ -207,10 +207,10 @@ mod tests {
         let (mut store, task) = store_with_task("t");
         let asked = question(&mut store, task, "one?");
         answer(&mut store, task, asked.id);
-        set_stage(&mut store, task, Some(Stage::Wip)).unwrap();
+        set_stage(&mut store, task, Some(StageId::IN_PROGRESS)).unwrap();
         let answer_id = store.task(task).unwrap().comments[1].id;
         store.delete_comment(answer_id).unwrap();
-        assert_eq!(stage(&store, task), Some(Stage::NeedsInput));
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
     }
 
     #[test]
@@ -220,7 +220,7 @@ mod tests {
         answer(&mut store, task, asked.id);
         store.delete_comment(asked.id).unwrap();
         let after = store.task(task).unwrap();
-        assert_eq!(after.stage, Some(Stage::NeedsInput));
+        assert_eq!(after.stage, Some(StageId::NEEDS_INPUT));
         assert_eq!(after.comments.len(), 1);
         assert_eq!(after.comments[0].reply_to, None);
         set_stage(&mut store, task, None).unwrap();
@@ -232,9 +232,9 @@ mod tests {
         question(&mut store, task, "one?");
         let done = store.complete_task(task).unwrap();
         assert_eq!(done.stage, None);
-        assert_eq!(done.completed_from, Some(Stage::NeedsInput));
+        assert_eq!(done.completed_from, Some(StageId::NEEDS_INPUT));
         let reopened = store.uncomplete_task(task).unwrap();
-        assert_eq!(reopened.stage, Some(Stage::NeedsInput));
+        assert_eq!(reopened.stage, Some(StageId::NEEDS_INPUT));
 
         let (mut store, task) = store_with_task("t");
         let asked = question(&mut store, task, "one?");
@@ -380,7 +380,7 @@ mod tests {
         assert_eq!(store.find_comment(&asked.short_id()).unwrap(), first);
         assert_eq!(store.withdraw_comment(asked.id).unwrap(), first);
         assert_eq!(store.task(task).unwrap().updated_at, stamp);
-        assert_eq!(stage(&store, task), Some(Stage::NeedsInput));
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
 
         // An answered question is returned as it is.
         let other = question(&mut store, task, "two?");

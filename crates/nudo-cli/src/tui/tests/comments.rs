@@ -1020,7 +1020,10 @@ fn the_highlighted_comment_has_a_faint_background_padding_included_and_keeps_its
 
 #[test]
 fn commenting_on_a_ready_task_asks_the_footer_to_suggest_o() {
-    for (stage, ready) in [(Some(nudo_core::model::Stage::Ready), true), (None, false)] {
+    for (stage, ready) in [
+        (Some(nudo_core::model::StageId::READY), true),
+        (None, false),
+    ] {
         let mut f = fixture();
         let mut tasks = f.app.data().tasks().to_vec();
         tasks.iter_mut().find(|t| t.id == f.late).unwrap().stage = stage;

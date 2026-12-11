@@ -1,6 +1,6 @@
 //! The factory view (ADR 0097): `f` or the factory button group the list by stage.
 
-use nudo_core::model::Stage;
+use nudo_core::model::StageId;
 
 use super::labels::give_labels;
 use super::*;
@@ -9,7 +9,7 @@ use crate::tui::app::frame_map::HeaderButton;
 use crate::tui::shared::theme::Theme;
 
 /// Gives each task the stage, reloading as the worker does.
-fn stage_tasks(app: &mut App, stages: &[(TaskId, Stage)]) {
+fn stage_tasks(app: &mut App, stages: &[(TaskId, StageId)]) {
     let mut tasks = app.data().tasks().to_vec();
     for (id, stage) in stages {
         tasks.iter_mut().find(|t| t.id == *id).unwrap().stage = Some(*stage);
@@ -17,12 +17,12 @@ fn stage_tasks(app: &mut App, stages: &[(TaskId, Stage)]) {
     set_tasks(app, tasks);
 }
 
-fn counts(app: &App) -> Vec<(Stage, usize)> {
+fn counts(app: &App) -> Vec<(StageId, usize)> {
     sections(app)
         .into_iter()
         .filter(|(key, _)| *key != SectionKey::FactoryDone)
         .map(|(key, n)| match key {
-            SectionKey::Stage(stage) => (stage, n),
+            SectionKey::Stage(_, stage) => (stage, n),
             other => panic!("not a stage: {other:?}"),
         })
         .collect()
@@ -41,13 +41,13 @@ fn button(app: &App, which: HeaderButton) -> Option<(u16, u16)> {
 }
 
 #[test]
-fn the_factory_always_shows_the_seven_stages_with_zero() {
+fn the_factory_always_shows_the_six_stages_with_zero() {
     let mut f = fixture();
     assert_eq!(f.press(KeyCode::Char('f')), None);
     assert!(f.app.list().factory());
     assert_eq!(
         counts(&f.app),
-        Stage::ALL.iter().map(|s| (*s, 0)).collect::<Vec<_>>()
+        StageId::FLOW.iter().map(|s| (*s, 0)).collect::<Vec<_>>()
     );
     assert!(titles(&f.app).is_empty(), "no task has a stage");
     assert!(status(&f.app).is_some_and(|s| s.contains("Factory")));
@@ -57,7 +57,7 @@ fn the_factory_always_shows_the_seven_stages_with_zero() {
     assert!(
         sections(&f.app)
             .iter()
-            .all(|(k, _)| !matches!(k, SectionKey::Stage(_)))
+            .all(|(k, _)| !matches!(k, SectionKey::Stage(..)))
     );
     assert_eq!(status(&f.app), Some("Usual view"));
 }
@@ -68,16 +68,16 @@ fn tasks_go_in_their_stage_in_the_order_of_the_flow_and_those_without_one_stay_o
     stage_tasks(
         &mut f.app,
         &[
-            (f.late, Stage::Wip),
-            (f.today, Stage::Wip),
-            (f.later, Stage::Open),
+            (f.late, StageId::IN_PROGRESS),
+            (f.today, StageId::IN_PROGRESS),
+            (f.later, StageId::OPEN),
         ],
     );
     f.press(KeyCode::Char('f'));
     let counts = counts(&f.app);
-    assert_eq!(counts[0], (Stage::Open, 1));
-    assert_eq!(counts[3], (Stage::Wip, 2));
-    assert_eq!(counts.len(), 7);
+    assert_eq!(counts[0], (StageId::OPEN, 1));
+    assert_eq!(counts[4], (StageId::IN_PROGRESS, 2));
+    assert_eq!(counts.len(), 6);
     // `due today` has a subtask that is in no stage: it is out, with no parent to nest under.
     assert!(!titles(&f.app).contains(&"a subtask".to_string()));
     assert!(!titles(&f.app).contains(&"someday".to_string()));
@@ -86,25 +86,31 @@ fn tasks_go_in_their_stage_in_the_order_of_the_flow_and_those_without_one_stay_o
 #[test]
 fn a_subtask_nests_only_under_a_parent_in_the_same_stage() {
     let mut f = fixture();
-    stage_tasks(&mut f.app, &[(f.today, Stage::Wip), (f.child, Stage::Wip)]);
+    stage_tasks(
+        &mut f.app,
+        &[
+            (f.today, StageId::IN_PROGRESS),
+            (f.child, StageId::IN_PROGRESS),
+        ],
+    );
     f.press(KeyCode::Char('f'));
     assert_eq!(titles(&f.app), ["due today", "  a subtask"]);
 
-    stage_tasks(&mut f.app, &[(f.child, Stage::Ready)]);
+    stage_tasks(&mut f.app, &[(f.child, StageId::READY)]);
     assert_eq!(titles(&f.app), ["a subtask", "due today"]);
     let counts = counts(&f.app);
-    assert_eq!(counts[2], (Stage::Ready, 1));
-    assert_eq!(counts[3], (Stage::Wip, 1));
+    assert_eq!(counts[3], (StageId::READY, 1));
+    assert_eq!(counts[4], (StageId::IN_PROGRESS, 1));
 }
 
 #[test]
 fn unknown_shows_last_and_only_when_a_task_has_it() {
     let mut f = fixture();
     f.press(KeyCode::Char('f'));
-    assert!(counts(&f.app).iter().all(|(s, _)| *s != Stage::Unknown));
-    stage_tasks(&mut f.app, &[(f.later, Stage::Unknown)]);
-    assert_eq!(counts(&f.app).last(), Some(&(Stage::Unknown, 1)));
-    assert_eq!(counts(&f.app).len(), 8);
+    assert!(counts(&f.app).iter().all(|(s, _)| *s != StageId::UNKNOWN));
+    stage_tasks(&mut f.app, &[(f.later, StageId::UNKNOWN)]);
+    assert_eq!(counts(&f.app).last(), Some(&(StageId::UNKNOWN, 1)));
+    assert_eq!(counts(&f.app).len(), 7);
 }
 
 #[test]
@@ -112,18 +118,18 @@ fn the_counters_count_after_the_label_filter() {
     let mut f = fixture();
     stage_tasks(
         &mut f.app,
-        &[(f.late, Stage::Ready), (f.later, Stage::Ready)],
+        &[(f.late, StageId::READY), (f.later, StageId::READY)],
     );
     give_labels(&mut f.app, f.late, &[("bug", "ff0000")]);
     f.press(KeyCode::Char('f'));
-    assert_eq!(counts(&f.app)[2], (Stage::Ready, 2));
+    assert_eq!(counts(&f.app)[3], (StageId::READY, 2));
     f.press(KeyCode::Char('l'));
     type_text(&mut f.app, "bug");
     f.press(KeyCode::Down);
     f.press(KeyCode::Tab);
     f.press(KeyCode::Enter);
-    assert_eq!(counts(&f.app)[2], (Stage::Ready, 1));
-    assert_eq!(counts(&f.app)[0], (Stage::Open, 0));
+    assert_eq!(counts(&f.app)[3], (StageId::READY, 1));
+    assert_eq!(counts(&f.app)[0], (StageId::OPEN, 0));
 }
 
 #[test]
@@ -146,7 +152,7 @@ fn the_selection_walks_the_empty_headers_and_folding_one_changes_nothing_else() 
 #[test]
 fn the_detail_keeps_the_open_task_when_the_selection_rests_on_a_header() {
     let mut f = fixture();
-    stage_tasks(&mut f.app, &[(f.today, Stage::Wip)]);
+    stage_tasks(&mut f.app, &[(f.today, StageId::IN_PROGRESS)]);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     f.press(KeyCode::Left);
@@ -230,7 +236,7 @@ fn when_the_keys_do_not_fit_they_go_before_the_buttons() {
 #[test]
 fn the_factory_has_no_search_and_ends_the_one_under_way() {
     let mut f = fixture();
-    stage_tasks(&mut f.app, &[(f.today, Stage::Wip)]);
+    stage_tasks(&mut f.app, &[(f.today, StageId::IN_PROGRESS)]);
     f.press(KeyCode::Char('3'));
     searched_for(&mut f, "d");
     assert_eq!(f.app.search().filter(), "d");
@@ -239,7 +245,7 @@ fn the_factory_has_no_search_and_ends_the_one_under_way() {
     assert!(
         sections(&f.app)
             .iter()
-            .any(|(k, _)| matches!(k, SectionKey::Stage(_)))
+            .any(|(k, _)| matches!(k, SectionKey::Stage(..)))
     );
     // Neither key opens the search, and the footer does not offer it.
     for key in ['s', '/'] {
@@ -293,7 +299,7 @@ fn every_header_has_the_same_neutral_color() {
 }
 
 /// Completes the tasks as the server does: the stage goes and `completed_from` keeps it.
-fn complete_from(app: &mut App, done: &[(TaskId, Option<Stage>, &str)]) {
+fn complete_from(app: &mut App, done: &[(TaskId, Option<StageId>, &str)]) {
     let mut tasks = app.data().tasks().to_vec();
     for (id, from, day) in done {
         let task = tasks.iter_mut().find(|t| t.id == *id).unwrap();
@@ -321,8 +327,8 @@ fn the_completed_section_is_the_last_and_lists_what_was_finished_in_the_factory(
     complete_from(
         &mut f.app,
         &[
-            (f.late, Some(Stage::Wip), "2026-10-18"),
-            (f.later, Some(Stage::Ci), "2026-10-19"),
+            (f.late, Some(StageId::IN_PROGRESS), "2026-10-18"),
+            (f.later, Some(StageId::ON_REVIEW), "2026-10-19"),
         ],
     );
     assert_eq!(done_section(&f.app), Some(2));
@@ -343,10 +349,10 @@ fn what_was_completed_from_another_stage_or_from_none_stays_out() {
     complete_from(
         &mut f.app,
         &[
-            (f.late, Some(Stage::NeedsInput), "2026-10-19"),
-            (f.later, Some(Stage::Ready), "2026-10-19"),
-            (f.today, Some(Stage::Open), "2026-10-19"),
-            (f.child, Some(Stage::Refinement), "2026-10-19"),
+            (f.late, Some(StageId::NEEDS_INPUT), "2026-10-19"),
+            (f.later, Some(StageId::READY), "2026-10-19"),
+            (f.today, Some(StageId::OPEN), "2026-10-19"),
+            (f.child, Some(StageId::PREPARING), "2026-10-19"),
         ],
     );
     assert_eq!(done_section(&f.app), Some(0));
@@ -354,7 +360,10 @@ fn what_was_completed_from_another_stage_or_from_none_stays_out() {
     // An old server sends no `completed_from`.
     complete_from(&mut f.app, &[(f.late, None, "2026-10-19")]);
     assert_eq!(done_section(&f.app), Some(0));
-    complete_from(&mut f.app, &[(f.late, Some(Stage::OnReview), "2026-10-19")]);
+    complete_from(
+        &mut f.app,
+        &[(f.late, Some(StageId::ON_REVIEW), "2026-10-19")],
+    );
     assert_eq!(done_section(&f.app), Some(1));
 }
 
@@ -372,8 +381,8 @@ fn the_day_before_yesterday_is_out_even_if_loaded_and_the_filter_does_not_matter
         complete_from(
             &mut f.app,
             &[
-                (f.late, Some(Stage::Wip), "2026-10-17"),
-                (f.later, Some(Stage::Wip), "2026-10-18"),
+                (f.late, Some(StageId::IN_PROGRESS), "2026-10-17"),
+                (f.later, Some(StageId::IN_PROGRESS), "2026-10-18"),
             ],
         );
         assert_eq!(done_section(&f.app), Some(1), "{done:?}");
@@ -385,7 +394,10 @@ fn the_day_before_yesterday_is_out_even_if_loaded_and_the_filter_does_not_matter
 fn a_reopened_task_leaves_the_section() {
     let mut f = fixture();
     f.press(KeyCode::Char('f'));
-    complete_from(&mut f.app, &[(f.late, Some(Stage::Wip), "2026-10-19")]);
+    complete_from(
+        &mut f.app,
+        &[(f.late, Some(StageId::IN_PROGRESS), "2026-10-19")],
+    );
     assert_eq!(done_section(&f.app), Some(1));
     let mut tasks = f.app.data().tasks().to_vec();
     let task = tasks.iter_mut().find(|t| t.id == f.late).unwrap();

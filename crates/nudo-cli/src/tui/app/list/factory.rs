@@ -2,10 +2,28 @@
 
 use std::collections::HashMap;
 
-use nudo_core::model::{Stage, Task, TaskId};
+use nudo_core::model::{StageId, Task, TaskId};
 
 use super::grouped::Grouped;
 use super::{CompletedFilter, Data, ListView, RowsChanged, SectionKey};
+
+impl SectionKey {
+    /// The section of a stage: the sections sort by their rank, which is the position of the
+    /// stage in the flow; any other id (from a newer server) follows, alphabetically, and
+    /// `unknown` is last.
+    pub(super) fn stage(stage: StageId) -> Self {
+        let rank = if stage == StageId::UNKNOWN {
+            u16::MAX
+        } else {
+            stage
+                .flow_rank()
+                .unwrap_or(StageId::FLOW.len())
+                .try_into()
+                .unwrap_or(u16::MAX - 1)
+        };
+        Self::Stage(rank, stage)
+    }
+}
 
 impl ListView {
     /// Whether the list is the factory view.
@@ -52,7 +70,8 @@ impl ListView {
 
     /// Whether a task was finished in the factory today or yesterday.
     fn finished_in_factory(&self, task: &Task) -> bool {
-        task.completed_from.is_some_and(Stage::finished_in_factory)
+        task.completed_from
+            .is_some_and(StageId::finished_in_factory)
             && self.done_section(task, CompletedFilter::Recent).is_some()
     }
 
@@ -65,7 +84,7 @@ impl ListView {
             self.finished_in_factory(task)
                 .then_some(SectionKey::FactoryDone)
         } else {
-            task.stage.map(SectionKey::Stage)
+            task.stage.map(SectionKey::stage)
         }
     }
 
@@ -83,10 +102,10 @@ impl ListView {
     /// In the factory view, a section for each stage, empty or not.
     pub(super) fn seed_stages(&self, grouped: &mut Grouped) {
         if self.factory {
-            for stage in Stage::ALL {
+            for stage in StageId::FLOW {
                 grouped
                     .sections
-                    .entry(SectionKey::Stage(stage))
+                    .entry(SectionKey::stage(stage))
                     .or_default();
             }
             grouped.sections.entry(SectionKey::FactoryDone).or_default();

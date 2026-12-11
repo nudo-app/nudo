@@ -5,25 +5,25 @@ description: "100x26: the factory view with icons: a section per stage, with its
 |   nudo  (/srv/code/nudo)                                                                         |
 |                                                                                                    |
 |╭──────────────────────────  ─╮╭──────────────────────────  [f] ─  [l] ─────────────────────────╮|
-|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ open  0                                                        █|
-|│  ╵╵ ╰╯ └╯ ╰╯                 ││                                                                  █|
-|│  vx.y.z                      ││ ⏷ refining  0                                                    █|
-|│   host:7878                 ││                                                                  █|
-|│───────────────────────────── ││ ⏷ ready  1                                                       █|
-|│   Today                   3 │▐   ○ next week                                                    █|
-|│   Upcoming                2 │▐      ready ⏰ Sat                                               █|
-|│   All                     7 ││                                                                  █|
-|│───────────────────────────── ││ ⏷ in progress  2                                                 █|
-|│   Inbox                     ││   ○ late one                                                     █|
-|│───────────────────────────── ││      in progress ⏰ 15 Oct                                      █|
-|│▌ nudo                      5 ││   ○ due today                                                    █|
-|│  other                     2 ││      in progress ⏰ today                                       █|
-|│                              ││                                                                  █|
-|│                              ││ ⏷ in review  0                                                   █|
-|│                              ││                                                                  █|
-|│                              ││ ⏷ CI  0                                                          │|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ open  0                                                        │|
+|│  ╵╵ ╰╯ └╯ ╰╯                 ││                                                                  │|
+|│  vx.y.z                      ││ ⏷ needs input  0                                                 │|
+|│   host:7878                 ││                                                                  │|
+|│───────────────────────────── ││ ⏷ preparing  0                                                   │|
+|│   Today                   3 ││                                                                  │|
+|│   Upcoming                2 ││ ⏷ ready  1                                                       │|
+|│   All                     7 │▐   ○ next week                                                    │|
+|│───────────────────────────── │▐      ready ⏰ Sat                                               │|
+|│   Inbox                     ││                                                                  │|
+|│───────────────────────────── ││ ⏷ in progress  2                                                 │|
+|│▌ nudo                      5 ││   ○ late one                                                     │|
+|│  other                     2 ││      in progress ⏰ 15 Oct                                      │|
+|│                              ││   ○ due today                                                    │|
+|│                              ││      in progress ⏰ today                                       │|
 |│                              ││                                                                  │|
-|│                              ││ ⏷ needs input  0                                                 │|
+|│                              ││ ⏷ in review  0                                                   │|
+|│                              ││                                                                  │|
+|│                              ││ ⏷ Completed  0                                                   │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 | Factory view: tasks by stage                                                                       |

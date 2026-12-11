@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use nudo_core::color::text_color;
-use nudo_core::model::{Rgb, Stage};
+use nudo_core::model::{Rgb, StageId};
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::theme::{
@@ -417,29 +417,28 @@ impl Theme {
     }
 
     /// The look of a stage in the theme; `Unknown` has none.
-    fn stage_look(self, stage: Stage) -> Option<StageLook> {
+    fn stage_look(self, stage: StageId) -> Option<StageLook> {
         let stages = self.styles.stages;
         Some(match stage {
-            Stage::Open => stages.open,
-            Stage::Refinement => stages.refinement,
-            Stage::Ready => stages.ready,
-            Stage::Wip => stages.wip,
-            Stage::OnReview => stages.on_review,
-            Stage::Ci => stages.ci,
-            Stage::NeedsInput => stages.needs_input,
-            Stage::Unknown => return None,
+            StageId::OPEN => stages.open,
+            StageId::NEEDS_INPUT => stages.needs_input,
+            StageId::PREPARING => stages.preparing,
+            StageId::READY => stages.ready,
+            StageId::IN_PROGRESS => stages.in_progress,
+            StageId::ON_REVIEW => stages.on_review,
+            _ => return None,
         })
     }
 
     /// The style of the mark and the name of a stage; `Unknown` has none.
-    pub fn stage(self, stage: Stage) -> Style {
+    pub fn stage(self, stage: StageId) -> Style {
         self.stage_look(stage)
             .map_or_else(Style::new, |look| self.fit_style(look.style))
     }
 
     /// Whether the mark of a task in this stage blinks, as the theme says (ADRs 0073 and 0106);
     /// `Unknown` does not.
-    pub fn stage_blinks(self, stage: Stage) -> bool {
+    pub fn stage_blinks(self, stage: StageId) -> bool {
         self.stage_look(stage).is_some_and(|look| look.blink)
     }
 

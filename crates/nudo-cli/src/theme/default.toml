@@ -99,11 +99,10 @@ code = { dark = { fg = "#b1b9f9" }, light = { fg = "#5769f7" } }
 # beside `dark` and `light`, and a theme that extends this one inherits it unless it sets it.
 [stages]
 open = { dark = { fg = 87 }, light = { fg = 30 } }
-refinement = { dark = { fg = 226 }, light = { fg = 136 } }
+preparing = { dark = { fg = 226 }, light = { fg = 136 } }
 ready = { fg = "success" }
-wip = { dark = { fg = 75 }, light = { fg = 26 }, blink = true }
+in_progress = { dark = { fg = 75 }, light = { fg = 26 }, blink = true }
 on_review = { dark = { fg = 226 }, light = { fg = 136 }, blink = true }
-ci = { dark = { fg = 177 }, light = { fg = 91 }, blink = true }
 needs_input = { dark = { fg = 210 }, light = { fg = 160 } }
 
 # The tokens of a code block that names its language (```rust). A key left out is drawn as

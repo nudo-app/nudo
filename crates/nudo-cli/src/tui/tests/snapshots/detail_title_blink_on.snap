@@ -1,6 +1,6 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x22: `late one` open in `wip`: `●` in the stage colour before its title"
+description: "100x22: `late one` open in `in-progress`: `●` in the stage colour before its title"
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                        done: today   |
 |                                                                                                    |

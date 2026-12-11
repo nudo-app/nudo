@@ -740,7 +740,7 @@ pub(crate) mod tests {
         ResolveRequest, SESSION_HEADER,
     };
     use nudo_core::model::{
-        Completion, DueFilter, NewTask, ProjectId, ProjectKind, Stage, StatusFilter, TaskFilter,
+        Completion, DueFilter, NewTask, ProjectId, ProjectKind, StageId, StatusFilter, TaskFilter,
         TaskId, TaskPatch,
     };
     use nudo_core::project::ProjectIdentity;
@@ -999,7 +999,7 @@ pub(crate) mod tests {
     fn every_filter_field_survives_the_query_string() {
         let now = Utc::now();
         let filter = TaskFilter {
-            stage: Some(Stage::OnReview),
+            stage: Some(StageId::ON_REVIEW),
             project_id: Some(ProjectId::now_v7()),
             parent_id: Some(TaskId::now_v7()),
             status: StatusFilter::Completed,
@@ -1021,7 +1021,7 @@ pub(crate) mod tests {
         assert_eq!(parsed.completed_before, filter.completed_before);
         assert_eq!(parsed.limit, filter.limit);
         assert_eq!(parsed.unblocked, filter.unblocked);
-        assert_eq!(parsed.stage, Some(Stage::OnReview));
+        assert_eq!(parsed.stage, Some(StageId::ON_REVIEW));
     }
 
     #[test]
@@ -1316,7 +1316,7 @@ pub(crate) mod tests {
         assert_eq!(asked.kind, CommentKind::Question);
         assert_eq!(asked.options, options);
         let held = client.task(&task.short_id()).unwrap();
-        assert_eq!(held.stage, Some(nudo_core::model::Stage::NeedsInput));
+        assert_eq!(held.stage, Some(nudo_core::model::StageId::NEEDS_INPUT));
         assert_eq!(held.open_questions().len(), 1);
 
         let reply = client

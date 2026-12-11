@@ -22,7 +22,7 @@ mixin _$TaskFilter {
  int? get limit;/// Only subtasks of this task.
  TaskId? get parentId;/// `None` means every project (global view).
  ProjectId? get projectId;/// Only tasks in this stage (ADR 0072).
- Stage? get stage; StatusFilter get status; LocalDate? get today;/// Only open tasks with no open dependency (ADR 0059).
+ String? get stage; StatusFilter get status; LocalDate? get today;/// Only open tasks with no open dependency (ADR 0059).
  bool get unblocked;
 /// Create a copy of TaskFilter
 /// with the given fields replaced by the non-null parameter values.
@@ -59,7 +59,7 @@ abstract mixin class $TaskFilterCopyWith<$Res>  {
   factory $TaskFilterCopyWith(TaskFilter value, $Res Function(TaskFilter) _then) = _$TaskFilterCopyWithImpl;
 @useResult
 $Res call({
- DateTime? completedBefore, DateTime? completedSince, DueFilter? due, int? limit, TaskId? parentId, ProjectId? projectId, Stage? stage, StatusFilter status, LocalDate? today, bool unblocked
+ DateTime? completedBefore, DateTime? completedSince, DueFilter? due, int? limit, TaskId? parentId, ProjectId? projectId, String? stage, StatusFilter status, LocalDate? today, bool unblocked
 });
 
 
@@ -85,7 +85,7 @@ as DueFilter?,limit: freezed == limit ? _self.limit : limit // ignore: cast_null
 as int?,parentId: freezed == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
 as TaskId?,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable
 as ProjectId?,stage: freezed == stage ? _self.stage : stage // ignore: cast_nullable_to_non_nullable
-as Stage?,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String?,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as StatusFilter,today: freezed == today ? _self.today : today // ignore: cast_nullable_to_non_nullable
 as LocalDate?,unblocked: null == unblocked ? _self.unblocked : unblocked // ignore: cast_nullable_to_non_nullable
 as bool,
@@ -173,7 +173,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( DateTime? completedBefore,  DateTime? completedSince,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  Stage? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( DateTime? completedBefore,  DateTime? completedSince,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  String? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TaskFilter() when $default != null:
 return $default(_that.completedBefore,_that.completedSince,_that.due,_that.limit,_that.parentId,_that.projectId,_that.stage,_that.status,_that.today,_that.unblocked);case _:
@@ -194,7 +194,7 @@ return $default(_that.completedBefore,_that.completedSince,_that.due,_that.limit
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( DateTime? completedBefore,  DateTime? completedSince,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  Stage? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( DateTime? completedBefore,  DateTime? completedSince,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  String? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)  $default,) {final _that = this;
 switch (_that) {
 case _TaskFilter():
 return $default(_that.completedBefore,_that.completedSince,_that.due,_that.limit,_that.parentId,_that.projectId,_that.stage,_that.status,_that.today,_that.unblocked);case _:
@@ -214,7 +214,7 @@ return $default(_that.completedBefore,_that.completedSince,_that.due,_that.limit
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( DateTime? completedBefore,  DateTime? completedSince,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  Stage? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( DateTime? completedBefore,  DateTime? completedSince,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  String? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)?  $default,) {final _that = this;
 switch (_that) {
 case _TaskFilter() when $default != null:
 return $default(_that.completedBefore,_that.completedSince,_that.due,_that.limit,_that.parentId,_that.projectId,_that.stage,_that.status,_that.today,_that.unblocked);case _:
@@ -245,7 +245,7 @@ class _TaskFilter extends TaskFilter {
 /// `None` means every project (global view).
 @override final  ProjectId? projectId;
 /// Only tasks in this stage (ADR 0072).
-@override final  Stage? stage;
+@override final  String? stage;
 @override@JsonKey() final  StatusFilter status;
 @override final  LocalDate? today;
 /// Only open tasks with no open dependency (ADR 0059).
@@ -283,7 +283,7 @@ abstract mixin class _$TaskFilterCopyWith<$Res> implements $TaskFilterCopyWith<$
   factory _$TaskFilterCopyWith(_TaskFilter value, $Res Function(_TaskFilter) _then) = __$TaskFilterCopyWithImpl;
 @override @useResult
 $Res call({
- DateTime? completedBefore, DateTime? completedSince, DueFilter? due, int? limit, TaskId? parentId, ProjectId? projectId, Stage? stage, StatusFilter status, LocalDate? today, bool unblocked
+ DateTime? completedBefore, DateTime? completedSince, DueFilter? due, int? limit, TaskId? parentId, ProjectId? projectId, String? stage, StatusFilter status, LocalDate? today, bool unblocked
 });
 
 
@@ -309,7 +309,7 @@ as DueFilter?,limit: freezed == limit ? _self.limit : limit // ignore: cast_null
 as int?,parentId: freezed == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
 as TaskId?,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable
 as ProjectId?,stage: freezed == stage ? _self.stage : stage // ignore: cast_nullable_to_non_nullable
-as Stage?,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String?,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as StatusFilter,today: freezed == today ? _self.today : today // ignore: cast_nullable_to_non_nullable
 as LocalDate?,unblocked: null == unblocked ? _self.unblocked : unblocked // ignore: cast_nullable_to_non_nullable
 as bool,

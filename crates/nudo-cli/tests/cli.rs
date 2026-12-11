@@ -1100,7 +1100,7 @@ fn questions_are_asked_answered_withdrawn_and_shown() {
     let line = env.ok(&repo, &["ls"]);
     assert!(line.contains("\u{2047}"), "{line}");
 
-    let err = env.run(&repo, &["edit", &task, "--stage", "wip", "--json"]);
+    let err = env.run(&repo, &["edit", &task, "--stage", "in-progress", "--json"]);
     assert!(!err.status.success());
     let err: Value = serde_json::from_slice(&err.stderr).unwrap();
     assert_eq!(err["code"], "open_questions");
@@ -1138,7 +1138,7 @@ fn questions_are_asked_answered_withdrawn_and_shown() {
         !env.ok(&repo, &["show", &task])
             .contains("unanswered question")
     );
-    env.ok(&repo, &["edit", &task, "--stage", "wip"]);
+    env.ok(&repo, &["edit", &task, "--stage", "in-progress"]);
 
     let again = env.json(
         &repo,
@@ -3860,15 +3860,21 @@ fn stages_are_set_changed_cleared_and_filtered() {
     assert!(env.ok(&repo, &["ls"]).contains("fourth (open)"));
     env.ok(&repo, &["edit", &short(&opened), "--no-stage"]);
 
-    let edited = env.json(&repo, &["edit", &id, "--stage", "wip"]);
-    assert_eq!(edited["stage"], "wip");
+    let edited = env.json(&repo, &["edit", &id, "--stage", "in-progress"]);
+    assert_eq!(edited["stage"], "in-progress");
     let shown = env.ok(&repo, &["show", &id]);
     assert!(shown.contains("stage    in progress"), "{shown}");
-    assert_eq!(env.json(&repo, &["show", &id])["task"]["stage"], "wip");
+    assert_eq!(
+        env.json(&repo, &["show", &id])["task"]["stage"],
+        "in-progress"
+    );
 
     let cleared = env.json(&repo, &["edit", &id, "--no-stage"]);
     assert_eq!(cleared["stage"], Value::Null);
-    assert_eq!(env.json(&repo, &["ls", "--stage", "wip"]), json!([]));
+    assert_eq!(
+        env.json(&repo, &["ls", "--stage", "in-progress"]),
+        json!([])
+    );
     assert!(!env.ok(&repo, &["show", &id]).contains("stage"));
 }
 
@@ -3878,12 +3884,19 @@ fn stage_options_are_checked() {
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
     let id = short(&env.json(&repo, &["add", "task"]));
 
-    let err = env.fails(&repo, &["edit", &id, "--stage", "wip", "--no-stage"]);
+    let err = env.fails(
+        &repo,
+        &["edit", &id, "--stage", "in-progress", "--no-stage"],
+    );
     assert!(err.contains("cannot be used with"), "{err}");
     let err = env.fails(&repo, &["add", "x", "--stage", "unknown"]);
     assert!(err.contains("invalid value"), "{err}");
     let err = env.fails(&repo, &["ls", "--stage", "blocked"]);
     assert!(err.contains("invalid value"), "{err}");
+    for old in ["wip", "refinement", "ci"] {
+        let err = env.fails(&repo, &["edit", &id, "--stage", old]);
+        assert!(err.contains("possible values"), "{old}: {err}");
+    }
 }
 
 #[test]
@@ -3913,10 +3926,10 @@ fn stages_need_a_server_that_knows_them() {
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
 
     for args in [
-        ["--json", "add", "x", "--stage", "wip"].as_slice(),
-        &["--json", "edit", "abcdef", "--stage", "wip"],
+        ["--json", "add", "x", "--stage", "in-progress"].as_slice(),
+        &["--json", "edit", "abcdef", "--stage", "in-progress"],
         &["--json", "edit", "abcdef", "--no-stage"],
-        &["--json", "ls", "--stage", "wip"],
+        &["--json", "ls", "--stage", "in-progress"],
     ] {
         let out = env
             .cmd(&repo, args)

@@ -162,7 +162,7 @@ fn unmarked_row_text(
         SectionKey::Overdue => theme.danger(),
         SectionKey::Today => theme.warning(),
         SectionKey::CompletedToday => theme.success(),
-        SectionKey::Stage(_) => theme.soft_text(),
+        SectionKey::Stage(..) => theme.soft_text(),
         SectionKey::Completed
         | SectionKey::CompletedResults
         | SectionKey::Yesterday
@@ -1123,32 +1123,35 @@ mod tests {
 
     #[test]
     fn the_mark_of_an_open_task_takes_the_colour_of_its_stage() {
-        use nudo_core::model::Stage;
+        use nudo_core::model::StageId;
         let theme = Theme::default();
-        let mark = |stage: Option<Stage>| {
+        let mark = |stage: Option<StageId>| {
             let mut open = task(1, "ship it", None);
             open.stage = stage;
             check_and_title(&open, theme, BlinkPhase::Steady).0.style
         };
         for stage in [
-            Stage::Open,
-            Stage::Refinement,
-            Stage::Ready,
-            Stage::Wip,
-            Stage::OnReview,
-            Stage::Ci,
-            Stage::NeedsInput,
+            StageId::OPEN,
+            StageId::PREPARING,
+            StageId::READY,
+            StageId::IN_PROGRESS,
+            StageId::ON_REVIEW,
+            StageId::ON_REVIEW,
+            StageId::NEEDS_INPUT,
         ] {
             let style = mark(Some(stage));
             assert!(style.fg.is_some(), "{stage:?}");
             assert_eq!(style, theme.stage(stage), "{stage:?}");
         }
         assert_eq!(mark(None), Style::new());
-        assert_eq!(mark(Some(Stage::Unknown)), Style::new());
-        assert_ne!(mark(Some(Stage::Wip)), mark(Some(Stage::Ci)));
+        assert_eq!(mark(Some(StageId::UNKNOWN)), Style::new());
+        assert_ne!(
+            mark(Some(StageId::IN_PROGRESS)),
+            mark(Some(StageId::ON_REVIEW))
+        );
         // A completed task keeps its tick, whatever its stage.
         let mut done = task(1, "ship it", None);
-        done.stage = Some(Stage::Wip);
+        done.stage = Some(StageId::IN_PROGRESS);
         done.completed_at = Some(done.created_at);
         let (check, _) = check_and_title(&done, theme, BlinkPhase::Off);
         assert_eq!(check.style.fg, Some(theme.success()));
@@ -1156,24 +1159,24 @@ mod tests {
 
     #[test]
     fn the_mark_of_a_stage_that_blinks_goes_from_empty_to_filled_and_the_rest_stay_steady() {
-        use nudo_core::model::Stage;
+        use nudo_core::model::StageId;
         let theme = Theme::default();
-        let symbol = |stage: Option<Stage>, phase| {
+        let symbol = |stage: Option<StageId>, phase| {
             let mut open = task(1, "ship it", None);
             open.stage = stage;
             check_and_title(&open, theme, phase).0.content.to_string()
         };
         let looks =
             |stage| [BlinkPhase::On, BlinkPhase::Off, BlinkPhase::Steady].map(|p| symbol(stage, p));
-        for stage in [Stage::Wip, Stage::OnReview, Stage::Ci] {
+        for stage in [StageId::IN_PROGRESS, StageId::ON_REVIEW, StageId::ON_REVIEW] {
             assert_eq!(looks(Some(stage)), ["● ", "○ ", "○ "], "{stage:?}");
         }
         for stage in [
-            Some(Stage::Open),
-            Some(Stage::Refinement),
-            Some(Stage::Ready),
-            Some(Stage::NeedsInput),
-            Some(Stage::Unknown),
+            Some(StageId::OPEN),
+            Some(StageId::PREPARING),
+            Some(StageId::READY),
+            Some(StageId::NEEDS_INPUT),
+            Some(StageId::UNKNOWN),
             None,
         ] {
             assert_eq!(looks(stage), ["○ "; 3], "{stage:?}");
@@ -1182,13 +1185,13 @@ mod tests {
 
     #[test]
     fn a_blinking_mark_keeps_the_stage_colour_in_both_phases() {
-        use nudo_core::model::Stage;
+        use nudo_core::model::StageId;
         let theme = Theme::default();
         let mut open = task(1, "ship it", None);
-        open.stage = Some(Stage::Wip);
+        open.stage = Some(StageId::IN_PROGRESS);
         let [on, off] =
             [BlinkPhase::On, BlinkPhase::Off].map(|p| check_and_title(&open, theme, p).0.style);
-        assert_eq!(on, theme.stage(Stage::Wip));
+        assert_eq!(on, theme.stage(StageId::IN_PROGRESS));
         assert_eq!(on, off);
     }
 }

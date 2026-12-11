@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::config::Density;
-use nudo_core::model::{ProjectId, SHORT_ID_LEN, Stage, Task, TaskId};
+use nudo_core::model::{ProjectId, SHORT_ID_LEN, StageId, Task, TaskId};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
@@ -63,7 +63,7 @@ pub(in crate::tui) struct ListRows<'a> {
     pub(super) width: usize,
     due: HashMap<(NaiveDate, Option<NaiveTime>), Pill>,
     projects: HashMap<ProjectId, String>,
-    stages: HashMap<Stage, Pill>,
+    stages: HashMap<StageId, Pill>,
 }
 
 /// An item of the list as drawn: a row, or the blank line before a section or, in the

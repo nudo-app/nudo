@@ -243,27 +243,28 @@ fn detail_with_dependencies() {
 fn detail_with_a_stage() {
     let mut f = standard(127, 34);
     let mut tasks = f.app.data().tasks().to_vec();
-    tasks.iter_mut().find(|t| t.id == f.today).unwrap().stage = Some(nudo_core::model::Stage::Wip);
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().stage =
+        Some(nudo_core::model::StageId::IN_PROGRESS);
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     assert_screen(
         "detail_with_a_stage",
-        "`due today` open beside the list, in the `wip` stage, with its row in the header",
+        "`due today` open beside the list, in the `in-progress` stage, with its row in the header",
         &mut f,
     );
 }
 
 #[test]
 fn factory_view() {
-    use nudo_core::model::Stage;
+    use nudo_core::model::StageId;
 
     let mut f = standard_with_icons(100, 26);
     let mut tasks = f.app.data().tasks().to_vec();
     for (id, stage) in [
-        (f.late, Stage::Wip),
-        (f.today, Stage::Wip),
-        (f.later, Stage::Ready),
+        (f.late, StageId::IN_PROGRESS),
+        (f.today, StageId::IN_PROGRESS),
+        (f.later, StageId::READY),
     ] {
         tasks.iter_mut().find(|t| t.id == id).unwrap().stage = Some(stage);
     }
@@ -283,29 +284,29 @@ fn the_stage_row_has_the_bolt_of_the_stage_pill_with_icons() {
     f.app.set_icons(true);
     let mut tasks = f.app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().stage =
-        Some(nudo_core::model::Stage::Refinement);
+        Some(nudo_core::model::StageId::PREPARING);
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     let screen = f.screen();
     let row = screen.lines().find(|l| l.contains("stage")).unwrap();
     assert!(
-        row.contains(&format!("{} refining", crate::tui::view::icons::AUTO)),
+        row.contains(&format!("{} preparing", crate::tui::view::icons::AUTO)),
         "{screen}"
     );
 }
 
-/// `late one` in `wip`, `due today` in `refinement` (which does not blink) and `a subtask` in
-/// `ci`, drawn in `phase`.
+/// `late one` in `in-progress`, `due today` in `preparing` (which does not blink) and `a subtask` in
+/// `on-review`, drawn in `phase`.
 fn blinking_stages(phase: anim::BlinkPhase) -> Fixture {
-    use nudo_core::model::Stage;
+    use nudo_core::model::StageId;
     let mut f = standard(100, 22);
     let mut tasks = f.app.data().tasks().to_vec();
     for (id, stage) in [
-        (f.late, Stage::Wip),
-        (f.today, Stage::Refinement),
-        (f.child, Stage::Ci),
-        (f.later, Stage::Ready),
+        (f.late, StageId::IN_PROGRESS),
+        (f.today, StageId::PREPARING),
+        (f.child, StageId::ON_REVIEW),
+        (f.later, StageId::READY),
     ] {
         tasks.iter_mut().find(|t| t.id == id).unwrap().stage = Some(stage);
     }
@@ -323,12 +324,12 @@ fn column_of(screen: &str, needle: &str) -> usize {
 
 #[test]
 fn the_stage_pill_goes_before_the_date_and_the_labels() {
-    use nudo_core::model::Stage;
+    use nudo_core::model::StageId;
     let mut f = blinking_stages(anim::BlinkPhase::On);
     let mut tasks = f.app.data().tasks().to_vec();
     let late = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
     late.labels = vec![label("bug", "d93f0b", late.project_id)];
-    late.stage = Some(Stage::OnReview);
+    late.stage = Some(StageId::ON_REVIEW);
     set_tasks(&mut f.app, tasks);
     let screen = f.screen();
     let row = screen.lines().find(|l| l.contains("late one")).unwrap();
@@ -349,18 +350,18 @@ fn the_stage_pill_goes_before_the_date_and_the_labels() {
 
 #[test]
 fn a_task_in_an_unknown_stage_or_completed_has_no_stage_pill() {
-    use nudo_core::model::Stage;
+    use nudo_core::model::StageId;
     let mut f = blinking_stages(anim::BlinkPhase::On);
     let mut tasks = f.app.data().tasks().to_vec();
     let late = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
-    late.stage = Some(Stage::Unknown);
+    late.stage = Some(StageId::UNKNOWN);
     let later = tasks.iter_mut().find(|t| t.id == f.later).unwrap();
     later.completed_at = Some(local_noon("2026-10-19"));
     set_tasks(&mut f.app, tasks);
     let screen = f.screen();
     assert!(!screen.contains("ϟ unknown"), "{screen}");
     assert!(!screen.contains("ϟ ready"), "{screen}");
-    assert!(screen.contains("ϟ refining"), "{screen}");
+    assert!(screen.contains("ϟ preparing"), "{screen}");
 }
 
 #[test]
@@ -389,8 +390,8 @@ fn a_subtask_in_the_detail_has_its_stage_pill_before_its_labels() {
         .map(|l| l.chars().skip(28).collect::<String>())
         .collect::<Vec<_>>()
         .join("\n");
-    let (ci, bug) = (detail.find("ϟ CI"), detail.find("bug"));
-    assert!(ci.is_some() && ci < bug, "{screen}");
+    let (review, bug) = (detail.find("ϟ in review"), detail.find("bug"));
+    assert!(review.is_some() && review < bug, "{screen}");
 }
 
 #[test]
@@ -398,7 +399,7 @@ fn stage_marks_in_the_on_phase_of_the_blink() {
     let mut f = blinking_stages(anim::BlinkPhase::On);
     assert_screen(
         "stage_marks_blink_on",
-        "`wip` and the `ci` subtask show `●` in their colours, `refinement` and `ready` show `○`; each stage also has its pill",
+        "`in-progress` and the `on-review` subtask show `●` in their colours, `preparing` and `ready` show `○`; each stage also has its pill",
         &mut f,
     );
 }
@@ -408,7 +409,7 @@ fn stage_marks_in_the_off_phase_of_the_blink() {
     let mut f = blinking_stages(anim::BlinkPhase::Off);
     assert_screen(
         "stage_marks_blink_off",
-        "all four show `○`; `wip` and `ci` in their colours; each stage also has its pill",
+        "all four show `○`; `in-progress` and `on-review` in their colours; each stage also has its pill",
         &mut f,
     );
 }
@@ -420,7 +421,7 @@ fn the_mark_of_the_open_task_blinks_like_the_one_in_the_list() {
     f.press(KeyCode::Right);
     assert_screen(
         "detail_title_blink_on",
-        "`late one` open in `wip`: `●` in the stage colour before its title",
+        "`late one` open in `in-progress`: `●` in the stage colour before its title",
         &mut f,
     );
 }
@@ -433,7 +434,7 @@ fn the_subtasks_of_the_detail_blink_with_the_list() {
     f.press(KeyCode::Right);
     assert_screen(
         "detail_subtask_blink_off",
-        "`due today` open, its `ci` subtask with an empty mark in the off phase and its stage pill",
+        "`due today` open, its `on-review` subtask with an empty mark in the off phase and its stage pill",
         &mut f,
     );
 }

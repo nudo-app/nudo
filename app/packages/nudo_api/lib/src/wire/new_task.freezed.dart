@@ -21,7 +21,7 @@ mixin _$NewTask {
 /// a second task (ADR 0068). Absent: the server generates it.
 @JsonKey(includeIfNull: false)@NullableTaskIdConverter() TaskId? get id;/// Names of its labels in its project. A name with no label there creates one.
  List<String> get labels;@JsonKey(name: 'notes_md') String get notesMd;@JsonKey(name: 'parent_id')@NullableTaskIdConverter() TaskId? get parentId;/// Its stage (ADR 0072); `unknown` is refused.
-@JsonKey(includeIfNull: false, unknownEnumValue: Stage.unknown) Stage? get stage;
+@JsonKey(includeIfNull: false) String? get stage;
 /// Create a copy of NewTask
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -59,7 +59,7 @@ abstract mixin class $NewTaskCopyWith<$Res>  {
   factory $NewTaskCopyWith(NewTask value, $Res Function(NewTask) _then) = _$NewTaskCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'project_id')@ProjectIdConverter() ProjectId projectId, String title,@JsonKey(name: 'due_date') LocalDate? dueDate,@JsonKey(name: 'due_time') LocalTime? dueTime,@JsonKey(includeIfNull: false)@NullableTaskIdConverter() TaskId? id, List<String> labels,@JsonKey(name: 'notes_md') String notesMd,@JsonKey(name: 'parent_id')@NullableTaskIdConverter() TaskId? parentId,@JsonKey(includeIfNull: false, unknownEnumValue: Stage.unknown) Stage? stage
+@JsonKey(name: 'project_id')@ProjectIdConverter() ProjectId projectId, String title,@JsonKey(name: 'due_date') LocalDate? dueDate,@JsonKey(name: 'due_time') LocalTime? dueTime,@JsonKey(includeIfNull: false)@NullableTaskIdConverter() TaskId? id, List<String> labels,@JsonKey(name: 'notes_md') String notesMd,@JsonKey(name: 'parent_id')@NullableTaskIdConverter() TaskId? parentId,@JsonKey(includeIfNull: false) String? stage
 });
 
 
@@ -87,7 +87,7 @@ as TaskId?,labels: null == labels ? _self.labels : labels // ignore: cast_nullab
 as List<String>,notesMd: null == notesMd ? _self.notesMd : notesMd // ignore: cast_nullable_to_non_nullable
 as String,parentId: freezed == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
 as TaskId?,stage: freezed == stage ? _self.stage : stage // ignore: cast_nullable_to_non_nullable
-as Stage?,
+as String?,
   ));
 }
 
@@ -172,7 +172,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(includeIfNull: false)@NullableTaskIdConverter()  TaskId? id,  List<String> labels, @JsonKey(name: 'notes_md')  String notesMd, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId, @JsonKey(includeIfNull: false, unknownEnumValue: Stage.unknown)  Stage? stage)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(includeIfNull: false)@NullableTaskIdConverter()  TaskId? id,  List<String> labels, @JsonKey(name: 'notes_md')  String notesMd, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId, @JsonKey(includeIfNull: false)  String? stage)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _NewTask() when $default != null:
 return $default(_that.projectId,_that.title,_that.dueDate,_that.dueTime,_that.id,_that.labels,_that.notesMd,_that.parentId,_that.stage);case _:
@@ -193,7 +193,7 @@ return $default(_that.projectId,_that.title,_that.dueDate,_that.dueTime,_that.id
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(includeIfNull: false)@NullableTaskIdConverter()  TaskId? id,  List<String> labels, @JsonKey(name: 'notes_md')  String notesMd, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId, @JsonKey(includeIfNull: false, unknownEnumValue: Stage.unknown)  Stage? stage)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(includeIfNull: false)@NullableTaskIdConverter()  TaskId? id,  List<String> labels, @JsonKey(name: 'notes_md')  String notesMd, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId, @JsonKey(includeIfNull: false)  String? stage)  $default,) {final _that = this;
 switch (_that) {
 case _NewTask():
 return $default(_that.projectId,_that.title,_that.dueDate,_that.dueTime,_that.id,_that.labels,_that.notesMd,_that.parentId,_that.stage);case _:
@@ -213,7 +213,7 @@ return $default(_that.projectId,_that.title,_that.dueDate,_that.dueTime,_that.id
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(includeIfNull: false)@NullableTaskIdConverter()  TaskId? id,  List<String> labels, @JsonKey(name: 'notes_md')  String notesMd, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId, @JsonKey(includeIfNull: false, unknownEnumValue: Stage.unknown)  Stage? stage)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId,  String title, @JsonKey(name: 'due_date')  LocalDate? dueDate, @JsonKey(name: 'due_time')  LocalTime? dueTime, @JsonKey(includeIfNull: false)@NullableTaskIdConverter()  TaskId? id,  List<String> labels, @JsonKey(name: 'notes_md')  String notesMd, @JsonKey(name: 'parent_id')@NullableTaskIdConverter()  TaskId? parentId, @JsonKey(includeIfNull: false)  String? stage)?  $default,) {final _that = this;
 switch (_that) {
 case _NewTask() when $default != null:
 return $default(_that.projectId,_that.title,_that.dueDate,_that.dueTime,_that.id,_that.labels,_that.notesMd,_that.parentId,_that.stage);case _:
@@ -228,7 +228,7 @@ return $default(_that.projectId,_that.title,_that.dueDate,_that.dueTime,_that.id
 @JsonSerializable()
 
 class _NewTask implements NewTask {
-  const _NewTask({@JsonKey(name: 'project_id')@ProjectIdConverter() required this.projectId, required this.title, @JsonKey(name: 'due_date') this.dueDate, @JsonKey(name: 'due_time') this.dueTime, @JsonKey(includeIfNull: false)@NullableTaskIdConverter() this.id,  List<String> labels = const <String>[], @JsonKey(name: 'notes_md') this.notesMd = '', @JsonKey(name: 'parent_id')@NullableTaskIdConverter() this.parentId, @JsonKey(includeIfNull: false, unknownEnumValue: Stage.unknown) this.stage}): _labels = labels;
+  const _NewTask({@JsonKey(name: 'project_id')@ProjectIdConverter() required this.projectId, required this.title, @JsonKey(name: 'due_date') this.dueDate, @JsonKey(name: 'due_time') this.dueTime, @JsonKey(includeIfNull: false)@NullableTaskIdConverter() this.id,  List<String> labels = const <String>[], @JsonKey(name: 'notes_md') this.notesMd = '', @JsonKey(name: 'parent_id')@NullableTaskIdConverter() this.parentId, @JsonKey(includeIfNull: false) this.stage}): _labels = labels;
   factory _NewTask.fromJson(Map<String, dynamic> json) => _$NewTaskFromJson(json);
 
 @override@JsonKey(name: 'project_id')@ProjectIdConverter() final  ProjectId projectId;
@@ -251,7 +251,7 @@ class _NewTask implements NewTask {
 @override@JsonKey(name: 'notes_md') final  String notesMd;
 @override@JsonKey(name: 'parent_id')@NullableTaskIdConverter() final  TaskId? parentId;
 /// Its stage (ADR 0072); `unknown` is refused.
-@override@JsonKey(includeIfNull: false, unknownEnumValue: Stage.unknown) final  Stage? stage;
+@override@JsonKey(includeIfNull: false) final  String? stage;
 
 /// Create a copy of NewTask
 /// with the given fields replaced by the non-null parameter values.
@@ -288,7 +288,7 @@ abstract mixin class _$NewTaskCopyWith<$Res> implements $NewTaskCopyWith<$Res> {
   factory _$NewTaskCopyWith(_NewTask value, $Res Function(_NewTask) _then) = __$NewTaskCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'project_id')@ProjectIdConverter() ProjectId projectId, String title,@JsonKey(name: 'due_date') LocalDate? dueDate,@JsonKey(name: 'due_time') LocalTime? dueTime,@JsonKey(includeIfNull: false)@NullableTaskIdConverter() TaskId? id, List<String> labels,@JsonKey(name: 'notes_md') String notesMd,@JsonKey(name: 'parent_id')@NullableTaskIdConverter() TaskId? parentId,@JsonKey(includeIfNull: false, unknownEnumValue: Stage.unknown) Stage? stage
+@JsonKey(name: 'project_id')@ProjectIdConverter() ProjectId projectId, String title,@JsonKey(name: 'due_date') LocalDate? dueDate,@JsonKey(name: 'due_time') LocalTime? dueTime,@JsonKey(includeIfNull: false)@NullableTaskIdConverter() TaskId? id, List<String> labels,@JsonKey(name: 'notes_md') String notesMd,@JsonKey(name: 'parent_id')@NullableTaskIdConverter() TaskId? parentId,@JsonKey(includeIfNull: false) String? stage
 });
 
 
@@ -316,7 +316,7 @@ as TaskId?,labels: null == labels ? _self._labels : labels // ignore: cast_nulla
 as List<String>,notesMd: null == notesMd ? _self.notesMd : notesMd // ignore: cast_nullable_to_non_nullable
 as String,parentId: freezed == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
 as TaskId?,stage: freezed == stage ? _self.stage : stage // ignore: cast_nullable_to_non_nullable
-as Stage?,
+as String?,
   ));
 }
 

@@ -175,12 +175,11 @@ fn stages(file: &StagesFile, light: bool, palette: &Palette) -> Result<Stages, S
     };
     Ok(Stages {
         open: style(&file.open, "open")?,
-        refinement: style(&file.refinement, "refinement")?,
-        ready: style(&file.ready, "ready")?,
-        wip: style(&file.wip, "wip")?,
-        on_review: style(&file.on_review, "on_review")?,
-        ci: style(&file.ci, "ci")?,
         needs_input: style(&file.needs_input, "needs_input")?,
+        preparing: style(&file.preparing, "preparing")?,
+        ready: style(&file.ready, "ready")?,
+        in_progress: style(&file.in_progress, "in_progress")?,
+        on_review: style(&file.on_review, "on_review")?,
     })
 }
 
