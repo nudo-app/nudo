@@ -12,8 +12,9 @@ use nudo_core::api::{
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
-    Comment, Completion, InitOutcome, Label, LabelSummary, NewTask, Project, ProjectPath,
-    ProjectSummary, SearchHit, StageDef, Task, TaskCount, TaskFilter, TaskLink, TaskPatch, TaskRef,
+    Comment, Completion, InitOutcome, Label, LabelSummary, NewTask, NotesVersion, Project,
+    ProjectPath, ProjectSummary, SearchHit, StageDef, Task, TaskCount, TaskFilter, TaskLink,
+    TaskPatch, TaskRef,
 };
 use nudo_core::project::ProjectIdentity;
 use serde::de::DeserializeOwned;
@@ -29,6 +30,7 @@ const WIRE_FILES: &[&str] = &[
     "crates/nudo-core/src/model/comment.rs",
     "crates/nudo-core/src/model/dependencies.rs",
     "crates/nudo-core/src/model/link_kind.rs",
+    "crates/nudo-core/src/model/notes.rs",
     "crates/nudo-core/src/model/stage.rs",
     "crates/nudo-core/src/backup.rs",
     "crates/nudo-core/src/project.rs",
@@ -175,6 +177,7 @@ fn minimal_payloads() -> Vec<Payload> {
             "url": "https://github.com/o/r/issues/1", "title": "", "state": "",
         })),
         from_json::<TaskRef>(json!({ "id": id, "project_id": id, "title": "t" })),
+        from_json::<NotesVersion>(json!({ "seq": 1, "notes_md": "n", "replaced_at": time })),
         // backup
         from_json::<Snapshot>(json!({ "path": "/s", "taken_at": time, "size": 0 })),
         from_json::<BackupStatus>(json!({

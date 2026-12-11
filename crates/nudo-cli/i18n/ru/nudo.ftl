@@ -24,6 +24,16 @@ cli-detail-stage = этап
 cli-deleted = Удалена { $id } { $title }
 cli-comments-heading = Комментарии
 cli-no-comments = Нет комментариев.
+cli-no-notes-history = У заметок нет прежних версий.
+cli-notes-chars = { $count ->
+        [one] { $count } символ
+        [few] { $count } символа
+       *[other] { $count } символов
+    }
+cli-notes-no-version = у задачи { $task } нет версии { $seq } заметок
+cli-notes-restored = Заметки версии { $seq } восстановлены; заменённые заметки тоже стали версией
+cli-hint-notes-restore-changed = заметки изменились во время восстановления: посмотрите `nudo notes history <задача>` и повторите
+cli-invalid-notes-version = неверная версия '{ $version }': укажите её номер, например `3` или `v3`
 cli-commented = Комментарий { $id } добавлен к { $task } { $title }
 cli-comment-deleted = Комментарий { $id } удалён
 cli-comment-edited = Комментарий { $id } изменён

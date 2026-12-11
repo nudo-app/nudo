@@ -4,6 +4,7 @@ pub(crate) mod config;
 pub(crate) mod deps;
 pub(crate) mod devices;
 pub(crate) mod login;
+pub(crate) mod notes;
 pub(crate) mod projects;
 pub(crate) mod remote;
 pub(crate) mod reorder;

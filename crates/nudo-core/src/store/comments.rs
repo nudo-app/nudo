@@ -11,10 +11,10 @@ use std::collections::HashMap;
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::{Store, TaskSlot, check_text, is_id_fragment, json_ids, single};
+use super::{Store, TaskSlot, check_text, clean_author, is_id_fragment, json_ids, single};
 use crate::model::{
-    Comment, CommentId, CommentKind, MAX_AUTHOR_CHARS, MAX_COMMENT_CHARS, MAX_OPTION_CHARS,
-    MAX_OPTIONS, NewComment, TaskId,
+    Comment, CommentId, CommentKind, MAX_COMMENT_CHARS, MAX_OPTION_CHARS, MAX_OPTIONS, NewComment,
+    TaskId,
 };
 use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
 use crate::{Entity, Error, Rejection, Result, TextField};
@@ -39,19 +39,12 @@ impl Store {
     /// Adds a comment to a task that is not deleted. The body follows the notes' rule:
     /// line breaks and tabs, but no other control character; and it can't be blank. The
     /// author is trimmed and follows the one-line rule, with at most
-    /// [`MAX_AUTHOR_CHARS`] characters; empty is allowed (ADR 0040).
+    /// [`crate::model::MAX_AUTHOR_CHARS`] characters; empty is allowed (ADR 0040).
     ///
     /// A comment with options is a question, and a question moves its task to
     /// `needs-input`; a reply names a comment of the same task (ADR 0103).
     pub fn add_comment(&mut self, task: TaskId, new: &NewComment) -> Result<Comment> {
-        let author = new.author.trim();
-        let author_chars = author.chars().count();
-        if author_chars > MAX_AUTHOR_CHARS {
-            return Err(Error::Invalid(format!(
-                "a comment author can have at most {MAX_AUTHOR_CHARS} characters (this one has {author_chars})"
-            )));
-        }
-        check_text(author, TextField::Author, forbidden_in_line)?;
+        let author = clean_author(&new.author)?;
         let body = clean_comment_body(&new.body_md)?;
         let options = clean_options(&new.options)?;
         let kind = match new.kind {

@@ -8,18 +8,18 @@ use std::time::Duration;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nudo_core::api::{
-    API_VERSION_NOTES_EXTEND, API_VERSION_NOTES_PRECONDITION, API_VERSION_QUESTIONS, AddComment,
-    AddDependency, AddLink, CLIENT_HEADER, CompletionHistory, CompletionsQuery, CreatePairing,
-    Device, EditComment, ErrorBody, Health, LabelsQuery, LinkPathRequest, LinkQuery,
-    MoveProjectRequest, PairRequest, Paired, Pairing, ProjectPathsQuery, ProjectsQuery,
-    RekeyProjectRequest, RenameProjectRequest, ReorderRequest, ResolveRequest, SESSION_HEADER,
-    SearchQuery, SetStages,
+    API_VERSION_NOTES_EXTEND, API_VERSION_NOTES_HISTORY, API_VERSION_NOTES_PRECONDITION,
+    API_VERSION_QUESTIONS, AddComment, AddDependency, AddLink, CLIENT_HEADER, CompletionHistory,
+    CompletionsQuery, CreatePairing, Device, EditComment, ErrorBody, Health, LabelsQuery,
+    LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
+    ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
+    ResolveRequest, SESSION_HEADER, SearchQuery, SetStages,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
-    Comment, CommentKind, Completion, InitOutcome, LabelSummary, NewTask, Project, ProjectId,
-    ProjectPath, ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskLink,
-    TaskPatch,
+    Comment, CommentKind, Completion, InitOutcome, LabelSummary, NewTask, NotesVersion, Project,
+    ProjectId, ProjectPath, ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskId,
+    TaskLink, TaskPatch,
 };
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
@@ -308,6 +308,13 @@ impl Client {
             self.require_api_version(API_VERSION_NOTES_PRECONDITION)?;
         }
         self.patch(&format!("/tasks/{}", path_segment(reference)), patch)
+    }
+
+    /// The versions of the notes of a task, given as in [`Client::task`], that changes
+    /// replaced, newest first (ADR 0116).
+    pub fn notes_history(&self, reference: &str) -> Result<Vec<NotesVersion>> {
+        self.require_api_version(API_VERSION_NOTES_HISTORY)?;
+        self.get(&format!("/tasks/{}/notes/history", path_segment(reference)))
     }
 
     pub fn delete_task(&self, id: TaskId) -> Result<()> {

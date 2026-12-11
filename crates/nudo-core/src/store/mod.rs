@@ -22,8 +22,10 @@ pub use self::sessions::{
 pub use self::stages::StagesSet;
 pub use self::tasks::Added;
 use crate::model::{
-    DueFilter, SearchHit, StageId, StatusFilter, Task, TaskFilter, TaskId, is_id_fragment,
+    DueFilter, MAX_AUTHOR_CHARS, SearchHit, StageId, StatusFilter, Task, TaskFilter, TaskId,
+    is_id_fragment,
 };
+use crate::text::forbidden_in_line;
 use crate::{Entity, Error, Result, TextField};
 
 mod comments;
@@ -259,6 +261,20 @@ fn check_text(text: &str, field: TextField, forbidden: fn(char) -> bool) -> Resu
         Some(found) => Err(Error::ControlCharacter { field, found }),
         None => Ok(()),
     }
+}
+
+/// The author of a comment or of a change of the notes, trimmed: at most
+/// [`MAX_AUTHOR_CHARS`] characters and one line. Empty is allowed (ADR 0040).
+fn clean_author(author: &str) -> Result<&str> {
+    let author = author.trim();
+    let chars = author.chars().count();
+    if chars > MAX_AUTHOR_CHARS {
+        return Err(Error::Invalid(format!(
+            "an author can have at most {MAX_AUTHOR_CHARS} characters (this one has {chars})"
+        )));
+    }
+    check_text(author, TextField::Author, forbidden_in_line)?;
+    Ok(author)
 }
 
 /// SQL conditions (after `WHERE`, on `tasks t`) for a task filter, `limit` aside. Their

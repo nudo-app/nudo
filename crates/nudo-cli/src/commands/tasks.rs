@@ -9,6 +9,7 @@ use nudo_core::model::{
 use serde::Serialize;
 
 use super::Ctx;
+use crate::author;
 use crate::cli::{AddArgs, DoneArgs, EditArgs, IdsArgs, LsArgs, SearchArgs, ShowArgs};
 use crate::error::{Error, Result};
 use crate::output::{self, JsonLayout, JsonOutput};
@@ -219,7 +220,7 @@ impl Ctx<'_> {
         )
     }
 
-    pub(crate) fn edit(&self, args: &EditArgs) -> Result<()> {
+    pub(crate) fn edit(&self, args: &EditArgs, author: Option<&str>) -> Result<()> {
         // `--due` writes the whole value, so a text without a time removes the time; `--no-due`
         // removes the date, and the time with it.
         let (due_date, due_time) = if args.no_due {
@@ -244,10 +245,10 @@ impl Ctx<'_> {
         let stage = self.stage_change(args)?;
         let target = self.move_target(args)?;
         let (notes_prepend, notes_append) = Self::notes_additions(args);
+        let touches_notes =
+            args.notes.is_some() || notes_prepend.is_some() || notes_append.is_some();
         if args.title.is_none()
-            && args.notes.is_none()
-            && notes_prepend.is_none()
-            && notes_append.is_none()
+            && !touches_notes
             && due_date.is_none()
             && parent_id.is_none()
             && target.is_none()
@@ -263,6 +264,7 @@ impl Ctx<'_> {
             notes_prepend,
             notes_append,
             if_notes_hash: args.if_unchanged.clone(),
+            author: touches_notes.then(|| author::resolve(args.author.as_deref(), author)),
             due_date,
             due_time,
             parent_id,
@@ -586,6 +588,7 @@ mod tests {
             notes: None,
             append_notes: None,
             if_unchanged: None,
+            author: None,
             prepend_notes: None,
             parent: None,
             project: None,
@@ -668,7 +671,7 @@ mod tests {
     fn a_lone_unlabel_on_a_server_without_labels_fails() {
         let task = task("old");
         let (client, requests) = old_nudod(&task);
-        let result = ctx(&client, true).edit(&unlabel(&task.id.to_string(), &["bug"]));
+        let result = ctx(&client, true).edit(&unlabel(&task.id.to_string(), &["bug"]), None);
         match result {
             Err(Error::Partial { error, applied }) => {
                 assert_eq!(error.code(), "invalid");
@@ -733,13 +736,15 @@ mod tests {
         let none = client.add_task(&new("none", &[])).unwrap();
         let ctx = ctx(&client, true);
         // The last label goes, and one the task does not have is a no-op.
-        ctx.edit(&unlabel(&both.id.to_string(), &["bug", "ui"]))
+        ctx.edit(&unlabel(&both.id.to_string(), &["bug", "ui"]), None)
             .unwrap();
-        ctx.edit(&unlabel(&none.id.to_string(), &["bug"])).unwrap();
+        ctx.edit(&unlabel(&none.id.to_string(), &["bug"]), None)
+            .unwrap();
         assert_eq!(client.task(&both.id.to_string()).unwrap().labels, []);
         // One that keeps a label asks nothing more.
         let one = client.add_task(&new("one", &["bug", "ui"])).unwrap();
-        ctx.edit(&unlabel(&one.id.to_string(), &["bug"])).unwrap();
+        ctx.edit(&unlabel(&one.id.to_string(), &["bug"]), None)
+            .unwrap();
         let left = client.task(&one.id.to_string()).unwrap().labels;
         assert_eq!(
             left.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(),

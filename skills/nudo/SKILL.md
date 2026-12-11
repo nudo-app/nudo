@@ -33,6 +33,7 @@ nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"] 
                                       # [--project <name|id>]  (moves it, with its subtasks, to that project)
                                       # [--append-notes "…"] [--prepend-notes "…"]  (add text to the notes after a blank line; not with --notes)
                                       # [--if-unchanged <notes_hash>]  (with --notes: fail with notes_changed unless the notes still have that hash)
+                                      # [--author "<model> · <role>"]  (who changes the notes, for their history)
                                       # [-l <label>]... [--unlabel <label>]... [--stage <stage> | --no-stage]
 nudo stage ls --json [-p <project>]  # the project's stages; see `stage init|add|edit|rm|mv` below
 nudo reorder <id> (--before <id> | --after <id>) --json  # among siblings only; returns the task with its new position
@@ -42,6 +43,8 @@ nudo comment add <id> --json [--reply-to <comment id>] [--question] [--option "�
                                       # reply to a comment; ask a question (--option, repeatable, implies --question)
 nudo comment withdraw <comment id> --json  # a question nobody will answer any more; returns the comment
 nudo comment ls <id> --json           # its comments, oldest first
+nudo notes history <id> [<n>] --json  # the previous versions of the notes, newest first (each `seq`, `notes_md`, `replaced_at`, `replaced_by`), or version <n>
+nudo notes restore <id> <n> --json [--author "…"]  # put version <n> back; the notes it replaces become a version, so it can be undone
 nudo comment edit <comment id> --json -- "…"   # replace a comment's text; returns the comment
 nudo comment rm <comment id>... --json  # delete for good; returns {"deleted": [the ids as given]}
 nudo watch --comments [--json] [--task <id>]... [--project <name or id> | --all] [--author "…"]... [--not-author "…"]...
@@ -83,6 +86,8 @@ A task may have a stage (where it is in its working life). Stages belong to the 
 The stages of a project are changed with `nudo stage` (`-p <project>` on each subcommand, otherwise the current project), and only when the user asks for it: `stage ls` (`--json` is the array of stages: `id`, `name`, `color`, `color_light`, `blink`), `stage init` (appends `preparing`, `ready`, `in-progress` and `on-review` to a project that has no factory; with one it writes nothing and says so), `stage add <id> [--name T] [--color HEX] [--color-light HEX] [--blink] [--after ID | --before ID]` (colours come from a palette when not given), `stage edit <id> [--name T | --no-name] [--color HEX] [--color-light HEX | --no-color-light] [--blink | --no-blink]`, `stage rm <id> [--to <id>|none]` (a stage with tasks fails with `stage_in_use` unless `--to` says where they go) and `stage mv <id> (--after ID | --before ID)`. `open` and `needs-input` cannot be removed (`mandatory_stage`) but can be renamed, recoloured and moved. Each write replaces the project's list as it was read: the last write wins. Against a server below API level 12 these fail with `server_too_old`.
 
 Dependencies say which task waits for which: `dep add A B` makes A depend on B (B blocks A). A task is `blocked` while any live dependency is still open, and is unblocked by itself when that one is completed; the `blocked` label is for what is external and means nothing to `--unblocked`. A task's `depends_on` and `blocks` are `[{"id", "short_id", "project_id", "title", "completed_at"}]` (live tasks only), and `blocked` is a boolean. Use `nudo ls --unblocked --json` (not with `--done`) to pick the tasks that can be started now, in the right order, and also leave out those with the `blocked` label. Adding a dependency twice changes nothing (it says so, and `--json` has `created: false`); one that would close a cycle fails with `dependency_cycle`, and a task on itself with `invalid`. They may cross projects. Against a server too old to know them, `dep` and `--unblocked` fail with `server_too_old`.
+
+The notes keep their previous 20 versions, recorded by every change (replacing, `--append-notes`, restoring): if notes were overwritten by mistake, `nudo notes history <id>` finds the version and `nudo notes restore <id> <n>` puts it back. Pass `--author` when you change notes, as you do with comments. Against a server too old to keep them, `nudo notes` fails with `server_too_old`.
 
 Comments are a discussion on a task, kept apart from its notes: use them to leave a question, a proposal or a finding, for example to open a discussion with the user before starting work on a task, and keep `--notes` for what the task is. Pass the text after `--`, so a body that starts with a hyphen (a Markdown list) is not read as an option. Comments have no undo, and `comment edit` replaces the whole text.
 

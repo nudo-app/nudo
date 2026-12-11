@@ -23,6 +23,15 @@ cli-detail-stage = étape
 cli-deleted = Supprimée { $id } { $title }
 cli-comments-heading = Commentaires
 cli-no-comments = Aucun commentaire.
+cli-no-notes-history = Aucune version antérieure des notes.
+cli-notes-chars = { $count ->
+        [one] 1 caractère
+       *[other] { $count } caractères
+    }
+cli-notes-no-version = la tâche { $task } n'a pas de version { $seq } de ses notes
+cli-notes-restored = Notes de la version { $seq } restaurées ; les notes remplacées forment aussi une version
+cli-hint-notes-restore-changed = les notes ont changé pendant la restauration : consultez `nudo notes history <tâche>` et réessayez
+cli-invalid-notes-version = version invalide '{ $version }' : donnez son numéro, comme `3` ou `v3`
 cli-commented = Commentaire { $id } ajouté à { $task } { $title }
 cli-comment-deleted = Commentaire { $id } supprimé
 cli-comment-edited = Commentaire { $id } modifié

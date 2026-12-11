@@ -1564,6 +1564,67 @@ fn edit_refuses_notes_that_changed_since_they_were_read() {
 }
 
 #[test]
+fn notes_history_lists_shows_and_restores_versions() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = env.json(&repo, &["add", "write", "--notes", "first"]);
+    let id = short(&task);
+    assert_eq!(env.json(&repo, &["notes", "history", &id]), json!([]));
+    assert!(
+        env.ok(&repo, &["notes", "history", &id])
+            .contains("No earlier")
+    );
+
+    env.ok(
+        &repo,
+        &["edit", &id, "--notes", "second", "--author", "Opus"],
+    );
+    env.ok(
+        &repo,
+        &["edit", &id, "--append-notes", "tail", "--author", "Sonnet"],
+    );
+    let list = env.json(&repo, &["notes", "history", &id]);
+    let list = list.as_array().unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(
+        (list[0]["seq"].as_u64(), list[0]["notes_md"].as_str()),
+        (Some(2), Some("second"))
+    );
+    assert_eq!(list[1]["replaced_by"], "Opus");
+    let text = env.ok(&repo, &["notes", "history", &id]);
+    assert!(
+        text.contains("v2") && text.contains("Opus") && text.contains("first"),
+        "{text}"
+    );
+    let one = env.json(&repo, &["notes", "history", &id, "v1"]);
+    assert_eq!(one["notes_md"], "first");
+    assert!(
+        env.ok(&repo, &["notes", "history", &id, "1"])
+            .contains("first")
+    );
+
+    // Restoring keeps the notes it replaces, so it can be undone.
+    let restored = env.json(&repo, &["notes", "restore", &id, "1", "--author", "me"]);
+    assert_eq!(restored["notes_md"], "first");
+    let list = env.json(&repo, &["notes", "history", &id]);
+    assert_eq!(list[0]["seq"], 3);
+    assert_eq!(list[0]["notes_md"], "second\n\ntail");
+    assert_eq!(list[0]["replaced_by"], "me");
+    env.json(&repo, &["notes", "restore", &id, "v3"]);
+    assert_eq!(
+        env.json(&repo, &["show", &id])["task"]["notes_md"],
+        "second\n\ntail"
+    );
+
+    let out = env.run(&repo, &["--json", "notes", "restore", &id, "9"]);
+    assert_eq!(out.status.code(), Some(1));
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "not_found");
+    let out = env.run(&repo, &["notes", "history", &id, "x"]);
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
 fn edit_changes_the_parent() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
@@ -3982,6 +4043,8 @@ fn dependencies_need_a_server_that_knows_them() {
         &["dep", "rm", "aaa", "bbb"],
         &["ls", "--all", "--unblocked"],
         &["edit", "aaa", "--append-notes", "x"],
+        &["notes", "history", "aaa"],
+        &["notes", "restore", "aaa", "1"],
         &[
             "edit",
             "aaa",

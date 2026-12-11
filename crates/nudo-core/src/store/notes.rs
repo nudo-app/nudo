@@ -1,9 +1,13 @@
-//! A task's notes: cleaning new text and applying an edit to the stored notes.
+//! A task's notes: cleaning new text, applying an edit to the stored notes, and keeping the
+//! versions that a change replaces (ADR 0116).
 
 use std::borrow::Cow;
 
-use super::check_text;
-use crate::model::{MAX_NOTES_CHARS, Task, notes_hash};
+use chrono::{DateTime, Utc};
+use rusqlite::{Connection, Transaction, params};
+
+use super::{Store, check_text, clean_author};
+use crate::model::{MAX_NOTES_CHARS, NotesVersion, Task, TaskId, notes_hash};
 use crate::text::{forbidden_in_notes, normalize_line_breaks};
 use crate::{Error, Result, TextField};
 
@@ -46,6 +50,71 @@ pub(super) fn check_notes_hash(task: &Task, read: Option<&str>) -> Result<()> {
         }
         _ => Ok(()),
     }
+}
+
+/// How many replaced versions of a task's notes are kept; the oldest go first, whatever
+/// their age.
+pub(super) const NOTES_VERSIONS_KEPT: u32 = 20;
+
+/// Keeps the notes of `task` as a version, if `changed` says the write replaces them and they
+/// have text; then drops the versions beyond [`NOTES_VERSIONS_KEPT`]. It runs in the
+/// transaction that writes the new notes, for every edit of them: replacing, adding and
+/// putting a version back. Numbers go up by one from the highest the task had, so a pruned
+/// number is never reused.
+pub(super) fn record_replaced_notes(
+    tx: &Transaction,
+    task: &Task,
+    changed: bool,
+    author: &str,
+    now: DateTime<Utc>,
+) -> Result<()> {
+    if !changed || task.notes_md.is_empty() {
+        return Ok(());
+    }
+    let seq: u32 = tx.query_row(
+        "SELECT COALESCE(MAX(seq), 0) + 1 FROM task_notes_versions WHERE task_id = ?1",
+        [task.id],
+        |row| row.get(0),
+    )?;
+    tx.execute(
+        "INSERT INTO task_notes_versions (task_id, seq, notes_md, replaced_at, replaced_by)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![task.id, seq, task.notes_md, now, author],
+    )?;
+    tx.execute(
+        "DELETE FROM task_notes_versions WHERE task_id = ?1 AND seq <= ?2",
+        params![task.id, i64::from(seq) - i64::from(NOTES_VERSIONS_KEPT)],
+    )?;
+    Ok(())
+}
+
+/// The author of a patch, cleaned, or empty if it has none.
+pub(super) fn patch_author(author: Option<&str>) -> Result<&str> {
+    author.map_or(Ok(""), clean_author)
+}
+
+impl Store {
+    /// The versions of the notes of a task that is not deleted, newest first.
+    pub fn notes_history(&self, task: TaskId) -> Result<Vec<NotesVersion>> {
+        self.live_task(task)?;
+        versions(&self.conn, task)
+    }
+}
+
+fn versions(conn: &Connection, task: TaskId) -> Result<Vec<NotesVersion>> {
+    let mut statement = conn.prepare(
+        "SELECT seq, notes_md, replaced_at, replaced_by FROM task_notes_versions
+         WHERE task_id = ?1 ORDER BY seq DESC",
+    )?;
+    let rows = statement.query_map([task], |row| {
+        Ok(NotesVersion {
+            seq: row.get(0)?,
+            notes_md: row.get(1)?,
+            replaced_at: row.get(2)?,
+            replaced_by: row.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// The notes `edit` leaves in a task that has `current`, or `None` if they stay as they are.
@@ -316,5 +385,98 @@ mod tests {
         notes_after(&mut store, id, extend(None, Some("zebrafish")));
         let hits = store.search("zebrafish", &TaskFilter::default()).unwrap();
         assert_eq!(hits.len(), 1);
+    }
+    fn replace(notes: &str, author: Option<&str>) -> TaskPatch {
+        TaskPatch {
+            notes_md: Some(notes.into()),
+            author: author.map(Into::into),
+            ..Default::default()
+        }
+    }
+
+    fn history(store: &Store, id: TaskId) -> Vec<(u32, String, String)> {
+        let versions = store.notes_history(id).unwrap();
+        let tuple = |v: NotesVersion| (v.seq, v.notes_md, v.replaced_by);
+        versions.into_iter().map(tuple).collect()
+    }
+
+    #[test]
+    fn a_change_keeps_the_previous_notes_with_their_author() {
+        let (mut store, id) = with_notes("one");
+        store
+            .update_task(id, replace("two", Some(" Opus ")))
+            .unwrap();
+        notes_after(&mut store, id, extend(None, Some("three")));
+        store.update_task(id, replace("four", None)).unwrap();
+        assert_eq!(
+            history(&store, id),
+            [
+                (3, "two\n\nthree".into(), String::new()),
+                (2, "two".into(), String::new()),
+                (1, "one".into(), "Opus".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn nothing_is_kept_when_the_notes_do_not_change_or_were_empty() {
+        let (mut store, id) = store_with_task("t");
+        store.update_task(id, replace("a\nb", None)).unwrap();
+        assert_eq!(history(&store, id).len(), 0);
+        store.update_task(id, replace("a\nb", None)).unwrap();
+        store.update_task(id, replace("a\r\nb", None)).unwrap();
+        let title = TaskPatch {
+            title: Some("other".into()),
+            ..Default::default()
+        };
+        store.update_task(id, title).unwrap();
+        assert_eq!(history(&store, id).len(), 0);
+    }
+
+    #[test]
+    fn only_the_last_versions_are_kept_and_numbers_are_not_reused() {
+        let (mut store, id) = with_notes("v0");
+        for n in 1..=21 {
+            store
+                .update_task(id, replace(&format!("v{n}"), None))
+                .unwrap();
+        }
+        let seqs: Vec<u32> = history(&store, id).iter().map(|v| v.0).collect();
+        assert_eq!(seqs.len(), NOTES_VERSIONS_KEPT as usize);
+        assert_eq!((seqs[0], seqs[19]), (21, 2));
+        store.update_task(id, replace("v22", None)).unwrap();
+        let versions = history(&store, id);
+        assert_eq!((versions[0].0, versions[0].1.as_str()), (22, "v21"));
+        assert_eq!(versions.len(), 20);
+    }
+
+    #[test]
+    fn a_bad_author_refuses_the_patch() {
+        let (mut store, id) = with_notes("one");
+        for author in ["a\nb", &"x".repeat(101)] {
+            let err = store.update_task(id, replace("two", Some(author)));
+            assert!(err.is_err(), "{author:?}");
+        }
+        assert_eq!(store.live_task(id).unwrap().notes_md, "one");
+        assert_eq!(history(&store, id).len(), 0);
+    }
+
+    #[test]
+    fn the_history_goes_with_a_purged_task_and_needs_a_live_one() {
+        let (mut store, id) = with_notes("one");
+        store.update_task(id, replace("two", None)).unwrap();
+        store.delete_task(id).unwrap();
+        assert!(matches!(
+            store.notes_history(id),
+            Err(Error::NotFound { .. })
+        ));
+        store
+            .purge_deleted_tasks(Utc::now() + chrono::Duration::days(1))
+            .unwrap();
+        let left: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM task_notes_versions", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(left, 0);
     }
 }

@@ -155,7 +155,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 14);
+    assert_eq!(body["api_version"], 15);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -1326,6 +1326,41 @@ async fn a_patch_with_stale_notes_is_a_conflict_and_writes_nothing() {
     assert_eq!(err["code"], "notes_changed");
     let (_, current) = call(&app, "GET", &uri, None).await;
     assert_eq!(current["notes_md"], "second");
+}
+
+#[tokio::test]
+async fn the_history_lists_the_replaced_notes_newest_first() {
+    let app = app(None);
+    let project = project(&app).await;
+    let task = add(&app, &project, "t", None).await;
+    let uri = format!("/tasks/{}", task["short_id"].as_str().unwrap());
+    let history = format!("{uri}/notes/history");
+    let (status, none) = call(&app, "GET", &history, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(none, json!([]));
+
+    for (notes, author) in [("one", "  "), ("two", "Opus"), ("three", "x\ny")] {
+        let patch = json!({ "notes_md": notes, "author": author });
+        let (status, _) = call(&app, "PATCH", &uri, Some(patch)).await;
+        let expected = if author.contains('\n') {
+            StatusCode::BAD_REQUEST
+        } else {
+            StatusCode::OK
+        };
+        assert_eq!(status, expected, "{notes}");
+    }
+    let (status, versions) = call(&app, "GET", &history, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let versions = versions.as_array().unwrap();
+    assert_eq!(versions.len(), 1);
+    assert_eq!(versions[0]["seq"], 1);
+    assert_eq!(versions[0]["notes_md"], "one");
+    assert_eq!(versions[0]["replaced_by"], "Opus");
+    assert!(versions[0]["replaced_at"].is_string());
+
+    let (status, err) = call(&app, "GET", "/tasks/ffffffff/notes/history", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{err}");
+    assert_eq!(err["code"], "not_found");
 }
 
 #[track_caller]

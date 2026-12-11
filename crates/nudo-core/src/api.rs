@@ -66,7 +66,10 @@ pub struct Health {
 ///   instead of replacing them.
 /// - 14: a task patch can carry `if_notes_hash` and is refused with `notes_changed` (409) if
 ///   the notes changed; tasks have a `notes_hash` (ADR 0115).
-pub const API_VERSION: u32 = 14;
+/// - 15: a task keeps the previous versions of its notes, read with
+///   `GET /tasks/{task}/notes/history`, and a task patch can carry the `author` of the
+///   change (ADR 0116).
+pub const API_VERSION: u32 = 15;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -119,6 +122,10 @@ pub const API_VERSION_NOTES_EXTEND: u32 = 13;
 /// The API level that the notes precondition needs: a server below it ignores
 /// `if_notes_hash` and overwrites the notes without checking anything (ADR 0115).
 pub const API_VERSION_NOTES_PRECONDITION: u32 = 14;
+
+/// The API level that the history of a task's notes needs: a server below it has no
+/// `GET /tasks/{task}/notes/history`, and ignores the `author` of a patch (ADR 0116).
+pub const API_VERSION_NOTES_HISTORY: u32 = 15;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

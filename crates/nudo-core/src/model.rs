@@ -16,7 +16,7 @@ mod stage;
 pub use comment::{Comment, CommentKind, MAX_OPTION_CHARS, MAX_OPTIONS, NewComment};
 pub use dependencies::{DependencyAdded, TaskRef};
 pub use link_kind::{LinkKind, LinkState};
-pub use notes::notes_hash;
+pub use notes::{NotesVersion, notes_hash};
 pub use rgb::{InvalidColor, Rgb};
 pub use stage::{MAX_STAGE_ID_LEN, MAX_STAGE_NAME_CHARS, MAX_STAGES, StageDef, StageId};
 
@@ -688,6 +688,10 @@ pub struct TaskPatch {
     /// the patch is refused with `notes_changed` and nothing is written (API level 14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub if_notes_hash: Option<String>,
+    /// Who changes the notes, for their history (API level 15); ignored if the patch does not
+    /// change them. Trimmed, with the rules of a comment's author.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

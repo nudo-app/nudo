@@ -24,6 +24,10 @@ abstract class TaskPatch with _$TaskPatch {
   @JsonSerializable(createToJson: true)
   const factory TaskPatch({
     @JsonKey(name: 'add_labels') @Default(<String>[]) List<String> addLabels,
+
+    /// Who changes the notes, for their history (API level 15); ignored if the patch does not
+    /// change them. Trimmed, with the rules of a comment's author.
+    @JsonKey(includeIfNull: false) String? author,
     @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)
     @Default(Patch<LocalDate>.keep())
     Patch<LocalDate> dueDate,

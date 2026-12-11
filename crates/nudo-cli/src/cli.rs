@@ -78,6 +78,8 @@ pub(crate) enum Command {
     Theme(ThemeArgs),
     /// Add, list, edit or delete the comments of a task.
     Comment(CommentArgs),
+    /// The history of a task's notes: list the versions, show one, or put one back.
+    Notes(NotesArgs),
     /// A task's links to issues, pull requests and web pages.
     Remote(RemoteArgs),
     /// What a task waits for: `nudo dep add A B` makes A depend on B.
@@ -232,6 +234,10 @@ pub(crate) struct EditArgs {
     /// `notes_hash` of `show --json` from when they were read.
     #[arg(long, value_name = "NOTES_HASH", requires = "notes")]
     pub(crate) if_unchanged: Option<String>,
+    /// Who changes the notes, for their history, e.g. "Opus 5.5 · reviewer". Default:
+    /// `NUDO_AUTHOR`, the `author` config key, then the system user's full name.
+    #[arg(long)]
+    pub(crate) author: Option<String>,
     /// Make it a subtask of this task.
     #[arg(short, long, value_name = "ID")]
     pub(crate) parent: Option<String>,
@@ -383,6 +389,45 @@ pub(crate) struct WatchArgs {
     /// Skip comments by this author, matched exactly; "" is no author. Repeat it for more.
     #[arg(long, value_name = "AUTHOR", requires = "comments")]
     pub(crate) not_author: Vec<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct NotesArgs {
+    #[command(subcommand)]
+    pub(crate) action: NotesAction,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum NotesAction {
+    /// List the versions of the notes that changes replaced, newest first, or print one.
+    History {
+        /// The task: its ID or a fragment of it.
+        task: String,
+        /// The version to print, as the list numbers it (`v3` or `3`).
+        #[arg(value_parser = parse_version)]
+        version: Option<u32>,
+    },
+    /// Put a version back as the notes. The notes it replaces become a version too, so this
+    /// can be undone.
+    Restore {
+        /// The task: its ID or a fragment of it.
+        task: String,
+        /// The version to put back, as the list numbers it (`v3` or `3`).
+        #[arg(value_parser = parse_version)]
+        version: u32,
+        /// Who restores them, for the history. Default: `NUDO_AUTHOR`, the `author` config
+        /// key, then the system user's full name.
+        #[arg(long)]
+        author: Option<String>,
+    },
+}
+
+/// Reads a version number typed as `3` or `v3`.
+fn parse_version(text: &str) -> Result<u32, String> {
+    let digits = text.strip_prefix('v').unwrap_or(text);
+    digits
+        .parse()
+        .map_err(|_| fl!("cli-invalid-notes-version", version = text))
 }
 
 #[derive(Args)]

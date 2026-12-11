@@ -248,6 +248,7 @@ pub fn router(state: AppState) -> Router {
                 .patch(tasks::update_task)
                 .delete(tasks::delete_task),
         )
+        .route("/tasks/{task}/notes/history", get(tasks::notes_history))
         .route("/tasks/{task}/complete", post(tasks::complete_task))
         .route("/tasks/{task}/uncomplete", post(tasks::uncomplete_task))
         .route("/tasks/{task}/reorder", post(tasks::reorder_task))

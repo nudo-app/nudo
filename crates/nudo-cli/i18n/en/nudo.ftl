@@ -34,6 +34,19 @@ cli-deleted = Deleted { $id } { $title }
 cli-comments-heading = Comments
 # Shown by `nudo comment ls` when the task has no comments.
 cli-no-comments = No comments.
+# Shown by `nudo notes history` when no change has replaced the notes yet.
+cli-no-notes-history = No earlier versions of the notes.
+# The size of a version of the notes in `nudo notes history`.
+cli-notes-chars = { $count ->
+        [one] 1 character
+       *[other] { $count } characters
+    }
+# `nudo notes history`: `$task` is what the user typed, `$seq` the version number.
+cli-notes-no-version = task { $task } has no version { $seq } of its notes
+# `nudo notes restore`: `$seq` is the version put back.
+cli-notes-restored = Restored the notes of version { $seq }; the notes it replaced are a version too
+cli-hint-notes-restore-changed = the notes changed while they were being restored: look at `nudo notes history <task>` and retry
+cli-invalid-notes-version = invalid version '{ $version }': use its number, as in `3` or `v3`
 # `nudo comment add`: `$id` is the new comment's short id; `$task` and `$title` are
 # the task's short id and title.
 cli-commented = Added comment { $id } to { $task } { $title }

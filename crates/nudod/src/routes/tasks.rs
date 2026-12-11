@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use nudo_core::Store;
 use nudo_core::api::{ReorderRequest, SearchQuery};
 use nudo_core::model::{
-    Completion, NewTask, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskPatch,
+    Completion, NewTask, NotesVersion, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskPatch,
 };
 
 use crate::AppState;
@@ -48,6 +48,16 @@ pub(crate) async fn get_task(
     let store = state.store().await;
     let id = task_id(&store, &reference)?;
     Ok(Json(store.live_task(id)?))
+}
+
+/// The versions of the notes that changes replaced, newest first (ADR 0116).
+pub(crate) async fn notes_history(
+    State(state): State<AppState>,
+    ApiPath(reference): ApiPath<String>,
+) -> ApiResult<Json<Vec<NotesVersion>>> {
+    let store = state.store().await;
+    let id = task_id(&store, &reference)?;
+    Ok(Json(store.notes_history(id)?))
 }
 
 pub(crate) async fn update_task(
