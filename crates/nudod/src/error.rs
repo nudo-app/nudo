@@ -2,6 +2,7 @@
 //! code, including the 404/405 fallbacks.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
@@ -31,7 +32,7 @@ pub enum ApiError {
     Backup(BackupError),
     /// The client failed too often to give a valid token or code; it may try again after
     /// this long.
-    TooManyAttempts(std::time::Duration),
+    TooManyAttempts(Duration),
     /// The request body is over the limit.
     PayloadTooLarge,
     /// A request axum could not extract (bad path, query or body).
@@ -78,8 +79,37 @@ impl From<PathRejection> for ApiError {
     }
 }
 
-/// The status, code and text of an error of the store.
-fn core_parts(err: &Error) -> (StatusCode, &'static str, String) {
+/// Everything a response carries, before it is turned into one.
+struct Parts {
+    status: StatusCode,
+    code: &'static str,
+    message: String,
+    /// What a `not_found` or `ambiguous` error was about, as entity and reference, for the
+    /// client to word it.
+    subject: Option<(String, String)>,
+    /// The named reason of an `invalid` error, with its `args`, for the client to word it.
+    reason: Option<String>,
+    args: BTreeMap<String, String>,
+    /// How long the client should wait before trying again, sent as `Retry-After`.
+    retry_after: Option<Duration>,
+}
+
+impl Parts {
+    fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            code,
+            message: message.into(),
+            subject: None,
+            reason: None,
+            args: BTreeMap::new(),
+            retry_after: None,
+        }
+    }
+}
+
+/// The parts of an error of the store.
+fn core_parts(err: &Error) -> Parts {
     let status = match err {
         Error::NotFound { .. } | Error::NoProject(_) => StatusCode::NOT_FOUND,
         Error::Ambiguous { .. }
@@ -110,119 +140,122 @@ fn core_parts(err: &Error) -> (StatusCode, &'static str, String) {
     } else {
         err.to_string()
     };
-    (status, err.code(), message)
+    let (reason, args) = match err.reason() {
+        Some(rejection) => (
+            Some(rejection.reason().to_string()),
+            rejection
+                .args()
+                .into_iter()
+                .map(|(name, value)| (name.to_string(), value))
+                .collect(),
+        ),
+        None => (None, BTreeMap::new()),
+    };
+    Parts {
+        subject: err
+            .subject()
+            .map(|(entity, reference)| (entity.as_str().to_string(), reference.to_string())),
+        reason,
+        args,
+        ..Parts::new(status, err.code(), message)
+    }
 }
 
-/// The `reason` and `args` of an `invalid` error that has a named reason, for the client to
-/// word it.
-fn reason_parts(err: &ApiError) -> (Option<String>, BTreeMap<String, String>) {
-    let ApiError::Core(err) = err else {
-        return (None, BTreeMap::new());
-    };
-    let Some(rejection) = err.reason() else {
-        return (None, BTreeMap::new());
-    };
-    let args = rejection
-        .args()
-        .into_iter()
-        .map(|(name, value)| (name.to_string(), value))
-        .collect();
-    (Some(rejection.reason().to_string()), args)
+/// Whole seconds for `Retry-After`, rounded up so that a client that waits that long is not
+/// refused again.
+fn retry_after_secs(wait: Duration) -> u64 {
+    wait.as_secs() + u64::from(wait.subsec_nanos() > 0)
 }
 
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        // What a `not_found` or `ambiguous` error was about, for the client to word it.
-        let subject = match &self {
-            Self::Core(err) => err
-                .subject()
-                .map(|(entity, reference)| (entity.as_str().to_string(), reference.to_string())),
-            _ => None,
-        };
-        let (reason, args) = reason_parts(&self);
-        let (status, code, message) = match self {
-            Self::Unauthorized => (
+impl ApiError {
+    fn parts(self) -> Parts {
+        match self {
+            Self::Unauthorized => Parts::new(
                 StatusCode::UNAUTHORIZED,
                 "unauthorized",
-                "missing or invalid token".into(),
+                "missing or invalid token",
             ),
-            Self::SessionRevoked => (
+            Self::SessionRevoked => Parts::new(
                 StatusCode::UNAUTHORIZED,
                 "session_revoked",
-                "this session was revoked".into(),
+                "this session was revoked",
             ),
-            Self::Forbidden(message) => (StatusCode::FORBIDDEN, "forbidden", message.into()),
-            Self::AuthDisabled => (
+            Self::Forbidden(message) => Parts::new(StatusCode::FORBIDDEN, "forbidden", message),
+            Self::AuthDisabled => Parts::new(
                 StatusCode::FORBIDDEN,
                 "auth_disabled",
-                "this server requires no session, so it has no devices; set NUDO_TOKEN to pair or list them".into(),
+                "this server requires no session, so it has no devices; set NUDO_TOKEN to pair or list them",
             ),
-            Self::InvalidCode => (
+            Self::InvalidCode => Parts::new(
                 StatusCode::BAD_REQUEST,
                 "invalid_code",
-                "this pairing code is not valid".into(),
+                "this pairing code is not valid",
             ),
-            Self::TooManyAttempts(wait) => {
-                let body = ErrorBody {
-                    error: "too many failed attempts; try again later".into(),
-                    code: "too_many_attempts".into(),
-                    entity: None,
-                    reference: None,
-                    reason: None,
-                    args: BTreeMap::new(),
-                };
-                let mut response = (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response();
-                // Rounded up, so that a client that waits that long is not refused again.
-                let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
-                response
-                    .headers_mut()
-                    .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
-                return response;
-            }
-            Self::PayloadTooLarge => (
+            Self::TooManyAttempts(wait) => Parts {
+                retry_after: Some(wait),
+                ..Parts::new(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "too_many_attempts",
+                    "too many failed attempts; try again later",
+                )
+            },
+            Self::PayloadTooLarge => Parts::new(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "payload_too_large",
-                "the request body is too large".into(),
+                "the request body is too large",
             ),
-            Self::CrossSite(message) => (StatusCode::FORBIDDEN, "cross_site", message),
+            Self::CrossSite(message) => Parts::new(StatusCode::FORBIDDEN, "cross_site", message),
             Self::Backup(err @ BackupError::Disabled) => {
-                (StatusCode::BAD_REQUEST, "invalid", err.client_message().into())
+                Parts::new(StatusCode::BAD_REQUEST, "invalid", err.client_message())
             }
             Self::Backup(err) => {
                 // `backup_now` already logs snapshot failures.
                 if matches!(err, BackupError::Join(_)) {
                     tracing::error!("backup: {err}");
                 }
-                (
+                Parts::new(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "backup_failed",
-                    err.client_message().into(),
+                    err.client_message(),
                 )
             }
-            Self::BadRequest(message) => (StatusCode::BAD_REQUEST, "invalid", message),
-            Self::NoRoute => (StatusCode::NOT_FOUND, "not_found", "no such route".into()),
-            Self::MethodNotAllowed => (
+            Self::BadRequest(message) => Parts::new(StatusCode::BAD_REQUEST, "invalid", message),
+            Self::NoRoute => Parts::new(StatusCode::NOT_FOUND, "not_found", "no such route"),
+            Self::MethodNotAllowed => Parts::new(
                 StatusCode::METHOD_NOT_ALLOWED,
                 "method_not_allowed",
-                "method not allowed".into(),
+                "method not allowed",
             ),
-            Self::Panicked => (
+            Self::Panicked => Parts::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal",
-                INTERNAL_MESSAGE.into(),
+                INTERNAL_MESSAGE,
             ),
             Self::Core(err) => core_parts(&err),
-        };
-        let (entity, reference) = subject.unzip();
+        }
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let parts = self.parts();
+        let (entity, reference) = parts.subject.unzip();
         let body = ErrorBody {
-            error: message,
-            code: code.to_string(),
+            error: parts.message,
+            code: parts.code.to_string(),
             entity,
             reference,
-            reason,
-            args,
+            reason: parts.reason,
+            args: parts.args,
         };
-        (status, Json(body)).into_response()
+        let mut response = (parts.status, Json(body)).into_response();
+        if let Some(wait) = parts.retry_after {
+            response.headers_mut().insert(
+                header::RETRY_AFTER,
+                HeaderValue::from(retry_after_secs(wait)),
+            );
+        }
+        response
     }
 }
 
@@ -344,20 +377,50 @@ mod tests {
     #[test]
     fn every_store_error_gets_its_status_and_code() {
         for err in every_variant() {
-            let (status, code, _) = core_parts(&err);
-            assert_eq!((status, code), expected(&err), "{err:?}");
+            let parts = core_parts(&err);
+            assert_eq!((parts.status, parts.code), expected(&err), "{err:?}");
         }
     }
 
     #[test]
     fn an_internal_error_keeps_its_text_out_of_the_response() {
-        let (status, code, message) = core_parts(&Error::Corrupt("/secret/path".into()));
+        let parts = core_parts(&Error::Corrupt("/secret/path".into()));
         assert_eq!(
-            (status, code),
+            (parts.status, parts.code),
             (StatusCode::INTERNAL_SERVER_ERROR, "internal")
         );
-        assert_eq!(message, INTERNAL_MESSAGE);
-        let (_, _, message) = core_parts(&Error::Invalid("visible".into()));
-        assert_eq!(message, "visible");
+        assert_eq!(parts.message, INTERNAL_MESSAGE);
+        assert_eq!(
+            core_parts(&Error::Invalid("visible".into())).message,
+            "visible"
+        );
+    }
+
+    #[test]
+    fn a_lookup_or_a_rejection_carries_its_subject_or_reason() {
+        let lookup = core_parts(&Error::not_found(Entity::Task, "abc"));
+        assert_eq!(
+            lookup.subject,
+            Some(("task".to_string(), "abc".to_string()))
+        );
+        assert_eq!(lookup.reason, None);
+
+        let rejected = core_parts(&Error::Rejected(Rejection::IdTooShort { id: "ab".into() }));
+        assert_eq!(rejected.subject, None);
+        assert_eq!(rejected.reason.as_deref(), Some("id_too_short"));
+        assert_eq!(rejected.args.get("id").map(String::as_str), Some("ab"));
+        assert!(rejected.args.contains_key("min"));
+
+        let internal = core_parts(&Error::Corrupt("x".into()));
+        assert_eq!((internal.subject, internal.reason), (None, None));
+        assert!(internal.args.is_empty());
+    }
+
+    #[test]
+    fn a_wait_is_rounded_up_to_whole_seconds() {
+        assert_eq!(retry_after_secs(Duration::from_millis(1200)), 2);
+        assert_eq!(retry_after_secs(Duration::from_secs(3)), 3);
+        let parts = ApiError::TooManyAttempts(Duration::from_secs(3)).parts();
+        assert_eq!(parts.retry_after, Some(Duration::from_secs(3)));
     }
 }
