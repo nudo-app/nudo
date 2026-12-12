@@ -36,6 +36,7 @@ use runtime::event_loop::{Io, Startup, Terminal, event_loop};
 #[cfg(test)]
 use runtime::load::Load;
 use runtime::msg::Background;
+use runtime::terminal_ground::{self, TerminalGround};
 pub use runtime::worker::FindHome;
 use runtime::worker::Worker;
 use runtime::{follow, live, opener, settings, state, terminal_colours};
@@ -122,6 +123,7 @@ pub fn run(
         let mut tty = Tty {
             terminal: &mut terminal,
             mouse: MouseCapture::default(),
+            ground: TerminalGround::default(),
             answers: !matches!(answer, TerminalAnswer::Silent),
             over_ssh: runtime::opener::over_ssh(|name| std::env::var_os(name)),
             apple_terminal: !view::hyperlink::knows_underline_styles(|name| std::env::var_os(name)),
@@ -212,6 +214,7 @@ fn restore_only_on_main(main: ThreadId, noted: Arc<BackgroundPanic>) {
         if on_main(main) {
             // The panic message and the terminal restore come after this.
             pop_keyboard();
+            terminal_ground::reset();
             restoring(info);
         } else {
             noted.note(info);
@@ -303,6 +306,8 @@ impl Drop for MouseCapture {
 struct Tty<'a> {
     terminal: &'a mut DefaultTerminal,
     mouse: MouseCapture,
+    /// The terminal's background, set to the theme's (ADR 0150) and cleared as it is dropped.
+    ground: TerminalGround,
     /// Whether the terminal answers when asked for its colours: one that stayed silent is
     /// not asked again.
     answers: bool,
@@ -323,6 +328,7 @@ impl Io for Tty<'_> {
 
     fn draw(&mut self, app: &App) -> Result<FrameMap> {
         let mut map = None;
+        self.ground.follow(app.chrome().theme().canvas_rgb());
         self.terminal
             .draw(|frame| {
                 map = Some(view::draw(frame, app));
@@ -349,7 +355,8 @@ impl Io for Tty<'_> {
 
     fn terminal_theme(&mut self, idle: bool) -> Option<TerminalAnswer> {
         // Over SSH the loop would stop for a round trip every few seconds: only on focus.
-        if !self.answers || (idle && self.over_ssh) {
+        // With nudo's own background set, the answer would be nudo's own colours.
+        if self.ground.is_set() || !self.answers || (idle && self.over_ssh) {
             return None;
         }
         let answer = terminal_colours::ask_terminal();

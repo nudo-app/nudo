@@ -24,5 +24,6 @@ pub(in crate::tui) mod settings;
 pub(in crate::tui) mod state;
 pub(in crate::tui) mod stats;
 pub(in crate::tui) mod terminal_colours;
+pub(in crate::tui) mod terminal_ground;
 pub(in crate::tui) mod worker;
 pub(in crate::tui) mod write;

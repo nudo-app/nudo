@@ -191,6 +191,8 @@ pub(in crate::tui) fn edit_in_editor(
     // Popped while still on the alternate screen, and pushed again once back on it.
     let enhanced = KEYBOARD_PUSHED.load(Ordering::SeqCst);
     pop_keyboard();
+    // The editor is on the terminal's own background; the next draw sets nudo's again.
+    super::terminal_ground::reset();
     let quiet = QuietInterrupts::new();
     let _ = disable_raw_mode();
     let _ = execute!(

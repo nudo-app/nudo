@@ -153,7 +153,7 @@ What follows, good and bad, including what is not built yet.
 | [0107](0107-the-factory-view-has-no-search.md) | The factory view has no search | 2026-12-11 | Accepted; amends 0097 |
 | [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md) | The factory view switches with `f`, and links are chosen with `]` and `[` | 2026-12-11 | Accepted; amends 0033, 0097 and 0098 |
 | [0109](0109-terminal-app-turns-icons-off-when-its-font-is-not-a-nerd-font.md) | Terminal.app turns icons off when its font is not a Nerd Font | 2026-12-11 | Accepted; amends 0087; amended by 0127 |
-| [0110](0110-the-tui-follows-the-terminal-and-a-late-answer-is-never-a-key.md) | The TUI follows the terminal's mode, and a late answer is never a key | 2026-12-11 | Accepted; amends 0047 |
+| [0110](0110-the-tui-follows-the-terminal-and-a-late-answer-is-never-a-key.md) | The TUI follows the terminal's mode, and a late answer is never a key | 2026-12-11 | Accepted; amends 0047; amended by 0150 |
 | [0111](0111-the-selection-bar-is-a-whole-cell-in-every-terminal.md) | The selection bar is a whole cell in every terminal | 2026-12-11 | Accepted; amends 0105; amended by 0147 |
 | [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md) | A stage is a free id, `refinement` and `wip` are renamed, and `ci` goes | 2026-12-11 | Accepted; supersedes 0073; amends 0072, 0082, 0097, 0099 and 0106 |
 | [0113](0113-the-help-popup-has-a-draggable-scrollbar.md) | The help popup has a draggable scrollbar | 2026-12-11 | Accepted; amends 0037 and 0086 |
@@ -176,7 +176,7 @@ What follows, good and bad, including what is not built yet.
 | [0130](0130-every-footer-input-takes-the-mouse.md) | Every input in the footer takes the mouse | 2026-12-12 | Accepted, amended by 0138; amends 0042 and 0086 |
 | [0131](0131-the-factory-views-completed-section-follows-c.md) | The factory view's completed section follows `c` | 2026-12-12 | Accepted; amends 0097 and 0099 |
 | [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) | The embedded themes include a catalog of twenty, generated from their sources | 2026-12-12 | Accepted; amends 0045; §6 amended in place |
-| [0133](0133-the-tui-can-be-drawn-on-the-themes-background.md) | The TUI can be drawn on the theme's background | 2026-12-12 | Accepted; amends 0045 and 0110 |
+| [0133](0133-the-tui-can-be-drawn-on-the-themes-background.md) | The TUI can be drawn on the theme's background | 2026-12-12 | Accepted; amends 0045 and 0110; amended by 0150 |
 | [0134](0134-the-theme-row-opens-a-searchable-list-that-previews.md) | The Theme row opens a searchable list that previews each theme | 2026-12-12 | Accepted; amends 0047 and 0087 |
 | [0135](0135-the-open-stages-visible-name-is-translated.md) | The `open` stage's visible name is translated | 2026-12-12 | Accepted; amends 0081 |
 | [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md) | Closing the last open question sends the task to `open` | 2026-12-12 | Accepted; amends 0103 and 0114 |
@@ -193,3 +193,4 @@ What follows, good and bad, including what is not built yet.
 | [0147](0147-the-detail-table-marks-its-selected-row-with-the-background-only.md) | The detail table marks its selected row with the background only | 2026-12-12 | Accepted; amends 0111 |
 | [0148](0148-the-cli-tells-a-themes-background.md) | The CLI tells a theme's background | 2026-12-12 | Accepted; builds on 0133 |
 | [0149](0149-a-link-opens-the-linked-task-itself.md) | A link opens the linked task itself | 2026-12-13 | Accepted; amends 0097 |
+| [0150](0150-the-tui-sets-the-terminals-background-to-the-themes.md) | The TUI sets the terminal's background to the theme's | 2026-12-13 | Accepted; amends 0133 and 0110 |

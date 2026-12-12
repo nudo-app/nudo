@@ -154,6 +154,13 @@ impl Theme {
         Some((paint(background), paint(text)))
     }
 
+    /// The theme's background as the terminal is told it (ADR 0150), under the conditions of
+    /// [`Theme::canvas`].
+    pub fn canvas_rgb(self) -> Option<(u8, u8, u8)> {
+        self.canvas_text?;
+        self.background
+    }
+
     /// Why the theme's background is not painted although `tui.background` asks for it.
     pub fn unpainted(self) -> Option<Unpainted> {
         self.unpainted
