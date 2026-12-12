@@ -11,6 +11,7 @@ use ratatui::layout::{Margin, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
+use super::add_row::DraftLayout;
 use super::detail_comments::{self, ButtonSpot, CommentsProps, LaidComments};
 use super::detail_deps::Unloaded;
 use super::detail_labels::{self, LabelSpot};
@@ -19,15 +20,18 @@ use super::detail_margin::{Edge, on_screen_lines, reach_the_margin, tab_edges};
 use super::detail_paint;
 use super::detail_question;
 use super::detail_section::{SECTION_LEAD, section_header};
+use super::detail_subtasks::settle_draft;
 use super::detail_table::{HeaderTable, is_boxed};
 use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, bar_against_frame, button_on_frame, panel};
 use super::pills::stage_in;
 use super::task_row::{check_and_title, title_spans};
 use super::text_selection;
-use crate::tui::app::frame_map::{DetailButton, Nav, PanelMap, PanelScroll, ScrollPanel};
-use crate::tui::app::select::{DetailText, Link, Selection, TextRow};
-use crate::tui::app::{CommentAnchor, DetailItem};
+use crate::tui::app::frame_map::{
+    DetailButton, DraftDrawn, Nav, PanelMap, PanelScroll, ScrollPanel,
+};
+use crate::tui::app::select::{DetailText, Link, Selection};
+use crate::tui::app::{CommentAnchor, DetailItem, Input};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::links::TaskRefs;
@@ -56,6 +60,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     /// How many of all its subtasks are still open, and how many there are, those the completed
     /// filter hides included.
     pub subtask_counts: (usize, usize),
+    /// The new-subtask input being typed, drawn after the last subtask.
+    pub draft: Option<&'a Input>,
     /// The subtask, the comment or the link the keys act on.
     pub highlighted: Option<DetailItem>,
     /// The option picked for an open question, not sent yet.
@@ -104,6 +110,8 @@ pub(in crate::tui) struct DetailMap {
     pub labels: Vec<(Rect, String)>,
     /// Where the buttons of the comments are, those on screen.
     pub detail_buttons: Vec<(Rect, DetailButton)>,
+    /// What the draft of a new subtask drew, if one is open and on screen.
+    pub draft: Option<DraftDrawn>,
     pub nav: Option<(Rect, Nav)>,
     /// Its scrollbar, when the text does not fit.
     pub scrollbar: Option<PanelScroll>,
@@ -127,17 +135,8 @@ struct Laid {
     hyperlinks: Vec<Hyperlink>,
     /// The lines that are the detail's own boxes and rules, which reach the margin.
     edges: Vec<(usize, Edge)>,
-}
-
-/// The rows to select and copy from `lines`, the title's last line as `title_text` says
-/// (the line without the labels beside it), if it does.
-fn text_rows(lines: &[DetailLine], title_text: Option<&(usize, Line<'static>)>) -> Vec<TextRow> {
-    (lines.iter().enumerate())
-        .map(|(at, (line, join))| match title_text {
-            Some((title, plain)) if *title == at => TextRow::new(plain, *join),
-            _ => TextRow::new(line, *join),
-        })
-        .collect()
+    /// The draft of a new subtask: its first line and how it was laid out.
+    draft: Option<(usize, DraftLayout)>,
 }
 
 impl DetailPane<'_> {
@@ -157,7 +156,11 @@ impl DetailPane<'_> {
                 height: inner.height.saturating_sub(1),
                 ..inner
             };
-            (nav, inner, self.lines(inner.width as usize))
+            (
+                nav,
+                inner,
+                self.lines(inner.width as usize, inner.height as usize),
+            )
         } else {
             let (inner, laid) = self.unframed(area);
             (None, inner, laid)
@@ -171,16 +174,18 @@ impl DetailPane<'_> {
             buttons,
             hyperlinks,
             edges,
+            draft,
         } = laid;
         let refs = self.link_refs();
         let links = links_in(&lines, &refs, &hyperlinks, self.theme.markdown().task_link);
-        let rows = text_rows(&lines, title_text.as_ref());
+        let rows = detail_paint::text_rows(&lines, title_text.as_ref());
         let fits = detail_paint::all_fit(&lines, inner.width);
         let total = detail_paint::rows(&lines, fits, inner.width);
         let last = total.saturating_sub(inner.height as usize);
         let height = usize::from(inner.height);
         let in_step = total == rows.len();
         let (chosen, scroll) = self.scroll_to(&links, [&ids, &clicks], last, height, in_step);
+        let (scroll, draft) = settle_draft(draft, (&lines, in_step), scroll, inner);
         detail_paint::paint(&lines, fits, inner, scroll, buf);
         let buttons = detail_comments::one_add_button(buttons, inner, scroll, buf);
         // A scrollbar on the frame keeps the right margin, a cell between it and the boxes.
@@ -241,6 +246,7 @@ impl DetailPane<'_> {
             items,
             labels,
             detail_buttons,
+            draft,
             nav,
             scrollbar,
         }
@@ -314,7 +320,7 @@ impl DetailPane<'_> {
             width: (inner.width + 1).min(area.width.saturating_sub(1)),
             ..inner
         };
-        let laid = self.lines(wide.width as usize);
+        let laid = self.lines(wide.width as usize, wide.height as usize);
         let fits = detail_paint::all_fit(&laid.lines, wide.width);
         let total = detail_paint::rows(&laid.lines, fits, wide.width);
         if total <= usize::from(wide.height) {
@@ -325,12 +331,15 @@ impl DetailPane<'_> {
             width: inner.width.saturating_sub(1),
             ..inner
         };
-        (inner, self.lines(inner.width as usize))
+        (
+            inner,
+            self.lines(inner.width as usize, inner.height as usize),
+        )
     }
 
     /// Every line of the detail, `width` columns wide: the title, its labels and the table of
     /// its fields, the subtasks if it has any, the notes and the comments.
-    fn lines(&self, width: usize) -> Laid {
+    fn lines(&self, width: usize, height: usize) -> Laid {
         let (mut lines, labels, title_text) = detail_labels::title_with_labels(
             self.title_lines(width),
             self.task,
@@ -358,23 +367,12 @@ impl DetailPane<'_> {
         lines.extend(header);
         ids.extend(header_ids);
         ids.resize(lines.len(), None);
-        let mut gap_clicks = Vec::new();
         let subtasks_at = lines.len();
-        if self.subtask_counts.1 > 0 {
-            edges.extend(tab_edges(subtasks_at + SECTION_LEAD, width));
-            for (line, id, click) in self.subtask_lines(width) {
-                lines.push(line);
-                ids.push(id);
-                gap_clicks.push(click);
-            }
-        }
-        // The comfortable subtasks end on a line of their own, which stands for the
-        // notes' blank line above their header.
-        let lead = if self.subtask_counts.1 == 0 || self.density == Density::Compact {
-            SECTION_LEAD
-        } else {
-            SECTION_LEAD - 1
-        };
+        let subtasks = self.subtask_section(subtasks_at, width, height);
+        edges.extend(subtasks.edges);
+        lines.extend(subtasks.lines);
+        ids.extend(subtasks.items);
+        let lead = subtasks.lead;
         edges.extend(tab_edges(lines.len() + lead, width));
         let (notes, note_links) = self.notes_lines(width, lines.len(), lead);
         let remote_links = hyperlink::count(&hyperlinks);
@@ -410,7 +408,7 @@ impl DetailPane<'_> {
         header_buttons.extend(comment_buttons);
         let buttons = header_buttons;
         let mut clicks = ids.clone();
-        clicks[subtasks_at..subtasks_at + gap_clicks.len()].copy_from_slice(&gap_clicks);
+        clicks[subtasks_at..subtasks_at + subtasks.clicks.len()].copy_from_slice(&subtasks.clicks);
         Laid {
             lines,
             items: ids,
@@ -420,6 +418,7 @@ impl DetailPane<'_> {
             buttons,
             hyperlinks,
             edges,
+            draft: subtasks.draft,
         }
     }
 
@@ -515,6 +514,7 @@ mod tests {
                 subtasks.len(),
             ),
             subtasks,
+            draft: None,
             highlighted: None,
             picked: None,
             reveal: false,

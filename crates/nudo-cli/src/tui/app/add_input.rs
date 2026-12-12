@@ -22,6 +22,41 @@ impl App {
         }
     }
 
+    /// The input of a new subtask of the open task, which the detail draws after its last
+    /// subtask (ADR 0139), with the input open or under the labels popup.
+    pub(in crate::tui) fn subtask_draft(&self) -> Option<&Input> {
+        let (Modal::Input(input) | Modal::AddLabels { input, .. }) = &self.modal else {
+            return None;
+        };
+        let InputKind::Add {
+            parent: Some(parent),
+            ..
+        } = input.kind
+        else {
+            return None;
+        };
+        (self.open_task()?.id == parent).then_some(input)
+    }
+
+    /// Drops the input of a new subtask whose task is no longer the open one: a change from
+    /// another client deleted or moved it, so the detail has no place for the draft.
+    pub(super) fn drop_orphan_subtask_draft(&mut self) {
+        let (Modal::Input(input) | Modal::AddLabels { input, .. }) = &self.modal else {
+            return;
+        };
+        let InputKind::Add {
+            parent: Some(parent),
+            ..
+        } = input.kind
+        else {
+            return;
+        };
+        if self.open_task().is_none_or(|task| task.id != parent) {
+            self.modal = Modal::None;
+            self.set_status(fl!("tui-add-parent-gone"), true);
+        }
+    }
+
     /// Takes the labels of the project the new-task input was opened for, if that input is
     /// still open for that project: a late answer for another one is ignored. They go
     /// most-used first, ties by name, and keep that order while the input is open.

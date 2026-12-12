@@ -1242,39 +1242,6 @@ fn the_add_input_shows_the_project_it_adds_to() {
     let screen = render(&mut f.app, 60, 12);
     assert!(screen.contains("○ Inbox ›"), "{screen}");
     f.app.handle_key(key(KeyCode::Esc));
-
-    // A subtask: its parent's project.
-    f.app.handle_key(key(KeyCode::Char('3')));
-    let id = task_called(&f.app, "other today");
-    select(&mut f.app, id);
-    f.app.handle_key(key(KeyCode::Right));
-    f.app.handle_key(key(KeyCode::Char('a')));
-    let screen = render(&mut f.app, 100, 20);
-    assert!(
-        screen.contains(&format!("New subtask  other  (0/{MAX_TITLE_CHARS}")),
-        "{screen}"
-    );
-}
-
-#[test]
-fn the_project_pill_goes_before_the_counter_when_room_is_short() {
-    let mut f = fixture();
-    select(&mut f.app, f.today);
-    f.app.handle_key(key(KeyCode::Right));
-    f.app.handle_key(key(KeyCode::Char('a')));
-    type_text(&mut f.app, "abc");
-    // Room for the counter and the pill, not for the explanation.
-    let screen = render(&mut f.app, 50, 12);
-    assert!(
-        screen.contains(&format!("New subtask  nudo  (3/{MAX_TITLE_CHARS}): abc")),
-        "{screen}"
-    );
-    // Room for the counter only.
-    let screen = render(&mut f.app, 30, 12);
-    assert!(
-        screen.contains(&format!("New subtask (3/{MAX_TITLE_CHARS}): abc")),
-        "{screen}"
-    );
 }
 
 #[test]

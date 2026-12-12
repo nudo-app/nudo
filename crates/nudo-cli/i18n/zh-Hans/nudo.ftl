@@ -542,6 +542,7 @@ tui-error-open-in-stage = 其阶段为“{ $stage }”：只有无阶段、需�
 tui-error-parent-unsupported = 此 nudod 不支持更改父任务；请更新它
 tui-error-has-subtasks = 该任务有子任务，因此不能成为子任务
 tui-error-subtask-has-no-subtasks = 子任务不能再有子任务
+tui-add-parent-gone = 该任务已不再打开：子任务已丢弃
 tui-error-title-empty = 标题为空
 tui-error-completed-no-order = 已完成的任务没有手动顺序
 tui-error-order-in-project = 顺序在项目内设置；请先打开一个项目

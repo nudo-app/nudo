@@ -178,10 +178,10 @@ impl Input {
         Self { kind, field }
     }
 
-    /// Whether it is the draft of a new top-level task, which is typed in the list (ADR 0138)
-    /// and not in the footer.
+    /// Whether it is the draft of a new task, which is typed in the list or, for a subtask,
+    /// in the detail (ADR 0138, 0139), and not in the footer.
     pub fn is_draft(&self) -> bool {
-        matches!(self.kind, InputKind::Add { parent: None, .. })
+        matches!(self.kind, InputKind::Add { .. })
     }
 
     /// The button of the row below a new-task input that has the focus.
@@ -396,8 +396,8 @@ impl Modal {
     }
 
     /// Whether what is behind it darkens: a question or an input in the footer, which hold
-    /// every key as a popup does. The draft of a new task is typed in the list, which it
-    /// leaves as it is (ADR 0138).
+    /// every key as a popup does. The draft of a new task is typed in the list, or in the
+    /// detail for a subtask, which it leaves as they are (ADR 0138, 0139).
     pub fn dims_main(&self) -> bool {
         match self {
             Self::Confirm(_) => true,

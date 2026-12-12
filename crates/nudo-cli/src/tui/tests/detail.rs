@@ -797,3 +797,163 @@ fn a_completed_subtask_shows_neither_its_date_nor_waiting() {
         "{screen}"
     );
 }
+
+/// The detail of the task `f.today`, with the keys on it.
+fn focused_detail() -> Fixture {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    f
+}
+
+/// The line of the screen that has `text`.
+fn line_of(screen: &str, text: &str) -> usize {
+    (screen.lines())
+        .position(|l| l.contains(text))
+        .unwrap_or_else(|| panic!("no {text} in:\n{screen}"))
+}
+
+#[test]
+fn a_in_the_detail_drafts_after_the_last_subtask() {
+    let mut f = focused_detail();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let screen = render(&mut f.app, 100, 30);
+    let (sub, draft) = (line_of(&screen, "a subtask"), line_of(&screen, "brand new"));
+    assert!(sub < draft, "{screen}");
+    assert!(draft < line_of(&screen, "NOTES"), "{screen}");
+    // It is a row like the subtask's, with its check and the buttons under it.
+    let row = screen.lines().nth(draft).unwrap();
+    assert!(row.contains("○ brand new"), "{screen}");
+    assert!(
+        screen.lines().nth(draft + 1).unwrap().contains("@today"),
+        "{screen}"
+    );
+    // Nothing is darkened or highlighted, the footer has the keys, and the cursor is in it.
+    assert!(!f.app.modal().dims_main());
+    assert!(
+        !screen
+            .lines()
+            .any(|l| l.contains('▌') && l.contains("a subtask"))
+    );
+    assert!(screen.contains("enter adds another"), "{screen}");
+    let map = f.app.frame_map();
+    assert!(map.text_cursor.is_some_and(|at| usize::from(at.y) == draft));
+    assert!(
+        map.input_area
+            .is_some_and(|area| usize::from(area.y) == draft)
+    );
+    assert_eq!(map.add_chips.len(), 4);
+    // Its lines select no subtask when clicked.
+    let items = map.detail_items.as_ref().unwrap();
+    let inner = items.inner;
+    let at = usize::from(u16::try_from(draft).unwrap() - inner.y);
+    assert_eq!(items.lines[at], None);
+}
+
+#[test]
+fn a_task_with_no_subtasks_shows_the_section_with_the_draft() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Right));
+    let before = render(&mut f.app, 100, 30);
+    assert!(!before.contains("SUBTASKS"), "{before}");
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "first one");
+    for density in [
+        nudo_core::config::Density::Compact,
+        nudo_core::config::Density::Comfortable,
+    ] {
+        f.app.set_density(density);
+        let screen = render(&mut f.app, 100, 30);
+        assert!(screen.contains("SUBTASKS"), "{screen}");
+        assert!(
+            line_of(&screen, "SUBTASKS") < line_of(&screen, "first one"),
+            "{screen}"
+        );
+        assert!(
+            line_of(&screen, "first one") < line_of(&screen, "NOTES"),
+            "{screen}"
+        );
+    }
+    // Closed, the section goes again.
+    f.app.handle_key(key(KeyCode::Esc));
+    assert!(!render(&mut f.app, 100, 30).contains("SUBTASKS"));
+}
+
+#[test]
+fn the_draft_stays_empty_after_a_subtask_is_added() {
+    let mut f = focused_detail();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let effect = f.app.handle_key(key(KeyCode::Enter));
+    assert!(matches!(
+        effect,
+        Some(Effect::Add { parent: Some(parent), .. }) if parent == f.today
+    ));
+    f.app.take_added().unwrap();
+    // The server's answer: the new subtask.
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.push(task("brand new", f.nudo, None, Some(f.today)));
+    set_tasks(&mut f.app, tasks);
+    let screen = render(&mut f.app, 100, 30);
+    // It shows above, and the draft, empty, stays below it.
+    let added = line_of(&screen, "brand new");
+    assert!(line_of(&screen, "a subtask") < added, "{screen}");
+    let draft = (screen.lines().enumerate())
+        .skip(added + 1)
+        .find_map(|(n, l)| l.contains('○').then_some(n))
+        .unwrap_or_else(|| panic!("no draft in:\n{screen}"));
+    assert!(draft < line_of(&screen, "NOTES"), "{screen}");
+    assert!(matches!(
+        f.app.modal(),
+        Modal::Input(i) if i.field.text().is_empty() && i.draft().is_some()
+    ));
+}
+
+#[test]
+fn a_draft_whose_parent_closes_is_dropped_with_a_message() {
+    let mut f = focused_detail();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "orphan");
+    render(&mut f.app, 100, 30);
+    // Another client deletes the open task.
+    let tasks = (f.app.data().tasks().iter())
+        .filter(|t| t.id != f.today && t.id != f.child)
+        .cloned()
+        .collect();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(*f.app.modal(), Modal::None);
+    let status = f.app.chrome().status().expect("the reason");
+    assert!(status.error);
+    assert_eq!(
+        status.text,
+        "The task is no longer open: the subtask was discarded"
+    );
+    // A change that leaves the task open keeps the draft.
+    let mut f = focused_detail();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "kept");
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.push(task("another", f.nudo, None, None));
+    set_tasks(&mut f.app, tasks);
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "kept"));
+}
+
+#[test]
+fn a_long_detail_scrolls_to_keep_the_draft_in_sight() {
+    let mut f = focused_detail();
+    let mut tasks = f.app.data().tasks().to_vec();
+    for n in 0..12 {
+        tasks.push(task(&format!("more {n}"), f.nudo, None, Some(f.today)));
+    }
+    set_tasks(&mut f.app, tasks);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "at the end");
+    let screen = render(&mut f.app, 100, 16);
+    assert!(screen.contains("at the end"), "{screen}");
+    assert!(screen.contains("@today"), "{screen}");
+}

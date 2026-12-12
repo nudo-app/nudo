@@ -133,7 +133,6 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         let x = (footer_area.x + column).min(footer_area.right().saturating_sub(1));
         frame.set_cursor_position((x, footer_area.y + row));
     }
-    map.add_chips.extend(footer.chips(footer_area));
     map.input_area = map.input_area.or_else(|| footer.input_area(footer_area));
     footer::paint_band(
         frame.buffer_mut(),
@@ -235,6 +234,7 @@ pub(in crate::tui) fn draw_detail(
         return;
     };
     let all = app.subtasks(task.id);
+    let draft = app.subtask_draft();
     let detail = DetailPane {
         task,
         stages: app.data().stage_defs(task.project_id),
@@ -242,7 +242,8 @@ pub(in crate::tui) fn draw_detail(
         parent: task.parent_id.and_then(|id| app.task(id)),
         subtask_counts: (all.iter().filter(|t| !t.is_completed()).count(), all.len()),
         subtasks: all,
-        highlighted: app.detail().item(),
+        draft,
+        highlighted: app.detail().item().filter(|_| draft.is_none()),
         picked: app.detail().picked(),
         refs: app.task_refs(task),
         unloaded: detail_deps::unloaded(app, task),
@@ -266,6 +267,7 @@ pub(in crate::tui) fn draw_detail(
     map.detail_items = drawn.items;
     map.detail_labels = drawn.labels;
     map.detail_buttons = drawn.detail_buttons;
+    map.take_draft(drawn.draft);
     map.scrollbars.extend(drawn.scrollbar);
     if drawn.nav.is_some() {
         map.nav = drawn.nav;
@@ -419,10 +421,6 @@ impl TaskSource for App {
 
 /// What the footer shows: the input or question that is open, a message, or the keys.
 fn footer_props(app: &App) -> FooterProps<'_> {
-    let add_target = match app.modal() {
-        Modal::Input(input) | Modal::AddLabels { input, .. } => app.add_target_name(input),
-        _ => None,
-    };
     FooterProps {
         modal: app.modal(),
         status: app.chrome().status(),
@@ -436,9 +434,7 @@ fn footer_props(app: &App) -> FooterProps<'_> {
             )
         }),
         key_hints: app.chrome().key_hints(),
-        add_target,
         theme: app.chrome().theme(),
-        icons: app.chrome().icons(),
     }
 }
 

@@ -475,9 +475,13 @@ pub(super) fn date_buttons_parse() {
 /// shown, and past the narrowest sizes the typed text is on the screen, which means the
 /// prompt left room for it.
 fn assert_input_footer_fits(name: &str, app: &mut App, typed: &str) {
-    // The draft of a new task is typed in the list, wherever it is on the screen.
-    let draft = name.starts_with("add");
-    assert_input_fits(name, app, typed, |screen, height| {
+    // The draft of a new task is typed in the list, and a subtask's in the detail: wherever
+    // it is on the screen.
+    let draft = name.starts_with("add") || name.starts_with("subtask");
+    // The detail has no room for the draft on a screen that is not tall: the footer keeps its
+    // keys.
+    let room = if name.starts_with("subtask") { 16 } else { 0 };
+    assert_input_fits(name, app, (typed, room), |screen, height| {
         if draft {
             screen.to_string()
         } else {
@@ -489,7 +493,7 @@ fn assert_input_footer_fits(name: &str, app: &mut App, typed: &str) {
 /// The search with `typed` in it fits every size, and past the narrowest sizes the typed
 /// text is in the header, where it is typed.
 fn assert_search_fits(app: &mut App, typed: &str) {
-    assert_input_fits("search", app, typed, |screen, _| {
+    assert_input_fits("search", app, (typed, 0), |screen, _| {
         let header = screen.lines().take_while(|l| !l.trim().is_empty());
         header.collect::<Vec<_>>().join("\n")
     });
@@ -497,8 +501,13 @@ fn assert_search_fits(app: &mut App, typed: &str) {
 
 /// The input `name` with `typed` in it fits every size, with or without a slow write
 /// shown, and past the narrowest sizes `typed` is in the part of the screen that `part`
-/// picks out of it (given its height).
-fn assert_input_fits(name: &str, app: &mut App, typed: &str, part: impl Fn(&str, u16) -> String) {
+/// picks out of it (given its height), on a screen at least `room` rows high.
+fn assert_input_fits(
+    name: &str,
+    app: &mut App,
+    (typed, room): (&str, u16),
+    part: impl Fn(&str, u16) -> String,
+) {
     for slow in [false, true] {
         app.set_slow_write(slow);
         for width in WIDTHS {
@@ -507,7 +516,7 @@ fn assert_input_fits(name: &str, app: &mut App, typed: &str, part: impl Fn(&str,
                 assert_fits(&screen, width, name);
                 let shown = part(&screen, height);
                 assert!(
-                    width < 40 || shown.contains(typed),
+                    width < 40 || height < room || shown.contains(typed),
                     "{name} at {width}x{height} (slow write: {slow}):\n{screen}"
                 );
             }

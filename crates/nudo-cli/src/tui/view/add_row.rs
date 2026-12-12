@@ -1,7 +1,8 @@
-//! The draft row of a new task in the list (ADR 0138): the row the task will have once it is
+//! The draft row of a new task (ADR 0138, 0139): the row the task will have once it is
 //! saved, being typed where it will appear, with the buttons of its date and its labels
-//! under it. It is not one of the list's rows: the list puts it among its items at the place
-//! `ListView::draft_slot` gives, every frame.
+//! under it. A task's is not one of the list's rows: the list puts it among its items at the
+//! place `ListView::draft_slot` gives, every frame. A subtask's goes at the end of the open
+//! task's subtasks in the detail ([`subtask`]).
 
 use nudo_core::config::Density;
 use ratatui::layout::{Position, Rect};
@@ -14,14 +15,17 @@ use super::row_layout::{
     ListItem, ListRows, PROJECT_SEPARATOR, RowContext, ids_width, left_width, pill_room, title_left,
 };
 use crate::tui::app::frame_map::DraftDrawn;
-use crate::tui::app::{Chip, DraftRow, Row};
+use crate::tui::app::{Chip, DraftRow, Input, Row};
 use crate::tui::components::text_input::InputDrawn;
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::text::{to_u16, truncate};
+use crate::tui::shared::theme::Theme;
 
-/// Columns before the text of a continuation line, and before the buttons: the bar, the
-/// indent and the check of a task row, which the title hangs from.
+/// Columns after the bar's before the text of a continuation line, and before the buttons,
+/// in the list: the indent and the check of a task row, which the title hangs from.
 const INDENT: usize = 3;
+/// The same in the detail, where a subtask has no indent before its check.
+const SUBTASK_INDENT: usize = 2;
 /// Most rows the buttons may take, as under the footer's input.
 const CHIP_ROWS_MAX: usize = 4;
 
@@ -38,6 +42,8 @@ pub(super) struct DraftLayout {
     drawn: InputDrawn,
     /// The buttons, placed within the row.
     chips: Vec<(Rect, Chip)>,
+    /// Columns after the first, the bar's, that the text and the buttons start at.
+    indent: usize,
 }
 
 impl DraftLayout {
@@ -46,9 +52,9 @@ impl DraftLayout {
     pub(super) fn drawn(&self, area: Rect, offset: i32) -> DraftDrawn {
         let at = |rect: Rect| on_screen(area, offset, rect);
         let text = Rect::new(
-            to_u16(INDENT),
+            to_u16(self.indent),
             0,
-            area.width.saturating_sub(to_u16(INDENT)),
+            area.width.saturating_sub(to_u16(self.indent)),
             to_u16(self.text_rows),
         );
         DraftDrawn {
@@ -143,7 +149,6 @@ fn layout(draft: &DraftRow, rows: &ListRows, height: usize) -> DraftLayout {
         global,
         ..
     } = rows.context;
-    let (input, width) = (draft.input, rows.width);
     // After the check go the project, in the views that mix them, and the room of the id.
     let mut prompt = Vec::new();
     let mut start = ids_width(ids);
@@ -156,11 +161,62 @@ fn layout(draft: &DraftRow, rows: &ListRows, height: usize) -> DraftLayout {
         prompt.push(Span::raw(" "));
     }
     prompt.push(Span::raw(" ".repeat(ids_width(ids))));
+    let shape = Shape {
+        theme,
+        indent: INDENT,
+        bar: true,
+        width: rows.width,
+        height,
+    };
+    build(draft.input, prompt, start, &shape)
+}
 
+/// The draft of a new subtask laid out as one of the open task's subtasks in the detail,
+/// `width` columns wide, in a detail `height` lines tall: with no bar, as nothing is
+/// highlighted while typing.
+pub(super) fn subtask(
+    input: &Input,
+    (theme, ids): (Theme, bool),
+    width: usize,
+    height: usize,
+) -> DraftLayout {
+    let shape = Shape {
+        theme,
+        indent: SUBTASK_INDENT,
+        bar: false,
+        width,
+        height,
+    };
+    let room = ids_width(ids);
+    build(input, vec![Span::raw(" ".repeat(room))], room, &shape)
+}
+
+#[derive(Clone, Copy)]
+/// How a draft is laid out: in what look, from which column the text starts, with the
+/// selection bar or not, in how much room.
+struct Shape {
+    theme: Theme,
+    /// The columns after the first that the text hangs from.
+    indent: usize,
+    /// Whether the first column has the selection bar.
+    bar: bool,
+    width: usize,
+    height: usize,
+}
+
+/// The lines of `input`, after `prompt` (which takes `start` columns), and its buttons.
+fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape) -> DraftLayout {
+    let Shape {
+        theme,
+        indent,
+        bar,
+        width,
+        height,
+    } = *shape;
     // The buttons take the rows they need, up to a few, and the text the rest. If the dates
     // do not all fit, there are none.
     let room = height.saturating_sub(1).min(CHIP_ROWS_MAX);
-    let wide = width.saturating_sub(INDENT + 1);
+    let wide = width.saturating_sub(indent + 1);
     let placed: Vec<Vec<Placed>> = chip_rows(&Chip::dates(), wide, room)
         .map(|mut dates| {
             let spare = room - dates.len();
@@ -174,23 +230,23 @@ fn layout(draft: &DraftRow, rows: &ListRows, height: usize) -> DraftLayout {
     let shown = input.field.lines(
         prompt,
         start,
-        width.saturating_sub(INDENT + 1).max(1),
+        width.saturating_sub(indent + 1).max(1),
         height.saturating_sub(placed.len()).max(1),
         theme,
     );
 
-    // Each line gets what a task row has before its title: the bar, the indent and the
-    // check on the first, the room of them on the others.
+    // Each line gets what a task row has before its title: the indent and the check on the
+    // first, the room of them on the others.
     let first = shown.drawn.first;
-    let check = Span::styled("○ ", Style::new());
+    let check = Span::styled(format!("{}○ ", " ".repeat(indent - 2)), Style::new());
     let mut lines: Vec<Line<'static>> = (shown.lines.into_iter().enumerate())
         .map(|(n, mut line)| {
             let before = if first + n == 0 {
-                vec![Span::raw(" "), check.clone()]
+                check.clone()
             } else {
-                vec![Span::raw(" ".repeat(INDENT))]
+                Span::raw(" ".repeat(indent))
             };
-            line.spans.splice(1..1, before);
+            line.spans.insert(1, before);
             line
         })
         .collect();
@@ -198,19 +254,25 @@ fn layout(draft: &DraftRow, rows: &ListRows, height: usize) -> DraftLayout {
     let mut chips = Vec::new();
     for row in placed {
         let at = to_u16(lines.len());
-        lines.push(chip_line(theme, input, row, (at, INDENT), &mut chips));
+        lines.push(chip_line(theme, input, row, (at, indent), &mut chips));
     }
     let cursor = input.chip_focus().is_none().then_some((
-        usize::from(shown.cursor.0) + INDENT,
+        usize::from(shown.cursor.0) + indent,
         usize::from(shown.cursor.1),
     ));
+    let text = Text::from(lines);
     DraftLayout {
-        height: lines.len(),
-        text: with_selection_bar(Text::from(lines), theme),
+        height: text.lines.len(),
+        text: if bar {
+            with_selection_bar(text, theme)
+        } else {
+            text
+        },
         text_rows,
         cursor,
         drawn: shown.drawn,
         chips,
+        indent,
     }
 }
 

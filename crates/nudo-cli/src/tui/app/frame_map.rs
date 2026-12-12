@@ -24,7 +24,7 @@ use crate::tui::components::text_input::InputDrawn;
 pub struct FrameMap {
     pub sidebar: Option<PanelMap<View>>,
     /// Where the text cursor is, while the sidebar's search or the draft of a new task in
-    /// the list is open.
+    /// the list or the detail is open.
     pub text_cursor: Option<Position>,
     /// The row each line of the list shows.
     pub list: Option<PanelMap<usize>>,
@@ -56,8 +56,8 @@ pub struct FrameMap {
     pub dashboard_close: Option<Rect>,
     /// The dashboard's tabs, and the `‹` and `›` beside them, with the tab each picks.
     pub dashboard_tabs: Vec<(Rect, usize)>,
-    /// The buttons of the row below the new-task input, in the order of the row, when it
-    /// was drawn.
+    /// The buttons of the row below the draft of a new task, in the order of the row, when
+    /// the list or the detail drew it.
     pub add_chips: Vec<(Rect, Chip)>,
     /// There is room for the detail beside the list, so opening a task leaves the
     /// focus in the list.
@@ -69,11 +69,11 @@ pub struct FrameMap {
     pub detail_scroll: Option<usize>,
     /// The comment at the top of the open task's screen, when it is in the comments.
     pub detail_anchor: Option<CommentAnchor>,
-    /// How the input in the footer, or the draft of a new task in the list, was laid out
-    /// (its first visible row and its wrap), when one was drawn.
+    /// How the input in the footer, or the draft of a new task in the list or of a subtask
+    /// in the detail, was laid out (its first visible row and its wrap), when one was drawn.
     pub input: Option<InputDrawn>,
-    /// Where the rows of the text of the input in the footer, or of the draft in the list, are,
-    /// when one was drawn: a click there moves its cursor.
+    /// Where the rows of the text of the input in the footer, or of the draft in the list or
+    /// the detail, are, when one was drawn: a click there moves its cursor.
     pub input_area: Option<Rect>,
     /// First visible row of the project or the label picker, when it was drawn.
     pub picker_scroll: Option<usize>,

@@ -596,6 +596,7 @@ tui-error-open-in-stage = Её стадия — «{ $stage }»: переключ
 tui-error-parent-unsupported = Этот nudod не поддерживает смену родительской задачи; обновите его
 tui-error-has-subtasks = У этой задачи есть подзадачи, поэтому она не может стать подзадачей
 tui-error-subtask-has-no-subtasks = У подзадачи не может быть подзадач
+tui-add-parent-gone = Задача больше не открыта: подзадача отброшена
 tui-error-title-empty = название пусто
 tui-error-completed-no-order = У выполненных задач нет ручного порядка
 tui-error-order-in-project = Порядок задаётся внутри проекта; откройте один

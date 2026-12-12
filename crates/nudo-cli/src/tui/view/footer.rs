@@ -1,7 +1,5 @@
 //! The bottom rows: the open input or question, a message, or the key hints.
 
-use std::borrow::Cow;
-
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -9,13 +7,10 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
 
-use super::footer_chips::{chip_line, chip_rows, label_rows, more_after_dates};
 use super::hints::{footer_hints, hints, text_hints};
-use super::pills::Pill;
 use crate::tui::app::{Chip, HintContext, Input, InputKind, Modal, Status};
 use crate::tui::components::text_input::InputDrawn;
-use crate::tui::shared::pill;
-use crate::tui::shared::text::{margined, to_u16, truncate, wrap};
+use crate::tui::shared::text::{margined, to_u16, wrap};
 use crate::tui::shared::theme::Theme;
 
 /// Tallest the footer gets, however long its text; it also stays within a third of
@@ -23,8 +18,6 @@ use crate::tui::shared::theme::Theme;
 const FOOTER_MAX_ROWS: usize = 5;
 /// Columns left for typing below which an input prompt is shortened.
 const INPUT_MIN_WIDTH: usize = 20;
-/// Columns the project's name may take in the pill of the add input.
-const INPUT_PILL_MAX: usize = 20;
 
 /// What the footer shows.
 #[allow(
@@ -44,10 +37,7 @@ pub(in crate::tui) struct FooterProps<'a> {
     pub dashboard_hints: Option<Vec<(&'static str, String)>>,
     /// Show the main view's keys when nothing else takes the footer (`tui.key_hints`).
     pub key_hints: bool,
-    /// The project a new task goes to, while the add input is open.
-    pub add_target: Option<Cow<'a, str>>,
     pub theme: Theme,
-    pub icons: bool,
 }
 
 /// The footer, laid out for its width and the rows it may take.
@@ -59,9 +49,6 @@ pub(in crate::tui) struct Footer {
     input: Option<InputDrawn>,
     /// The rows of the input's text, as (first, count) within the footer.
     input_rows: Option<(u16, u16)>,
-    /// The buttons below the new-task input, if it has room for them, with their place
-    /// within the footer.
-    chips: Vec<(Rect, Chip)>,
     /// It holds the keys of the draft of a new task, which say what the list drew with it
     /// (see [`Footer::draft_keys`]).
     keys: bool,
@@ -83,11 +70,11 @@ impl Footer {
             cursor: None,
             input: None,
             input_rows: None,
-            chips: Vec::new(),
             keys: false,
         };
         match props.modal {
-            // The draft of a new task is typed in the list: the footer has its keys.
+            // The draft of a new task is typed in the list, and a subtask's in the detail:
+            // the footer has its keys.
             Modal::Input(input) | Modal::AddLabels { input, .. } if input.is_draft() => {
                 match draft_message(props, text_width, max_rows) {
                     Some(lines) => plain(lines),
@@ -97,26 +84,23 @@ impl Footer {
                     },
                 }
             }
-            // The popup of labels is drawn over the panels; the input stays in the footer.
             // The search is typed in the header.
-            Modal::Input(input) | Modal::AddLabels { input, .. }
-                if input.kind != InputKind::Search =>
-            {
+            Modal::Input(input) if input.kind != InputKind::Search => {
                 match props.status {
                     // A failed save leaves the input open: the error goes above it.
                     Some(Status {
                         text, error: true, ..
                     }) if max_rows > 1 => below(
                         status_lines(text, text_width, 1, props.theme.danger()),
-                        input_footer(props, input, input_width, max_rows - 1),
+                        text_footer(props, input, input.prompt(), input_width, max_rows - 1),
                     ),
                     // A slow save leaves it open too: say why the next `enter` waits. No other
                     // message shows here, so none can stand in for this one.
                     _ if props.slow_write && max_rows > 1 => below(
                         status_lines(&fl!("tui-saving"), text_width, 1, props.theme.warning()),
-                        input_footer(props, input, input_width, max_rows - 1),
+                        text_footer(props, input, input.prompt(), input_width, max_rows - 1),
                     ),
-                    _ => input_footer(props, input, input_width, max_rows),
+                    _ => text_footer(props, input, input.prompt(), input_width, max_rows),
                 }
             }
             Modal::Confirm(confirm) => plain(confirm.lines(text_width, max_rows, props.theme)),
@@ -188,18 +172,6 @@ impl Footer {
         let (first, count) = self.input_rows?;
         Some(Rect::new(area.x, area.y + first, area.width, count).intersection(area))
     }
-
-    /// Where the buttons below the new-task input are on screen once the footer is drawn in
-    /// `area`, in the order of the row.
-    pub(in crate::tui) fn chips(&self, area: Rect) -> Vec<(Rect, Chip)> {
-        self.chips
-            .iter()
-            .map(|(rect, chip)| {
-                let at = Rect::new(area.x + rect.x, area.y + rect.y, rect.width, rect.height);
-                (at.intersection(area), chip.clone())
-            })
-            .collect()
-    }
 }
 
 impl Widget for Footer {
@@ -220,14 +192,6 @@ fn below(mut lines: Vec<Line<'static>>, mut footer: Footer) -> Footer {
         input: footer.input,
         input_rows: (footer.input_rows).map(|(first, count)| (first + to_u16(rows), count)),
         keys: false,
-        chips: (footer.chips.into_iter())
-            .map(|(rect, chip)| {
-                (
-                    Rect::new(rect.x, rect.y + to_u16(rows), rect.width, 1),
-                    chip,
-                )
-            })
-            .collect(),
     }
 }
 
@@ -313,60 +277,6 @@ pub(super) fn paint_band(buf: &mut Buffer, band_area: Rect, footer_area: Rect, t
     }
 }
 
-/// The prompt and the text, wrapped. Past `max_rows` it shows the rows around the
-/// cursor, with `…` in the margin next to hidden ones.
-fn input_footer(props: &FooterProps, input: &Input, width: usize, max_rows: usize) -> Footer {
-    if !matches!(input.kind, InputKind::Add { .. }) {
-        return text_footer(props, input, input.prompt(), width, max_rows);
-    }
-    // The rows of buttons take the rows the text leaves; if the dates do not all fit, there
-    // are none, and the explanation does not offer them. It names the labels only when some
-    // toggle is drawn.
-    let with_labels = input
-        .draft()
-        .is_some_and(|d| d.labels.iter().flatten().next().is_some());
-    let shown = |with| add_footer(props, input, width, max_rows, with);
-    if with_labels && let Some((footer, true)) = shown(true) {
-        return footer;
-    }
-    shown(false).map_or_else(
-        || text_footer(props, input, input.prompt(), width, max_rows),
-        |(footer, _)| footer,
-    )
-}
-
-/// The new-task input with its rows of buttons, and whether a toggle of a label is among
-/// them; `None` if the dates do not fit. `labels` is for the explanation to name them.
-fn add_footer(
-    props: &FooterProps,
-    input: &Input,
-    width: usize,
-    max_rows: usize,
-    labels: bool,
-) -> Option<(Footer, bool)> {
-    let mut footer = text_footer(props, input, input.prompt_with_row(labels), width, max_rows);
-    let room = max_rows.saturating_sub(footer.lines.len());
-    let mut dates = chip_rows(&Chip::dates(), width, room)?;
-    // The labels take the rows the dates leave, and those that do not fit are reached
-    // with the button at the end of the last row.
-    let toggles = label_rows(input, width, room - dates.len());
-    if toggles.is_empty() {
-        let spare = room - dates.len();
-        more_after_dates(input, &mut dates, width, spare);
-    }
-    let drawn = !toggles.is_empty();
-    let focus = input.chip_focus();
-    for placed in dates.into_iter().chain(toggles) {
-        let row = to_u16(footer.lines.len());
-        let line = chip_line(props.theme, input, placed, (row, 0), &mut footer.chips);
-        footer.lines.push(line);
-    }
-    if focus.is_some() {
-        footer.cursor = None;
-    }
-    Some((footer, drawn))
-}
-
 /// The prompt, with `name` and `hint`, and the text, wrapped.
 fn text_footer(
     props: &FooterProps,
@@ -391,37 +301,25 @@ fn text_footer(
         Some(counter) => format!(" ({counter}): "),
         None => ": ".to_string(),
     };
-    // The project a new task goes to, as a pill after the name.
-    let target = (props.add_target.as_deref()).map(|project| truncate(project, INPUT_PILL_MAX));
-    let pill_width = target.as_deref().map_or(0, |t| 1 + pill::width(t));
-    // When the prompt would leave little room to type, the explanation goes first, then
-    // the pill; the counter always stays.
-    let candidates = [(full, true), (short.clone(), true), (short, false)];
-    let fits = |rest: &str, with_pill: bool| {
-        let used = name.width() + rest.width() + if with_pill { pill_width } else { 0 };
-        width.saturating_sub(used) >= INPUT_MIN_WIDTH
-    };
-    let (rest, with_pill) = candidates
-        .iter()
-        .find(|(rest, with_pill)| fits(rest, *with_pill))
+    // When the prompt would leave little room to type, the explanation goes first; the
+    // counter always stays.
+    let candidates = [full, short.clone(), short];
+    let used = |rest: &str| name.width() + rest.width();
+    let rest = (candidates.iter())
+        .find(|rest| width.saturating_sub(used(rest)) >= INPUT_MIN_WIDTH)
         .unwrap_or(&candidates[2])
         .clone();
-    let target = target.filter(|_| with_pill);
-    let prompt_width = name.width() + rest.width() + target.as_deref().map_or(0, |_| pill_width);
+    let prompt_width = used(&rest);
     let prompt_color = if input.field.over_limit() {
         props.theme.danger()
     } else {
         props.theme.accent()
     };
     let prompt_style = Style::new().fg(prompt_color);
-    let mut prompt = vec![Span::styled(name, prompt_style)];
-    if let Some(target) = &target {
-        let (bg, fg) = props.theme.quiet_pill(true);
-        prompt.push(Span::raw(" "));
-        // The target is the app's pill, never a label: a box even with icons.
-        prompt.extend(Pill::auto(target.clone(), bg, fg).spans(props.icons));
-    }
-    prompt.push(Span::styled(rest, prompt_style));
+    let prompt = vec![
+        Span::styled(name, prompt_style),
+        Span::styled(rest, prompt_style),
+    ];
     let shown = input
         .field
         .lines(prompt, prompt_width, width, max_rows, props.theme);
@@ -431,7 +329,6 @@ fn text_footer(
         cursor: Some(shown.cursor),
         input: Some(shown.drawn),
         input_rows: Some((0, rows)),
-        chips: Vec::new(),
         keys: false,
     }
 }
@@ -463,9 +360,7 @@ mod tests {
             hints: IDLE,
             dashboard_hints: None,
             key_hints: true,
-            add_target: None,
             theme: Theme::default(),
-            icons: false,
         }
     }
 
@@ -554,6 +449,28 @@ mod tests {
         // The last column stays free.
         assert_eq!(rows, [" the server is gone ", " and took the task… "]);
         assert_eq!(buf[(1, 0)].fg, Theme::default().danger());
+    }
+
+    #[test]
+    fn the_footer_never_draws_add_chips() {
+        use crate::tui::app::AddDraft;
+        for parent in [None, Some(nudo_core::model::TaskId::now_v7())] {
+            let kind = InputKind::Add {
+                project: None,
+                parent,
+                due_today: false,
+                draft: AddDraft::default(),
+            };
+            let modal = Modal::Input(Input::new(kind, "a long title typed in the draft"));
+            let mut footer = Footer::new(&props(&modal, None), 100, 5);
+            footer.draft_keys(&props(&modal, None), &[]);
+            // Only the keys and the count, in one row, and the cursor is the draft's.
+            assert_eq!(footer.height(), 1);
+            assert_eq!(footer.cursor(), None);
+            let (rows, _) = rows(footer, 100);
+            assert!(rows[0].contains("enter adds"), "{rows:?}");
+            assert!(!rows[0].contains("@today"), "{rows:?}");
+        }
     }
 
     #[test]

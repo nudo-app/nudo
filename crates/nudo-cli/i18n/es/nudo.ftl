@@ -588,6 +588,7 @@ tui-error-open-in-stage = Su etapa es «{ $stage }»: solo se alterna una tarea 
 tui-error-parent-unsupported = Este nudod no admite cambiar la tarea principal; actualízalo
 tui-error-has-subtasks = Esa tarea tiene subtareas, así que no puede serlo
 tui-error-subtask-has-no-subtasks = Una subtarea no puede tener subtareas
+tui-add-parent-gone = La tarea ya no está abierta: se ha descartado la subtarea
 tui-error-title-empty = el título está vacío
 tui-error-completed-no-order = Las tareas completadas no tienen orden manual
 tui-error-order-in-project = El orden se define dentro de un proyecto; abre uno
