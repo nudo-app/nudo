@@ -1,15 +1,17 @@
-//! The popup that chooses the colour of a stage: the twelve pairs of the stage palette as
-//! swatches in two rows, a `#` field for any other colour, and a preview of the stage's mark
-//! with the colours that would be saved. It knows nothing of `App`: it is handed the stage's
-//! name, the colour it shows on this terminal's background and whether that background is
-//! light, and says which colours to save.
+//! The popup that chooses the colour of a stage: the twelve ANSI tones of the theme as
+//! swatches in two rows, painted with the theme (ADR 0137), a `#` field for any other
+//! colour, and a preview of the stage's mark with what would be saved. It knows nothing of
+//! `App`: it is handed the stage's name, its colour on this terminal's background, its tone
+//! and whether that background is light, and says what to save.
 //!
-//! A swatch saves both colours of its pair (`dark`, and `light` for a light background); the
-//! field saves only the colour of the background it is on, the one `--color` or
-//! `--color-light` sets, and keeps the other.
+//! A swatch saves a tone, which the stage then paints with whatever the theme makes of it;
+//! the field saves only the colour of the background it is on, the one `--color` or
+//! `--color-light` sets, and keeps the other, and the stage stops following a tone. Roles
+//! of the theme are not swatches: a stage that has one opens with the swatch of its ANSI
+//! equivalent as the closest, chosen only once the user moves or clicks.
 
-use nudo_core::color::{TONE_COLORS, text_color};
-use nudo_core::model::Rgb;
+use nudo_core::color::{TONE_COLORS, role_fallback};
+use nudo_core::model::{Rgb, StageTone};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::{Position, Rect};
@@ -38,8 +40,8 @@ const BODY_ROWS: usize = 6;
 /// What it saves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Chosen {
-    /// A swatch: the colour for a dark background and the one for a light background.
-    Pair(Rgb, Rgb),
+    /// A swatch: the tone the stage is painted with.
+    Tone(StageTone),
     /// The field on a dark background: the colour `--color` sets.
     Dark(Rgb),
     /// The field on a light background: the colour `--color-light` sets.
@@ -60,8 +62,11 @@ pub struct ColorPicker {
     focus: Focus,
     /// Whether the terminal's background is light, which the field writes the colour of.
     on_light: bool,
-    /// The swatch chosen.
+    /// The swatch the cursor is on.
     swatch: usize,
+    /// The role the stage has, when the swatch is only its closest ANSI tone: until the
+    /// user moves or clicks, `enter` keeps the role.
+    role: Option<StageTone>,
     field: TextInput,
     /// Whether the last `enter` found that the field is not a colour.
     invalid: bool,
@@ -69,12 +74,20 @@ pub struct ColorPicker {
 
 impl ColorPicker {
     /// The picker of a stage called `name` whose colour on this background (`on_light`: a
-    /// light one) is `color`. When it is one of the palette's the swatch starts chosen;
-    /// otherwise the field does, with the colour.
-    pub fn new(name: String, color: Rgb, on_light: bool) -> Self {
-        let at = TONE_COLORS
-            .iter()
-            .position(|pair| pair.dark == color || pair.light == color);
+    /// light one) is `color` and whose tone is `tone`. A tone, or the ANSI equivalent of a
+    /// role, starts with its swatch; with no tone, a colour of the palette does, and any
+    /// other starts in the field, with the colour.
+    pub fn new(name: String, color: Rgb, tone: Option<StageTone>, on_light: bool) -> Self {
+        let ansi = |tone: StageTone| {
+            StageTone::ANSI
+                .iter()
+                .position(|t| *t == role_fallback(tone))
+        };
+        let at = tone.and_then(ansi).or_else(|| {
+            TONE_COLORS
+                .iter()
+                .position(|pair| pair.dark == color || pair.light == color)
+        });
         let field = TextInput::new(&color.to_string()).limited(FIELD_CHARS, Count::All);
         Self {
             name,
@@ -85,6 +98,7 @@ impl ColorPicker {
                 Focus::Field
             },
             swatch: at.unwrap_or(0),
+            role: tone.filter(|tone| tone.is_role()),
             field,
             invalid: false,
         }
@@ -127,6 +141,7 @@ impl ColorPicker {
     pub fn click(&mut self, index: usize) {
         if index < TONE_COLORS.len() {
             self.swatch = index;
+            self.role = None;
             self.focus = Focus::Swatches;
         }
     }
@@ -153,10 +168,7 @@ impl ColorPicker {
 
     fn save(&mut self) -> Outcome<Chosen> {
         match self.focus {
-            Focus::Swatches => {
-                let pair = TONE_COLORS[self.swatch];
-                Outcome::Submit(Chosen::Pair(pair.dark, pair.light))
-            }
+            Focus::Swatches => Outcome::Submit(self.swatch_tone()),
             Focus::Field => match self.preview() {
                 Some(chosen) => Outcome::Submit(chosen),
                 None => {
@@ -169,6 +181,7 @@ impl ColorPicker {
 
     fn move_swatch(&mut self, code: KeyCode) -> Outcome<Chosen> {
         let last = TONE_COLORS.len() - 1;
+        let before = self.swatch;
         self.swatch = match code {
             KeyCode::Left | KeyCode::Char('h') => self.swatch.saturating_sub(1),
             KeyCode::Right | KeyCode::Char('l') => (self.swatch + 1).min(last),
@@ -176,6 +189,9 @@ impl ColorPicker {
             KeyCode::Down | KeyCode::Char('j') => (self.swatch + PER_ROW).min(last),
             _ => self.swatch,
         };
+        if self.swatch != before {
+            self.role = None;
+        }
         Outcome::Consumed
     }
 
@@ -192,14 +208,17 @@ impl ColorPicker {
         }
     }
 
-    /// What `enter` would save: the pair of the swatch, or the colour in the field, when it
+    /// What `enter` on the swatches saves: the role the stage has while the cursor is still
+    /// on its closest swatch, else the tone of the swatch.
+    fn swatch_tone(&self) -> Chosen {
+        Chosen::Tone(self.role.unwrap_or(StageTone::ANSI[self.swatch]))
+    }
+
+    /// What `enter` would save: the tone of the swatch, or the colour in the field, when it
     /// is one, as that of this background.
     fn preview(&self) -> Option<Chosen> {
         match self.focus {
-            Focus::Swatches => {
-                let pair = TONE_COLORS[self.swatch];
-                Some(Chosen::Pair(pair.dark, pair.light))
-            }
+            Focus::Swatches => Some(self.swatch_tone()),
             Focus::Field => self.parsed().map(|color| {
                 if self.on_light {
                     Chosen::Light(color)
@@ -271,22 +290,17 @@ impl ColorPicker {
         (popup, cells)
     }
 
-    /// A swatch: its colour for this background, with a `✓` on the chosen one while the
-    /// keys are on the swatches and a `·` while they are in the field.
+    /// A swatch: the colour the theme gives its tone, with a `✓` on the chosen one while the
+    /// keys are on the swatches and a `·` while they are in the field. The closest one to a
+    /// role is marked `≈` instead of `✓` until something else is chosen.
     fn draw_swatch(&self, frame: &mut Frame, cell: Rect, index: usize, theme: Theme) {
         if cell.is_empty() {
             return;
         }
-        let pair = TONE_COLORS[index];
-        let shown = if theme.is_light() {
-            pair.light
-        } else {
-            pair.dark
-        };
-        let style = Style::new()
-            .bg(theme.rgb_color(shown))
-            .fg(theme.rgb_color(text_color(shown)));
+        let bg = theme.tone_color(StageTone::ANSI[index]);
+        let style = Style::new().bg(bg).fg(theme.pill_text(bg));
         let mark = match (index == self.swatch, self.focus) {
+            (true, Focus::Swatches) if self.role.is_some() => "≈",
             (true, Focus::Swatches) => "✓",
             (true, Focus::Field) => "·",
             (false, _) => " ",
@@ -302,17 +316,12 @@ impl ColorPicker {
             return Line::styled(truncate(&self.name, room), theme.dim());
         };
         let (shown, values) = match chosen {
-            Chosen::Pair(dark, light) => (
-                if theme.is_light() { light } else { dark },
-                fl!(
-                    "tui-color-both",
-                    dark = dark.to_string(),
-                    light = light.to_string()
-                ),
-            ),
-            Chosen::Dark(color) | Chosen::Light(color) => (color, format!("#{color}")),
+            Chosen::Tone(tone) => (theme.tone_color(tone), tone.to_string()),
+            Chosen::Dark(color) | Chosen::Light(color) => {
+                (theme.rgb_color(color), format!("#{color}"))
+            }
         };
-        let style = Style::new().fg(theme.rgb_color(shown));
+        let style = Style::new().fg(shown);
         let name = truncate(&self.name, room.saturating_sub(values.width() + 4));
         Line::from(vec![
             Span::styled(format!("● {name}"), style),
@@ -348,27 +357,27 @@ mod tests {
     }
 
     fn opened() -> ColorPicker {
-        ColorPicker::new("Ready".into(), TONE_COLORS[0].dark, false)
+        ColorPicker::new("Ready".into(), TONE_COLORS[0].dark, None, false)
     }
 
     #[test]
     fn a_colour_of_the_palette_starts_with_its_swatch_chosen() {
-        let picker = ColorPicker::new("x".into(), TONE_COLORS[4].dark, false);
+        let picker = ColorPicker::new("x".into(), TONE_COLORS[4].dark, None, false);
         assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 4));
         // The light colour of a pair is its pair too.
-        let picker = ColorPicker::new("x".into(), TONE_COLORS[7].light, true);
+        let picker = ColorPicker::new("x".into(), TONE_COLORS[7].light, None, true);
         assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 7));
     }
 
     #[test]
     fn a_light_background_opens_with_the_light_colour_in_the_field() {
-        let picker = ColorPicker::new("x".into(), Rgb::new(9, 8, 7), true);
+        let picker = ColorPicker::new("x".into(), Rgb::new(9, 8, 7), None, true);
         assert_eq!((picker.focus(), picker.text()), (Focus::Field, "090807"));
     }
 
     #[test]
     fn any_other_colour_starts_in_the_field_with_it() {
-        let picker = ColorPicker::new("x".into(), Rgb::new(1, 2, 3), false);
+        let picker = ColorPicker::new("x".into(), Rgb::new(1, 2, 3), None, false);
         assert_eq!(picker.focus(), Focus::Field);
         assert_eq!(picker.text(), "010203");
     }
@@ -410,14 +419,55 @@ mod tests {
     }
 
     #[test]
-    fn enter_on_a_swatch_saves_both_colours_of_its_pair() {
+    fn a_swatch_saves_a_tone() {
         let mut picker = opened();
         press(&mut picker, KeyCode::Right);
-        let pair = TONE_COLORS[1];
         assert_eq!(
             press(&mut picker, KeyCode::Enter),
-            Outcome::Submit(Chosen::Pair(pair.dark, pair.light))
+            Outcome::Submit(Chosen::Tone(StageTone::Green))
         );
+        picker.click(9);
+        assert_eq!(
+            press(&mut picker, KeyCode::Enter),
+            Outcome::Submit(Chosen::Tone(StageTone::BrightBlue))
+        );
+    }
+
+    #[test]
+    fn a_role_stage_opens_near_its_tone() {
+        for (role, ansi, at) in [
+            (StageTone::Accent, StageTone::Cyan, 5),
+            (StageTone::Danger, StageTone::Red, 0),
+            (StageTone::Warning, StageTone::Yellow, 2),
+            (StageTone::Success, StageTone::Green, 1),
+        ] {
+            let mut picker = ColorPicker::new("x".into(), Rgb::new(1, 2, 3), Some(role), false);
+            assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, at));
+            // Nothing is chosen: an enter keeps the role.
+            assert_eq!(
+                press(&mut picker, KeyCode::Enter),
+                Outcome::Submit(Chosen::Tone(role))
+            );
+            // Choosing the closest one, by moving off it and back, saves the ANSI tone.
+            press(&mut picker, KeyCode::Right);
+            press(&mut picker, KeyCode::Left);
+            assert_eq!(
+                press(&mut picker, KeyCode::Enter),
+                Outcome::Submit(Chosen::Tone(ansi)),
+                "{role}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_ansi_tone_opens_on_its_swatch() {
+        let picker = ColorPicker::new(
+            "x".into(),
+            Rgb::new(1, 2, 3),
+            Some(StageTone::BrightMagenta),
+            false,
+        );
+        assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 10));
     }
 
     #[test]
@@ -474,7 +524,7 @@ mod tests {
 
     #[test]
     fn a_click_chooses_a_swatch_and_leaves_the_field() {
-        let mut picker = ColorPicker::new("x".into(), Rgb::new(1, 2, 3), false);
+        let mut picker = ColorPicker::new("x".into(), Rgb::new(1, 2, 3), None, false);
         picker.click(9);
         assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 9));
         picker.click(40);

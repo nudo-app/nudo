@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use nudo_core::color::text_color;
 use nudo_core::config::Background;
-use nudo_core::model::{Rgb, StageDef};
+use nudo_core::model::{Rgb, StageDef, StageTone};
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::theme::{
@@ -495,7 +495,7 @@ impl Theme {
             return (Style::new(), false);
         };
         if let Some(tone) = def.tone {
-            let color = self.fit(self.styles.tones.get(tone));
+            let color = self.tone_color(tone);
             return (Style::new().fg(color), def.blink);
         }
         let rgb = match def.color_light {
@@ -503,6 +503,11 @@ impl Theme {
             _ => def.color,
         };
         (Style::new().fg(self.rgb_color(rgb)), def.blink)
+    }
+
+    /// The colour the theme gives `tone` on this terminal (ADR 0137).
+    pub fn tone_color(self, tone: StageTone) -> Color {
+        self.fit(self.styles.tones.get(tone))
     }
 
     /// The glow of the logo's pen, brightest first.

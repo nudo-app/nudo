@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use nudo_core::api::SetStages;
+use nudo_core::color::tone_colors;
 use nudo_core::model::{ProjectId, StageDef, StageId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
@@ -36,7 +37,7 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
                 .color_light
                 .filter(|_| on_light)
                 .unwrap_or(selected.color);
-            let picker = ColorPicker::new(name, shown, on_light);
+            let picker = ColorPicker::new(name, shown, selected.tone, on_light);
             app.open(Modal::Color {
                 project: factory.project,
                 stage: selected.id,
@@ -123,7 +124,7 @@ pub(in crate::tui::update) fn set_name(
     Some(set(&factory, stages))
 }
 
-/// Sets the colours of a stage: a swatch gives both; the field only the colour of the
+/// Sets the colours of a stage: a swatch gives it a tone; the field only the colour of the
 /// background it was on, and the other one stays as it was. `None` when nothing changes.
 pub(in crate::tui::update) fn set_color(
     app: &App,
@@ -135,7 +136,11 @@ pub(in crate::tui::update) fn set_color(
     let stages = stage_list::edited(&factory.stages, id, |s| {
         let before = (s.color, s.color_light);
         match chosen {
-            Chosen::Pair(dark, light) => (s.color, s.color_light) = (dark, Some(light)),
+            Chosen::Tone(tone) => {
+                let pair = tone_colors(tone);
+                (s.color, s.color_light, s.tone) = (pair.dark, Some(pair.light), Some(tone));
+                return;
+            }
             Chosen::Dark(color) => s.color = color,
             Chosen::Light(color) => s.color_light = Some(color),
         }

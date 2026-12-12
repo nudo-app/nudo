@@ -940,8 +940,6 @@ tui-color-hint-swatches = ←↑↓→ elegir · tab hex · enter guardar · esc
 tui-color-hint-field = tab muestras · enter guardar · esc cancelar
 # The hex field of the colour popup holds something that is not a colour.
 tui-color-invalid = No es un color: usa seis dígitos hex como 5fffff
-# Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
-tui-color-both = oscuro #{ $dark } · claro #{ $light }
 tui-dashboard-hint-add = añadir
 tui-dashboard-hint-reorder = reordenar
 tui-dashboard-hint-delete = borrar

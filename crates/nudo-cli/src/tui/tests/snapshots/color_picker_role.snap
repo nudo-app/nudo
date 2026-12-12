@@ -1,0 +1,28 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "80x24: the colour popup of a stage that has a role, opened on the closest swatch"
+---
+| « nudo [git] (/srv/code/nudo)                                                  |
+|                                ╭─────────╮                                     |
+|   Settings    Stats    Labels  │ Factory │  About                              |
+|────────────────────────────────┘         └─────────────────────────────────────|
+|  ● open                                                                0 open  |
+|  ● needs input                                                         0 open  |
+|  ● planni                                                              0 open  |
+|  ● ready   Stage colour                                         esc    0 open  |
+|  ● in pro                                                              0 open  |
+|  ● in rev                                       ≈                      0 open  |
+|                                                                                |
+|                                                                                |
+|            # 5fafff                                                            |
+|                                                                                |
+|            ● open  accent                                                      |
+|                                                                                |
+|            ←↑↓→ choose   tab hex   enter save   esc cancel                     |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  tab tabs  ↑↓ navigate  enter rename  c colour  b blink  a add  j k reorder    |
+|  del delete  i template  esc close                                             |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

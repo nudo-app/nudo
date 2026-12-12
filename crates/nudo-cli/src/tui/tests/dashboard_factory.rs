@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use nudo_core::api::SetStages;
 use nudo_core::color::TONE_COLORS;
-use nudo_core::model::{Rgb, StageDef, StageId};
+use nudo_core::model::{Rgb, StageDef, StageId, StageTone};
 
 use super::screens::{assert_screen, standard};
 use super::*;
@@ -559,9 +559,15 @@ fn swatch_at(f: &Fixture, index: usize) -> (u16, u16) {
     (cell.x + 1, cell.y)
 }
 
-fn pair(index: usize) -> (Rgb, Option<Rgb>) {
+/// The stages with the first one given the ANSI tone of swatch `index`.
+fn toned(index: usize) -> Vec<StageDef> {
+    let tone = StageTone::ANSI[index];
     let pair = TONE_COLORS[index];
-    (pair.dark, Some(pair.light))
+    let mut stages = all();
+    stages[0].color = pair.dark;
+    stages[0].color_light = Some(pair.light);
+    stages[0].tone = Some(tone);
+    stages
 }
 
 fn clear_field(f: &mut Fixture) {
@@ -593,6 +599,7 @@ fn a_colour_out_of_the_palette_opens_on_the_field_with_it() {
     let mut stages = all();
     stages[0].color = Rgb::new(1, 2, 3);
     stages[0].color_light = None;
+    stages[0].tone = None;
     let mut f = opened(&stages);
     f.press(KeyCode::Char('c'));
     let Modal::Color { picker, .. } = f.app.modal() else {
@@ -602,13 +609,12 @@ fn a_colour_out_of_the_palette_opens_on_the_field_with_it() {
 }
 
 #[test]
-fn enter_on_a_swatch_sends_both_colours_of_a_single_changed_stage() {
+fn enter_on_a_swatch_sends_the_tone_of_a_single_changed_stage() {
     let mut f = colour_popup();
     for code in [KeyCode::Right, KeyCode::Down] {
         f.press(code);
     }
-    let (dark, light) = pair(10);
-    assert_eq!(f.press(KeyCode::Enter), sent(&f, recoloured(dark, light)));
+    assert_eq!(f.press(KeyCode::Enter), sent(&f, toned(10)));
     assert_eq!(f.app.modal(), &Modal::None);
 }
 
@@ -630,6 +636,17 @@ fn enter_in_the_field_on_a_dark_background_sets_the_colour_and_keeps_the_light_o
 }
 
 #[test]
+fn the_field_drops_the_tone() {
+    let mut f = colour_popup();
+    assert_eq!(all()[0].tone, Some(StageTone::Blue));
+    let color = type_hex(&mut f);
+    let Some(Effect::SetStages { set, .. }) = f.press(KeyCode::Enter) else {
+        panic!("the stages are sent");
+    };
+    assert_eq!((set.stages[0].color, set.stages[0].tone), (color, None));
+}
+
+#[test]
 fn enter_in_the_field_on_a_light_background_sets_only_the_light_colour() {
     let mut f = opened(&all());
     f.app.set_theme(Theme::new(true, true));
@@ -646,6 +663,7 @@ fn enter_in_the_field_on_a_light_background_sets_only_the_light_colour() {
 fn a_light_background_opens_with_the_light_colour_of_the_stage() {
     let mut stages = all();
     stages[0].color_light = Some(Rgb::new(4, 5, 6));
+    stages[0].tone = None;
     let mut f = opened(&stages);
     f.app.set_theme(Theme::new(true, true));
     f.press(KeyCode::Char('c'));
@@ -691,8 +709,7 @@ fn a_click_on_a_swatch_chooses_it_and_a_click_outside_cancels() {
     let mut f = colour_popup();
     let at = swatch_at(&f, 9);
     assert_eq!(click(&mut f.app, at), None);
-    let (dark, light) = pair(9);
-    assert_eq!(f.press(KeyCode::Enter), sent(&f, recoloured(dark, light)));
+    assert_eq!(f.press(KeyCode::Enter), sent(&f, toned(9)));
     let mut f = colour_popup();
     assert_eq!(click(&mut f.app, (0, 0)), None);
     assert_eq!(f.app.modal(), &Modal::None);
@@ -711,6 +728,19 @@ fn only_an_enter_that_saves_a_colour_waits_for_the_writes_before_it() {
     let f = colour_popup();
     assert!(f.app.key_may_write(key(KeyCode::Enter)));
     assert!(!f.app.key_may_write(key(KeyCode::Right)));
+}
+
+#[test]
+fn a_role_stage_is_drawn_with_its_closest_swatch_marked() {
+    let mut stages = all();
+    stages[0].tone = Some(StageTone::Accent);
+    let mut f = opened(&stages);
+    f.press(KeyCode::Char('c'));
+    assert_screen(
+        "color_picker_role",
+        "the colour popup of a stage that has a role, opened on the closest swatch",
+        &mut f,
+    );
 }
 
 #[test]

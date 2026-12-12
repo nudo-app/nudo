@@ -894,8 +894,6 @@ tui-color-hint-swatches = ←↑↓→ で選択 · tab で hex · enter で保�
 tui-color-hint-field = tab で色見本 · enter で保存 · esc で取消
 # The hex field of the colour popup holds something that is not a colour.
 tui-color-invalid = 色ではありません：5fffff のような 16 進 6 桁
-# Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
-tui-color-both = 暗 #{ $dark } · 明 #{ $light }
 tui-dashboard-hint-add = 追加
 tui-dashboard-hint-reorder = 並べ替え
 tui-dashboard-hint-delete = 削除
