@@ -4,6 +4,7 @@
 
 pub(in crate::tui) mod backup_dir;
 pub(in crate::tui) mod comments;
+pub(in crate::tui) mod dependencies;
 pub(in crate::tui) mod effect;
 pub(in crate::tui) mod event_loop;
 pub(in crate::tui) mod follow;

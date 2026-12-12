@@ -9,10 +9,13 @@
 use chrono::{DateTime, Local, NaiveDate, NaiveTime, Utc};
 use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest, SetStages};
 use nudo_core::model::{
-    CommentId, Completion, NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StatusFilter,
-    Task, TaskCount, TaskFilter, TaskId, TaskPatch, short_id,
+    CommentId, Completion, NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StageId,
+    StatusFilter, Task, TaskCount, TaskFilter, TaskId, TaskPatch, short_id,
 };
 
+use super::comments::{delete_comment, edit_comment};
+use super::dependencies::{add_dependency, remove_dependency};
+use super::label_choices::{ask_labels, ask_project_labels};
 use super::stats::StatsQuery;
 use crate::client::Client;
 use crate::error::{Error, Result};
@@ -181,15 +184,8 @@ impl Effect {
                 due,
                 labels,
             } => add(client, project, parent, title, due, labels),
-            Self::SetTitle(id, title) => {
-                edit(client, id, |patch| patch.title = Some(title))?;
-                Ok(EffectResult::default())
-            }
-            Self::SetStage { id, stage, issue } => {
-                edit(client, id, |patch| patch.stage = Some(stage))
-                    .map_err(|err| super::comments::questions_error(client, err, id))?;
-                Ok(feedback(Feedback::stage_set(stage, issue)))
-            }
+            Self::SetTitle(id, title) => set_title(client, id, title),
+            Self::SetStage { id, stage, issue } => set_stage(client, id, stage, issue),
             Self::SetDue {
                 id,
                 due,
@@ -214,12 +210,8 @@ impl Effect {
                 name,
                 before,
             } => reparent(client, id, parent, name, before),
-            Self::AskLabels { id, project } => {
-                super::label_choices::ask_labels(client, id, project)
-            }
-            Self::AskProjectLabels { project } => {
-                super::label_choices::ask_project_labels(client, project)
-            }
+            Self::AskLabels { id, project } => ask_labels(client, id, project),
+            Self::AskProjectLabels { project } => ask_project_labels(client, project),
             Self::SetLabels {
                 id,
                 add,
@@ -236,23 +228,11 @@ impl Effect {
                 ready,
                 released,
             } => super::comments::add(client, id, &author, &body, reply_to, (ready, released)),
-            Self::EditComment { id, body } => {
-                client.edit_comment(&id.to_string(), &body)?;
-                Ok(feedback(Feedback::CommentEdited))
-            }
-            Self::DeleteComment(id) => {
-                client.delete_comment(&id.to_string())?;
-                Ok(feedback(Feedback::CommentDeleted))
-            }
-            Self::AddDependency { task, depends_on } => {
-                client
-                    .add_dependency(&task.to_string(), &depends_on.to_string())
-                    .map_err(|err| cycle_error(err, task, depends_on))?;
-                Ok(feedback(Feedback::DependencyAdded))
-            }
+            Self::EditComment { id, body } => edit_comment(client, id, &body),
+            Self::DeleteComment(id) => delete_comment(client, id),
+            Self::AddDependency { task, depends_on } => add_dependency(client, task, depends_on),
             Self::RemoveDependency { task, depends_on } => {
-                client.remove_dependency(&task.to_string(), &depends_on.to_string())?;
-                Ok(feedback(Feedback::DependencyRemoved))
+                remove_dependency(client, task, depends_on)
             }
             Self::Reorder(id, anchor) => reorder(client, id, anchor),
             Self::Undo { entry, last } => revert(client, entry, last),
@@ -271,19 +251,20 @@ impl Effect {
     }
 }
 
-/// `err`, in the user's language when it is a cycle: the server's text is English.
-fn cycle_error(err: Error, task: TaskId, depends_on: TaskId) -> Error {
-    if err.code() != "dependency_cycle" {
-        return err;
-    }
-    Error::Refused {
-        code: "dependency_cycle",
-        message: fl!(
-            "error-dependency-cycle",
-            task = short_id(&task),
-            on = short_id(&depends_on)
-        ),
-    }
+fn set_title(client: &Client, id: TaskId, title: String) -> Result<EffectResult> {
+    edit(client, id, |patch| patch.title = Some(title))?;
+    Ok(EffectResult::default())
+}
+
+fn set_stage(
+    client: &Client,
+    id: TaskId,
+    stage: Option<StageId>,
+    issue: Option<String>,
+) -> Result<EffectResult> {
+    edit(client, id, |patch| patch.stage = Some(stage))
+        .map_err(|err| super::comments::questions_error(client, err, id))?;
+    Ok(feedback(Feedback::stage_set(stage, issue)))
 }
 
 fn set_done(client: &Client, id: TaskId, done: bool, before: Option<Task>) -> Result<EffectResult> {
@@ -525,7 +506,7 @@ fn placed(anchor: Anchor) -> ReorderRequest {
 }
 
 /// A result that only tells `feedback`.
-fn feedback(feedback: Feedback) -> EffectResult {
+pub(super) fn feedback(feedback: Feedback) -> EffectResult {
     EffectResult {
         feedback: Some(feedback),
         ..Default::default()

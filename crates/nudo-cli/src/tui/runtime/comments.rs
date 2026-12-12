@@ -4,7 +4,7 @@
 
 use nudo_core::model::{CommentId, TaskId};
 
-use super::effect::{EffectResult, Feedback, Select};
+use super::effect::{EffectResult, Feedback, Select, feedback};
 use crate::client::{Client, NewComment};
 use crate::error::{Error, Result};
 
@@ -42,4 +42,16 @@ pub(super) fn questions_error(client: &Client, err: Error, task: TaskId) -> Erro
         Ok(task) => crate::commands::comments::open_questions_error(&task).unwrap_or(err),
         Err(_) => err,
     }
+}
+
+/// Replaces the body of the comment `id`.
+pub(super) fn edit_comment(client: &Client, id: CommentId, body: &str) -> Result<EffectResult> {
+    client.edit_comment(&id.to_string(), body)?;
+    Ok(feedback(Feedback::CommentEdited))
+}
+
+/// Deletes the comment `id`.
+pub(super) fn delete_comment(client: &Client, id: CommentId) -> Result<EffectResult> {
+    client.delete_comment(&id.to_string())?;
+    Ok(feedback(Feedback::CommentDeleted))
 }
