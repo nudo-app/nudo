@@ -698,24 +698,28 @@ mod tests {
 
     #[test]
     fn changed_notes_name_their_task() {
-        let err = api(
-            "notes_changed",
-            "the notes of task 0a1b2c changed since they were read",
+        // Built from the core's own sentence, so rewording it breaks this test.
+        let task = nudo_core::model::TaskId::now_v7();
+        let expected = format!(
+            "the notes of task {} changed since you read them",
+            nudo_core::model::short_id(&task)
         );
-        assert_eq!(
-            err.localized(),
-            "the notes of task 0a1b2c changed since you read them"
-        );
+        let core = Core::NotesChanged { task };
+        assert_eq!(api(core.code(), &core.to_string()).localized(), expected);
+        assert_eq!(Error::from(core).localized(), expected);
         assert_eq!(api("notes_changed", "odd").localized(), "odd");
     }
 
     #[test]
     fn a_stage_in_use_names_its_tasks_and_gets_the_advice_on_where_they_go() {
-        let err = api(
-            "stage_in_use",
-            "stage 'ready' has 3 task(s): say where they go with a move",
-        );
-        assert_eq!(err.localized(), "stage 'ready' still has 3 task(s)");
+        let core = Core::StageInUse {
+            stage: nudo_core::model::StageId::READY,
+            tasks: 3,
+        };
+        let expected = "stage 'ready' still has 3 task(s)";
+        let err = api(core.code(), &core.to_string());
+        assert_eq!(err.localized(), expected);
+        assert_eq!(Error::from(core).localized(), expected);
         let hinted = err.with_stage_hints();
         assert!(hinted.hint().unwrap().contains("--to"));
         // The text of another shape stays as the server worded it.
