@@ -18,7 +18,7 @@ every message that uses it.
 | subtask | subtarea | Teilaufgabe | sous-tâche | subtarefa | подзадача | サブタスク | 子任务 |
 | project | proyecto | Projekt | projet | projeto | проект | プロジェクト | 项目 |
 | inbox | Bandeja de entrada | Eingang | Boîte de réception | Caixa de entrada | Входящие | 受信箱 | 收件箱 |
-| stage | etapa | Phase, Stufe | étape | etapa | этап | ステージ | 阶段 |
+| stage | etapa | Phase | étape | etapa | этап | ステージ | 阶段 |
 | label | etiqueta | Label | étiquette | etiqueta | метка | ラベル | 标签 |
 | due date | fecha (field: vence) | Fälligkeit (field: fällig) | échéance | vencimento (field: vence) | срок | 期限 | 截止日期 (field: 截止) |
 | notes | notas | Notizen | notes | notas | заметки | メモ | 备注 |
@@ -27,7 +27,7 @@ every message that uses it.
 | link (of a task to an issue, a pull request or a page) | enlace | Verknüpfung | lien | link | ссылка | リンク | 链接 |
 | link (a URL followed in the detail) | enlace | Link | lien | link | ссылка | リンク | 链接 |
 | Factory | Fábrica | Fabrik | Usine | Fábrica | Фабрика | ファクトリー | 工厂 |
-| backup | copia de seguridad (short: copia) | Backup (Sicherung in some sentences) | sauvegarde | backup | резервное копирование, копия | バックアップ | 备份 |
+| backup | copia de seguridad (short: copia) | Backup | sauvegarde | backup | резервное копирование, копия | バックアップ | 备份 |
 | device | dispositivo | Gerät | appareil | dispositivo | устройство | デバイス | 设备 |
 | pairing | emparejamiento | Kopplung | appairage | pareamento | сопряжение | ペアリング | 配对 |
 | server | servidor | Server | serveur | servidor | сервер | サーバー | 服务器 |
@@ -36,7 +36,7 @@ every message that uses it.
 | pull request | pull request | Pull-Request | pull request | pull request | pull request | プルリクエスト | 拉取请求 |
 | issue (of a forge) | incidencia | Issue | ticket | issue | issue | issue | 议题 |
 
-German uses both `Phase` (17 messages, among them the detail label `tui-field-stage`, `cli-detail-stage` and the CLI errors) and `Stufe` (12, among them the Factory tab's texts and the stage picker), and Japanese now uses `ステージ` everywhere. The catalogs were inconsistent here: the language pieces pick one term per language.
+German uses `Phase` for every stage (the plural is `Phasen`; `Stufe` is no longer used, and the API level of the server is `API-Level`), and Japanese now uses `ステージ` everywhere. The catalogs were inconsistent here: the language pieces picked one term per language.
 
 The stages have a name in each language, which the TUI and the CLI show in place of the stage's
 id:
@@ -54,11 +54,11 @@ The tabs of the dashboard are, in order:
 
 | English | es | de | fr | pt-BR | ru | ja | zh-Hans |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Settings | Ajustes | Einstellungen | Réglages | Ajustes | Настройки | 設定 | 设置 |
+| Settings | Ajustes | Optionen | Réglages | Ajustes | Настройки | 設定 | 设置 |
 | Stats | Estadísticas | Statistik | Statistiques | Estatísticas | Статистика | 統計 | 统计 |
 | Labels | Etiquetas | Labels | Étiquettes | Etiquetas | Метки | ラベル | 标签 |
 | Factory | Fábrica | Fabrik | Usine | Fábrica | Фабрика | ファクトリ | 工厂 |
-| About | Acerca de | Über | À propos | Sobre | О программе | 情報 | 关于 |
+| About | Acerca de | Info | À propos | Sobre | О программе | 情報 | 关于 |
 
 The names of the views and their sections: Today, Upcoming, All, Overdue, No date, Completed.
 They are in the catalog under `tui-view-*` and `tui-section-*`; keep the word that each language

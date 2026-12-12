@@ -3,9 +3,9 @@ source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "80x30: the Settings tab in German, the longest language"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
-| ╭───────────────╮                                                              |
-| │ Einstellungen │  Statistik    Labels    Fabrik    Über                       |
-|─┘               └──────────────────────────────────────────────────────────────|
+| ╭──────────╮                                                                   |
+| │ Optionen │  Statistik    Labels    Fabrik    Info                            |
+|─┘          └───────────────────────────────────────────────────────────────────|
 |  Diese Einstellungen gelten für alle Projekte.                                 |
 |                                                                                |
 | ▸ Symbole                         ‹ Automatisch (an)  ›                        |

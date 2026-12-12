@@ -1073,6 +1073,36 @@ mod de {
 
     #[test]
     #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn de_detail() {
+        speak("de");
+        let mut f = standard(127, 34);
+        let mut tasks = f.app.data().tasks().to_vec();
+        tasks.iter_mut().find(|t| t.id == f.today).unwrap().stage =
+            Some(nudo_core::model::StageId::IN_PROGRESS);
+        set_tasks(&mut f.app, tasks);
+        select(&mut f.app, f.today);
+        f.press(KeyCode::Right);
+        assert_screen(
+            "de_detail",
+            "`due today` open beside the list in German, with its stage",
+            &mut f,
+        );
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn de_footer_narrow() {
+        speak("de");
+        let mut f = standard(40, 10);
+        assert_screen(
+            "de_footer_narrow",
+            "the list and its footer hints in German at 40 columns",
+            &mut f,
+        );
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
     fn de_dashboard_tabs() {
         speak("de");
         let mut f = standard(40, 8);

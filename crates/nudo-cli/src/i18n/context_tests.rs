@@ -19,10 +19,6 @@ const NUMBERS: [&str; 2] = ["count", "total"];
 /// translations that the language pieces of the translation review shorten. A message
 /// that fits again must leave this list, so a later change that breaks it fails the test.
 const OVER_THEIR_WIDTH: &[(&str, &str)] = &[
-    ("de", "tui-dashboard-tab-settings"),
-    ("de", "tui-stats-card-active-days"),
-    ("de", "tui-stats-card-month"),
-    ("de", "tui-stats-card-week"),
     ("en", "tui-stats-card-active-days"),
     ("es", "tui-dashboard-tab-stats"),
     ("es", "tui-stats-card-active-days"),
