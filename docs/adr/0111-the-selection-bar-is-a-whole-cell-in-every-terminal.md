@@ -1,6 +1,6 @@
 # 0111. The selection bar is a whole cell in every terminal
 
-- Status: Accepted; amends [0105](0105-terminal-app-draws-block-glyphs-as-backgrounds.md) §1
+- Status: Accepted; amends [0105](0105-terminal-app-draws-block-glyphs-as-backgrounds.md) §1; amended by [0147](0147-the-detail-table-marks-its-selected-row-with-the-background-only.md) §3 (the detail table has no bar)
 - Date: 2026-12-11
 
 ## Context

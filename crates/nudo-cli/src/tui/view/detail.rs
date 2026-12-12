@@ -329,12 +329,22 @@ impl DetailPane<'_> {
     }
 }
 
-/// A line of the highlighted subtask or comment: with the selection bar and background,
-/// padded to the full width, so the highlight reads as a row like the list's.
+/// A line of the highlighted subtask: with the selection bar and background, padded to the
+/// full width, so the highlight reads as a row like the list's.
 pub(super) fn selected_line(line: Line<'static>, width: usize, theme: Theme) -> Line<'static> {
-    let pad = width.saturating_sub(line.width());
     let mut text = with_selection_bar(line.into(), theme);
-    let mut line = text.lines.remove(0).style(theme.selection());
+    selected_line_without_bar(text.lines.remove(0), width, theme)
+}
+
+/// A line of the highlighted row of the detail table: the selection background (and bold)
+/// padded to the full width, without the bar.
+pub(super) fn selected_line_without_bar(
+    line: Line<'static>,
+    width: usize,
+    theme: Theme,
+) -> Line<'static> {
+    let pad = width.saturating_sub(line.width());
+    let mut line = line.style(theme.selection());
     line.push_span(Span::raw(" ".repeat(pad)));
     line
 }

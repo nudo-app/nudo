@@ -428,14 +428,19 @@ fn a_title_that_wraps_flows_under_its_id_and_is_one_dependency() {
         links.iter().any(|l| l.to == LinkTo::Task(f.late)),
         "the id is still a link: {links:?}"
     );
-    // A click on the second row of the title highlights the dependency, with the bar in the
-    // column after the separator.
+    // A click on the second row of the title highlights the dependency with the background only,
+    // no bar in the column after the separator.
     let (x, y) = spot(&screen, "│           │ whose");
     click(&mut f.app, (x + 14, y));
     assert_eq!(f.app.detail().item(), Some(dependency(f.today, f.late)));
     let screen = render(&mut f.app, W, H);
     let row = screen.lines().nth(usize::from(y)).unwrap();
-    assert!(row.contains("│▌whose"), "{row}");
+    assert!(row.contains("│ whose") && !row.contains('▌'), "{row}");
+    let bg = f.app.chrome().theme().selection_bg();
+    let mut terminal = Terminal::new(TestBackend::new(W, H)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let cell = &terminal.backend().buffer()[(x + 14, y)];
+    assert_eq!(cell.style().bg, Some(bg));
 }
 
 #[test]

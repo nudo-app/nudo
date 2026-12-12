@@ -23,7 +23,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::detail::{DetailLine, DetailPane, LABEL_WIDTH, rule, selected_line};
+use super::detail::{DetailLine, DetailPane, LABEL_WIDTH, rule, selected_line_without_bar};
 use super::detail_comments::ButtonSpot;
 use super::detail_fields::{
     CellRow, MIN_VALUE, cell_rows, date_value, field_lines, link_rows, wrap_value,
@@ -260,8 +260,7 @@ fn row_join(first: bool, labelled: bool, end: usize, wrap: Option<bool>) -> Join
     }
 }
 
-/// The value cell of a row: the selection bar in the column after the separator, then the
-/// value, the button at the value's last column if it has one, then blank up to the space
+/// The value cell of a row: a blank column after the separator, then the value, the button at the value's last column if it has one, then blank up to the space
 /// before the border.
 fn value_cell(
     entry: &Entry,
@@ -270,13 +269,8 @@ fn value_cell(
     room: usize,
     theme: Theme,
 ) -> Vec<Span<'static>> {
-    let bar = if entry.selected {
-        Span::styled("▌", Style::new().fg(theme.accent()))
-    } else {
-        Span::raw(" ")
-    };
     let mut used = value.iter().map(|s| s.content.width()).sum::<usize>();
-    let mut cell = vec![bar];
+    let mut cell = vec![Span::raw(" ")];
     cell.extend(value);
     if let Some((_, glyph)) = button {
         let gap = room.saturating_sub(used + glyph.width());
@@ -298,7 +292,7 @@ fn loose_rows(table: &mut Table, label: &Span<'static>, entry: &Entry, width: us
     let Value::Rows(rows) = &entry.value else {
         for (line, join) in field_lines(label, entry.flat(), width) {
             let line = if entry.selected {
-                selected_line(line, width, theme)
+                selected_line_without_bar(line, width, theme)
             } else {
                 line
             };
@@ -556,6 +550,34 @@ mod tests {
             label: "waiting".into(),
             entries: vec![entry],
         }]
+    }
+
+    #[test]
+    fn the_selected_row_has_the_background_and_no_bar() {
+        let theme = Theme::default();
+        for (width, boxed) in [(40, true), (MIN_BOX - 1, false)] {
+            let mut fields = linked(false);
+            fields[0].entries[0].selected = true;
+            let table = draw(&fields, width, boxed, theme);
+            let rows: Vec<&DetailLine> = table
+                .lines
+                .iter()
+                .filter(|l| text(l).contains("a title"))
+                .collect();
+            rows.first().expect("a row with the title");
+            for line in &table.lines {
+                assert!(!text(line).contains('▌'), "{}", text(line));
+            }
+            for line in rows {
+                let styled = line.0.style.bg == Some(theme.selection_bg())
+                    || line
+                        .0
+                        .spans
+                        .iter()
+                        .any(|s| s.style.bg == Some(theme.selection_bg()));
+                assert!(styled, "{}", text(line));
+            }
+        }
     }
 
     #[test]

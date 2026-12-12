@@ -154,7 +154,7 @@ What follows, good and bad, including what is not built yet.
 | [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md) | The factory view switches with `f`, and links are chosen with `]` and `[` | 2026-12-11 | Accepted; amends 0033, 0097 and 0098 |
 | [0109](0109-terminal-app-turns-icons-off-when-its-font-is-not-a-nerd-font.md) | Terminal.app turns icons off when its font is not a Nerd Font | 2026-12-11 | Accepted; amends 0087; amended by 0127 |
 | [0110](0110-the-tui-follows-the-terminal-and-a-late-answer-is-never-a-key.md) | The TUI follows the terminal's mode, and a late answer is never a key | 2026-12-11 | Accepted; amends 0047 |
-| [0111](0111-the-selection-bar-is-a-whole-cell-in-every-terminal.md) | The selection bar is a whole cell in every terminal | 2026-12-11 | Accepted; amends 0105 |
+| [0111](0111-the-selection-bar-is-a-whole-cell-in-every-terminal.md) | The selection bar is a whole cell in every terminal | 2026-12-11 | Accepted; amends 0105; amended by 0147 |
 | [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md) | A stage is a free id, `refinement` and `wip` are renamed, and `ci` goes | 2026-12-11 | Accepted; supersedes 0073; amends 0072, 0082, 0097, 0099 and 0106 |
 | [0113](0113-the-help-popup-has-a-draggable-scrollbar.md) | The help popup has a draggable scrollbar | 2026-12-11 | Accepted; amends 0037 and 0086 |
 | [0114](0114-a-task-with-open-questions-can-lose-its-stage.md) | A task with open questions can lose its stage | 2026-12-11 | Accepted; amends 0083 and 0103; amended by 0136 |
@@ -190,4 +190,5 @@ What follows, good and bad, including what is not built yet.
 | [0144](0144-labels-are-renamed-recoloured-and-deleted-by-id.md) | Labels are renamed, recoloured and deleted by id | 2026-12-12 | Accepted; amends 0029 |
 | [0145](0145-the-draft-buttons-are-label-pills-that-blink-when-focused.md) | The new-task draft's buttons are label pills that blink when focused | 2026-12-12 | Accepted; amends 0043, 0044, 0138 and 0139 |
 | [0146](0146-six-mixed-stage-tones-between-the-ansi-ones.md) | Six mixed stage tones between the ANSI ones | 2026-12-12 | Accepted; amends 0137 |
+| [0147](0147-the-detail-table-marks-its-selected-row-with-the-background-only.md) | The detail table marks its selected row with the background only | 2026-12-12 | Accepted; amends 0111 |
 | [0148](0148-the-cli-tells-a-themes-background.md) | The CLI tells a theme's background | 2026-12-12 | Accepted; builds on 0133 |
