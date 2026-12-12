@@ -27,30 +27,30 @@ cli-notes-chars = { $count } 文字
 cli-notes-no-version = タスク { $task } のメモにはバージョン { $seq } がありません
 cli-notes-restored = バージョン { $seq } のメモを復元しました。置き換えられたメモも 1 つのバージョンになります
 cli-hint-notes-restore-changed = 復元中にメモが変更されました。`nudo notes history <タスク>` を確認して、もう一度実行してください
-cli-invalid-notes-version = 無効なバージョン '{ $version }': `3` や `v3` のように番号を指定してください
+cli-invalid-notes-version = 無効なバージョン '{ $version }'：`3` や `v3` のように番号を指定してください
 cli-commented = コメント { $id } を { $task } { $title } に追加しました
 cli-comment-deleted = コメント { $id } を削除しました
 cli-comment-edited = コメント { $id } を編集しました
 # Under a reply's header in `nudo comment ls` and `nudo show`: the comment it answers.
 # `$id` is its short ID, `$author` who wrote it, `$excerpt` the start of its text.
-cli-reply-to = ↳ #{ $id } への返信: «{ $excerpt }»
-cli-reply-to-author = ↳ #{ $id } への返信 · { $author }: «{ $excerpt }»
+cli-reply-to = ↳ #{ $id } への返信：「{ $excerpt }」
+cli-reply-to-author = ↳ #{ $id } への返信 · { $author }：「{ $excerpt }」
 cli-reply-to-missing = ↳ #{ $id } への返信
 # Last line of a question: whether it still waits. `$answer` is the start of the reply.
 cli-question-open = 質問 · 未回答
-cli-question-answered = 質問 · 回答済み «{ $answer }»
+cli-question-answered = 質問 · 回答済み 「{ $answer }」
 cli-question-withdrawn = 質問 · 取り下げ済み
 # Notice in `nudo show`: `$count` questions of the task have no answer.
 cli-open-questions = 未回答の質問が { $count } 件あります
 # `nudo comment withdraw`: `$id` is the question as the user named it.
 cli-comment-withdrawn = 質問 { $id } を取り下げました
 # `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
-error-open-questions = タスク { $task } には未解決の質問があります ({ $questions })
+error-open-questions = タスク { $task } には未解決の質問があります（{ $questions }）
 cli-hint-open-questions = `nudo comment add <タスク> --reply-to <質問>` で回答するか、`nudo comment withdraw <質問>` で取り下げてください
 cli-nothing-to-change = 変更する内容がありません。--title、--due、--no-due、--notes、--append-notes、--prepend-notes、--parent、--no-parent、--project、--stage、--no-stage、--label、--unlabel のいずれかを指定してください
 cli-parent-unsupported = サーバーが古いため、親タスクを変更できません。nudod を更新してください
 cli-subtask-moves-with-parent = サブタスクは親タスクと一緒に移動します
-cli-hint-move-parent = 代わりに親タスクを移動してください: `nudo edit { $parent } --project <プロジェクト>`
+cli-hint-move-parent = 代わりに親タスクを移動してください：`nudo edit { $parent } --project <プロジェクト>`
 cli-task-moved = { $project } に移動しました
 cli-labels-unsupported = サーバーが古いため、ラベルを使えません。nudod を更新してください
 cli-standup-yesterday = 昨日
@@ -81,7 +81,7 @@ cli-confirm-required = プロジェクト { $name } の削除には確認が必�
 cli-hint-confirm-yes = 確認なしで削除するには `--yes` を付けてください
 cli-cancelled = キャンセルしました
 cli-project-inside = プロジェクト { $parent } の内側にあります。そのタスクは引き続きそこに残ります。
-cli-project-took-over = このリポジトリがプロジェクトを引き継ぎました。そのタスクは全体ビューにのみ表示されます：
+cli-project-took-over = リポジトリが次のプロジェクトを引き継ぎました。それらのタスクは全体ビューにのみ表示されます：
 cli-project-keeps-nested = 内側にある次のプロジェクトは、それぞれのタスクを保持します：
 cli-project-moved = '{ $path }' は移動されたプロジェクトのようです
 cli-project-has-remote = '{ $path }' のリモートはプロジェクト { $name } のものです。どのプロジェクトか自動で判別できます
@@ -120,7 +120,7 @@ cli-linked = { $task } { $title } を { $url } にリンクしました
 # `nudo remote find` when no task links the item.
 cli-remote-find-none = この項目にリンクしているタスクはありません。
 # `nudo remote add`: heading of the list of the other tasks that link the item.
-cli-linked-also = ほかにリンクしているタスク:
+cli-linked-also = ほかにリンクしているタスク：
 cli-link-detached = { $id } のリンクを解除しました
 error-ambiguous-link = 接頭辞 '{ $prefix }' に複数のリンクが一致します
 
@@ -129,15 +129,15 @@ error-ambiguous-link = 接頭辞 '{ $prefix }' に複数のリンクが一致し
 cli-depends-on-heading = 依存先
 cli-blocks-heading = ブロック先
 # After the title of a blocked task in `nudo ls`.
-cli-blocked-mark = (待機中)
+cli-blocked-mark = （待機中）
 # `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
 cli-dep-added = { $task } { $title } は { $on } { $on_title } に依存するようになりました
-cli-dep-exists = { $task } { $title } は既に { $on } { $on_title } に依存しています
+cli-dep-exists = { $task } { $title } はすでに { $on } { $on_title } に依存しています
 cli-dep-removed = { $task } { $title } は { $on } { $on_title } に依存しなくなりました
 cli-reordered-before = { $task } { $title } を { $other } { $other_title } の前に移動しました
 cli-reordered-after = { $task } { $title } を { $other } { $other_title } の後ろに移動しました
 error-dependency-self = タスク { $task } 自身には依存できません
-error-dependency-cycle = タスク { $task } はタスク { $on } に依存できません: 循環になります
+error-dependency-cycle = タスク { $task } はタスク { $on } に依存できません：循環になります
 error-dependency-missing = タスク { $task } はタスク { $on } に依存していません
 error-reorder-self = タスク { $task } を自分自身の隣に置くことはできません
 error-reorder-not-sibling = タスク { $task } と { $other } は兄弟ではありません。同じプロジェクトと同じ親が必要です
@@ -152,7 +152,7 @@ cli-device-never-used = 未使用
 # The mark on the device that made the request.
 cli-device-current = このデバイス
 # `nudo device revoke`: `$name` is the device name and `$id` the end of its ID.
-cli-device-revoked = デバイス { $name } を取り消しました ({ $id })
+cli-device-revoked = デバイス { $name } を取り消しました（{ $id }）
 # Same, for a device that was not in the list, named as the user named it.
 cli-device-revoked-as-named = デバイス { $id } を取り消しました
 cli-device-revoked-current = 使用中のデバイスでした。再びアクセスするには、サーバーで `nudod device add` によりコードを作成し、このデバイスをペアリングしてください。
@@ -176,7 +176,7 @@ cli-hint-login-unsaved = コードは使用済みで、何も保存されませ�
 cli-device-ambiguous = '{ $name }' に複数のデバイスが一致します
 # Hint: `$devices` is a list of devices, one per line, already indented.
 cli-hint-device-choose =
-    ID で 1 つを取り消してください:
+    ID で 1 つを取り消してください：
       { $devices }
 # Same as `error-ambiguous`, for a device ID prefix (`nudo device revoke`).
 error-ambiguous-device = 接頭辞 '{ $prefix }' に複数のデバイスが一致します
@@ -201,17 +201,17 @@ error-not-found-project-path = プロジェクトのパスが見つかりませ�
 error-not-found-dependency = 依存関係が見つかりません：{ $reference }
 error-ambiguous = 接頭辞 '{ $prefix }' に複数のタスクが一致します
 error-id-too-short = ID '{ $id }' が短すぎます。{ $min } 文字以上を指定してください
-error-invalid-id = 無効な ID: '{ $id }'
+error-invalid-id = 無効な ID：'{ $id }'
 error-title-empty = タスクにはタイトルが必要です
-error-title-too-long = タスクのタイトルは { $max } 文字までです（このタイトルは { $chars } 文字）。詳細はノートに書いてください
+error-title-too-long = タスクのタイトルは { $max } 文字までです（このタイトルは { $chars } 文字）。詳細はメモに書いてください
 error-parent-other-project = サブタスクは親タスクと同じプロジェクトに置く必要があります
 error-subtask-too-deep = サブタスクは 1 階層までです
 error-own-parent = タスクを自分自身の親にすることはできません
 error-parent-has-subtasks = サブタスクを持つタスクをサブタスクにすることはできません
 error-comment-empty = コメントを空にすることはできません
-error-label-added-and-removed = ラベルを同時に追加と削除はできません
-error-unrecognized-date = 日付を認識できません: '{ $input }'
-error-unrecognized-time = 時刻を認識できません: '{ $input }'
+error-label-added-and-removed = 同じラベルを追加と削除の両方に指定することはできません
+error-unrecognized-date = 日付を認識できません：'{ $input }'
+error-unrecognized-time = 時刻を認識できません：'{ $input }'
 error-ambiguous-comment = 接頭辞 '{ $prefix }' に複数のコメントが一致します
 error-no-project = '{ $path }' は git リポジトリの中でも、初期化済みのプロジェクトの中でもありません
 error-control-character-title = タスクのタイトルに制御文字は使えません（{ $char } が含まれています）
@@ -236,8 +236,8 @@ cli-err-current-dir-gone = 現在のディレクトリはもう存在しませ�
 cli-err-current-dir = 現在のディレクトリを読み取れません：{ $reason }
 cli-err-write-output = 出力を書き込めません：{ $reason }
 cli-err-read-code = ログインコードを読み取れません：{ $reason }
-cli-err-notes-create = ノートのファイルを作成できません：{ $reason }
-cli-err-notes-read = ノートのファイル { $path } を読み取れません：{ $reason }
+cli-err-notes-create = メモのファイルを作成できません：{ $reason }
+cli-err-notes-read = メモのファイル { $path } を読み取れません：{ $reason }
 cli-err-themes-dir = テーマのフォルダ { $path } を読み取れません：{ $reason }
 cli-err-start-not-found = { $server } で nudod が動いておらず、起動もできません。nudo の隣にも PATH にも `{ $path }` が見つかりません
 cli-err-start = { $path } を起動できません：{ $reason }
@@ -285,9 +285,9 @@ cli-config-from-env = { $value }（{ $env } から）
 cli-config-default = { $value }（デフォルト）
 cli-config-saved = { $key } を保存しました。
 cli-config-restarted = 反映のため、ローカルの nudod を再起動しました。
-cli-config-note-restart-yourself = 注: { $key } は nudod が読み込みますが、自動起動はオフです。反映するにはローカルの nudod を自分で再起動してください。
+cli-config-note-restart-yourself = 注：{ $key } は nudod が読み込みますが、自動起動はオフです。反映するにはローカルの nudod を自分で再起動してください。
 cli-config-saved-not-applied = { $key } は設定ファイルに保存されましたが、ローカルの nudod には反映されていません。
-cli-config-unknown-keys-ignored = { $keys }: 未知のキーは無視されました (別のバージョンの nudo が書き込んだものですか?)
+cli-config-unknown-keys-ignored = { $keys }：未知のキーは無視されました（別のバージョンの nudo が書き込んだものですか？）
 cli-config-note-remote = 注意：{ $key } は { $server } で動く nudod が読み取ります。そちらで設定してください。
 cli-config-no-location = 設定ファイルの場所が見つかりません。HOME または NUDO_CONFIG を設定してください
 cli-config-remote-is-a-list = リモートサーバーはリストです。`nudo login <url>` で追加し、ダッシュボードの設定タブで切り替えや削除ができます。ファイルを直接編集することもできます
@@ -307,15 +307,15 @@ cli-config-needs-number = '{ $key }' には整数が必要です。'{ $value }' 
 ## CLI: watch
 
 cli-hint-no-project-watch = `nudo init` でこのディレクトリをプロジェクトにするか、`nudo watch --all` を使ってください
-watch-task-created = タスク { $id } を作成しました: { $title }
-watch-task-updated = タスク { $id } を更新しました: { $title }
+watch-task-created = タスク { $id } を作成しました：{ $title }
+watch-task-updated = タスク { $id } を更新しました：{ $title }
 watch-task-deleted = タスク { $id } を削除しました
 watch-project-updated = プロジェクト { $name } を更新しました
 watch-project-deleted = プロジェクト { $id } を削除しました
-watch-comment = { $id } への { $author } のコメント: { $body }
-watch-resync = resync: イベントを取りこぼした可能性があります
-watch-lost = 接続が切れました ({ $reason })。再試行します
-watch-err-connect = イベントを追跡できません: { $reason }
+watch-comment = { $id } への { $author } のコメント：{ $body }
+watch-resync = resync：イベントを取りこぼした可能性があります
+watch-lost = 接続が切れました（{ $reason }）。再試行します
+watch-err-connect = イベントを追跡できません：{ $reason }
 
 ## TUI: views and sections
 
@@ -362,18 +362,18 @@ tui-factory-hint-all = ファクトリーを持つプロジェクトはまだあ
 
 tui-live-connecting = 接続中
 tui-live-unauthorized = 未認証
-tui-live-forbidden = 禁止
+tui-live-forbidden = アクセス拒否
 tui-live-blocked = ブロック中
 # The session was revoked: the TUI stops trying.
-tui-live-revoked = セッションが取り消されました: `nudo login` を実行してください
+tui-live-revoked = セッションが取り消されました：`nudo login` を実行してください
 tui-live-unreachable = サーバーに接続不可
-tui-live-offline-http = オフライン (HTTP { $code })
+tui-live-offline-http = オフライン（HTTP { $code }）
 tui-live-offline = オフライン
 tui-server-local = ローカル
 # Header: the server speaks an older API level than this client.
-tui-server-older = サーバー旧
+tui-server-older = サーバーが古い
 # Header: the server speaks a newer API level than this client.
-tui-server-newer = サーバー新
+tui-server-newer = サーバーが新しい
 tui-project-git = git
 
 ## TUI: dates
@@ -422,7 +422,7 @@ tui-field-done = 完了
 tui-field-remote = リモート
 tui-field-depends-on = 依存
 tui-field-blocks = ブロック
-tui-field-stage = 段階
+tui-field-stage = ステージ
 tui-field-waiting = 待機中
 tui-pill-blocked = 待機中
 tui-link-state-open = オープン
@@ -491,8 +491,8 @@ tui-link-gone = そのタスクはもうありません
 tui-history-empty = 戻るリンクがありません
 tui-no-links = ここにはリンクがありません
 tui-link-copied-ssh = リンクをコピーしました：SSH 経由では nudo はお使いのマシンで開けません
-tui-link-open-failed = リンクを開けませんでした: { $error }
-tui-settings-reload-failed = 設定を再読み込みできませんでした。以前の設定のままです: { $error }
+tui-link-open-failed = リンクを開けませんでした：{ $error }
+tui-settings-reload-failed = 設定を再読み込みできませんでした。以前の設定のままです：{ $error }
 tui-link-search-cleared = タスクを表示するため検索を解除しました
 tui-link-labels-cleared = タスクを表示するためラベルの絞り込みを解除しました
 tui-undone-more = 取り消しました：{ $what }。u でさらに取り消し
@@ -516,8 +516,8 @@ tui-project-deleted = { $name } を削除しました
 tui-delete-dropped = { $name } の削除は開始されませんでした。もう一度削除を押してください
 tui-due-set = 期限 { $date }
 tui-due-cleared = 期限を解除しました
-tui-stage-open-set = エージェントに渡しました (オープン)
-tui-stage-open-set-issue = エージェントに渡しました (オープン)。issue { $issue } はフォージでまだ open です
+tui-stage-open-set = エージェントに渡しました（オープン）
+tui-stage-open-set-issue = エージェントに渡しました（オープン）。issue { $issue } はフォージでまだ open です
 tui-stage-open-cleared = エージェントから戻しました
 tui-stage-needs-input-set = 返答待ちに戻しました。未回答の質問があります
 tui-notes-saved = メモを保存しました
@@ -538,7 +538,7 @@ tui-error-inbox-delete = 受信箱は削除できません
 tui-error-no-move-target = 移動先がありません
 tui-error-no-depend-target = 依存できる未完了のタスクがありません
 tui-error-open-completed = 完了したタスクはエージェントに渡せません
-tui-error-open-in-stage = 段階は「{ $stage }」です。段階なし、返答待ち、オープン、準備完了のタスクだけ切り替えられます
+tui-error-open-in-stage = ステージは「{ $stage }」です。ステージなし、返答待ち、オープン、準備完了のタスクだけ切り替えられます
 tui-error-parent-unsupported = この nudod は親タスクの変更に対応していません。更新してください
 tui-error-has-subtasks = このタスクにはサブタスクがあるため、サブタスクにはできません
 tui-error-subtask-has-no-subtasks = サブタスクにサブタスクは作れません
@@ -551,7 +551,7 @@ tui-error-order-by-stage = ステージ内のタスクはステージに入っ�
 tui-error-order-in-search = 検索結果は関連度順です。先に検索をクリアしてください
 tui-error-task-not-found = タスクが見つかりません
 tui-error-comment-not-found = コメントが見つかりません
-tui-error-add-failed = 「{ $title }」を追加できませんでした: { $error }
+tui-error-add-failed = 「{ $title }」を追加できませんでした：{ $error }
 tui-error-unsent-text = 保存されていません：「{ $text }」
 tui-error-unsent = 保存に失敗した後の操作は保存されていません
 tui-error-worker = バックグラウンド処理が停止しました。nudo を再起動してください
@@ -578,12 +578,12 @@ tui-picker-move-title = 「{ $title }」を移動
 tui-picker-move-hint = enter で移動 · esc で取消
 tui-picker-theme-title = テーマ
 tui-picker-theme-hint = enter で設定 · esc で戻す
-tui-picker-theme-note = ◐ ダーク · ◑ ライト · 印なし: ターミナルに従う
+tui-picker-theme-note = ◐ ダーク · ◑ ライト · 印なし：ターミナルに従う
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = 親タスクなし
 tui-picker-has-subtasks = サブタスクがあるため、他のタスクの下には移動できません
-tui-picker-parent = 配下: { $title }
-tui-picker-project = プロジェクト: { $name }
+tui-picker-parent = 配下：{ $title }
+tui-picker-project = プロジェクト：{ $name }
 tui-picker-depend-title = 「{ $title }」の依存先
 tui-picker-depend-hint = enter で追加 · esc で取消
 tui-labels-heading = ラベル
@@ -592,7 +592,7 @@ tui-labels-hint-typed = ↓ で選択 · enter で保存 · esc で取消
 tui-labels-draft-hint = space で選択 · enter で確定 · esc で取消
 tui-labels-draft-hint-typed = ↓ で選択 · enter で確定 · esc で取消
 tui-labels-create = 「{ $name }」を作成
-tui-labels-none = このプロジェクトにはまだラベルがありません: 入力して作成
+tui-labels-none = このプロジェクトにはまだラベルがありません：入力して作成
 tui-label-filter-title = ラベルで絞り込む
 tui-label-filter-hint = space で選択 · enter で絞り込み · esc でキャンセル
 tui-label-filter-hint-typed = ↓ で選択 · enter で絞り込み · esc でキャンセル
@@ -649,7 +649,7 @@ tui-help-next-view = 次 / 前のビュー
 tui-help-views = { tui-view-today }、{ tui-view-upcoming }、{ tui-view-all }、{ tui-view-inbox }
 tui-help-home = 開始プロジェクト
 tui-help-close = タスクを閉じる、検索を解除
-tui-help-links = 次／前のリンク；enter でたどる
+tui-help-links = 次 / 前のリンク、enter でたどる
 tui-help-go-back = リンクをたどる前に戻る
 tui-help-done = 完了 / 未完了
 tui-help-open = エージェントに渡す / 戻す
@@ -672,7 +672,7 @@ tui-help-reorder = タスクを下へ / 上へ
 tui-help-undo = 直前の変更を取り消す
 tui-help-cycle-done = 完了済み：今日/昨日、すべて、なし…
 tui-help-factory = ファクトリービュー：ステージ別にタスクをグループ化
-tui-help-search = 検索（サイドバー: プロジェクト、esc で解除）
+tui-help-search = 検索（サイドバー：プロジェクト、esc で解除）
 tui-help-help = ヘルプ
 tui-help-sidebar = サイドバーの表示 / 非表示
 tui-help-maximize = パネルを全画面表示 / 戻す
@@ -715,10 +715,10 @@ stage-unknown = 不明
 tui-help-dashboard = ダッシュボード（⚙）
 tui-dashboard-tab-labels = ラベル
 tui-dashboard-tab-stats = 統計
-tui-dashboard-tab-factory = ファクトリー
+tui-dashboard-tab-factory = ファクトリ
 tui-dashboard-tab-settings = 設定
 tui-dashboard-tab-about = 情報
-tui-dashboard-empty = 未実装
+tui-dashboard-empty = 準備中
 tui-dashboard-hint-tabs = タブ
 tui-dashboard-hint-close = 閉じる
 
@@ -726,7 +726,7 @@ tui-dashboard-hint-close = 閉じる
 tui-draft-kept = 下書きを保存しました。開き直すと続きから書けます
 tui-draft-restored = 下書きを復元しました
 tui-error-draft-kept = { $error }。テキストは下書きとして保存されています
-tui-notes-changed = 編集中にノートが変更されました。テキストは下書きとして保存されています。開き直すと現在のノートに続けて編集できます
+tui-notes-changed = 編集中にメモが変更されました。テキストは下書きとして保存されています。開き直すと現在のメモに続けて編集できます
 tui-dashboard-hint-move = 移動
 tui-dashboard-hint-change = 変更
 tui-dashboard-hint-remove = 削除
@@ -747,7 +747,7 @@ tui-settings-help-theme = TUI の色。
 tui-settings-help-density = リストの行間の広さ。
 tui-settings-help-icons = Nerd Font のアイコン。下に四角が見える場合は、Nerd Font をインストールしてターミナルで選ぶか、アイコンをオフにしてください。自動では、Terminal.app のフォントが Nerd Font でない場合にオフになります。
 tui-settings-help-key-hints = タスク一覧のキーを下部に表示します。オフでもその行はパネルに回り、? でヘルプを開けます。ダッシュボード、検索、ポップアップのヒントは表示されたままです。
-tui-settings-icons-sample = サンプル:
+tui-settings-icons-sample = サンプル：
 
 tui-preview-task-normal = 通常のタスク
 tui-preview-task-selected = 選択中のタスク
@@ -781,13 +781,13 @@ tui-settings-server-no-remote = 保存されたリモートサーバーがあり
 tui-settings-help-server = nudo のタスクの場所：ローカル（nudo が必要なときに起動するこのマシンの nudod）またはリモートサーバー。← → でローカルと各リモートサーバーを順に切り替えます。enter で追加（保存前に確認）、d で選んだものをこの端末から削除します。nudo は次の起動から使います。
 tui-settings-server-saved = サーバーを保存しました。nudo を再起動すると反映されます。
 tui-settings-server-not-nudo = { $url } は応答しますが、nudo サーバーではありません。
-tui-settings-server-needs-pairing = このサーバーはペアリングを求めています: nudo login { $url } <コード>
+tui-settings-server-needs-pairing = このサーバーはペアリングを求めています：nudo login { $url } <コード>
 tui-settings-server-remove-question = リモートサーバー { $url } とそのトークンをこの端末から削除しますか？
 tui-settings-server-removed = { $url } をこの端末から削除しました。サーバー側ではペアリングされたままです。
 tui-settings-server-local-not-removable = ローカルは削除できません。
 tui-settings-server-not-in-use = 使用中ではありません
 tui-settings-server-not-paired = 未ペアリング
-tui-settings-server-added-unpaired = { $url } を追加しましたが、ペアリングが必要です: nudo login { $url } <コード>
+tui-settings-server-added-unpaired = { $url } を追加しましたが、ペアリングが必要です：nudo login { $url } <コード>
 
 # The Stats tab's bars of completed tasks.
 tui-stats-chart-weeks = 週ごと
@@ -799,8 +799,8 @@ tui-settings-help-backup-dir = nudod がスナップショットを保存する�
 tui-settings-backup-dir-default = データベースの隣の backups/
 tui-settings-backup-dir-not-utf8 = { $dir } は有効な UTF-8 ではありません。
 tui-settings-backup-dir-relative = { $dir } は絶対パスではありません。
-tui-settings-backup-dir-create = { $dir } を作成できません: { $error }
-tui-settings-backup-dir-write = { $dir } に書き込めません: { $error }
+tui-settings-backup-dir-create = { $dir } を作成できません：{ $error }
+tui-settings-backup-dir-write = { $dir } に書き込めません：{ $error }
 
 # Dashboard settings: language
 tui-settings-language = 言語
@@ -832,16 +832,16 @@ tui-settings-backup-off-note = バックアップはオフ
 tui-settings-background = 背景
 tui-settings-background-terminal = ターミナルの背景
 tui-settings-background-theme = テーマの背景
-tui-settings-help-background = TUI を描く背景。ターミナルの背景(透明度、ぼかし、画像はそのまま)か、テーマ自身の背景。
-tui-settings-background-no-truecolor-note = ターミナルの背景: 24 ビットカラーなし
-tui-settings-background-no-own-note = ターミナルの背景: テーマに背景なし
+tui-settings-help-background = TUI を描く背景。ターミナルの背景（透明度、ぼかし、画像はそのまま）か、テーマ自身の背景。
+tui-settings-background-no-truecolor-note = ターミナルの背景：24 ビットカラーなし
+tui-settings-background-no-own-note = ターミナルの背景：テーマに背景なし
 tui-settings-backup-saved = バックアップの設定を保存しました。nudod の起動時に反映されます。
 tui-settings-backup-restarted = バックアップの設定を保存しました。ローカルの nudod を再起動しました。
 tui-settings-backup-restart-yourself = バックアップの設定を保存しました。自動起動がオフです。ローカルの nudod を自分で再起動してください。
 tui-settings-backup-not-applied = バックアップの設定は設定ファイルに保存しましたが、ローカルの nudod は読み込んでいません。
 
-cli-invalid-stage-id = ステージ ID '{ $id }' は無効です: 小文字、数字、ハイフンを使ってください（32文字まで）
-cli-invalid-stage-tone = ステージのトーン '{ $tone }' は無効です: 端末の色（red、bright-blue など）か accent、success、warning、danger を使ってください
+cli-invalid-stage-id = ステージ ID '{ $id }' は無効です：小文字、数字、ハイフンを使ってください（32文字まで）
+cli-invalid-stage-tone = ステージのトーン '{ $tone }' は無効です：端末の色（red、bright-blue など）か accent、success、warning、danger を使ってください
 cli-hint-no-project-stage = `nudo init` でこのディレクトリをプロジェクトにするか、`--project` を使ってください
 cli-stage-col-id = ID
 cli-stage-col-name = 名前
@@ -850,16 +850,16 @@ cli-stage-col-light = 明
 cli-stage-blink = 点滅
 cli-stage-init-already = このプロジェクトには open と needs-input 以外のステージがすでにあります。何も書き込んでいません
 cli-stage-exists = プロジェクトにはすでにステージ '{ $id }' があります
-cli-stage-edit-nothing = 変更する内容がありません: --name、--color、--color-light、--blink（または --no- 形式）を指定してください
+cli-stage-edit-nothing = 変更する内容がありません：--name、--color、--color-light、--blink（または --no- 形式）を指定してください
 cli-stage-mv-itself = ステージを自分自身の隣に置くことはできません（'{ $id }'）
 cli-hint-stage-not-in-project = プロジェクトのステージは `nudo stage ls` で確認できます。ファクトリーは `nudo stage init` または `nudo stage add <id>` で設定します
 cli-hint-stage-in-use = タスクの移動先を `--to <ステージ>` で指定するか、`--to none` でステージなしにしてください
-error-stage-not-in-project = '{ $stage }' はこのプロジェクトのステージではありません（ステージ: { $valid }）
+error-stage-not-in-project = '{ $stage }' はこのプロジェクトのステージではありません（ステージ：{ $valid }）
 error-stage-in-use = ステージ '{ $stage }' にはまだ { $tasks } 件のタスクがあります
 error-notes-changed = タスク { $task } のメモは読み込んだ後に変更されました
 cli-hint-notes-changed = `nudo show <タスク> --json` で `notes_md` と `notes_hash` を読み直し、新しいメモに対して編集をやり直してください
-error-mandatory-stage = ステージ '{ $stage }' は必須です: すべてのプロジェクトにあります
-error-invalid-stage-id = ステージ ID が無効です: '{ $id }'
+error-mandatory-stage = ステージ '{ $stage }' は必須です：すべてのプロジェクトにあります
+error-invalid-stage-id = ステージ ID が無効です：'{ $id }'
 error-too-many-stages = プロジェクトのステージは最大 { $max } 個です
 
 ## TUI：ダッシュボードの Factory タブ
