@@ -143,9 +143,15 @@ impl Style {
         self.paint("31", text)
     }
 
-    /// The mark of a completed task: the 256-colour green the TUI theme's `success` falls back to.
+    /// The mark of a completed task: the default theme's dark `success`, in the 256-colour
+    /// palette. The CLI knows neither the terminal's background nor the chosen theme, so it
+    /// always takes the dark one. Unpainted if the theme's colour has no RGB value.
     pub(crate) fn done(&self, text: &str) -> String {
-        self.paint("38;5;41", text)
+        let success = crate::theme::default_styles(false).palette.success;
+        match crate::theme::color_rgb(success) {
+            Some(rgb) => self.paint(&format!("38;5;{}", crate::theme::nearest_256(rgb)), text),
+            None => text.to_string(),
+        }
     }
 
     fn yellow(&self, text: &str) -> String {
@@ -711,6 +717,12 @@ pub(crate) mod tests {
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn the_done_mark_is_the_dark_success_of_the_default_theme() {
+        assert_eq!(Style { color: true }.done("◉"), "\x1b[38;5;41m◉\x1b[0m");
+        assert_eq!(Style::plain().done("◉"), "◉");
     }
 
     #[test]
