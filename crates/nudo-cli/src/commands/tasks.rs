@@ -220,7 +220,9 @@ impl Ctx<'_> {
         )
     }
 
-    pub(crate) fn edit(&self, args: &EditArgs, author: Option<&str>) -> Result<()> {
+    /// The patch `nudo edit` asks for, without its preconditions (`if_notes_hash`, `author`),
+    /// and the project the task moves to, if any.
+    fn edit_patch(&self, args: &EditArgs) -> Result<(TaskPatch, Option<(Task, Project)>)> {
         // `--due` writes the whole value, so a text without a time removes the time; `--no-due`
         // removes the date, and the time with it.
         let (due_date, due_time) = if args.no_due {
@@ -245,26 +247,11 @@ impl Ctx<'_> {
         let stage = self.stage_change(args)?;
         let target = self.move_target(args)?;
         let (notes_prepend, notes_append) = Self::notes_additions(args);
-        let touches_notes =
-            args.notes.is_some() || notes_prepend.is_some() || notes_append.is_some();
-        if args.title.is_none()
-            && !touches_notes
-            && due_date.is_none()
-            && parent_id.is_none()
-            && target.is_none()
-            && args.labels.is_empty()
-            && args.unlabels.is_empty()
-            && stage.is_none()
-        {
-            return Err(Error::Invalid(fl!("cli-nothing-to-change")));
-        }
         let patch = TaskPatch {
             title: args.title.clone(),
             notes_md: args.notes.clone(),
             notes_prepend,
             notes_append,
-            if_notes_hash: args.if_unchanged.clone(),
-            author: touches_notes.then(|| author::resolve(args.author.as_deref(), author)),
             due_date,
             due_time,
             parent_id,
@@ -272,12 +259,29 @@ impl Ctx<'_> {
             add_labels: args.labels.clone(),
             remove_labels: args.unlabels.clone(),
             stage,
+            ..TaskPatch::default()
+        };
+        Ok((patch, target))
+    }
+
+    pub(crate) fn edit(&self, args: &EditArgs, author: Option<&str>) -> Result<()> {
+        let (changes, target) = self.edit_patch(args)?;
+        if changes == TaskPatch::default() {
+            return Err(Error::Invalid(fl!("cli-nothing-to-change")));
+        }
+        let touches_notes = changes.notes_md.is_some()
+            || changes.notes_prepend.is_some()
+            || changes.notes_append.is_some();
+        let patch = TaskPatch {
+            if_notes_hash: args.if_unchanged.clone(),
+            author: touches_notes.then(|| author::resolve(args.author.as_deref(), author)),
+            ..changes
         };
         let task = self
             .client
             .edit_task(&args.id, &patch)
             .map_err(|err| self.edit_error(err, &args.id).with_stage_hints())?;
-        if let Err(err) = self.check_edit_applied(args, parent_id, &task) {
+        if let Err(err) = self.check_edit_applied(args, patch.parent_id, &task) {
             return Err(self.failed_after_saving(&mut io::stdout().lock(), &task, err));
         }
         let stages = self.stage_names(std::slice::from_ref(&task))?;
@@ -548,6 +552,22 @@ mod tests {
             depends_on: Vec::new(),
             blocks: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_patch_with_only_preconditions_changes_nothing() {
+        let preconditions = TaskPatch {
+            if_notes_hash: Some("abc".into()),
+            author: Some("me".into()),
+            ..TaskPatch::default()
+        };
+        assert_ne!(preconditions, TaskPatch::default());
+        let without = TaskPatch {
+            if_notes_hash: None,
+            author: None,
+            ..preconditions
+        };
+        assert_eq!(without, TaskPatch::default());
     }
 
     fn titles(tasks: &[Task]) -> Vec<&str> {

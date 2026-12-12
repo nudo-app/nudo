@@ -1022,6 +1022,16 @@ fn edit_subtasks_and_show() {
 }
 
 #[test]
+fn edit_with_blank_notes_to_add_has_nothing_to_change() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let id = short(&env.json(&repo, &["add", "plain"]));
+
+    let err = env.fails(&repo, &["edit", &id, "--append-notes", "  "]);
+    assert!(err.contains("nothing to change"), "{err}");
+}
+
+#[test]
 fn comments_are_added_listed_and_shown() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
