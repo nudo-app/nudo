@@ -468,12 +468,14 @@ impl Session {
             &mut io,
             &mut app,
             &mut worker,
-            background,
-            start_live,
-            crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
-            crate::tui::runtime::event_loop::Terminal {
-                detected: crate::tui::shared::theme::Theme::default(),
-                ground: nudo_core::config::Background::Terminal,
+            crate::tui::runtime::event_loop::Startup {
+                background,
+                start_live,
+                theme: crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
+                terminal: crate::tui::runtime::event_loop::Terminal {
+                    detected: crate::tui::shared::theme::Theme::default(),
+                    ground: nudo_core::config::Background::Terminal,
+                },
             },
         );
         assert_eq!(io.script.len(), 1, "the loop ended before its script");

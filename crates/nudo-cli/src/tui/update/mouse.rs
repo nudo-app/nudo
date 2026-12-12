@@ -38,6 +38,15 @@ use crate::tui::app::{App, ClickTarget, DetailItem, Focus, Modal, Row, Subtasks,
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::Action;
 
+/// A left press: where it landed on screen, when, and the click before it, which a second
+/// one may be the double of.
+#[derive(Clone, Copy)]
+struct Click {
+    at: Position,
+    now: Instant,
+    last: Option<(Instant, ClickTarget)>,
+}
+
 /// What a click on a header button does: the buttons with a key do what the key does.
 fn header_action(button: HeaderButton) -> Option<Action> {
     match button {
@@ -222,7 +231,11 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
     app.clear_text_selection();
     // Only a click on a row of the list, a subtask or the open task's text keeps it
     // (`press_list`, `press_detail`).
-    let last_click = app.take_click();
+    let click = Click {
+        at,
+        now,
+        last: app.take_click(),
+    };
     app.dismiss();
     if let Some(bar) = map.scrollbar_at(at) {
         return press_track(app, bar, at.y);
@@ -246,13 +259,11 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
     match under(map, at)? {
         Under::Sidebar(sidebar) => press_sidebar(app, sidebar, at),
         Under::List(list) => {
-            press_list(app, map, list, at, now, last_click);
+            press_list(app, map, list, click);
             mouse_list::anchor_in_list(app, map, at);
             None
         }
-        Under::Detail => {
-            remove_label(app, map, at).or_else(|| press_detail(app, map, at, now, last_click))
-        }
+        Under::Detail => remove_label(app, map, at).or_else(|| press_detail(app, map, click)),
     }
 }
 
@@ -344,14 +355,8 @@ fn press_sidebar(app: &mut App, sidebar: &PanelMap<View>, at: Position) -> Optio
 /// must find it under the pointer again. A task also opens beside the list, when there is room for both. A click on the
 /// marker of a task with subtasks selects it and folds or unfolds them instead, and is
 /// not remembered, so that a second one folds them back rather than opening the task.
-fn press_list(
-    app: &mut App,
-    map: &FrameMap,
-    list: &PanelMap<usize>,
-    at: Position,
-    now: Instant,
-    last: Option<(Instant, ClickTarget)>,
-) {
+fn press_list(app: &mut App, map: &FrameMap, list: &PanelMap<usize>, click: Click) {
+    let Click { at, now, last } = click;
     let beside = map.beside;
     app.set_focus(Focus::List);
     let Some(i) = list.line_at(at).filter(|i| *i < app.rows().len()) else {
@@ -421,13 +426,8 @@ fn marker_at(
 /// the comments it does what the button says (`press_button`), without starting a text
 /// selection. On its text, a click that opens nothing marks where a drag would start
 /// selecting, and a double click selects the word under it.
-fn press_detail(
-    app: &mut App,
-    map: &FrameMap,
-    at: Position,
-    now: Instant,
-    last: Option<(Instant, ClickTarget)>,
-) -> Option<Effect> {
+fn press_detail(app: &mut App, map: &FrameMap, click: Click) -> Option<Effect> {
+    let Click { at, now, last } = click;
     let task = app.detail().task()?;
     app.enter_open_detail();
     let buttons = map.detail.as_ref().map_or(&[][..], |d| &d.buttons);
@@ -458,7 +458,7 @@ fn press_detail(
         // The subtask's click stays the one remembered.
         select_from(app, text, (point, point), false);
     } else {
-        press_text(app, text, at, point, now, last);
+        press_text(app, text, point, click);
     }
     None
 }
@@ -467,14 +467,8 @@ fn press_detail(
 /// click before it, marks where a drag would start selecting. A double click selects the
 /// word there instead, as a drag over it would, so that letting go copies it; a third
 /// click starts over.
-fn press_text(
-    app: &mut App,
-    text: &DetailLines,
-    at: Position,
-    point: Point,
-    now: Instant,
-    last: Option<(Instant, ClickTarget)>,
-) {
+fn press_text(app: &mut App, text: &DetailLines, point: Point, click: Click) {
+    let Click { at, now, last } = click;
     let target = ClickTarget::Text {
         task: text.task,
         at: point,

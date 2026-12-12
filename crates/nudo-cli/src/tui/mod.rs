@@ -32,7 +32,7 @@ use crate::error::{Error, Result};
 use app::frame_map::FrameMap;
 use app::{App, LoadState, View};
 use runtime::editor::{edit_in_editor, pop_keyboard, push_keyboard};
-use runtime::event_loop::{Io, Terminal, event_loop};
+use runtime::event_loop::{Io, Startup, Terminal, event_loop};
 #[cfg(test)]
 use runtime::load::Load;
 use runtime::msg::Background;
@@ -130,10 +130,12 @@ pub fn run(
             &mut tty,
             &mut app,
             &mut worker,
-            background,
-            start_live,
-            loaded,
-            Terminal { detected, ground },
+            Startup {
+                background,
+                start_live,
+                theme: loaded,
+                terminal: Terminal { detected, ground },
+            },
         )
     };
     // Still on the alternate screen, where the flags were pushed: the stack of the main

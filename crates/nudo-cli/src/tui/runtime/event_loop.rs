@@ -273,18 +273,29 @@ pub(in crate::tui) struct Terminal {
     pub ground: Ground,
 }
 
-/// Runs the TUI until the user leaves. `background` is the channel that `worker`'s thread,
+/// What the loop starts with. `background` is the channel that `worker`'s thread,
 /// `--follow`'s if any, and the settings' thread send through; `start_live` opens the
 /// stream of live events, which sends through it too.
-pub(in crate::tui) fn event_loop(
+pub(in crate::tui) struct Startup<F> {
+    pub background: Background,
+    pub start_live: F,
+    pub theme: Loaded,
+    pub terminal: Terminal,
+}
+
+/// Runs the TUI until the user leaves.
+pub(in crate::tui) fn event_loop<F: FnOnce(Sender<BgMsg>)>(
     io: &mut impl Io,
     app: &mut App,
     worker: &mut Worker,
-    background: Background,
-    start_live: impl FnOnce(Sender<BgMsg>),
-    theme: Loaded,
-    terminal: Terminal,
+    startup: Startup<F>,
 ) -> Result<()> {
+    let Startup {
+        background,
+        start_live,
+        theme,
+        terminal,
+    } = startup;
     // Sooner than the first wait for keys.
     worker.send_due(app);
     let mut state = LoopState {
