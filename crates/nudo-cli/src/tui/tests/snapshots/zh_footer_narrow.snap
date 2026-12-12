@@ -1,0 +1,14 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "30x10: the list and its footer hints at 30 columns in Simplified Chinese"
+---
+| ⚙ nudo [git] (/srv/code…)    |
+| 已完成：今天 ✕               |
+|                              |
+| «  ───  f   c   l   s  ──────|
+|▐  ○ late one                 |
+|▐    ◷ 10月15日               |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ 导航  a 添加  x 完成  |
+|  d 截止  e 编辑  ? 帮助      |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

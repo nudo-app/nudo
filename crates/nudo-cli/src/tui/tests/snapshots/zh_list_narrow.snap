@@ -1,0 +1,20 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "40x16: the narrow list in Simplified Chinese, two cells per character"
+---
+| ⚙ nudo [git] (/srv/code/nudo)          |
+| 已完成：今天 ✕                         |
+|                                        |
+| «  ────────  f   c   l   s  ───────────|
+|  ⏷ 已逾期  1                          █|
+|▐  ○ late one                          █|
+|▐    ◷ 10月15日                        █|
+|                                       █|
+|  ⏷ 今天  2                             |
+|   ○ due today                       ⏶  |
+|   ╰──○ a subtask                       |
+|                                        |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ 导航  a 添加  x 完成  d 截止    |
+|  e 编辑  n 备注  del 删除  ? 帮助      |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

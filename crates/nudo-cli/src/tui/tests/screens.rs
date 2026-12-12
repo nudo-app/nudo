@@ -1048,8 +1048,8 @@ fn sidebar_logo_narrow() {
 }
 
 /// Each language runs in a process of its own; see `language.rs`. The child runs the
-/// ignored tests that match `screens::de` or `screens::ja`, which `screens::detail_…`
-/// also does: only these two modules may hold ignored tests.
+/// ignored tests that match `screens::de`, `screens::ja` or `screens::zh`, which `screens::detail_…`
+/// also does: only these modules may hold ignored tests.
 mod de {
     use super::super::language::{run_in_child, speak};
     use super::*;
@@ -1177,6 +1177,82 @@ mod ja {
         assert_screen(
             "ja_dashboard_settings",
             "the Settings tab in Japanese, two cells per character",
+            &mut f,
+        );
+    }
+}
+
+mod zh {
+    use super::super::language::{run_in_child, speak};
+    use super::*;
+
+    #[test]
+    fn screens_hold() {
+        run_in_child(module_path!(), "zh-Hans");
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn zh_list_narrow() {
+        speak("zh-Hans");
+        let mut f = standard(40, 16);
+        assert_screen(
+            "zh_list_narrow",
+            "the narrow list in Simplified Chinese, two cells per character",
+            &mut f,
+        );
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn zh_detail() {
+        speak("zh-Hans");
+        let mut f = standard(70, 24);
+        f.press(KeyCode::Right);
+        assert_screen(
+            "zh_detail",
+            "the task detail beside the list in Simplified Chinese",
+            &mut f,
+        );
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn zh_footer_narrow() {
+        speak("zh-Hans");
+        let mut f = standard(30, 10);
+        assert_screen(
+            "zh_footer_narrow",
+            "the list and its footer hints at 30 columns in Simplified Chinese",
+            &mut f,
+        );
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn zh_dashboard_tabs() {
+        speak("zh-Hans");
+        let mut f = standard(40, 8);
+        f.press(KeyCode::Char('p'));
+        f.press(KeyCode::Char('2'));
+        assert_screen(
+            "zh_dashboard_tabs",
+            "the dashboard's tab bar in Simplified Chinese at 40 columns",
+            &mut f,
+        );
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn zh_dashboard_settings() {
+        speak("zh-Hans");
+        let mut f = standard(80, 30);
+        f.press(KeyCode::Char('p'));
+        f.app
+            .set_settings(super::super::dashboard_settings::snapshot());
+        assert_screen(
+            "zh_dashboard_settings",
+            "the Settings tab in Simplified Chinese, two cells per character",
             &mut f,
         );
     }

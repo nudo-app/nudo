@@ -1,4 +1,4 @@
-# `nudo` 的简体中文界面文本（机器翻译，尚未经母语者审校）。此处缺失的消息会以英文显示。
+# `nudo` 的简体中文界面文本。此处缺失的消息会以英文显示。
 # 固定术语：任务、子任务、项目、收件箱 (inbox)、已完成 / 未完成、截止、已逾期、备份、备注。
 # 底部栏的按键提示很短：它们要争夺终端的宽度。
 # 中文没有单复数变化，所以带计数的消息不使用选择器。
@@ -27,25 +27,25 @@ cli-notes-chars = { $count } 个字符
 cli-notes-no-version = 任务 { $task } 的备注没有版本 { $seq }
 cli-notes-restored = 已恢复版本 { $seq } 的备注；被替换的备注也会成为一个版本
 cli-hint-notes-restore-changed = 恢复期间备注已更改：请查看 `nudo notes history <任务>` 后重试
-cli-invalid-notes-version = 无效的版本 '{ $version }'：请使用其编号，如 `3` 或 `v3`
+cli-invalid-notes-version = 无效的版本“{ $version }”：请使用其编号，如 `3` 或 `v3`
 cli-commented = 已为 { $task } { $title } 添加评论 { $id }
 cli-comment-deleted = 已删除评论 { $id }
 cli-comment-edited = 已编辑评论 { $id }
 # Under a reply's header in `nudo comment ls` and `nudo show`: the comment it answers.
 # `$id` is its short ID, `$author` who wrote it, `$excerpt` the start of its text.
-cli-reply-to = ↳ 回复 #{ $id }: «{ $excerpt }»
-cli-reply-to-author = ↳ 回复 #{ $id } · { $author }: «{ $excerpt }»
+cli-reply-to = ↳ 回复 #{ $id }：“{ $excerpt }”
+cli-reply-to-author = ↳ 回复 #{ $id } · { $author }：“{ $excerpt }”
 cli-reply-to-missing = ↳ 回复 #{ $id }
 # Last line of a question: whether it still waits. `$answer` is the start of the reply.
 cli-question-open = 问题 · 未回答
-cli-question-answered = 问题 · 已回答 «{ $answer }»
+cli-question-answered = 问题 · 已回答“{ $answer }”
 cli-question-withdrawn = 问题 · 已撤回
 # Notice in `nudo show`: `$count` questions of the task have no answer.
 cli-open-questions = 有 { $count } 个未回答的问题
 # `nudo comment withdraw`: `$id` is the question as the user named it.
 cli-comment-withdrawn = 已撤回问题 { $id }
 # `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
-error-open-questions = 任务 { $task } 有未解决的问题 ({ $questions })
+error-open-questions = 任务 { $task } 有未解决的问题（{ $questions }）
 cli-hint-open-questions = 用 `nudo comment add <任务> --reply-to <问题>` 回答，或用 `nudo comment withdraw <问题>` 撤回
 cli-nothing-to-change = 没有可修改的内容：请使用 --title、--due、--no-due、--notes、--append-notes、--prepend-notes、--parent、--no-parent、--project、--stage、--no-stage、--label 或 --unlabel
 cli-parent-unsupported = 服务器版本过旧，无法更改父任务；请更新 nudod
@@ -83,13 +83,13 @@ cli-cancelled = 已取消
 cli-project-inside = 它位于项目 { $parent } 之内，该项目的任务仍留在那里。
 cli-project-took-over = 该仓库接管了这些项目；它们的任务只显示在全局视图中：
 cli-project-keeps-nested = 其中包含的这些项目保留各自的任务：
-cli-project-moved = '{ $path }' 看起来是一个被移动过的项目
-cli-project-has-remote = '{ $path }' 的远程仓库属于项目 { $name }：它能自行找到所属项目
+cli-project-moved = “{ $path }”看起来是一个被移动过的项目
+cli-project-has-remote = “{ $path }”的远程仓库属于项目 { $name }：它能自行找到所属项目
 cli-project-rekeyed = { $linked }
     现在它跟随 { $key }
 cli-project-link-inbox = 收件箱没有目录，无法链接到目录
-cli-project-not-found = 没有名为 '{ $name }' 的项目
-cli-project-ambiguous = 有多个项目名为 '{ $name }'
+cli-project-not-found = 没有名为“{ $name }”的项目
+cli-project-ambiguous = 有多个项目名为“{ $name }”
 cli-hint-see-projects = 参见 `nudo projects`
 cli-hint-use-id =
     请使用它的 id：
@@ -97,10 +97,10 @@ cli-hint-use-id =
 cli-hint-link-holder = 要在此处使用该项目，请运行 `nudo link { $name }`
 cli-hint-moved = 如果项目已移到这里，请运行 { $commands }；如果是新项目，请运行 `nudo init --new`
 cli-or = { $left } 或 { $right }
-cli-path-still-exists = '{ $path }' 仍然存在
-cli-path-not-of-project = '{ $path }' 不是项目 '{ $name }' 的路径
-cli-project-no-missing-path = 项目 '{ $name }' 在这台机器上没有丢失的路径
-cli-project-several-missing-paths = 项目 '{ $name }' 有多个丢失的路径
+cli-path-still-exists = “{ $path }”仍然存在
+cli-path-not-of-project = “{ $path }”不是项目“{ $name }”的路径
+cli-project-no-missing-path = 项目“{ $name }”在这台机器上没有丢失的路径
+cli-project-several-missing-paths = 项目“{ $name }”有多个丢失的路径
 cli-hint-choose-from =
     请用 --from 选择其一：
       { $paths }
@@ -112,7 +112,7 @@ cli-no-links = 没有链接。
 cli-link-kind-issue = 议题
 cli-link-kind-pull-request = 拉取请求
 cli-link-kind-link = 网页
-cli-link-state-open = 打开
+cli-link-state-open = 已打开
 cli-link-state-closed = 已关闭
 cli-link-state-merged = 已合并
 cli-link-state-deleted = 已删除
@@ -122,14 +122,14 @@ cli-remote-find-none = 没有任务链接该项目。
 # `nudo remote add`: heading of the list of the other tasks that link the item.
 cli-linked-also = 另外链接它的任务：
 cli-link-detached = 已取消链接 { $id }
-error-ambiguous-link = 前缀 '{ $prefix }' 匹配多个链接
+error-ambiguous-link = 前缀“{ $prefix }”匹配多个链接
 
 ## CLI: dependencies
 
 cli-depends-on-heading = 依赖于
 cli-blocks-heading = 阻塞
 # After the title of a blocked task in `nudo ls`.
-cli-blocked-mark = (等待中)
+cli-blocked-mark = （等待中）
 # `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
 cli-dep-added = { $task } { $title } 现在依赖于 { $on } { $on_title }
 cli-dep-exists = { $task } { $title } 已经依赖于 { $on } { $on_title }
@@ -137,7 +137,7 @@ cli-dep-removed = { $task } { $title } 不再依赖于 { $on } { $on_title }
 cli-reordered-before = 已将 { $task } { $title } 移到 { $other } { $other_title } 之前
 cli-reordered-after = 已将 { $task } { $title } 移到 { $other } { $other_title } 之后
 error-dependency-self = 任务 { $task } 不能依赖自身
-error-dependency-cycle = 任务 { $task } 不能依赖任务 { $on }:这会形成循环
+error-dependency-cycle = 任务 { $task } 不能依赖任务 { $on }：这会形成循环
 error-dependency-missing = 任务 { $task } 不依赖任务 { $on }
 error-reorder-self = 任务 { $task } 不能放在自己旁边
 error-reorder-not-sibling = 任务 { $task } 和 { $other } 不是同级：需要相同的项目和相同的父任务
@@ -152,7 +152,7 @@ cli-device-never-used = 从未使用
 # The mark on the device that made the request.
 cli-device-current = 此设备
 # `nudo device revoke`: `$name` is the device name and `$id` the end of its ID.
-cli-device-revoked = 已撤销设备 { $name } ({ $id })
+cli-device-revoked = 已撤销设备 { $name }（{ $id }）
 # Same, for a device that was not in the list, named as the user named it.
 cli-device-revoked-as-named = 已撤销设备 { $id }
 cli-device-revoked-current = 这是你正在使用的设备。要重新获得访问权限，请在服务器上用 `nudod device add` 创建配对码，并配对此设备。
@@ -173,22 +173,22 @@ cli-login-env-overrides = 警告：环境中设置了 { $variable }，它优先�
 cli-hint-login-invalid-code = 代码错误、已过期或已被使用；请用 `nudo device add` 或 `nudod device add` 创建新的
 cli-hint-login-unsaved = 代码已用掉，且未保存任何内容；请创建新的再试
 # `$name` is what the user typed.
-cli-device-ambiguous = 有多个设备匹配 '{ $name }'
+cli-device-ambiguous = 有多个设备匹配“{ $name }”
 # Hint: `$devices` is a list of devices, one per line, already indented.
 cli-hint-device-choose =
-    按 ID 撤销其中一个:
+    按 ID 撤销其中一个：
       { $devices }
 # Same as `error-ambiguous`, for a device ID prefix (`nudo device revoke`).
-error-ambiguous-device = 前缀 '{ $prefix }' 匹配多个设备
+error-ambiguous-device = 前缀“{ $prefix }”匹配多个设备
 # `$device` is what the user typed: no active device has that name or ID.
-error-no-such-device = 没有名称或 ID 为 '{ $device }' 的活动设备
+error-no-such-device = 没有名称或 ID 为“{ $device }”的活动设备
 
 ## CLI: server
 
 cli-stopped = 已停止 { $server } 上的 nudod
 cli-not-running = nudod 没有在 { $server } 上运行
 cli-usage-all-alone = --all 只能单独使用或与 `tui` 一起使用；要列出任务请用 `nudo ls --all`
-cli-no-project-at = '{ $path }' 中没有项目
+cli-no-project-at = “{ $path }”中没有项目
 ## Errors nudod reports by code
 error-not-found = 未找到：{ $what }
 error-not-found-task = 未找到任务：{ $reference }
@@ -196,12 +196,12 @@ error-not-found-project = 未找到项目：{ $reference }
 error-not-found-comment = 未找到评论：{ $reference }
 error-not-found-link = 未找到链接：{ $reference }
 error-not-found-device = 未找到设备：{ $reference }
-error-not-found-label = 未找到标签：'{ $reference }'
-error-not-found-project-path = 未找到项目路径：'{ $reference }'
+error-not-found-label = 未找到标签：“{ $reference }”
+error-not-found-project-path = 未找到项目路径：“{ $reference }”
 error-not-found-dependency = 未找到依赖：{ $reference }
-error-ambiguous = 前缀 '{ $prefix }' 匹配多个任务
-error-id-too-short = ID '{ $id }' 太短：至少需要 { $min } 个字符
-error-invalid-id = 无效的 ID：'{ $id }'
+error-ambiguous = 前缀“{ $prefix }”匹配多个任务
+error-id-too-short = ID “{ $id }”太短：至少需要 { $min } 个字符
+error-invalid-id = 无效的 ID：“{ $id }”
 error-title-empty = 任务需要标题
 error-title-too-long = 任务标题最多 { $max } 个字符（这个有 { $chars } 个）；请把详细内容写在备注里
 error-parent-other-project = 子任务必须与其父任务在同一个项目中
@@ -210,10 +210,10 @@ error-own-parent = 任务不能成为它自己的父任务
 error-parent-has-subtasks = 已有子任务的任务不能变成子任务
 error-comment-empty = 评论不能为空
 error-label-added-and-removed = 标签不能同时添加和移除
-error-unrecognized-date = 无法识别的日期：'{ $input }'
-error-unrecognized-time = 无法识别的时间：'{ $input }'
-error-ambiguous-comment = 前缀 '{ $prefix }' 匹配多条评论
-error-no-project = '{ $path }' 不在 git 仓库内，也不在已初始化的项目内
+error-unrecognized-date = 无法识别的日期：“{ $input }”
+error-unrecognized-time = 无法识别的时间：“{ $input }”
+error-ambiguous-comment = 前缀“{ $prefix }”匹配多条评论
+error-no-project = “{ $path }”不在 git 仓库内，也不在已初始化的项目内
 error-control-character-title = 任务标题不能包含控制字符（发现 { $char }）
 error-control-character-notes = 任务备注不能包含换行符和制表符以外的控制字符（发现 { $char }）
 error-control-character-project-name = 项目名称不能包含控制字符（发现 { $char }）
@@ -236,8 +236,8 @@ cli-err-current-dir-gone = 当前目录已不存在；请切换到其他目录�
 cli-err-current-dir = 无法读取当前目录：{ $reason }
 cli-err-write-output = 无法写入输出：{ $reason }
 cli-err-read-code = 无法读取登录码：{ $reason }
-cli-err-notes-create = 无法创建笔记文件：{ $reason }
-cli-err-notes-read = 无法读取笔记文件 { $path }：{ $reason }
+cli-err-notes-create = 无法创建备注文件：{ $reason }
+cli-err-notes-read = 无法读取备注文件 { $path }：{ $reason }
 cli-err-themes-dir = 无法读取主题文件夹 { $path }：{ $reason }
 cli-err-start-not-found = nudod 没有在 { $server } 上运行，且无法启动：在 nudo 旁边和 PATH 中都找不到 `{ $path }`
 cli-err-start = 无法启动 { $path }：{ $reason }
@@ -285,14 +285,14 @@ cli-config-from-env = { $value }（来自 { $env }）
 cli-config-default = { $value }（默认）
 cli-config-saved = 已保存 { $key }。
 cli-config-restarted = 已重启本地 nudod 使其生效。
-cli-config-note-restart-yourself = 注意:{ $key } 由 nudod 读取,且自动启动已关闭:请自行重启本地 nudod 使其生效。
-cli-config-saved-not-applied = { $key } 已保存到配置文件,但本地 nudod 尚未读取。
-cli-config-unknown-keys-ignored = { $keys }:未知的键,已忽略(是其他版本的 nudo 写入的吗?)
+cli-config-note-restart-yourself = 注意：{ $key } 由 nudod 读取，且自动启动已关闭：请自行重启本地 nudod 使其生效。
+cli-config-saved-not-applied = { $key } 已保存到配置文件，但本地 nudod 尚未读取。
+cli-config-unknown-keys-ignored = { $keys }：未知的键，已忽略（是其他版本的 nudo 写入的吗？）
 cli-config-note-remote = 注意：{ $key } 由运行在 { $server } 的 nudod 读取；请在那里设置。
 cli-config-no-location = 找不到配置文件的位置；请设置 HOME 或 NUDO_CONFIG
 cli-config-remote-is-a-list = 远程服务器是一个列表：`nudo login <url>` 添加一个，仪表盘的“设置”标签页可在它们之间切换并移除，也可以直接编辑文件
 cli-config-unknown-key =
-    未知的键 '{ $key }'。已知的键：
+    未知的键“{ $key }”。已知的键：
     { $keys }
 cli-config-cannot-read = 无法读取 { $path }：{ $reason }
 cli-config-invalid-file = { $path } 无效：{ $reason }
@@ -300,9 +300,9 @@ cli-config-invalid-result = 结果无效：{ $reason }
 cli-config-cannot-create = 无法创建 { $path }：{ $reason }
 cli-config-cannot-write = 无法写入 { $path }：{ $reason }
 cli-config-tmp-left = { $message }；临时文件 { $path } 可能包含令牌，且无法删除（{ $reason }）：请手动删除
-cli-config-needs-bool = '{ $key }' 只能是 true 或 false，不能是 '{ $value }'
-cli-config-needs-one-of = '{ $key }' 只能是 { $values }，不能是 '{ $value }'
-cli-config-needs-number = '{ $key }' 需要整数，不能是 '{ $value }'
+cli-config-needs-bool = “{ $key }”只能是 true 或 false，不能是“{ $value }”
+cli-config-needs-one-of = “{ $key }”只能是 { $values }，不能是“{ $value }”
+cli-config-needs-number = “{ $key }”需要整数，不能是“{ $value }”
 
 ## CLI: watch
 
@@ -365,9 +365,9 @@ tui-live-unauthorized = 未授权
 tui-live-forbidden = 禁止访问
 tui-live-blocked = 已被封锁
 # The session was revoked: the TUI stops trying.
-tui-live-revoked = 会话已撤销: 请运行 `nudo login`
+tui-live-revoked = 会话已撤销：请运行 `nudo login`
 tui-live-unreachable = 无法连接服务器
-tui-live-offline-http = 离线 (HTTP { $code })
+tui-live-offline-http = 离线（HTTP { $code }）
 tui-live-offline = 离线
 tui-server-local = 本地
 # Header: the server speaks an older API level than this client.
@@ -460,7 +460,7 @@ tui-prompt-add-dates-hint = enter 添加，tab 日期，esc 取消
 tui-prompt-add-subtask-dates-hint = enter 继续添加，tab 日期，esc 关闭
 tui-prompt-add-labels-hint = enter 添加，tab 日期和标签，esc 取消
 tui-prompt-add-subtask-labels-hint = enter 继续添加，tab 日期和标签，esc 关闭
-tui-prompt-add-row-hint = 空格应用，enter 添加，esc 文本
+tui-prompt-add-row-hint = 空格应用，enter 添加，esc 回到文本
 tui-add-date-today = 今天
 tui-add-date-tomorrow = 明天
 tui-add-date-plus2d = +2d
@@ -516,9 +516,9 @@ tui-project-deleted = 已删除 { $name }
 tui-delete-dropped = 未开始删除 { $name }：请再按一次删除
 tui-due-set = 截止 { $date }
 tui-due-cleared = 已清除截止日期
-tui-stage-open-set = 已交给代理 (开放)
-tui-stage-open-set-issue = 已交给代理 (开放)；其 issue { $issue } 在代码托管上仍未关闭
-tui-stage-open-cleared = 已从代理收回
+tui-stage-open-set = 已交给智能体（开放）
+tui-stage-open-set-issue = 已交给智能体（开放）；其议题 { $issue } 在代码托管上仍未关闭
+tui-stage-open-cleared = 已从智能体收回
 tui-stage-needs-input-set = 已回到需要回复：仍有未解答的问题
 tui-notes-saved = 备注已保存
 tui-comment-added = 评论已添加
@@ -537,7 +537,7 @@ tui-error-inbox-rename = 收件箱不能重命名
 tui-error-inbox-delete = 收件箱不能删除
 tui-error-no-move-target = 没有可移动到的位置
 tui-error-no-depend-target = 没有其他可依赖的未完成任务
-tui-error-open-completed = 已完成的任务不能交给代理
+tui-error-open-completed = 已完成的任务不能交给智能体
 tui-error-open-in-stage = 其阶段为“{ $stage }”：只有无阶段、需要回复、开放或就绪的任务可切换
 tui-error-parent-unsupported = 此 nudod 不支持更改父任务；请更新它
 tui-error-has-subtasks = 该任务有子任务，因此不能成为子任务
@@ -649,10 +649,10 @@ tui-help-next-view = 下一个 / 上一个视图
 tui-help-views = { tui-view-today }、{ tui-view-upcoming }、{ tui-view-all }、{ tui-view-inbox }
 tui-help-home = 起始项目
 tui-help-close = 关闭任务，清除搜索
-tui-help-links = 下一个／上一个链接；enter 跟随
+tui-help-links = 下一个 / 上一个链接；enter 跟随
 tui-help-go-back = 跟随链接后返回
 tui-help-done = 完成 / 重开
-tui-help-open = 交给代理 / 收回
+tui-help-open = 交给智能体 / 收回
 tui-help-fold = 折叠 / 展开子任务或分区（⏵ ⏷ ⏶）
 tui-help-add = 添加任务/子任务（标题 @周五：截止）
 tui-help-edit = 编辑标题（详情：评论；侧栏：名称）
@@ -665,14 +665,14 @@ tui-help-comment = 添加评论
 tui-help-reply = 回复评论
 tui-help-move-task = 移到其他任务或项目
 tui-help-depend = 依赖其他任务
-tui-help-labels = 添加或移除标签（打开的任务：也可用 l）
+tui-help-labels = 添加或移除标签（详情中也可用 l）
 tui-help-label-filter = 按标签筛选（esc 清除）
 tui-help-delete = 删除（侧栏：项目）
 tui-help-reorder = 任务下移 / 上移
 tui-help-undo = 撤销上一次更改
 tui-help-cycle-done = 已完成：今天/昨天、全部、无…
 tui-help-factory = 工厂视图：按阶段分组任务
-tui-help-search = 搜索（侧边栏：项目；esc 清除）
+tui-help-search = 搜索（侧栏：项目；esc 清除）
 tui-help-help = 帮助
 tui-help-sidebar = 显示 / 隐藏侧栏
 tui-help-maximize = 面板全屏 / 还原
@@ -718,7 +718,7 @@ tui-dashboard-tab-stats = 统计
 tui-dashboard-tab-factory = 工厂
 tui-dashboard-tab-settings = 设置
 tui-dashboard-tab-about = 关于
-tui-dashboard-empty = 待完成
+tui-dashboard-empty = 暂无内容
 tui-dashboard-hint-tabs = 标签页
 tui-dashboard-hint-close = 关闭
 
@@ -761,7 +761,7 @@ tui-preview-markdown-item = 列表项
 tui-preview-markdown-quote = 引用
 tui-preview-comment = 选中任务的评论
 tui-preview-band = 弹窗条
-tui-preview-pill = 标签
+tui-preview-pill = 徽章
 
 tui-stats-card-today = 今天
 tui-stats-card-open = 未完成
@@ -832,44 +832,44 @@ tui-settings-backup-off-note = 备份已关闭
 tui-settings-background = 背景
 tui-settings-background-terminal = 终端的
 tui-settings-background-theme = 主题的
-tui-settings-help-background = TUI 绘制所用的背景:终端的(保留其透明、模糊或图片)或主题自带的。
-tui-settings-background-no-truecolor-note = 终端的:不支持 24 位色
-tui-settings-background-no-own-note = 终端的:主题没有背景
+tui-settings-help-background = TUI 绘制所用的背景：终端的（保留其透明、模糊或图片）或主题自带的。
+tui-settings-background-no-truecolor-note = 终端的：不支持 24 位色
+tui-settings-background-no-own-note = 终端的：主题没有背景
 tui-settings-backup-saved = 备份设置已保存。nudod 启动时生效。
 tui-settings-backup-restarted = 备份设置已保存。本地 nudod 已重启。
 tui-settings-backup-restart-yourself = 备份设置已保存。自动启动已关闭：请自行重启本地 nudod。
 tui-settings-backup-not-applied = 备份设置已保存在配置文件中，但本地 nudod 尚未读取。
 
-cli-invalid-stage-id = 阶段 ID '{ $id }' 无效：请使用小写字母、数字和连字符（最多 32 个字符）
-cli-invalid-stage-tone = 阶段色调 '{ $tone }' 无效：请使用终端颜色（red、bright-blue 等）或 accent、success、warning、danger
+cli-invalid-stage-id = 阶段 ID “{ $id }”无效：请使用小写字母、数字和连字符（最多 32 个字符）
+cli-invalid-stage-tone = 阶段色调“{ $tone }”无效：请使用终端颜色（red、bright-blue 等）或 accent、success、warning、danger
 cli-hint-no-project-stage = 运行 `nudo init` 将此目录设为项目，或使用 `--project`
 cli-stage-col-id = ID
 cli-stage-col-name = 名称
-cli-stage-col-color = 深色
-cli-stage-col-light = 浅色
+cli-stage-col-color = 深色终端
+cli-stage-col-light = 浅色终端
 cli-stage-blink = 闪烁
 cli-stage-init-already = 此项目除 open 和 needs-input 外已有其他阶段；未写入任何内容
-cli-stage-exists = 项目已有阶段 '{ $id }'
+cli-stage-exists = 项目已有阶段“{ $id }”
 cli-stage-edit-nothing = 没有要更改的内容：请传入 --name、--color、--color-light 或 --blink（或它们的 --no- 形式）
-cli-stage-mv-itself = 阶段不能放在它自己旁边（'{ $id }'）
+cli-stage-mv-itself = 阶段不能放在它自己旁边（“{ $id }”）
 cli-hint-stage-not-in-project = 用 `nudo stage ls` 查看项目的阶段；用 `nudo stage init` 或 `nudo stage add <id>` 设置工厂
 cli-hint-stage-in-use = 用 `--to <阶段>` 指定其任务的去向，或用 `--to none` 让它们不属于任何阶段
-error-stage-not-in-project = '{ $stage }' 不是此项目的阶段（其阶段：{ $valid }）
-error-stage-in-use = 阶段 '{ $stage }' 仍有 { $tasks } 个任务
+error-stage-not-in-project = “{ $stage }”不是此项目的阶段（其阶段：{ $valid }）
+error-stage-in-use = 阶段“{ $stage }”仍有 { $tasks } 个任务
 error-notes-changed = 任务 { $task } 的备注在读取后已被更改
 cli-hint-notes-changed = 用 `nudo show <任务> --json` 重新读取 `notes_md` 和 `notes_hash`，在新备注上重新编辑后再试
-error-mandatory-stage = 阶段 '{ $stage }' 是必需的：每个项目都有它
-error-invalid-stage-id = 阶段 ID 无效：'{ $id }'
+error-mandatory-stage = 阶段“{ $stage }”是必需的：每个项目都有它
+error-invalid-stage-id = 阶段 ID 无效：“{ $id }”
 error-too-many-stages = 一个项目最多有 { $max } 个阶段
 
-## TUI：仪表盘的 Factory 标签页
+## TUI: the dashboard's Factory tab
 
 tui-factory-none = 此项目还没有工厂。
 tui-factory-about = 工厂按阶段把任务交给智能体：任务在规划、处理和审核的过程中从一个阶段进入下一个阶段。每个项目都有开放和需要回复；模板会添加其余阶段。
 tui-factory-apply = 套用此模板
 tui-factory-other-flows = 还可以用 a、del 和 j/k 搭建其他流程：
-tui-factory-flow-short = Open › Planning › In progress › On review
-tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
+tui-factory-flow-short = 开放 › 规划中 › 进行中 › 评审中
+tui-factory-flow-long = 开放 › 规划中 › 进行中 › 智能体评审 › 拉取请求
 tui-factory-unsupported = 服务器无法配置阶段；请更新 nudod
 tui-factory-blink = 闪烁
 tui-factory-mandatory = “{ $name }”是必需的：每个项目都有它
