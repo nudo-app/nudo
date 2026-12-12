@@ -7,3 +7,5 @@
 # insta snapshots waiting for review (`cargo insta review`)
 *.snap.new
 *.pending-snap
+.claude/settings.local.json
+.claude/worktrees/

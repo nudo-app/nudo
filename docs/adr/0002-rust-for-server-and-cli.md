@@ -7,7 +7,7 @@
 
 Preferred stack: Go or Rust.
 
-You already have on the Mac: `sqlite3`, `tailscale`, Node, `uv`. Go and Rust are not installed. The old skill is not in `~/.claude/skills`, so it is rebuilt from scratch.
+The development machine had `sqlite3`, `tailscale`, Node and `uv`, but not Go or Rust. There was no earlier agent skill to reuse, so it is written from scratch.
 
 The first plan left the choice open: "Rust (Tauri) or Go (Wails)? I recommend **Rust + Tauri**: the same technology covers desktop and mobile."
 

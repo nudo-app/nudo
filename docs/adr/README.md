@@ -9,6 +9,7 @@ How the system looks today is in [ARCHITECTURE.md](../../ARCHITECTURE.md). The p
 - **One decision per file**: `NNNN-kebab-title.md`, numbered with four digits in the order they are written. The next free number is the one after the last row of the index below.
 - **Date** is the day the decision was taken, not the day it was written down.
 - **Immutable once accepted.** Only the `Status` line of an accepted record may change. A correction or a reversal is a new record.
+  - One exception, on 2026-12-13, before the repository went public: personal details of the author's setup (home paths, host names and ports, first- and second-person notes) were removed from 0001, 0002, 0007, 0034, 0038 and 0124 without a new record. No decision changed.
 - **Superseding** (golden path UC6 in [ARCHITECTURE.md](../../ARCHITECTURE.md#golden-paths)): write the new record first. If it replaces an older one, set the old one's status to `Superseded by [NNNN](…)` and do not delete it. If it changes only part of it, use `Amended by [NNNN](…)`. Then update ARCHITECTURE.md if the map or an invariant changes, then the code, and, if it can be mechanised, a test that pins the new rule.
 - **Do not invent the reasons.** If a section has nothing to say, write "Not recorded at the time."
 - A decision that is accepted but not built yet keeps `Accepted` and says so under Consequences.

@@ -13,7 +13,7 @@ Where the database lives. The requirements: backups always guaranteed, subtasks 
 | **B. Local SQLite + replica** | DB on the Mac, and Litestream replicates it continuously to the server or to S3. | The simplest. Very fast. Continuous backup. | Single writer: the phone **cannot** write. Mobile would mean migrating to A or C later. |
 | **C. Local-first with sync** | Each device has its own SQLite and they sync (custom op-log, cr-sqlite, libSQL/sqld with embedded replicas). | Works offline everywhere. Instant. | Considerably more complex: conflicts, merges and debugging. Overkill for a single user. |
 
-> Warning about your previous approach: a *live* SQLite in a synced folder (kDrive, Dropbox…) can get corrupted when the sync copies the file mid-write. It works as a destination for *snapshots*, not as the location of the active DB.
+> Warning: a *live* SQLite in a synced folder (kDrive, Dropbox…) can get corrupted when the sync copies the file mid-write. It works as a destination for *snapshots*, not as the location of the active DB.
 
 ## Decision
 
