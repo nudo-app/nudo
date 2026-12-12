@@ -364,7 +364,7 @@ fn the_theme_under_the_selection_of_the_picker_is_drawn_and_kept_across_a_reload
         press('1'),
         press_key(KeyCode::Down),
         until("the theme row", |io| {
-            io.screen.contains("The colors of the TUI.")
+            io.screen.contains("The colours of the TUI.")
         }),
         press_key(KeyCode::Enter),
         until("the selection of the list", move |io| {

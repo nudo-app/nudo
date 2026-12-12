@@ -23,7 +23,7 @@ description: "80x41: the settings tab at 80x41 with the theme row focused: its h
 |   Wait before a backup (s)    300                                              |
 |   Start nudod                 on                                               |
 |                                                                                |
-|  The colors of the TUI.                                                        |
+|  The colours of the TUI.                                                       |
 |                                                                                |
 |    ○ A normal task                                                             |
 |  ▌ ○ The selected task                                                         |

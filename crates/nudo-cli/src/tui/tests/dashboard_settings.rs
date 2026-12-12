@@ -101,7 +101,7 @@ fn the_preview_shows_only_with_room_and_only_for_the_theme_row() {
     small.press(KeyCode::Char('1'));
     small.app.set_settings(snapshot());
     focus(&mut small, Setting::Theme);
-    assert!(small.screen().contains("The colors of the TUI."));
+    assert!(small.screen().contains("The colours of the TUI."));
     assert!(!small.screen().contains("A normal task"));
 }
 

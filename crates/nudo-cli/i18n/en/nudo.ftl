@@ -544,11 +544,11 @@ cli-backup-index-rebuilt = Search index last rebuilt { $when }, after a failed c
 # Warning of the backup report: the copies share the disk of the database, and no cloud folder
 # was found. `backup.dir` is a setting and stays.
 cli-backup-only-here-no-folders =
-    These copies are only on this disk. To keep them elsewhere, point
+    These backups are only on this disk. To keep them elsewhere, point
     backup.dir at a folder that is synced or backed up:
 # Warning of the backup report: the copies share the disk of the database. Followed by a list
 # of cloud-synced folders, one per line.
-cli-backup-only-here-folders = These copies are only on this disk. Folders synced to the cloud here:
+cli-backup-only-here-folders = These backups are only on this disk. Folders synced to the cloud here:
 # Line of the backup report that says how to use one of those folders. The command stays as it
 # is; `<folder>` is the user's own.
 cli-backup-use-one = To use one: nudo config set backup.dir "<folder>/nudo"
@@ -1081,7 +1081,7 @@ tui-project-renamed = Renamed to { $name }
 tui-project-deleted = Deleted { $name }
 # The question before deleting a project or a task could not open, as the user moved
 # on; `$name` is its name or title.
-tui-delete-dropped = Delete of { $name } not started: press Delete again
+tui-delete-dropped = Delete of { $name } not started: press del again
 # Footer notice after setting a due date; `$date` is the date, in the form of `tui-date-full`
 # or a relative day.
 tui-due-set = Due { $date }
@@ -1167,10 +1167,10 @@ tui-error-task-not-found = task not found
 tui-error-comment-not-found = comment not found
 # Footer error when a task could not be added; `$title` is the text typed and `$error` why it
 # failed.
-tui-error-add-failed = Could not add "{ $title }": { $error }
+tui-error-add-failed = Could not add “{ $title }”: { $error }
 # Printed on leaving, after a save that did not end, when the input still held text and keys
 # that would have written were dropped; `$text` is that text.
-tui-error-unsent-text = Not saved: "{ $text }"
+tui-error-unsent-text = Not saved: “{ $text }”
 # Printed on leaving, after a save that did not end: keys that would have written were dropped.
 tui-error-unsent = What you did after the failed save was not saved
 # Error when the thread that talks to the server stopped. `nudo` stays.
@@ -1570,7 +1570,7 @@ tui-settings-fixed-status = { $var } is set in the environment, so it wins over 
 # write.
 tui-settings-no-config = There is no config file path, so nothing can be changed here.
 # Help under the Settings rows, while the Theme row has the focus.
-tui-settings-help-theme = The colors of the TUI.
+tui-settings-help-theme = The colours of the TUI.
 # Help under the Settings rows, while the Density row has the focus.
 tui-settings-help-density = How much room the list leaves between rows.
 # Help under the Settings rows, while the Icons row has the focus; the sample below it shows
@@ -1649,7 +1649,7 @@ tui-settings-server-local = Local
 tui-settings-server-no-remote = There is no remote server kept: enter to type one.
 # Help under the Settings rows, while the Server row has the focus. `nudod` and the keys `←→`,
 # `enter` and `d` stay.
-tui-settings-help-server = Where nudo’s tasks are: Local, a nudod on this machine that nudo starts when it needs it, or a remote server. ← → go through Local and each remote server; enter adds one, checked before it is saved; d removes the chosen one from this device. nudo uses it from its next start.
+tui-settings-help-server = Where nudo's tasks are: Local, a nudod on this machine that nudo starts when it needs it, or a remote server. ← → go through Local and each remote server; enter adds one, checked before it is saved; d removes the chosen one from this device. nudo uses it from its next start.
 # Footer notice after choosing a server.
 tui-settings-server-saved = Server saved. It applies when you restart nudo.
 # Footer error when the address typed answers but is not a nudo server; `$url` is that
@@ -1685,7 +1685,7 @@ tui-prompt-backup-dir-hint = absolute path; empty for the default
 tui-settings-backup-dir = Backups folder
 # Help under the Settings rows, while the Backups folder row has the focus. `backups/` is a
 # folder name and stays.
-tui-settings-help-backup-dir = The folder where nudod keeps its snapshots. Empty goes back to backups/ next to the database. The folder is checked before saving, and the local nudod restarts to use it. Enter to type it.
+tui-settings-help-backup-dir = The folder where nudod keeps its backups. Empty goes back to backups/ next to the database. The folder is checked before saving, and the local nudod restarts to use it. Enter to type it.
 # Value of the Backups folder row when it is empty. `backups/` is a folder name and stays.
 tui-settings-backup-dir-default = backups/ next to the database
 # Footer error after typing a backups folder; `$dir` is the folder typed.
