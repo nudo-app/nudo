@@ -6,7 +6,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use super::file::ThemeFile;
-use super::{EMBEDDED, Styles, parse, resolve};
+use super::{Styles, embedded, parse, resolve};
 
 /// Where a theme to load comes from.
 #[derive(Clone, Copy, Debug)]
@@ -142,8 +142,7 @@ fn user_path(dir: &Path, name: &str) -> PathBuf {
 }
 
 fn embedded_names() -> String {
-    EMBEDDED
-        .iter()
+    embedded()
         .map(|(name, _)| format!("`{name}`"))
         .collect::<Vec<_>>()
         .join(", ")
@@ -194,7 +193,7 @@ fn parent_link(dir: Option<&Path>, child: &Link, name: &str) -> Result<Link, Loa
         return Err(error(&child.path, fl!("theme-error-name", name = name)));
     }
     // A user theme may replace the embedded one of its name, and then extends that one.
-    let own_name = name == child.name && EMBEDDED.iter().any(|(embedded, _)| *embedded == name);
+    let own_name = name == child.name && embedded().any(|(known, _)| known == name);
     let user_first = child.user && !own_name;
     find(dir, name, user_first)?
         .ok_or_else(|| error(&child.path, fl!("theme-error-extends-missing", name = name)))
@@ -207,9 +206,8 @@ fn find(dir: Option<&Path>, name: &str, user_first: bool) -> Result<Option<Link>
     {
         return Ok(Some(link));
     }
-    EMBEDDED
-        .iter()
-        .find(|(embedded, _)| *embedded == name)
+    embedded()
+        .find(|(known, _)| *known == name)
         .map(|(_, text)| {
             let path = fl!("theme-embedded", name = name);
             let file = parse(text).map_err(|e| error(&path, e.to_string()))?;
@@ -283,7 +281,7 @@ mod tests {
 
     #[test]
     fn every_embedded_theme_loads_and_mono_has_nothing_but_gray() {
-        for (name, _) in EMBEDDED {
+        for (name, _) in embedded() {
             assert!(load(None, Source::Name(name)).is_ok(), "{name}");
         }
         let mono = load(None, Source::Name("mono")).unwrap();

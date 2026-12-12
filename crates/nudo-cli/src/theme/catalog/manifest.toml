@@ -1,0 +1,205 @@
+# The themes of the catalog and where each one comes from. `nudo`'s generator (the test in
+# `theme/catalog/tests`) reads this file and the sheets in `src/`, which are in Ghostty
+# format: a literal copy of the file of `repo` at `commit`, or, when `transcribed` is true, a
+# transcription of it. Run `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` after changing
+# either to rewrite `<name>.toml`, `table.rs` and `THEMES-LICENSES.md`.
+
+[[theme]]
+name = "dracula"
+mode = "dark"
+repo = "dracula/ghostty"
+file = "dracula"
+commit = "b0e64590232331d9837c82cc1c5138e11ea39f76"
+spdx = "MIT"
+holder = "Copyright (c) 2023 Dracula Theme"
+transcribed = false
+
+[[theme]]
+name = "catppuccin-latte"
+mode = "light"
+repo = "catppuccin/ghostty"
+file = "themes/catppuccin-latte.conf"
+commit = "92b40c1137b647bdc21f999c098d19d3f59a0227"
+spdx = "MIT"
+holder = "Copyright (c) 2021 Catppuccin"
+transcribed = false
+
+[[theme]]
+name = "catppuccin-frappe"
+mode = "dark"
+repo = "catppuccin/ghostty"
+file = "themes/catppuccin-frappe.conf"
+commit = "92b40c1137b647bdc21f999c098d19d3f59a0227"
+spdx = "MIT"
+holder = "Copyright (c) 2021 Catppuccin"
+transcribed = false
+
+[[theme]]
+name = "catppuccin-macchiato"
+mode = "dark"
+repo = "catppuccin/ghostty"
+file = "themes/catppuccin-macchiato.conf"
+commit = "92b40c1137b647bdc21f999c098d19d3f59a0227"
+spdx = "MIT"
+holder = "Copyright (c) 2021 Catppuccin"
+transcribed = false
+
+[[theme]]
+name = "catppuccin-mocha"
+mode = "dark"
+repo = "catppuccin/ghostty"
+file = "themes/catppuccin-mocha.conf"
+commit = "92b40c1137b647bdc21f999c098d19d3f59a0227"
+spdx = "MIT"
+holder = "Copyright (c) 2021 Catppuccin"
+transcribed = false
+
+[[theme]]
+name = "nord"
+mode = "dark"
+repo = "nordtheme/alacritty"
+file = "src/nord.yaml"
+commit = "9949642f3903e8fcb62bfc03f09410e3d78440c2"
+spdx = "MIT"
+holder = "Copyright (c) 2016-present Sven Greb"
+transcribed = true
+
+[[theme]]
+name = "gruvbox-dark"
+mode = "dark"
+repo = "gruvbox-community/gruvbox"
+file = "colors/gruvbox.vim"
+commit = "180ad85971343df68be3422a5630fa84e45a9ab2"
+spdx = "MIT"
+holder = "Copyright (c) 2018 Pavel Pertsev"
+transcribed = true
+
+[[theme]]
+name = "gruvbox-light"
+mode = "light"
+repo = "gruvbox-community/gruvbox"
+file = "colors/gruvbox.vim"
+commit = "180ad85971343df68be3422a5630fa84e45a9ab2"
+spdx = "MIT"
+holder = "Copyright (c) 2018 Pavel Pertsev"
+transcribed = true
+
+[[theme]]
+name = "tokyonight-night"
+mode = "dark"
+repo = "folke/tokyonight.nvim"
+file = "extras/ghostty/tokyonight_night"
+commit = "d8e9ca64c0b8e574051f14bf1486ecd12b81de89"
+spdx = "Apache-2.0"
+holder = "Copyright folke and the tokyonight.nvim contributors"
+transcribed = false
+
+[[theme]]
+name = "tokyonight-storm"
+mode = "dark"
+repo = "folke/tokyonight.nvim"
+file = "extras/ghostty/tokyonight_storm"
+commit = "d8e9ca64c0b8e574051f14bf1486ecd12b81de89"
+spdx = "Apache-2.0"
+holder = "Copyright folke and the tokyonight.nvim contributors"
+transcribed = false
+
+[[theme]]
+name = "tokyonight-day"
+mode = "light"
+repo = "folke/tokyonight.nvim"
+file = "extras/ghostty/tokyonight_day"
+commit = "d8e9ca64c0b8e574051f14bf1486ecd12b81de89"
+spdx = "Apache-2.0"
+holder = "Copyright folke and the tokyonight.nvim contributors"
+transcribed = false
+
+[[theme]]
+name = "solarized-dark"
+mode = "dark"
+repo = "altercation/solarized"
+file = "xresources/solarized"
+commit = "62f656a02f93c5190a8753159e34b385588d5ff3"
+spdx = "MIT"
+holder = "Copyright (c) 2011 Ethan Schoonover"
+transcribed = true
+
+[[theme]]
+name = "solarized-light"
+mode = "light"
+repo = "altercation/solarized"
+file = "xresources/solarized"
+commit = "62f656a02f93c5190a8753159e34b385588d5ff3"
+spdx = "MIT"
+holder = "Copyright (c) 2011 Ethan Schoonover"
+transcribed = true
+
+[[theme]]
+name = "rose-pine"
+mode = "dark"
+repo = "rose-pine/ghostty"
+file = "dist/rose-pine"
+commit = "0ed1d24ea1baba810dd3381eeee4648b1edb3720"
+spdx = "MIT"
+holder = "Copyright (c) Rosé Pine"
+transcribed = false
+
+[[theme]]
+name = "rose-pine-moon"
+mode = "dark"
+repo = "rose-pine/ghostty"
+file = "dist/rose-pine-moon"
+commit = "0ed1d24ea1baba810dd3381eeee4648b1edb3720"
+spdx = "MIT"
+holder = "Copyright (c) Rosé Pine"
+transcribed = false
+
+[[theme]]
+name = "rose-pine-dawn"
+mode = "light"
+repo = "rose-pine/ghostty"
+file = "dist/rose-pine-dawn"
+commit = "0ed1d24ea1baba810dd3381eeee4648b1edb3720"
+spdx = "MIT"
+holder = "Copyright (c) Rosé Pine"
+transcribed = false
+
+[[theme]]
+name = "kanagawa-wave"
+mode = "dark"
+repo = "rebelot/kanagawa.nvim"
+file = "extras/ghostty/kanagawa-wave"
+commit = "bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3"
+spdx = "MIT"
+holder = "Copyright (c) 2021 Tommaso Laurenzi"
+transcribed = false
+
+[[theme]]
+name = "kanagawa-lotus"
+mode = "light"
+repo = "rebelot/kanagawa.nvim"
+file = "extras/ghostty/kanagawa-lotus"
+commit = "bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3"
+spdx = "MIT"
+holder = "Copyright (c) 2021 Tommaso Laurenzi"
+transcribed = false
+
+[[theme]]
+name = "onedark"
+mode = "dark"
+repo = "navarasu/onedark.nvim"
+file = "extras/ghostty/onedark_dark"
+commit = "e13e96429419e10592b8b2d5fd47cde8321d0514"
+spdx = "MIT"
+holder = "Copyright (c) 2021 Navarasu"
+transcribed = false
+
+[[theme]]
+name = "onedark-light"
+mode = "light"
+repo = "navarasu/onedark.nvim"
+file = "extras/ghostty/onedark_light"
+commit = "e13e96429419e10592b8b2d5fd47cde8321d0514"
+spdx = "MIT"
+holder = "Copyright (c) 2021 Navarasu"
+transcribed = false

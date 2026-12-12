@@ -1,0 +1,64 @@
+# rose-pine-moon: a dark theme for nudo, generated from its sheet in `src/rose-pine-moon`, copied from
+# `dist/rose-pine-moon` of https://github.com/rose-pine/ghostty at commit 0ed1d24ea1baba810dd3381eeee4648b1edb3720.
+# Copyright (c) Rosé Pine. Licensed under MIT; see THEMES-LICENSES.md.
+# Modified from the original: its colours are mapped onto nudo's keys, and one with too
+# little contrast on the background is replaced by a mix of the text and the background.
+# Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
+extends = "default"
+
+[background]
+color = "#232136"
+text = "#e0def4"
+
+[palette]
+accent = "#ea9a97"
+dim = "#828095"
+danger = "#9e9cb2"
+warning = "#f6c177"
+success = "#9e9cb2"
+glow = [231, 195, 159, 123, 87]
+
+[surfaces.selection]
+fallback = "#44415a"
+fallback_256 = 239
+
+[surfaces.highlight]
+fallback = "#4f4d5e"
+fallback_256 = 240
+
+[surfaces.pill]
+fallback = "#6e6c7a"
+fallback_256 = 243
+
+[surfaces.pill_faint]
+fallback = "#5c5b6a"
+fallback_256 = 59
+
+[surfaces.pill_done]
+fallback = "#353346"
+fallback_256 = 237
+
+[surfaces.separator]
+fallback = "#4b495a"
+fallback_256 = 239
+
+[surfaces.comment_selected]
+fallback = "#2c2a3e"
+fallback_256 = 236
+
+[surfaces.popup]
+fallback = "#302e42"
+fallback_256 = 237
+
+[markdown]
+url = { fg = "#9ccfd8", underlined = true }
+task_link = { fg = "#9ccfd8", underlined = true }
+link_text = { fg = "#9ccfd8" }
+code = { fg = "#c4a7e7" }
+
+[syntax]
+keyword = { fg = "#9ccfd8" }
+string = { fg = "#9e9cb2" }
+number = { fg = "#f6c177" }
+type = { fg = "#c4a7e7" }
+operator = { fg = "#9e9cb2" }

@@ -87,7 +87,7 @@ What follows, good and bad, including what is not built yet.
 | [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) | The new-task input captures the mouse for its date buttons | 2026-11-16 | Accepted, amended by 0043, 0086 and 0130; refines 0036 |
 | [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) | The new-task input offers the project's labels as toggles | 2026-11-16 | Accepted, amended by 0044; amends 0042 |
 | [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) | The new-task input opens the labels popup from a «more…» button | 2026-11-16 | Accepted; amends 0043 |
-| [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047, 0055, 0061, 0077 and 0129 |
+| [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047, 0055, 0061, 0077, 0129 and 0132 |
 | [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted, amended by 0094 and 0104; amends 0038 and 0039 |
 | [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045, amended by 0087, 0089, 0092 and 0110 |
 | [0048](0048-devices-pair-with-a-single-use-code.md) | Devices pair with a single-use code | 2026-11-17 | Accepted; amends 0012, amended by 0066 |
@@ -174,3 +174,4 @@ What follows, good and bad, including what is not built yet.
 | [0129](0129-a-surface-amount-can-differ-with-the-mode.md) | A surface's amount can differ with the mode | 2026-12-11 | Accepted; amends 0045 |
 | [0130](0130-every-footer-input-takes-the-mouse.md) | Every input in the footer takes the mouse | 2026-12-12 | Accepted; amends 0042 and 0086 |
 | [0131](0131-the-factory-views-completed-section-follows-c.md) | The factory view's completed section follows `c` | 2026-12-12 | Accepted; amends 0097 and 0099 |
+| [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) | The embedded themes include a catalog of twenty, generated from their sources | 2026-12-12 | Accepted; amends 0045 |

@@ -3376,24 +3376,33 @@ fn theme_list_shows_the_embedded_and_the_user_themes() {
     assert!(out.status.success());
     let text = String::from_utf8(out.stdout).unwrap();
     let themes = env.tmp.path().join("conf/themes");
-    assert_eq!(
-        text,
+    let lines: Vec<&str> = text.lines().collect();
+    // `default` and `mono`, the catalog's twenty and the user's two.
+    assert_eq!(lines.len(), 22 + 1);
+    for expected in [
+        "default (embedded)".to_string(),
+        "dracula (embedded)".to_string(),
+        "tokyonight-day (embedded)".to_string(),
+        format!("mine ({})", themes.join("mine.toml").display()),
         format!(
-            "default (embedded)\nmine ({})\nmono ({}, replaces the embedded one)\n",
-            themes.join("mine.toml").display(),
+            "mono ({}, replaces the embedded one)",
             themes.join("mono.toml").display()
-        )
-    );
+        ),
+    ] {
+        assert!(lines.contains(&expected.as_str()), "{expected}: {text}");
+    }
+    assert_eq!(lines[0], "catppuccin-frappe (embedded)");
 
     let out = theme_cmd(&env, &files, &["--json", "theme", "list"]);
     let json: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(json[0]["name"], "default");
-    assert_eq!(json[0]["source"], "embedded");
-    assert_eq!(json[0]["path"], Value::Null);
-    assert_eq!(json[1]["source"], "user");
-    assert_eq!(json[1]["replaces_embedded"], false);
-    assert_eq!(json[2]["name"], "mono");
-    assert_eq!(json[2]["replaces_embedded"], true);
+    let named = |name: &str| json.as_array().unwrap().iter().find(|e| e["name"] == name);
+    let default = named("default").unwrap();
+    assert_eq!(default["source"], "embedded");
+    assert_eq!(default["path"], Value::Null);
+    assert_eq!(named("nord").unwrap()["source"], "embedded");
+    assert_eq!(named("mine").unwrap()["source"], "user");
+    assert_eq!(named("mine").unwrap()["replaces_embedded"], false);
+    assert_eq!(named("mono").unwrap()["replaces_embedded"], true);
 }
 
 #[test]

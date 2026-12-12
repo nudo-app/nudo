@@ -1,0 +1,64 @@
+# onedark-light: a light theme for nudo, generated from its sheet in `src/onedark-light`, copied from
+# `extras/ghostty/onedark_light` of https://github.com/navarasu/onedark.nvim at commit e13e96429419e10592b8b2d5fd47cde8321d0514.
+# Copyright (c) 2021 Navarasu. Licensed under MIT; see THEMES-LICENSES.md.
+# Modified from the original: its colours are mapped onto nudo's keys, and one with too
+# little contrast on the background is replaced by a mix of the text and the background.
+# Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
+extends = "default"
+
+[background]
+color = "#fafafa"
+text = "#383a42"
+
+[palette]
+accent = "#0184bc"
+dim = "#a0a1a7"
+danger = "#e45649"
+warning = "#986801"
+success = "#50a14f"
+glow = [17, 19, 21, 27, 33]
+
+[surfaces.selection]
+fallback = "#dcdcdc"
+fallback_256 = 253
+
+[surfaces.highlight]
+fallback = "#c8c8c8"
+fallback_256 = 251
+
+[surfaces.pill]
+fallback = "#a5a5a5"
+fallback_256 = 248
+
+[surfaces.pill_faint]
+fallback = "#b9b9b9"
+fallback_256 = 250
+
+[surfaces.pill_done]
+fallback = "#e6e6e6"
+fallback_256 = 254
+
+[surfaces.separator]
+fallback = "#cdcdcd"
+fallback_256 = 252
+
+[surfaces.comment_selected]
+fallback = "#f0f0f0"
+fallback_256 = 255
+
+[surfaces.popup]
+fallback = "#dcdcdc"
+fallback_256 = 253
+
+[markdown]
+url = { fg = "#4078f2", underlined = true }
+task_link = { fg = "#4078f2", underlined = true }
+link_text = { fg = "#4078f2" }
+code = { fg = "#a626a4" }
+
+[syntax]
+keyword = { fg = "#4078f2" }
+string = { fg = "#50a14f" }
+number = { fg = "#986801" }
+type = { fg = "#a626a4" }
+operator = { fg = "#e45649" }

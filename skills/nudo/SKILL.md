@@ -60,7 +60,7 @@ nudo search <words> --json [--here] [--open | --done]  # every project, open and
                                       # a task id or short-id prefix finds that task first
 nudo projects --json                  # projects with open task counts and their paths here
 nudo labels --json [--project <name or id>]  # this project's labels with open task counts
-nudo theme list --json                # the TUI's themes: embedded (default, mono) and the user's, with `replaces_embedded`
+nudo theme list --json                # the TUI's themes: embedded (default, mono and 20 from well-known families) and the user's, with `replaces_embedded`
 nudo theme check <file> --json        # whether a TUI theme file is valid; fails with code `config` and the reason if not
 nudo config get <key> --json          # {"key","source","value"}; source: env, file or default
 nudo config set <key> <value> --json  # only when the user asks
@@ -95,7 +95,7 @@ A comment may be a question: `comment add --question` (or `--option "…"`, repe
 
 ## TUI appearance
 
-- `tui.density` is `compact` or `comfortable`; `tui.theme` is a name from `nudo theme list --json` (the embedded `default` and `mono`, and the user's). Read them with `nudo config get <key> --json`; set or unset them only when the user asks, and before setting `tui.theme` check that the name is in `theme list` (and run `nudo theme check` on a user theme you did not just write): `set` does not check it. Then `get` again: if `source` is `env`, `NUDO_TUI_THEME` or `NUDO_TUI_DENSITY` wins over the file; tell the user.
+- `tui.density` is `compact` or `comfortable`; `tui.theme` is a name from `nudo theme list --json` (the embedded ones, `default` and `mono` among them, and the user's). Read them with `nudo config get <key> --json`; set or unset them only when the user asks, and before setting `tui.theme` check that the name is in `theme list` (and run `nudo theme check` on a user theme you did not just write): `set` does not check it. Then `get` again: if `source` is `env`, `NUDO_TUI_THEME` or `NUDO_TUI_DENSITY` wins over the file; tell the user.
 - The themes folder is `themes` next to the config file, which is `$NUDO_CONFIG` if set, else `$XDG_CONFIG_HOME/nudo/config.toml`, else `~/.config/nudo/config.toml`. Get it with the shell, and create it if it is missing:
   ```sh
   themes="$(dirname "${NUDO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/nudo/config.toml}")/themes"

@@ -1,0 +1,64 @@
+# nord: a dark theme for nudo, generated from its sheet in `src/nord`, transcribed from
+# `src/nord.yaml` of https://github.com/nordtheme/alacritty at commit 9949642f3903e8fcb62bfc03f09410e3d78440c2.
+# Copyright (c) 2016-present Sven Greb. Licensed under MIT; see THEMES-LICENSES.md.
+# Modified from the original: its colours are mapped onto nudo's keys, and one with too
+# little contrast on the background is replaced by a mix of the text and the background.
+# Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
+extends = "default"
+
+[background]
+color = "#2e3440"
+text = "#d8dee9"
+
+[palette]
+accent = "#88c0d0"
+dim = "#838995"
+danger = "#9da3ae"
+warning = "#ebcb8b"
+success = "#a3be8c"
+glow = [231, 195, 159, 123, 87]
+
+[surfaces.selection]
+fallback = "#4c566a"
+fallback_256 = 240
+
+[surfaces.highlight]
+fallback = "#585d66"
+fallback_256 = 59
+
+[surfaces.pill]
+fallback = "#757981"
+fallback_256 = 243
+
+[surfaces.pill_faint]
+fallback = "#646972"
+fallback_256 = 242
+
+[surfaces.pill_done]
+fallback = "#3f444f"
+fallback_256 = 238
+
+[surfaces.separator]
+fallback = "#545962"
+fallback_256 = 240
+
+[surfaces.comment_selected]
+fallback = "#363c48"
+fallback_256 = 237
+
+[surfaces.popup]
+fallback = "#3b404b"
+fallback_256 = 238
+
+[markdown]
+url = { fg = "#9da3ae", underlined = true }
+task_link = { fg = "#9da3ae", underlined = true }
+link_text = { fg = "#9da3ae" }
+code = { fg = "#9da3ae" }
+
+[syntax]
+keyword = { fg = "#9da3ae" }
+string = { fg = "#a3be8c" }
+number = { fg = "#ebcb8b" }
+type = { fg = "#9da3ae" }
+operator = { fg = "#9da3ae" }

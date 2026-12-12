@@ -3,6 +3,7 @@
 //! Nothing outside this module and `tui::shared::theme` names a colour; each label's own
 //! colour is the one exception, since it is data, not theme.
 
+mod catalog;
 mod file;
 mod list;
 mod load;
@@ -20,8 +21,13 @@ pub use load::{Loaded, Source, load, user_dir};
 /// The embedded default theme.
 const DEFAULT: &str = include_str!("default.toml");
 
-/// The embedded themes, by name.
-const EMBEDDED: &[(&str, &str)] = &[("default", DEFAULT), ("mono", include_str!("mono.toml"))];
+/// The embedded themes written by hand.
+const BASE: &[(&str, &str)] = &[("default", DEFAULT), ("mono", include_str!("mono.toml"))];
+
+/// The embedded themes, by name and text: `default` and `mono`, then the catalog's (ADR 0132).
+fn embedded() -> impl Iterator<Item = (&'static str, &'static str)> + Clone {
+    BASE.iter().chain(catalog::CATALOG).copied()
+}
 
 /// Steps the logo's glow lasts.
 pub const GLOW_LEN: usize = 5;
@@ -166,6 +172,17 @@ pub fn default_styles(light: bool) -> &'static Styles {
         let file = parse(DEFAULT).unwrap_or_else(|e| panic!("default theme: {e}"));
         resolve::resolve(&file, light).unwrap_or_else(|e| panic!("default theme: {e}"))
     })
+}
+
+/// `c` moved `amount` (0 to 1) of the way toward `target`.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "rounded and clamped to 0..=255 just before the cast"
+)]
+pub(crate) fn mix(c: u8, target: f32, amount: f32) -> u8 {
+    let c = f32::from(c);
+    (c + (target - c) * amount).round().clamp(0.0, 255.0) as u8
 }
 
 /// The levels of each channel in the 6×6×6 color cube of the 256-color palette (16–231).

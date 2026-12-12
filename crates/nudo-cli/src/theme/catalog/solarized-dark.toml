@@ -1,0 +1,64 @@
+# solarized-dark: a dark theme for nudo, generated from its sheet in `src/solarized-dark`, transcribed from
+# `xresources/solarized` of https://github.com/altercation/solarized at commit 62f656a02f93c5190a8753159e34b385588d5ff3.
+# Copyright (c) 2011 Ethan Schoonover. Licensed under MIT; see THEMES-LICENSES.md.
+# Modified from the original: its colours are mapped onto nudo's keys, and one with too
+# little contrast on the background is replaced by a mix of the text and the background.
+# Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
+extends = "default"
+
+[background]
+color = "#002b36"
+text = "#839496"
+
+[palette]
+accent = "#2aa198"
+dim = "#6f8488"
+danger = "#839496"
+warning = "#839496"
+success = "#839496"
+glow = [231, 195, 159, 123, 87]
+
+[surfaces.selection]
+fallback = "#073642"
+fallback_256 = 235
+
+[surfaces.highlight]
+fallback = "#33555e"
+fallback_256 = 239
+
+[surfaces.pill]
+fallback = "#57737a"
+fallback_256 = 60
+
+[surfaces.pill_faint]
+fallback = "#42626a"
+fallback_256 = 240
+
+[surfaces.pill_done]
+fallback = "#143c46"
+fallback_256 = 236
+
+[surfaces.separator]
+fallback = "#2e515a"
+fallback_256 = 238
+
+[surfaces.comment_selected]
+fallback = "#0a333e"
+fallback_256 = 235
+
+[surfaces.popup]
+fallback = "#0f3842"
+fallback_256 = 236
+
+[markdown]
+url = { fg = "#839496", underlined = true }
+task_link = { fg = "#839496", underlined = true }
+link_text = { fg = "#839496" }
+code = { fg = "#839496" }
+
+[syntax]
+keyword = { fg = "#839496" }
+string = { fg = "#839496" }
+number = { fg = "#839496" }
+type = { fg = "#839496" }
+operator = { fg = "#839496" }

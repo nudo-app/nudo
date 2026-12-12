@@ -8,21 +8,10 @@ use nudo_core::model::{Rgb, StageDef};
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::theme::{
-    Loaded, Markdown, Styles, Surface, Syntax, color_rgb, default_styles, nearest_256,
+    Loaded, Markdown, Styles, Surface, Syntax, color_rgb, default_styles, mix, nearest_256,
 };
 
 pub use crate::theme::GLOW_LEN;
-
-/// `c` moved `amount` (0 to 1) of the way toward `target`.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "rounded and clamped to 0..=255 just before the cast"
-)]
-fn mix(c: u8, target: f32, amount: f32) -> u8 {
-    let c = f32::from(c);
-    (c + (target - c) * amount).round().clamp(0.0, 255.0) as u8
-}
 
 /// What the terminal looks like and can show, and the theme it is drawn with; the default
 /// theme for a dark terminal with 256 colors by default.

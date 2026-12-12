@@ -1,0 +1,64 @@
+# catppuccin-latte: a light theme for nudo, generated from its sheet in `src/catppuccin-latte`, copied from
+# `themes/catppuccin-latte.conf` of https://github.com/catppuccin/ghostty at commit 92b40c1137b647bdc21f999c098d19d3f59a0227.
+# Copyright (c) 2021 Catppuccin. Licensed under MIT; see THEMES-LICENSES.md.
+# Modified from the original: its colours are mapped onto nudo's keys, and one with too
+# little contrast on the background is replaced by a mix of the text and the background.
+# Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
+extends = "default"
+
+[background]
+color = "#eff1f5"
+text = "#4c4f69"
+
+[palette]
+accent = "#179299"
+dim = "#6c6f85"
+danger = "#d20f39"
+warning = "#9598a8"
+success = "#40a02b"
+glow = [17, 19, 21, 27, 33]
+
+[surfaces.selection]
+fallback = "#d8dae1"
+fallback_256 = 253
+
+[surfaces.highlight]
+fallback = "#bfc1c4"
+fallback_256 = 251
+
+[surfaces.pill]
+fallback = "#9e9fa2"
+fallback_256 = 247
+
+[surfaces.pill_faint]
+fallback = "#b1b2b5"
+fallback_256 = 249
+
+[surfaces.pill_done]
+fallback = "#dcdee1"
+fallback_256 = 253
+
+[surfaces.separator]
+fallback = "#c4c6c9"
+fallback_256 = 251
+
+[surfaces.comment_selected]
+fallback = "#e5e7eb"
+fallback_256 = 254
+
+[surfaces.popup]
+fallback = "#d2d4d8"
+fallback_256 = 188
+
+[markdown]
+url = { fg = "#456eff", underlined = true }
+task_link = { fg = "#456eff", underlined = true }
+link_text = { fg = "#456eff" }
+code = { fg = "#9598a8" }
+
+[syntax]
+keyword = { fg = "#1e66f5" }
+string = { fg = "#40a02b" }
+number = { fg = "#9598a8" }
+type = { fg = "#9598a8" }
+operator = { fg = "#de293e" }

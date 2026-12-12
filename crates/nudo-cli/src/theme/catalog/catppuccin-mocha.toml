@@ -1,0 +1,64 @@
+# catppuccin-mocha: a dark theme for nudo, generated from its sheet in `src/catppuccin-mocha`, copied from
+# `themes/catppuccin-mocha.conf` of https://github.com/catppuccin/ghostty at commit 92b40c1137b647bdc21f999c098d19d3f59a0227.
+# Copyright (c) 2021 Catppuccin. Licensed under MIT; see THEMES-LICENSES.md.
+# Modified from the original: its colours are mapped onto nudo's keys, and one with too
+# little contrast on the background is replaced by a mix of the text and the background.
+# Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
+extends = "default"
+
+[background]
+color = "#1e1e2e"
+text = "#cdd6f4"
+
+[palette]
+accent = "#94e2d5"
+dim = "#767a91"
+danger = "#f38ba8"
+warning = "#f9e2af"
+success = "#a6e3a1"
+glow = [231, 195, 159, 123, 87]
+
+[surfaces.selection]
+fallback = "#353749"
+fallback_256 = 237
+
+[surfaces.highlight]
+fallback = "#4b4b58"
+fallback_256 = 239
+
+[surfaces.pill]
+fallback = "#6b6b75"
+fallback_256 = 242
+
+[surfaces.pill_faint]
+fallback = "#595964"
+fallback_256 = 59
+
+[surfaces.pill_done]
+fallback = "#30303f"
+fallback_256 = 236
+
+[surfaces.separator]
+fallback = "#474754"
+fallback_256 = 239
+
+[surfaces.comment_selected]
+fallback = "#272736"
+fallback_256 = 236
+
+[surfaces.popup]
+fallback = "#2c2c3b"
+fallback_256 = 236
+
+[markdown]
+url = { fg = "#74a8fc", underlined = true }
+task_link = { fg = "#74a8fc", underlined = true }
+link_text = { fg = "#74a8fc" }
+code = { fg = "#f2aede" }
+
+[syntax]
+keyword = { fg = "#89b4fa" }
+string = { fg = "#a6e3a1" }
+number = { fg = "#f9e2af" }
+type = { fg = "#f5c2e7" }
+operator = { fg = "#f37799" }

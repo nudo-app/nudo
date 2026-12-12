@@ -1,0 +1,64 @@
+# tokyonight-day: a light theme for nudo, generated from its sheet in `src/tokyonight-day`, copied from
+# `extras/ghostty/tokyonight_day` of https://github.com/folke/tokyonight.nvim at commit d8e9ca64c0b8e574051f14bf1486ecd12b81de89.
+# Copyright folke and the tokyonight.nvim contributors. Licensed under Apache-2.0; see THEMES-LICENSES.md.
+# Modified from the original: its colours are mapped onto nudo's keys, and one with too
+# little contrast on the background is replaced by a mix of the text and the background.
+# Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
+extends = "default"
+
+[background]
+color = "#e1e2e7"
+text = "#3760bf"
+
+[palette]
+accent = "#007197"
+dim = "#a1a6c5"
+danger = "#f52a65"
+warning = "#8c6c3e"
+success = "#587539"
+glow = [17, 19, 21, 27, 33]
+
+[surfaces.selection]
+fallback = "#b7c1e3"
+fallback_256 = 146
+
+[surfaces.highlight]
+fallback = "#b4b5b9"
+fallback_256 = 249
+
+[surfaces.pill]
+fallback = "#959598"
+fallback_256 = 246
+
+[surfaces.pill_faint]
+fallback = "#a7a7ab"
+fallback_256 = 248
+
+[surfaces.pill_done]
+fallback = "#cfd0d5"
+fallback_256 = 252
+
+[surfaces.separator]
+fallback = "#b9b9bd"
+fallback_256 = 250
+
+[surfaces.comment_selected]
+fallback = "#d8d9de"
+fallback_256 = 253
+
+[surfaces.popup]
+fallback = "#c6c7cb"
+fallback_256 = 251
+
+[markdown]
+url = { fg = "#6a87cb", underlined = true }
+task_link = { fg = "#6a87cb", underlined = true }
+link_text = { fg = "#6a87cb" }
+code = { fg = "#a463ff" }
+
+[syntax]
+keyword = { fg = "#2e7de9" }
+string = { fg = "#587539" }
+number = { fg = "#8c6c3e" }
+type = { fg = "#9854f1" }
+operator = { fg = "#6a87cb" }

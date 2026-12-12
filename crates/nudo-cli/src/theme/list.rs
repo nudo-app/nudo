@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::EMBEDDED;
+use super::embedded;
 use super::load::valid_name;
 
 /// A theme a name gives.
@@ -25,10 +25,9 @@ pub struct Entry {
 /// Files that cannot be theme names are skipped; whether a theme is valid is for
 /// `nudo theme check`.
 pub fn list(dir: Option<&Path>) -> Result<Vec<Entry>, std::io::Error> {
-    let entries: Vec<Entry> = EMBEDDED
-        .iter()
+    let entries: Vec<Entry> = embedded()
         .map(|(name, _)| Entry {
-            name: (*name).to_string(),
+            name: name.to_string(),
             source: "embedded",
             path: None,
             replaces_embedded: false,
@@ -86,6 +85,14 @@ pub fn list(dir: Option<&Path>) -> Result<Vec<Entry>, std::io::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::catalog::CATALOG;
+
+    /// The themes of `dir` that are not the catalog's, which have their own test.
+    fn listed(dir: Option<&Path>) -> Vec<Entry> {
+        let mut entries = list(dir).unwrap();
+        entries.retain(|e| e.source == "user" || !CATALOG.iter().any(|(name, _)| *name == e.name));
+        entries
+    }
 
     #[test]
     fn themes_are_listed_by_name_with_the_users_among_them() {
@@ -94,7 +101,7 @@ mod tests {
             std::fs::write(dir.path().join(file), "").unwrap();
         }
         std::fs::create_dir(dir.path().join("dir.toml")).unwrap();
-        let entries = list(Some(dir.path())).unwrap();
+        let entries = listed(Some(dir.path()));
         let shown: Vec<_> = entries
             .iter()
             .map(|e| (e.name.as_str(), e.source, e.replaces_embedded))
@@ -122,7 +129,7 @@ mod tests {
     fn a_file_in_another_case_replaces_the_embedded_theme_only_where_the_loader_opens_it() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("Mono.toml"), "").unwrap();
-        let entries = list(Some(dir.path())).unwrap();
+        let entries = listed(Some(dir.path()));
         let shown: Vec<_> = entries
             .iter()
             .map(|e| (&*e.name, e.source, e.replaces_embedded))
@@ -154,7 +161,7 @@ mod tests {
         for file in ["mine.toml", "Mine.toml"] {
             std::fs::write(dir.path().join(file), "").unwrap();
         }
-        let entries = list(Some(dir.path())).unwrap();
+        let entries = listed(Some(dir.path()));
         let users: Vec<_> = entries
             .iter()
             .filter(|e| e.source == "user")
@@ -169,7 +176,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let gone = dir.path().join("themes");
         for dir in [None, Some(gone.as_path())] {
-            let names: Vec<_> = list(dir).unwrap().into_iter().map(|e| e.name).collect();
+            let names: Vec<_> = listed(dir).into_iter().map(|e| e.name).collect();
             assert_eq!(names, ["default", "mono"]);
         }
     }

@@ -1,5 +1,6 @@
 //! The theme file as written: what a TOML file may say, before it is resolved for a mode.
 
+use nudo_core::model::Rgb;
 use ratatui::style::Color;
 use serde::de::{self, DeserializeOwned};
 use serde::{Deserialize, Deserializer};
@@ -179,6 +180,13 @@ pub(super) struct ThemeFile {
     /// The name of the theme this one builds on.
     pub extends: Option<String>,
     pub palette: PaletteFile,
+    /// The background the theme was drawn on (ADR 0132). Read, not yet used: the setting that
+    /// paints it comes later.
+    #[allow(
+        dead_code,
+        reason = "read by the tests of the catalog until a setting paints it"
+    )]
+    pub background: Option<BackgroundFile>,
     pub surfaces: SurfacesFile,
     pub markdown: MarkdownFile,
     pub syntax: SyntaxFile,
@@ -186,6 +194,31 @@ pub(super) struct ThemeFile {
     /// the table is ignored.
     #[allow(dead_code, reason = "read only to be ignored")]
     pub stages: Option<serde::de::IgnoredAny>,
+}
+
+/// A colour written as `"#rrggbb"`, and nothing else.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Hex(pub Rgb);
+
+impl<'de> Deserialize<'de> for Hex {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        match parse_hex(&text) {
+            Some(Colour::Direct(Color::Rgb(r, g, b))) => Ok(Self(Rgb::new(r, g, b))),
+            _ => Err(de::Error::custom(format!(
+                "expected a colour as \"#rrggbb\", found `{text}`"
+            ))),
+        }
+    }
+}
+
+/// `[background]`: the background of the terminal the theme was drawn for, and the colour of
+/// the text on it.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct BackgroundFile {
+    pub color: Option<Hex>,
+    pub text: Option<Hex>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -336,9 +369,14 @@ impl ThemeFile {
             popup: SurfaceFile::under(p.popup, c.popup),
             comment_header: SurfaceFile::under(p.comment_header, c.comment_header),
         };
+        let background = match (self.background, child.background) {
+            (Some(p), Some(c)) => Some(overlay!(p, c, BackgroundFile { color, text })),
+            (p, c) => c.or(p),
+        };
         Self {
             extends: None,
             palette,
+            background,
             surfaces,
             markdown,
             syntax,

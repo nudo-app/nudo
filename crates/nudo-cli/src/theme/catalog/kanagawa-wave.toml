@@ -1,0 +1,64 @@
+# kanagawa-wave: a dark theme for nudo, generated from its sheet in `src/kanagawa-wave`, copied from
+# `extras/ghostty/kanagawa-wave` of https://github.com/rebelot/kanagawa.nvim at commit bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3.
+# Copyright (c) 2021 Tommaso Laurenzi. Licensed under MIT; see THEMES-LICENSES.md.
+# Modified from the original: its colours are mapped onto nudo's keys, and one with too
+# little contrast on the background is replaced by a mix of the text and the background.
+# Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
+extends = "default"
+
+[background]
+color = "#1f1f28"
+text = "#dcd7ba"
+
+[palette]
+accent = "#a3a08e"
+dim = "#7e7b71"
+danger = "#a3a08e"
+warning = "#c0a36e"
+success = "#a3a08e"
+glow = [231, 195, 159, 123, 87]
+
+[surfaces.selection]
+fallback = "#2d4f67"
+fallback_256 = 239
+
+[surfaces.highlight]
+fallback = "#4c4c53"
+fallback_256 = 239
+
+[surfaces.pill]
+fallback = "#6b6b71"
+fallback_256 = 242
+
+[surfaces.pill_faint]
+fallback = "#595960"
+fallback_256 = 240
+
+[surfaces.pill_done]
+fallback = "#313139"
+fallback_256 = 236
+
+[surfaces.separator]
+fallback = "#47474f"
+fallback_256 = 239
+
+[surfaces.comment_selected]
+fallback = "#282831"
+fallback_256 = 235
+
+[surfaces.popup]
+fallback = "#2c2c35"
+fallback_256 = 236
+
+[markdown]
+url = { fg = "#7fb4ca", underlined = true }
+task_link = { fg = "#7fb4ca", underlined = true }
+link_text = { fg = "#7fb4ca" }
+code = { fg = "#a3a08e" }
+
+[syntax]
+keyword = { fg = "#7e9cd8" }
+string = { fg = "#a3a08e" }
+number = { fg = "#c0a36e" }
+type = { fg = "#a3a08e" }
+operator = { fg = "#a3a08e" }

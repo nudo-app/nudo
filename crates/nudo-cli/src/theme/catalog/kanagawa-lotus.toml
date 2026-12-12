@@ -1,0 +1,64 @@
+# kanagawa-lotus: a light theme for nudo, generated from its sheet in `src/kanagawa-lotus`, copied from
+# `extras/ghostty/kanagawa-lotus` of https://github.com/rebelot/kanagawa.nvim at commit bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3.
+# Copyright (c) 2021 Tommaso Laurenzi. Licensed under MIT; see THEMES-LICENSES.md.
+# Modified from the original: its colours are mapped onto nudo's keys, and one with too
+# little contrast on the background is replaced by a mix of the text and the background.
+# Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
+extends = "default"
+
+[background]
+color = "#f2ecbc"
+text = "#545464"
+
+[palette]
+accent = "#597b75"
+dim = "#8a8980"
+danger = "#c84053"
+warning = "#77713f"
+success = "#6f894e"
+glow = [17, 19, 21, 27, 33]
+
+[surfaces.selection]
+fallback = "#c9cbd1"
+fallback_256 = 252
+
+[surfaces.highlight]
+fallback = "#c2bd96"
+fallback_256 = 144
+
+[surfaces.pill]
+fallback = "#a09c7c"
+fallback_256 = 144
+
+[surfaces.pill_faint]
+fallback = "#b3af8b"
+fallback_256 = 144
+
+[surfaces.pill_done]
+fallback = "#dfd9ad"
+fallback_256 = 187
+
+[surfaces.separator]
+fallback = "#c6c29a"
+fallback_256 = 180
+
+[surfaces.comment_selected]
+fallback = "#e8e3b4"
+fallback_256 = 187
+
+[surfaces.popup]
+fallback = "#d5d0a5"
+fallback_256 = 187
+
+[markdown]
+url = { fg = "#6693bf", underlined = true }
+task_link = { fg = "#6693bf", underlined = true }
+link_text = { fg = "#6693bf" }
+code = { fg = "#624c83" }
+
+[syntax]
+keyword = { fg = "#4d699b" }
+string = { fg = "#6f894e" }
+number = { fg = "#77713f" }
+type = { fg = "#b35b79" }
+operator = { fg = "#d7474b" }

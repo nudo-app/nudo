@@ -1,0 +1,64 @@
+# gruvbox-light: a light theme for nudo, generated from its sheet in `src/gruvbox-light`, transcribed from
+# `colors/gruvbox.vim` of https://github.com/gruvbox-community/gruvbox at commit 180ad85971343df68be3422a5630fa84e45a9ab2.
+# Copyright (c) 2018 Pavel Pertsev. Licensed under MIT; see THEMES-LICENSES.md.
+# Modified from the original: its colours are mapped onto nudo's keys, and one with too
+# little contrast on the background is replaced by a mix of the text and the background.
+# Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
+extends = "default"
+
+[background]
+color = "#fbf1c7"
+text = "#3c3836"
+
+[palette]
+accent = "#689d6a"
+dim = "#928374"
+danger = "#cc241d"
+warning = "#9c957f"
+success = "#98971a"
+glow = [17, 19, 21, 27, 33]
+
+[surfaces.selection]
+fallback = "#bdae93"
+fallback_256 = 144
+
+[surfaces.highlight]
+fallback = "#c9c19f"
+fallback_256 = 181
+
+[surfaces.pill]
+fallback = "#a69f83"
+fallback_256 = 144
+
+[surfaces.pill_faint]
+fallback = "#bab293"
+fallback_256 = 144
+
+[surfaces.pill_done]
+fallback = "#e7deb7"
+fallback_256 = 187
+
+[surfaces.separator]
+fallback = "#cec6a3"
+fallback_256 = 187
+
+[surfaces.comment_selected]
+fallback = "#f1e7bf"
+fallback_256 = 223
+
+[surfaces.popup]
+fallback = "#ddd4af"
+fallback_256 = 187
+
+[markdown]
+url = { fg = "#076678", underlined = true }
+task_link = { fg = "#076678", underlined = true }
+link_text = { fg = "#076678" }
+code = { fg = "#8f3f71" }
+
+[syntax]
+keyword = { fg = "#458588" }
+string = { fg = "#98971a" }
+number = { fg = "#9c957f" }
+type = { fg = "#b16286" }
+operator = { fg = "#9d0006" }
