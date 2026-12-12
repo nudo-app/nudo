@@ -259,12 +259,22 @@ impl App {
     }
 
     /// The open task is gone: closes it, then opens its parent if the view lists it, or
-    /// else leaves nothing selected if the list was on it.
+    /// else leaves nothing selected if the list was on it. A task opened alone gives way
+    /// to the selection.
     fn open_task_deleted(&mut self, stale: RowsStale, parent: Option<TaskId>, was_selected: bool) {
         let focus = self.focus;
+        let alone = self.detail.alone();
         // Closed first, so that the rows have no detail to move to the next task.
         self.close_detail();
         self.data_changed(stale);
+        if alone && !was_selected {
+            // A task opened alone gives way to the selection, not to its parent.
+            self.open_detail();
+            if self.detail.task().is_some() {
+                self.focus = focus;
+            }
+            return;
+        }
         match parent.filter(|p| self.list.shows(*p)) {
             Some(parent) => {
                 self.select_task(parent);
@@ -572,7 +582,7 @@ impl App {
             self.select_task(open);
         }
         match self.selected_task().map(|t| t.id) {
-            Some(id) if id != open && !self.unlisted_under(open, id) => {
+            Some(id) if id != open && !self.kept_alone(open) => {
                 self.detail.open(Some(id));
             }
             None if self.task(open).is_none() => self.close_detail(),

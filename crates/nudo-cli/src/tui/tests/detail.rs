@@ -248,6 +248,7 @@ fn a_task_chosen_in_the_list_replaces_a_subtask_opened_alone() {
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
 
+    f.focus(Focus::List);
     select(&mut f.app, f.late);
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.late));

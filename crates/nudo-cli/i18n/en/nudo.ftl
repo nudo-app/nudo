@@ -1039,7 +1039,6 @@ tui-copied = Copied
 # Footer error when a link (or `-`) leads to a task that is no longer loaded.
 tui-link-gone = That task is no longer here
 # Footer error when a link (or `-`) leads to a task the factory view hides, because it has no stage.
-tui-link-factory-hides = The factory view does not show that task; f turns it off
 # Footer notice when `-` has nowhere to go back to.
 tui-history-empty = No task link to go back from
 # Footer notice when `]` or `[` finds no link in the task detail.
@@ -1054,9 +1053,7 @@ tui-link-open-failed = Could not open the link: { $error }
 # `$error` says why it failed.
 tui-settings-reload-failed = Could not reload the settings, the previous ones stay: { $error }
 # Footer notices when following a link to a task drops what hid it.
-tui-link-search-cleared = Search cleared to show the task
 # Footer notice when following a link to a task drops the label filter that hid it.
-tui-link-labels-cleared = Label filter cleared to show the task
 # What `u` took back: the completion of a task.
 tui-undo-done = done
 # What `u` took back: the deletion of a task, as in `Undone: delete`.

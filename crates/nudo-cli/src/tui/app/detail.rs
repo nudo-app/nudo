@@ -54,7 +54,7 @@ struct OpenTask {
     reveal: bool,
     /// The task this one was opened from, by going down to it from its detail.
     from_parent: Option<TaskId>,
-    /// Opened without the list selecting it, which stays on an ancestor
+    /// Opened without the list selecting it, because the list does not show it
     /// ([`App::open_unlisted`]).
     alone: bool,
     /// Where the comment at the top of the screen was in the last frame, when the screen is
@@ -241,8 +241,9 @@ impl Detail {
 }
 
 impl App {
-    /// Opens task `id` in the detail without the list selecting it: a subtask the list
-    /// does not show, such as an old completed one, which only its parent fetched.
+    /// Opens task `id` in the detail without the list selecting it: any task the list does
+    /// not show, such as an old completed subtask, one the factory view hides or one a
+    /// search leaves out.
     pub(in crate::tui) fn open_unlisted(&mut self, id: TaskId) {
         self.detail.open(Some(id));
         if let Some(open) = &mut self.detail.open {
@@ -251,22 +252,11 @@ impl App {
         self.set_focus(Focus::Detail);
     }
 
-    /// Whether the open task `open` was opened alone ([`Self::open_unlisted`]), the keys
-    /// are still on it, and it is below the selected task `selected`: the detail keeps it
-    /// while the list stays on an ancestor. Once the keys leave the detail, it follows the
-    /// selection again.
-    pub(super) fn unlisted_under(&self, open: TaskId, selected: TaskId) -> bool {
-        if !self.detail.alone() || self.focus != Focus::Detail {
-            return false;
-        }
-        let mut parent = self.task(open).and_then(|t| t.parent_id);
-        while let Some(id) = parent {
-            if id == selected {
-                return true;
-            }
-            parent = self.task(id).and_then(|t| t.parent_id);
-        }
-        false
+    /// Whether the open task `open` was opened alone ([`Self::open_unlisted`]) and the
+    /// keys are still on it: the detail keeps it, whatever the list selects. Once the keys
+    /// leave the detail, or the task is gone, it follows the selection again.
+    pub(super) fn kept_alone(&self, open: TaskId) -> bool {
+        self.detail.alone() && self.focus == Focus::Detail && self.task(open).is_some()
     }
 
     /// Records that the open task was reached by going down from `parent`'s detail.

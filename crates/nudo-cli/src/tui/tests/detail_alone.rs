@@ -79,3 +79,21 @@ fn once_the_keys_go_to_the_list_the_detail_follows_the_selection_again() {
     f.focus(Focus::List);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
 }
+
+#[test]
+fn a_task_opened_alone_that_is_no_relative_of_the_selection_is_kept() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    let other = f
+        .app
+        .data()
+        .tasks()
+        .iter()
+        .find(|t| t.title == "other today");
+    let other = other.unwrap().id;
+    f.app.open_unlisted(other);
+    let tasks = f.app.data().tasks().to_vec();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(other));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+}

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use chrono::{Local, NaiveDate};
 use nudo_core::model::{ProjectId, StageDef, StageId, Task, TaskId};
 
-use super::data::{Data, Results, RowsStale};
+use super::data::{Data, RowsStale};
 use super::label_filter::LabelFilter;
 use super::select::Point;
 use super::{CompletedFilter, View};
@@ -317,20 +317,6 @@ impl ListView {
         self.refresh(data)
     }
 
-    /// Unfolds the section of the view that a task would be listed in, if it is folded.
-    /// Returns the rebuilt rows when it unfolded one.
-    pub(super) fn unfold_section_of(&mut self, task: &Task, data: &Data) -> Option<RowsChanged> {
-        let key = match self.shown_results(data) {
-            Some(_) if task.is_completed() => SectionKey::CompletedResults,
-            // The open tasks of a search are in no section.
-            Some(_) => return None,
-            None => self.section_of(task),
-        };
-        self.collapsed
-            .remove(&(self.view, key))
-            .then(|| self.refresh(data))
-    }
-
     /// Rebuilds the rows and puts the selection back on the same task or section
     /// header. When that row is gone the selection stays where it was, within the
     /// list; when the list was empty, it goes to the first task.
@@ -587,13 +573,6 @@ impl ListView {
             View::All => true,
             View::Project(id) => task.project_id == id,
         }
-    }
-
-    /// Whether the search shown lists a task among its results, whatever the label filter
-    /// and the folds hide.
-    pub(super) fn found_in_view(&self, task: &Task, data: &Data) -> bool {
-        let found = |r: &Results| r.hits.iter().any(|hit| hit.id == task.id);
-        self.shown_results(data).is_some_and(found) && self.in_results(task)
     }
 
     /// Whether a search shows the task in the view: an open one must belong to the view,

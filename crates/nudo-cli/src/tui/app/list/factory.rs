@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use nudo_core::model::{StageDef, StageId, Task, TaskId};
 
 use super::grouped::Grouped;
-use super::{CompletedFilter, Data, ListView, RowsChanged, SectionKey, View};
+use super::{CompletedFilter, Data, ListView, RowsChanged, SectionKey};
 
 impl ListView {
     /// Takes the stages the view's projects have, which order the factory view's sections.
@@ -74,30 +74,6 @@ impl ListView {
         self.factory()
             && if task.is_completed() {
                 !self.finished_in_factory(task)
-            } else {
-                task.stage.is_none()
-            }
-    }
-
-    /// Whether the factory view of `view` would leave a task out, as [`Self::factory_hides`]
-    /// does for the view shown: another view may have no factory (ADR 0128), and a
-    /// completed task is shown only if it was finished in the factory, whatever `c` shows
-    /// now, since a link widens it.
-    pub(in crate::tui::app) fn factory_would_hide(
-        &self,
-        task: &Task,
-        view: View,
-        data: &Data,
-    ) -> bool {
-        self.factory_wanted
-            && data
-                .view_stage_defs(view)
-                .iter()
-                .any(|def| !def.is_mandatory())
-            && if task.is_completed() {
-                !task
-                    .completed_from
-                    .is_some_and(StageId::finished_in_factory)
             } else {
                 task.stage.is_none()
             }

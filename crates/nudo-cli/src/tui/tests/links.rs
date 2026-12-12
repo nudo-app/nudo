@@ -1,7 +1,7 @@
 //! Links between tasks in the detail: the short ids written in a task's notes and comments
 //! that name another loaded task are underlined, and the frame keeps where each one is. A
-//! click on one, or `enter` on the one `]`/`[` chose, opens that task wherever it is, and
-//! `-` goes back.
+//! click on one, or `enter` on the one `]`/`[` chose, opens that task itself: selected in
+//! the list when it shows it, and alone in the detail otherwise. `-` goes back.
 
 use nudo_core::model::{StageId, short_id};
 use ratatui::style::Modifier;
@@ -206,6 +206,14 @@ fn opened(app: &App, id: TaskId) -> bool {
         && app.focus() == Focus::Detail
 }
 
+/// Whether `id` is open alone in the detail, with the focus there and the list's selection
+/// elsewhere.
+fn alone(app: &App, id: TaskId) -> bool {
+    app.open_task().map(|t| t.id) == Some(id)
+        && app.selected_task().map(|t| t.id) != Some(id)
+        && app.focus() == Focus::Detail
+}
+
 #[test]
 fn clicking_a_link_opens_a_task_of_the_same_view() {
     let mut f = fixture();
@@ -216,41 +224,43 @@ fn clicking_a_link_opens_a_task_of_the_same_view() {
 }
 
 #[test]
-fn a_link_to_another_project_switches_to_its_view() {
+fn a_link_to_another_project_opens_the_task_alone_and_keeps_the_view() {
     let mut f = fixture();
     let elsewhere = id_of(&f.app, "other today");
     open_naming(f.today, &[elsewhere], &mut f);
     assert_eq!(click_link(elsewhere, &mut f), None);
-    assert_eq!(f.app.list().view(), View::Project(f.other));
-    assert!(opened(&f.app, elsewhere));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+    assert!(alone(&f.app, elsewhere));
+    assert_eq!(status(&f.app), None);
+
+    f.press(KeyCode::Char('-'));
+    assert!(opened(&f.app, f.today));
 }
 
 #[test]
-fn a_link_to_a_task_the_today_view_leaves_out_switches_to_its_project() {
+fn a_link_to_a_task_the_today_view_leaves_out_opens_it_alone() {
     let mut f = Fixture::standard().at_view(View::Today).build();
     let someday = id_of(&f.app, "someday");
     open_naming(f.today, &[someday], &mut f);
     click_link(someday, &mut f);
-    assert_eq!(f.app.list().view(), View::Project(f.nudo));
-    assert!(opened(&f.app, someday));
+    assert_eq!(f.app.list().view(), View::Today);
+    assert!(alone(&f.app, someday));
 }
 
 #[test]
-fn a_link_to_a_subtask_opens_its_parent_with_it_highlighted() {
+fn a_link_to_a_subtask_opens_the_subtask_itself() {
     let mut f = fixture();
     open_naming(f.late, &[f.child], &mut f);
     click_link(f.child, &mut f);
-    assert!(opened(&f.app, f.today));
-    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    assert!(opened(&f.app, f.child), "selected and open");
+    assert_eq!(f.app.detail_subtask(), None);
 
-    f.app.handle_key(key(KeyCode::Right));
-    assert!(opened(&f.app, f.child));
-    f.app.handle_key(key(KeyCode::Left));
-    assert!(opened(&f.app, f.today));
+    f.press(KeyCode::Char('-'));
+    assert!(opened(&f.app, f.late));
 }
 
 #[test]
-fn a_link_to_a_hidden_recent_completed_task_shows_the_recent_ones() {
+fn a_link_to_a_hidden_recent_completed_task_opens_it_alone() {
     let built = Fixture::standard()
         .with_done(CompletedFilter::Hidden)
         .build();
@@ -258,12 +268,12 @@ fn a_link_to_a_hidden_recent_completed_task_shows_the_recent_ones() {
     let done = id_of(&f.app, "done here yesterday");
     open_naming(f.today, &[done], &mut f);
     assert_eq!(click_link(done, &mut f), None);
-    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
-    assert!(opened(&f.app, done));
+    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
+    assert!(alone(&f.app, done));
 }
 
 #[test]
-fn a_link_to_a_hidden_task_completed_today_shows_only_today_s() {
+fn a_link_to_a_hidden_task_completed_today_opens_it_alone() {
     let built = Fixture::standard()
         .with_done(CompletedFilter::Hidden)
         .build();
@@ -271,57 +281,55 @@ fn a_link_to_a_hidden_task_completed_today_shows_only_today_s() {
     let done = id_of(&f.app, "done here today");
     open_naming(f.today, &[done], &mut f);
     assert_eq!(click_link(done, &mut f), None);
-    assert_eq!(f.app.list().done(), CompletedFilter::Today);
-    assert!(opened(&f.app, done));
+    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
+    assert!(alone(&f.app, done));
 }
 
 #[test]
-fn a_link_to_an_older_completed_task_shows_them_all_and_reloads() {
+fn a_link_to_an_older_completed_task_opens_it_alone_and_reloads_nothing() {
     let mut f = fixture();
     let finished = id_of(&f.app, "finished");
     open_naming(f.today, &[finished], &mut f);
-    assert_eq!(click_link(finished, &mut f), Some(Effect::Reload));
-    assert_eq!(f.app.list().done(), CompletedFilter::All);
-    assert!(opened(&f.app, finished));
+    assert_eq!(click_link(finished, &mut f), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::DEFAULT);
+    assert!(alone(&f.app, finished));
 }
 
 #[test]
-fn a_link_to_a_task_the_search_hides_clears_the_search() {
+fn a_link_to_a_task_the_search_hides_opens_it_alone_and_keeps_the_search() {
     let mut f = fixture();
     searched_for(&mut f, "due");
     found(&mut f.app, &["due today"]);
     open_naming(f.today, &[f.late], &mut f);
     assert!(f.app.searched());
     click_link(f.late, &mut f);
-    assert!(!f.app.search_active());
-    assert!(opened(&f.app, f.late));
-    assert_eq!(status(&f.app), Some("Search cleared to show the task"));
+    assert!(f.app.searched());
+    assert!(alone(&f.app, f.late));
+    assert_eq!(status(&f.app), None);
 }
 
 #[test]
-fn a_link_to_a_task_the_label_filter_hides_clears_the_filter() {
+fn a_link_to_a_task_the_label_filter_hides_opens_it_alone_and_keeps_the_filter() {
     let mut f = fixture();
     super::labels::give_labels(&mut f.app, f.today, &[("bug", "d93f0b")]);
     f.app.set_label_filter(&["bug".to_string()]);
     open_naming(f.today, &[f.late], &mut f);
     click_link(f.late, &mut f);
-    assert!(f.app.label_filter().is_empty());
-    assert!(opened(&f.app, f.late));
-    assert_eq!(
-        status(&f.app),
-        Some("Label filter cleared to show the task")
-    );
+    assert!(!f.app.label_filter().is_empty());
+    assert!(alone(&f.app, f.late));
+    assert_eq!(status(&f.app), None);
 }
 
 #[test]
-fn a_link_to_a_task_in_a_folded_section_unfolds_it() {
+fn a_link_to_a_task_in_a_folded_section_opens_it_alone_and_leaves_it_folded() {
     let mut f = fixture();
     f.select_header(SectionKey::Overdue);
     f.press(KeyCode::Char(' '));
     assert!(!titles(&f.app).contains(&"late one".to_string()));
     open_naming(f.today, &[f.late], &mut f);
     click_link(f.late, &mut f);
-    assert!(opened(&f.app, f.late));
+    assert!(alone(&f.app, f.late));
+    assert!(!titles(&f.app).contains(&"late one".to_string()));
 }
 
 #[test]
@@ -360,12 +368,12 @@ fn a_click_beside_a_link_or_below_the_text_follows_nothing() {
 }
 
 #[test]
-fn going_back_returns_to_the_task_and_view_a_link_was_followed_from() {
+fn going_back_returns_to_the_task_a_link_was_followed_from() {
     let mut f = fixture();
     let elsewhere = id_of(&f.app, "other today");
     open_naming(f.today, &[elsewhere], &mut f);
     click_link(elsewhere, &mut f);
-    assert_eq!(f.app.list().view(), View::Project(f.other));
+    assert!(alone(&f.app, elsewhere));
 
     assert_eq!(f.press(KeyCode::Char('-')), None);
     assert_eq!(f.app.list().view(), View::Project(f.nudo));
@@ -527,7 +535,8 @@ fn a_link_to_a_search_hit_in_a_folded_section_keeps_the_search() {
         assert_eq!(click_link(target, &mut f), None, "loaded: {loaded}");
         assert!(f.app.searched(), "loaded: {loaded}");
         assert_eq!(f.app.list().done(), CompletedFilter::All);
-        assert!(opened(&f.app, target), "loaded: {loaded}");
+        assert!(alone(&f.app, target), "loaded: {loaded}");
+        assert!(!titles(&f.app).contains(&"found only".to_string()));
         assert_eq!(status(&f.app), None);
     }
 }
@@ -543,7 +552,7 @@ fn a_link_to_a_search_hit_shown_opens_it_inside_the_search() {
 }
 
 #[test]
-fn a_link_to_a_task_only_a_search_found_that_it_cannot_show_moves_nothing() {
+fn a_link_to_a_task_only_a_search_found_that_the_list_cannot_show_opens_it_alone() {
     let mut f = every_completed();
     let other = f.other;
     // A completed task of another project: the results of this project leave it out.
@@ -552,8 +561,8 @@ fn a_link_to_a_task_only_a_search_found_that_it_cannot_show_moves_nothing() {
     assert!(f.app.searched());
     assert_eq!(f.app.list().view(), View::Project(f.nudo));
     assert_eq!(f.app.list().done(), CompletedFilter::All);
-    assert!(opened(&f.app, f.today));
-    assert_eq!(status(&f.app), Some("That task is no longer here"));
+    assert!(alone(&f.app, target));
+    assert_eq!(status(&f.app), None);
 }
 
 /// Whether the link to `task` is drawn reversed, as the chosen one is.
@@ -598,8 +607,8 @@ fn enter_follows_the_chosen_link_and_minus_comes_back() {
     f.press(KeyCode::Char(']'));
     f.press(KeyCode::Char(']'));
     assert_eq!(f.press(KeyCode::Enter), None);
-    assert_eq!(f.app.list().view(), View::Project(f.other));
-    assert!(opened(&f.app, elsewhere));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+    assert!(alone(&f.app, elsewhere));
     assert_eq!(
         f.app.detail().link(),
         None,
@@ -691,7 +700,7 @@ fn f_in_the_list_with_no_task_open_does_nothing_and_enter_opens_the_selected_one
 }
 
 #[test]
-fn a_link_to_a_completed_subtask_the_filter_hides_leaves_the_filter_and_highlights_it() {
+fn a_link_to_a_completed_subtask_the_filter_hides_opens_it_and_leaves_the_filter() {
     let built = Fixture::standard()
         .with_done(CompletedFilter::Hidden)
         .build();
@@ -705,12 +714,11 @@ fn a_link_to_a_completed_subtask_the_filter_hides_leaves_the_filter_and_highligh
     open_naming(f.late, &[sub], &mut f);
     assert_eq!(click_link(sub, &mut f), None);
     assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
-    assert!(opened(&f.app, f.today));
-    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(sub));
+    assert!(alone(&f.app, sub));
 }
 
 #[test]
-fn a_link_to_an_old_completed_subtask_changes_no_filter_and_reloads_nothing() {
+fn a_link_to_an_old_completed_subtask_opens_it_and_changes_no_filter() {
     let mut f = fixture();
     let mut tasks = f.app.data().tasks().to_vec();
     let mut sub = task("sub old", f.nudo, None, Some(f.today));
@@ -721,8 +729,7 @@ fn a_link_to_an_old_completed_subtask_changes_no_filter_and_reloads_nothing() {
     open_naming(f.late, &[sub], &mut f);
     assert_eq!(click_link(sub, &mut f), None);
     assert_eq!(f.app.list().done(), CompletedFilter::DEFAULT);
-    assert!(opened(&f.app, f.today));
-    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(sub));
+    assert!(alone(&f.app, sub));
 }
 
 /// The subtask of `due today` open in the detail, as drawn.
@@ -809,32 +816,84 @@ fn in_the_factory_a_link_to_a_sibling_whose_parent_has_no_stage_opens_the_siblin
 }
 
 #[test]
-fn in_the_factory_a_link_to_a_parent_with_no_stage_says_the_factory_hides_it() {
+fn a_link_to_a_task_the_factory_hides_opens_it_alone() {
     let (mut f, _) = factory_with_staged_siblings();
     open_naming(f.child, &[f.today], &mut f);
     let view = f.app.list().view();
     assert_eq!(click_link(f.today, &mut f), None);
-    assert!(opened(&f.app, f.child));
+    assert!(alone(&f.app, f.today));
     assert!(f.app.list().factory());
     assert_eq!(f.app.list().view(), view);
-    assert_eq!(
-        status(&f.app),
-        Some("The factory view does not show that task; f turns it off")
-    );
-    assert!(f.app.chrome().status().is_some_and(|s| s.error));
-    // Nothing was followed, so there is nowhere to go back to.
+    assert_eq!(status(&f.app), None);
+
     f.press(KeyCode::Char('-'));
-    assert_eq!(status(&f.app), Some("No task link to go back from"));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
 }
 
 #[test]
-fn outside_the_factory_a_link_to_a_sibling_opens_the_parent_with_it_highlighted() {
+fn outside_the_factory_a_link_to_a_sibling_opens_the_sibling() {
     let (mut f, sibling) = factory_with_staged_siblings();
     f.press(KeyCode::Char('f'));
     assert!(!f.app.list().factory());
     f.resize(40, H);
     open_naming(f.child, &[sibling], &mut f);
     click_link(sibling, &mut f);
-    assert!(opened(&f.app, f.today));
-    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(sibling));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(sibling));
+    assert_eq!(f.app.focus(), Focus::Detail);
+}
+
+#[test]
+fn a_task_opened_by_a_link_stays_open_across_a_reload() {
+    let mut f = fixture();
+    let elsewhere = id_of(&f.app, "other today");
+    open_naming(f.today, &[elsewhere], &mut f);
+    click_link(elsewhere, &mut f);
+    let tasks = f.app.data().tasks().to_vec();
+    set_tasks(&mut f.app, tasks);
+    assert!(alone(&f.app, elsewhere));
+}
+
+#[test]
+fn a_task_opened_by_a_link_goes_back_to_the_selection_when_the_keys_go_to_the_list() {
+    let mut f = fixture();
+    let elsewhere = id_of(&f.app, "other today");
+    open_naming(f.today, &[elsewhere], &mut f);
+    click_link(elsewhere, &mut f);
+    f.press(KeyCode::Left);
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+}
+
+#[test]
+fn a_task_opened_by_a_link_closes_to_the_selection_when_it_is_deleted() {
+    let mut f = fixture();
+    let elsewhere = id_of(&f.app, "other today");
+    open_naming(f.today, &[elsewhere], &mut f);
+    click_link(elsewhere, &mut f);
+    let tasks = f.app.data().tasks().iter().filter(|t| t.id != elsewhere);
+    let tasks = tasks.cloned().collect();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+}
+
+#[test]
+fn a_subtask_opened_by_a_link_closes_to_the_selection_not_its_parent_when_deleted() {
+    let built = Fixture::standard()
+        .with_done(CompletedFilter::Hidden)
+        .build();
+    let mut f = with_recent_work(built);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let mut sub = task("sub yesterday", f.nudo, None, Some(f.today));
+    sub.completed_at = Some(local_noon("2026-10-18"));
+    tasks.push(sub);
+    set_tasks(&mut f.app, tasks);
+    let sub = id_of(&f.app, "sub yesterday");
+    open_naming(f.late, &[sub], &mut f);
+    click_link(sub, &mut f);
+    assert!(alone(&f.app, sub));
+    let tasks = f.app.data().tasks().iter().filter(|t| t.id != sub);
+    let tasks = tasks.cloned().collect();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.late));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
 }

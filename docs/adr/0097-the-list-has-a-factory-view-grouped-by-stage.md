@@ -1,6 +1,6 @@
 # 0097. The list has a factory view grouped by stage
 
-- Status: Accepted; builds on [0072](0072-a-task-has-a-stage.md); amended by [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md), [0099](0099-a-completed-task-keeps-the-stage-it-had.md), [0107](0107-the-factory-view-has-no-search.md) and [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md); amended by [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md); amended by [0117](0117-each-stage-is-ordered-by-entry.md); amended by [0128](0128-the-factory-view-shows-only-where-there-is-a-factory.md); amended by [0131](0131-the-factory-views-completed-section-follows-c.md)
+- Status: Accepted; builds on [0072](0072-a-task-has-a-stage.md); amended by [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md), [0099](0099-a-completed-task-keeps-the-stage-it-had.md), [0107](0107-the-factory-view-has-no-search.md) and [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md); amended by [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md); amended by [0117](0117-each-stage-is-ordered-by-entry.md); amended by [0128](0128-the-factory-view-shows-only-where-there-is-a-factory.md); amended by [0131](0131-the-factory-views-completed-section-follows-c.md); amended by [0149](0149-a-link-opens-the-linked-task-itself.md)
 - Date: 2026-12-08
 
 ## Context
@@ -20,7 +20,7 @@
 ## Consequences
 
 - Empty sections are rows like any other: the selection walks them, and folding one changes only its arrow.
-- A task with no stage cannot be revealed (by a link, say) while the view is on; it shows again when the view is switched off.
+- A task with no stage is not listed while the view is on; it shows again when the view is switched off. (A link to it opens it alone in the detail, [0149](0149-a-link-opens-the-linked-task-itself.md).)
 - Per-project configurable stages will replace `Stage::ALL`; kanban columns, hiding the stage pill inside its section and sidebar counters are not part of this.
 
 ## Alternatives considered

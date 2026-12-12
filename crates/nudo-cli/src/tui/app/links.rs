@@ -4,12 +4,11 @@
 //! loaded, and a word that happens to read as hex (`decade`) is a link only when a known
 //! task's id really ends in it.
 //!
-//! Following a link opens the task it names wherever it is: the list changes view, shows
-//! completed tasks, or drops the search or the label filter that hides it, as needed. A
-//! subtask opens in its parent, highlighted; in the factory view, which does not reveal a
-//! task with no stage (ADR 0097), in its own row when the parent is hidden, and a task it
-//! hides gets its own notice. [`History`] remembers where each link was
-//! followed from, for `-` to go back there.
+//! Following a link opens the task it names itself, wherever it is, as a double click on
+//! it does: its row is selected if the list shows it, and otherwise it opens alone in the
+//! detail. The view and its filters (completed tasks, search, labels, the factory view)
+//! never change. [`History`] remembers where each link was followed from, for `-` to go
+//! back there.
 //!
 //! From the keyboard, `]` and `[` choose the next or the previous link the detail drew, to
 //! a task or not, and `enter` follows the chosen one. A web, mail or file link, clicked or
@@ -21,28 +20,18 @@ use std::collections::HashSet;
 use nudo_core::model::{Task, TaskId};
 
 use super::select::{Link, LinkTo};
-use super::{App, CompletedFilter, DetailItem, Focus, View};
+use super::{App, DetailItem, Focus};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::links::{self, OpenUrl, TaskRefs};
 
 /// How many places `-` can go back through.
 const HISTORY_CAP: usize = 50;
 
-/// Where the TUI was: the view, the open task and its highlighted subtask.
+/// Where the TUI was: the open task and its highlighted subtask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Place {
-    view: View,
     task: TaskId,
     subtask: Option<TaskId>,
-}
-
-/// Why a task cannot be shown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Unreachable {
-    /// The task is gone, or not loaded and not found by the search.
-    Gone,
-    /// The factory view hides the task, and it stays on (ADR 0097).
-    Hidden,
 }
 
 /// The places links were followed from, the last one on top. The oldest goes once there
@@ -95,28 +84,17 @@ impl App {
         }
     }
 
-    /// Opens the task a link names, as the list shows it: a subtask in its parent, with
-    /// it highlighted, or, if the factory view hides the parent, in its own row. The view, the completed tasks shown, the search, the label filter
-    /// and the folds change as needed for the list to show it, and the focus goes to the
-    /// detail. Where the TUI was goes on the history for `-`. A task that is gone leaves
-    /// everything as it is, with a notice. A reload is needed when every completed task
-    /// shows after it.
+    /// Opens the task a link names itself: see [`Self::open_linked`]. Where the TUI was
+    /// goes on the history for `-`. A task that is gone leaves everything as it is, with a
+    /// notice.
     pub(in crate::tui) fn follow_link(&mut self, id: TaskId) -> Option<Effect> {
         let here = self.place();
-        let parent = self.task(id).and_then(|t| t.parent_id);
-        let (row, subtask) = match parent.filter(|p| self.task(*p).is_some()) {
-            Some(parent) => (parent, Some(id)),
-            None => (id, None),
-        };
-        let mut reached = self.go_to(row, subtask, None);
-        if reached == Err(Unreachable::Hidden) && subtask.is_some() {
-            // The factory view hides the parent, but lists the subtask in its own row.
-            reached = self.go_to(id, None, None);
-        }
-        if let (Ok(_), Some(here)) = (reached, here) {
+        if self.open_linked(id, None)
+            && let Some(here) = here
+        {
             self.history.push(here);
         }
-        self.reached(reached)
+        None
     }
 
     /// `-`: goes back to where the last link was followed from, or says there is nowhere
@@ -126,8 +104,8 @@ impl App {
             self.set_status(fl!("tui-history-empty"), false);
             return None;
         };
-        let reached = self.go_to(place.task, place.subtask, Some(place.view));
-        self.reached(reached)
+        self.open_linked(place.task, place.subtask);
+        None
     }
 
     /// `]` (`forward`) or `[`: chooses the link after or before the chosen one in the open
@@ -189,156 +167,30 @@ impl App {
 
     /// Where the TUI is, if a task is open.
     fn place(&self) -> Option<Place> {
-        let task = self.detail.task()?;
-        // A task opened alone is only reached through its parent's detail.
-        let parent = self
-            .detail
-            .alone()
-            .then(|| self.task(task)?.parent_id)
-            .flatten();
-        Some(match parent {
-            Some(parent) => Place {
-                view: self.list.view(),
-                task: parent,
-                subtask: Some(task),
-            },
-            None => Place {
-                view: self.list.view(),
-                task,
-                subtask: self.detail.subtask(),
-            },
+        Some(Place {
+            task: self.detail.task()?,
+            subtask: self.detail.subtask(),
         })
     }
 
-    /// What getting to a task needs (see [`Self::go_to`]), or a notice of why it cannot.
-    fn reached(&mut self, reached: Result<bool, Unreachable>) -> Option<Effect> {
-        match reached {
-            Ok(reload) => reload.then_some(Effect::Reload),
-            Err(Unreachable::Gone) => {
-                self.set_status(fl!("tui-link-gone"), true);
-                None
-            }
-            Err(Unreachable::Hidden) => {
-                self.set_status(fl!("tui-link-factory-hides"), true);
-                None
-            }
-        }
-    }
-
-    /// Selects and opens task `row` with `subtask` highlighted, first in `view` if one is
-    /// given, revealing it if the list does not show it, and moves the focus there.
-    /// Returns whether a reload is needed, or why the list cannot show the task, leaving
-    /// everything as it was. A loaded task can be shown unless the factory view hides it
-    /// (it does not reveal a task with no stage, ADR 0097); one only a search found, only
-    /// while that search shows it here.
-    fn go_to(
-        &mut self,
-        row: TaskId,
-        subtask: Option<TaskId>,
-        view: Option<View>,
-    ) -> Result<bool, Unreachable> {
-        let task = self.task(row).ok_or(Unreachable::Gone)?.clone();
-        let switch = view.filter(|v| *v != self.list.view());
-        let found_here = switch.is_none() && self.list.found_in_view(&task, &self.data);
-        if self.data.loaded(row).is_none() && !found_here {
-            return Err(Unreachable::Gone);
-        }
-        if !(found_here || switch.is_none() && self.list.shows(row)) {
-            // The view the reveal would take the task to.
-            let at = switch.unwrap_or_else(|| self.list.view());
-            let at = if self.list.shows_under(&task, at, CompletedFilter::All) {
-                at
-            } else {
-                View::Project(task.project_id)
-            };
-            if self.list.factory_would_hide(&task, at, &self.data) {
-                return Err(Unreachable::Hidden);
-            }
-        }
-        let mut reload = false;
-        if let Some(view) = switch {
-            reload |= self.change_view(view);
-        }
-        // A subtask folded under its parent unfolds as it is selected.
-        self.select_task(row);
-        if !self.list.shows(row) {
-            reload |= self.reveal(&task);
-            self.select_task(row);
-        }
-        if !self.list.shows(row) {
-            return Err(Unreachable::Hidden);
-        }
-        self.detail.open(Some(row));
-        self.highlight_subtask(subtask);
-        self.set_focus(Focus::Detail);
-        Ok(reload)
-    }
-
-    /// Makes the list show a task it does not: within the search if it found the task,
-    /// and otherwise in its project's view if the view does not list it, among the
-    /// completed tasks shown and without the search; then without the label filter that
-    /// hides it, and with its section unfolded. Returns whether a reload is needed.
-    fn reveal(&mut self, task: &Task) -> bool {
-        let reload = !self.list.found_in_view(task, &self.data) && self.reveal_unsearched(task);
-        if !self.list.labels().passes(task, &self.data) {
-            self.clear_label_filter();
-            self.set_status(fl!("tui-link-labels-cleared"), false);
-        }
-        if let Some(rows) = self.list.unfold_section_of(task, &self.data) {
-            self.rows_changed(rows);
-        }
-        reload
-    }
-
-    /// For a task the search does not show: its project's view if the view does not list
-    /// it, the completed tasks it is among, and no search. Returns whether a reload is
-    /// needed.
-    fn reveal_unsearched(&mut self, task: &Task) -> bool {
-        let mut reload = false;
-        let view = self.list.view();
-        if !self.list.shows_under(task, view, CompletedFilter::All) {
-            reload |= self.change_view(View::Project(task.project_id));
-        }
-        reload |= self.show_done_of(task);
-        // The search hides the task, or would run again here and select its first hit.
-        if self.search.active() {
-            self.set_filter(String::new());
-            self.set_status(fl!("tui-link-search-cleared"), false);
-        }
-        reload
-    }
-
-    /// Shows another view. Returns whether a reload is needed.
-    fn change_view(&mut self, view: View) -> bool {
-        let changed = self.set_view(view);
-        self.view_changed(changed).is_some()
-    }
-
-    /// Shows the completed tasks a completed task is among, if the list does not: the
-    /// narrowest way that shows it, today's, then the recent ones, or else all of them,
-    /// which needs a reload. Each shows what the one before it does, so one the list does
-    /// not show already is always wider than the list's.
-    fn show_done_of(&mut self, task: &Task) -> bool {
-        let view = self.list.view();
-        if self.list.shows_under(task, view, self.list.done()) {
+    /// Opens task `id` itself with `subtask` highlighted, and moves the focus to the
+    /// detail: its row is selected if the list shows it, and otherwise it opens alone,
+    /// leaving the list as it is. Returns whether the task exists; if not, says so and
+    /// leaves everything as it was.
+    fn open_linked(&mut self, id: TaskId, subtask: Option<TaskId>) -> bool {
+        if self.task(id).is_none() {
+            self.set_status(fl!("tui-link-gone"), true);
             return false;
         }
-        let done = [CompletedFilter::Today, CompletedFilter::Recent]
-            .into_iter()
-            .find(|&done| self.list.shows_under(task, view, done))
-            .unwrap_or(CompletedFilter::All);
-        self.widen_done(done)
-    }
-
-    /// Shows completed tasks as `done`. Returns whether a reload is needed.
-    fn widen_done(&mut self, done: CompletedFilter) -> bool {
-        if done == CompletedFilter::All {
-            self.data.first_older_page();
+        self.select_task(id);
+        if self.selected_task().is_some_and(|t| t.id == id) {
+            self.open_detail();
+            self.set_focus(Focus::Detail);
+        } else {
+            self.open_unlisted(id);
         }
-        let rows = self.list.set_done(done, &self.data);
-        self.rows_changed(rows);
-        self.set_status(fl!("tui-done-shown", what = done.label()), false);
-        done == CompletedFilter::All
+        self.highlight_subtask(subtask);
+        true
     }
 }
 
@@ -394,7 +246,6 @@ mod tests {
     #[test]
     fn the_history_goes_back_last_first_and_forgets_the_oldest_past_its_cap() {
         let place = |n: usize| Place {
-            view: View::All,
             task: TaskId::from_uuid(Uuid::from_u128(n as u128)),
             subtask: None,
         };
