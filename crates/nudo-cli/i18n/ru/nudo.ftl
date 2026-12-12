@@ -1,7 +1,6 @@
-# Видимый текст `nudo` на русском (машинный перевод, ещё не проверен носителями
-# языка). Сообщение, которого здесь нет, показывается по-английски.
-# Устойчивые термины: задача, подзадача, проект, «Входящие» (inbox), выполнена /
-# открыта, срок, просрочена, резервная копия, заметки.
+# Видимый текст `nudo` на русском. Сообщение, которого здесь нет, показывается по-английски.
+# Устойчивые термины: задача, подзадача, проект, «Входящие» (inbox), этап, выполнена /
+# открыта, срок, просрочена, резервная копия, заметки. Обращение на «вы».
 # Подсказки в нижней строке короткие: они борются за ширину терминала.
 # Числа склоняются по правилам русского языка: one (1, 21), few (2-4, 22), many (5-20, 25).
 
@@ -28,12 +27,13 @@ cli-no-notes-history = У заметок нет прежних версий.
 cli-notes-chars = { $count ->
         [one] { $count } символ
         [few] { $count } символа
-       *[other] { $count } символов
+        [many] { $count } символов
+       *[other] { $count } символа
     }
 cli-notes-no-version = у задачи { $task } нет версии { $seq } заметок
 cli-notes-restored = Заметки версии { $seq } восстановлены; заменённые заметки тоже стали версией
 cli-hint-notes-restore-changed = заметки изменились во время восстановления: посмотрите `nudo notes history <задача>` и повторите
-cli-invalid-notes-version = неверная версия '{ $version }': укажите её номер, например `3` или `v3`
+cli-invalid-notes-version = неверная версия «{ $version }»: укажите её номер, например `3` или `v3`
 cli-commented = Комментарий { $id } добавлен к { $task } { $title }
 cli-comment-deleted = Комментарий { $id } удалён
 cli-comment-edited = Комментарий { $id } изменён
@@ -95,13 +95,13 @@ cli-cancelled = Отменено
 cli-project-inside = Он находится внутри проекта { $parent }, задачи которого остаются там.
 cli-project-took-over = Репозиторий принял эти проекты; их задачи видны только в общих представлениях:
 cli-project-keeps-nested = Эти вложенные проекты сохраняют собственные задачи:
-cli-project-moved = '{ $path }' похож на перемещённый проект
-cli-project-has-remote = у '{ $path }' есть удалённый репозиторий, принадлежащий проекту { $name }: он находит свой проект сам
+cli-project-moved = «{ $path }» похож на перемещённый проект
+cli-project-has-remote = у «{ $path }» есть удалённый репозиторий, принадлежащий проекту { $name }: он находит свой проект сам
 cli-project-rekeyed = { $linked }
     Теперь он следует за { $key }
 cli-project-link-inbox = у входящих нет каталога, и их нельзя привязать к каталогу
-cli-project-not-found = нет проекта с именем '{ $name }'
-cli-project-ambiguous = несколько проектов называются '{ $name }'
+cli-project-not-found = нет проекта с именем «{ $name }»
+cli-project-ambiguous = несколько проектов называются «{ $name }»
 cli-hint-see-projects = см. `nudo projects`
 cli-hint-use-id =
     используйте его id:
@@ -109,10 +109,10 @@ cli-hint-use-id =
 cli-hint-link-holder = чтобы использовать этот проект здесь, выполните `nudo link { $name }`
 cli-hint-moved = если проект перемещён сюда, выполните { $commands }; если он новый, выполните `nudo init --new`
 cli-or = { $left } или { $right }
-cli-path-still-exists = '{ $path }' всё ещё существует
-cli-path-not-of-project = '{ $path }' не является путём проекта '{ $name }'
-cli-project-no-missing-path = у проекта '{ $name }' нет ненайденных путей на этой машине
-cli-project-several-missing-paths = у проекта '{ $name }' несколько ненайденных путей
+cli-path-still-exists = «{ $path }» всё ещё существует
+cli-path-not-of-project = «{ $path }» не является путём проекта «{ $name }»
+cli-project-no-missing-path = у проекта «{ $name }» нет ненайденных путей на этой машине
+cli-project-several-missing-paths = у проекта «{ $name }» несколько ненайденных путей
 cli-hint-choose-from =
     выберите один с помощью --from:
       { $paths }
@@ -134,7 +134,7 @@ cli-remote-find-none = Ни одна задача не ссылается на �
 # `nudo remote add`: heading of the list of the other tasks that link the item.
 cli-linked-also = Также ссылаются:
 cli-link-detached = Ссылка { $id } удалена
-error-ambiguous-link = префикс '{ $prefix }' подходит более чем одной ссылке
+error-ambiguous-link = префикс «{ $prefix }» подходит более чем одной ссылке
 
 ## CLI: dependencies
 
@@ -152,7 +152,7 @@ error-dependency-self = задача { $task } не может зависеть 
 error-dependency-cycle = задача { $task } не может зависеть от задачи { $on }: это был бы цикл
 error-dependency-missing = задача { $task } не зависит от задачи { $on }
 error-reorder-self = задачу { $task } нельзя поставить рядом с ней самой
-error-reorder-not-sibling = задачи { $task } и { $other } не являются соседними: нужны один проект и один родитель
+error-reorder-not-sibling = задачи { $task } и { $other } не равноуровневые: у них должны быть один проект и один родитель
 
 ## CLI: devices
 
@@ -185,22 +185,22 @@ cli-login-env-overrides = предупреждение: { $variable } задан
 cli-hint-login-invalid-code = код неверен, просрочен или уже использован; создайте новый командой `nudo device add` или `nudod device add`
 cli-hint-login-unsaved = код израсходован, ничего не сохранено; создайте новый и повторите
 # `$name` is what the user typed.
-cli-device-ambiguous = '{ $name }' подходит нескольким устройствам
+cli-device-ambiguous = «{ $name }» подходит нескольким устройствам
 # Hint: `$devices` is a list of devices, one per line, already indented.
 cli-hint-device-choose =
     отзовите одно по его ID:
       { $devices }
 # Same as `error-ambiguous`, for a device ID prefix (`nudo device revoke`).
-error-ambiguous-device = префикс '{ $prefix }' подходит более чем одному устройству
+error-ambiguous-device = префикс «{ $prefix }» подходит более чем одному устройству
 # `$device` is what the user typed: no active device has that name or ID.
-error-no-such-device = нет активного устройства с именем или ID '{ $device }'
+error-no-such-device = нет активного устройства с именем или ID «{ $device }»
 
 ## CLI: server
 
 cli-stopped = nudod остановлен на { $server }
 cli-not-running = nudod не запущен на { $server }
 cli-usage-all-alone = --all используется отдельно или с `tui`; для списка используйте `nudo ls --all`
-cli-no-project-at = нет проекта в '{ $path }'
+cli-no-project-at = нет проекта в «{ $path }»
 ## Errors nudod reports by code
 error-not-found = не найдено: { $what }
 error-not-found-task = задача не найдена: { $reference }
@@ -208,24 +208,24 @@ error-not-found-project = проект не найден: { $reference }
 error-not-found-comment = комментарий не найден: { $reference }
 error-not-found-link = ссылка не найдена: { $reference }
 error-not-found-device = устройство не найдено: { $reference }
-error-not-found-label = метка не найдена: '{ $reference }'
-error-not-found-project-path = путь проекта не найден: '{ $reference }'
+error-not-found-label = метка не найдена: «{ $reference }»
+error-not-found-project-path = путь проекта не найден: «{ $reference }»
 error-not-found-dependency = зависимость не найдена: { $reference }
-error-ambiguous = префикс '{ $prefix }' подходит более чем одной задаче
-error-id-too-short = ID '{ $id }' слишком короткий: нужно не менее { $min } символов
-error-invalid-id = недопустимый ID: '{ $id }'
-error-title-empty = у задачи должен быть заголовок
-error-title-too-long = заголовок задачи может содержать не более { $max } символов (в этом { $chars }); подробности пишите в заметках
+error-ambiguous = префикс «{ $prefix }» подходит более чем одной задаче
+error-id-too-short = ID «{ $id }» слишком короткий: нужно не менее { $min } символов
+error-invalid-id = недопустимый ID: «{ $id }»
+error-title-empty = у задачи должно быть название
+error-title-too-long = название задачи может содержать не более { $max } символов (в этом { $chars }); подробности пишите в заметках
 error-parent-other-project = подзадача должна быть в том же проекте, что и родительская задача
 error-subtask-too-deep = поддерживается только один уровень подзадач
 error-own-parent = задача не может быть собственной родительской задачей
 error-parent-has-subtasks = задача с подзадачами не может стать подзадачей
 error-comment-empty = комментарий не может быть пустым
 error-label-added-and-removed = метку нельзя добавить и удалить одновременно
-error-unrecognized-date = дата не распознана: '{ $input }'
-error-unrecognized-time = время не распознано: '{ $input }'
-error-ambiguous-comment = префикс '{ $prefix }' подходит более чем одному комментарию
-error-no-project = '{ $path }' не находится ни в git-репозитории, ни в инициализированном проекте
+error-unrecognized-date = дата не распознана: «{ $input }»
+error-unrecognized-time = время не распознано: «{ $input }»
+error-ambiguous-comment = префикс «{ $prefix }» подходит более чем одному комментарию
+error-no-project = «{ $path }» не находится ни в git-репозитории, ни в инициализированном проекте
 error-control-character-title = название задачи не может содержать управляющие символы (найден { $char })
 error-control-character-notes = заметки задачи не могут содержать управляющие символы, кроме переводов строки и табуляций (найден { $char })
 error-control-character-project-name = название проекта не может содержать управляющие символы (найден { $char })
@@ -233,11 +233,11 @@ error-control-character-label = название метки не может со
 error-control-character-comment = комментарий не может содержать управляющие символы, кроме переводов строки и табуляций (найден { $char })
 error-control-character-author = автор комментария не может содержать управляющие символы (найден { $char })
 error-control-character-device-name = имя устройства не может содержать управляющие символы (найден { $char })
-error-control-character-stage-name = имя стадии не может содержать управляющие символы (найден { $char })
+error-control-character-stage-name = название этапа не может содержать управляющие символы (найден { $char })
 error-unauthorized = у этого устройства нет действующей сессии: токен отсутствует или неизвестен (выполните `nudo login`)
-error-session-revoked = сессия этого устройства отозвана (выполните `nudo login`, чтобы подключить его снова)
-error-invalid-code = этот код подключения недействителен: он неверен, просрочен или уже использован
-error-auth-disabled = этот сервер не требует сессии, поэтому на нём нет устройств для подключения и списка (задайте NUDO_TOKEN на сервере)
+error-session-revoked = сессия этого устройства отозвана (выполните `nudo login`, чтобы сопрячь его заново)
+error-invalid-code = этот код сопряжения недействителен: он неверен, просрочен или уже использован
+error-auth-disabled = этот сервер не требует сессии, поэтому на нём нет устройств для сопряжения и просмотра (задайте NUDO_TOKEN на сервере)
 error-too-many-attempts = слишком много неудачных попыток с этого адреса: подождите несколько минут и повторите
 error-payload-too-large = запрос слишком велик для сервера (предел — 1 МиБ)
 
@@ -310,7 +310,7 @@ cli-config-note-remote = Примечание: { $key } читает nudod, ко
 cli-config-no-location = не найдено расположение файла конфигурации; задайте HOME или NUDO_CONFIG
 cli-config-remote-is-a-list = Удалённые серверы хранятся списком: `nudo login <url>` добавляет сервер, вкладка «Настройки» панели переключает их и удаляет, либо отредактируйте файл
 cli-config-unknown-key =
-    неизвестный ключ '{ $key }'. Известные ключи:
+    неизвестный ключ «{ $key }». Известные ключи:
     { $keys }
 cli-config-cannot-read = не удаётся прочитать { $path }: { $reason }
 cli-config-invalid-file = { $path } некорректен: { $reason }
@@ -318,9 +318,9 @@ cli-config-invalid-result = некорректный результат: { $reas
 cli-config-cannot-create = не удаётся создать { $path }: { $reason }
 cli-config-cannot-write = не удаётся записать { $path }: { $reason }
 cli-config-tmp-left = { $message }; временный файл { $path } может содержать токен, и удалить его не удалось ({ $reason }): удалите его вручную
-cli-config-needs-bool = '{ $key }' принимает true или false, а не '{ $value }'
-cli-config-needs-one-of = '{ $key }' принимает { $values }, а не '{ $value }'
-cli-config-needs-number = '{ $key }' принимает целое число, а не '{ $value }'
+cli-config-needs-bool = «{ $key }» принимает true или false, а не «{ $value }»
+cli-config-needs-one-of = «{ $key }» принимает { $values }, а не «{ $value }»
+cli-config-needs-number = «{ $key }» принимает целое число, а не «{ $value }»
 
 ## CLI: watch
 
@@ -357,7 +357,7 @@ tui-section-more = ещё { $count }
 ## TUI: list
 
 tui-empty-list = Здесь пусто. Нажмите a, чтобы добавить задачу.
-tui-empty-search = Нет задач, подходящих под поиск.
+tui-empty-search = Нет задач, соответствующих поиску.
 tui-loading = Загрузка…
 tui-start-retry = Нажмите r, чтобы повторить, или q, чтобы выйти.
 tui-start-quit = Нажмите q, чтобы выйти.
@@ -374,7 +374,7 @@ tui-done-shown = Показаны выполненные задачи: { $what }
 tui-factory-on = Вид фабрики: задачи по этапам
 tui-factory-off = Обычный вид
 tui-factory-hint = У этого проекта ещё нет фабрики. Настройте её через p › 4 Фабрика.
-tui-factory-hint-all = Ни у одного проекта ещё нет фабрики. Настройте её на дашборде проекта, p › 4 Фабрика.
+tui-factory-hint-all = Ни у одного проекта ещё нет фабрики. Настройте её на панели управления проекта, p › 4 Фабрика.
 
 ## TUI: connection and header
 
@@ -383,7 +383,7 @@ tui-live-unauthorized = нет доступа
 tui-live-forbidden = запрещено
 tui-live-blocked = заблокировано
 # The session was revoked: the TUI stops trying.
-tui-live-revoked = сеанс отозван: выполните `nudo login`
+tui-live-revoked = сессия отозвана: выполните `nudo login`
 tui-live-unreachable = сервер недоступен
 tui-live-offline-http = офлайн (HTTP { $code })
 tui-live-offline = офлайн
@@ -449,16 +449,16 @@ tui-field-parent = родитель
 tui-field-due = срок
 tui-field-created = создана
 tui-field-done = готово
-tui-field-remote = внешняя
+tui-field-remote = ссылки
 tui-field-depends-on = зависит
-tui-field-blocks = держит
+tui-field-blocks = ждут
 tui-field-stage = этап
 tui-field-waiting = ожидает
 tui-pill-blocked = ожидает
-tui-link-state-open = открыта
-tui-link-state-closed = закрыта
-tui-link-state-merged = слита
-tui-link-state-deleted = удалена
+tui-link-state-open = открыт
+tui-link-state-closed = закрыт
+tui-link-state-merged = влит
+tui-link-state-deleted = удалён
 tui-subtasks = Подзадачи
 tui-notes = Заметки
 tui-notes-empty = Пока нет. Нажмите n, чтобы написать.
@@ -567,17 +567,17 @@ tui-task-unnested = Теперь задача верхнего уровня
 tui-task-deleted = Удалено
 tui-project-renamed = Переименовано в { $name }
 tui-project-deleted = Удалён { $name }
-tui-delete-dropped = Удаление { $name } не начато: нажмите «Удалить» ещё раз
+tui-delete-dropped = Удаление { $name } не начато: нажмите del ещё раз
 tui-due-set = Срок { $date }
 tui-due-cleared = Срок сброшен
 tui-stage-open-set = Передано агентам (открыта)
-tui-stage-open-set-issue = Передано агентам (открыта); её issue { $issue } всё ещё открыта на форже
+tui-stage-open-set-issue = Передано агентам (открыта); её issue { $issue } всё ещё открыт на форже
 tui-stage-open-cleared = Забрано у агентов
 tui-stage-needs-input-set = Снова нужен ответ: у неё есть открытые вопросы
 tui-notes-saved = Заметки сохранены
 tui-comment-added = Комментарий добавлен
-tui-comment-added-ready = Комментарий добавлен. Задача готова: нажмите o, чтобы вернуть её в «открыта»
-tui-comment-added-open = Ответ отправлен: вопросов не осталось, задача возвращается в «открыта»
+tui-comment-added-ready = Комментарий добавлен. Задача готова: нажмите o, чтобы вернуть её на этап «открыта»
+tui-comment-added-open = Ответ отправлен: вопросов не осталось, задача возвращается на этап «открыта»
 tui-comment-edited = Комментарий изменён
 tui-comment-deleted = Комментарий удалён
 tui-dependency-added = Зависимость добавлена
@@ -591,15 +591,15 @@ tui-error-inbox-rename = «Входящие» нельзя переименов�
 tui-error-inbox-delete = «Входящие» нельзя удалить
 tui-error-no-move-target = Некуда переместить
 tui-error-no-depend-target = Нет другой открытой задачи, от которой можно зависеть
-tui-error-open-completed = Завершённую задачу нельзя передать агентам
-tui-error-open-in-stage = Её стадия — «{ $stage }»: переключать можно только задачу без стадии, в «нужен ответ», «открыта» или «готова»
+tui-error-open-completed = Выполненную задачу нельзя передать агентам
+tui-error-open-in-stage = Её этап — «{ $stage }»: переключать можно только задачу без этапа, в «нужен ответ», «открыта» или «готова»
 tui-error-parent-unsupported = Этот nudod не поддерживает смену родительской задачи; обновите его
 tui-error-has-subtasks = У этой задачи есть подзадачи, поэтому она не может стать подзадачей
 tui-error-subtask-has-no-subtasks = У подзадачи не может быть подзадач
 tui-add-parent-gone = Задача больше не открыта: подзадача отброшена
 tui-error-title-empty = название пусто
 tui-error-completed-no-order = У выполненных задач нет ручного порядка
-tui-error-order-in-project = Порядок задаётся внутри проекта; откройте один
+tui-error-order-in-project = Порядок задаётся внутри проекта; откройте проект
 tui-error-order-by-due = «Просрочено» и «Скоро» отсортированы по сроку
 tui-error-order-by-stage = Задачи этапа отсортированы по времени входа в него
 tui-error-order-in-search = Результаты идут по релевантности; сначала очистите поиск
@@ -679,7 +679,7 @@ tui-hint-fold = свернуть
 tui-hint-unfold = развернуть
 tui-hint-add = добавить
 tui-hint-edit = правка
-tui-hint-rename = имя
+tui-hint-rename = переименовать
 tui-hint-due = срок
 tui-hint-notes = заметки
 tui-hint-comment = комментарий
@@ -709,11 +709,11 @@ tui-help-done = Выполнить / вернуть
 tui-help-open = Передать агентам / забрать
 tui-help-fold = Свернуть подзадачи или раздел (⏵ ⏷ ⏶)
 tui-help-add = Добавить задачу/подзадачу (@пт: срок)
-tui-help-edit = Править название (деталь: комментарий; панель: имя)
+tui-help-edit = Править название (в задаче: комментарий; в боковой панели: имя)
 tui-help-due = Срок: сегодня, пт, +3d…
 tui-help-due-today = Срок сегодня
 tui-help-postpone = Отложить на день
-tui-help-notes = Заметки (много строк: $EDITOR)
+tui-help-notes = Быстрые заметки (несколько строк: $EDITOR)
 tui-help-notes-editor = Заметки в $EDITOR
 tui-help-comment = Добавить комментарий
 tui-help-reply = Ответить на комментарий
@@ -721,7 +721,7 @@ tui-help-move-task = Переместить в задачу или проект
 tui-help-depend = Зависеть от другой задачи
 tui-help-labels = Добавить или убрать метки (открытая задача: и l)
 tui-help-label-filter = Фильтр по меткам (esc снимает)
-tui-help-delete = Удалить (панель: проект)
+tui-help-delete = Удалить (боковая панель: проект)
 tui-help-reorder = Задачу вниз / вверх
 tui-help-undo = Отменить последнее изменение
 tui-help-cycle-done = Выполненные: сегодня/вчера, все, нет…
@@ -739,7 +739,7 @@ theme-error-not-found = темы с именем `{ $name }` нет: таког�
 theme-error-not-found-no-dir = темы с именем `{ $name }` нет: встроенные темы: { $embedded }
 theme-error-extends-missing = она расширяет `{ $name }`, но это не тема из папки тем и не встроенная тема
 theme-error-read = не удаётся прочитать: { $error }
-theme-error-invalid = тема недействительна: { $detail }
+theme-error-invalid = тема некорректна: { $detail }
 theme-error-cycle = темы расширяют друг друга по кругу: { $chain }
 theme-hint-env = Чтобы запустить TUI, уберите `NUDO_TUI_THEME` или задайте другую тему.
 theme-hint-file = Чтобы запустить TUI, выполните `nudo config unset tui.theme` или задайте в `tui.theme` другую тему.
@@ -795,12 +795,12 @@ tui-settings-density-comfortable = свободная
 tui-settings-on = вкл
 tui-settings-off = выкл
 tui-settings-fixed-by-env = задано через { $var }
-tui-settings-fixed-status = { $var } задана в окружении, поэтому она главнее файла конфигурации.
+tui-settings-fixed-status = { $var } задана в окружении, поэтому она имеет приоритет над файлом конфигурации.
 tui-settings-no-config = Нет пути к файлу конфигурации, поэтому здесь ничего нельзя изменить.
 tui-settings-help-theme = Цвета TUI.
 tui-settings-help-density = Сколько места список оставляет между строками.
 tui-settings-help-icons = Значки Nerd Font. Если ниже вы видите квадраты, установите Nerd Font и выберите её в терминале или отключите значки. В автоматическом режиме nudo отключает их в Terminal.app, если шрифт не Nerd Font.
-tui-settings-help-key-hints = Показывает внизу клавиши списка задач; выключено — их строка отдаётся панелям, а ? по-прежнему открывает справку. Панель проекта, поиск и всплывающие окна сохраняют свои.
+tui-settings-help-key-hints = Показывает внизу клавиши списка задач; выключено — их строка отдаётся панелям, а ? по-прежнему открывает справку. Панель управления, поиск и всплывающие окна сохраняют свои.
 tui-settings-icons-sample = Пример:
 
 tui-preview-task-normal = Обычная задача
@@ -819,9 +819,9 @@ tui-preview-pill = метка
 
 tui-stats-card-today = Сегодня
 tui-stats-card-open = Открыто
-tui-stats-card-week = На этой неделе
-tui-stats-card-month = В этом месяце
-tui-stats-card-active-days = Активные дни
+tui-stats-card-week = Неделя
+tui-stats-card-month = Месяц
+tui-stats-card-active-days = Дни работы
 tui-stats-card-streak = Серия
 tui-stats-overdue = просрочено: { $count }
 tui-stats-loading = Загрузка…
@@ -849,7 +849,7 @@ tui-stats-chart-months = По месяцам
 tui-prompt-backup-dir = Папка резервных копий
 tui-prompt-backup-dir-hint = абсолютный путь; пусто для значения по умолчанию
 tui-settings-backup-dir = Папка резервных копий
-tui-settings-help-backup-dir = Папка, где nudod хранит снимки. Пусто возвращает backups/ рядом с базой данных. Папка проверяется перед сохранением, а локальный nudod перезапускается, чтобы её использовать. Enter, чтобы ввести.
+tui-settings-help-backup-dir = Папка, где nudod хранит резервные копии. Пусто возвращает backups/ рядом с базой данных. Папка проверяется перед сохранением, а локальный nudod перезапускается, чтобы её использовать. Enter, чтобы ввести.
 tui-settings-backup-dir-default = backups/ рядом с базой данных
 tui-settings-backup-dir-not-utf8 = { $dir } не является корректным UTF-8.
 tui-settings-backup-dir-relative = { $dir } не является абсолютным путём.
@@ -894,27 +894,27 @@ tui-settings-backup-restarted = Настройки копий сохранены
 tui-settings-backup-restart-yourself = Настройки копий сохранены. Автозапуск выключен: перезапустите локальный nudod сами.
 tui-settings-backup-not-applied = Настройки копий сохранены в файле конфигурации, но локальный nudod их не подхватил.
 
-cli-invalid-stage-id = недопустимый идентификатор стадии '{ $id }': используйте строчные буквы, цифры и дефисы (до 32 символов)
-cli-invalid-stage-tone = недопустимый тон стадии '{ $tone }': используйте цвет терминала (red, bright-blue...) или accent, success, warning, danger
+cli-invalid-stage-id = недопустимый идентификатор этапа «{ $id }»: используйте строчные буквы, цифры и дефисы (до 32 символов)
+cli-invalid-stage-tone = недопустимый тон этапа «{ $tone }»: используйте цвет терминала (red, bright-blue...) или accent, success, warning, danger
 cli-hint-no-project-stage = выполните `nudo init`, чтобы сделать этот каталог проектом, или используйте `--project`
 cli-stage-col-id = id
 cli-stage-col-name = имя
 cli-stage-col-color = тёмная
 cli-stage-col-light = светлая
 cli-stage-blink = мигает
-cli-stage-init-already = у проекта уже есть стадии помимо open и needs-input; ничего не записано
-cli-stage-exists = в проекте уже есть стадия '{ $id }'
+cli-stage-init-already = у проекта уже есть этапы помимо open и needs-input; ничего не записано
+cli-stage-exists = в проекте уже есть этап «{ $id }»
 cli-stage-edit-nothing = нечего менять: укажите --name, --color, --color-light или --blink (или их формы --no-)
-cli-stage-mv-itself = стадию нельзя поставить рядом с самой собой ('{ $id }')
-cli-hint-stage-not-in-project = стадии проекта показывает `nudo stage ls`; фабрику настраивают `nudo stage init` или `nudo stage add <id>`
-cli-hint-stage-in-use = укажите, куда перейдут её задачи, через `--to <стадия>`, или `--to none`, чтобы оставить их без стадии
-error-stage-not-in-project = '{ $stage }' не является стадией этого проекта (его стадии: { $valid })
-error-stage-in-use = в стадии '{ $stage }' ещё есть задач: { $tasks }
+cli-stage-mv-itself = этап нельзя поставить рядом с самим собой («{ $id }»)
+cli-hint-stage-not-in-project = этапы проекта показывает `nudo stage ls`; фабрику настраивают `nudo stage init` или `nudo stage add <id>`
+cli-hint-stage-in-use = укажите, куда перейдут его задачи, через `--to <этап>`, или `--to none`, чтобы оставить их без этапа
+error-stage-not-in-project = «{ $stage }» не является этапом этого проекта (его этапы: { $valid })
+error-stage-in-use = на этапе «{ $stage }» ещё остались задачи: { $tasks }
 error-notes-changed = заметки задачи { $task } изменились с момента чтения
 cli-hint-notes-changed = прочитайте `notes_md` и `notes_hash` заново через `nudo show <задача> --json`, повторите правку на новых заметках и попробуйте снова
-error-mandatory-stage = стадия '{ $stage }' обязательна: она есть у каждого проекта
-error-invalid-stage-id = недопустимый идентификатор стадии: '{ $id }'
-error-too-many-stages = в проекте не больше { $max } стадий
+error-mandatory-stage = этап «{ $stage }» обязателен: он есть у каждого проекта
+error-invalid-stage-id = недопустимый идентификатор этапа: «{ $id }»
+error-too-many-stages = в проекте не больше { $max } этапов
 
 ## TUI: вкладка Factory панели проекта
 
@@ -938,7 +938,7 @@ tui-prompt-stage-name = Название этапа
 tui-prompt-stage-name-hint = пусто, чтобы использовать id
 tui-prompt-new-stage = Новый этап
 tui-prompt-new-stage-hint = его id: строчные буквы, цифры и дефисы
-tui-dashboard-hint-rename = переименовать
+tui-dashboard-hint-rename = имя
 tui-dashboard-hint-blink = мигание
 tui-dashboard-hint-color = цвет
 # Heading of the popup that chooses the colour of a stage.
@@ -948,7 +948,7 @@ tui-color-hint-swatches = ←↑↓→ выбрать · tab hex · enter сох
 # Foot of the colour popup while the keys are in the hex field.
 tui-color-hint-field = tab образцы · enter сохранить · esc отмена
 # The hex field of the colour popup holds something that is not a colour.
-tui-color-invalid = Не цвет: нужны шесть hex-цифр, например 5fffff
+tui-color-invalid = Не цвет: нужно шесть hex-цифр, например 5fffff
 tui-dashboard-hint-add = добавить
 tui-dashboard-hint-reorder = упорядочить
 tui-dashboard-hint-delete = удалить
