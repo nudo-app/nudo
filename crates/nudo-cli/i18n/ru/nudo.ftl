@@ -495,13 +495,10 @@ tui-count-open = открыто { $count }
 tui-count-completed = выполнено { $count }
 
 tui-prompt-add-subtask = Новая подзадача
-tui-prompt-add-subtask-hint = enter добавляет ещё, esc закрывает
 tui-prompt-add = Новая задача
 tui-prompt-add-hint = enter добавляет, esc отменяет
 tui-prompt-add-dates-hint = enter добавляет, tab даты, esc отменяет
-tui-prompt-add-subtask-dates-hint = enter добавляет ещё, tab даты, esc закрывает
 tui-prompt-add-labels-hint = enter добавляет, tab даты и метки, esc отменяет
-tui-prompt-add-subtask-labels-hint = enter добавляет ещё, tab даты и метки, esc закрывает
 tui-prompt-add-row-hint = пробел применяет, enter добавляет, esc текст
 tui-add-date-today = сегодня
 tui-add-date-tomorrow = завтра

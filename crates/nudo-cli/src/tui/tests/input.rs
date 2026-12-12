@@ -870,7 +870,7 @@ fn esc_and_an_empty_enter_close_the_add_input() {
 }
 
 #[test]
-fn subtasks_keep_their_parent_while_the_input_stays_open() {
+fn subtasks_keep_their_parent_each_time_the_input_opens() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
@@ -880,30 +880,25 @@ fn subtasks_keep_their_parent_while_the_input_stays_open() {
             Some(Effect::Add { parent, .. }) => assert_eq!(parent, Some(f.today)),
             other => panic!("unexpected {other:?}"),
         }
-        f.app.added();
+        f.app.take_added();
+        f.app.handle_key(key(KeyCode::Char('a')));
     }
     assert_eq!(input_text(&f.app), "");
 }
 
 #[test]
-fn the_subtask_input_stays_open_and_empties_once_sent() {
+fn the_subtask_input_closes_once_sent() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('a')));
-    for title in ["s1", "s2"] {
-        assert!(add_title(&mut f.app, title).is_some());
-        let taken = f.app.take_added().unwrap();
-        assert_eq!(taken.field.text(), title);
-        assert_eq!(input_text(&f.app), "");
-    }
-    // The cursor is back at the start: typing goes to the empty input.
-    type_text(&mut f.app, "x");
-    assert_eq!(input_text(&f.app), "x");
-    // After one subtask, an empty enter ends the run.
-    f.app.added();
-    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert!(add_title(&mut f.app, "s1").is_some());
+    let taken = f.app.take_added().unwrap();
+    assert_eq!(taken.field.text(), "s1");
     assert_eq!(*f.app.modal(), Modal::None);
+    // Another subtask is a new `a`, with an empty input.
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert_eq!(input_text(&f.app), "");
 }
 
 #[test]

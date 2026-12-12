@@ -110,15 +110,6 @@ impl TextInput {
         self.goal_column = None;
     }
 
-    /// Empties the field as if it had opened empty.
-    pub fn clear(&mut self) {
-        self.text.clear();
-        self.initial.clear();
-        self.cursor = 0;
-        self.scroll = 0;
-        self.goal_column = None;
-    }
-
     /// Whether `key` adds a line. Shift only arrives on terminals that report it.
     pub fn is_new_line(&self, key: KeyEvent) -> bool {
         key.code == KeyCode::Enter
@@ -1033,7 +1024,7 @@ mod tests {
     }
 
     #[test]
-    fn set_text_keeps_what_it_opened_with_and_clear_does_not() {
+    fn set_text_keeps_what_it_opened_with() {
         let mut field = TextInput::new("abcdefgh").limited(5, Count::All);
         field.scroll = 3;
         field.set_text("abcdefg");
@@ -1042,13 +1033,6 @@ mod tests {
         assert!(field.over_limit());
         field.set_text("abcdefgh");
         assert!(!field.over_limit());
-
-        field.scroll = 3;
-        field.clear();
-        assert_eq!(shown(&field), ("", 0));
-        assert_eq!(field.scroll, 0);
-        field.paste("abcdefgh");
-        assert_eq!(field.text(), "abcde");
     }
 
     #[test]

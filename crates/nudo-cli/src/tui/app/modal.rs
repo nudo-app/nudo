@@ -223,7 +223,7 @@ impl Input {
                 parent: Some(_), ..
             } => (
                 fl!("tui-prompt-add-subtask"),
-                Some(fl!("tui-prompt-add-subtask-hint")),
+                Some(fl!("tui-prompt-add-hint")),
             ),
             InputKind::Add { .. } => (fl!("tui-prompt-add"), Some(fl!("tui-prompt-add-hint"))),
             InputKind::Title(_) => (fl!("tui-prompt-title"), None),
@@ -279,12 +279,6 @@ impl Input {
         let (name, hint) = self.prompt();
         let hint = match &self.kind {
             InputKind::Add { draft, .. } if draft.focus.is_some() => fl!("tui-prompt-add-row-hint"),
-            InputKind::Add {
-                parent: Some(_), ..
-            } if labels => fl!("tui-prompt-add-subtask-labels-hint"),
-            InputKind::Add {
-                parent: Some(_), ..
-            } => fl!("tui-prompt-add-subtask-dates-hint"),
             InputKind::Add { .. } if labels => fl!("tui-prompt-add-labels-hint"),
             InputKind::Add { .. } => fl!("tui-prompt-add-dates-hint"),
             _ => return (name, hint),

@@ -941,21 +941,14 @@ tui-count-completed = { $count } completed
 # Prompts of the footer input. The hint, when there is one, goes in parentheses after
 # the prompt, and is dropped when the terminal is narrow.
 tui-prompt-add-subtask = New subtask
-# Hint in parentheses after `tui-prompt-add-subtask`, in a narrow footer or without date
-# buttons.
-tui-prompt-add-subtask-hint = enter adds another, esc closes
 # Prompt of the footer input that adds a task (`a`).
 tui-prompt-add = New task
 # Hint in parentheses after `tui-prompt-add`.
 tui-prompt-add-hint = enter adds, esc cancels
 # Hint after `tui-prompt-add` while the date buttons show below the input; `tab` reaches them.
 tui-prompt-add-dates-hint = enter adds, tab dates, esc cancels
-# Hint after `tui-prompt-add-subtask` while the date buttons show below the input.
-tui-prompt-add-subtask-dates-hint = enter adds another, tab dates, esc closes
 # Hint after `tui-prompt-add` while the date and label buttons show below the input.
 tui-prompt-add-labels-hint = enter adds, tab dates and labels, esc cancels
-# Hint after `tui-prompt-add-subtask` while the date and label buttons show below the input.
-tui-prompt-add-subtask-labels-hint = enter adds another, tab dates and labels, esc closes
 # Hint after the prompt of a new task while a button below the input has the focus: `space`
 # toggles it, `esc` goes back to the text.
 tui-prompt-add-row-hint = space applies, enter adds, esc text

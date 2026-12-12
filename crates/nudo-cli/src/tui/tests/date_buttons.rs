@@ -246,7 +246,7 @@ fn a_subtask_input_has_the_row_too() {
     let screen = render(&mut f.app, SIZE.0, SIZE.1);
     assert!(screen.contains("@tomorrow"), "{screen}");
     assert!(
-        screen.contains("enter adds another, tab dates, esc closes"),
+        screen.contains("enter adds, tab dates, esc cancels"),
         "{screen}"
     );
     press(&mut f, KeyCode::Tab);

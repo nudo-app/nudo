@@ -1790,24 +1790,19 @@ fn a_dropped_toggle_gives_the_generic_line() {
 #[test]
 fn the_parting_line_names_the_unsent_text_only_if_the_input_has_some() {
     let unknown = fl!("tui-write-unknown");
-    // The subtask input stays open, emptied, as its task goes out, and the `enter` of
-    // the next one waits for it.
+    // The subtask input closes as its task goes out, so leaving while it is on its way
+    // names no unsent text: the add itself is the one that may not have been saved.
     let mut w = Fake::new();
     w.f.app.select_task(w.f.today);
     w.press(KeyCode::Right);
     w.open_add();
     w.type_in("one");
-    w.press(KeyCode::Enter);
-    assert!(w.worker.writing());
-    assert_eq!(input_text(&w.f.app), "");
-    w.type_in("two");
     w.press_all([key(KeyCode::Enter), ctrl('c'), ctrl('c')]);
+    assert_eq!(*w.f.app.modal(), Modal::None);
     assert!(w.f.app.session().quitting());
-    let unsent = fl!("tui-error-unsent-text", text = "two");
-    assert_eq!(
-        w.queue.parting_failure(&w.f.app),
-        Some(format!("{unknown}\n{unsent}"))
-    );
+    let why = w.queue.parting_failure(&w.f.app).unwrap();
+    assert!(why.starts_with(&unknown), "{why}");
+    assert!(!why.contains("two"), "{why}");
 
     // An empty input says nothing of it: a search opened behind a move never sent.
     let (mut w, _) = Fake::reorderable();

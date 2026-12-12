@@ -838,7 +838,11 @@ fn a_in_the_detail_drafts_after_the_last_subtask() {
             .lines()
             .any(|l| l.contains('▌') && l.contains("a subtask"))
     );
-    assert!(screen.contains("enter adds another"), "{screen}");
+    assert!(!screen.contains("enter adds another"), "{screen}");
+    assert!(
+        screen.contains(&fl!("tui-prompt-add-dates-hint")),
+        "{screen}"
+    );
     let map = f.app.frame_map();
     assert!(map.text_cursor.is_some_and(|at| usize::from(at.y) == draft));
     assert!(
@@ -885,7 +889,7 @@ fn a_task_with_no_subtasks_shows_the_section_with_the_draft() {
 }
 
 #[test]
-fn the_draft_stays_empty_after_a_subtask_is_added() {
+fn the_draft_closes_and_highlights_the_new_subtask() {
     let mut f = focused_detail();
     f.app.handle_key(key(KeyCode::Char('a')));
     type_text(&mut f.app, "brand new");
@@ -895,23 +899,94 @@ fn the_draft_stays_empty_after_a_subtask_is_added() {
         Some(Effect::Add { parent: Some(parent), .. }) if parent == f.today
     ));
     f.app.take_added().unwrap();
-    // The server's answer: the new subtask.
+    assert_eq!(*f.app.modal(), Modal::None);
+    // The server's answer: the new subtask, which the app selects once it arrives.
+    let added = task("brand new", f.nudo, None, Some(f.today));
+    let id = added.id;
     let mut tasks = f.app.data().tasks().to_vec();
-    tasks.push(task("brand new", f.nudo, None, Some(f.today)));
+    tasks.push(added);
     set_tasks(&mut f.app, tasks);
+    f.app.select_added(id);
     let screen = render(&mut f.app, 100, 30);
-    // It shows above, and the draft, empty, stays below it.
-    let added = line_of(&screen, "brand new");
-    assert!(line_of(&screen, "a subtask") < added, "{screen}");
-    let draft = (screen.lines().enumerate())
-        .skip(added + 1)
-        .find_map(|(n, l)| l.contains('○').then_some(n))
-        .unwrap_or_else(|| panic!("no draft in:\n{screen}"));
-    assert!(draft < line_of(&screen, "NOTES"), "{screen}");
-    assert!(matches!(
-        f.app.modal(),
-        Modal::Input(i) if i.field.text().is_empty() && i.draft().is_some()
-    ));
+    // It shows after the open subtask, highlighted, with no draft left.
+    assert!(
+        line_of(&screen, "a subtask") < line_of(&screen, "brand new"),
+        "{screen}"
+    );
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(id));
+    assert!(f.app.subtask_draft().is_none());
+    assert_eq!(*f.app.modal(), Modal::None);
+}
+
+/// The detail of `f.today` with its subtasks replaced by `open` open ones and `done` completed
+/// ones, the draft of a new subtask typed, drawn at `density`.
+fn drafted(open: &[&str], done: &[&str], density: nudo_core::config::Density) -> String {
+    let mut f = focused_detail();
+    let mut tasks: Vec<_> = (f.app.data().tasks().iter())
+        .filter(|t| t.parent_id != Some(f.today))
+        .cloned()
+        .collect();
+    for title in open {
+        tasks.push(task(title, f.nudo, None, Some(f.today)));
+    }
+    for title in done {
+        let mut sub = task(title, f.nudo, None, Some(f.today));
+        sub.completed_at = Some(local_noon("2026-10-18"));
+        tasks.push(sub);
+    }
+    set_tasks(&mut f.app, tasks);
+    f.app.set_density(density);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    render(&mut f.app, 100, 60)
+}
+
+#[test]
+fn the_draft_goes_before_the_completed_subtasks() {
+    for density in [
+        nudo_core::config::Density::Compact,
+        nudo_core::config::Density::Comfortable,
+    ] {
+        let screen = drafted(&["open one", "open two"], &["done one"], density);
+        let draft = line_of(&screen, "brand new");
+        assert!(line_of(&screen, "open two") < draft, "{screen}");
+        assert!(draft < line_of(&screen, "done one"), "{screen}");
+        assert!(
+            line_of(&screen, "done one") < line_of(&screen, "NOTES"),
+            "{screen}"
+        );
+    }
+}
+
+#[test]
+fn with_only_completed_subtasks_the_draft_goes_first() {
+    for density in [
+        nudo_core::config::Density::Compact,
+        nudo_core::config::Density::Comfortable,
+    ] {
+        let screen = drafted(&[], &["done one", "done two"], density);
+        let draft = line_of(&screen, "brand new");
+        assert!(line_of(&screen, "SUBTASKS") < draft, "{screen}");
+        assert!(draft < line_of(&screen, "done one"), "{screen}");
+        assert!(
+            line_of(&screen, "done one") < line_of(&screen, "done two"),
+            "{screen}"
+        );
+    }
+}
+
+#[test]
+fn a_failed_subtask_write_reopens_the_draft_in_the_detail() {
+    let mut f = focused_detail();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let effect = f.app.handle_key(key(KeyCode::Enter)).unwrap();
+    let pending = crate::tui::runtime::write::begin(&mut f.app, &effect);
+    assert_eq!(*f.app.modal(), Modal::None);
+    let failed = Err(crate::error::Error::Invalid("no".into()));
+    crate::tui::runtime::write::finish(&mut f.app, &pending, failed, true);
+    let draft = f.app.subtask_draft().expect("the draft is back");
+    assert_eq!(draft.field.text(), "brand new");
 }
 
 #[test]

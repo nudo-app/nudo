@@ -9,21 +9,8 @@ use crate::tui::components::label_picker::LabelPicker;
 use super::{App, Input, InputKind, Modal, Viewpoint};
 
 impl App {
-    /// Empties the subtask input, which stays open after a subtask was saved, ready for
-    /// the next one.
-    pub fn added(&mut self) {
-        if let Modal::Input(input) = &mut self.modal
-            && matches!(input.kind, InputKind::Add { .. })
-        {
-            input.field.clear();
-            if let Some(draft) = input.draft_mut() {
-                draft.chosen.clear();
-            }
-        }
-    }
-
-    /// The input of a new subtask of the open task, which the detail draws after its last
-    /// subtask (ADR 0139), with the input open or under the labels popup.
+    /// The input of a new subtask of the open task, which the detail draws where the new
+    /// subtask lands (ADR 0140), with the input open or under the labels popup.
     pub(in crate::tui) fn subtask_draft(&self) -> Option<&Input> {
         let (Modal::Input(input) | Modal::AddLabels { input, .. }) = &self.modal else {
             return None;
@@ -86,18 +73,14 @@ impl App {
         );
     }
 
-    /// The add input as its task goes to the server. The New task prompt closes; the
-    /// subtask prompt stays open, emptied for the next subtask.
+    /// The add input as its task goes to the server. Both the New task and the New subtask
+    /// prompts close.
     pub fn take_added(&mut self) -> Option<Input> {
         let input = match &self.modal {
             Modal::Input(input) if matches!(input.kind, InputKind::Add { .. }) => input.clone(),
             _ => return None,
         };
-        if matches!(input.kind, InputKind::Add { parent: None, .. }) {
-            self.modal = Modal::None;
-        } else {
-            self.added();
-        }
+        self.modal = Modal::None;
         Some(input)
     }
 

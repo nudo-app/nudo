@@ -18,8 +18,8 @@ use super::pills::stage_in;
 use super::row_layout::{ids_width, row_marks};
 use super::task_row::{check_and_title, marks_style, title_spans};
 use super::{detail_comments, detail_labels};
+use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::DraftDrawn;
-use crate::tui::app::{DetailItem, Input};
 use crate::tui::shared::text::Join;
 use crate::tui::shared::text::wrap_spans_spaced_hanging;
 use crate::tui::view::markdown_inline;
@@ -29,8 +29,8 @@ use crate::tui::view::markdown_inline;
 pub(super) type SubtaskLine = (DetailLine, Option<DetailItem>, Option<DetailItem>);
 
 /// The subtasks section laid out within the detail's lines: its lines with what each shows
-/// and what a click on it selects, the edges of its tab, the draft of a new subtask at its
-/// end if one is being typed, and the lines the next section's tab leads with.
+/// and what a click on it selects, the edges of its tab, the draft of a new subtask where it
+/// will land if one is being typed, and the lines the next section's tab leads with.
 pub(super) struct SubtaskSection {
     pub lines: Vec<DetailLine>,
     pub items: Vec<Option<DetailItem>>,
@@ -99,15 +99,20 @@ impl DetailPane<'_> {
         let owner = |above: Option<&&Task>, below: Option<&&Task>| {
             gap_owner(item(above), item(below), self.highlighted)
         };
+        // The new subtask lands after the last open one, before the completed ones, which
+        // come last: the draft goes there.
+        let split = (self.subtasks.iter())
+            .position(|sub| sub.is_completed())
+            .unwrap_or(self.subtasks.len());
+        let mut draft = None;
         for (i, sub) in self.subtasks.iter().enumerate() {
+            let after_draft = i == split && self.draft.is_some();
+            if i == split {
+                draft = self.draft_here(&mut lines, (width, height), i == 0);
+            }
             if comfortable {
                 let previous = i.checked_sub(1).and_then(|p| self.subtasks.get(p));
-                let gap = match (highlighted(Some(sub)), highlighted(previous)) {
-                    (true, _) => half_line(width, true, self.theme),
-                    (_, true) => half_line(width, false, self.theme),
-                    _ if i == 0 => Line::raw(""),
-                    _ => dashed_rule(width, self.theme),
-                };
+                let gap = self.gap_before(i, after_draft, width);
                 lines.push(((gap, Join::Break), None, owner(previous, Some(sub))));
             }
             let own = item(Some(sub));
@@ -117,9 +122,9 @@ impl DetailPane<'_> {
                     .map(|(line, shown)| (line, shown, own)),
             );
         }
-        let draft = self
-            .draft
-            .map(|input| self.draft_lines(input, &mut lines, (width, height)));
+        if split == self.subtasks.len() {
+            draft = self.draft_here(&mut lines, (width, height), self.subtasks.is_empty());
+        }
         // A line under the last one, always, so that highlighting it moves nothing below.
         if comfortable {
             let last = self.subtasks.last();
@@ -133,16 +138,35 @@ impl DetailPane<'_> {
         (lines, draft)
     }
 
-    /// The draft of a new subtask, put after the last one in `lines`, spaced like a sibling:
-    /// the line it starts at and how it was laid out.
-    fn draft_lines(
+    /// The line above subtask `i`, in the comfortable density: half a line around the
+    /// highlighted one, a blank line under the header, else a faint rule. `after_draft`
+    /// when the draft is right above it, which then stands for the subtask above.
+    fn gap_before(&self, i: usize, after_draft: bool, width: usize) -> Line<'static> {
+        let highlighted = |at: Option<usize>| {
+            let item = at.and_then(|at| self.subtasks.get(at));
+            item.is_some_and(|sub| self.highlighted == Some(DetailItem::Subtask(sub.id)))
+        };
+        let previous = i.checked_sub(1);
+        match (highlighted(Some(i)), highlighted(previous)) {
+            (true, _) => half_line(width, true, self.theme),
+            (_, true) if !after_draft => half_line(width, false, self.theme),
+            _ if i == 0 && !after_draft => Line::raw(""),
+            _ => dashed_rule(width, self.theme),
+        }
+    }
+
+    /// The draft of a new subtask, if one is being typed, put at the end of `lines`, spaced
+    /// like a sibling: the line it starts at and how it was laid out. `first` is whether no
+    /// subtask is above it.
+    fn draft_here(
         &self,
-        input: &Input,
         lines: &mut Vec<SubtaskLine>,
         (width, height): (usize, usize),
-    ) -> (usize, DraftLayout) {
+        first: bool,
+    ) -> Option<(usize, DraftLayout)> {
+        let input = self.draft?;
         if self.density == Density::Comfortable {
-            let gap = if self.subtasks.is_empty() {
+            let gap = if first {
                 Line::raw("")
             } else {
                 dashed_rule(width, self.theme)
@@ -152,7 +176,7 @@ impl DetailPane<'_> {
         let layout = add_row::subtask(input, (self.theme, self.ids), width, height);
         let at = lines.len();
         lines.extend((layout.text.lines.iter()).map(|l| ((l.clone(), Join::Break), None, None)));
-        (at, layout)
+        Some((at, layout))
     }
 
     /// Whether the detail shows the subtasks section: when there are subtasks, or a new one

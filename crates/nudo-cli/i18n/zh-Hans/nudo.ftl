@@ -453,13 +453,10 @@ tui-count-open = { $count } 个未完成
 tui-count-completed = { $count } 个已完成
 
 tui-prompt-add-subtask = 新子任务
-tui-prompt-add-subtask-hint = enter 继续添加，esc 关闭
 tui-prompt-add = 新任务
 tui-prompt-add-hint = enter 添加，esc 取消
 tui-prompt-add-dates-hint = enter 添加，tab 日期，esc 取消
-tui-prompt-add-subtask-dates-hint = enter 继续添加，tab 日期，esc 关闭
 tui-prompt-add-labels-hint = enter 添加，tab 日期和标签，esc 取消
-tui-prompt-add-subtask-labels-hint = enter 继续添加，tab 日期和标签，esc 关闭
 tui-prompt-add-row-hint = 空格应用，enter 添加，esc 回到文本
 tui-add-date-today = 今天
 tui-add-date-tomorrow = 明天

@@ -1,6 +1,6 @@
 # 0139. The new subtask is typed in a draft row of the detail
 
-- Status: Accepted; amends [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md) §4 and §5
+- Status: Accepted; amends [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md) §4 and §5; amended by [0140](0140-the-subtask-draft-goes-where-the-subtask-lands-and-closes-once-saved.md) §1 and §4
 - Date: 2026-12-12
 
 ## Context

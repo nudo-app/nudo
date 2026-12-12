@@ -453,13 +453,10 @@ tui-count-open = 未完了 { $count }
 tui-count-completed = 完了 { $count }
 
 tui-prompt-add-subtask = 新しいサブタスク
-tui-prompt-add-subtask-hint = enter で続けて追加、esc で閉じる
 tui-prompt-add = 新しいタスク
 tui-prompt-add-hint = enter で追加、esc で取消
 tui-prompt-add-dates-hint = enter で追加、tab で日付、esc で取消
-tui-prompt-add-subtask-dates-hint = enter で続けて追加、tab で日付、esc で閉じる
 tui-prompt-add-labels-hint = enter で追加、tab で日付とラベル、esc で取消
-tui-prompt-add-subtask-labels-hint = enter で続けて追加、tab で日付とラベル、esc で閉じる
 tui-prompt-add-row-hint = space で適用、enter で追加、esc で入力欄へ
 tui-add-date-today = 今日
 tui-add-date-tomorrow = 明日

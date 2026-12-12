@@ -56,8 +56,7 @@ impl AfterLoad {
 /// What the app remembers of an effect while it is on its way.
 #[derive(Debug)]
 pub struct PendingWrite {
-    /// The add input, closed or emptied as its task goes out, to bring back if adding
-    /// fails.
+    /// The add input, closed as its task goes out, to bring back if adding fails.
     added: Option<Input>,
     viewpoint: Viewpoint,
     /// The entry an undo took, to put back if it fails, and how many older entries lie
@@ -78,8 +77,7 @@ impl PendingWrite {
     }
 }
 
-/// Takes note of what `effect` is about to do. The add input closes (or, for a subtask,
-/// empties) now, so that what is typed next is not mixed with a task on its way.
+/// Takes note of what `effect` is about to do. The add input closes now, so that what is typed next is not mixed with a task on its way.
 pub fn begin(app: &mut App, effect: &Effect) -> PendingWrite {
     PendingWrite {
         viewpoint: app.viewpoint(),

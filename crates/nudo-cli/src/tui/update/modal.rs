@@ -429,8 +429,8 @@ pub(super) fn click_chip(app: &mut App, chip: &Chip) {
     }
 }
 
-/// What Enter does with the text of `input`, trimmed. The add input stays open, and
-/// the others close.
+/// What Enter does with the text of `input`, trimmed. The add input is still open here
+/// (it closes as its task goes out), and the others close.
 fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
     match input.kind {
         InputKind::Search => None,
@@ -452,9 +452,8 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
             due_today,
             ref draft,
         } => {
-            // Kept open here: it closes (or, for a subtask, empties) once the
-            // effect goes out (`take_added`), and a failure brings the text
-            // back (`restore_added`).
+            // Kept open here: it closes once the effect goes out (`take_added`),
+            // and a failure brings the text back (`restore_added`).
             let labels = draft.chosen.clone();
             let effect = add(app, project, parent, due_today, labels, &text);
             app.open(Modal::Input(input));

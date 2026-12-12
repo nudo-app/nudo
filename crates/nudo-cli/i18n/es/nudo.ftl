@@ -491,13 +491,10 @@ tui-count-completed =
     }
 
 tui-prompt-add-subtask = Nueva subtarea
-tui-prompt-add-subtask-hint = enter añade otra, esc cierra
 tui-prompt-add = Nueva tarea
 tui-prompt-add-hint = enter añade, esc cancela
 tui-prompt-add-dates-hint = enter añade, tab fechas, esc cancela
-tui-prompt-add-subtask-dates-hint = enter añade otra, tab fechas, esc cierra
 tui-prompt-add-labels-hint = enter añade, tab fechas y etiquetas, esc cancela
-tui-prompt-add-subtask-labels-hint = enter añade otra, tab fechas y etiquetas, esc cierra
 tui-prompt-add-row-hint = space aplica, enter añade, esc texto
 tui-add-date-today = hoy
 tui-add-date-tomorrow = mañana

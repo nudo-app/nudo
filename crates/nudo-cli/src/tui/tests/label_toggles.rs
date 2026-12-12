@@ -221,7 +221,7 @@ fn a_failure_brings_the_labels_back_into_an_empty_input_that_was_opened_since() 
 }
 
 #[test]
-fn the_subtask_input_stays_open_empty_with_no_label_checked() {
+fn the_subtask_input_closes_once_sent_with_its_label() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.focus(Focus::Detail);
@@ -241,10 +241,8 @@ fn the_subtask_input_stays_open_empty_with_no_label_checked() {
     assert_eq!(labels_of(Some(effect.clone())), ["bug"]);
 
     write::begin(&mut f.app, &effect);
-    assert_eq!(draft(&f).chosen, Vec::<String>::new());
-    assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text().is_empty()));
-    // The labels on offer are still there for the next one.
-    assert_eq!(draft(&f).labels.map(|l| l.len()), Some(1));
+    // The input closes with the task.
+    assert_eq!(*f.app.modal(), Modal::None);
 }
 
 /// The number of rows the toggles take at `height`, with many labels on offer.
@@ -383,7 +381,7 @@ fn the_subtask_explanation_names_the_labels_too() {
     offer(&mut f.app, Some(f.nudo), &[("bug", 3)]);
     let screen = render(&mut f.app, 160, 30);
     assert!(
-        screen.contains(&fl!("tui-prompt-add-subtask-labels-hint")),
+        screen.contains(&fl!("tui-prompt-add-labels-hint")),
         "{screen}"
     );
 }
