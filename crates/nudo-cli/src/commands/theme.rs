@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use nudo_core::model::Rgb;
+
 use crate::cli::{ThemeAction, ThemeArgs};
+use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::output::{self, JsonLayout, JsonOutput};
 use crate::theme::{self, Entry, Source};
@@ -20,12 +23,34 @@ impl JsonOutput for Checked {
     const LAYOUT: JsonLayout = JsonLayout::CompactSorted;
 }
 
+/// `nudo theme show`: the theme's name and where it comes from, and the background it brings.
+#[derive(Serialize)]
+pub(crate) struct Shown {
+    pub(crate) name: String,
+    /// `embedded` or `user`.
+    pub(crate) source: &'static str,
+    pub(crate) path: Option<PathBuf>,
+    /// `None` when the theme has no `[background]` with a `color`.
+    pub(crate) background: Option<Rgb>,
+    /// Whether that background is a light one; `None` without a background.
+    pub(crate) light: Option<bool>,
+}
+
+impl JsonOutput for Shown {
+    const LAYOUT: JsonLayout = JsonLayout::CompactSorted;
+}
+
 /// Not a `Ctx` method: themes are files, so no server is needed (or started).
-pub(crate) fn run(args: &ThemeArgs, json: bool) -> Result<()> {
+pub(crate) fn run(args: &ThemeArgs, config: &Config, json: bool) -> Result<()> {
     let dir = theme::user_dir();
     match &args.action {
         ThemeAction::List => list(dir.as_deref(), json),
         ThemeAction::Check { file } => check(dir.as_deref(), file, json),
+        ThemeAction::Show { name } => show(
+            dir.as_deref(),
+            name.as_deref().unwrap_or(config.tui_theme()),
+            json,
+        ),
     }
 }
 
@@ -69,5 +94,41 @@ fn check(dir: Option<&Path>, file: &Path, json: bool) -> Result<()> {
     };
     output::emit(json, &checked, || {
         fl!("cli-theme-valid", path = file.display().to_string())
+    })
+}
+
+/// Loads the theme by name, as the TUI does, and tells its background: what an outside
+/// program needs to match the TUI's, without opening it.
+fn show(dir: Option<&Path>, name: &str, json: bool) -> Result<()> {
+    let loaded = theme::load(dir, Source::Name(name)).map_err(|e| Error::Config(e.to_string()))?;
+    // Loading went through, so the folder was readable enough to find the theme; a listing that
+    // fails now just leaves the theme as embedded.
+    let user = theme::list(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|e| e.name == name && e.path.is_some());
+    let canvas = loaded.background();
+    let shown = Shown {
+        name: name.to_string(),
+        source: if user.is_some() { "user" } else { "embedded" },
+        path: user.and_then(|e| e.path),
+        background: canvas.map(|c| c.color),
+        light: canvas.map(theme::Canvas::is_light),
+    };
+    output::emit(json, &shown, || match canvas {
+        Some(canvas) => {
+            let mode = if canvas.is_light() {
+                fl!("cli-theme-mode-light")
+            } else {
+                fl!("cli-theme-mode-dark")
+            };
+            fl!(
+                "cli-theme-show-background",
+                name = name,
+                color = format!("#{}", canvas.color),
+                mode = mode
+            )
+        }
+        None => fl!("cli-theme-show-none", name = name),
     })
 }

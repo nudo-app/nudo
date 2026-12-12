@@ -755,6 +755,10 @@ cli-theme-embedded = { $name } (integrado)
 cli-theme-user = { $name } ({ $path })
 cli-theme-replaces = { $name } ({ $path }, sustituye al integrado)
 cli-theme-valid = { $path }: el tema es válido
+cli-theme-show-background = { $name }: fondo { $color } ({ $mode })
+cli-theme-mode-dark = oscuro
+cli-theme-mode-light = claro
+cli-theme-show-none = { $name }: sin fondo propio
 
 ## Task stages
 

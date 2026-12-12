@@ -709,6 +709,10 @@ cli-theme-embedded = { $name }（組み込み）
 cli-theme-user = { $name }（{ $path }）
 cli-theme-replaces = { $name }（{ $path }、組み込みのテーマを置き換え）
 cli-theme-valid = { $path }：テーマは有効です
+cli-theme-show-background = { $name }：背景 { $color }（{ $mode }）
+cli-theme-mode-dark = ダーク
+cli-theme-mode-light = ライト
+cli-theme-show-none = { $name }：独自の背景なし
 
 ## Task stages
 

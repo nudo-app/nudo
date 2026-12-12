@@ -763,6 +763,10 @@ cli-theme-embedded = { $name } (встроенная)
 cli-theme-user = { $name } ({ $path })
 cli-theme-replaces = { $name } ({ $path }, заменяет встроенную)
 cli-theme-valid = { $path }: тема корректна
+cli-theme-show-background = { $name }: фон { $color } ({ $mode })
+cli-theme-mode-dark = тёмный
+cli-theme-mode-light = светлый
+cli-theme-show-none = { $name }: нет собственного фона
 
 ## Task stages
 

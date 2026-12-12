@@ -121,7 +121,7 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
     match &cli.command {
         Some(Command::Stop) => commands::stop(config, client, cli.json),
         Some(Command::Config(args)) => commands::config::run(args, config, client, cli.json),
-        Some(Command::Theme(args)) => commands::theme::run(args, cli.json),
+        Some(Command::Theme(args)) => commands::theme::run(args, config, cli.json),
         Some(Command::Login(args)) => commands::login::run(args, config, cli.json),
         // In a terminal, no command opens the TUI; otherwise (pipes, scripts, --json) list.
         None if !cli.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() => {

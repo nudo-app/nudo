@@ -3524,6 +3524,72 @@ fn theme_check_accepts_a_theme_that_loads_and_names_the_fault_of_one_that_does_n
     assert!(stderr.contains("the file does not exist"), "{stderr}");
 }
 
+#[test]
+fn theme_show_tells_the_background_of_a_theme() {
+    let env = Env::new();
+    let show = |files: &[(&str, &str)], args: &[&str]| {
+        let mut all = vec!["--json", "theme", "show"];
+        all.extend_from_slice(args);
+        theme_cmd(&env, files, &all)
+    };
+
+    let out = show(&[], &["catppuccin-frappe"]);
+    assert!(out.status.success());
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["name"], "catppuccin-frappe");
+    assert_eq!(json["source"], "embedded");
+    assert_eq!(json["path"], Value::Null);
+    assert_eq!(json["background"], "303446");
+    assert_eq!(json["light"], false);
+
+    // A theme without `[background]` is not an error.
+    let out = show(&[], &["mono"]);
+    assert!(out.status.success());
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["background"], Value::Null);
+    assert_eq!(json["light"], Value::Null);
+
+    // A user theme in place of an embedded one says where it is.
+    let mine = "extends = \"mono\"\n[background]\ncolor = \"#fafafa\"\n";
+    let out = show(&[("mono", mine)], &["mono"]);
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["source"], "user");
+    let path = env.tmp.path().join("conf/themes/mono.toml");
+    assert_eq!(json["path"], path.to_str().unwrap());
+    assert_eq!(json["background"], "fafafa");
+    assert_eq!(json["light"], true);
+
+    // With no name, the TUI's theme.
+    let mut cmd = env.cmd(env.tmp.path(), &["--json", "theme", "show"]);
+    let out = cmd
+        .env("NUDO_CONFIG", env.tmp.path().join("conf/config.toml"))
+        .env("NUDO_TUI_THEME", "dracula")
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["name"], "dracula");
+    assert_eq!(json["background"], "282a36");
+
+    let out = show(&[], &["nope"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "config");
+}
+
+#[test]
+fn theme_show_text_says_the_background_and_its_mode() {
+    let env = Env::new();
+    let out = theme_cmd(&env, &[], &["theme", "show", "catppuccin-frappe"]);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text, "catppuccin-frappe: background #303446 (dark)\n");
+    let out = theme_cmd(&env, &[], &["theme", "show", "catppuccin-latte"]);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.ends_with("(light)\n"), "{text}");
+    let out = theme_cmd(&env, &[], &["theme", "show", "mono"]);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text, "mono: no background of its own\n");
+}
+
 /// Pretty, fields in declaration order: the devices, on a server that requires sessions.
 fn devices_keep_their_layout() {
     #[derive(Serialize, Deserialize)]

@@ -1487,6 +1487,15 @@ cli-theme-user = { $name } ({ $path })
 cli-theme-replaces = { $name } ({ $path }, replaces the embedded one)
 # `nudo theme check` on a theme that loads; `$path` is the file.
 cli-theme-valid = { $path }: the theme is valid
+# `nudo theme show` on a theme with a background; `$name` is the theme, `$color` the
+# background as `#rrggbb` and `$mode` one of the next two.
+cli-theme-show-background = { $name }: background { $color } ({ $mode })
+# `nudo theme show`: the background is a dark one.
+cli-theme-mode-dark = dark
+# `nudo theme show`: the background is a light one.
+cli-theme-mode-light = light
+# `nudo theme show` on a theme without a `[background]`; `$name` is the theme.
+cli-theme-show-none = { $name }: no background of its own
 
 ## Task stages
 

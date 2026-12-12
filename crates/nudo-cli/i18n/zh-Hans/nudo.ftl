@@ -709,6 +709,10 @@ cli-theme-embedded = { $name }（内置）
 cli-theme-user = { $name }（{ $path }）
 cli-theme-replaces = { $name }（{ $path }，替换内置主题）
 cli-theme-valid = { $path }：主题有效
+cli-theme-show-background = { $name }：背景 { $color }（{ $mode }）
+cli-theme-mode-dark = 深色
+cli-theme-mode-light = 浅色
+cli-theme-show-none = { $name }：没有自己的背景
 
 ## Task stages
 

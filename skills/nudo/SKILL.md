@@ -62,6 +62,7 @@ nudo projects --json                  # projects with open task counts and their
 nudo labels --json [--project <name or id>]  # this project's labels with open task counts
 nudo theme list --json                # the TUI's themes: embedded (default, mono and 20 from well-known families) and the user's, with `replaces_embedded`
 nudo theme check <file> --json        # whether a TUI theme file is valid; fails with code `config` and the reason if not
+nudo theme show [name] --json        # {"name","source","path","background","light"}; background is `rrggbb` or null; no name = the TUI's theme
 nudo config get <key> --json          # {"key","source","value"}; source: env, file or default
 nudo config set <key> <value> --json  # only when the user asks
 nudo config unset <key> --json        # back to the default; only when the user asks

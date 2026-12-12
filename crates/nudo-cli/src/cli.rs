@@ -398,6 +398,11 @@ pub(crate) enum ThemeAction {
         /// The theme file.
         file: PathBuf,
     },
+    /// Show a theme's background, which the TUI paints on when it can.
+    Show {
+        /// The theme's name; the one the TUI uses if omitted.
+        name: Option<String>,
+    },
 }
 
 #[derive(Args)]
