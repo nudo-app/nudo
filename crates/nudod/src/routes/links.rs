@@ -21,15 +21,7 @@ pub(crate) async fn add_link(
     ApiJson(body): ApiJson<AddLink>,
 ) -> ApiResult<(StatusCode, Json<TaskLink>)> {
     let linked = writer
-        .write_in_task(&reference, |store, id| {
-            store.link_task(
-                id,
-                &body.url,
-                body.service.as_deref(),
-                body.new_remote,
-                body.name.as_deref(),
-            )
-        })
+        .write_in_task(&reference, |store, id| store.link_task(id, &body))
         .await?;
     let status = if linked.created {
         StatusCode::CREATED

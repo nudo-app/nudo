@@ -181,11 +181,21 @@ mod tests {
 
     use super::super::testing::{store_with_factory, store_with_task};
     use super::Store;
+    use crate::api::AddLink;
     use crate::model::{LinkState, NewTask, StageId, TaskId, TaskPatch};
     use crate::remote::{RemoteItem, parse_item_url};
 
     fn url(n: u32) -> String {
         format!("https://forgejo/xleon/foo/issues/{n}")
+    }
+
+    fn add(url: &str, service: Option<&str>, name: Option<&str>) -> AddLink {
+        AddLink {
+            url: url.into(),
+            service: service.map(Into::into),
+            name: name.map(Into::into),
+            ..Default::default()
+        }
     }
 
     fn item(n: u32) -> RemoteItem {
@@ -194,7 +204,7 @@ mod tests {
 
     fn link(store: &mut Store, task: TaskId, n: u32) {
         store
-            .link_task(task, &url(n), Some("forgejo"), false, None)
+            .link_task(task, &add(&url(n), Some("forgejo"), None))
             .unwrap();
     }
 
@@ -230,7 +240,7 @@ mod tests {
     fn a_sync_leaves_the_name_of_a_link_alone() {
         let (mut store, task) = store_with_task("t");
         store
-            .link_task(task, &url(1), Some("forgejo"), false, Some("mine"))
+            .link_task(task, &add(&url(1), Some("forgejo"), Some("mine")))
             .unwrap();
         apply(&mut store, 1, LinkState::Closed, secs(100));
         apply(&mut store, 1, LinkState::Open, secs(50));

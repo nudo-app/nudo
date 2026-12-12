@@ -13,6 +13,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::resolve::project_by_any_key;
 use super::{Store, TaskSlot, is_id_fragment, json_ids, single};
+use crate::api::AddLink;
 use crate::model::{LinkId, MAX_LINK_NAME_CHARS, ProjectId, Task, TaskId, TaskLink};
 use crate::remote::{RemoteItem, parse_item_url};
 use crate::text::forbidden_in_line;
@@ -30,8 +31,8 @@ pub struct Linked {
 }
 
 impl Store {
-    /// Links a task that is not deleted to the issue or pull request at `url` (see
-    /// [`parse_item_url`] for `service`).
+    /// Links a task that is not deleted to the item `add` names, the issue or pull request at
+    /// its `url` (see [`parse_item_url`] for `service`).
     ///
     /// - An item that the task already has gives back its link, unchanged.
     /// - An item that other tasks hold gets a row of its own for this task (ADR 0094,
@@ -46,16 +47,15 @@ impl Store {
     /// The item's source is registered for the task's project, so that a sync imports
     /// from it, only if it is not registered yet and its repo is a key of the project or
     /// `new_remote` asks for it (ADR 0039, point 1). Linking never fails because of it.
-    pub fn link_task(
-        &mut self,
-        task: TaskId,
-        url: &str,
-        service: Option<&str>,
-        new_remote: bool,
-        name: Option<&str>,
-    ) -> Result<Linked> {
-        let item = parse_item_url(url, service)?;
-        let name = name.map(clean_name).transpose()?;
+    pub fn link_task(&mut self, task: TaskId, add: &AddLink) -> Result<Linked> {
+        let AddLink {
+            url,
+            service,
+            new_remote,
+            name,
+        } = add;
+        let item = parse_item_url(url, service.as_deref())?;
+        let name = name.as_deref().map(clean_name).transpose()?;
         let project = self.live_task(task)?.project_id;
         let tx = self.conn.transaction()?;
         let existing: Option<(LinkId, bool)> = tx
@@ -108,7 +108,7 @@ impl Store {
                 (id, true)
             }
         };
-        register_source(&tx, &item, project, new_remote)?;
+        register_source(&tx, &item, project, *new_remote)?;
         let link = tx.query_row(
             &format!("SELECT {LINK_COLS} FROM task_links k WHERE k.id = ?1"),
             params![id],
@@ -274,10 +274,20 @@ mod tests {
     use super::super::testing::store_with_task;
     use super::Store;
     use crate::Error;
+    use crate::api::AddLink;
     use crate::model::{
         LinkKind, LinkState, NewTask, ProjectId, ProjectKind, TaskFilter, TaskId, TaskLink,
     };
     use crate::project::ProjectIdentity;
+
+    fn add(url: &str, service: Option<&str>, name: Option<&str>) -> AddLink {
+        AddLink {
+            url: url.into(),
+            service: service.map(Into::into),
+            name: name.map(Into::into),
+            ..Default::default()
+        }
+    }
 
     /// An issue of the repo of the project of [`store_with_task`], whose key is
     /// `forgejo/xleon/foo`.
@@ -307,7 +317,7 @@ mod tests {
 
     fn link(store: &mut Store, task: TaskId, url: &str) -> TaskLink {
         store
-            .link_task(task, url, Some("forgejo"), false, None)
+            .link_task(task, &add(url, Some("forgejo"), None))
             .unwrap()
             .link
     }
@@ -337,10 +347,7 @@ mod tests {
         let linked = store
             .link_task(
                 task,
-                "https://forgejo/XLeon/Foo/pulls/7/",
-                Some("forgejo"),
-                false,
-                None,
+                &add("https://forgejo/XLeon/Foo/pulls/7/", Some("forgejo"), None),
             )
             .unwrap();
         assert!(linked.created);
@@ -360,14 +367,11 @@ mod tests {
         let (mut store, task) = store_with_task("t");
         let bad = store.link_task(
             task,
-            "https://forgejo/xleon/foo",
-            Some("forgejo"),
-            false,
-            None,
+            &add("https://forgejo/xleon/foo", Some("forgejo"), None),
         );
         assert!(matches!(bad, Err(Error::Invalid(_))), "{bad:?}");
         store.delete_task(task).unwrap();
-        let gone = store.link_task(task, OWN, Some("forgejo"), false, None);
+        let gone = store.link_task(task, &add(OWN, Some("forgejo"), None));
         assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
         assert_eq!(rows(&store), 0);
     }
@@ -410,10 +414,11 @@ mod tests {
         store
             .link_task(
                 task,
-                "https://dev.azure.com/acme/app/_git/mobile/pullrequest/5",
-                None,
-                false,
-                None,
+                &add(
+                    "https://dev.azure.com/acme/app/_git/mobile/pullrequest/5",
+                    None,
+                    None,
+                ),
             )
             .unwrap();
         assert_eq!(
@@ -428,10 +433,10 @@ mod tests {
         other_project(&mut store);
         // The repo of the other project, and one of no project.
         let bar = store
-            .link_task(task, "https://github.com/x/bar/issues/1", None, false, None)
+            .link_task(task, &add("https://github.com/x/bar/issues/1", None, None))
             .unwrap();
         let elsewhere = store
-            .link_task(task, "https://github.com/y/baz/issues/1", None, false, None)
+            .link_task(task, &add("https://github.com/y/baz/issues/1", None, None))
             .unwrap();
         assert!(bar.created && elsewhere.created);
         assert_eq!(store.task(task).unwrap().links.len(), 2);
@@ -444,7 +449,13 @@ mod tests {
         let project = store.task(task).unwrap().project_id;
         let (bar, in_bar) = other_project(&mut store);
         store
-            .link_task(task, "https://github.com/y/baz/issues/1", None, true, None)
+            .link_task(
+                task,
+                &AddLink {
+                    new_remote: true,
+                    ..add("https://github.com/y/baz/issues/1", None, None)
+                },
+            )
             .unwrap();
         assert_eq!(
             remotes(&store),
@@ -455,15 +466,15 @@ mod tests {
         store
             .link_task(
                 in_bar,
-                "https://github.com/y/baz/issues/2",
-                None,
-                true,
-                None,
+                &AddLink {
+                    new_remote: true,
+                    ..add("https://github.com/y/baz/issues/2", None, None)
+                },
             )
             .unwrap();
         // And the other project's own repo is registered for it.
         store
-            .link_task(in_bar, "https://github.com/x/bar/pull/3", None, false, None)
+            .link_task(in_bar, &add("https://github.com/x/bar/pull/3", None, None))
             .unwrap();
         assert_eq!(
             remotes(&store),
@@ -478,7 +489,15 @@ mod tests {
     fn a_web_link_is_linked_and_registers_no_source_even_when_asked() {
         let (mut store, task) = store_with_task("t");
         let url = "https://Acme.atlassian.net/browse/CB-6015#c1";
-        let linked = store.link_task(task, url, None, true, None).unwrap();
+        let linked = store
+            .link_task(
+                task,
+                &AddLink {
+                    new_remote: true,
+                    ..add(url, None, None)
+                },
+            )
+            .unwrap();
         assert!(linked.created);
         let link = linked.link;
         assert_eq!(link.source, "web:acme.atlassian.net");
@@ -492,7 +511,7 @@ mod tests {
         assert_eq!(found.iter().map(|t| t.id).collect::<Vec<_>>(), [task]);
         assert!(
             !store
-                .link_task(task, again, None, false, None)
+                .link_task(task, &add(again, None, None))
                 .unwrap()
                 .created
         );
@@ -506,10 +525,11 @@ mod tests {
         let again = store
             .link_task(
                 task,
-                "https://forgejo/xleon/foo/issues/1?x#c",
-                Some("forgejo"),
-                false,
-                None,
+                &add(
+                    "https://forgejo/xleon/foo/issues/1?x#c",
+                    Some("forgejo"),
+                    None,
+                ),
             )
             .unwrap();
         assert!(!again.created);
@@ -524,7 +544,7 @@ mod tests {
         let other = add_task(&mut store, project, "other");
         let first = link(&mut store, holder, OWN);
         let second = store
-            .link_task(other, OWN, Some("forgejo"), false, None)
+            .link_task(other, &add(OWN, Some("forgejo"), None))
             .unwrap();
         assert!(second.created);
         assert_ne!(second.link.id, first.id);
@@ -538,7 +558,7 @@ mod tests {
 
     fn link_created(store: &mut Store, task: TaskId, url: &str) -> bool {
         store
-            .link_task(task, url, Some("forgejo"), false, None)
+            .link_task(task, &add(url, Some("forgejo"), None))
             .unwrap()
             .created
     }
@@ -568,7 +588,7 @@ mod tests {
         let old = link(&mut store, first, OWN);
         store.detach_link(first, &old.short_id()).unwrap();
         let fresh = store
-            .link_task(second, OWN, Some("forgejo"), false, None)
+            .link_task(second, &add(OWN, Some("forgejo"), None))
             .unwrap();
         assert!(fresh.created);
         assert_ne!(fresh.link.id, old.id);
@@ -616,7 +636,7 @@ mod tests {
 
         let url = "https://forgejo/xleon/foo/issues/1#again";
         let relinked = store
-            .link_task(task, url, Some("forgejo"), false, None)
+            .link_task(task, &add(url, Some("forgejo"), None))
             .unwrap();
         assert!(relinked.created);
         let link = relinked.link;
@@ -637,7 +657,7 @@ mod tests {
 
     fn named(store: &mut Store, task: TaskId, url: &str, name: Option<&str>) -> TaskLink {
         store
-            .link_task(task, url, Some("forgejo"), false, name)
+            .link_task(task, &add(url, Some("forgejo"), name))
             .unwrap()
             .link
     }
@@ -653,7 +673,7 @@ mod tests {
         assert_eq!(store.task(task).unwrap().links[0].name, "8536647b");
         // Added again without a name: untouched.
         let again = store
-            .link_task(task, OWN, Some("forgejo"), false, None)
+            .link_task(task, &add(OWN, Some("forgejo"), None))
             .unwrap();
         assert!(!again.created);
         assert_eq!(again.link.name, "8536647b");
@@ -667,7 +687,7 @@ mod tests {
         let (mut store, task) = store_with_task("t");
         for bad in ["two\nlines", "esc\u{1b}", &"x".repeat(101)] {
             let err = store
-                .link_task(task, OWN, Some("forgejo"), false, Some(bad))
+                .link_task(task, &add(OWN, Some("forgejo"), Some(bad)))
                 .unwrap_err();
             assert!(matches!(err, Error::Invalid(_)), "{bad:?}: {err:?}");
         }

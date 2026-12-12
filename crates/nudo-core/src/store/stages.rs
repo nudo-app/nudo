@@ -339,6 +339,7 @@ mod tests {
 
     use super::super::testing::store_with_task;
     use super::*;
+    use crate::api::AddLink;
     use crate::model::{NewTask, Rgb, TaskPatch};
 
     /// What the moves of a request to set stages say.
@@ -1073,7 +1074,14 @@ mod tests {
         // Forge close, then complete both ways.
         let url = "https://forgejo/xleon/foo/issues/1";
         store
-            .link_task(created, url, Some("forgejo"), false, None)
+            .link_task(
+                created,
+                &AddLink {
+                    url: url.into(),
+                    service: Some("forgejo".into()),
+                    ..Default::default()
+                },
+            )
             .unwrap();
         let item = parse_item_url(url, Some("forgejo")).unwrap();
         store
