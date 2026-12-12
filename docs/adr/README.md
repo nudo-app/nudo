@@ -2,7 +2,7 @@
 
 An architecture decision record (ADR) holds one decision: what was decided, why, what follows from it and what was set aside. The records are numbered and kept forever, so the reasons behind the code stay readable after the code changes.
 
-How the system looks today is in [ARCHITECTURE.md](../../ARCHITECTURE.md). The product vision and roadmap are in [docs/PLAN.md](../PLAN.md).
+How the system looks today is in [ARCHITECTURE.md](../../ARCHITECTURE.md). The roadmap is in [ROADMAP.md](../../ROADMAP.md).
 
 ## Rules
 

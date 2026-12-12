@@ -37,7 +37,7 @@ Every device has its own session ([ADR 0048](adr/0048-devices-pair-with-a-single
 nudo login https://nudo.example.com ABCD-EFGH
 ```
 
-`nudo device add <name>` also draws a QR code with the `nudo://pair` link when the server is not loopback, for the mobile app to scan; `--json` gives `code`, `expires_at` and `link`. `nudo login` stores the server and the token in the config file and prints neither the code nor the token.
+`nudo device add <name>` also draws a QR code with the `nudo://pair` link when the server is not loopback, for a client to scan; `--json` gives `code`, `expires_at` and `link`. `nudo login` stores the server and the token in the config file and prints neither the code nor the token.
 
 **Recovery.** With no device left, or a lost token, create a code from the server's shell. It needs no session: whoever can open the database is the root of trust.
 
@@ -119,7 +119,7 @@ If `nudod` runs in Docker, publish its port on loopback (`127.0.0.1:7878:7878`) 
 
 ## Backups
 
-The `nudo-backups` volume of `deploy/vps/compose.yaml` holds the backups. Copy them off the VPS, because a VPS disk is not a backup, for example with `docker run --rm -v <project>_nudo-backups:/backups -v "$PWD":/out alpine cp -r /backups /out`, and keep them with your own tool. The README's restore recipe is for a database file; with the compose volumes, restore between `docker compose stop nudod` and `docker compose start nudod`, with a throwaway container, so the file belongs to the user nudod runs as:
+The `nudo-backups` volume of `deploy/vps/compose.yaml` holds the backups. Copy them off the VPS, because a VPS disk is not a backup, for example with `docker run --rm -v <project>_nudo-backups:/backups -v "$PWD":/out alpine cp -r /backups /out`, and keep them with your own tool. The restore recipe in [backups.md](backups.md) is for a database file; with the compose volumes, restore between `docker compose stop nudod` and `docker compose start nudod`, with a throwaway container, so the file belongs to the user nudod runs as:
 
 ```sh
 docker run --rm -v <project>_nudo-data:/data -v <project>_nudo-backups:/backups alpine sh -c \
@@ -151,7 +151,7 @@ Do it once after the first deployment and after changing the proxy, and post the
 2. `scripts/public-smoke.sh https://<domain>` passes, with no check skipped (the `nudo login` one needs `nudo` on the PATH).
 3. `nudod` is not reachable except through the proxy: `curl http://<vps ip>:7878/health` from outside fails.
 4. In the `nudod` log, a wrong token (`curl -H 'Authorization: Bearer x' https://<domain>/projects`) names your own address, not the proxy's or the Docker gateway's.
-5. Pair the phone or another machine with a code from `nudo device add` (QR) or from `docker compose exec nudod /nudod device add <name> --url https://<domain>`; the code works once, and a second use is `invalid_code`.
+5. Pair another machine with a code from `nudo device add` (QR) or from `docker compose exec nudod /nudod device add <name> --url https://<domain>`; the code works once, and a second use is `invalid_code`.
 6. Open the TUI (`nudo`) on a paired device and leave it for 10 minutes: the live stream stays connected, with no reconnect messages in the `nudod` log.
 7. Revoke a device (`nudo device ls`, `nudo device revoke`) and check that its next request is 401 `session_revoked`.
 8. `docker compose restart nudod` and the paired devices still work; the data is still there.

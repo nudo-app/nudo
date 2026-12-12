@@ -2,7 +2,7 @@
 
 This document is the map of nudo: what the parts are, where they live, which way the dependencies point, what must stay true, and how to make the usual kinds of change. It describes the code as it is. Where the code is heading, it says so and names the issue that gets it there. It is revised a few times a year, not on every change.
 
-- Vision and roadmap: [docs/PLAN.md](docs/PLAN.md).
+- Roadmap: [ROADMAP.md](ROADMAP.md).
 - Decisions and their reasons: [docs/adr/](docs/adr/README.md).
 - Project rules for agents: [AGENTS.md](AGENTS.md).
 

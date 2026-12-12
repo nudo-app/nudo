@@ -1,0 +1,83 @@
+# Running the server
+
+## Local mode (one machine, no server)
+
+Install both binaries side by side and just use `nudo`. When the configured server is on this machine (the default, `http://127.0.0.1:7878`) and is not running, `nudo` starts `nudod` in the background and waits for it. The database lives in `~/.local/share/nudo/nudo.db` and the server log in `~/.local/state/nudo/nudod.log` (both follow `XDG_DATA_HOME` / `XDG_STATE_HOME`).
+
+`nudo stop` stops it (it starts again with the next command). To turn auto-start off, set `NUDO_AUTOSTART=0` or `autostart = false` in the config file. Moving to a server later is a matter of copying `nudo.db` there and pointing `NUDO_SERVER` at it.
+
+## Run the server
+
+```sh
+nudod                                             # local only, default database
+nudod --listen tailscale:7878 --token <secret>    # reachable over Tailscale
+```
+
+| Option | Env var | Default | Meaning |
+|---|---|---|---|
+| `--db` | `NUDO_DB` | `$XDG_DATA_HOME/nudo/nudo.db` (usually `~/.local/share/nudo/nudo.db`) | SQLite file; created and migrated on start. The full path is logged at startup |
+| `--listen` | `NUDO_LISTEN` | `127.0.0.1:7878` | Address to bind. `tailscale:<port>` binds only to this machine's Tailscale IP |
+| `--token` | `NUDO_TOKEN` | none | If set (at least 32 characters, e.g. `openssl rand -hex 24`), every existing route except `/health` requires `Authorization: Bearer <token>`. Unknown paths and wrong methods answer 404/405 without it. Without a token, requests a web page could make are refused (see below) |
+| `--backup-enabled` | `NUDO_BACKUP_ENABLED` | `true` | Take automatic backups |
+| `--backup-dir` | `NUDO_BACKUP_DIR` | `backups/` next to the database | Folder for backups |
+| `--backup-keep` | `NUDO_BACKUP_KEEP` | `10` | Most recent backups to keep |
+| `--backup-days` | `NUDO_BACKUP_DAYS` | `30` | Also keep one backup a day for this many days |
+| `--backup-delay` | `NUDO_BACKUP_DELAY` | `300` | Seconds without changes before a backup, and at most 6 times that after the first change |
+| `--purge-after` | `NUDO_PURGE_AFTER` | `90` | Days a deleted task is kept before it is removed for good, checked at startup and every 24 hours; `0` keeps them forever |
+| `--trusted-proxies` | `NUDO_TRUSTED_PROXIES` | loopback | Comma-separated IP addresses or networks (`10.0.0.0/8`) of the proxies whose `X-Forwarded-For` is believed, to tell clients apart for the failed-attempt limit and `/shutdown`. A list replaces the default |
+| `--delay` | `NUDO_DELAY` | none | Seconds added to every request except `/health`, to try clients on a slow connection. Accepts fractions, such as `0.3` |
+| `--health-check` | | | Check that a server answers on the `--listen` address and exit with 0 (healthy) or 1 |
+
+The backup options override `[backup]` in the config file.
+
+Check it is up:
+
+```sh
+curl http://127.0.0.1:7878/health
+```
+
+Without a token, a web page open in your browser could reach the server too, since the browser runs on the same machine. So nudod refuses what a page could send, with 403 `cross_site`:
+
+- a `Host` other than `localhost` or a loopback IP (any port), when it listens on loopback. This stops DNS rebinding. Listening elsewhere (`tailscale:<port>`, `0.0.0.0` in Docker), any name is accepted;
+- an `Origin` other than `http://` or `https://` plus `localhost` or a loopback IP (any port);
+- any method but `GET` and `HEAD` without a `Nudo-Client` header, with any value. `nudo` sends it on every request; a page cannot without a CORS preflight, which nudod never answers.
+
+`/health` is exempt, and with a token none of this applies. Writing from a script takes the header:
+
+```sh
+curl -X POST -H 'Nudo-Client: curl' http://127.0.0.1:7878/backup
+```
+
+An older `nudo` gets 403 `cross_site` on writes to a newer `nudod` without a token: install both from the same version. Reaching a local server without a token by another name (an `/etc/hosts` alias, `mymac.local`) gets 403 too: use `localhost` or `127.0.0.1`, or set a token.
+
+## Run with Docker
+
+The image holds a single static `nudod` (about 12 MB, nothing else inside). With Docker Compose:
+
+```sh
+cp .env.example .env      # set NUDO_TOKEN (openssl rand -hex 24) and the rest
+docker compose up -d
+```
+
+Released images are published on `ghcr.io/<owner>/nudod` (`:X.Y.Z` and `:latest`, amd64 only); see [docs/release.md](release.md).
+
+The image has no `.git`, so the server's version has no commit unless the build gets it: `NUDO_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build`.
+
+- **Health**: the image has a `HEALTHCHECK` (`nudod --health-check`), so `docker ps` and monitoring tools show it as healthy or unhealthy.
+- **Data** lives in the `nudo-data` volume (`/data/nudo.db` inside the container).
+- **Backups** go to `NUDO_BACKUP_PATH` on the host (`./backups` by default), so your own backup or sync tool can pick them up. `docker compose stop` takes a final backup of unsaved changes. `NUDO_BACKUP_KEEP`, `NUDO_BACKUP_DAYS`, `NUDO_BACKUP_DELAY` and `NUDO_PURGE_AFTER` in `.env` are optional; unset, nudod's defaults apply.
+- **Network**: `NUDO_BIND` picks the host address to publish on: `127.0.0.1` for this machine only, or the host's Tailscale IP (`tailscale ip -4`) to reach it from your other devices.
+- **Permissions**: the server runs as `NUDO_USER` (`10001:10001` by default), which must be able to write the backup folder. With rootful Docker use your own user (`id -u`:`id -g`); with rootless Docker or Podman use `0:0`, which maps to your user on the host. A new data volume, or a new named volume mounted at `/backups` with plain `docker run`, accepts any user, but changing `NUDO_USER` later means handing the existing files to the new user, e.g. `docker run --rm -v <project>_nudo-data:/data alpine chown -R <uid>:<gid> /data` (the same for a `/backups` volume).
+
+To publish it on the internet, with Tailscale Serve, Caddy or nginx in front and a session for each device, see [docs/deploy.md](deploy.md); `deploy/vps/` has the compose files for a VPS.
+
+`scripts/docker-smoke.sh` builds the image and checks these permissions against a real Docker daemon (default user, `1000:1000`, `0:0`, an existing volume before and after the `chown`, and a named `/backups` volume). It removes everything it creates.
+
+Then point clients at it, for example in `~/.config/nudo/config.toml`:
+
+```toml
+server = "http://my-server.tailnet.ts.net:7878"
+token = "<the NUDO_TOKEN from .env>"
+```
+
+`nudo stop` cannot stop a server in a container; use `docker compose stop`.

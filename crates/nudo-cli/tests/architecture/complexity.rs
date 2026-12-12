@@ -68,7 +68,7 @@ fn measure() -> String {
             assert!(
                 e.kind() != ErrorKind::NotFound,
                 "{binary} not found: install it once with \
-                 `cargo install rust-code-analysis-cli --locked` (README, \"Build from \
+                 `cargo install rust-code-analysis-cli --locked` (docs/development.md, \"Build from \
                  source\"), or point {BINARY_VAR} at it"
             );
             panic!("running {binary}: {e}")

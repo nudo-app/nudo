@@ -32,7 +32,7 @@ TASKS=()
 # The token goes in a file, not on curl's command line, where `ps` would show it.
 printf 'Authorization: Bearer %s\n' "$TOKEN" >"$WORK/auth"
 AUTH=(-H "@$WORK/auth")
-# Required on every request that is not a GET (cross-site protection, see README).
+# Required on every request that is not a GET (cross-site protection, see docs/server.md).
 CLIENT=(-H 'Nudo-Client: public-smoke')
 JSON=(-H 'Content-Type: application/json')
 CURL=(curl -sS --max-time 30)

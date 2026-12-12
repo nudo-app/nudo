@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Architecture, code map, budgets and golden paths: [ARCHITECTURE.md](ARCHITECTURE.md). Decisions: [docs/adr/](docs/adr/README.md); a change to an architecture decision starts with a new ADR. Vision and roadmap: [docs/PLAN.md](docs/PLAN.md).
+Architecture, code map, budgets and golden paths: [ARCHITECTURE.md](ARCHITECTURE.md). Decisions: [docs/adr/](docs/adr/README.md); a change to an architecture decision starts with a new ADR. Roadmap: [ROADMAP.md](ROADMAP.md).
 
 ## Language
 
