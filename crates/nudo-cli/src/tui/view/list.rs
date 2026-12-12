@@ -180,15 +180,20 @@ impl<'a> TaskList<'a> {
                 draft,
             }
         };
+        let narrow = Rect {
+            width: area.width.saturating_sub(1),
+            ..area
+        };
+        // Each row takes a line at least, so this many already scroll: lay out once.
+        if !self.panel.framed && self.rows.len() > area.height as usize {
+            return lay(narrow);
+        }
         let laid = lay(area);
         let total: usize = laid.items.iter().map(|item| item.height).sum();
         if self.panel.framed || total <= area.height as usize {
             return laid;
         }
-        lay(Rect {
-            width: area.width.saturating_sub(1),
-            ..area
-        })
+        lay(narrow)
     }
 
     /// Draws the rows on screen in `area`, inside `outer`, and returns the row of each

@@ -440,10 +440,11 @@ struct Timings {
     rebuild: (f64, f64),
 }
 
-fn time_size(n: usize) -> Timings {
+fn time_size(n: usize, width: u16) -> Timings {
     let mut app = seeded(n);
+    app.set_sidebar_fits(width >= SIDEBAR_MIN_WIDTH);
     assert_eq!(task_rows(&app), n, "every seeded task is a row");
-    let mut terminal = Terminal::new(TestBackend::new(WIDTH, HEIGHT)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(width, HEIGHT)).unwrap();
     for _ in 0..WARM_UP {
         timed_frame(&mut terminal, &mut app);
     }
@@ -513,10 +514,16 @@ fn frame_time() {
     println!("| tasks | frame at the top | frame at the end | j + frame | set_data | rebuild |");
     println!("|------:|-----------------:|-----------------:|----------:|---------:|--------:|");
     let cell = |(median, max): (f64, f64)| format!("{median:.3} / {max:.3}");
-    for n in [100, 1_000, 5_000] {
-        let t = time_size(n);
+    // The last one is a narrow pane with no sidebar and no frame around the list.
+    for (n, width) in [(100, WIDTH), (1_000, WIDTH), (5_000, WIDTH), (5_000, 60)] {
+        let t = time_size(n, width);
+        let size = if width == WIDTH {
+            n.to_string()
+        } else {
+            format!("{n} at {width} columns")
+        };
         println!(
-            "| {n} | {} | {} | {} | {} | {} |",
+            "| {size} | {} | {} | {} | {} | {} |",
             cell(t.top),
             cell(t.end),
             cell(t.key_and_frame),
@@ -528,7 +535,7 @@ fn frame_time() {
                 assert!(
                     median < FRAME_BUDGET_MS,
                     "a frame of {n} tasks at the {place} takes {median:.3} ms, \
-                     over {FRAME_BUDGET_MS} ms"
+                     over {FRAME_BUDGET_MS} ms ({width} columns)"
                 );
             }
         }

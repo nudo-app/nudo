@@ -2551,3 +2551,41 @@ fn a_question_or_an_input_in_the_footer_darkens_what_is_above_it_but_the_search_
     f.app.handle_key(key(KeyCode::Char('s')));
     assert_eq!(drawn_buffer(&mut f.app, 80, 24)[at], plain);
 }
+
+#[test]
+fn an_unframed_list_that_overflows_leaves_a_blank_column_before_the_scrollbar() {
+    // 60 columns and no sidebar: the list has no frame and scrolls.
+    let mut f = with_tasks(200);
+    let screen = render(&mut f.app, 60, 12);
+    assert!(!screen.contains('╭'), "{screen}");
+    let thumb = thumb_rows(&mut f.app, 60, 12, 59);
+    assert!(!thumb.is_empty(), "{screen}");
+    // The column before the scrollbar is blank on every row of the list.
+    let blank = screen
+        .lines()
+        .filter(|line| line.contains("task "))
+        .all(|line| line.chars().nth(58).is_none_or(|c| c == ' '));
+    assert!(blank, "{screen}");
+}
+
+#[test]
+fn an_unframed_list_with_as_many_rows_as_lines_and_a_wrapped_title_keeps_its_scrollbar() {
+    let mut f = fixture();
+    let tasks = (0..5)
+        .map(|i| {
+            let title = if i == 0 {
+                "wrapped ".repeat(12)
+            } else {
+                format!("task {i}")
+            };
+            task(title.trim(), f.nudo, None, None)
+        })
+        .collect();
+    set_tasks(&mut f.app, tasks);
+    // Find the height at which the five rows fill the list exactly.
+    let heights: Vec<(u16, bool)> = (4..16)
+        .map(|h| (h, !thumb_rows(&mut f.app, 40, h, 39).is_empty()))
+        .collect();
+    assert!(heights.iter().any(|(_, scrolls)| *scrolls), "{heights:?}");
+    assert!(heights.iter().any(|(_, scrolls)| !*scrolls), "{heights:?}");
+}
