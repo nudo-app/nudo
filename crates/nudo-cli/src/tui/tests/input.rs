@@ -23,16 +23,11 @@ fn adding_a_task_and_a_subtask() {
     f.app.handle_key(key(KeyCode::Esc));
     assert_eq!(*f.app.modal(), Modal::None);
 
-    // In an open subtask, a adds to its parent (one level only).
+    // In an open subtask, a adds nothing (one level only).
     select(&mut f.app, f.child);
     f.app.handle_key(key(KeyCode::Right));
-    f.app.handle_key(key(KeyCode::Char('a')));
-    type_text(&mut f.app, "x");
-    match f.app.handle_key(key(KeyCode::Enter)) {
-        Some(Effect::Add { parent, .. }) => assert_eq!(parent, Some(f.today)),
-        other => panic!("unexpected {other:?}"),
-    }
-    f.app.handle_key(key(KeyCode::Esc));
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('a'))), None);
+    assert_eq!(*f.app.modal(), Modal::None);
 
     // Adding from Today dates the task today.
     f.app.handle_key(key(KeyCode::Char('1')));

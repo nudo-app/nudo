@@ -39,7 +39,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             fold(app, row, task);
             None
         }
-        Add => Some(add(app, task)),
+        Add => add(app, task),
         EditTitle | EditDue | EditNotes | EditNotesExternal => edit(app, action, &task?),
         Comment => {
             super::detail::open_comment_input(app, task?.id);
@@ -213,15 +213,15 @@ fn fold(app: &mut App, row: Option<Row>, task: Option<Task>) {
     }
 }
 
-/// Opens the input of a new task. In the open task, a subtask; one level only, so a
-/// subtask gets a sibling.
-fn add(app: &mut App, task: Option<Task>) -> Effect {
+/// Opens the input of a new task. In the open task, a subtask; one level only, so in an
+/// open subtask nothing opens and the status says why.
+fn add(app: &mut App, task: Option<Task>) -> Option<Effect> {
+    if app.focus() == Focus::Detail && app.open_task().is_some_and(|t| t.parent_id.is_some()) {
+        app.set_status(fl!("tui-error-subtask-has-no-subtasks"), true);
+        return None;
+    }
     let (project, parent, due_today) = match task.filter(|_| app.focus() == Focus::Detail) {
-        Some(task) => (
-            Some(task.project_id),
-            Some(task.parent_id.unwrap_or(task.id)),
-            false,
-        ),
+        Some(task) => (Some(task.project_id), Some(task.id), false),
         None => (app.target_project(), None, app.list().view() == View::Today),
     };
     let kind = InputKind::Add {
@@ -232,7 +232,7 @@ fn add(app: &mut App, task: Option<Task>) -> Effect {
     };
     app.open(Modal::Input(Input::new(kind, "")));
     // The labels to offer come from the server; the input is usable meanwhile.
-    Effect::AskProjectLabels { project }
+    Some(Effect::AskProjectLabels { project })
 }
 
 /// Opens the input for the title, the due date or the notes, or the editor for the notes.

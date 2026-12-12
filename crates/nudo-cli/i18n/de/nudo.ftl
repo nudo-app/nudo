@@ -576,6 +576,7 @@ tui-error-open-completed = Eine erledigte Aufgabe kann nicht an Agenten übergeb
 tui-error-open-in-stage = Ihre Stufe ist „{ $stage }“: nur eine Aufgabe ohne Stufe, eine in needs-input, eine offene oder eine ready lässt sich umschalten
 tui-error-parent-unsupported = Dieses nudod unterstützt das Ändern der übergeordneten Aufgabe nicht; aktualisiere es
 tui-error-has-subtasks = Diese Aufgabe hat Teilaufgaben und kann keine werden
+tui-error-subtask-has-no-subtasks = Eine Teilaufgabe kann keine Teilaufgaben haben
 tui-error-title-empty = der Titel ist leer
 tui-error-completed-no-order = Erledigte Aufgaben haben keine manuelle Reihenfolge
 tui-error-order-in-project = Die Reihenfolge gilt innerhalb eines Projekts; öffne eines

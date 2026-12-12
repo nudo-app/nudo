@@ -748,6 +748,7 @@ tui-error-open-completed = A completed task can't be opened for agents
 tui-error-open-in-stage = Its stage is “{ $stage }”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled
 tui-error-parent-unsupported = This nudod does not support changing the parent; update it
 tui-error-has-subtasks = That task has subtasks, so it cannot become one
+tui-error-subtask-has-no-subtasks = A subtask can't have subtasks
 tui-error-title-empty = the title is empty
 tui-error-completed-no-order = Completed tasks have no manual order
 tui-error-order-in-project = Order is set within a project; open one

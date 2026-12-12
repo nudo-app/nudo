@@ -584,6 +584,7 @@ tui-error-open-completed = Uma tarefa concluída não pode ser aberta aos agente
 tui-error-open-in-stage = Sua etapa é “{ $stage }”: só se alterna uma tarefa sem etapa, em needs-input, aberta ou ready
 tui-error-parent-unsupported = Este nudod não permite mudar a tarefa principal; atualize-o
 tui-error-has-subtasks = Essa tarefa tem subtarefas, então não pode virar uma
+tui-error-subtask-has-no-subtasks = Uma subtarefa não pode ter subtarefas
 tui-error-title-empty = o título está vazio
 tui-error-completed-no-order = Tarefas concluídas não têm ordem manual
 tui-error-order-in-project = A ordem é definida dentro de um projeto; abra um
