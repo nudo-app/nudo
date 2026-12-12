@@ -10,9 +10,10 @@ use super::markdown::{self, Rendered};
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::theme::Theme;
 
-/// Renderings kept: the notes and the comments of a task drawn at the last widths, with room
-/// for the next task, so that a frame walking them in order does not evict one it needs.
-const CACHE_LEN: usize = 64;
+/// Renderings kept: the notes and the comments of a task drawn at the last widths (the
+/// detail alone lays out at two), with room for the next task, so that a frame walking them
+/// in order does not evict one it needs. A task with 100 comments takes about 200.
+const CACHE_LEN: usize = 256;
 
 /// A rendering and what it was rendered from.
 struct Entry {
@@ -165,5 +166,22 @@ mod tests {
         }
         assert!(Rc::ptr_eq(&kept, &render_rows("kept", 40, theme, &refs)));
         assert!(CACHE.with(|cache| cache.borrow().entries.len()) <= CACHE_LEN);
+    }
+
+    #[test]
+    fn a_frame_of_more_texts_than_the_old_capacity_hits_on_the_second_pass() {
+        let theme = Theme::default();
+        let refs = TaskRefs::default();
+        let texts: Vec<String> = (0..100).map(|n| format!("comment number {n}")).collect();
+        // The detail alone renders each text at two widths, in order.
+        let pass = || {
+            (texts.iter())
+                .flat_map(|md| [40, 30].map(|width| render_rows(md, width, theme, &refs)))
+                .collect::<Vec<_>>()
+        };
+        let first = pass();
+        let second = pass();
+        assert_eq!(first.len(), 200);
+        assert!(first.iter().zip(&second).all(|(a, b)| Rc::ptr_eq(a, b)));
     }
 }

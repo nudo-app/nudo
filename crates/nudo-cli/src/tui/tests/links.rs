@@ -62,6 +62,27 @@ fn underlined(buffer: &Buffer, text: &str, from: u16) -> bool {
 }
 
 #[test]
+fn a_new_short_id_in_the_notes_is_underlined_in_the_next_frame() {
+    let mut f = fixture();
+    let late = short_id(&f.late);
+    open_with(&mut f, "Nothing to link yet.", "A comment.");
+    let buffer = drawn(&mut f.app);
+    assert!(!underlined(&buffer, "Nothing", 0));
+
+    // The notes change under the open task, as another client's edit reloads them.
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.notes_md = format!("After {late}.");
+    set_tasks(&mut f.app, tasks);
+    let buffer = drawn(&mut f.app);
+    assert!(underlined(&buffer, &late, 0), "{}", buffer_text(&buffer));
+
+    // Another key with nothing changed keeps it so.
+    f.press(KeyCode::Down);
+    assert!(underlined(&drawn(&mut f.app), &late, 0));
+}
+
+#[test]
 fn short_ids_of_loaded_tasks_are_underlined_in_notes_and_comments() {
     let mut f = fixture();
     let late = short_id(&f.late);
@@ -100,7 +121,7 @@ fn short_ids_of_loaded_tasks_are_underlined_in_notes_and_comments() {
         assert_eq!(text.link_at(at(piece.from)), Some(&link.to));
         assert_eq!(text.link_at(at(piece.to - 1)), Some(&link.to));
         assert_eq!(text.link_at(at(piece.to)), None);
-        let word = text.copy(at(piece.from), at(piece.to - 1));
+        let word = text.text().copy(at(piece.from), at(piece.to - 1));
         assert_eq!(word, short_id(&task));
     }
 }

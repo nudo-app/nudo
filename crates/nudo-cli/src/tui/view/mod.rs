@@ -213,7 +213,7 @@ pub(in crate::tui) fn draw_detail(
         draft,
         highlighted: app.detail().item().filter(|_| draft.is_none()),
         picked: app.detail().picked(),
-        refs: app.task_refs(task),
+        refs: app.open_task_refs(task),
         unloaded: detail_deps::unloaded(app, task),
         reveal: app.detail().reveal(),
         selection: app.detail_selection(task.id),

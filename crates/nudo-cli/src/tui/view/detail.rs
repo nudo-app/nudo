@@ -27,11 +27,11 @@ use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, bar_against_frame, button_on_frame, panel};
 use super::pills::stage_in;
 use super::task_row::{check_and_title, title_spans};
-use super::text_selection;
+use super::text_selection::reverse_lines;
 use crate::tui::app::frame_map::{
     DetailDrawn, DraftDrawn, Nav, PanelMap, PanelScroll, ScrollPanel,
 };
-use crate::tui::app::select::{DetailText, Link, Selection};
+use crate::tui::app::select::{DetailLines, Link, Selection};
 use crate::tui::app::{CommentAnchor, DetailItem, Input};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::anim::BlinkPhase;
@@ -161,12 +161,11 @@ impl DetailPane<'_> {
         } = laid;
         let refs = self.link_refs();
         let links = links_in(&lines, &refs, &hyperlinks, self.theme.markdown().task_link);
-        let rows = detail_paint::text_rows(&lines, title_text.as_ref());
         let fits = detail_paint::all_fit(&lines, inner.width);
         let total = detail_paint::rows(&lines, fits, inner.width);
         let last = total.saturating_sub(inner.height as usize);
         let height = usize::from(inner.height);
-        let in_step = total == rows.len();
+        let in_step = total == lines.len();
         let (chosen, scroll) = self.scroll_to(&links, [&ids, &clicks], last, height, in_step);
         let (scroll, draft) = settle_draft(draft, (&lines, in_step), scroll, inner);
         detail_paint::paint(&lines, fits, inner, scroll, buf);
@@ -192,24 +191,25 @@ impl DetailPane<'_> {
             inner,
             lines: clicks.into_iter().skip(scroll).take(height).collect(),
         });
-        let labels = if in_step {
-            detail_labels::on_screen(labels, inner, scroll)
-        } else {
-            Vec::new()
-        };
+        let labels = (in_step).then(|| detail_labels::on_screen(labels, inner, scroll));
         let text = in_step.then(|| {
-            if let Some(selection) = self.selection {
-                text_selection::reverse(selection, &rows, scroll, inner, buf);
-            }
+            reverse_lines(
+                self.selection,
+                (&lines, title_text.as_ref()),
+                scroll,
+                inner,
+                buf,
+            );
             hyperlink::apply(buf, inner, scroll, &hyperlinks);
             if let Some(link) = &chosen {
                 detail_links::reverse(link, inner, scroll, buf);
             }
-            DetailText {
+            DetailLines {
                 task: self.task.id,
                 inner,
                 last,
-                rows,
+                lines,
+                title: title_text,
                 links,
             }
         });
@@ -227,7 +227,7 @@ impl DetailPane<'_> {
                 anchor: detail_comments::anchor_at(&ids, scroll).filter(|_| in_step),
                 text: text.map(Arc::new),
                 items,
-                labels,
+                labels: labels.unwrap_or_default(),
                 buttons: detail_buttons,
             },
             draft,
@@ -821,7 +821,7 @@ mod tests {
         let text = map.drawn.text.expect("the text as laid out");
         // It fits: the text runs up to the right edge, over the scrollbar's column.
         assert_eq!(text.inner, Rect::new(1, 1, 39, 38));
-        assert_eq!(text.rows.len(), 26, "{rows:#?}");
+        assert_eq!(text.lines.len(), 26, "{rows:#?}");
         assert_eq!(text.last, 0);
 
         // Too short for it, the text leaves the last column to the scrollbar and a blank one
@@ -1121,7 +1121,7 @@ mod tests {
         );
         let piece = text.links[0].first();
         assert_eq!(piece.to - piece.from, 6, "the id alone");
-        let row = &text.rows[piece.row];
+        let row = &text.text().rows[piece.row];
         let cell = |col: usize| row.symbol_at(col);
         assert_eq!(
             cell(piece.from - 1),

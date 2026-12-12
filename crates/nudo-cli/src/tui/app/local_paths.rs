@@ -29,7 +29,22 @@ impl App {
     /// Looks for the paths written in the open task that have not been looked for yet.
     /// Over SSH there is nothing to look for: the files are on the server, not where the
     /// user is.
+    ///
+    /// It also finds what the open task's text links to ([`Self::task_refs`]) when something
+    /// changed it, so that a message that changes nothing costs nothing and a frame only
+    /// reads the answer.
     pub(in crate::tui) fn resolve_local_paths(&mut self) {
+        if self.detail.has_refs() {
+            return;
+        }
+        self.look_for_paths();
+        if let Some(task) = self.open_task() {
+            let (id, refs) = (task.id, self.task_refs(task));
+            self.detail.set_refs(id, refs);
+        }
+    }
+
+    fn look_for_paths(&mut self) {
         if self.chrome.over_ssh() {
             return;
         }

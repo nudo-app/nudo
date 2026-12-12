@@ -8,7 +8,9 @@
 
 use ratatui::buffer::Buffer;
 
-use super::large_lists::{FRAMES, HEIGHT, WARM_UP, WIDTH, seeded, stats};
+use super::large_lists::{
+    FRAME_BUDGET_MS, FRAMES, HEIGHT, WARM_UP, WIDTH, seeded, stats, timed_frame,
+};
 use super::*;
 use crate::tui::app::frame_map::FrameMap;
 use crate::tui::view::{self, panel::PanelProps};
@@ -696,6 +698,109 @@ fn detail_frame_time() {
             "a frame of the detail takes {median:.3} ms, over {DETAIL_FRAME_BUDGET_MS} ms"
         );
     }
+}
+
+/// A note of `lines` list items of about 105 characters each, with inline styles and links.
+fn long_notes(lines: usize) -> String {
+    (0..lines)
+        .map(|i| {
+            format!(
+                "- Item {i} with **bold**, `code` and a [link](https://example.com/{i}) in a \
+                 line that goes on to fill it up.\n"
+            )
+        })
+        .collect()
+}
+
+/// The median and maximum of a full frame of 5,000 tasks with a task open whose note has
+/// `lines` lines and that has `comments` comments, in a terminal `width` columns wide.
+fn long_detail_timing(lines: usize, comments: usize, width: u16) -> (f64, f64, f64) {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    let mut app = seeded(5_000);
+    let mut tasks = app.data().tasks().to_vec();
+    let sub = tasks
+        .iter()
+        .position(|t| t.title == "Task 9 of the seeded list")
+        .expect("a task");
+    let id = tasks[sub].id;
+    tasks[sub].notes_md = long_notes(lines);
+    let now = chrono::Utc::now();
+    tasks[sub].comments = (0..comments)
+        .map(|i| {
+            super::fixture::comment(
+                id,
+                &format!(
+                    "Comment {i} with **bold** and `code`, long enough to wrap in the detail."
+                ),
+                now,
+            )
+        })
+        .collect();
+    set_tasks(&mut app, tasks);
+    app.set_sidebar_fits(width >= crate::tui::shared::layout::SIDEBAR_MIN_WIDTH);
+    select(&mut app, id);
+    app.handle_key(key(KeyCode::Right));
+    assert_eq!(app.open_task().map(|t| t.id), Some(id));
+    let mut terminal = Terminal::new(TestBackend::new(width, HEIGHT)).unwrap();
+    for _ in 0..WARM_UP {
+        timed_frame(&mut terminal, &mut app);
+    }
+    let times: Vec<_> = (0..FRAMES)
+        .map(|_| timed_frame(&mut terminal, &mut app))
+        .collect();
+    let min = times.iter().min().map_or(0.0, |d| d.as_secs_f64() * 1000.0);
+    let (median, max) = stats(times);
+    (median, max, min)
+}
+
+/// A task open with a note of about 100,000 characters, with and without 100 comments, at
+/// 120 columns (the detail beside the list) and at 80 (alone), must still draw within a
+/// frame's budget. The shorter notes and the 2,000 lines with 100 comments, which no note
+/// can hold (`MAX_NOTES_CHARS`), are only printed.
+#[test]
+#[ignore = "a benchmark: run it in release, see the module docs"]
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a benchmark whose output is its timing"
+)]
+fn long_detail_frame_time() {
+    if cfg!(debug_assertions) {
+        eprintln!(
+            "warning: this is a debug build; the numbers mean nothing. Run it with --release."
+        );
+    }
+    println!(
+        "long_detail_frame_time: 5000 tasks, median / max (min) of {FRAMES} full frames, in ms"
+    );
+    for (lines, comments) in [(100, 0), (300, 20), (2_000, 100)] {
+        for width in [120, 80] {
+            let (median, max, min) = long_detail_timing(lines, comments, width);
+            println!(
+                "  {lines} lines, {comments} comments, {width} columns: {median:.3} / {max:.3} (min {min:.3})"
+            );
+        }
+    }
+    let mut over = Vec::new();
+    for comments in [0, 100] {
+        for width in [120, 80] {
+            let (median, max, min) = long_detail_timing(900, comments, width);
+            println!(
+                "  900 lines, {comments} comments, {width} columns: {median:.3} / {max:.3} (min {min:.3})"
+            );
+            if median >= FRAME_BUDGET_MS {
+                over.push(format!(
+                    "{comments} comments at {width} columns: {median:.3} ms"
+                ));
+            }
+        }
+    }
+    assert!(
+        cfg!(debug_assertions) || over.is_empty(),
+        "a frame with a 900-line note takes over {FRAME_BUDGET_MS} ms with {over:?}"
+    );
 }
 
 /// A task with a quote in its notes and in a comment, opened in a detail `width` columns

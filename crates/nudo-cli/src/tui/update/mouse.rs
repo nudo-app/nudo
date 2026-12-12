@@ -33,7 +33,7 @@ use ratatui::layout::{Position, Rect};
 
 use super::{modal, mouse_list};
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
-use crate::tui::app::select::{DetailText, LinkTo, ListText, Point, Selection, TextPanel};
+use crate::tui::app::select::{DetailLines, LinkTo, ListText, Point, Selection, TextPanel};
 use crate::tui::app::{
     App, ClickTarget, CompletedFilter, DetailItem, Focus, Input, InputKind, Modal, Row, Subtasks,
     View,
@@ -457,7 +457,7 @@ fn press_detail(
 /// click starts over.
 fn press_text(
     app: &mut App,
-    text: &DetailText,
+    text: &DetailLines,
     at: Position,
     point: Point,
     now: Instant,
@@ -472,7 +472,7 @@ fn press_text(
         .detail_scroll()
         .is_some_and(|scroll| scroll + usize::from(at.y - text.inner.y) == point.row);
     let word = (on_text && App::is_double_click(target, now, last))
-        .then(|| text.word_at(point))
+        .then(|| text.text().word_at(point))
         .flatten();
     match word {
         Some(range) => select_from(app, text, range, true),
@@ -485,7 +485,7 @@ fn press_text(
 
 /// Starts a selection of the open task's text from `anchor` to `head` with the button
 /// down; `dragged` when it already covers them.
-fn select_from(app: &mut App, text: &DetailText, (anchor, head): (Point, Point), dragged: bool) {
+fn select_from(app: &mut App, text: &DetailLines, (anchor, head): (Point, Point), dragged: bool) {
     app.select_text(Selection {
         panel: TextPanel::Detail,
         task: text.task,
@@ -575,7 +575,7 @@ fn scroll_by_thumb(app: &mut App, bar: PanelScroll, row: u16, grab: u16) -> Opti
 
 /// Dragging with the button down after a press on the open task's text selects up to the
 /// pointer.
-fn select_to(app: &mut App, text: Option<&DetailText>, at: Position) {
+fn select_to(app: &mut App, text: Option<&DetailLines>, at: Position) {
     let Some(text) = text else {
         return;
     };
@@ -631,7 +631,7 @@ fn release(app: &mut App, map: &FrameMap, at: Position, modifiers: KeyModifiers)
         let_go_of_the_subtask(app);
     }
     let (start, end) = selection.range();
-    let copied = text.copy(start, end);
+    let copied = text.text().copy(start, end);
     if copied.is_empty() {
         return None;
     }
@@ -646,13 +646,13 @@ fn release(app: &mut App, map: &FrameMap, at: Position, modifiers: KeyModifiers)
 
 /// Where the link at `at` in the open task's text leads, if `at` is the cell the button
 /// went down on (`anchor`). Off the text, below its last row, there is none.
-fn link_under(app: &App, text: &DetailText, at: Position, anchor: Point) -> Option<LinkTo> {
+fn link_under(app: &App, text: &DetailLines, at: Position, anchor: Point) -> Option<LinkTo> {
     let point = text_point(app, text, at).filter(|point| *point == anchor)?;
     text.link_at(point).cloned()
 }
 
 /// The cell of the open task's text at `at`, if that is on the text.
-fn text_point(app: &App, text: &DetailText, at: Position) -> Option<Point> {
+fn text_point(app: &App, text: &DetailLines, at: Position) -> Option<Point> {
     if !text.inner.contains(at) {
         return None;
     }
@@ -665,7 +665,7 @@ fn text_point(app: &App, text: &DetailText, at: Position) -> Option<Point> {
 /// The cell of the detail's text under the pointer. Past the top or the bottom of
 /// the detail it scrolls a row that way, and stands for the start or the end of the
 /// row that comes into view, so that dragging out of the detail keeps selecting.
-fn detail_point(app: &mut App, text: &DetailText, at: Position) -> Option<Point> {
+fn detail_point(app: &mut App, text: &DetailLines, at: Position) -> Option<Point> {
     let mut scroll = app.detail_scroll()?;
     let inner = text.inner;
     if inner.is_empty() {
@@ -683,6 +683,6 @@ fn detail_point(app: &mut App, text: &DetailText, at: Position) -> Option<Point>
         (at.y, usize::from(x - inner.x))
     };
     app.set_detail_scroll(scroll);
-    let row = (scroll + usize::from(y - inner.y)).min(text.rows.len().saturating_sub(1));
+    let row = (scroll + usize::from(y - inner.y)).min(text.lines.len().saturating_sub(1));
     Some(Point { row, col })
 }

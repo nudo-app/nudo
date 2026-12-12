@@ -7,7 +7,6 @@ use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 use super::detail::DetailLine;
-use crate::tui::app::select::TextRow;
 use crate::tui::shared::text::to_u16;
 
 /// Every line fits `width`, so the paragraph would not wrap any.
@@ -51,20 +50,6 @@ pub(super) fn paint(lines: &[DetailLine], fits: bool, area: Rect, scroll: usize,
     let to = (from + usize::from(area.height)).min(lines.len());
     let shown: Vec<Line<'static>> = lines[from..to].iter().map(|(l, _)| l.clone()).collect();
     Paragraph::new(shown).render(area, buf);
-}
-
-/// The rows to select and copy from `lines`, the title's last line as `title_text` says
-/// (the line without the labels beside it), if it does.
-pub(super) fn text_rows(
-    lines: &[DetailLine],
-    title_text: Option<&(usize, Line<'static>)>,
-) -> Vec<TextRow> {
-    (lines.iter().enumerate())
-        .map(|(at, (line, join))| match title_text {
-            Some((title, plain)) if *title == at => TextRow::new(plain, *join),
-            _ => TextRow::new(line, *join),
-        })
-        .collect()
 }
 
 #[cfg(test)]

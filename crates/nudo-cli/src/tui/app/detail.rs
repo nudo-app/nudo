@@ -6,6 +6,7 @@ use nudo_core::model::{Comment, CommentId, Task, TaskId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{App, focus::Focus};
+use crate::tui::shared::links::TaskRefs;
 
 /// What the highlight in the open task is on: a subtask, which the keys for a task act on
 /// instead of the open task, a comment or a dependency, which `del` deletes, or a link to
@@ -66,6 +67,11 @@ struct OpenTask {
 #[derive(Default)]
 pub struct Detail {
     open: Option<OpenTask>,
+    /// The short ids and the paths that name something in the open task's text, found once
+    /// for the data, the open task and the paths looked for as they are, not in every frame
+    /// ([`App::task_refs`] walks the whole text). `None` after any of them changes, until
+    /// [`App::resolve_local_paths`] finds them again.
+    refs: Option<(TaskId, TaskRefs)>,
 }
 
 impl Detail {
@@ -121,8 +127,32 @@ impl Detail {
         self.open.as_ref().is_some_and(|open| open.reveal)
     }
 
+    /// What the open task's text links to, when it was found since anything changed.
+    pub(super) fn refs(&self, task: TaskId) -> Option<&TaskRefs> {
+        self.refs
+            .as_ref()
+            .filter(|(id, _)| *id == task)
+            .map(|(_, refs)| refs)
+    }
+
+    /// Whether the refs of the open task are known.
+    pub(super) fn has_refs(&self) -> bool {
+        self.refs.is_some()
+    }
+
+    /// Keeps the refs found for `task`.
+    pub(super) fn set_refs(&mut self, task: TaskId, refs: TaskRefs) {
+        self.refs = Some((task, refs));
+    }
+
+    /// Forgets the refs: the data, the open task or the paths found changed.
+    pub(super) fn forget_refs(&mut self) {
+        self.refs = None;
+    }
+
     /// Opens a task from its top, with nothing highlighted; `None` closes it.
     pub(super) fn open(&mut self, task: Option<TaskId>) {
+        self.forget_refs();
         self.open = task.map(|task| OpenTask {
             task,
             scroll: 0,

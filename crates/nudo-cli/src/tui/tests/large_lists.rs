@@ -536,4 +536,4 @@ fn frame_time() {
 }
 
 /// What a frame of 5,000 tasks may take in a release build, in milliseconds.
-const FRAME_BUDGET_MS: f64 = 10.0;
+pub(super) const FRAME_BUDGET_MS: f64 = 10.0;

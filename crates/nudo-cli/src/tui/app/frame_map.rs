@@ -9,7 +9,7 @@ use nudo_core::model::{CommentId, TaskId};
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
-use super::select::{DetailText, ListText};
+use super::select::{DetailLines, ListText};
 use super::{App, Chip, CommentAnchor, DetailItem, Focus, Modal, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
@@ -131,7 +131,7 @@ pub struct DetailDrawn {
     pub anchor: Option<CommentAnchor>,
     /// The text as laid out, to select it; `None` when it could not be laid out row for
     /// row. Shared, so that the copy each mouse event takes of the map does not copy it.
-    pub text: Option<Arc<DetailText>>,
+    pub text: Option<Arc<DetailLines>>,
     /// The subtask or the comment each visible line shows, to click it; `None` when the
     /// text could not be laid out row for row.
     pub items: Option<PanelMap<DetailItem>>,
@@ -207,7 +207,7 @@ impl FrameMap {
     }
 
     /// The detail's text as laid out, to select it, if the frame drew it.
-    pub fn detail_text(&self) -> Option<&DetailText> {
+    pub fn detail_text(&self) -> Option<&DetailLines> {
         self.detail.as_ref()?.text.as_deref()
     }
 

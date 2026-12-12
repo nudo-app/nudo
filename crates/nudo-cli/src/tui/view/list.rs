@@ -238,7 +238,7 @@ impl<'a> TaskList<'a> {
             if let Some(text) = self.title_text(item, title, rect, visible) {
                 if let Some(selection) = self.selection.filter(|s| s.task == text.text.task) {
                     let (inner, rows) = (text.text.inner, &text.text.rows);
-                    text_selection::reverse(selection, rows, text.top, inner, buf);
+                    text_selection::reverse(selection, (rows, 0), text.top, inner, buf);
                 }
                 texts.push(text);
             }
@@ -302,7 +302,6 @@ impl<'a> TaskList<'a> {
                     ..rect
                 },
                 rows,
-                ..DetailText::default()
             },
             top: skip,
         })

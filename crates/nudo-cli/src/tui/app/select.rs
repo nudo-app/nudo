@@ -244,17 +244,14 @@ impl Link {
 /// A grapheme of the detail's text: its row and its index in that row.
 type Grapheme = (usize, usize);
 
-/// A text as it was drawn, for the mouse: the detail's, or the title of a task of the list.
+/// A text as it was drawn, for the mouse: the detail's, or the title of a task of the list. The
+/// detail's is built from [`DetailLines`] when the mouse needs its rows.
 #[derive(Debug, Clone, Default)]
 pub struct DetailText {
     pub task: TaskId,
     /// Where its rows are drawn.
     pub inner: Rect,
-    /// The largest scroll it can take.
-    pub last: usize,
     pub rows: Vec<TextRow>,
-    /// The links in it, in reading order.
-    pub links: Vec<Link>,
 }
 
 /// The title of a task of the list as the last frame drew it: the id and the title, to
@@ -310,15 +307,68 @@ impl ListText {
     }
 }
 
-impl DetailText {
+/// The link of `links` under `at`, if there is one.
+fn link_in(links: &[Link], at: Point) -> Option<&LinkTo> {
+    links
+        .iter()
+        .find(|link| link.pieces.iter().any(|piece| piece.contains(at)))
+        .map(|link| &link.to)
+}
+
+/// The rows to select and copy from the lines of the detail in `range` (the whole text, or
+/// the rows on screen), the title's last line as `title` says (the line without the labels
+/// beside it), if it does.
+pub fn text_rows(
+    lines: &[(Line<'static>, Join)],
+    title: Option<&(usize, Line<'static>)>,
+    range: Range<usize>,
+) -> Vec<TextRow> {
+    let range = range.start.min(lines.len())..range.end.min(lines.len());
+    (lines[range.clone()].iter().zip(range))
+        .map(|((line, join), at)| match title {
+            Some((title, plain)) if *title == at => TextRow::new(plain, *join),
+            _ => TextRow::new(line, *join),
+        })
+        .collect()
+}
+
+/// The text of the open task as the frame laid it out, before turning it into the
+/// [`TextRow`]s that select and copy it: building them costs as much as a frame does with a
+/// long note, so the frame keeps these lines and the mouse builds the rows when it needs
+/// them ([`Self::text`]). Most of what it asks (where a link is, how long the text is) needs
+/// none.
+#[derive(Debug, Clone, Default)]
+pub struct DetailLines {
+    pub task: TaskId,
+    /// Where its rows are drawn.
+    pub inner: Rect,
+    /// The largest scroll it can take.
+    pub last: usize,
+    /// Every line, with how it follows the one above.
+    pub lines: Vec<(Line<'static>, Join)>,
+    /// The last line of the title without the labels beside it, and its row.
+    pub title: Option<(usize, Line<'static>)>,
+    /// The links in it, in reading order.
+    pub links: Vec<Link>,
+}
+
+impl DetailLines {
     /// Where the link under `at` leads, if there is one.
     pub fn link_at(&self, at: Point) -> Option<&LinkTo> {
-        self.links
-            .iter()
-            .find(|link| link.pieces.iter().any(|piece| piece.contains(at)))
-            .map(|link| &link.to)
+        link_in(&self.links, at)
     }
 
+    /// The text with a row for every line, to copy it or find a word in it.
+    pub fn text(&self) -> DetailText {
+        DetailText {
+            task: self.task,
+            inner: self.inner,
+            rows: text_rows(&self.lines, self.title.as_ref(), 0..self.lines.len()),
+        }
+    }
+}
+
+impl DetailText {
     /// The text from `start` to `end`, both included. A row that only wraps the one
     /// above it is joined to it, without its indent, as the text it was laid out from.
     pub fn copy(&self, start: Point, end: Point) -> String {
@@ -745,7 +795,7 @@ mod tests {
         let task = LinkTo::Task(TaskId::from_uuid(uuid::Uuid::from_u128(7)));
         let web = LinkTo::Url(open_url("https://example.com"));
         let piece = |row, from, to| LinkPiece { row, from, to };
-        let text = DetailText {
+        let text = DetailLines {
             links: vec![
                 Link {
                     pieces: vec![piece(2, 4, 10)],
@@ -756,7 +806,7 @@ mod tests {
                     to: web.clone(),
                 },
             ],
-            ..rows(&[])
+            ..DetailLines::default()
         };
         assert_eq!(text.link_at(at(2, 4)), Some(&task));
         assert_eq!(text.link_at(at(2, 9)), Some(&task));
@@ -766,6 +816,41 @@ mod tests {
         assert_eq!(text.link_at(at(3, 11)), Some(&web), "its first row");
         assert_eq!(text.link_at(at(4, 0)), Some(&web), "the row it wraps onto");
         assert_eq!(text.link_at(at(4, 3)), None);
+    }
+
+    #[test]
+    fn detail_lines_build_the_same_rows_as_the_frame_did() {
+        let lines = vec![
+            (
+                Line::raw("○ a title that wraps, with its labels"),
+                Join::Break,
+            ),
+            (Line::raw("  twice"), WRAP),
+            (Line::raw("   "), Join::Layout),
+            (Line::raw("plain"), Join::Break),
+        ];
+        // The title's last line is copied without the labels beside it.
+        let title = Some((0, Line::raw("○ a title that wraps,")));
+        let all = DetailLines {
+            lines: lines.clone(),
+            title,
+            ..DetailLines::default()
+        };
+        let text = all.text();
+        let expected = [
+            TextRow::new(&Line::raw("○ a title that wraps,"), Join::Break),
+            TextRow::new(&Line::raw("  twice"), WRAP),
+            TextRow::new(&Line::raw("   "), Join::Layout),
+            TextRow::new(&Line::raw("plain"), Join::Break),
+        ];
+        assert_eq!(text.rows, expected);
+        assert_eq!(text.rows[2].width(), 0, "a layout row has no text");
+        assert_eq!(
+            text_rows(&all.lines, all.title.as_ref(), 1..3),
+            expected[1..3],
+            "the rows of a window are the same ones"
+        );
+        assert_eq!(text_rows(&all.lines, None, 3..9), expected[3..]);
     }
 
     impl DetailText {

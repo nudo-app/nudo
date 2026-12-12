@@ -423,6 +423,7 @@ impl App {
 
     /// The data the rows are built from changed: rebuilds them.
     fn data_changed(&mut self, stale: RowsStale) {
+        self.detail.forget_refs();
         let rows = self.list.rebuild(stale, &self.data);
         self.rows_changed(rows);
     }

@@ -14,6 +14,8 @@
 //! chosen, goes to the system's opener; over SSH, where that would open it on the wrong
 //! machine, its address is copied instead, for the terminal's modifier-click (ADR 0033).
 
+use std::collections::HashSet;
+
 use nudo_core::model::{Task, TaskId};
 
 use super::select::{Link, LinkTo};
@@ -58,12 +60,11 @@ impl App {
         let texts = std::iter::once(task.notes_md.as_str())
             .chain(task.comments.iter().map(|c| c.body_md.as_str()));
         let mut refs = TaskRefs::default();
-        let mut seen = Vec::new();
+        let mut seen = HashSet::new();
         for short in texts.flat_map(links::short_ids) {
-            if seen.contains(&short) {
+            if !seen.insert(short) {
                 continue;
             }
-            seen.push(short);
             match self.data.with_short_id(short) {
                 Some(found) if found.id != task.id => refs.insert(short, found.id),
                 _ => {}
@@ -71,6 +72,16 @@ impl App {
         }
         self.add_path_refs(task, &mut refs);
         refs
+    }
+
+    /// [`Self::task_refs`] of the open task, as found after the last change to the data, the
+    /// open task or the paths; found now if nothing has yet (a frame drawn with no message
+    /// in between).
+    pub(in crate::tui) fn open_task_refs(&self, task: &Task) -> TaskRefs {
+        match self.detail.refs(task.id) {
+            Some(refs) => refs.clone(),
+            None => self.task_refs(task),
+        }
     }
 
     /// Opens the task a link names, as the list shows it: a subtask in its parent, with

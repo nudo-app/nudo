@@ -760,6 +760,31 @@ fn reversed(app: &mut App, (x, y): (u16, u16)) -> bool {
 }
 
 #[test]
+fn a_selection_in_a_scrolled_detail_is_reversed_on_screen() {
+    let mut f = fixture();
+    let notes: Vec<String> = (1..=120).map(|i| format!("line {i}")).collect();
+    open_with_notes(&mut f, &notes.join("\n\n"));
+    let s = render(&mut f.app, W, H);
+    press(
+        &mut f.app,
+        MouseEventKind::Down(MouseButton::Left),
+        spot(&s, "line 1"),
+    );
+    // The detail scrolls far past where the selection starts.
+    f.app.set_detail_scroll(100);
+    let s = render(&mut f.app, W, H);
+    assert!(!s.contains("line 1\n"), "{s}");
+    let head = spot(&s, "line 55");
+    press(&mut f.app, MouseEventKind::Drag(MouseButton::Left), head);
+    press(&mut f.app, MouseEventKind::Up(MouseButton::Left), head);
+    // The rows before the head are reversed, though the anchor is long off screen, and
+    // the ones after it are not.
+    assert!(reversed(&mut f.app, spot(&s, "line 52")));
+    assert!(reversed(&mut f.app, spot(&s, "line 54")));
+    assert!(!reversed(&mut f.app, spot(&s, "line 57")));
+}
+
+#[test]
 fn dragging_over_a_table_copies_its_rows_as_drawn() {
     let mut f = fixture();
     open_with_notes(
