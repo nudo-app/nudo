@@ -913,3 +913,42 @@ fn dragging_from_a_subtask_still_selects_text() {
         Some("Copied")
     );
 }
+
+#[test]
+fn every_header_button_with_a_key_does_what_its_key_does() {
+    use crate::tui::app::frame_map::HeaderButton;
+
+    let pairs = [
+        (HeaderButton::Dashboard, 'p'),
+        (HeaderButton::FilterLabels, 'l'),
+        (HeaderButton::Search, 's'),
+        (HeaderButton::Factory, 'f'),
+        (HeaderButton::CycleDone, 'c'),
+    ];
+    for (button, c) in pairs {
+        let mut by_key = fixture();
+        let mut by_click = fixture();
+        // Twice, so the second round also compares the way back (or the next filter).
+        for _ in 0..2 {
+            render(&mut by_click.app, 100, 20);
+            let (rect, _) = (by_click.app.frame_map().header.iter())
+                .find(|(_, b)| *b == button)
+                .unwrap_or_else(|| panic!("no {button:?} button"));
+            let at = (rect.x, rect.y);
+            let pressed = by_key.press(KeyCode::Char(c));
+            let clicked = click(&mut by_click.app, at);
+            assert_eq!(clicked, pressed, "{button:?}");
+            assert_eq!(by_click.app.modal(), by_key.app.modal(), "{button:?}");
+            assert_eq!(by_click.app.list().done(), by_key.app.list().done());
+            assert_eq!(by_click.app.list().factory(), by_key.app.list().factory());
+            assert_eq!(
+                by_click.app.dashboard().is_open(),
+                by_key.app.dashboard().is_open(),
+                "{button:?}"
+            );
+            // Close what opened, in both, to press the button again.
+            by_key.press(KeyCode::Esc);
+            by_click.press(KeyCode::Esc);
+        }
+    }
+}

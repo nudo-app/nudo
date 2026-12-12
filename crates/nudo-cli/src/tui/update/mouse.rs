@@ -31,14 +31,48 @@ use std::time::Instant;
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
-use super::{modal, mouse_list};
+use super::{Selected, list, modal, mouse_list};
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailLines, LinkTo, ListText, Point, Selection, TextPanel};
-use crate::tui::app::{
-    App, ClickTarget, CompletedFilter, DetailItem, Focus, Input, InputKind, Modal, Row, Subtasks,
-    View,
-};
+use crate::tui::app::{App, ClickTarget, DetailItem, Focus, Modal, Row, Subtasks, View};
 use crate::tui::shared::effect::Effect;
+use crate::tui::shared::keymap::Action;
+
+/// What a click on a header button does: the buttons with a key do what the key does.
+fn header_action(button: HeaderButton) -> Option<Action> {
+    match button {
+        HeaderButton::Dashboard => Some(Action::Dashboard),
+        HeaderButton::FilterLabels => Some(Action::FilterLabels),
+        HeaderButton::Search => Some(Action::Search),
+        HeaderButton::Factory => Some(Action::ToggleFactory),
+        HeaderButton::CycleDone => Some(Action::CycleDone),
+        HeaderButton::ClearLabels
+        | HeaderButton::ClearSearch
+        | HeaderButton::ResetDone
+        | HeaderButton::RemoveLabel(_) => None,
+    }
+}
+
+/// A click on a header button. None of the keys' actions needs the selection.
+fn header_click(app: &mut App, button: HeaderButton) -> Option<Effect> {
+    if let Some(action) = header_action(button) {
+        let nothing = Selected {
+            row: None,
+            task: None,
+        };
+        return list::key(app, action, nothing);
+    }
+    match button {
+        HeaderButton::ClearLabels => {
+            app.clear_label_filter();
+        }
+        HeaderButton::ClearSearch => app.set_filter(String::new()),
+        HeaderButton::ResetDone => app.reset_done(),
+        HeaderButton::RemoveLabel(i) => app.remove_from_label_filter(i),
+        _ => {}
+    }
+    None
+}
 
 /// A click, a drag or the wheel. `now` is when it came, to tell a double click.
 pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
@@ -207,29 +241,7 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
         return None;
     }
     if let Some((_, button)) = map.header.iter().find(|(area, _)| area.contains(at)) {
-        match button {
-            HeaderButton::Dashboard => {
-                app.open_dashboard();
-                return app.dashboard_needs_reload().then_some(Effect::Reload);
-            }
-            HeaderButton::FilterLabels => app.open_label_filter(),
-            HeaderButton::ClearLabels => {
-                app.clear_label_filter();
-            }
-            HeaderButton::ClearSearch => app.set_filter(String::new()),
-            HeaderButton::Factory => app.toggle_factory(),
-            HeaderButton::CycleDone => {
-                let reload = app.cycle_done() && app.list().done() == CompletedFilter::All;
-                return reload.then_some(Effect::Reload);
-            }
-            HeaderButton::ResetDone => app.reset_done(),
-            HeaderButton::RemoveLabel(i) => app.remove_from_label_filter(*i),
-            HeaderButton::Search => {
-                let input = Input::new(InputKind::Search, app.search().filter());
-                app.open(Modal::Input(input));
-            }
-        }
-        return None;
+        return header_click(app, *button);
     }
     match under(map, at)? {
         Under::Sidebar(sidebar) => press_sidebar(app, sidebar, at),
