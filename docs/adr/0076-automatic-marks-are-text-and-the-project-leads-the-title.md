@@ -1,6 +1,6 @@
 # 0076. Automatic marks are text, and the project leads the title
 
-- Status: Accepted; amends [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md); amended by [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md)
+- Status: Accepted; amends [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md); amended by [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) and [0142](0142-waiting-is-dimmed-and-never-a-stage-colour.md)
 - Date: 2026-12-05
 
 ## Context

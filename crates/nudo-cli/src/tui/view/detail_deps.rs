@@ -2,7 +2,7 @@
 //! that depend on it, each as `[short id] title` like the parent, one entry per dependency in
 //! the field's cell. A task the TUI has loaded is a link, as the parent is; one it has not is
 //! plain text, with its project. While the task waits for one, the "depends" label reads
-//! "waiting", in the warning colour. A completed one is dimmed, and the highlighted one is
+//! "waiting", dim like the other labels. A completed one is dimmed, and the highlighted one is
 //! marked like a selected subtask.
 
 use nudo_core::model::{Task, TaskId, TaskRef};
@@ -47,21 +47,19 @@ impl DetailPane<'_> {
         let task = self.task;
         let depends = (task.depends_on.iter()).map(|d| (d, task.id, d.id));
         let blocks = (task.blocks.iter()).map(|b| (b, b.id, task.id));
-        let (depends_on, depends_style) = if task.is_blocked() {
-            let waiting = Style::new().fg(self.theme.warning());
-            (fl!("tui-field-waiting"), Some(waiting))
+        let depends_on = if task.is_blocked() {
+            fl!("tui-field-waiting")
         } else {
-            (fl!("tui-field-depends-on"), None)
+            fl!("tui-field-depends-on")
         };
         let fields = [
-            (depends_on, depends_style, depends.collect::<Vec<_>>()),
-            (fl!("tui-field-blocks"), None, blocks.collect()),
+            (depends_on, depends.collect::<Vec<_>>()),
+            (fl!("tui-field-blocks"), blocks.collect()),
         ];
         (fields.into_iter())
-            .filter(|(_, _, entries)| !entries.is_empty())
-            .map(|(label, label_style, entries)| FieldCell {
+            .filter(|(_, entries)| !entries.is_empty())
+            .map(|(label, entries)| FieldCell {
                 label,
-                label_style,
                 entries: (entries.into_iter())
                     .map(|(other, waits, awaited)| {
                         let item = DetailItem::Dependency {

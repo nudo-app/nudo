@@ -200,7 +200,7 @@ fn a_completed_task_keeps_the_depends_label() {
 }
 
 #[test]
-fn the_waiting_label_is_in_the_warning_colour() {
+fn the_waiting_label_is_dim_like_the_others() {
     let mut f = fixture();
     open_with_dependencies(&mut f);
     let mut terminal = Terminal::new(TestBackend::new(W, H)).unwrap();
@@ -208,10 +208,10 @@ fn the_waiting_label_is_in_the_warning_colour() {
     let buffer = terminal.backend().buffer().clone();
     let screen = buffer_text(&buffer);
     let (x, y) = spot(&screen, "waiting   │");
-    let warning = Theme::default().warning();
-    assert!((x..x + 7).all(|x| buffer[(x, y)].fg == warning), "{screen}");
+    let dim = Theme::default().dim_color();
+    assert!((x..x + 7).all(|x| buffer[(x, y)].fg == dim), "{screen}");
     let (x, y) = spot(&screen, "blocks    │");
-    assert_ne!(buffer[(x, y)].fg, warning);
+    assert_eq!(buffer[(x, y)].fg, dim);
 }
 
 #[test]

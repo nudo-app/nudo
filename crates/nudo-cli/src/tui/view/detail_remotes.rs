@@ -59,7 +59,6 @@ pub(super) fn remote_cell(
     }
     let cell = FieldCell {
         label: fl!("tui-field-remote"),
-        label_style: None,
         entries,
     };
     Some((cell, PendingLinks { placed }))

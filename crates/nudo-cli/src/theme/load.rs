@@ -327,6 +327,29 @@ mod tests {
         assert_ne!(mono.dark.markdown.code, default_styles(false).markdown.code);
     }
 
+    #[test]
+    fn dim_matches_no_stage_tone_in_a_bundled_theme() {
+        use nudo_core::model::StageTone;
+        let roles = [
+            StageTone::Accent,
+            StageTone::Success,
+            StageTone::Warning,
+            StageTone::Danger,
+        ];
+        for (name, _) in embedded() {
+            let loaded = load(None, Source::Name(name)).unwrap();
+            for (mode, styles) in [("dark", &loaded.dark), ("light", &loaded.light)] {
+                for tone in StageTone::ANSI.into_iter().chain(roles) {
+                    assert_ne!(
+                        styles.palette.dim,
+                        styles.tones.get(tone),
+                        "{name} {mode} {tone:?}"
+                    );
+                }
+            }
+        }
+    }
+
     /// A colour with no hue: the terminal's own, an ANSI gray, black or white, a gray of the
     /// 256-colour palette or an RGB value whose channels agree.
     fn is_gray(color: Color) -> bool {

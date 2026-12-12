@@ -118,8 +118,6 @@ impl Entry {
 /// A field of the header: its label, with one entry or more.
 pub(super) struct FieldCell {
     pub label: String,
-    /// The style of the label; `None` is dimmed.
-    pub label_style: Option<Style>,
     pub entries: Vec<Entry>,
 }
 
@@ -206,7 +204,7 @@ fn field_rows(
         } else {
             String::new()
         };
-        let label = Span::styled(text, field.label_style.unwrap_or_else(|| theme.dim()));
+        let label = Span::styled(text, theme.dim());
         if boxed {
             entry_rows(table, &label, entry, width, theme);
         } else {
@@ -382,7 +380,6 @@ impl DetailPane<'_> {
         let theme = self.theme;
         let field = |label: String, value: Vec<Span<'static>>| FieldCell {
             label,
-            label_style: None,
             entries: vec![Entry::parts(value)],
         };
         let mut fields = vec![
@@ -407,7 +404,6 @@ impl DetailPane<'_> {
             ];
             fields.push(FieldCell {
                 label: fl!("tui-field-parent"),
-                label_style: None,
                 entries: vec![Entry {
                     value: Value::Linked {
                         lead,
@@ -477,7 +473,6 @@ mod tests {
     fn field(label: &str, values: &[&str]) -> FieldCell {
         FieldCell {
             label: label.into(),
-            label_style: None,
             entries: values
                 .iter()
                 .map(|v| Entry::parts(vec![Span::raw((*v).to_string())]))
@@ -511,23 +506,6 @@ mod tests {
             for line in &table.lines {
                 assert_eq!(line.0.width(), width, "{}", text(line));
             }
-        }
-    }
-
-    #[test]
-    fn a_label_style_paints_the_label() {
-        let style = Style::new().fg(ratatui::style::Color::Yellow);
-        let mut fields = fields();
-        fields[1].label_style = Some(style);
-        for boxed in [true, false] {
-            let table = draw(&fields, 40, boxed, Theme::default());
-            let line = table
-                .lines
-                .iter()
-                .find(|l| text(l).contains("depends"))
-                .unwrap();
-            let label = line.0.spans.iter().find(|s| s.content.contains("depends"));
-            assert_eq!(label.unwrap().style, style);
         }
     }
 
@@ -576,7 +554,6 @@ mod tests {
         };
         vec![FieldCell {
             label: "waiting".into(),
-            label_style: None,
             entries: vec![entry],
         }]
     }

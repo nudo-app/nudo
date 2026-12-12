@@ -118,7 +118,7 @@ What follows, good and bad, including what is not built yet.
 | [0073](0073-the-theme-says-which-stages-blink.md) | The theme says which stages blink | 2026-12-03 | Accepted; amends 0072; amended by 0081 and 0106; superseded by 0112 |
 | [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md) | Automatic pills are square, and a task shows its stage as one | 2026-12-03 | Accepted; amends 0072; amended by 0076 and 0106 |
 | [0075](0075-pill-text-is-black-or-white-by-apca.md) | Pill text is black or white by APCA | 2026-12-03 | Accepted; amends 0029 |
-| [0076](0076-automatic-marks-are-text-and-the-project-leads-the-title.md) | Automatic marks are text, and the project leads the title | 2026-12-05 | Accepted; amends 0074, amended by 0098 |
+| [0076](0076-automatic-marks-are-text-and-the-project-leads-the-title.md) | Automatic marks are text, and the project leads the title | 2026-12-05 | Accepted; amends 0074, amended by 0098 and 0142 |
 | [0077](0077-a-highlighted-comment-has-a-faint-background.md) | A highlighted comment has a faint background, and its byline is a plain line | 2026-12-06 | Accepted; amends 0030, 0045 and 0061 |
 | [0078](0078-the-code-of-the-notes-is-lavender.md) | The code of the notes is lavender | 2026-12-06 | Accepted; amends 0055 |
 | [0079](0079-links-are-underlined-with-dots.md) | Links are underlined with dots | 2026-12-06 | Accepted; amended by 0102 |
@@ -184,4 +184,5 @@ What follows, good and bad, including what is not built yet.
 | [0139](0139-the-new-subtask-is-typed-in-a-draft-row-of-the-detail.md) | The new subtask is typed in a draft row of the detail | 2026-12-12 | Accepted; amends 0138; amended by 0140 |
 | [0140](0140-the-subtask-draft-goes-where-the-subtask-lands-and-closes-once-saved.md) | The subtask draft goes where the subtask lands and closes once saved | 2026-12-12 | Accepted, amended by 0143; amends 0139 |
 | [0141](0141-what-the-tui-state-may-ask-the-system.md) | What the TUI's state may ask the system | 2026-12-12 | Accepted; amends 0035 and 0080 |
+| [0142](0142-waiting-is-dimmed-and-never-a-stage-colour.md) | Waiting is dimmed and never a stage colour | 2026-12-12 | Accepted; amends 0076 |
 | [0143](0143-a-on-a-subtask-in-the-list-adds-a-sibling.md) | `a` on a subtask in the list adds a sibling | 2026-12-12 | Accepted; amends 0138 and 0140 |

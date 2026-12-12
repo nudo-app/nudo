@@ -83,13 +83,13 @@ impl Pill {
     }
 }
 
-/// The pill of a task with an open dependency: bare text in the warning colour after a
-/// pause sign, with icons or without. Its text is not "blocked", so it
-/// never reads as the user's label of that name.
+/// The pill of a task with an open dependency: bare text in the dim colour, like the
+/// section headers (never a stage's colour, ADR 0142), after a pause sign, with icons or
+/// without. Its text is not "blocked", so it never reads as the user's label of that name.
 pub(super) fn waiting_pill(theme: Theme) -> Pill {
     Pill::text(
         format!("{WAITING_MARK} {}", fl!("tui-pill-blocked")),
-        theme.warning(),
+        theme.dim_color(),
     )
 }
 
@@ -190,6 +190,17 @@ mod tests {
 
     fn day(s: &str) -> NaiveDate {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn waiting_is_dim_and_never_a_stage_colour() {
+        use nudo_core::model::StageTone;
+        for light in [false, true] {
+            let theme = Theme::new(light, true);
+            let pill = waiting_pill(theme);
+            assert_eq!(pill.fg, theme.dim_color());
+            assert_ne!(pill.fg, theme.tone_color(StageTone::Warning));
+        }
     }
 
     #[test]
