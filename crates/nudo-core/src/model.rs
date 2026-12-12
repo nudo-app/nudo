@@ -1,13 +1,12 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::str::FromStr;
 
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 mod comment;
 mod dependencies;
+mod ids;
 mod link_kind;
 mod notes;
 mod rgb;
@@ -15,243 +14,11 @@ mod stage;
 
 pub use comment::{Comment, CommentKind, MAX_OPTION_CHARS, MAX_OPTIONS, NewComment};
 pub use dependencies::{DependencyAdded, TaskRef};
+pub use ids::{CommentId, LabelId, LinkId, ProjectId, TaskId};
 pub use link_kind::{LinkKind, LinkState};
 pub use notes::{NotesVersion, notes_hash};
 pub use rgb::{InvalidColor, Rgb};
 pub use stage::{MAX_STAGE_ID_LEN, MAX_STAGE_NAME_CHARS, MAX_STAGES, StageDef, StageId, StageTone};
-
-/// The id of a task: a `UUIDv7`, written as the hyphenated lowercase text of the UUID on the
-/// wire, in `--json` output and in the database. It is a different type from
-/// [`ProjectId`], so one can't be passed where the other is expected:
-///
-/// ```
-/// use nudo_core::model::TaskId;
-///
-/// fn takes_task(_: TaskId) {}
-/// takes_task(TaskId::now_v7());
-/// ```
-///
-/// ```compile_fail,E0308
-/// use nudo_core::model::{ProjectId, TaskId};
-///
-/// fn takes_task(_: TaskId) {}
-/// takes_task(ProjectId::now_v7());
-/// ```
-///
-/// `Default` is the nil UUID, which names no task.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
-)]
-#[serde(transparent)]
-#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
-pub struct TaskId(Uuid);
-
-impl TaskId {
-    /// A new id, ordered after the ones made before it.
-    pub fn now_v7() -> Self {
-        Self(Uuid::now_v7())
-    }
-
-    /// The id that is this UUID. Nothing checks that a task has it.
-    pub const fn from_uuid(id: Uuid) -> Self {
-        Self(id)
-    }
-
-    pub const fn as_uuid(self) -> Uuid {
-        self.0
-    }
-}
-
-impl fmt::Display for TaskId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.0, f)
-    }
-}
-
-/// Parses what [`Uuid::parse_str`] does: hyphenated or not, in either case.
-impl FromStr for TaskId {
-    type Err = uuid::Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        s.parse().map(TaskId)
-    }
-}
-
-/// The id of a project: a `UUIDv7`, written like a [`TaskId`], and a different type from it,
-/// so one can't be passed where the other is expected:
-///
-/// ```
-/// use nudo_core::model::ProjectId;
-///
-/// fn takes_project(_: ProjectId) {}
-/// takes_project(ProjectId::now_v7());
-/// ```
-///
-/// ```compile_fail,E0308
-/// use nudo_core::model::{ProjectId, TaskId};
-///
-/// fn takes_project(_: ProjectId) {}
-/// takes_project(TaskId::now_v7());
-/// ```
-///
-/// `Default` is the nil UUID, which names no project.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
-)]
-#[serde(transparent)]
-#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
-pub struct ProjectId(Uuid);
-
-impl ProjectId {
-    /// A new id, ordered after the ones made before it.
-    pub fn now_v7() -> Self {
-        Self(Uuid::now_v7())
-    }
-
-    /// The id that is this UUID. Nothing checks that a project has it.
-    pub const fn from_uuid(id: Uuid) -> Self {
-        Self(id)
-    }
-
-    pub const fn as_uuid(self) -> Uuid {
-        self.0
-    }
-}
-
-impl fmt::Display for ProjectId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.0, f)
-    }
-}
-
-/// Parses what [`Uuid::parse_str`] does: hyphenated or not, in either case.
-impl FromStr for ProjectId {
-    type Err = uuid::Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        s.parse().map(ProjectId)
-    }
-}
-
-/// The id of a label: a `UUIDv7`, written like a [`TaskId`], and a type of its own.
-/// `Default` is the nil UUID, which names no label.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
-)]
-#[serde(transparent)]
-#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
-pub struct LabelId(Uuid);
-
-impl LabelId {
-    /// A new id, ordered after the ones made before it.
-    pub fn now_v7() -> Self {
-        Self(Uuid::now_v7())
-    }
-
-    /// The id that is this UUID. Nothing checks that a label has it.
-    pub const fn from_uuid(id: Uuid) -> Self {
-        Self(id)
-    }
-
-    pub const fn as_uuid(self) -> Uuid {
-        self.0
-    }
-}
-
-impl fmt::Display for LabelId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.0, f)
-    }
-}
-
-/// Parses what [`Uuid::parse_str`] does: hyphenated or not, in either case.
-impl FromStr for LabelId {
-    type Err = uuid::Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        s.parse().map(LabelId)
-    }
-}
-
-/// The id of a comment on a task: a `UUIDv7`, written like a [`TaskId`], and a type of its
-/// own. `Default` is the nil UUID, which names no comment.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
-)]
-#[serde(transparent)]
-#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
-pub struct CommentId(Uuid);
-
-impl CommentId {
-    /// A new id, ordered after the ones made before it.
-    pub fn now_v7() -> Self {
-        Self(Uuid::now_v7())
-    }
-
-    /// The id that is this UUID. Nothing checks that a comment has it.
-    pub const fn from_uuid(id: Uuid) -> Self {
-        Self(id)
-    }
-
-    pub const fn as_uuid(self) -> Uuid {
-        self.0
-    }
-}
-
-impl fmt::Display for CommentId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.0, f)
-    }
-}
-
-/// Parses what [`Uuid::parse_str`] does: hyphenated or not, in either case.
-impl FromStr for CommentId {
-    type Err = uuid::Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        s.parse().map(CommentId)
-    }
-}
-
-/// The id of a task's link to a remote item (ADR 0038): a `UUIDv7`, written like a
-/// [`TaskId`], and a type of its own. `Default` is the nil UUID, which names no link.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
-)]
-#[serde(transparent)]
-#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
-pub struct LinkId(Uuid);
-
-impl LinkId {
-    /// A new id, ordered after the ones made before it.
-    pub fn now_v7() -> Self {
-        Self(Uuid::now_v7())
-    }
-
-    /// The id that is this UUID. Nothing checks that a link has it.
-    pub const fn from_uuid(id: Uuid) -> Self {
-        Self(id)
-    }
-
-    pub const fn as_uuid(self) -> Uuid {
-        self.0
-    }
-}
-
-impl fmt::Display for LinkId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.0, f)
-    }
-}
-
-/// Parses what [`Uuid::parse_str`] does: hyphenated or not, in either case.
-impl FromStr for LinkId {
-    type Err = uuid::Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        s.parse().map(LinkId)
-    }
-}
 
 /// A label of a project. Names are unique in their project, ignoring ASCII case, and keep
 /// the spelling they were created with. Two projects can each have a label with the same
@@ -836,6 +603,7 @@ mod double_option;
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use uuid::Uuid;
 
     use super::*;
 

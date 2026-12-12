@@ -29,6 +29,7 @@ const WIRE_FILES: &[&str] = &[
     "crates/nudo-core/src/model.rs",
     "crates/nudo-core/src/model/comment.rs",
     "crates/nudo-core/src/model/dependencies.rs",
+    "crates/nudo-core/src/model/ids.rs",
     "crates/nudo-core/src/model/link_kind.rs",
     "crates/nudo-core/src/model/notes.rs",
     "crates/nudo-core/src/model/stage.rs",
@@ -219,12 +220,26 @@ fn deserialize_types(src: &str) -> Vec<String> {
             open = (open + line.matches('[').count()).saturating_sub(line.matches(']').count());
             continue;
         }
-        if let Some(name) = pub_type_name(line).filter(|_| derives_deserialize(&attributes)) {
+        // `pub struct $name` inside a macro is a template: the `uuid_id!` calls name the types.
+        if let Some(name) =
+            pub_type_name(line).filter(|_| derives_deserialize(&attributes) && !line.contains('$'))
+        {
+            types.push(name.to_string());
+        }
+        if let Some(name) = uuid_id_name(line) {
             types.push(name.to_string());
         }
         attributes.clear();
     }
     types
+}
+
+/// The id type that a `uuid_id!` call defines, from its `Name, "word"` line (`model/ids.rs`).
+/// Every id derives `Deserialize` there.
+fn uuid_id_name(line: &str) -> Option<&str> {
+    let (name, word) = line.split_once(", ")?;
+    let is_word = word.starts_with('"') && word.ends_with('"');
+    (is_word && name.chars().all(|c| c.is_ascii_alphanumeric())).then_some(name)
 }
 
 /// The name of the `pub struct` or `pub enum` that `line` declares.
