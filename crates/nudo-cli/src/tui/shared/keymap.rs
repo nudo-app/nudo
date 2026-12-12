@@ -141,7 +141,7 @@ pub const PAGE: isize = 10;
 /// The same page as a count of lines, for the places that only scroll forward.
 pub const PAGE_LINES: usize = PAGE.unsigned_abs();
 
-/// Whether a key waits in [`crate::tui::runtime::worker::InputQueue`] for the writes before it. Every
+/// Whether a key waits in [`crate::tui::runtime::input_queue::InputQueue`] for the writes before it. Every
 /// row of [`BINDINGS`] states it, so a new action cannot leave it out.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Writes {

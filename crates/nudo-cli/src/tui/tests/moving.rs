@@ -1,5 +1,5 @@
 use super::*;
-use crate::tui::runtime::effect::Loaded;
+use crate::tui::runtime::load::Loaded;
 
 fn open_move(app: &mut App, id: TaskId) {
     select(app, id);

@@ -7,7 +7,7 @@ use super::screens::{assert_screen, standard};
 use super::*;
 use crate::tui::app::frame_map::HeaderButton;
 use crate::tui::app::{DashboardScope, DashboardTab, Stats, StatsState};
-use crate::tui::runtime::effect::Load;
+use crate::tui::runtime::load::Load;
 use crate::tui::runtime::stats::StatsQuery;
 
 /// `count` completions at noon, `back` days before today.

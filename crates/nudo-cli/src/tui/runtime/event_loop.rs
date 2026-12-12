@@ -17,11 +17,12 @@ use chrono::NaiveDate;
 use nudo_core::model::TaskId;
 use ratatui::crossterm::event::Event;
 
+use super::input_queue::InputQueue;
 use super::late_reply::LateReply;
 use super::live::LiveEvent;
 use super::msg::{Background, BgMsg};
 use super::state::State;
-use super::worker::{InputQueue, Worker};
+use super::worker::Worker;
 use super::write;
 use crate::error::{Error, Result};
 use crate::theme::Loaded;

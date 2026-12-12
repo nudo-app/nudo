@@ -18,7 +18,7 @@ const FILE_CAP: usize = 600;
 /// (the test asks for it once the file is more than [`SLACK`] lines under). A file back
 /// within the cap leaves the list. A file that is split or moved is replaced here by its
 /// parts over the cap, with their counts.
-const BUDGETS: &[(&str, usize)] = &[("crates/nudo-cli/src/tui/runtime/worker.rs", 673)];
+const BUDGETS: &[(&str, usize)] = &[];
 
 /// The TUI's view: one module per panel, none of them over [`VIEW_FILE_CAP`].
 const VIEW_DIR: &str = "crates/nudo-cli/src/tui/view";

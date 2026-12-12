@@ -420,7 +420,7 @@ pub fn is_interrupt(key: KeyEvent) -> bool {
 
 impl App {
     /// Whether the key must wait for the writes before it, see
-    /// [`crate::tui::runtime::worker::InputQueue`]. Only the keys that end an input or a
+    /// [`crate::tui::runtime::input_queue::InputQueue`]. Only the keys that end an input or a
     /// popup can write there, and a search is only read. A key that does nothing never
     /// waits.
     pub fn key_may_write(&self, key: KeyEvent) -> bool {

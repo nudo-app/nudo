@@ -529,7 +529,9 @@ fn an_unchanged_or_blank_comment_from_the_editor_sends_nothing() {
 fn the_editor_opens_a_comment_with_its_own_file_and_notice() {
     let mut f = fixture();
     let ids = open_with_comments(&mut f, &["a\nb"]);
-    let target = crate::tui::EditorTarget::of(&f.app, InEditor::Comment(ids[0]), "vi").unwrap();
+    let target =
+        crate::tui::runtime::editor::EditorTarget::of(&f.app, InEditor::Comment(ids[0]), "vi")
+            .unwrap();
     assert_eq!(target.text, "a\nb");
     assert!(
         target.prefix.starts_with("nudo-") && target.prefix.ends_with("-comment-"),
@@ -539,7 +541,11 @@ fn the_editor_opens_a_comment_with_its_own_file_and_notice() {
     assert!(target.notice.contains("comment"), "{}", target.notice);
 
     // A comment a reload took away has nothing to open.
-    let gone = crate::tui::EditorTarget::of(&f.app, InEditor::Comment(CommentId::now_v7()), "vi");
+    let gone = crate::tui::runtime::editor::EditorTarget::of(
+        &f.app,
+        InEditor::Comment(CommentId::now_v7()),
+        "vi",
+    );
     assert!(
         matches!(gone, Err(crate::error::Error::Invalid(why)) if why == "comment not found"),
         "no editor"
