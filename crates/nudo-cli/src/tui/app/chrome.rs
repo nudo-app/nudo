@@ -428,9 +428,18 @@ impl App {
     }
 
     /// Whether an open task in the list's rows, the open task or one of its subtasks in the
-    /// detail, is in a stage whose symbol blinks in its project.
+    /// detail, is in a stage whose symbol blinks in its project; or the dashboard's Factory
+    /// tab shows a stage that blinks.
     fn has_blinking_task(&self) -> bool {
         let theme = self.chrome.theme();
+        let factory = self.dashboard().scope().is_some()
+            && self.dashboard().tab() == super::DashboardTab::Factory
+            && self
+                .factory_stages()
+                .is_some_and(|f| f.stages.iter().any(|def| theme.stage(Some(def)).1));
+        if factory {
+            return true;
+        }
         let blinks = |t: &Task| {
             !t.is_completed()
                 && t.stage

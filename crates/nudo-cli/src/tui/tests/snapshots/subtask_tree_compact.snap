@@ -21,6 +21,6 @@ description: "56x22: `due today` with four subtasks joined to it by tree lines, 
 |  ⏷ Upcoming  1                                         |
 |   ○ next week                                          |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  a add  x done  d due  e edit  n notes  del delete     |
-|  → open  tab view  s search  c completed        ? help |
+|  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes |
+|  del delete  ? help                                    |
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

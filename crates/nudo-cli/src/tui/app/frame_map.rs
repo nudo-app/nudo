@@ -71,6 +71,9 @@ pub struct FrameMap {
     /// How the input in the footer was laid out (its first visible row and its wrap),
     /// when one was drawn.
     pub input: Option<InputDrawn>,
+    /// Where the rows of the text of the input in the footer are, when one was drawn: a
+    /// click there moves its cursor.
+    pub input_area: Option<Rect>,
     /// First visible row of the project or the label picker, when it was drawn.
     pub picker_scroll: Option<usize>,
     /// How far the help popup is scrolled and can be, when it was drawn.
@@ -272,7 +275,7 @@ pub enum DetailButton {
     Edit(CommentId),
     /// Asks before deleting a comment, as `del` does.
     Delete(CommentId),
-    /// Opens a reply to a comment, as `R` does.
+    /// Opens a reply to a comment, as `r` does.
     Reply(CommentId),
     /// Picks the option number `option` (counted from 0) of the open question `question`, as
     /// its digit does; a second click takes the pick off.

@@ -5,13 +5,13 @@ description: "100x13: too short for every view: the logo block scrolls off to ke
 | ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
-|│  All                       7 ││ ⏷ Overdue  1                                                     █|
-|│───────────────────────────── │▐  ○ late one                                                      █|
-|│  Inbox                       │▐    ◷ 15 Oct                                                      │|
-|│───────────────────────────── ││                                                                  │|
-|│▌ nudo                      5 ││ ⏷ Today  2                                                       │|
+|│  Upcoming                  2 ││ ⏷ Overdue  1                                                     █|
+|│  All                       7 │▐  ○ late one                                                      █|
+|│───────────────────────────── │▐    ◷ 15 Oct                                                      │|
+|│  Inbox                       ││                                                                  │|
+|│───────────────────────────── ││ ⏷ Today  2                                                       │|
+|│▌ nudo                      5 ││  ○ due today                                                   ⏶ │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  a add  x done  d due  e edit  n notes  del delete  → open  tab view  s search  c completed        |
-|  q quit                                                                                     ? help |
+|  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes  del delete  ? help                         |
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

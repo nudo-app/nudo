@@ -659,7 +659,7 @@ fn a_filter_of_spaces_is_no_search() {
     assert_eq!(f.app.list().done(), CompletedFilter::All);
     search(&mut f, " ");
     f.app.handle_key(key(KeyCode::Enter));
-    assert!(!f.app.hint_context(true).filtered, "nothing to clear");
+    assert!(!f.app.hint_context().filtered, "nothing to clear");
     let header = render(&mut f.app, 80, 24);
     assert!(!header.contains("/ "), "{header}");
     assert_eq!(

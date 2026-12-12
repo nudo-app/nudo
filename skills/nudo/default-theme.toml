@@ -22,7 +22,7 @@ success = { dark = "#00d75f", light = "#00af00" }
 glow = { dark = [231, 195, 159, 123, 87], light = [17, 19, 21, 27, 33] }
 
 # How far each surface moves from the terminal's background toward white (dark backgrounds)
-# or black (light ones), as a fraction of the way, when the terminal told its background and
+# or black (light ones), as a fraction of the way (one for both, or `{ dark = x, light = y }`), when the terminal told its background and
 # shows 24-bit colour. Without one: `fallback` with 24-bit colour, else `fallback_256`, else
 # `fallback` mapped to the 256-colour palette. `fallback_fg` is the text of a pill then, for
 # the pills that do not pick black or white by contrast (done).
@@ -73,9 +73,9 @@ fallback_256 = { dark = 237, light = 254 }
 # Its `fallback` is also how far off the terminal's background it is taken to be when the
 # terminal did not tell it, for what a popup darkens behind it.
 [surfaces.popup]
-amount = 0.06
-fallback = { dark = "#2c2d33", light = "#ebebeb" }
-fallback_256 = { dark = 236, light = 255 }
+amount = { dark = 0.06, light = 0.12 }
+fallback = { dark = "#2c2d33", light = "#dcdcdc" }
+fallback_256 = { dark = 236, light = 253 }
 
 [markdown]
 heading = { fg = "accent", bold = true }

@@ -414,6 +414,17 @@ mod tests {
     }
 
     #[test]
+    fn a_surface_amount_can_differ_with_the_mode() {
+        let dir = themes(&[(
+            "split",
+            "extends = \"default\"\n[surfaces.pill]\namount = { dark = 0.3, light = 0.4 }\n",
+        )]);
+        let loaded = load_name(&dir, "split").unwrap();
+        assert_eq!(loaded.dark.surfaces.pill.amount, 0.3);
+        assert_eq!(loaded.light.surfaces.pill.amount, 0.4);
+    }
+
+    #[test]
     fn a_chain_is_merged_from_the_far_end() {
         let dir = themes(&[
             ("a", "extends = \"b\"\n[palette]\ndim = \"blue\"\n"),

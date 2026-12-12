@@ -107,6 +107,7 @@ fn a_server_below_level_12_says_it_cannot_configure_stages() {
     for c in ['i', 'b', 'a', 'd', 'j', 'k'] {
         assert_eq!(f.press(KeyCode::Char(c)), None, "{c}");
     }
+    assert_eq!(f.press(KeyCode::Backspace), None);
     assert_eq!(f.press(KeyCode::Enter), None);
     assert_eq!(f.app.modal(), &Modal::None);
 }
@@ -144,11 +145,77 @@ fn with_a_factory_each_stage_is_a_row_with_its_name_blink_and_open_tasks() {
 }
 
 #[test]
+fn the_mark_of_a_stage_that_blinks_empties_in_the_off_phase() {
+    use crate::tui::shared::anim::BlinkPhase;
+    let mut f = opened(&all());
+    let now = std::time::Instant::now();
+    assert!(
+        f.app.blink_wait(now).is_some(),
+        "the tab keeps the blink ticking"
+    );
+    let line = |f: &mut Fixture, name: &str| {
+        let screen = f.screen();
+        let row = screen
+            .lines()
+            .find(|l| l.contains(name))
+            .unwrap()
+            .to_owned();
+        row.trim_start().chars().next().unwrap()
+    };
+    f.app.set_blink_phase(BlinkPhase::Off);
+    assert_eq!(line(&mut f, "in progress"), '○');
+    assert_eq!(line(&mut f, "ready"), '●');
+    f.app.set_blink_phase(BlinkPhase::On);
+    assert_eq!(line(&mut f, "in progress"), '●');
+    // Without a stage that blinks, nothing ticks.
+    let steady: Vec<StageDef> = (all().into_iter())
+        .map(|s| StageDef { blink: false, ..s })
+        .collect();
+    let f = opened(&steady);
+    assert!(f.app.blink_wait(now).is_none());
+}
+
+#[test]
 fn i_applies_the_template_after_the_mandatory_stages_and_only_once() {
     let mut f = opened(&StageDef::MANDATORY);
     assert_eq!(f.press(KeyCode::Char('i')), sent(&f, all()));
     configure(&mut f, &all());
     assert_eq!(f.press(KeyCode::Char('i')), None, "nothing is left to add");
+    assert_eq!(f.app.modal(), &Modal::None, "nor anything to ask");
+    assert_eq!(status(&f), Some("The stages are the template already"));
+}
+
+#[test]
+fn i_on_stages_of_its_own_asks_and_puts_the_template_in_their_place() {
+    let qa = StageId::parse("qa").unwrap();
+    let mut mine = stage_list::added(&all(), StageId::OPEN, qa).unwrap();
+    mine[0].name = Some("Backlog".into());
+    mine.retain(|s| s.id != StageId::READY);
+    let mut f = opened(&mine);
+    let late = f.late;
+    stage_tasks(&mut f, &[(late, qa)]);
+    // `n` leaves the stages alone.
+    assert_eq!(f.press(KeyCode::Char('i')), None);
+    assert!(
+        f.screen().contains("Replace the stages of"),
+        "{}",
+        f.screen()
+    );
+    assert_eq!(f.press(KeyCode::Char('n')), None);
+    assert_eq!(f.app.modal(), &Modal::None);
+    // `y` sends the template whole, the mandatory stages as the template has them, and leaves the
+    // tasks of the stages that go with no stage.
+    f.press(KeyCode::Char('i'));
+    assert_eq!(
+        f.press(KeyCode::Char('y')),
+        Some(Effect::SetStages {
+            project: f.nudo,
+            set: SetStages {
+                stages: all(),
+                moves: BTreeMap::from([(qa, None)]),
+            },
+        })
+    );
 }
 
 #[test]
@@ -294,8 +361,8 @@ fn k_and_j_move_the_stage_without_limits_and_do_nothing_at_the_ends() {
 }
 
 #[test]
-fn d_on_a_mandatory_stage_deletes_nothing_and_says_why() {
-    for key in [KeyCode::Char('d'), KeyCode::Delete] {
+fn deleting_a_mandatory_stage_deletes_nothing_and_says_why() {
+    for key in [KeyCode::Backspace, KeyCode::Delete] {
         let mut f = opened(&all());
         assert_eq!(f.press(key), None);
         assert_eq!(f.app.modal(), &Modal::None);
@@ -312,7 +379,7 @@ fn d_on_a_mandatory_stage_deletes_nothing_and_says_why() {
 
 #[test]
 fn deleting_a_stage_with_no_tasks_asks_first() {
-    for key in [KeyCode::Char('d'), KeyCode::Delete] {
+    for key in [KeyCode::Backspace, KeyCode::Delete] {
         let mut f = opened(&all());
         goto(&mut f, StageId::READY);
         assert_eq!(f.press(key), None);
@@ -323,7 +390,7 @@ fn deleting_a_stage_with_no_tasks_asks_first() {
     }
     let mut f = opened(&all());
     goto(&mut f, StageId::READY);
-    f.press(KeyCode::Char('d'));
+    f.press(KeyCode::Backspace);
     assert_eq!(f.press(KeyCode::Char('n')), None);
     assert_eq!(f.app.modal(), &Modal::None);
 }
@@ -334,7 +401,7 @@ fn deleting_a_stage_with_tasks_asks_where_they_go() {
     let (late, today) = (f.late, f.today);
     stage_tasks(&mut f, &[(late, StageId::READY), (today, StageId::READY)]);
     goto(&mut f, StageId::READY);
-    assert_eq!(f.press(KeyCode::Char('d')), None);
+    assert_eq!(f.press(KeyCode::Backspace), None);
     let Modal::Pick(picker) = f.app.modal() else {
         panic!("a picker, not {:?}", f.app.modal());
     };
@@ -385,7 +452,7 @@ fn the_tasks_of_a_deleted_stage_can_be_left_with_no_stage() {
     let late = f.late;
     stage_tasks(&mut f, &[(late, StageId::READY)]);
     goto(&mut f, StageId::READY);
-    f.press(KeyCode::Char('d'));
+    f.press(KeyCode::Backspace);
     type_text(&mut f, "no stage");
     assert_eq!(
         f.press(KeyCode::Enter),
@@ -398,7 +465,7 @@ fn the_tasks_of_a_deleted_stage_can_be_left_with_no_stage() {
         })
     );
     // Esc leaves everything as it was.
-    f.press(KeyCode::Char('d'));
+    f.press(KeyCode::Backspace);
     assert_eq!(f.press(KeyCode::Esc), None);
     assert_eq!(f.app.modal(), &Modal::None);
 }
@@ -428,7 +495,7 @@ fn only_the_keys_that_send_the_stages_wait_for_the_writes_before_them() {
     }
     for code in [
         KeyCode::Char('a'),
-        KeyCode::Char('d'),
+        KeyCode::Backspace,
         KeyCode::Down,
         KeyCode::Down,
         KeyCode::Enter,
@@ -443,7 +510,9 @@ fn only_the_keys_that_send_the_stages_wait_for_the_writes_before_them() {
 fn the_footer_lists_the_keys_of_the_tab() {
     let mut f = opened(&all());
     let screen = f.screen();
-    for hint in ["rename", "blink", "add", "move", "delete", "template"] {
+    for hint in [
+        "navigate", "rename", "blink", "add", "reorder", "delete", "template",
+    ] {
         assert!(screen.contains(hint), "{hint}: {screen}");
     }
 }
@@ -454,7 +523,7 @@ fn a_reload_renames_the_stages_the_open_picker_offers() {
     let late = f.late;
     stage_tasks(&mut f, &[(late, StageId::READY)]);
     goto(&mut f, StageId::READY);
-    f.press(KeyCode::Char('d'));
+    f.press(KeyCode::Backspace);
     let mut renamed = all();
     renamed[0].name = Some("Backlog".into());
     configure(&mut f, &renamed);

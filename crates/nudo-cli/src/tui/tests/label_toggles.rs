@@ -610,6 +610,18 @@ fn a_failed_add_brings_its_text_back_into_the_input_parked_behind_the_popup() {
 }
 
 #[test]
+fn a_click_on_the_input_under_the_popup_closes_the_popup() {
+    let mut f = adding(&[("bug", 3)]);
+    type_and_draw(&mut f, "keep me");
+    to_more(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    assert!(matches!(f.app.modal(), Modal::AddLabels { .. }));
+    let area = f.app.frame_map().input_area.unwrap();
+    click(&mut f.app, (area.x + 3, area.y));
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "keep me"));
+}
+
+#[test]
 fn a_created_label_can_be_unchecked_and_checked_again_in_the_row() {
     let mut f = adding(&[("bug", 3)]);
     to_more(&mut f);

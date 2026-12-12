@@ -5,16 +5,16 @@ description: "100x16: the list with the short id of every task, before its title
 | ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
-|│───────────────────────────── ││ ⏷ Overdue  1                                                     █|
-|│  Today                     3 │▐  ○ [abc100] late one                                             █|
-|│  Upcoming                  2 │▐    ◷ 15 Oct                                                      █|
-|│  All                       7 ││                                                                  █|
-|│───────────────────────────── ││ ⏷ Today  2                                                       │|
-|│  Inbox                       ││  ○ [abc101] due today                                          ⏶ │|
-|│───────────────────────────── ││  ╰──○ [abc102] a subtask                                         │|
-|│▌ nudo                      5 ││                                                                  │|
+|│  ● host:7878                 ││ ⏷ Overdue  1                                                     █|
+|│───────────────────────────── │▐  ○ [abc100] late one                                             █|
+|│  Today                     3 │▐    ◷ 15 Oct                                                      █|
+|│  Upcoming                  2 ││                                                                  █|
+|│  All                       7 ││ ⏷ Today  2                                                       █|
+|│───────────────────────────── ││  ○ [abc101] due today                                          ⏶ │|
+|│  Inbox                       ││  ╰──○ [abc102] a subtask                                         │|
+|│───────────────────────────── ││                                                                  │|
+|│▌ nudo                      5 ││ ⏷ Upcoming  1                                                    │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  a add  x done  d due  e edit  n notes  del delete  → open  tab view  s search  c completed        |
-|  q quit                                                                                     ? help |
+|  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes  del delete  ? help                         |
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

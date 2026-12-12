@@ -101,6 +101,31 @@ pub(super) fn add_row(app: &mut App, event: MouseEvent) {
     }
 }
 
+/// A press on the text of the input in the footer moves its cursor there, and the focus
+/// back to the text from a button. Whether it was on the text. Not under the labels popup,
+/// which a press outside closes (ADR 0086).
+pub(super) fn input_text(app: &mut App, event: MouseEvent) -> bool {
+    if event.kind != MouseEventKind::Down(MouseButton::Left) {
+        return false;
+    }
+    let at = Position::new(event.column, event.row);
+    let Some(area) = app.frame_map().input_area.filter(|a| a.contains(at)) else {
+        return false;
+    };
+    let (row, column) = (at.y - area.y, (at.x - area.x).saturating_sub(1));
+    let mut modal = app.take_modal();
+    let clicked = match &mut modal {
+        Modal::Input(input) => {
+            input.field.click(usize::from(row), usize::from(column));
+            input.focus_chip(None);
+            true
+        }
+        _ => false,
+    };
+    app.open(modal);
+    clicked
+}
+
 /// Whether the event is on the row of the sidebar's search, which is typing in it: the row
 /// above the lines of the last frame.
 pub(super) fn on_sidebar_field(app: &App, event: MouseEvent) -> bool {

@@ -93,6 +93,8 @@ fn resolve_surface(
     let surface = Surface {
         amount: file
             .amount
+            .as_ref()
+            .map(|a| *a.pick(light))
             .ok_or_else(|| fl!("theme-detail-missing-key", key = format!("{path}.amount")))?,
         fallback: optional(&file.fallback, "fallback")?,
         fallback_256: optional(&file.fallback_256, "fallback_256")?,

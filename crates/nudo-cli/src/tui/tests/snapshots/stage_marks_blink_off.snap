@@ -17,10 +17,10 @@ description: "100x22: all four show `○`; `in-progress` and `on-review` in thei
 |│  Inbox                       ││                                                                  █|
 |│───────────────────────────── ││ ⏷ Upcoming  1                                                    █|
 |│▌ nudo                      5 ││  ○ next week                                                     █|
-|│  other                     2 ││    ϟ ready ◷ Sat                                                 │|
+|│  other                     2 ││    ϟ ready ◷ Sat                                                 █|
 |│                              ││                                                                  │|
+|│                              ││ ⏷ No date  1                                                     │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  a add  x done  d due  e edit  n notes  del delete  → open  tab view  s search  c completed        |
-|  q quit                                                                                     ? help |
+|  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes  del delete  ? help                         |
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

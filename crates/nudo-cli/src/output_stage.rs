@@ -118,7 +118,7 @@ mod tests {
         assert_eq!(lines[1], "open         Backlog      5fffff  008787");
         assert_eq!(lines[2], "needs-input  needs input  ff8787  d70000");
         assert_eq!(lines[5], "in-progress  in progress  5fafff  005fd7  blinks");
-        assert_eq!(lines[6], "on-review    in review    ffff00  -       blinks");
+        assert_eq!(lines[6], "on-review    in review    ff87d7  -       blinks");
     }
 
     #[test]

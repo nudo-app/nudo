@@ -146,7 +146,7 @@ impl StageDef {
         StageId::PLANNING,
         Rgb::new(0xff, 0xff, 0x00),
         Rgb::new(0xaf, 0x87, 0x00),
-        false,
+        true,
     );
     const READY: Self = Self::plain(
         StageId::READY,
@@ -162,8 +162,8 @@ impl StageDef {
     );
     const ON_REVIEW: Self = Self::plain(
         StageId::ON_REVIEW,
-        Rgb::new(0xff, 0xff, 0x00),
-        Rgb::new(0xaf, 0x87, 0x00),
+        Rgb::new(0xff, 0x87, 0xd7),
+        Rgb::new(0xaf, 0x00, 0x87),
         true,
     );
 
@@ -348,10 +348,10 @@ mod tests {
         let expected = [
             ("open", "5fffff", "008787", false),
             ("needs-input", "ff8787", "d70000", false),
-            ("planning", "ffff00", "af8700", false),
+            ("planning", "ffff00", "af8700", true),
             ("ready", "00d75f", "00af00", false),
             ("in-progress", "5fafff", "005fd7", true),
-            ("on-review", "ffff00", "af8700", true),
+            ("on-review", "ff87d7", "af0087", true),
         ];
         assert_eq!(seen.len(), expected.len());
         for (seen, (id, dark, light, blink)) in seen.iter().zip(expected) {

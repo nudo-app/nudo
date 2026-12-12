@@ -10,11 +10,11 @@ description: "100x16: the list alone after `b`, with the button that shows the s
 |▐    ◷ 15 Oct                                                                                      █|
 |                                                                                                   █|
 |  ⏷ Today  2                                                                                       █|
-|   ○ due today                                                                                   ⏶  |
-|   ╰──○ a subtask                                                                                   |
+|   ○ due today                                                                                   ⏶ █|
+|   ╰──○ a subtask                                                                                  █|
 |                                                                                                    |
 |  ⏷ Upcoming  1                                                                                     |
+|   ○ next week                                                                                      |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  a add  x done  d due  e edit  n notes  del delete  → open  tab view  s search  c completed        |
-|  q quit                                                                                     ? help |
+|  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes  del delete  ? help                         |
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

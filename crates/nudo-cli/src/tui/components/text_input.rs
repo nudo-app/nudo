@@ -195,6 +195,22 @@ impl TextInput {
         self.insert_within_limit(&line);
     }
 
+    /// Moves the cursor to where a click landed: `row` of the rows the last frame showed
+    /// and `column` of the text after the margin (the prompt's columns count on the first
+    /// row). Past the end of a row it goes to its end; past the last row, to the end of the
+    /// text; on the prompt, to the start.
+    pub fn click(&mut self, row: usize, column: usize) {
+        let (start, width) = self.wrap.unwrap_or((0, usize::MAX));
+        let positions = input_positions(&self.text, start, width);
+        let target = self.scroll + row;
+        let on_row = || positions.iter().filter(|p| p.1 == target);
+        self.cursor = on_row()
+            .rfind(|p| p.2 <= column)
+            .or_else(|| on_row().next())
+            .map_or(self.text.len(), |p| p.0);
+        self.goal_column = None;
+    }
+
     /// Takes in how the frame that drew it laid it out (see [`TextInput::lines`]): the
     /// first row it showed, and the wrap that `Up` and `Down` then move by.
     pub fn drawn(&mut self, drawn: InputDrawn) {
@@ -747,6 +763,26 @@ mod tests {
             width: 10,
         });
         field
+    }
+
+    #[test]
+    fn a_click_puts_the_cursor_where_it_lands_on_the_rows_the_last_frame_drew() {
+        // Rows: "P: hello " / "world " / "日本語x".
+        let mut field = drawn(TextInput::new("hello world 日本語x"));
+        // On the first row the prompt's columns count: column 4 is the "e".
+        field.click(0, 4);
+        assert_eq!(field.cursor(), 1);
+        // On the prompt, the start.
+        field.click(0, 1);
+        assert_eq!(field.cursor(), 0);
+        // Column 2 of the second row is the "r".
+        field.click(1, 2);
+        assert_eq!(field.cursor(), 8);
+        // Past the end of a row, its last position; past the last row, the end of the text.
+        field.click(1, 9);
+        assert_eq!(field.cursor(), 11);
+        field.click(5, 0);
+        assert_eq!(field.cursor(), field.text().len());
     }
 
     #[test]

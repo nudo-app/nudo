@@ -220,7 +220,7 @@ fn the_reply_button_at_the_right_of_a_byline_opens_the_reply_to_its_comment() {
 fn r_opens_the_reply_to_the_highlighted_comment_and_sends_it() {
     let mut f = asking(127, 64);
     highlight(&mut f, NEVER_MIND);
-    assert_eq!(f.press(KeyCode::Char('R')), None);
+    assert_eq!(f.press(KeyCode::Char('r')), None);
     assert!(matches!(f.app.modal(), Modal::Input(i) if i.kind == InputKind::Reply(id(NEVER_MIND))));
     let screen = f.screen();
     assert!(screen.contains("Reply"), "{screen}");
@@ -238,15 +238,26 @@ fn r_opens_the_reply_to_the_highlighted_comment_and_sends_it() {
 }
 
 #[test]
+fn a_highlighted_comment_offers_only_its_keys() {
+    let mut f = asking(127, 64);
+    highlight(&mut f, NEVER_MIND);
+    let hints: Vec<String> = crate::tui::view::hints::footer_hints(f.app.hint_context())
+        .into_iter()
+        .map(|(key, what)| format!("{key} {what}"))
+        .collect();
+    assert_eq!(hints[1..], ["e edit", "r reply", "del delete"]);
+}
+
+#[test]
 fn a_reply_that_is_given_up_comes_back_as_a_draft() {
     let mut f = asking(127, 64);
     highlight(&mut f, SHIP);
-    f.press(KeyCode::Char('R'));
+    f.press(KeyCode::Char('r'));
     type_text(&mut f.app, "let me think");
     f.press(KeyCode::Esc);
     assert!(f.app.has_draft(DraftKey::Reply(id(SHIP))));
     assert!(!f.app.has_draft(DraftKey::Comment(f.today)));
-    f.press(KeyCode::Char('R'));
+    f.press(KeyCode::Char('r'));
     assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "let me think"));
 }
 
@@ -254,7 +265,7 @@ fn a_reply_that_is_given_up_comes_back_as_a_draft() {
 fn r_with_nothing_highlighted_does_nothing() {
     let mut f = asking(127, 64);
     f.screen();
-    assert_eq!(f.press(KeyCode::Char('R')), None);
+    assert_eq!(f.press(KeyCode::Char('r')), None);
     assert_eq!(*f.app.modal(), Modal::None);
 }
 

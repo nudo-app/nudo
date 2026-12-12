@@ -52,6 +52,7 @@ mod detail_section;
 mod detail_subtasks;
 mod detail_table;
 mod footer;
+mod footer_chips;
 mod header;
 mod header_filter;
 pub(in crate::tui) mod hints;
@@ -88,8 +89,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     let panels = Panels::new(app, screen.width);
     let header = Header::new(&header_props(app, panels.list()), screen.width);
     let footer = Footer::new(
-        // A detail put over the whole screen leaves the list nothing beside it for `c`.
-        &footer_props(app, panels.room_beside && !app.detail_maximized()),
+        &footer_props(app),
         screen.width,
         footer::max_rows(screen.height),
     );
@@ -133,14 +133,20 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         frame.set_cursor_position((x, footer_area.y + row));
     }
     map.add_chips = footer.chips(footer_area);
+    map.input_area = footer.input_area(footer_area);
     paint_band(
         frame.buffer_mut(),
         band_area,
         footer_area,
         app.chrome().theme(),
     );
-    footer.render(footer_area, frame.buffer_mut());
     let theme = app.chrome().theme();
+    // A question or an input in the footer holds every key as a popup does: what is above
+    // it darkens. The search is typed where it narrows the list, which stays in sight.
+    if matches!(app.modal(), Modal::Confirm(_)) || app.modal().is_footer_input() {
+        dim_behind(frame.buffer_mut(), main, theme);
+    }
+    footer.render(footer_area, frame.buffer_mut());
     // A popup darkens what is behind it, which it holds the keys of.
     if app.modal().is_popup() {
         dim_behind(frame.buffer_mut(), screen, theme);
@@ -429,7 +435,7 @@ impl TaskSource for App {
 }
 
 /// What the footer shows: the input or question that is open, a message, or the keys.
-fn footer_props(app: &App, beside: bool) -> FooterProps<'_> {
+fn footer_props(app: &App) -> FooterProps<'_> {
     let add_target = match app.modal() {
         Modal::Input(input) | Modal::AddLabels { input, .. } => app.add_target_name(input),
         _ => None,
@@ -439,7 +445,7 @@ fn footer_props(app: &App, beside: bool) -> FooterProps<'_> {
         status: app.chrome().status(),
         slow_write: app.chrome().slow_write(),
         ready: app.session().is_ready(),
-        hints: app.hint_context(beside),
+        hints: app.hint_context(),
         dashboard_hints: app.dashboard().is_open().then(|| {
             dashboard::hints(
                 app.dashboard().tab(),

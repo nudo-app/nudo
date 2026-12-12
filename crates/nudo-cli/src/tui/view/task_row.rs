@@ -1153,12 +1153,11 @@ mod tests {
         };
         let looks =
             |stage| [BlinkPhase::On, BlinkPhase::Off, BlinkPhase::Steady].map(|p| symbol(stage, p));
-        for stage in [StageId::IN_PROGRESS, StageId::ON_REVIEW, StageId::ON_REVIEW] {
+        for stage in [StageId::PLANNING, StageId::IN_PROGRESS, StageId::ON_REVIEW] {
             assert_eq!(looks(Some(stage)), ["● ", "○ ", "○ "], "{stage:?}");
         }
         for stage in [
             Some(StageId::OPEN),
-            Some(StageId::PLANNING),
             Some(StageId::READY),
             Some(StageId::NEEDS_INPUT),
             Some(StageId::UNKNOWN),

@@ -282,8 +282,8 @@ pub(in crate::tui) fn hints(tab: DashboardTab, on_server: bool) -> Vec<(&'static
         hints.push(("c", fl!("tui-dashboard-hint-color")));
         hints.push(("b", fl!("tui-dashboard-hint-blink")));
         hints.push(("a", fl!("tui-dashboard-hint-add")));
-        hints.push(("K J", fl!("tui-dashboard-hint-reorder")));
-        hints.push(("d", fl!("tui-dashboard-hint-delete")));
+        hints.push(("j k", fl!("tui-dashboard-hint-reorder")));
+        hints.push(("del", fl!("tui-dashboard-hint-delete")));
         hints.push(("i", fl!("tui-dashboard-hint-template")));
     }
     hints.push(("esc", fl!("tui-dashboard-hint-close")));

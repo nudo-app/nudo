@@ -610,9 +610,7 @@ tui-help-hint-scroll = ↑↓ でスクロール · esc で閉じる
 
 ## TUI: key hints in the footer
 
-tui-hint-tasks = タスク
-tui-hint-open = 開く
-tui-hint-view = ビュー
+tui-hint-navigate = 移動
 tui-hint-close = 閉じる
 tui-hint-clear = 解除
 tui-hint-done = 完了
@@ -624,6 +622,7 @@ tui-hint-edit = 編集
 tui-hint-rename = 名前変更
 tui-hint-due = 期限
 tui-hint-notes = メモ
+tui-hint-comment = コメント
 tui-hint-delete = 削除
 tui-hint-completed = 完了済み
 tui-hint-search = 検索
@@ -632,9 +631,9 @@ tui-hint-search-projects = プロジェクトを検索
 tui-search-hint = enter で保持 · esc で消去 · ↑↓ で結果を移動
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter で開く · esc で閉じる · ↑↓ で選択
-tui-hint-quit = 終了
 tui-hint-help = ヘルプ
-tui-hint-parent = 親
+tui-hint-reply = 返信
+tui-hint-reorder = 並べ替え
 
 ## TUI: help popup
 
@@ -669,7 +668,6 @@ tui-help-cycle-done = 完了済み：今日/昨日、すべて、なし…
 tui-help-factory = ファクトリービュー：ステージ別にタスクをグループ化
 tui-help-search = 検索（サイドバー: プロジェクト、esc で解除）
 tui-help-help = ヘルプ
-tui-help-reload = 再読み込み
 tui-help-sidebar = サイドバーの表示 / 非表示
 tui-help-maximize = パネルを全画面表示 / 戻す
 tui-help-ids = タスク ID の表示 / 非表示
@@ -842,7 +840,7 @@ error-too-many-stages = プロジェクトのステージは最大 { $max } 個�
 tui-factory-none = このプロジェクトにはまだファクトリーがありません。
 tui-factory-about = ファクトリーはタスクをステージごとにエージェントへ渡します。タスクは計画、作業、レビューの進行に合わせて次のステージへ進みます。どのプロジェクトにも open と needs input があり、テンプレートが残りを追加します。
 tui-factory-apply = このテンプレートを適用
-tui-factory-other-flows = a、d、k/j で作れるほかのフロー：
+tui-factory-other-flows = a、del、j/k で作れるほかのフロー：
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = サーバーはステージを設定できません。nudod を更新してください
@@ -850,6 +848,9 @@ tui-factory-open = 未完了 { $count }
 tui-factory-blink = 点滅
 tui-factory-mandatory = 「{ $name }」は必須です。どのプロジェクトにもあります
 tui-confirm-delete-stage = ステージ { $name } を削除しますか？ y/n
+# Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
+tui-confirm-reset-stages = { $name } のステージをテンプレートのものに置き換えますか？なくなるステージのタスクはステージなしになります。y/n
+tui-factory-template-already = ステージはすでにテンプレートどおりです
 tui-picker-no-stage = ステージなし
 tui-picker-stage-title = 「{ $name }」のタスクの移動先
 tui-picker-stage-hint = enter で移動して削除 · esc で取消
@@ -871,6 +872,6 @@ tui-color-invalid = 色ではありません：5fffff のような 16 進 6 桁
 # Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
 tui-color-both = 暗 #{ $dark } · 明 #{ $light }
 tui-dashboard-hint-add = 追加
-tui-dashboard-hint-reorder = 移動
+tui-dashboard-hint-reorder = 並べ替え
 tui-dashboard-hint-delete = 削除
 tui-dashboard-hint-template = テンプレート

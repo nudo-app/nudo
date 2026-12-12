@@ -343,7 +343,7 @@ impl App {
     /// Whether the key does anything before the first data has come.
     pub fn key_works_at_start(&self, key: KeyEvent) -> bool {
         self.key_quits(key)
-            || (keymap::action(key) == Some(Action::Reload)
+            || (keymap::action(key) == Some(Action::Reply)
                 && !matches!(self.session.load_state(), LoadState::Stopped(_)))
     }
 

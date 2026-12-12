@@ -13,12 +13,12 @@ description: "100x20: the list in the comfortable density, with the short id of 
 |│  Today                     3 ││                                                                  █|
 |│  Upcoming                  2 ││  ○ [abc101] due today                                          ⏶ █|
 |│  All                       7 ││  │                                                               █|
-|│───────────────────────────── ││  ╰──○ [abc102] a subtask                                         │|
+|│───────────────────────────── ││  ╰──○ [abc102] a subtask                                         █|
 |│  Inbox                       ││                                                                  │|
 |│───────────────────────────── ││ ⏷ Upcoming  1                                                    │|
 |│▌ nudo                      5 ││                                                                  │|
+|│  other                     2 ││  ○ [abc103] next week, with a title long enough to wrap onto     │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  a add  x done  d due  e edit  n notes  del delete  → open  tab view  s search  c completed        |
-|  q quit                                                                                     ? help |
+|  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes  del delete  ? help                         |
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

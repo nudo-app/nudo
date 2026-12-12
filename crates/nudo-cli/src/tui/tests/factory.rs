@@ -320,7 +320,7 @@ fn the_factory_has_no_search_and_ends_the_one_under_way() {
         assert_eq!(f.press(KeyCode::Char(key)), None);
         assert_eq!(*f.app.modal(), Modal::None);
     }
-    let hints = view::hints::footer_hints(f.app.hint_context(true));
+    let hints = view::hints::footer_hints(f.app.hint_context());
     assert!(hints.iter().all(|(key, _)| *key != "s"), "{hints:?}");
     // Off again, the search is back.
     f.press(KeyCode::Char('f'));

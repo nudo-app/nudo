@@ -100,7 +100,6 @@ actions! {
     /// Switches the factory view: the list grouped by stage.
     ToggleFactory,
     Search,
-    Reload,
     ToggleSidebar,
     /// Shows the focused panel, the list or the open task, over the whole screen, or back.
     Maximize,
@@ -213,13 +212,11 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Up], MoveUp, Writes::No),
     bind(&[KeyCode::PageDown], PageDown, Writes::No),
     bind(&[KeyCode::PageUp], PageUp, Writes::No),
-    bind(&[Left], FocusLeft, Writes::No).hint("←", || fl!("tui-hint-tasks")),
-    bind(&[Right], FocusRight, Writes::No).hint("→", || fl!("tui-hint-open")),
+    bind(&[Left], FocusLeft, Writes::No),
+    bind(&[Right], FocusRight, Writes::No),
     bind(&[Home], Top, Writes::No).help("home / end", || fl!("tui-help-top-bottom")),
     bind(&[End], Bottom, Writes::No),
-    bind(&[Tab], NextView, Writes::No)
-        .help("tab / ⇧tab", || fl!("tui-help-next-view"))
-        .hint("tab", || fl!("tui-hint-view")),
+    bind(&[Tab], NextView, Writes::No).help("tab / ⇧tab", || fl!("tui-help-next-view")),
     bind(&[BackTab], PrevView, Writes::No),
     bind(&[Char('1')], ViewToday, Writes::No).help("1 2 3 4", || fl!("tui-help-views")),
     bind(&[Char('2')], ViewUpcoming, Writes::No),
@@ -269,8 +266,11 @@ pub const BINDINGS: &[Binding] = &[
         .on_subtask(),
     bind(&[Char('C')], Comment, Writes::Maybe)
         .help("C", || fl!("tui-help-comment"))
+        .hint("C", || fl!("tui-hint-comment"))
         .on_subtask(),
-    bind(&[Char('R')], Reply, Writes::Maybe).help("R", || fl!("tui-help-reply")),
+    bind(&[Char('r')], Reply, Writes::Maybe)
+        .help("r", || fl!("tui-help-reply"))
+        .hint("r", || fl!("tui-hint-reply")),
     bind(&[Char('m')], Move, Writes::Maybe)
         .help("m", || fl!("tui-help-move-task"))
         .on_subtask(),
@@ -288,24 +288,20 @@ pub const BINDINGS: &[Binding] = &[
         .on_subtask(),
     bind(&[Char('j')], ReorderDown, Writes::No)
         .help("j / k", || fl!("tui-help-reorder"))
+        .hint("j k", || fl!("tui-hint-reorder"))
         .on_subtask(),
     bind(&[Char('k')], ReorderUp, Writes::No).on_subtask(),
     bind(&[Char('u')], Undo, Writes::Maybe).help("u", || fl!("tui-help-undo")),
-    bind(&[Char('c')], CycleDone, Writes::No)
-        .help("c", || fl!("tui-help-cycle-done"))
-        .hint("c", || fl!("tui-hint-completed")),
+    bind(&[Char('c')], CycleDone, Writes::No).help("c", || fl!("tui-help-cycle-done")),
     bind(&[Char('f')], ToggleFactory, Writes::No).help("f", || fl!("tui-help-factory")),
     bind(&[Char('s'), Char('/')], Search, Writes::No)
         .help("s | /", || fl!("tui-help-search"))
         .hint("s", || fl!("tui-hint-search")),
-    bind(&[Char('r')], Reload, Writes::No).help("r", || fl!("tui-help-reload")),
     bind(&[Char('b')], ToggleSidebar, Writes::No).help("b", || fl!("tui-help-sidebar")),
     bind(&[Char('z')], Maximize, Writes::No).help("z", || fl!("tui-help-maximize")),
     bind(&[Char('i')], ToggleIds, Writes::No).help("i", || fl!("tui-help-ids")),
     bind(&[Char('p')], Dashboard, Writes::No).help("p", || fl!("tui-help-dashboard")),
-    bind(&[Char('q')], Quit, Writes::Maybe)
-        .help("q", || fl!("tui-help-quit"))
-        .hint("q", || fl!("tui-hint-quit")),
+    bind(&[Char('q')], Quit, Writes::Maybe).help("q", || fl!("tui-help-quit")),
     bind(&[Char('?'), Char('h')], Help, Writes::No)
         .help("? | h", || fl!("tui-help-help"))
         .hint("?", || fl!("tui-hint-help")),
@@ -313,8 +309,16 @@ pub const BINDINGS: &[Binding] = &[
 
 /// The footer hints, left to right; a narrow footer drops them from the right.
 pub const HINTS: &[Action] = &[
-    Add, ToggleDone, Fold, EditDue, EditTitle, EditNotes, Delete, FocusRight, NextView, Search,
-    CycleDone, Quit,
+    Add,
+    ToggleDone,
+    Fold,
+    EditDue,
+    EditTitle,
+    EditNotes,
+    Comment,
+    Delete,
+    ReorderDown,
+    Search,
 ];
 
 /// The action bound to a key, if any. Modifiers are ignored, but for `ctrl+p`, which opens
@@ -387,7 +391,7 @@ pub const HELP: &[HelpGroup] = &[
     },
     HelpGroup {
         title: || fl!("tui-help-group-general"),
-        actions: &[Help, Reload, Quit],
+        actions: &[Help, Quit],
     },
 ];
 
@@ -457,7 +461,7 @@ mod tests {
 
     #[test]
     fn every_footer_hint_has_a_label() {
-        for action in HINTS.iter().chain([&Help, &Back, &FocusLeft]) {
+        for action in HINTS.iter().chain([&Help, &Back]) {
             assert!(action.hint().is_some(), "{action:?}");
         }
     }

@@ -29,6 +29,6 @@ description: "40x30: `due today` alone over the whole width with icons, the list
 |│ NOTES ╰─────────────────────────────  |
 |                                        |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  esc close  ← tasks  a add  x done     |
-|  d due  e edit  n notes         ? help |
+|  ↑↓ ←→ navigate  x done  d due  e edit |
+|  n notes  C comment  ? help            |
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

@@ -4,7 +4,7 @@
 use nudo_core::model::{Task, TaskId};
 use ratatui::crossterm::event::KeyEvent;
 
-use super::{App, DetailItem, Modal, Row, RowId, View};
+use super::{App, DetailItem, Modal, Row, RowId, SectionKey, View};
 use crate::tui::shared::keymap::{self, Action};
 
 /// Where the user is, to tell afterwards whether they moved on.
@@ -38,7 +38,7 @@ pub enum Target {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(
     clippy::struct_excessive_bools,
-    reason = "four independent facts the footer hints depend on, not a state machine"
+    reason = "independent facts the footer hints depend on, not a state machine"
 )]
 pub struct HintContext {
     pub focus: Focus,
@@ -48,17 +48,17 @@ pub struct HintContext {
     pub task_open: bool,
     /// The view is a project that can be deleted.
     pub project_deletable: bool,
-    /// The open task is a subtask whose parent the view lists.
-    pub to_parent: bool,
-    /// The list is visible beside the detail, so the completed filter applies.
-    pub beside: bool,
     /// The list is grouped by stage, which has no search.
     pub factory: bool,
+    /// A comment of the open task is highlighted, with the keys on the open task.
+    pub comment: bool,
+    /// `j`/`k` can move the task selected in the list.
+    pub reorderable: bool,
 }
 
 impl App {
     /// The state of the keys, for the footer to offer only those that do something.
-    pub fn hint_context(&self, beside: bool) -> HintContext {
+    pub fn hint_context(&self) -> HintContext {
         let target = match self.list.selected_row() {
             Some(Row::Section { collapsed, .. }) if self.focus != Focus::Detail => {
                 Target::Section {
@@ -77,10 +77,32 @@ impl App {
             filtered: self.search_active(),
             task_open: self.detail_open(),
             project_deletable: self.deletable_project().is_some(),
-            to_parent: self.back_to_parent().is_some(),
-            beside,
             factory: self.list.factory(),
+            comment: self.focus == Focus::Detail && self.detail_comment().is_some(),
+            reorderable: self.reorderable(),
         }
+    }
+
+    /// Whether `j`/`k` can move the task selected in the list: not a completed one nor
+    /// a search result, which have no order, and a top-level one only in a project's
+    /// view and outside the sections sorted by due date or grouped by stage.
+    fn reorderable(&self) -> bool {
+        let Some(task) = self.selected_task() else {
+            return false;
+        };
+        if self.focus != Focus::List || task.is_completed() || self.searched() {
+            return false;
+        }
+        if task.parent_id.is_some() {
+            return true;
+        }
+        matches!(self.list.view(), View::Project(_))
+            && self.list.siblings(task.id).is_some_and(|s| {
+                !matches!(
+                    s.section,
+                    Some(SectionKey::Overdue | SectionKey::Upcoming | SectionKey::Stage(..))
+                )
+            })
     }
 
     /// The task `key` would mark done or not done as things are now, if it is `x` on

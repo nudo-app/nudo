@@ -11,6 +11,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::i18n::stage_label;
 use crate::tui::app::{App, FactoryStages};
+use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::text::{to_u16, truncate};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::panel::centered_text;
@@ -28,6 +29,8 @@ pub(in crate::tui) struct Row {
     /// The id, dimmed after the name, when the stage has a name of its own.
     id: Option<String>,
     blink: bool,
+    /// `○` in place of `●`: the stage blinks and this frame is its off half.
+    hollow: bool,
     /// How many open tasks it has.
     open: usize,
 }
@@ -87,6 +90,7 @@ fn intro(theme: Theme) -> Vec<Line<'static>> {
 /// The tab's body, from the app.
 pub(in crate::tui) fn body(app: &App) -> FactoryBody {
     let theme = app.chrome().theme();
+    let off = app.chrome().blink_phase() == BlinkPhase::Off;
     let Some(FactoryStages { project, stages }) = app.factory_stages() else {
         return FactoryBody::Message(fl!("tui-factory-unsupported"), theme);
     };
@@ -98,6 +102,7 @@ pub(in crate::tui) fn body(app: &App) -> FactoryBody {
                 name: stage_label(def.id, Some(def)),
                 id: def.name.as_ref().map(|_| def.id.to_string()),
                 blink,
+                hollow: blink && off,
                 open: app.data().open_in_stage(project, def.id),
             }
         })
@@ -122,7 +127,11 @@ impl Row {
         let count = fl!("tui-factory-open", count = self.open);
         let room = width.saturating_sub(count.width() + GAP + 1);
         let mut left = vec![Span::styled(
-            format!("● {}", truncate(&self.name, room.saturating_sub(2))),
+            format!(
+                "{} {}",
+                if self.hollow { "○" } else { "●" },
+                truncate(&self.name, room.saturating_sub(2))
+            ),
             self.style,
         )];
         if let Some(id) = &self.id {

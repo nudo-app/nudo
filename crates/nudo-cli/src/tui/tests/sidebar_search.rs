@@ -253,18 +253,18 @@ fn the_field_is_above_the_logo_and_has_the_cursor() {
     let field = lines.iter().position(|l| l.contains("/search projects"));
     let logo = lines.iter().position(|l| l.contains("╭╮"));
     assert!(field < logo, "{screen}");
-    // The cursor is right after the `/`.
+    // The field starts one column in, and the cursor is right after its `/`.
     let map = f.app.frame_map();
     let inner = map.sidebar.as_ref().expect("a sidebar").inner;
     assert_eq!(
         map.sidebar_cursor,
-        Some(Position::new(inner.x + 1, inner.y - 1))
+        Some(Position::new(inner.x + 2, inner.y - 1))
     );
     type_text(&mut f.app, "ab");
     f.screen();
     assert_eq!(
         f.app.frame_map().sidebar_cursor,
-        Some(Position::new(inner.x + 3, inner.y - 1))
+        Some(Position::new(inner.x + 4, inner.y - 1))
     );
 }
 

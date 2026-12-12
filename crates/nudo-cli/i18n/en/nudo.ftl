@@ -651,7 +651,7 @@ tui-prompt-due-hint = today, friday, +3d, 2026-10-20; empty clears
 tui-prompt-notes = Notes
 # Prompt of the input of a new comment (`C`).
 tui-prompt-comment = Comment
-# Prompt of the input of a reply to a comment (`R` on a highlighted one).
+# Prompt of the input of a reply to a comment (`r` on a highlighted one).
 tui-prompt-reply = Reply
 # Prompt of the input that edits a comment (`e` on a highlighted one).
 tui-prompt-edit-comment = Edit comment
@@ -840,12 +840,8 @@ tui-help-hint-scroll = ↑↓ scroll · esc close
 ## TUI: key hints in the footer
 
 # Each hint is a short label next to its key. The key names are not translated.
-# Footer hint on `←`: move the focus to the task list. Also the sidebar's `→`.
-tui-hint-tasks = tasks
-# Footer hint on `→`: open the selected task.
-tui-hint-open = open
-# Footer hint on `tab`: switch to the next view.
-tui-hint-view = view
+# Footer hint on `↑↓ ←→`, first in every footer: the arrows move through the panels and between them.
+tui-hint-navigate = navigate
 # Footer hint on `esc`: close the open task.
 tui-hint-close = close
 # Footer hint on `esc` in the list: clear the search filter.
@@ -868,6 +864,8 @@ tui-hint-rename = rename
 tui-hint-due = due
 # Footer hint on `n`: edit the notes.
 tui-hint-notes = notes
+# Footer hint on `C` in the open task: comment on it.
+tui-hint-comment = comment
 # Footer hint on `del`: delete the task.
 tui-hint-delete = delete
 # Footer hint on `c`: choose which completed tasks to show.
@@ -880,12 +878,12 @@ tui-hint-search-projects = search projects
 tui-search-hint = enter keep · esc clear · ↑↓ results
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter open · esc close · ↑↓ choose
-# Footer hint on `q`: quit.
-tui-hint-quit = quit
 # Footer hint on `?`: open the help popup.
 tui-hint-help = help
-# Footer hint on `←` in an open subtask: go to its parent task.
-tui-hint-parent = parent
+# Footer hint on `r` with a comment highlighted: reply to it.
+tui-hint-reply = reply
+# Footer hint on `j k` in the list: move the task down or up.
+tui-hint-reorder = reorder
 
 ## TUI: help popup
 
@@ -923,7 +921,6 @@ tui-help-cycle-done = Done: today/yesterday, all, none…
 tui-help-factory = Factory view: tasks grouped by stage
 tui-help-search = Search (sidebar: projects; esc clears)
 tui-help-help = Help
-tui-help-reload = Reload
 tui-help-sidebar = Show / hide sidebar
 tui-help-maximize = Panel full screen / back
 tui-help-ids = Show / hide task IDs
@@ -1000,7 +997,7 @@ tui-draft-kept = Draft kept; open it again to continue
 tui-draft-restored = Draft restored
 tui-error-draft-kept = { $error }; the text is kept as a draft
 tui-notes-changed = The notes changed while you were editing them; your text is kept as a draft, open it again to continue over the current notes
-tui-dashboard-hint-move = move
+tui-dashboard-hint-move = navigate
 tui-dashboard-hint-change = change
 tui-dashboard-hint-remove = remove
 tui-settings-scope = These settings apply to every project.
@@ -1121,7 +1118,7 @@ tui-factory-none = This project has no factory yet.
 tui-factory-about = The factory hands tasks to agents by stage: a task moves from one stage to the next as it is planned, worked on and reviewed. Every project has open and needs input; the template adds the rest.
 # After the key `i`.
 tui-factory-apply = set up this template
-tui-factory-other-flows = Other flows you could build with a, d and k/j:
+tui-factory-other-flows = Other flows you could build with a, del and j/k:
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = The server cannot configure stages; update nudod
@@ -1131,6 +1128,9 @@ tui-factory-open = { $count } open
 tui-factory-blink = blinks
 tui-factory-mandatory = “{ $name }” is mandatory: every project has it
 tui-confirm-delete-stage = Delete the stage { $name }? y/n
+# Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
+tui-confirm-reset-stages = Replace the stages of { $name } with the template? The tasks of the stages that go are left with no stage. y/n
+tui-factory-template-already = The stages are the template already
 # Picker that says where the tasks of a deleted stage go; `$name` is the stage.
 tui-picker-no-stage = No stage
 tui-picker-stage-title = Move the tasks of “{ $name }” to
@@ -1154,6 +1154,6 @@ tui-color-invalid = Not a colour: use six hex digits such as 5fffff
 # Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
 tui-color-both = dark #{ $dark } · light #{ $light }
 tui-dashboard-hint-add = add
-tui-dashboard-hint-reorder = move
+tui-dashboard-hint-reorder = reorder
 tui-dashboard-hint-delete = delete
 tui-dashboard-hint-template = template

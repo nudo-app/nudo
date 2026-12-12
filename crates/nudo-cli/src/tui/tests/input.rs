@@ -314,15 +314,15 @@ fn long_status_wraps_and_is_cut_only_past_the_tallest_footer() {
     f.app.set_status("could not reach the server at home", true);
     assert_eq!(
         tail(&render(&mut f.app, 20, 12), 2),
-        [" could not reach the", " server at home"]
+        [" could not reach", " the server at home"]
     );
     f.app.set_status("failure ".repeat(40), true);
     let screen = render(&mut f.app, 20, 12);
     assert_eq!(tail(&screen, 4)[3], " failure failure…", "{screen}");
 
-    // On a full row, the `…` takes the last column.
+    // On a full row, the `…` takes the last column before the free one.
     f.app.set_status("abcdefgh ".repeat(40), true);
-    let screen = render(&mut f.app, 9, 12);
+    let screen = render(&mut f.app, 10, 12);
     assert_eq!(tail(&screen, 4)[3], " abcdefg…", "{screen}");
 }
 
@@ -1312,4 +1312,21 @@ fn a_long_project_name_is_cut_in_the_add_input() {
     let end = unicode_width::UnicodeWidthStr::width(line) + 1;
     assert!(line.ends_with("):"), "{screen}");
     assert_eq!(cursor(&mut f.app, 100, 12).0 as usize, end);
+}
+
+#[test]
+fn a_click_on_the_text_of_an_input_puts_the_cursor_there() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('e')));
+    let title = input_text(&f.app).to_owned();
+    let screen = render(&mut f.app, 80, 24);
+    // The last occurrence of the title is the one in the footer.
+    let lines: Vec<&str> = screen.lines().collect();
+    let y = lines.iter().rposition(|l| l.contains(&title)).unwrap();
+    let line = lines[y];
+    let x = line[..line.rfind(&title).unwrap()].chars().count();
+    let at = (u16::try_from(x).unwrap() + 2, u16::try_from(y).unwrap());
+    assert_eq!(click(&mut f.app, at), None);
+    assert_eq!(cursor(&mut f.app, 80, 24), at);
+    assert_eq!(input_text(&f.app), title, "a click types nothing");
 }

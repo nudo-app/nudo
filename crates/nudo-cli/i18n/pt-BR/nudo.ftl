@@ -654,9 +654,7 @@ tui-help-hint-scroll = ↑↓ rolar · esc fechar
 
 ## TUI: key hints in the footer
 
-tui-hint-tasks = tarefas
-tui-hint-open = abrir
-tui-hint-view = visão
+tui-hint-navigate = navegar
 tui-hint-close = fechar
 tui-hint-clear = limpar
 tui-hint-done = concluir
@@ -668,6 +666,7 @@ tui-hint-edit = editar
 tui-hint-rename = renomear
 tui-hint-due = prazo
 tui-hint-notes = notas
+tui-hint-comment = comentar
 tui-hint-delete = excluir
 tui-hint-completed = concluídas
 tui-hint-search = buscar
@@ -676,9 +675,9 @@ tui-hint-search-projects = buscar projetos
 tui-search-hint = enter manter · esc limpar · ↑↓ resultados
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter abrir · esc fechar · ↑↓ escolher
-tui-hint-quit = sair
 tui-hint-help = ajuda
-tui-hint-parent = principal
+tui-hint-reply = responder
+tui-hint-reorder = reordenar
 
 ## TUI: help popup
 
@@ -713,7 +712,6 @@ tui-help-cycle-done = Concluídas: hoje/ontem, todas, nenhuma…
 tui-help-factory = Visão de fábrica: tarefas agrupadas por etapa
 tui-help-search = Buscar (barra lateral: projetos; esc limpa)
 tui-help-help = Ajuda
-tui-help-reload = Recarregar
 tui-help-sidebar = Mostrar / ocultar barra lateral
 tui-help-maximize = Painel em tela cheia / voltar
 tui-help-ids = Mostrar / ocultar IDs das tarefas
@@ -767,7 +765,7 @@ tui-draft-kept = Rascunho guardado; abra de novo para continuar
 tui-draft-restored = Rascunho restaurado
 tui-error-draft-kept = { $error }; o texto fica guardado como rascunho
 tui-notes-changed = As notas mudaram enquanto você as editava; seu texto fica guardado como rascunho, abra de novo para continuar sobre as notas atuais
-tui-dashboard-hint-move = mover
+tui-dashboard-hint-move = navegar
 tui-dashboard-hint-change = alterar
 tui-dashboard-hint-remove = remover
 tui-settings-scope = Estas configurações valem para todos os projetos.
@@ -886,7 +884,7 @@ error-too-many-stages = um projeto tem no máximo { $max } etapas
 tui-factory-none = Este projeto ainda não tem fábrica.
 tui-factory-about = A fábrica entrega tarefas aos agentes por etapa: uma tarefa passa de uma etapa à seguinte conforme é planejada, trabalhada e revisada. Todo projeto tem open e needs input; o modelo acrescenta o resto.
 tui-factory-apply = aplicar este modelo
-tui-factory-other-flows = Outros fluxos que você pode montar com a, d e k/j:
+tui-factory-other-flows = Outros fluxos que você pode montar com a, del e j/k:
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = O servidor não consegue configurar etapas; atualize o nudod
@@ -894,6 +892,9 @@ tui-factory-open = { $count } abertas
 tui-factory-blink = pisca
 tui-factory-mandatory = “{ $name }” é obrigatória: todo projeto a tem
 tui-confirm-delete-stage = Excluir a etapa { $name }? y/n
+# Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
+tui-confirm-reset-stages = Trocar as etapas de { $name } pelas do modelo? As tarefas das etapas que somem ficam sem etapa. y/n
+tui-factory-template-already = As etapas já são as do modelo
 tui-picker-no-stage = Sem etapa
 tui-picker-stage-title = Mover as tarefas de “{ $name }” para
 tui-picker-stage-hint = enter mover e excluir · esc cancelar
@@ -915,6 +916,6 @@ tui-color-invalid = Não é uma cor: use seis dígitos hex como 5fffff
 # Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
 tui-color-both = escuro #{ $dark } · claro #{ $light }
 tui-dashboard-hint-add = adicionar
-tui-dashboard-hint-reorder = mover
+tui-dashboard-hint-reorder = reordenar
 tui-dashboard-hint-delete = excluir
 tui-dashboard-hint-template = modelo

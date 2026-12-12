@@ -77,7 +77,6 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             app.open(Modal::Input(input));
             None
         }
-        Reload => Some(Effect::Reload),
         GoBack => app.go_back(),
         NextLink | PrevLink => {
             links_from_the_list(app, action == NextLink);
@@ -88,8 +87,13 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             app.open_dashboard();
             app.dashboard_needs_reload().then_some(Effect::Reload)
         }
-        // A reply goes to a highlighted comment, which only the open task has.
-        Reply => None,
+        // A reply goes to a highlighted comment, which only the open task has; before the
+        // first load, `r` tries it again.
+        Reply => app
+            .session()
+            .load_state()
+            .is_failed()
+            .then_some(Effect::Reload),
         Quit | Back | ToggleSidebar | Maximize | ToggleIds | Help | FocusLeft | FocusRight
         | FollowLink => {
             panel_key(app, action);

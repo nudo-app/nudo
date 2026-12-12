@@ -270,7 +270,7 @@ fn ask_delete_dependency(app: &mut App, open: &Task, task: TaskId, depends_on: T
     app.ask(delete_question::dependency(task, depends_on, title, waits));
 }
 
-/// What a key does with a comment highlighted: `R` opens a reply to it, `e` opens its body for editing, in the
+/// What a key does with a comment highlighted: `r` opens a reply to it, `e` opens its body for editing, in the
 /// editor if it spans lines as the notes do, and `del` asks before deleting it. It gives the
 /// action back when it did nothing: for any other key, or with no comment highlighted.
 fn comment_key(app: &mut App, action: Action) -> Result<Option<Effect>, Action> {

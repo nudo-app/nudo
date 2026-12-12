@@ -1,6 +1,6 @@
 # 0086. Popups and the search input take the mouse
 
-- Status: Accepted; amends [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) and [0084](0084-the-dashboard-is-a-screen-below-the-modals.md); refines [0036](0036-tui-wheel-scrolls-and-click-selects.md); amended by [0125](0125-the-sidebar-searches-its-projects-and-g-goes.md)
+- Status: Accepted; amends [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) and [0084](0084-the-dashboard-is-a-screen-below-the-modals.md); refines [0036](0036-tui-wheel-scrolls-and-click-selects.md); amended by [0125](0125-the-sidebar-searches-its-projects-and-g-goes.md) and [0130](0130-every-footer-input-takes-the-mouse.md)
 - Date: 2026-12-08
 
 ## Context

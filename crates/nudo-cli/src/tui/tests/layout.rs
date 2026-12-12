@@ -739,7 +739,7 @@ fn the_footer_always_shows_how_to_get_help() {
         without_band_end(&wide)
             .last()
             .unwrap()
-            .contains("c completed")
+            .contains("del delete")
     );
 }
 
@@ -1294,9 +1294,9 @@ fn only_git_projects_have_the_tag() {
 fn tall(f: &Fixture) -> u16 {
     let views = f.app.views().len();
     // Logo, version, server, its separator, the views with their separators, plus borders,
-    // the header, the blank row below it, the footer's two rows at 100 columns and the row
-    // above and the one below them.
-    u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 2 + 2).unwrap()
+    // the header, the blank row below it, the footer's row at 100 columns and the row
+    // above and the one below it.
+    u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 1 + 2).unwrap()
 }
 
 #[test]
@@ -1430,15 +1430,15 @@ fn with_tasks(count: usize) -> Fixture {
 #[test]
 fn the_list_has_a_scrollbar_on_its_frame_that_follows_the_selection() {
     let mut f = with_tasks(30);
-    let screen = render(&mut f.app, 100, 16);
-    let rows = thumb_rows(&mut f.app, 100, 16, 99);
+    let screen = render(&mut f.app, 100, 15);
+    let rows = thumb_rows(&mut f.app, 100, 15, 99);
     assert_eq!(rows.first(), Some(&3), "starts at the top: {screen}");
     assert!(rows.len() < 8, "{screen}");
 
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&mut f.app, 100, 16);
+    let screen = render(&mut f.app, 100, 15);
     assert_eq!(
-        thumb_rows(&mut f.app, 100, 16, 99).last(),
+        thumb_rows(&mut f.app, 100, 15, 99).last(),
         Some(&10),
         "ends at the bottom: {screen}"
     );
@@ -1449,12 +1449,12 @@ fn a_list_that_fits_has_no_scrollbar() {
     // Eight rows inside the frame: eight tasks of a lone section, with no header, and no
     // room for the blank line below them, which is not something to scroll to.
     let mut f = with_tasks(8);
-    let screen = render(&mut f.app, 100, 16);
+    let screen = render(&mut f.app, 100, 15);
     assert!(screen.contains("task 7"), "{screen}");
-    assert!(thumb_rows(&mut f.app, 100, 16, 99).is_empty(), "{screen}");
+    assert!(thumb_rows(&mut f.app, 100, 15, 99).is_empty(), "{screen}");
 
     let mut f = with_tasks(9);
-    assert_ne!(thumb_rows(&mut f.app, 100, 16, 99), Vec::<u16>::new());
+    assert_ne!(thumb_rows(&mut f.app, 100, 15, 99), Vec::<u16>::new());
 }
 
 #[test]
@@ -1471,9 +1471,9 @@ fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
     let mut f = fixture();
     let views = f.app.views().len();
     // The logo, the version, the connection and its separator, the views, their separators,
-    // the frame, the header, the blank row below it, the footer's two rows and the one above
-    // and the one below them.
-    let fits = u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 2 + 2).unwrap();
+    // the frame, the header, the blank row below it, the footer's row and the one above
+    // and the one below it.
+    let fits = u16::try_from(2 + 1 + 1 + 1 + views + 2 + 2 + 1 + 1 + 1 + 2).unwrap();
     let screen = render(&mut f.app, 100, fits);
     assert!(
         thumb_rows(&mut f.app, 100, fits, view::SIDEBAR_WIDTH - 1).is_empty(),
@@ -1607,7 +1607,7 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
     use crate::tui::shared::theme::Theme;
 
     let mut f = with_tasks(30);
-    let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(100, 15)).unwrap();
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(99, 2)].fg, Theme::default().accent(), "the frame");
@@ -1945,15 +1945,15 @@ fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
     let screen = render_text(&mut f.app, 140, 30);
     let footer = footer_rows(&screen);
     assert_eq!(footer.len(), 1, "{screen}");
-    assert!(footer[0].contains("q quit"), "{screen}");
+    assert!(footer[0].contains("del delete"), "{screen}");
     // Not quite, two: the help never stands alone.
-    let screen = render_text(&mut f.app, 108, 30);
+    let screen = render_text(&mut f.app, 66, 30);
     let footer = footer_rows(&screen);
     assert_eq!(footer.len(), 2, "{screen}");
-    assert!(footer[1].trim_start().starts_with("q quit"), "{screen}");
+    assert!(footer[1].trim_start().starts_with("del delete"), "{screen}");
     // The hints go in order, two spaces apart.
     assert!(
-        footer[0].starts_with("  a add  x done  d due  e edit  "),
+        footer[0].starts_with("  ↑↓ ←→ navigate  a add  x done  d due  e edit  "),
         "{screen}"
     );
     // A short window keeps one row for it.
@@ -2492,8 +2492,8 @@ fn drawn_buffer(app: &mut App, width: u16, height: u16) -> Buffer {
 fn the_footer_band_has_half_a_row_above_and_below_the_text() {
     let mut f = fixture();
     let surface = f.app.chrome().theme().popup();
-    let buffer = drawn_buffer(&mut f.app, 80, 24);
-    let row = |y: u16| (0..80).map(|x| buffer[(x, y)].clone()).collect::<Vec<_>>();
+    let buffer = drawn_buffer(&mut f.app, 50, 24);
+    let row = |y: u16| (0..50).map(|x| buffer[(x, y)].clone()).collect::<Vec<_>>();
     // Two rows of hints at this width: the band is the half row, them, and the half row.
     assert!(row(20).iter().all(|c| c.symbol() == "▄" && c.fg == surface));
     assert!(row(23).iter().all(|c| c.symbol() == "▀" && c.fg == surface));
@@ -2517,4 +2517,22 @@ fn without_key_hints_there_is_no_band() {
     f.app.set_key_hints(false);
     let screen = render(&mut f.app, 80, 24);
     assert!(!screen.contains('▄') && !screen.contains('▀'), "{screen}");
+}
+
+#[test]
+fn a_question_or_an_input_in_the_footer_darkens_what_is_above_it_but_the_search_does_not() {
+    let mut f = fixture();
+    let at = (40, 10);
+    let plain = drawn_buffer(&mut f.app, 80, 24)[at].clone();
+    // The new-task input holds the keys: the panels darken.
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let buffer = drawn_buffer(&mut f.app, 80, 24);
+    assert_ne!(buffer[at], plain);
+    // The band of the footer keeps its surface.
+    let surface = f.app.chrome().theme().popup();
+    assert_eq!(buffer[(0, 22)].bg, surface);
+    f.app.handle_key(key(KeyCode::Esc));
+    // The search narrows the list, which stays as it is.
+    f.app.handle_key(key(KeyCode::Char('s')));
+    assert_eq!(drawn_buffer(&mut f.app, 80, 24)[at], plain);
 }

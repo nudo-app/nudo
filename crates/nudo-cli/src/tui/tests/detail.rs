@@ -155,14 +155,12 @@ fn left_in_an_open_subtask_goes_back_to_its_parent() {
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
     assert_eq!(f.app.focus(), Focus::Detail);
-    assert!(render(&mut f.app, 140, 10).contains("← parent"));
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     assert_eq!(f.app.focus(), Focus::Detail);
-    assert!(render(&mut f.app, 140, 10).contains("← tasks"));
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus(), Focus::List);
@@ -182,7 +180,6 @@ fn left_in_an_open_subtask_without_its_parent_in_the_view_goes_to_the_list() {
     select(&mut f.app, f.child);
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.parent_in_view(), None);
-    assert!(render(&mut f.app, 140, 10).contains("← tasks"));
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
@@ -402,10 +399,10 @@ fn help_and_detail_render() {
         screen.contains("○ due today\n") || screen.contains("○ due today "),
         "{screen}"
     );
-    assert!(screen.contains("esc close"), "{screen}");
+    assert!(!screen.contains("a add"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Esc));
-    assert!(render(&mut f.app, 127, 20).contains("→ open"));
+    assert!(render(&mut f.app, 127, 20).contains("a add"));
 }
 
 #[test]

@@ -19,37 +19,47 @@ const HINT_ROWS: usize = 2;
 pub(in crate::tui) fn footer_hints(context: HintContext) -> Vec<(&'static str, String)> {
     let HintContext {
         focus,
-        target,
-        filtered,
-        task_open,
         project_deletable,
         ..
     } = context;
     let actions = match focus {
-        Focus::List => list_actions(target, task_open, filtered),
-        Focus::Detail => detail_actions(context.beside),
+        // A highlighted comment takes only its own keys.
+        Focus::Detail if context.comment => {
+            vec![Action::EditTitle, Action::Reply, Action::Delete]
+        }
+        Focus::List => list_actions(context),
+        Focus::Detail => detail_actions(),
         Focus::Sidebar => sidebar_actions(project_deletable),
     };
-    actions
+    // The arrows go through every panel and from one to the next: one hint says so for all.
+    let arrows = ("↑↓ ←→", fl!("tui-hint-navigate"));
+    let keys = actions
         .into_iter()
         .filter(|a| !(context.factory && focus != Focus::Sidebar && *a == Action::Search))
         .filter_map(|action| {
             let (key, what) = action.hint()?;
             Some((key, hint_label(action, what, context)))
-        })
-        .collect()
+        });
+    std::iter::once(arrows).chain(keys).collect()
 }
 
-/// The keys of the list. The way back goes first, so a narrow footer still says how to
-/// get back to the list.
-fn list_actions(target: Target, task_open: bool, filtered: bool) -> Vec<Action> {
+/// The keys of the list, with the way back first.
+fn list_actions(context: HintContext) -> Vec<Action> {
+    let HintContext {
+        target,
+        task_open,
+        filtered,
+        ..
+    } = context;
     let on_task = matches!(target, Target::Task { .. });
     let on_section = matches!(target, Target::Section { .. });
     let mut actions = keymap::HINTS.to_vec();
     actions.retain(|a| match a {
         Action::ToggleDone => on_task,
         Action::Fold => on_section,
-        Action::FocusRight => on_task || task_open,
+        Action::ReorderDown => context.reorderable,
+        // The search has its button over the list, and the comments show in the open task.
+        Action::Search | Action::Comment => false,
         _ => on_task || !a.on_subtask(),
     });
     if task_open || filtered {
@@ -58,25 +68,28 @@ fn list_actions(target: Target, task_open: bool, filtered: bool) -> Vec<Action> 
     actions
 }
 
-/// The keys of the detail, with the ways back first.
-fn detail_actions(beside: bool) -> Vec<Action> {
+/// The keys of the detail. Closing it, searching, adding a subtask and moving one are
+/// left to the help.
+fn detail_actions() -> Vec<Action> {
     let mut actions = keymap::HINTS.to_vec();
-    // The completed filter is the list's: alone, the detail has nothing to apply it to.
-    actions.retain(|a| *a != Action::FocusRight && (beside || *a != Action::CycleDone));
-    actions.retain(|a| *a != Action::Fold);
-    actions.splice(0..0, [Action::Back, Action::FocusLeft]);
+    actions.retain(|a| {
+        !matches!(
+            a,
+            Action::Fold | Action::Search | Action::Add | Action::ReorderDown
+        )
+    });
     actions
 }
 
-/// The keys of the sidebar, with the way to the tasks first.
+/// The keys of the sidebar.
 fn sidebar_actions(project_deletable: bool) -> Vec<Action> {
     let mut actions = keymap::HINTS.to_vec();
     actions.retain(|a| match a {
         Action::Delete | Action::EditTitle => project_deletable,
-        Action::FocusRight | Action::Fold => false,
+        // Adding is about tasks, which the list holds.
+        Action::Fold | Action::Add => false,
         _ => !a.on_subtask(),
     });
-    actions.insert(0, Action::FocusRight);
     actions
 }
 
@@ -87,14 +100,11 @@ fn hint_label(action: Action, what: String, context: HintContext) -> String {
         focus,
         target,
         task_open,
-        to_parent,
         ..
     } = context;
     match (action, target) {
-        (Action::FocusRight, _) if focus == Focus::Sidebar => fl!("tui-hint-tasks"),
         (Action::EditTitle, _) if focus == Focus::Sidebar => fl!("tui-hint-rename"),
         (Action::Search, _) if focus == Focus::Sidebar => fl!("tui-hint-search-projects"),
-        (Action::FocusLeft, _) if to_parent => fl!("tui-hint-parent"),
         (Action::Back, _) if focus == Focus::List && !task_open => fl!("tui-hint-clear"),
         (Action::ToggleDone, Target::Task { completed: true }) => fl!("tui-hint-undone"),
         (Action::Fold, Target::Section { collapsed: true }) => fl!("tui-hint-unfold"),
@@ -107,9 +117,9 @@ fn cells(key: &str, what: &str) -> usize {
     key.width() + what.width() + 3
 }
 
-/// Key hints that fit the footer, in order on up to two rows, with `? help` always on the
-/// right of the last one when `with_help`: the help lists every key, so it is the one hint
-/// that must not be dropped. A space goes before each hint, and one more after the help.
+/// Key hints that fit the footer, in order on up to two rows, with `? help` always after
+/// the last one when `with_help`: the help lists every key, so it is the one hint
+/// that must not be dropped. Two spaces go before each hint, the help's too.
 pub(super) fn hints<K: Into<Cow<'static, str>> + AsRef<str>>(
     width: u16,
     max_rows: usize,
@@ -143,17 +153,13 @@ pub(super) fn hints<K: Into<Cow<'static, str>> + AsRef<str>>(
         .enumerate()
         .map(|(i, count)| {
             let row: Vec<_> = all.by_ref().take(count).collect();
-            let taken: usize = (row.iter())
-                .map(|(key, what)| cells(key.as_ref(), what))
-                .sum();
             let mut spans: Vec<Span<'static>> = row
                 .into_iter()
                 .flat_map(|(key, what)| hint(key.into(), &what))
                 .collect();
+            // The help follows the last hint, in the room the rows kept for it.
             if with_help && i == last && help_width <= width {
-                spans.push(Span::raw(" ".repeat(width - help_width - taken)));
                 spans.extend(hint(help_key.into(), &help_what));
-                spans.push(Span::raw(" "));
             }
             Line::from(spans)
         })

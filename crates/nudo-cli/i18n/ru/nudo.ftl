@@ -664,9 +664,7 @@ tui-help-hint-scroll = ↑↓ прокрутка · esc закрыть
 
 ## TUI: key hints in the footer
 
-tui-hint-tasks = задачи
-tui-hint-open = открыть
-tui-hint-view = вид
+tui-hint-navigate = перейти
 tui-hint-close = закрыть
 tui-hint-clear = сброс
 tui-hint-done = готово
@@ -678,6 +676,7 @@ tui-hint-edit = правка
 tui-hint-rename = имя
 tui-hint-due = срок
 tui-hint-notes = заметки
+tui-hint-comment = комментарий
 tui-hint-delete = удалить
 tui-hint-completed = готовые
 tui-hint-search = поиск
@@ -686,9 +685,9 @@ tui-hint-search-projects = поиск проектов
 tui-search-hint = enter оставить · esc очистить · ↑↓ результаты
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter открыть · esc закрыть · ↑↓ выбрать
-tui-hint-quit = выход
 tui-hint-help = справка
-tui-hint-parent = родитель
+tui-hint-reply = ответить
+tui-hint-reorder = упорядочить
 
 ## TUI: help popup
 
@@ -723,7 +722,6 @@ tui-help-cycle-done = Выполненные: сегодня/вчера, все,
 tui-help-factory = Вид фабрики: задачи по этапам
 tui-help-search = Поиск (боковая панель: проекты; esc сбрасывает)
 tui-help-help = Справка
-tui-help-reload = Перезагрузить
 tui-help-sidebar = Показать / скрыть боковую панель
 tui-help-maximize = Панель на весь экран / вернуть
 tui-help-ids = Показать / скрыть ID задач
@@ -896,7 +894,7 @@ error-too-many-stages = в проекте не больше { $max } стади�
 tui-factory-none = В этом проекте ещё нет фабрики.
 tui-factory-about = Фабрика передаёт задачи агентам по этапам: задача переходит от этапа к этапу по мере планирования, работы и проверки. В каждом проекте есть open и needs input; шаблон добавляет остальное.
 tui-factory-apply = применить этот шаблон
-tui-factory-other-flows = Другие потоки, которые можно собрать с помощью a, d и k/j:
+tui-factory-other-flows = Другие потоки, которые можно собрать с помощью a, del и j/k:
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = Сервер не умеет настраивать этапы; обновите nudod
@@ -904,6 +902,9 @@ tui-factory-open = { $count } открыто
 tui-factory-blink = мигает
 tui-factory-mandatory = «{ $name }» обязателен: он есть в каждом проекте
 tui-confirm-delete-stage = Удалить этап { $name }? y/n
+# Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
+tui-confirm-reset-stages = Заменить этапы { $name } этапами шаблона? Задачи исчезающих этапов останутся без этапа. y/n
+tui-factory-template-already = Этапы уже совпадают с шаблоном
 tui-picker-no-stage = Без этапа
 tui-picker-stage-title = Перенести задачи этапа «{ $name }» в
 tui-picker-stage-hint = enter перенести и удалить · esc отмена
@@ -925,6 +926,6 @@ tui-color-invalid = Не цвет: нужны шесть hex-цифр, напр�
 # Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
 tui-color-both = тёмный #{ $dark } · светлый #{ $light }
 tui-dashboard-hint-add = добавить
-tui-dashboard-hint-reorder = переместить
+tui-dashboard-hint-reorder = упорядочить
 tui-dashboard-hint-delete = удалить
 tui-dashboard-hint-template = шаблон

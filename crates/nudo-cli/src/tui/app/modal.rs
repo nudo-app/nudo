@@ -378,7 +378,14 @@ impl Modal {
         }
     }
 
+    /// Whether it is an input typed in the footer: any but the search, which is typed in
+    /// the header. A click on its text moves its cursor.
+    pub fn is_footer_input(&self) -> bool {
+        matches!(self, Self::Input(input) if input.kind != InputKind::Search)
+    }
+
     /// Whether it is the new-task input, the one input that has buttons to click.
+    #[cfg(test)]
     pub fn is_add_input(&self) -> bool {
         matches!(
             self,

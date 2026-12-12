@@ -188,9 +188,9 @@ fn the_settings_that_arrive_replace_the_ones_shown() {
 #[test]
 fn the_footer_lists_the_tabs_own_keys_only_on_this_tab() {
     let mut f = opened(snapshot());
-    assert!(f.screen().contains("move"));
+    assert!(f.screen().contains("navigate"));
     f.press(KeyCode::Char('3'));
-    assert!(!f.screen().contains("move"));
+    assert!(!f.screen().contains("navigate"));
 }
 
 #[test]
@@ -248,12 +248,15 @@ fn a_toggle_fixed_by_the_environment_saves_nothing() {
 #[test]
 fn the_toggles_apply_to_the_app_and_only_the_main_footer_loses_its_hints() {
     let mut f = opened(snapshot());
-    assert!(f.screen().contains("move"));
+    assert!(f.screen().contains("navigate"));
     f.app.set_key_hints(false);
     assert!(!f.app.chrome().key_hints());
-    assert!(f.screen().contains("move"), "the dashboard keeps its keys");
+    assert!(
+        f.screen().contains("navigate"),
+        "the dashboard keeps its keys"
+    );
     f.press(KeyCode::Char('p'));
-    assert!(!f.screen().contains("move"), "no footer hints");
+    assert!(!f.screen().contains("navigate"), "no footer hints");
 }
 
 #[test]

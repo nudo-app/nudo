@@ -386,43 +386,39 @@ fn the_footer_follows_the_focus() {
     };
 
     let line = footer(&mut f.app);
-    assert!(line.contains("→ open"), "{line}");
+    assert!(line.contains("↑↓ ←→ navigate"), "{line}");
     assert!(line.contains("del delete"), "{line}");
     press(&mut f, KeyCode::Right);
     let line = footer(&mut f.app);
-    assert!(
-        line.contains("esc close") && line.contains("← tasks"),
-        "{line}"
-    );
+    assert!(!line.contains("a add"), "{line}");
     assert!(line.contains("del delete"), "{line}");
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Left);
     let line = footer(&mut f.app);
-    assert!(line.contains("→ tasks"), "{line}");
+    assert!(line.contains("↑↓ ←→ navigate"), "{line}");
     assert!(!line.contains("x done"), "{line}");
 }
 
+/// The footer's hints after the first, which is always the arrows.
 fn hints(app: &App) -> Vec<String> {
-    view::hints::footer_hints(app.hint_context(true))
+    let mut all: Vec<String> = view::hints::footer_hints(app.hint_context())
         .into_iter()
         .map(|(key, what)| format!("{key} {what}"))
-        .collect()
+        .collect();
+    assert_eq!(all.remove(0), "↑↓ ←→ navigate");
+    all
 }
 
-const TASK_HINTS: [&str; 11] = [
+/// The keys for a task in the list, which leaves the search to its button.
+const TASK_HINTS: [&str; 6] = [
     "a add",
     "x done",
     "d due",
     "e edit",
     "n notes",
     "del delete",
-    "→ open",
-    "tab view",
-    "s search",
-    "c completed",
-    "q quit",
 ];
-const GLOBAL_HINTS: [&str; 5] = ["a add", "tab view", "s search", "c completed", "q quit"];
+const GLOBAL_HINTS: [&str; 1] = ["a add"];
 
 /// A copy of `all` with one label replaced.
 fn replacing(all: &[&str], old: &str, new: &str) -> Vec<String> {
@@ -431,28 +427,24 @@ fn replacing(all: &[&str], old: &str, new: &str) -> Vec<String> {
         .collect()
 }
 
-fn refs(all: &[String]) -> Vec<&str> {
-    all.iter().map(String::as_str).collect()
-}
-
 /// `first`, then `rest`.
 fn after(first: &[&str], rest: &[&str]) -> Vec<String> {
     first.iter().chain(rest).map(ToString::to_string).collect()
 }
 
 #[test]
-fn the_sidebar_offers_the_way_back_and_the_global_keys() {
+fn the_sidebar_offers_searching_the_projects_and_no_task_keys() {
     let mut f = fixture();
     press(&mut f, KeyCode::Char('1'));
     press(&mut f, KeyCode::Left);
     // In the sidebar, `s` searches the projects.
-    let global = replacing(&GLOBAL_HINTS, "s search", "s search projects");
-    assert_eq!(hints(&f.app), after(&["→ tasks"], &refs(&global)));
+    let global = ["s search projects"];
+    assert_eq!(hints(&f.app), global);
 
     press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Char('4'));
     press(&mut f, KeyCode::Left);
-    assert_eq!(hints(&f.app), after(&["→ tasks"], &refs(&global)));
+    assert_eq!(hints(&f.app), global);
 }
 
 #[test]
@@ -460,14 +452,26 @@ fn a_project_in_the_sidebar_also_offers_renaming_and_deleting_it() {
     let mut f = fixture();
     press(&mut f, KeyCode::Left);
     let hints = hints(&f.app);
-    assert_eq!(hints[..4], ["→ tasks", "a add", "e rename", "del delete"]);
+    assert_eq!(hints, ["e rename", "del delete", "s search projects"]);
 }
 
 #[test]
 fn a_selected_task_offers_the_task_keys() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    assert_eq!(hints(&f.app), TASK_HINTS);
+    assert_eq!(hints(&f.app), after(&TASK_HINTS, &["j k reorder"]));
+}
+
+#[test]
+fn reordering_is_offered_only_where_the_task_can_move() {
+    let mut f = fixture();
+    select(&mut f.app, f.late);
+    assert!(!hints(&f.app).contains(&"j k reorder".into()), "overdue");
+    select(&mut f.app, f.child);
+    assert!(hints(&f.app).contains(&"j k reorder".into()), "a subtask");
+    press(&mut f, KeyCode::Char('1'));
+    select(&mut f.app, f.today);
+    assert!(!hints(&f.app).contains(&"j k reorder".into()), "today");
 }
 
 #[test]
@@ -489,17 +493,7 @@ fn a_completed_task_offers_undone() {
 fn a_section_header_offers_folding_it() {
     let mut f = fixture();
     press(&mut f, KeyCode::Home);
-    assert_eq!(
-        hints(&f.app),
-        [
-            "a add",
-            "space fold",
-            "tab view",
-            "s search",
-            "c completed",
-            "q quit"
-        ]
-    );
+    assert_eq!(hints(&f.app), ["a add", "space fold"]);
     press(&mut f, KeyCode::Char(' '));
     assert!(hints(&f.app).contains(&"space unfold".to_string()));
 }
@@ -523,13 +517,10 @@ fn a_list_of_hidden_completed_tasks_offers_no_task_key() {
     let screen = render(&mut f.app, 140, 10);
     let line = without_band_end(&screen).last().unwrap().to_string();
 
-    for hint in ["x", "d due", "e edit", "n notes", "del delete", "→ open"] {
+    for hint in ["x", "d due", "e edit", "n notes", "del delete"] {
         assert!(!line.contains(hint), "{hint}: {line}");
     }
-    assert!(
-        line.contains("a add") && line.contains("c completed"),
-        "{line}"
-    );
+    assert!(line.contains("a add"), "{line}");
 }
 
 #[test]
@@ -562,7 +553,9 @@ fn a_task_open_beside_the_list_offers_closing_it() {
     press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Left);
     assert_eq!(f.app.focus(), Focus::List);
-    assert_eq!(hints(&f.app), after(&["esc close"], &TASK_HINTS));
+    let mut expected = after(&["esc close"], &TASK_HINTS);
+    expected.push("j k reorder".into());
+    assert_eq!(hints(&f.app), expected);
 
     // Esc closes the task first, so a search underneath does not change the label.
     searched_for(&mut f, "due");
@@ -578,7 +571,6 @@ fn a_section_header_with_a_task_open_still_goes_to_it() {
     press(&mut f, KeyCode::Home);
     let hints = hints(&f.app);
     assert_eq!(hints[0], "esc close");
-    assert!(hints.contains(&"→ open".to_string()), "{hints:?}");
     assert!(!hints.contains(&"d due".to_string()), "{hints:?}");
 
     assert_eq!(f.app.handle_key(key(KeyCode::Right)), None);
@@ -586,35 +578,29 @@ fn a_section_header_with_a_task_open_still_goes_to_it() {
 }
 
 #[test]
-fn the_open_task_offers_its_keys_and_the_way_back() {
+fn the_open_task_offers_its_keys_but_closing_searching_and_adding() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    let mut expected = vec!["esc close".to_string(), "← tasks".to_string()];
-    expected.extend(
-        TASK_HINTS
-            .iter()
-            .filter(|h| **h != "→ open")
-            .map(ToString::to_string),
-    );
+    let mut expected = after(&TASK_HINTS[1..5], &["C comment"]);
+    expected.push("del delete".into());
     assert_eq!(hints(&f.app), expected);
 }
 
 #[test]
-fn the_lone_detail_does_not_offer_the_completed_filter() {
+fn the_footer_leaves_the_view_the_completed_filter_and_quitting_to_the_help() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    press(&mut f, KeyCode::Right);
-    let completed = "c completed".to_string();
-    assert!(hints(&f.app).contains(&completed), "beside the list");
-    let alone = view::hints::footer_hints(f.app.hint_context(false));
-    assert!(alone.iter().all(|(key, _)| *key != "c"), "{alone:?}");
-    assert!(alone.iter().any(|(key, _)| *key == "q"));
-
-    // Drawn without room for both, the footer shows no `c` either.
-    let screen = render(&mut f.app, 60, 40);
-    assert!(screen.contains("SUBTASKS"), "{screen}");
-    assert!(!screen.contains("c completed"), "{screen}");
+    for focus in [KeyCode::Left, KeyCode::Right, KeyCode::Right] {
+        press(&mut f, focus);
+        let hints = hints(&f.app);
+        for key in ["tab", "c", "q"] {
+            assert!(
+                hints.iter().all(|h| !h.starts_with(&format!("{key} "))),
+                "{hints:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -630,24 +616,6 @@ fn the_open_task_offers_undone_for_the_completed_subtask_highlighted() {
 
     press(&mut f, KeyCode::Down);
     assert!(hints(&f.app).contains(&"x undone".to_string()));
-}
-
-#[test]
-fn a_subtask_opened_from_the_list_offers_going_back_to_the_list() {
-    let mut f = fixture();
-    select(&mut f.app, f.child);
-    press(&mut f, KeyCode::Right);
-    assert_eq!(hints(&f.app)[1], "← tasks");
-}
-
-#[test]
-fn a_subtask_opened_from_its_parent_offers_going_back_to_its_parent() {
-    let mut f = fixture();
-    select(&mut f.app, f.today);
-    press(&mut f, KeyCode::Right);
-    press(&mut f, KeyCode::Down);
-    press(&mut f, KeyCode::Right);
-    assert_eq!(hints(&f.app)[1], "← parent");
 }
 
 #[test]

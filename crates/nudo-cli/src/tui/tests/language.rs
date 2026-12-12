@@ -266,7 +266,7 @@ pub(super) fn footer_keeps_help() {
         }
         // Some hint besides help fits, on the help's row or the one above it.
         let footer = last_rows(&render(&mut f.app, 60, 16), 2).join("\n");
-        let (key, what) = view::hints::footer_hints(f.app.hint_context(true)).remove(0);
+        let (key, what) = view::hints::footer_hints(f.app.hint_context()).remove(0);
         assert!(
             footer.contains(&format!("{key} {what}")),
             "{focus}: {footer}"
@@ -348,7 +348,8 @@ pub(super) fn assert_help_is_whole(screen: &str) {
 }
 
 /// The search of the sidebar: its empty field, with the faint word, and the footer's hint fit
-/// the sidebar's column (32 columns, 30 inside), whatever the language.
+/// the sidebar's column (32 columns, 30 inside, the field one in from its edge), whatever the
+/// language.
 pub(super) fn sidebar_search_fits() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Left));
@@ -360,8 +361,8 @@ pub(super) fn sidebar_search_fits() {
         .lines()
         .find(|line| line.contains(&faint))
         .unwrap_or_else(|| panic!("{faint} in:\n{screen}"));
-    assert!(faint.width() <= 30, "{faint} is wider than the sidebar");
-    assert!(field.contains(&format!("│{faint}")), "{field}");
+    assert!(faint.width() <= 29, "{faint} is wider than the sidebar");
+    assert!(field.contains(&format!("│ {faint}")), "{field}");
     let hint = fl!("tui-sidebar-search-hint").replace(" · ", "  ");
     assert!(screen.contains(&hint), "{hint} in:\n{screen}");
     each_size(&mut f.app, |width, _, screen| {

@@ -610,9 +610,7 @@ tui-help-hint-scroll = ↑↓ 滚动 · esc 关闭
 
 ## TUI: key hints in the footer
 
-tui-hint-tasks = 任务
-tui-hint-open = 打开
-tui-hint-view = 视图
+tui-hint-navigate = 导航
 tui-hint-close = 关闭
 tui-hint-clear = 清除
 tui-hint-done = 完成
@@ -624,6 +622,7 @@ tui-hint-edit = 编辑
 tui-hint-rename = 改名
 tui-hint-due = 截止
 tui-hint-notes = 备注
+tui-hint-comment = 评论
 tui-hint-delete = 删除
 tui-hint-completed = 已完成
 tui-hint-search = 搜索
@@ -632,9 +631,9 @@ tui-hint-search-projects = 搜索项目
 tui-search-hint = enter 保留 · esc 清除 · ↑↓ 结果
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter 打开 · esc 关闭 · ↑↓ 选择
-tui-hint-quit = 退出
 tui-hint-help = 帮助
-tui-hint-parent = 父任务
+tui-hint-reply = 回复
+tui-hint-reorder = 重新排序
 
 ## TUI: help popup
 
@@ -669,7 +668,6 @@ tui-help-cycle-done = 已完成：今天/昨天、全部、无…
 tui-help-factory = 工厂视图：按阶段分组任务
 tui-help-search = 搜索（侧边栏：项目；esc 清除）
 tui-help-help = 帮助
-tui-help-reload = 重新加载
 tui-help-sidebar = 显示 / 隐藏侧栏
 tui-help-maximize = 面板全屏 / 还原
 tui-help-ids = 显示 / 隐藏任务 ID
@@ -723,7 +721,7 @@ tui-draft-kept = 草稿已保留；再次打开即可继续
 tui-draft-restored = 草稿已恢复
 tui-error-draft-kept = { $error }；文本已保留为草稿
 tui-notes-changed = 编辑期间备注已被更改；你的文本已保留为草稿，再次打开即可在当前备注上继续
-tui-dashboard-hint-move = 移动
+tui-dashboard-hint-move = 导航
 tui-dashboard-hint-change = 更改
 tui-dashboard-hint-remove = 移除
 tui-settings-scope = 这些设置适用于所有项目。
@@ -842,7 +840,7 @@ error-too-many-stages = 一个项目最多有 { $max } 个阶段
 tui-factory-none = 此项目还没有工厂。
 tui-factory-about = 工厂按阶段把任务交给智能体：任务在规划、处理和审核的过程中从一个阶段进入下一个阶段。每个项目都有 open 和 needs input；模板会添加其余阶段。
 tui-factory-apply = 套用此模板
-tui-factory-other-flows = 还可以用 a、d 和 k/j 搭建其他流程：
+tui-factory-other-flows = 还可以用 a、del 和 j/k 搭建其他流程：
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = 服务器无法配置阶段；请更新 nudod
@@ -850,6 +848,9 @@ tui-factory-open = { $count } 个未完成
 tui-factory-blink = 闪烁
 tui-factory-mandatory = “{ $name }”是必需的：每个项目都有它
 tui-confirm-delete-stage = 删除阶段 { $name }？y/n
+# Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
+tui-confirm-reset-stages = 将 { $name } 的阶段替换为模板的阶段？消失的阶段中的任务将没有阶段。y/n
+tui-factory-template-already = 阶段已经是模板的阶段
 tui-picker-no-stage = 无阶段
 tui-picker-stage-title = 将“{ $name }”的任务移到
 tui-picker-stage-hint = enter 移动并删除 · esc 取消
@@ -871,6 +872,6 @@ tui-color-invalid = 不是颜色：请用六位十六进制，如 5fffff
 # Preview of a swatch in the colour popup: its colour on a dark background and on a light one, in hex.
 tui-color-both = 深色 #{ $dark } · 浅色 #{ $light }
 tui-dashboard-hint-add = 添加
-tui-dashboard-hint-reorder = 移动
+tui-dashboard-hint-reorder = 重新排序
 tui-dashboard-hint-delete = 删除
 tui-dashboard-hint-template = 模板

@@ -14,7 +14,7 @@ description: "80x24: the factory tab of a project with only the mandatory stages
 |  ● open › ● needs input › ● planning › ● ready › ● in progress › ● in review   |
 |  i set up this template                                                        |
 |                                                                                |
-|  Other flows you could build with a, d and k/j:                                |
+|  Other flows you could build with a, del and j/k:                              |
 |    Open › Planning › In progress › On review                                   |
 |    Open › Planning › In progress › Agent review › Pull request                 |
 |                                                                                |
@@ -23,6 +23,6 @@ description: "80x24: the factory tab of a project with only the mandatory stages
 |                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  tab tabs  ↑↓ move  enter rename  c colour  b blink  a add  K J move  d delete |
-|  i template  esc close                                                         |
+|  tab tabs  ↑↓ navigate  enter rename  c colour  b blink  a add  j k reorder    |
+|  del delete  i template  esc close                                             |
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

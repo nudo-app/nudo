@@ -949,7 +949,7 @@ mod tests {
 
     #[test]
     fn without_the_terminal_s_background_darkened_goes_to_the_theme_s_guess() {
-        // The default popup's fixed colors are 0.06 off these.
+        // The default popup's fixed colors are 0.06 (dark) and 0.12 (light) off these.
         assert_eq!(Theme::new(false, true).background_guess(), (31, 32, 38));
         assert_eq!(Theme::new(true, true).background_guess(), (250, 250, 250));
         let theme = Theme::new(false, true);
@@ -981,12 +981,15 @@ mod tests {
 
     #[test]
     fn the_popup_surface_is_the_theme_s() {
-        // With the terminal's background, 0.06 of the way toward white.
+        // With the terminal's background, 0.06 of the way toward white on a dark one and
+        // 0.12 toward black on a light one.
         let told = Theme::new(false, true).with_background((0, 0, 0));
         assert_eq!(told.popup(), Color::Rgb(15, 15, 15));
+        let told = Theme::new(true, true).with_background((250, 250, 250));
+        assert_eq!(told.popup(), Color::Rgb(220, 220, 220));
         // Without it, the theme's fixed colors.
         assert_eq!(Theme::new(false, true).popup(), Color::Rgb(44, 45, 51));
-        assert_eq!(Theme::new(true, true).popup(), Color::Rgb(235, 235, 235));
+        assert_eq!(Theme::new(true, true).popup(), Color::Rgb(220, 220, 220));
         assert_eq!(Theme::new(false, false).popup(), Color::Indexed(236));
     }
 }

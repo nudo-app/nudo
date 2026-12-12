@@ -1,6 +1,6 @@
 //! The keys of the Factory tab: `↑`/`↓` move between stages, `b` toggles blink,
 //! `enter` renames, `c` chooses its colour, `a` adds a stage after the selected one, `k`/`j`
-//! move it, `d` or `delete` deletes it and `i` sets up the template. Every change sends the whole list of stages
+//! move it, `delete` or `backspace` deletes it and `i` sets up the template, asking first when it would replace stages. Every change sends the whole list of stages
 //! (`Effect::SetStages`), so a refusal such as a stage that still has tasks shows in the
 //! footer as the server says it. What is shown follows from the reload that comes after.
 
@@ -11,7 +11,7 @@ use nudo_core::model::{ProjectId, StageDef, StageId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::i18n::stage_label;
-use crate::tui::app::{App, FactoryStages, Input, InputKind, Modal, stage_list};
+use crate::tui::app::{App, FactoryStages, Input, InputKind, Modal, View, stage_list};
 use crate::tui::components::color_picker::{Chosen, ColorPicker};
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::picker::{Destination, Picker, Purpose};
@@ -49,11 +49,8 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         }
         KeyCode::Char('k') => return move_stage(&factory, selected.id, true),
         KeyCode::Char('j') => return move_stage(&factory, selected.id, false),
-        KeyCode::Char('d') | KeyCode::Delete => return delete(app, &factory, &selected),
-        KeyCode::Char('i') => {
-            let stages = stage_list::with_template(&factory.stages);
-            return (stages != factory.stages).then(|| set(&factory, stages));
-        }
+        KeyCode::Backspace | KeyCode::Delete => return delete(app, &factory, &selected),
+        KeyCode::Char('i') => return template(app, &factory),
         _ => {}
     }
     None
@@ -68,6 +65,36 @@ fn set(factory: &FactoryStages, stages: Vec<StageDef>) -> Effect {
             moves: BTreeMap::new(),
         },
     }
+}
+
+/// Sets up the template: at once on a project with only the mandatory stages; on one with
+/// stages of its own, after asking, in place of them all, and the tasks of the stages that
+/// go are left with no stage. Nothing when the stages are the template already.
+fn template(app: &mut App, factory: &FactoryStages) -> Option<Effect> {
+    if !factory.stages.iter().any(|s| !s.is_mandatory()) {
+        return Some(set(factory, stage_list::with_template(&factory.stages)));
+    }
+    let stages = stage_list::with_template(&StageDef::MANDATORY);
+    if stages == factory.stages {
+        app.set_status(fl!("tui-factory-template-already"), false);
+        return None;
+    }
+    let moves = (factory.stages.iter())
+        .filter(|old| !stages.iter().any(|s| s.id == old.id))
+        .map(|old| (old.id, None))
+        .collect();
+    let reset = Effect::SetStages {
+        project: factory.project,
+        set: SetStages { stages, moves },
+    };
+    let name = app.view_title(View::Project(factory.project));
+    let question = Confirm::new(
+        name,
+        |name| fl!("tui-confirm-reset-stages", name = name),
+        reset,
+    );
+    app.open(Modal::Confirm(question));
+    None
 }
 
 /// Moves the stage one place, unless it is at that end already.

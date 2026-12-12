@@ -152,6 +152,17 @@ fn esc_tab_and_shift_tab_go_back_to_the_text_without_closing_it() {
 }
 
 #[test]
+fn a_click_on_the_text_goes_back_to_it_from_a_button() {
+    let mut f = adding("buy milk");
+    press(&mut f, KeyCode::Tab);
+    assert_eq!(focus(&f), Some(Chip::Today));
+    let area = f.app.frame_map().input_area.unwrap();
+    click(&mut f.app, (area.x + 3, area.y));
+    assert_eq!(focus(&f), None);
+    assert_eq!(text(&f), "buy milk");
+}
+
+#[test]
 fn a_character_goes_back_to_the_text_and_is_typed_there() {
     let mut f = adding("ab");
     press(&mut f, KeyCode::Tab);

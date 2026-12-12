@@ -67,11 +67,24 @@ fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
 /// leaves before it acts and the wheel scrolls under (ADR 0086, 0125). `now` is when the event arrived, to
 /// tell a double click.
 fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
-    if app.modal().is_add_input() {
+    // A press on the text of the input in the footer moves its cursor there.
+    if mouse::input_text(app, event) {
+        app.end_drag();
+        return None;
+    }
+    if app.modal().is_footer_input() {
         // A scrollbar held when the input opened is let go of, as with any other modal.
         app.end_drag();
-        mouse::add_row(app, event);
-        return None;
+        // The wheel moves the cursor a row, as the arrows do.
+        let key = match event.kind {
+            MouseEventKind::ScrollDown => KeyCode::Down,
+            MouseEventKind::ScrollUp => KeyCode::Up,
+            _ => {
+                mouse::add_row(app, event);
+                return None;
+            }
+        };
+        return dispatch_key(app, KeyEvent::from(key));
     }
     // A popup takes the mouse: a press outside it closes it, as `esc` does, and the wheel
     // moves through it, as the arrows do.

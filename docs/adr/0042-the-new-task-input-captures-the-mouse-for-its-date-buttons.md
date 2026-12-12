@@ -1,6 +1,6 @@
 # 0042. The new-task input captures the mouse for its date buttons
 
-- Status: Accepted, amended by [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) and [0086](0086-popups-and-the-search-take-the-mouse.md); refines the mouse rules of [0036](0036-tui-wheel-scrolls-and-click-selects.md)
+- Status: Accepted, amended by [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) [0086](0086-popups-and-the-search-take-the-mouse.md) and [0130](0130-every-footer-input-takes-the-mouse.md); refines the mouse rules of [0036](0036-tui-wheel-scrolls-and-click-selects.md)
 - Date: 2026-11-16
 
 ## Context

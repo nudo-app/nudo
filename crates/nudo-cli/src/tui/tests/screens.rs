@@ -399,7 +399,7 @@ fn stage_marks_in_the_on_phase_of_the_blink() {
     let mut f = blinking_stages(anim::BlinkPhase::On);
     assert_screen(
         "stage_marks_blink_on",
-        "`in-progress` and the `on-review` subtask show `●` in their colours, `planning` and `ready` show `○`; each stage also has its pill",
+        "`in-progress`, `planning` and the `on-review` subtask show `●` in their colours, `ready` shows `○`; each stage also has its pill",
         &mut f,
     );
 }

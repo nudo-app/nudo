@@ -15,6 +15,6 @@ description: "40x16: the list alone, too narrow for the sidebar, and the header 
 |   ╰──○ a subtask                       |
 |                                        |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  a add  x done  d due  e edit  n notes |
-|  del delete  → open  tab view   ? help |
+|  ↑↓ ←→ navigate  a add  x done  d due  |
+|  e edit  n notes  del delete  ? help   |
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

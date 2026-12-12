@@ -995,7 +995,7 @@ fn reloaded_settings_turn_the_key_hints_off() {
     let ran = s.run(vec![
         shows("buy milk"),
         act(move |io| {
-            assert!(io.screen.contains("q quit"), "the hints start shown");
+            assert!(io.screen.contains("? help"), "the hints start shown");
             to_loop
                 .send(BgMsg::Settings(Ok(Settings {
                     density: Density::Compact,
@@ -1010,7 +1010,7 @@ fn reloaded_settings_turn_the_key_hints_off() {
                 })))
                 .unwrap();
         }),
-        until("the hints go", |io| !io.screen.contains("q quit")),
+        until("the hints go", |io| !io.screen.contains("? help")),
         press('q'),
     ]);
     assert!(ran.result.is_ok(), "{:?}", ran.result);

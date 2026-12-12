@@ -28,6 +28,10 @@ pub(super) trait Described {
     const WHAT: &'static str;
 }
 
+impl Described for f32 {
+    const WHAT: &'static str = "a fraction";
+}
+
 impl Described for Colour {
     const WHAT: &'static str = "a colour";
 }
@@ -218,7 +222,7 @@ pub(super) struct SurfacesFile {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SurfaceFile {
-    pub amount: Option<f32>,
+    pub amount: Option<Modal<f32>>,
     pub fallback: Option<Modal<Colour>>,
     pub fallback_256: Option<Modal<Colour>>,
     pub fallback_fg: Option<Modal<Colour>>,

@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn a_standalone_theme_without_the_popup_surface_takes_the_default_one() {
-        let section = "[surfaces.popup]\namount = 0.06\nfallback = { dark = \"#2c2d33\", light = \"#ebebeb\" }\nfallback_256 = { dark = 236, light = 255 }\n";
+        let section = "[surfaces.popup]\namount = { dark = 0.06, light = 0.12 }\nfallback = { dark = \"#2c2d33\", light = \"#dcdcdc\" }\nfallback_256 = { dark = 236, light = 253 }\n";
         assert!(
             DEFAULT.contains(section),
             "the default theme sets the popup surface"
@@ -344,13 +344,13 @@ mod tests {
                 None,
             ),
             popup: surface(
-                0.06,
+                pick(light, 0.06, 0.12),
                 Some(pick(
                     light,
                     Color::Rgb(44, 45, 51),
-                    Color::Rgb(235, 235, 235),
+                    Color::Rgb(220, 220, 220),
                 )),
-                idx(236, 255),
+                idx(236, 253),
                 None,
             ),
         }

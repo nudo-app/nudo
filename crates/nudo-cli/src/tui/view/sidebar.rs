@@ -141,24 +141,27 @@ impl SidebarView {
         let Some(search) = &self.search else {
             return (None, inner);
         };
+        // One column in, as the views below start further in still.
+        let row = Rect {
+            x: inner.x + inner.width.min(1),
+            width: inner.width.saturating_sub(1),
+            height: inner.height.min(1),
+            ..inner
+        };
         let field = search_field(
             &search.text,
             Some(search.cursor),
-            Some(inner.width as usize),
+            Some(row.width as usize),
             0,
             &fl!("tui-hint-search-projects"),
             self.theme,
         );
         let mut spans = vec![field.text];
         spans.extend(field.hint);
-        let row = Rect {
-            height: inner.height.min(1),
-            ..inner
-        };
         Paragraph::new(Line::from(spans)).render(row, buf);
         let caret = field
             .caret
-            .map(|col| Position::new(inner.x + to_u16(col), inner.y))
+            .map(|col| Position::new(row.x + to_u16(col), inner.y))
             .filter(|at| row.height > 0 && at.x < inner.right());
         let rest = Rect {
             y: inner.y + row.height,

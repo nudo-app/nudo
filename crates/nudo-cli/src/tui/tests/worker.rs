@@ -2109,11 +2109,11 @@ fn the_editor_runs_on_the_main_thread() {
 }
 
 #[test]
-fn reload_keys_coalesce_into_one_reload_and_send_no_effect() {
+fn r_reloads_nothing_once_loaded() {
     let mut w = Fake::new();
-    w.press_all([KeyCode::Char('r'), KeyCode::Char('r'), KeyCode::Char('r')]);
-    assert_eq!(w.started(), 1);
-    assert!(!w.worker.busy(), "a reload is no write");
+    w.press_all([KeyCode::Char('r'), KeyCode::Char('r')]);
+    assert_eq!(w.started(), 0, "the live events keep the data fresh");
+    assert!(!w.worker.busy());
 }
 
 /// Polls until the write on its way has been answered, and returns whether a reload was

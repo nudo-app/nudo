@@ -637,11 +637,11 @@ mod tests {
         }
         assert!(on.1.add_modifier.contains(ratatui::style::Modifier::BOLD));
         // A stage that does not blink, and no stage at all, stay `○`.
-        let planning = mark(Some(StageId::PLANNING), false, BlinkPhase::On);
-        assert_eq!(planning.0.content, "○ ");
+        let ready = mark(Some(StageId::READY), false, BlinkPhase::On);
+        assert_eq!(ready.0.content, "○ ");
         assert_eq!(
-            planning.0.style,
-            theme.stage(Some(&StageDef::TEMPLATE[0])).0.bold()
+            ready.0.style,
+            theme.stage(Some(&StageDef::TEMPLATE[1])).0.bold()
         );
         assert_eq!(mark(None, false, BlinkPhase::On).0.content, "○ ");
         // Completed: the green `◉`, whatever the stage and the phase.
