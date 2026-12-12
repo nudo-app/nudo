@@ -37,24 +37,7 @@ impl Store {
     /// newest `updated_at` among their non-deleted tasks), then projects without open tasks
     /// by their newest completion, empty ones last. Ties go by name, then id.
     pub fn list_projects(&self, today: Option<NaiveDate>) -> Result<Vec<ProjectSummary>> {
-        let mut stmt = self.conn.prepare(&format!(
-            "SELECT {PROJECT_COLS},
-                    (SELECT count(*) FROM tasks t
-                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL) AS open_tasks,
-                    (SELECT count(*) FROM tasks t
-                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL
-                       AND ?1 IS NOT NULL AND t.due_date < ?1) AS overdue_tasks,
-                    (SELECT max(t.updated_at) FROM tasks t
-                     WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_activity,
-                    (SELECT max(t.completed_at) FROM tasks t
-                     WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_completed
-             FROM projects p
-             WHERE archived_at IS NULL
-             ORDER BY kind = 'inbox' DESC,
-                      open_tasks > 0 DESC,
-                      CASE WHEN open_tasks > 0 THEN last_activity ELSE last_completed END DESC,
-                      name COLLATE NOCASE, id"
-        ))?;
+        let mut stmt = self.conn.prepare(&list_projects_sql())?;
         let rows = stmt.query_map(params![today], |r| {
             Ok(ProjectSummary {
                 project: project_from_row(r)?,
@@ -140,6 +123,29 @@ pub(super) fn insert_project(
     get_project_in(conn, id)
 }
 
+/// The query behind [`Store::list_projects`]. Every search over `tasks` in it must be
+/// covered by an index (`tasks_by_project`, `tasks_by_project_activity`): a test checks it.
+fn list_projects_sql() -> String {
+    format!(
+        "SELECT {PROJECT_COLS},
+                    (SELECT count(*) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL) AS open_tasks,
+                    (SELECT count(*) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL
+                       AND ?1 IS NOT NULL AND t.due_date < ?1) AS overdue_tasks,
+                    (SELECT max(t.updated_at) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_activity,
+                    (SELECT max(t.completed_at) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_completed
+             FROM projects p
+             WHERE archived_at IS NULL
+             ORDER BY kind = 'inbox' DESC,
+                      open_tasks > 0 DESC,
+                      CASE WHEN open_tasks > 0 THEN last_activity ELSE last_completed END DESC,
+                      name COLLATE NOCASE, id"
+    )
+}
+
 /// `name` cut to its first [`MAX_PROJECT_NAME_CHARS`] characters, without the spaces the
 /// cut may leave at its end.
 pub(super) fn truncate_name(name: &str) -> &str {
@@ -204,4 +210,29 @@ fn clean_project_name(name: &str) -> Result<&str> {
     }
     check_text(name, TextField::ProjectName, forbidden_in_line)?;
     Ok(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_projects_reads_tasks_only_through_covering_indexes() {
+        let store = Store::open_in_memory().unwrap();
+        let mut stmt = store
+            .conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {}", list_projects_sql()))
+            .unwrap();
+        let plan: Vec<String> = stmt
+            .query_map(params![Option::<NaiveDate>::None], |r| r.get("detail"))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let searches: Vec<_> = plan.iter().filter(|d| d.contains("SEARCH t")).collect();
+        // The ORDER BY evaluates some of the subqueries a second time.
+        assert!(searches.len() >= 4, "plan: {plan:#?}");
+        for line in searches {
+            assert!(line.contains("COVERING INDEX"), "not covered: {line}");
+        }
+    }
 }
