@@ -435,7 +435,7 @@ tui-days-ago =
 
 tui-field-id = ID
 tui-field-project = Projekt
-tui-field-parent = Eltern
+tui-field-parent = Teil von
 tui-field-due = fällig
 tui-field-created = erstellt
 tui-field-done = erledigt

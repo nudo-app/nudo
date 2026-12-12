@@ -16,7 +16,7 @@ every message that uses it.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | task | tarea | Aufgabe | tâche | tarefa | задача | タスク | 任务 |
 | subtask | subtarea | Teilaufgabe | sous-tâche | subtarefa | подзадача | サブタスク | 子任务 |
-| parent task | tarea madre | übergeordnete Aufgabe | tâche parente | tarefa pai | родительская задача | 親タスク | 父任务 |
+| parent task | tarea madre | übergeordnete Aufgabe | tâche parente | tarefa mãe | родительская задача | 親タスク | 父任务 |
 | project | proyecto | Projekt | projet | projeto | проект | プロジェクト | 项目 |
 | inbox | Bandeja de entrada | Eingang | Boîte de réception | Caixa de entrada | Входящие | 受信箱 | 收件箱 |
 | stage | etapa | Phase | étape | etapa | этап | ステージ | 阶段 |
@@ -98,8 +98,18 @@ something is. Use the form of address only in the messages that speak to the use
 A title, a name or an excerpt quoted inside a message uses the quotation marks of its language,
 the same in every message of the catalog:
 
-- es: « » (`Mover «{ $title }»`), the first-level quotes the RAE recommends; never “ ”. Straight quotes " " stay only
-  inside a command, as in `nudo config set backup.dir "<carpeta>/nudo"`.
+| Language | Quotes | Example in the catalog |
+| --- | --- | --- |
+| es | « » | `Mover «{ $title }»` (the first-level quotes the RAE recommends) |
+| de | „ “ | `Antwort auf #{ $id }: „{ $excerpt }“` |
+| fr | « », with a space inside | `à #{ $id } : « { $excerpt } »` |
+| pt-BR | “ ” | `para #{ $id }: “{ $excerpt }”` |
+| ru | « » | `к #{ $id }: «{ $excerpt }»` |
+| ja | 「 」 | `#{ $id } への返信：「{ $excerpt }」` |
+| zh-Hans | “ ” | `回复 #{ $id }：“{ $excerpt }”` |
+
+Straight quotes " " stay only inside a command, as in
+`nudo config set backup.dir "<folder>/nudo"`.
 
 ## What is not translated
 
