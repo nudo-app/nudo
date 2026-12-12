@@ -1070,6 +1070,35 @@ mod de {
             &mut f,
         );
     }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn de_dashboard_tabs() {
+        speak("de");
+        let mut f = standard(40, 8);
+        f.press(KeyCode::Char('p'));
+        f.press(KeyCode::Char('2'));
+        assert_screen(
+            "de_dashboard_tabs",
+            "the dashboard's tab bar in German at 40 columns, where not all tabs fit",
+            &mut f,
+        );
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn de_dashboard_settings() {
+        speak("de");
+        let mut f = standard(80, 30);
+        f.press(KeyCode::Char('p'));
+        f.app
+            .set_settings(super::super::dashboard_settings::snapshot());
+        assert_screen(
+            "de_dashboard_settings",
+            "the Settings tab in German, the longest language",
+            &mut f,
+        );
+    }
 }
 
 mod ja {
@@ -1089,6 +1118,35 @@ mod ja {
         assert_screen(
             "ja_list_narrow",
             "the narrow list in Japanese, two cells per character",
+            &mut f,
+        );
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn ja_dashboard_tabs() {
+        speak("ja");
+        let mut f = standard(40, 8);
+        f.press(KeyCode::Char('p'));
+        f.press(KeyCode::Char('2'));
+        assert_screen(
+            "ja_dashboard_tabs",
+            "the dashboard's tab bar in Japanese at 40 columns, where not all tabs fit",
+            &mut f,
+        );
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn ja_dashboard_settings() {
+        speak("ja");
+        let mut f = standard(80, 30);
+        f.press(KeyCode::Char('p'));
+        f.app
+            .set_settings(super::super::dashboard_settings::snapshot());
+        assert_screen(
+            "ja_dashboard_settings",
+            "the Settings tab in Japanese, two cells per character",
             &mut f,
         );
     }

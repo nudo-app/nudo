@@ -17,7 +17,7 @@ use crate::tui::runtime::write;
 use crate::tui::shared::theme::Theme;
 
 /// The stages of the project of the dashboard, as the server sends them.
-fn configure(f: &mut Fixture, stages: &[StageDef]) {
+pub(super) fn configure(f: &mut Fixture, stages: &[StageDef]) {
     let nudo = f.nudo;
     edit_projects(&mut f.app, |projects| {
         let project = projects.iter_mut().find(|p| p.project.id == nudo).unwrap();
@@ -26,7 +26,7 @@ fn configure(f: &mut Fixture, stages: &[StageDef]) {
 }
 
 /// The mandatory stages and the template: a project with a factory.
-fn all() -> Vec<StageDef> {
+pub(super) fn all() -> Vec<StageDef> {
     stage_list::with_template(&StageDef::MANDATORY)
 }
 

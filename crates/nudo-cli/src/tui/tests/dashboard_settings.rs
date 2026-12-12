@@ -17,7 +17,7 @@ fn entry(value: &str, source: Source) -> Entry {
     }
 }
 
-fn snapshot() -> Snapshot {
+pub(super) fn snapshot() -> Snapshot {
     Snapshot {
         editable: true,
         theme: entry("default", Source::Default),

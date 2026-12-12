@@ -1,0 +1,34 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "80x30: the Settings tab in German, the longest language"
+---
+| « nudo [git] (/srv/code/nudo)                                                  |
+| ╭───────────────╮                                                              |
+| │ Einstellungen │  Statistik    Labels    Fabrik    Über                       |
+|─┘               └──────────────────────────────────────────────────────────────|
+|  Diese Einstellungen gelten für alle Projekte.                                 |
+|                                                                                |
+| ▸ Symbole                         ‹ Automatisch (an)  ›                        |
+|   Theme                             default                                    |
+|   Hintergrund                       der des Terminals                          |
+|   Dichte                            kompakt                                    |
+|   Tastenhinweise                    an                                         |
+|   Sprache                           Automatisch                                |
+|   Kommentarautor                    Ada Lovelace                               |
+|   Server                            Lokal                                      |
+|   Automatische Backups              an                                         |
+|   Backup-Ordner                     backups/ neben der Datenbank               |
+|   Backups behalten                  10                                         |
+|   Tägliche Backups für (Tage)       30                                         |
+|   Wartezeit vor einem Backup (s)    300                                        |
+|   nudod starten                     an                                         |
+|                                                                                |
+|  Nerd-Font-Symbole. Siehst du unten Kästchen, installiere eine Nerd Font und   |
+|  wähle sie im Terminal, oder schalte die Symbole aus. Automatisch schaltet     |
+|  nudo sie in Terminal.app aus, wenn die Schrift keine Nerd Font ist.           |
+|  Beispiel:                                                                  |
+|                                                                                |
+|                                                                                |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  tab Tabs  ↑↓ navigieren  ←→ ändern  esc schließen                             |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

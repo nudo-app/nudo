@@ -1,0 +1,12 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "40x8: the dashboard's tab bar in German at 40 columns, where not all tabs fit"
+---
+| « nudo [git] (/srv/code/nudo)          |
+|   ╭───────────╮                        |
+| ‹ │ Statistik │  Labels   2/5 ›        |
+|───┘           └────────────────────────|
+|                 Lädt …                 |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  tab Tabs  esc schließen               |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

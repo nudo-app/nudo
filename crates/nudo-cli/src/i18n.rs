@@ -187,6 +187,9 @@ pub fn normalize(raw: &str) -> Option<LanguageIdentifier> {
 }
 
 #[cfg(test)]
+mod context_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

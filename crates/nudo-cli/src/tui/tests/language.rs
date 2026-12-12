@@ -144,6 +144,13 @@ macro_rules! language_layout_tests {
             super::language::speak($lang);
             super::language::delete_question_keeps_its_answer();
         }
+
+        #[test]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
+        fn the_dashboard_fits_in_every_tab() {
+            super::language::speak($lang);
+            super::language::dashboard_fits();
+        }
     };
 }
 
@@ -548,5 +555,33 @@ pub(super) fn delete_question_keeps_its_answer() {
                 assert_fits(&screen, width, "delete");
             }
         }
+    }
+}
+
+/// The dashboard open on `tab`'s digit (`1` to `5`), with the settings and the stages
+/// it needs to show something in every tab.
+fn dashboard_on(digit: char) -> Fixture {
+    let mut f = fixture();
+    super::dashboard_factory::configure(&mut f, &super::dashboard_factory::all());
+    f.press(KeyCode::Char('p'));
+    f.app.set_settings(super::dashboard_settings::snapshot());
+    f.press(KeyCode::Char(digit));
+    f
+}
+
+/// Every tab of the dashboard (Settings, Stats, Labels, Factory and About) draws nothing
+/// wider than the terminal at every size, and from 40 columns on the tab bar names the tab
+/// shown.
+pub(super) fn dashboard_fits() {
+    for digit in ['1', '2', '3', '4', '5'] {
+        let mut f = dashboard_on(digit);
+        let tab = f.app.dashboard().tab().title();
+        each_size(&mut f.app, |width, _, screen| {
+            assert_fits(screen, width, &format!("dashboard tab {digit}"));
+            assert!(
+                width < 40 || screen.contains(&tab),
+                "{tab} in the tab bar at {width}:\n{screen}"
+            );
+        });
     }
 }

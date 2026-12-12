@@ -1,0 +1,12 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "40x8: the dashboard's tab bar in Japanese at 40 columns, where not all tabs fit"
+---
+| « nudo [git] (/srv/code/nudo)          |
+|         ╭──────╮                       |
+|   設定  │ 統計 │  ラベル   2/5 ›       |
+|─────────┘      └───────────────────────|
+|               読み込み中…              |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  tab タブ  esc 閉じる                  |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

@@ -1,6 +1,25 @@
 # User-visible text of `nudo`. English is the fallback language: a message missing
 # from another language shows in English. Ids are prefixed by area (`cli-`, `tui-`).
 # Messages are grouped by area under `##` headings; add new ones to their area.
+#
+# Every message has a `#` comment saying where it appears and what each `$variable` is
+# (the test `every_english_message_says_where_it_appears` checks it). A line `# Fits: N cells.`
+# is a width every language keeps, in terminal cells (the test
+# `every_language_fits_the_cells_its_english_comment_gives` checks it). The widths come from:
+# - detail labels (`tui-field-*`): `LABEL_WIDTH` is 9 (`view/detail.rs`), and a label must be
+#   narrower, so 8 cells;
+# - dashboard tabs (`tui-dashboard-tab-*`): each tab takes its name and `TAB_PAD` (4) columns
+#   (`view/dashboard.rs`), and the five tabs share one row of an 80-column terminal, so 11 cells;
+# - Stats cards (`tui-stats-card-*`): a card is at least `CARD_MIN` (14) columns wide
+#   (`view/dashboard/stats.rs`) and its title sits in the top border with a space on each side,
+#   so 10 cells;
+# - date buttons (`tui-add-date-*`): a button is ` @word ` and must fit a row of the footer
+#   at the narrowest width the tests draw (20 columns, 19 after the margin; `place` in
+#   `view/footer_chips.rs`), so 15 cells for the word;
+# - footer hints (`tui-hint-*`, `tui-dashboard-hint-*`): a hint takes its key, a space, its label
+#   and 3 more columns (`cells` in `view/hints.rs`) of a 19-column row, so 16 less the key's
+#   cells; the sidebar search's faint word (`tui-hint-search-projects`) must fit the 30 columns
+#   inside the sidebar after the `/`, so 28 cells.
 
 ## Shared
 
@@ -9,6 +28,7 @@ inbox-name = Inbox
 
 ## CLI: task output
 
+# Shown by `nudo ls`, `nudo search` and the standup when there are no tasks to list.
 cli-no-tasks = No tasks.
 # Due date in a task line: the task is overdue; `$date` is its due date (`2026-10-07`).
 cli-due-overdue = overdue { $date }
@@ -17,6 +37,8 @@ cli-due-today = today
 # Due date in a task line.
 cli-due-tomorrow = tomorrow
 # Due date with a time in a task line or in the detail: the day, then `HH:MM`.
+# `$due` is the day (`2026-10-07`, `today`, `overdue 2026-10-07`) and `$time` the time,
+# `HH:MM`.
 cli-due-with-time = { $due } { $time }
 # Labels in the task detail, shown aligned in a column before their value.
 # Label in the task detail: the task's full id.
@@ -29,6 +51,7 @@ cli-detail-due = due
 cli-detail-done = done
 # Label in the task detail: the task's stage.
 cli-detail-stage = stage
+# `nudo rm`: `$id` is the deleted task's short id and `$title` its title.
 cli-deleted = Deleted { $id } { $title }
 # Heading of the comments at the end of `nudo show`.
 cli-comments-heading = Comments
@@ -37,30 +60,43 @@ cli-no-comments = No comments.
 # Shown by `nudo notes history` when no change has replaced the notes yet.
 cli-no-notes-history = No earlier versions of the notes.
 # The size of a version of the notes in `nudo notes history`.
+# `$count` is the number of characters of that version.
 cli-notes-chars = { $count ->
         [one] 1 character
        *[other] { $count } characters
     }
-# `nudo notes history`: `$task` is what the user typed, `$seq` the version number.
+# `nudo notes history` and `nudo notes restore`: `$task` is what the user typed, `$seq` the
+# version number.
 cli-notes-no-version = task { $task } has no version { $seq } of its notes
 # `nudo notes restore`: `$seq` is the version put back.
 cli-notes-restored = Restored the notes of version { $seq }; the notes it replaced are a version too
+# Hint after `nudo notes restore` failed because the notes changed meanwhile. Names commands
+# the user can type; keep `nudo notes history <task>` as it is.
 cli-hint-notes-restore-changed = the notes changed while they were being restored: look at `nudo notes history <task>` and retry
+# Error of `nudo notes history` and `nudo notes restore`: `$version` is the version text the
+# user typed. `3` and `v3` are examples of what to type, so they stay.
 cli-invalid-notes-version = invalid version '{ $version }': use its number, as in `3` or `v3`
 # `nudo comment add`: `$id` is the new comment's short id; `$task` and `$title` are
 # the task's short id and title.
 cli-commented = Added comment { $id } to { $task } { $title }
 # `nudo comment rm`: `$id` is the comment as the user named it.
 cli-comment-deleted = Deleted comment { $id }
+# `nudo comment edit`: `$id` is the comment's short id.
 cli-comment-edited = Edited comment { $id }
 # Under a reply's header in `nudo comment ls` and `nudo show`: the comment it answers.
 # `$id` is its short ID, `$author` who wrote it, `$excerpt` the start of its text.
 cli-reply-to = ↳ to #{ $id }: «{ $excerpt }»
+# Same as `cli-reply-to`, for a reply whose parent has an author: `$id` is the parent's short
+# ID, `$author` who wrote it, `$excerpt` the start of its text.
 cli-reply-to-author = ↳ to #{ $id } · { $author }: «{ $excerpt }»
+# Same, when the comment it answers is gone and there is no excerpt; `$id` is its short ID.
 cli-reply-to-missing = ↳ to #{ $id }
 # Last line of a question: whether it still waits. `$answer` is the start of the reply.
 cli-question-open = question · unanswered
+# Last line of a question in `nudo comment ls` and `nudo show`: it was answered; `$answer` is
+# the start of the reply.
 cli-question-answered = question · answered with «{ $answer }»
+# Last line of a question in `nudo comment ls` and `nudo show`: its author withdrew it.
 cli-question-withdrawn = question · withdrawn
 # Notice in `nudo show`: `$count` questions of the task have no answer.
 cli-open-questions =
@@ -71,8 +107,13 @@ cli-open-questions =
 # `nudo comment withdraw`: `$id` is the question as the user named it.
 cli-comment-withdrawn = Withdrew question { $id }
 # `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
+# `$task` is the task's short id.
 error-open-questions = task { $task } has open questions ({ $questions })
+# Hint after `error-open-questions`. Names commands the user can type, so they stay as they
+# are.
 cli-hint-open-questions = answer with `nudo comment add <task> --reply-to <question>` or withdraw with `nudo comment withdraw <question>`
+# Error of `nudo edit` with no change asked for. Lists the options by name; the `--` options
+# are not translated.
 cli-nothing-to-change = nothing to change: use --title, --due, --no-due, --notes, --append-notes, --prepend-notes, --parent, --no-parent, --project, --stage, --no-stage, --label or --unlabel
 # Error from `nudo edit --parent` or `--no-parent` when nudod ignored the change.
 cli-parent-unsupported = the server is too old to change a task's parent; update nudod
@@ -89,20 +130,27 @@ cli-labels-unsupported = the server is too old for labels; update nudod
 cli-standup-yesterday = Yesterday
 # On a Monday the standup shows Friday and the weekend instead of Yesterday.
 cli-standup-friday = Friday
+# Section title of `nudo standup` on a Monday, with Friday: the two days of the weekend,
+# followed by their dates.
 cli-standup-weekend = Weekend
+# Section title of `nudo standup`, followed by today's date.
 cli-standup-today = Today
+# Section title of `nudo standup`, followed by tomorrow's date.
 cli-standup-tomorrow = Tomorrow
 # Before an overdue task in the Today section of `nudo standup`.
 cli-standup-overdue-marker = [overdue]
 # Hint after a failure: no project here. Names commands the user can type.
 cli-hint-no-project-add = run `nudo init` to make this directory a project, or use `--inbox`
+# Hint after `nudo ls` fails outside a project. Names commands the user can type.
 cli-hint-no-project-ls = run `nudo init` to make this directory a project, or use `nudo ls --all`
+# Hint after `nudo search --here` fails outside a project. Names commands the user can type.
 cli-hint-no-project-search = run `nudo init` to make this directory a project, or search without `--here`
 # Hint after `nudo labels` fails outside a project. `--project` names another project.
 cli-hint-no-project-labels = run `nudo init` to make this directory a project, or use `--project`
 
 ## CLI: projects
 
+# Shown by `nudo projects` when there are no projects.
 cli-no-projects = No projects.
 # Shown by `nudo labels` when the project has no labels.
 cli-no-labels = No labels.
@@ -112,42 +160,76 @@ cli-project-path-missing = (path missing, see `nudo link`)
 cli-project-git = { $name } is a git repo: it is a project already.
 # `$name` is a project name and `$path` a directory.
 cli-project-at = Project { $name } at { $path }
+# `nudo link` for a project with no path on this machine: the directory is attached as one
+# more of its paths; `$name` is the project and `$path` the directory.
 cli-project-now-also-at = Project { $name } is now also at { $path }
+# `nudo link` for a project whose path moved: the project now lives at the directory; `$name`
+# is the project and `$path` the directory.
 cli-project-now-at = Project { $name } is now at { $path }
+# `nudo projects rename`: `$old` and `$new` are the project's names.
 cli-project-renamed = Renamed { $old } to { $new }
 # `$name` is a project name.
 cli-project-deleted = Deleted project { $name }
+# Error of `nudo projects rm` on the inbox.
 cli-project-delete-inbox = the inbox can't be deleted
 # Asked on the terminal before `nudo projects rm`; `$name` is the project and `$tasks` the `tui-project-tasks` message.
 cli-confirm-delete-project = Delete project { $name } and { $tasks }? [y/N]
 # Error of `nudo projects rm` without a terminal or with `--json`, when `--yes` is missing.
+# `$name` is the project's name.
 cli-confirm-required = deleting project { $name } needs confirmation
+# Hint after `cli-confirm-required`: `--yes` is an option of `nudo projects rm` and stays as
+# it is.
 cli-hint-confirm-yes = add `--yes` to delete it without asking
 # The answer to a confirmation was no.
 cli-cancelled = Cancelled
+# Note of `nudo init` when the directory is inside another project; `$parent` is that
+# project's name.
 cli-project-inside = It is inside project { $parent }, whose tasks stay there.
+# Note of `nudo init` before the list of projects (one per line) that were inside the new repo
+# project.
 cli-project-took-over = The repo took over these projects; their tasks only show in global views:
+# Note of `nudo init` before the list of projects (one per line) inside the new project that
+# keep their own tasks.
 cli-project-keeps-nested = These projects inside it keep their own tasks:
+# Error of `nudo init` in a directory that looks like a project that moved; `$path` is the
+# directory.
 cli-project-moved = '{ $path }' looks like a project that moved
+# Error of `nudo link` in a git repo whose remote belongs to another project: `$path` is the
+# directory and `$name` that project.
 cli-project-has-remote = '{ $path }' has a remote that belongs to project { $name }: it finds its project on its own
+# Result of `nudo link`: `$linked` is the `cli-project-now-at` line and the second line says
+# what the project follows now; `$key` is its identity (a git remote).
 cli-project-rekeyed = { $linked }
     It now follows { $key }
+# Error of `nudo link` on the inbox.
 cli-project-link-inbox = the inbox has no directory and can't be linked to one
+# Error naming a project that does not exist; `$name` is what the user typed.
 cli-project-not-found = no project named '{ $name }'
+# Error: several projects share a name; `$name` is what the user typed.
 cli-project-ambiguous = several projects are named '{ $name }'
+# Hint after a project was not found. Names a command the user can type.
 cli-hint-see-projects = see `nudo projects`
 # Hint: `$ids` is a list of project ids, one per line, already indented.
 cli-hint-use-id =
     use its id:
       { $ids }
+# Hint of `nudo init` when another project already has this directory's identity; `$name` is
+# that project, quoted for the shell. Names a command the user can type.
 cli-hint-link-holder = to use that project here, run `nudo link { $name }`
 # Hint: `$commands` is one or more commands joined with `cli-or`.
 cli-hint-moved = if the project moved here, run { $commands }; if it is new, run `nudo init --new`
 # Joins two alternatives, as in "`a` or `b`".
+# `$left` and `$right` are the two alternatives, which are commands in backticks.
 cli-or = { $left } or { $right }
+# Error of `nudo link --from`: `$path` still exists on this machine, so it is not a missing
+# path.
 cli-path-still-exists = '{ $path }' still exists
+# Error of `nudo link --from`: `$path` is not a path of project `$name`.
 cli-path-not-of-project = '{ $path }' is not a path of project '{ $name }'
+# Error of `nudo link` when project `$name` has no path missing from this machine.
 cli-project-no-missing-path = project '{ $name }' has no missing path on this machine
+# Error of `nudo link` when project `$name` has several missing paths and `--from` was not
+# given.
 cli-project-several-missing-paths = project '{ $name }' has several missing paths
 # Hint: `$paths` is a list of paths, one per line, already indented.
 cli-hint-choose-from =
@@ -156,16 +238,23 @@ cli-hint-choose-from =
 
 ## CLI: remote links
 
+# Heading of the links of a task in `nudo show` and `nudo remote ls`.
 cli-links-heading = Links
+# Shown by `nudo remote ls` when the task has no links.
 cli-no-links = No links.
 # What a link is, in `nudo remote ls` and `nudo show`.
 cli-link-kind-issue = issue
+# What a link is, in `nudo remote ls` and `nudo show`: a pull request on a forge.
 cli-link-kind-pull-request = pull request
+# What a link is, in `nudo remote ls` and `nudo show`: any other web page.
 cli-link-kind-link = web page
 # The state of a link's item, when it is known.
 cli-link-state-open = open
+# The state of a link's item: closed without being merged.
 cli-link-state-closed = closed
+# The state of a link's item: a pull request that was merged.
 cli-link-state-merged = merged
+# The state of a link's item: it no longer exists on the forge.
 cli-link-state-deleted = deleted
 # `nudo remote add`: `$task` is the task short id, `$title` its title and `$url` the item.
 cli-linked = Linked { $task } { $title } to { $url }
@@ -176,55 +265,85 @@ cli-linked-also = Also linked by:
 # `nudo remote rm`: `$id` is the link as the user named it.
 cli-link-detached = Unlinked { $id }
 # Same, for a link ID prefix (`nudo remote rm`).
+# `$prefix` is the link ID prefix the user typed.
 error-ambiguous-link = prefix '{ $prefix }' matches more than one link
 
 ## CLI: dependencies
 
+# Heading in `nudo show`, above the tasks this one depends on.
 cli-depends-on-heading = Depends on
+# Heading in `nudo show`, above the tasks that depend on this one.
 cli-blocks-heading = Blocks
 # After the title of a blocked task in `nudo ls`.
 cli-blocked-mark = (waiting)
 # `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
 cli-dep-added = { $task } { $title } now depends on { $on } { $on_title }
+# `nudo dep add` when the dependency was already there: `$task`/`$title` wait for
+# `$on`/`$on_title`.
 cli-dep-exists = { $task } { $title } already depends on { $on } { $on_title }
+# `nudo dep rm`: `$task`/`$title` no longer wait for `$on`/`$on_title`.
 cli-dep-removed = { $task } { $title } no longer depends on { $on } { $on_title }
+# `nudo reorder --before`: `$task`/`$title` is the task moved and `$other`/`$other_title` the
+# one it now precedes.
 cli-reordered-before = Moved { $task } { $title } before { $other } { $other_title }
+# `nudo reorder --after`: `$task`/`$title` is the task moved and `$other`/`$other_title` the
+# one it now follows.
 cli-reordered-after = Moved { $task } { $title } after { $other } { $other_title }
+# Error of `nudo dep add`: `$task` is the task's short id.
 error-dependency-self = task { $task } cannot depend on itself
+# Error of `nudo dep add`: `$task` would depend on `$on`, which already depends on it,
+# directly or not.
 error-dependency-cycle = task { $task } cannot depend on task { $on }: that would be a cycle
+# Error of `nudo dep rm`: `$task` has no dependency on `$on`.
 error-dependency-missing = task { $task } does not depend on task { $on }
+# Error of `nudo reorder` with the same task twice; `$task` is its short id.
 error-reorder-self = task { $task } cannot be placed next to itself
+# Error of `nudo reorder --before` and `--after`: `$task` and `$other` are short ids of tasks
+# that do not share project and parent.
 error-reorder-not-sibling = tasks { $task } and { $other } are not siblings: they need the same project and the same parent
 
 ## CLI: devices
 
+# Shown by `nudo device ls` when no device is paired.
 cli-no-devices = No active devices.
 # `nudo device ls`: `$when` is a local date and time.
 cli-device-created = created { $when }
+# `nudo device ls`: `$when` is a local date and time.
 cli-device-last-used = last used { $when }
+# `nudo device ls`: a device that was paired but never made a request.
 cli-device-never-used = never used
 # The mark on the device that made the request.
 cli-device-current = this device
 # `nudo device revoke`: `$name` is the device name and `$id` the end of its ID.
 cli-device-revoked = Revoked device { $name } ({ $id })
 # Same, for a device that was not in the list, named as the user named it.
+# `$id` is the device as the user named it.
 cli-device-revoked-as-named = Revoked device { $id }
+# Warning after `nudo device revoke` on the device the user is using.
 cli-device-revoked-current = This was the device you are using. To get access again, create a code on the server with `nudod device add` and pair this device.
 # `nudo device add`: `$name` is the device name and `$when` the local date and time the code stops working.
 cli-pairing-code = Pairing code for { $name }, valid once until { $when }:
+# `nudo device add`: heading of the command to type on the new device, printed on the next
+# line.
 cli-pairing-login = On the new device, run:
+# `nudo device add`: heading of the QR code printed below.
 cli-pairing-scan = Or scan this QR code with the nudo app:
 # `$server` is the URL this client uses for the server.
 cli-pairing-loopback = This server is at { $server }, which no other device can reach, so there is no QR code. Point this client at the server's public address (`nudo config set server <url>`) and run the command again.
 # `nudo login`
 cli-login-code-prompt = Pairing code:
+# Error of `nudo login` when no pairing code was typed or given.
 cli-login-no-code = no pairing code given
+# Error of `nudo login`: `$url` is what the user typed. `http://` and `https://` are literal.
 cli-login-bad-url = not a server address (it must start with http:// or https:// and have no query or fragment): { $url }
 # `$device` is the name the device was given when its code was created.
+# `$server` is the server's address.
 cli-login-done = Logged in to { $server } as { $device }
 # `$variable` is the name of an environment variable.
 cli-login-env-overrides = warning: { $variable } is set in the environment and takes precedence over what was just saved in the config file
+# Hint of `nudo login` after a rejected code. Names commands the user can type.
 cli-hint-login-invalid-code = the code is wrong, expired or already used; create a new one with `nudo device add` or `nudod device add`
+# Hint of `nudo login` when the code was used up but saving the login failed.
 cli-hint-login-unsaved = the code is used up and nothing was saved; create a new one and try again
 # `$name` is what the user typed.
 cli-device-ambiguous = several devices match '{ $name }'
@@ -233,15 +352,20 @@ cli-hint-device-choose =
     revoke one by its ID:
       { $devices }
 # Same as `error-ambiguous`, for a device ID prefix (`nudo device revoke`).
+# `$prefix` is the device ID prefix the user typed.
 error-ambiguous-device = prefix '{ $prefix }' matches more than one device
 # `$device` is what the user typed: no active device has that name or ID.
 error-no-such-device = no active device is named or has the ID '{ $device }'
 
 ## CLI: server
 
+# `nudo stop`: `$server` is the address nudod was listening on.
 cli-stopped = Stopped nudod at { $server }
+# `nudo stop` when nothing runs; `$server` is the address looked at.
 cli-not-running = nudod is not running at { $server }
+# Usage error of `nudo --all` combined with other arguments. Names commands the user can type.
 cli-usage-all-alone = --all goes alone or with `tui`; for a listing use `nudo ls --all`
+# Error of `--dir`: `$path` is the directory given, which is in no project.
 cli-no-project-at = no project at '{ $path }'
 ## Errors nudod reports by code
 # Same wording as nudod's English text. `$what` is the missing thing, such as `task 1a2b`.
@@ -249,85 +373,161 @@ error-not-found = not found: { $what }
 # `$reference` is what the lookup named: an ID or a prefix of one, a label name, a URL, a path.
 # A message per entity, as the noun's gender and the grammar around it change by language.
 error-not-found-task = not found: task { $reference }
+# Error: no such project; `$reference` is what the lookup named, as in `error-not-found-task`.
 error-not-found-project = not found: project { $reference }
+# Error: no such comment; `$reference` is what the lookup named, as in `error-not-found-task`.
 error-not-found-comment = not found: comment { $reference }
+# Error: no such link; `$reference` is what the lookup named, as in `error-not-found-task`.
 error-not-found-link = not found: link { $reference }
+# Error: no such device; `$reference` is what the lookup named, as in `error-not-found-task`.
 error-not-found-device = not found: device { $reference }
+# Error: no such label; `$reference` is the label's name, shown quoted.
 error-not-found-label = not found: label '{ $reference }'
+# Error: no such project path; `$reference` is the path, shown quoted.
 error-not-found-project-path = not found: project path '{ $reference }'
+# Error: no such dependency; `$reference` is the task id it was looked up by.
 error-not-found-dependency = not found: dependency { $reference }
 # `$prefix` is the ID prefix the user typed.
 error-ambiguous = prefix '{ $prefix }' matches more than one task
+# Error: `$id` is the ID prefix typed and `$min` the least characters that identify something.
 error-id-too-short = ID '{ $id }' is too short: use at least { $min } characters
+# Error: `$id` is a text that cannot be an ID, shown quoted.
 error-invalid-id = invalid ID: '{ $id }'
 # Why an `invalid` request was refused; `nudod` names the reason (ADR 0063).
 error-title-empty = a task needs a title
+# Error: `$max` is the longest title allowed and `$chars` the length of the one given, both in
+# characters.
 error-title-too-long = a task title can have at most { $max } characters (this one has { $chars }); put the details in the notes
+# Error when a task is made a subtask of one in another project.
 error-parent-other-project = a subtask must be in the same project as its parent
+# Error when a subtask would be given subtasks.
 error-subtask-too-deep = only one level of subtasks is supported
+# Error when a task is made its own parent.
 error-own-parent = a task cannot be its own parent
+# Error when a task that has subtasks is made a subtask.
 error-parent-has-subtasks = a task with subtasks cannot become a subtask
+# Error when a comment has no text.
 error-comment-empty = a comment can't be empty
+# Error of `nudo edit` when a label is in both `--label` and `--unlabel`.
 error-label-added-and-removed = a label can't be added and removed at once
+# Error: `$input` is the text typed as a due date, shown quoted.
 error-unrecognized-date = unrecognized date: '{ $input }'
+# Error: `$input` is the text typed as a time of day, shown quoted.
 error-unrecognized-time = unrecognized time: '{ $input }'
 # Same, for a comment ID prefix (`nudo comment rm`).
+# `$prefix` is the comment ID prefix the user typed.
 error-ambiguous-comment = prefix '{ $prefix }' matches more than one comment
 # `$path` is the directory that is in no project.
 error-no-project = '{ $path }' is not inside a git repo or an initialized project
 # `$char` is the character found, as its code point, such as `U+001B`.
 error-control-character-title = a task title can't contain control characters (found { $char })
+# Error: a control character in a task's notes; `$char` is the character, as in
+# `error-control-character-title`.
 error-control-character-notes = task notes can't contain control characters other than line breaks and tabs (found { $char })
+# Error: a control character in a project name; `$char` is the character, as in
+# `error-control-character-title`.
 error-control-character-project-name = a project name can't contain control characters (found { $char })
+# Error: a control character in a label name; `$char` is the character, as in
+# `error-control-character-title`.
 error-control-character-label = a label name can't contain control characters (found { $char })
+# Error: a control character in a comment; `$char` is the character, as in
+# `error-control-character-title`.
 error-control-character-comment = a comment can't contain control characters other than line breaks and tabs (found { $char })
+# Error: a control character in a comment author; `$char` is the character, as in
+# `error-control-character-title`.
 error-control-character-author = a comment author can't contain control characters (found { $char })
+# Error: a control character in a device name; `$char` is the character, as in
+# `error-control-character-title`.
 error-control-character-device-name = a device name can't contain control characters (found { $char })
+# Error: a control character in a stage name; `$char` is the character, as in
+# `error-control-character-title`.
 error-control-character-stage-name = a stage name can't contain control characters (found { $char })
+# Error: the device has no valid session. Names a command the user can type.
 error-unauthorized = this device has no valid session: the token is missing or unknown (run `nudo login`)
+# Error: the device's session was revoked. Names a command the user can type.
 error-session-revoked = this device's session was revoked (run `nudo login` to pair it again)
+# Error of `nudo login` for a pairing code the server rejects.
 error-invalid-code = this pairing code is not valid: it may be wrong, expired or already used
+# Error of `nudo device` against a server that needs no login. `NUDO_TOKEN` is an environment
+# variable and stays.
 error-auth-disabled = this server requires no session, so it has no devices to pair or list (set NUDO_TOKEN on the server)
+# Error of the server when too many pairing attempts failed.
 error-too-many-attempts = too many failed attempts from this address: wait a few minutes and try again
+# Error of the server for a request over its size limit. `1 MiB` is the limit.
 error-payload-too-large = the request is too large for the server (the limit is 1 MiB)
 
+# Error of the autostart of nudod. `HOME` is an environment variable and stays.
 cli-err-no-log-dir = cannot find a directory for the nudod log; set HOME
+# Error: `$path` is a file or folder and `$reason` the system's explanation.
 cli-err-create = cannot create { $path }: { $reason }
+# Error: `$path` is a file or folder and `$reason` the system's explanation.
 cli-err-open = cannot open { $path }: { $reason }
+# Error when the directory nudo runs in was deleted. `--dir` is an option and stays.
 cli-err-current-dir-gone = the current directory does not exist any more; move to another one or use --dir
+# Error: `$reason` is the system's explanation.
 cli-err-current-dir = cannot read the current directory: { $reason }
+# Error when nudo cannot write to its output (a closed pipe, a full disk); `$reason` is the
+# system's explanation.
 cli-err-write-output = cannot write the output: { $reason }
+# Error of `nudo login` when the pairing code cannot be read from the terminal; `$reason` is
+# the system's explanation.
 cli-err-read-code = cannot read the login code: { $reason }
+# Error of the notes editor: the temporary file cannot be created; `$reason` is the system's
+# explanation.
 cli-err-notes-create = cannot create the notes file: { $reason }
+# Error of the notes editor: `$path` is the temporary file and `$reason` the system's
+# explanation.
 cli-err-notes-read = cannot read the notes file { $path }: { $reason }
+# Error of `nudo theme list`: `$path` is the themes folder and `$reason` the system's
+# explanation.
 cli-err-themes-dir = cannot read the themes folder { $path }: { $reason }
+# Error of the autostart: `$server` is the address nudo wanted nudod at and `$path` the
+# program it looked for; `PATH` is an environment variable.
 cli-err-start-not-found = nudod is not running at { $server } and could not be started: `{ $path }` not found next to nudo or on PATH
+# Error of the autostart: `$path` is the program and `$reason` the system's explanation.
 cli-err-start = cannot start { $path }: { $reason }
+# Error of the autostart: `$server` is the address and `$log` the path of nudod's log file.
 cli-err-not-answering = started nudod but it is not answering at { $server }; see { $log }
 # `$error` is the reason, already worded.
+# `$server` is the address that another program answers at.
 cli-err-foreign-server = { $error }; another program may be using { $server }
+# Error of `nudo stop` when the server is not local; `$server` is its address.
 cli-err-stop-remote = nudod at { $server } is not on this machine; stop it where it runs
+# Error of `nudo stop`: `$message` is the first part, already worded. `docker compose stop` is
+# a command and stays.
 cli-err-stop-container = { $message }; if it runs in a container, stop it with `docker compose stop`
+# Error of `nudo stop`: `$server` is the address that kept answering.
 cli-err-stop-timeout = nudod at { $server } did not stop in time
 # First line of a failure on stderr; `$message` is the error.
 cli-error-line = error: { $message }
 # Second line of a failure on stderr; `$hint` says how to fix it.
 cli-hint-line = hint: { $hint }
+# Error: `$server` is nudod's address and `$reason` the system's explanation.
 cli-err-unreachable = cannot reach nudod at { $server }: { $reason }
+# Error: `$url` is the server address configured.
 cli-err-server-url = the server URL cannot have a query or a fragment: { $url }
+# Error: `$server` is the address, `$have` the server's API level and `$need` the one the
+# command needs, both numbers.
 cli-err-server-too-old = the server at { $server } is too old for this command (API level { $have }, needs { $need }); update nudod
+# Error: `$server` is the address and `$reason` why the answer could not be read.
 cli-err-no-valid-answer = no valid answer from nudod at { $server }: { $reason }
+# Error when nudod's answer cannot be understood; `$reason` says why.
 cli-err-bad-response = bad response from nudod: { $reason }
+# Error when nudod's answer is not the kind expected; `$reason` says why.
 cli-err-unexpected-response = unexpected response from nudod: { $reason }
 # `$status` is an HTTP status such as `404 Not Found`.
 cli-err-answered = nudod answered { $status }
 
 ## CLI: backup
 
+# `nudo backup` when backups are off. Names a command the user can type.
 cli-backup-disabled = Backups are disabled. Turn them on with `nudo config set backup.enabled true`.
 # Labels of the backup report, shown aligned in a column before their value.
 cli-backup-folder = Folder
+# Label of the backup report: how many copies are kept. Same layout as `cli-backup-folder`.
 cli-backup-kept = Kept
+# Label of the backup report: when the latest copy was taken. Same layout as
+# `cli-backup-folder`.
 cli-backup-latest = Latest
 # `$path` is a file and `$size` its size, such as `2 KB`.
 cli-backup-saved = Saved { $path } ({ $size })
@@ -337,49 +537,86 @@ cli-backup-kept-value =
         [one] day
        *[other] days
     })
+# Line of the backup report; `$error` is why the last backup failed.
 cli-backup-last-error = Last error: { $error }
 # `$when` is a date and time.
 cli-backup-index-rebuilt = Search index last rebuilt { $when }, after a failed check
+# Warning of the backup report: the copies share the disk of the database, and no cloud folder
+# was found. `backup.dir` is a setting and stays.
 cli-backup-only-here-no-folders =
     These copies are only on this disk. To keep them elsewhere, point
     backup.dir at a folder that is synced or backed up:
+# Warning of the backup report: the copies share the disk of the database. Followed by a list
+# of cloud-synced folders, one per line.
 cli-backup-only-here-folders = These copies are only on this disk. Folders synced to the cloud here:
+# Line of the backup report that says how to use one of those folders. The command stays as it
+# is; `<folder>` is the user's own.
 cli-backup-use-one = To use one: nudo config set backup.dir "<folder>/nudo"
+# Hint after a backup command fails with backups off. Names a command the user can type.
 cli-hint-backup-enable = enable them with `nudo config set backup.enabled true`
 # File sizes: `$size` is a number.
 cli-size-bytes = { $size } B
+# File size in `nudo backup`; `$size` is a number. `KB` is the unit.
 cli-size-kb = { $size } KB
+# File size in `nudo backup`; `$size` is a number. `MB` is the unit.
 cli-size-mb = { $size } MB
 
 ## CLI: config
 
 # `$path` is the config file.
 cli-config-empty = { $path } is empty or missing. Keys:
+# `nudo config` value of a setting that has none.
 cli-config-not-set = (not set)
+# `nudo config` value of `backup.dir` when it has none.
 cli-config-not-set-backup-dir = (not set; nudod uses backups/ next to its database)
 # `$value` is a setting and `$env` the name of an environment variable.
 cli-config-from-env = { $value } (from { $env })
+# `nudo config` value of a setting left at its default; `$value` is that default.
 cli-config-default = { $value } (default)
+# `nudo config set` and `unset`: `$key` is the setting's name.
 cli-config-saved = Saved { $key }.
+# `nudo config set` of a setting nudod reads: the local nudod was restarted to apply it.
 cli-config-restarted = Restarted the local nudod to apply it.
+# `nudo config set` of a setting nudod reads, with autostart off; `$key` is the setting's
+# name.
 cli-config-note-restart-yourself = Note: { $key } is read by nudod and autostart is off: restart the local nudod yourself to apply it.
+# Hint of `nudo config set` after the local nudod was restarted but did not pick up the
+# change; `$key` is the setting's name.
 cli-config-saved-not-applied = { $key } is saved in the config file, but the local nudod has not picked it up.
+# Warning of `nudo config`; `$keys` lists names the file has that this version does not know.
 cli-config-unknown-keys-ignored = { $keys }: unknown keys, ignored (written by another version of nudo?)
+# `nudo config set` of a setting nudod reads while a remote server is used; `$key` is the
+# setting and `$server` the server's address.
 cli-config-note-remote = Note: { $key } is read by nudod, which runs at { $server }; set it there.
+# Error when the config file's path cannot be worked out. `HOME` and `NUDO_CONFIG` are
+# environment variables and stay.
 cli-config-no-location = cannot find the config file location; set HOME or NUDO_CONFIG
+# Error of `nudo config set remote`. `nudo login <url>` is a command and stays.
 cli-config-remote-is-a-list = The remote servers are a list: `nudo login <url>` adds one, the dashboard's Settings tab switches between them and removes them, or edit the file
+# Error of `nudo config`: `$key` is what the user typed and `$keys` the names that exist, one
+# per line.
 cli-config-unknown-key =
     unknown key '{ $key }'. Known keys:
     { $keys }
+# Error: `$path` is the config file and `$reason` the system's explanation.
 cli-config-cannot-read = cannot read { $path }: { $reason }
+# Error: `$path` is the config file and `$reason` what is wrong in it.
 cli-config-invalid-file = invalid { $path }: { $reason }
+# Error when a `nudo config set` would leave the file invalid; `$reason` says why.
 cli-config-invalid-result = invalid result: { $reason }
+# Error: `$path` is the config folder and `$reason` the system's explanation.
 cli-config-cannot-create = cannot create { $path }: { $reason }
+# Error: `$path` is the config file and `$reason` the system's explanation.
 cli-config-cannot-write = cannot write { $path }: { $reason }
+# Error: `$message` is the first failure, already worded; `$path` the temporary file left
+# behind and `$reason` why it could not be removed.
 cli-config-tmp-left = { $message }; the temporary file { $path } may hold the token and could not be removed ({ $reason }): delete it by hand
 # `$key` is a setting name and `$value` what the user typed.
 cli-config-needs-bool = '{ $key }' takes true or false, not '{ $value }'
+# Error of `nudo config set`: `$key` is a setting, `$values` the values it takes (joined by
+# commas) and `$value` what the user typed.
 cli-config-needs-one-of = '{ $key }' takes { $values }, not '{ $value }'
+# Error of `nudo config set`: `$key` is a setting and `$value` what the user typed.
 cli-config-needs-number = '{ $key }' takes a whole number, not '{ $value }'
 
 ## CLI: watch
@@ -387,16 +624,21 @@ cli-config-needs-number = '{ $key }' takes a whole number, not '{ $value }'
 # Hint after a failure: no project here. Names commands the user can type.
 cli-hint-no-project-watch = run `nudo init` to make this directory a project, or use `nudo watch --all`
 # `nudo watch`: a task was created; `$id` is its short id.
+# `$title` is the task's title.
 watch-task-created = task { $id } created: { $title }
 # `nudo watch`: a task changed.
+# `$id` is the task's short id and `$title` its title.
 watch-task-updated = task { $id } updated: { $title }
 # `nudo watch`: a task was deleted.
+# `$id` is the task's short id.
 watch-task-deleted = task { $id } deleted
 # `nudo watch`: a project changed.
+# `$name` is the project's name.
 watch-project-updated = project { $name } updated
 # `nudo watch`: a project was deleted; `$id` is its full id.
 watch-project-deleted = project { $id } deleted
 # `nudo watch`: a comment was added to the task `$id`; `$body` is its first line, with an ellipsis if it goes on.
+# `$author` is who wrote the comment.
 watch-comment = comment on { $id } by { $author }: { $body }
 # `nudo watch`: the line after a reconnection, and when the server says the events were missed. `resync` stays as it is.
 watch-resync = resync: events may have been missed
@@ -434,32 +676,48 @@ tui-section-yesterday = Completed yesterday
 # Section header in the Upcoming view for the day after today.
 tui-section-tomorrow = Tomorrow
 # Section header: how many more tasks of the section exist than are shown.
+# `$count` is how many tasks are left out.
 tui-section-more = { $count } more
 
 ## TUI: list
 
+# Centered in the task list when the view has no tasks. `a` is the key that adds one, and
+# stays.
 tui-empty-list = Nothing here. Press a to add a task.
+# Centered in the task list when a search finds nothing.
 tui-empty-search = No tasks match the search.
+# Centered in the task list while the tasks load.
 tui-loading = Loading…
+# Under the error shown in the list when the first load failed. `r` and `q` are keys and stay.
 tui-start-retry = Press r to try again, or q to quit.
+# Under the error shown in the list when the connection stopped for good. `q` is a key and
+# stays.
 tui-start-quit = Press q to quit.
+# Footer notice after a key that writes, while the write has not been answered.
 tui-saving = Saving… keys that change something wait for it.
 
 # List's top edge, without `tui.icons`: the button that opens the label filter, and the
 # one that switches the factory view (tasks grouped by stage). Each is drawn in a box.
 tui-header-labels-button = labels
+# Label of the button in the list's top edge that switches the factory view; key `f`.
 tui-header-factory-button = factory
 # Header, among the filters: which completed tasks the list shows (see the
 # `tui-done-*` messages).
+# `$what` is one of the `tui-done-*` messages.
 tui-header-done = done: { $what }
 # Which completed tasks the list shows; follows "done:" in the header.
 tui-done-recent = today/yesterday
+# Which completed tasks the list shows: all of them. Follows `done:` in the header.
 tui-done-all = all
+# Which completed tasks the list shows: none. Follows `done:` in the header.
 tui-done-none = none
+# Which completed tasks the list shows: those of today. Follows `done:` in the header.
 tui-done-today = today
 # Footer notice after pressing `c`; `$what` is one of the `tui-done-*` messages.
 tui-done-shown = Completed tasks shown: { $what }
+# Footer notice after `f` turns the factory view on.
 tui-factory-on = Factory view: tasks by stage
+# Footer notice after `f` turns the factory view off.
 tui-factory-off = Usual view
 # Status line when `f` is pressed in a project that has only the stages every project has.
 tui-factory-hint = This project has no factory yet. Set one up with p › 4 Factory.
@@ -470,14 +728,19 @@ tui-factory-hint-all = No project has a factory yet. Set one up in a project's d
 
 # Header: the live connection to the server is being established.
 tui-live-connecting = connecting
+# Header: the server refused the session (HTTP 401).
 tui-live-unauthorized = unauthorized
+# Header: the server refused access (HTTP 403).
 tui-live-forbidden = forbidden
+# Header: the server blocked this address for failing to log in too often (HTTP 429).
 tui-live-blocked = blocked
 # The session was revoked: the TUI stops trying.
 tui-live-revoked = session revoked: run `nudo login`
+# Header: the server cannot be reached.
 tui-live-unreachable = server unreachable
 # `$code` is the HTTP status code.
 tui-live-offline-http = offline (HTTP { $code })
+# Header: the live connection dropped for no known reason.
 tui-live-offline = offline
 # Header, where the server's name goes: the server runs on this same machine.
 tui-server-local = local
@@ -490,35 +753,60 @@ tui-project-git = git
 
 ## TUI: dates
 
+# Abbreviated weekday (Monday) in a date such as `Wed 7 Oct`; see `tui-date-weekday-short`.
 tui-weekday-mon = Mon
+# Abbreviated weekday (Tuesday) in a date such as `Wed 7 Oct`; see `tui-date-weekday-short`.
 tui-weekday-tue = Tue
+# Abbreviated weekday (Wednesday) in a date such as `Wed 7 Oct`; see `tui-date-weekday-short`.
 tui-weekday-wed = Wed
+# Abbreviated weekday (Thursday) in a date such as `Wed 7 Oct`; see `tui-date-weekday-short`.
 tui-weekday-thu = Thu
+# Abbreviated weekday (Friday) in a date such as `Wed 7 Oct`; see `tui-date-weekday-short`.
 tui-weekday-fri = Fri
+# Abbreviated weekday (Saturday) in a date such as `Wed 7 Oct`; see `tui-date-weekday-short`.
 tui-weekday-sat = Sat
+# Abbreviated weekday (Sunday) in a date such as `Wed 7 Oct`; see `tui-date-weekday-short`.
 tui-weekday-sun = Sun
 
+# Abbreviated month (January) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-jan = Jan
+# Abbreviated month (February) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-feb = Feb
+# Abbreviated month (March) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-mar = Mar
+# Abbreviated month (April) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-apr = Apr
+# Abbreviated month (May) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-may = May
+# Abbreviated month (June) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-jun = Jun
+# Abbreviated month (July) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-jul = Jul
+# Abbreviated month (August) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-aug = Aug
+# Abbreviated month (September) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-sep = Sep
+# Abbreviated month (October) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-oct = Oct
+# Abbreviated month (November) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-nov = Nov
+# Abbreviated month (December) in a date such as `7 Oct`; see `tui-date-short`.
 tui-month-dec = Dec
 
 # A date without its year, e.g. `7 Oct`; `$day` is the day of the month and `$month`
 # one of the `tui-month-*` messages.
 tui-date-short = { $day } { $month }
 # A date with its year but not its weekday, e.g. `7 Oct 2027`.
+# `$day` is the day of the month, `$month` one of the `tui-month-*` messages and `$year` the
+# year.
 tui-date-short-year = { $day } { $month } { $year }
 # A date with its weekday, e.g. `Wed 7 Oct`.
+# `$weekday` is one of the `tui-weekday-*` messages, `$day` the day of the month and `$month`
+# one of the `tui-month-*` messages.
 tui-date-weekday-short = { $weekday } { $day } { $month }
 # A date in full, e.g. `Wed 7 Oct 2026`.
+# `$weekday` is one of the `tui-weekday-*` messages, `$day` the day of the month, `$month` one
+# of the `tui-month-*` messages and `$year` the year.
 tui-date-full = { $weekday } { $day } { $month } { $year }
 # A date and a time of day, e.g. `today 14:32` or `7 Oct 09:10`; `$date` is a
 # relative day (`tui-today`, `tui-yesterday`) or a date, `$time` is `HH:MM`.
@@ -526,7 +814,9 @@ tui-date-time = { $date } { $time }
 
 # Due date in a task row, and relative date in the task detail.
 tui-today = today
+# Due date in a task row, and relative date in the task detail: the day after today.
 tui-tomorrow = tomorrow
+# Relative date in the task detail and in a comment's time: the day before today.
 tui-yesterday = yesterday
 # Task detail, after a date: `$count` days from today.
 tui-in-days =
@@ -544,37 +834,55 @@ tui-days-ago =
 ## TUI: task detail
 
 # Label of a field in the task detail: the task's short id.
+# Fits: 8 cells.
 tui-field-id = id
 # Label of a field in the task detail: the project the task belongs to.
+# Fits: 8 cells.
 tui-field-project = project
 # Label of a field in the task detail: the parent task of a subtask.
+# Fits: 8 cells.
 tui-field-parent = parent
 # Label of a field in the task detail: the due date.
+# Fits: 8 cells.
 tui-field-due = due
 # Label of a field in the task detail: when the task was created.
+# Fits: 8 cells.
 tui-field-created = created
 # Label of a field in the task detail: when the task was completed.
+# Fits: 8 cells.
 tui-field-done = done
 # Label of a field in the task detail: the task's links to issues and pull requests on a forge.
+# Fits: 8 cells.
 tui-field-remote = remote
 # Label of a field in the task detail: the tasks this one depends on.
+# Fits: 8 cells.
 tui-field-depends-on = depends
 # Label of a field in the task detail: the tasks that depend on this one.
+# Fits: 8 cells.
 tui-field-blocks = blocks
 # Label of a field in the task detail: the stage of the task.
+# Fits: 8 cells.
 tui-field-stage = stage
+# Label of a field in the task detail: the open tasks this one waits for, shown while it has
+# an open dependency.
+# Fits: 8 cells.
 tui-field-waiting = waiting
 # Pill of a task row that waits for another task.
 tui-pill-blocked = waiting
 # State of a remote link in the task detail, shown after its title.
 tui-link-state-open = open
+# State of a remote link in the task detail: closed without being merged.
 tui-link-state-closed = closed
+# State of a remote link in the task detail: a pull request that was merged.
 tui-link-state-merged = merged
+# State of a remote link in the task detail: the item no longer exists on the forge.
 tui-link-state-deleted = deleted
 # Heading in the task detail, above the subtasks.
 tui-subtasks = Subtasks
 # Heading in the task detail, above the notes.
 tui-notes = Notes
+# Task detail, under the Notes heading when the task has none. `n` is the key that writes
+# them, and stays.
 tui-notes-empty = None yet. Press n to write some.
 # Heading in the task detail, above the comments, after the notes.
 tui-comments = Comments
@@ -589,6 +897,7 @@ tui-comment-button = + comment
 tui-confirm-delete-project = Delete project { $name } and { $tasks }? y/n
 # What goes with a project in the question above, e.g. `its 12 tasks (3 open, 9
 # completed)`; `$parts` lists the counts as `tui-count-open` and `tui-count-completed`.
+# `$total` is how many tasks the project has.
 tui-project-tasks =
     its { $total } { $total ->
         [one] task
@@ -601,7 +910,10 @@ tui-confirm-delete-task = Delete task { $name }? y/n
 tui-confirm-delete-comment = Delete comment { $name }? y/n
 # What a question without buttons says once answered, or withdrawn.
 tui-question-answered = answered
+# Under a question in the task detail: its author withdrew it. See `tui-question-answered`.
 tui-question-withdrawn = withdrawn
+# Button under the options of a question in the task detail: sends the option picked as its
+# answer.
 tui-question-send = Send
 # Asked before removing a dependency of the open task; `$name` is the title of the task it depends on.
 tui-confirm-delete-dependency = Remove the dependency on { $name }? y/n
@@ -609,33 +921,59 @@ tui-confirm-delete-dependency = Remove the dependency on { $name }? y/n
 tui-confirm-delete-dependent = Stop { $name } depending on this task? y/n
 # The same question for a task with subtasks; `$subtasks` is the `tui-task-subtasks`
 # message.
+# `$name` is the task's title, which stands out in the question.
 tui-confirm-delete-task-subtasks = Delete task { $name } and { $subtasks }? y/n
 # What goes with a task in the question above, e.g. `its 3 subtasks (1 open, 2
 # completed)`; `$parts` lists the counts as `tui-count-open` and `tui-count-completed`.
+# `$total` is how many subtasks the task has.
 tui-task-subtasks =
     its { $total } { $total ->
         [one] subtask
        *[other] subtasks
     } ({ $parts })
 # Part of `tui-project-tasks`: tasks that are not done.
+# `$count` is a number.
 tui-count-open = { $count } open
 # Part of `tui-project-tasks`: tasks that are done.
+# `$count` is a number.
 tui-count-completed = { $count } completed
 
 # Prompts of the footer input. The hint, when there is one, goes in parentheses after
 # the prompt, and is dropped when the terminal is narrow.
 tui-prompt-add-subtask = New subtask
+# Hint in parentheses after `tui-prompt-add-subtask`, in a narrow footer or without date
+# buttons.
 tui-prompt-add-subtask-hint = enter adds another, esc closes
+# Prompt of the footer input that adds a task (`a`).
 tui-prompt-add = New task
+# Hint in parentheses after `tui-prompt-add`.
 tui-prompt-add-hint = enter adds, esc cancels
+# Hint after `tui-prompt-add` while the date buttons show below the input; `tab` reaches them.
 tui-prompt-add-dates-hint = enter adds, tab dates, esc cancels
+# Hint after `tui-prompt-add-subtask` while the date buttons show below the input.
 tui-prompt-add-subtask-dates-hint = enter adds another, tab dates, esc closes
+# Hint after `tui-prompt-add` while the date and label buttons show below the input.
 tui-prompt-add-labels-hint = enter adds, tab dates and labels, esc cancels
+# Hint after `tui-prompt-add-subtask` while the date and label buttons show below the input.
 tui-prompt-add-subtask-labels-hint = enter adds another, tab dates and labels, esc closes
+# Hint after the prompt of a new task while a button below the input has the focus: `space`
+# toggles it, `esc` goes back to the text.
 tui-prompt-add-row-hint = space applies, enter adds, esc text
+# Date button under the new-task input, written after `@` in the text (`@today`). The parser
+# reads it in every language: use the same word as the date words of the language.
+# Fits: 15 cells.
 tui-add-date-today = today
+# Date button under the new-task input, written after `@`: the day after today. The parser
+# reads it in every language.
+# Fits: 15 cells.
 tui-add-date-tomorrow = tomorrow
+# Date button under the new-task input, written after `@`: two days from today. The parser
+# reads this exact form.
+# Fits: 15 cells.
 tui-add-date-plus2d = +2d
+# Date button under the new-task input, written after `@`: the next Monday. The parser reads
+# it in every language.
+# Fits: 15 cells.
 tui-add-date-monday = monday
 # Button at the end of the rows below the new-task input that opens the labels popup; `$count`
 # labels are not shown (0: all are).
@@ -646,8 +984,12 @@ tui-add-more =
     }
 # Prompt for the title of an existing task.
 tui-prompt-title = Title
+# Prompt of the footer input that sets a task's due date (`d`).
 tui-prompt-due = Due
+# Hint after `tui-prompt-due`: examples of what can be typed, which the parser reads, and what
+# an empty text does. The words and `+3d` must be ones it accepts.
 tui-prompt-due-hint = today, friday, +3d, 2026-10-20; empty clears
+# Prompt of the footer input that writes a task's notes (`n`).
 tui-prompt-notes = Notes
 # Prompt of the input of a new comment (`C`).
 tui-prompt-comment = Comment
@@ -655,7 +997,9 @@ tui-prompt-comment = Comment
 tui-prompt-reply = Reply
 # Prompt of the input that edits a comment (`e` on a highlighted one).
 tui-prompt-edit-comment = Edit comment
+# Hint after `tui-prompt-notes`. `alt+enter` and `ctrl+j` are keys and stay.
 tui-prompt-notes-hint = enter saves, alt+enter or ctrl+j for a new line
+# Prompt of the footer input that renames a project (`e` in the sidebar).
 tui-prompt-project-name = Project name
 
 # Footer notice about changes made elsewhere (another client); several are joined with
@@ -666,6 +1010,7 @@ tui-elsewhere-created =
        *[other] tasks
     } in { $name }
 # Footer notice about changes made elsewhere: tasks changed or deleted in project `$name`.
+# `$count` is how many tasks.
 tui-elsewhere-changed =
     { $count } { $count ->
         [one] task
@@ -673,10 +1018,12 @@ tui-elsewhere-changed =
     } changed in { $name }
 
 # Footer notice after a change that `u` can take back.
+# `$message` is the notice of the change, such as `tui-task-done`.
 tui-undoable = { $message }, u to undo
 # Footer notice after pressing `u`; `$what` is one of the `tui-undo-*` messages.
 tui-undone = Undone: { $what }
 # Same, when more changes can be taken back.
+# `$what` is one of the `tui-undo-*` messages.
 tui-undone-more = Undone: { $what }, u to undo more
 # Footer notice after selecting text in the task detail with the mouse.
 tui-copied = Copied
@@ -684,52 +1031,88 @@ tui-copied = Copied
 tui-link-gone = That task is no longer here
 # Footer notice when `-` has nowhere to go back to.
 tui-history-empty = No task link to go back from
+# Footer notice when `]` or `[` finds no link in the task detail.
 tui-no-links = No links here
 # Footer notice when a link is clicked or chosen over SSH: its address is copied instead.
 tui-link-copied-ssh = Link copied: over SSH, nudo cannot open it on your machine
 # Footer error when the system's opener (open, xdg-open) cannot start.
+# `$error` is the system's explanation.
 tui-link-open-failed = Could not open the link: { $error }
 # Footer error when the config file changed while the TUI was open and could not be
 # loaded; the previous settings stay.
+# `$error` says why it failed.
 tui-settings-reload-failed = Could not reload the settings, the previous ones stay: { $error }
 # Footer notices when following a link to a task drops what hid it.
 tui-link-search-cleared = Search cleared to show the task
+# Footer notice when following a link to a task drops the label filter that hid it.
 tui-link-labels-cleared = Label filter cleared to show the task
 # What `u` took back: the completion of a task.
 tui-undo-done = done
+# What `u` took back: the deletion of a task, as in `Undone: delete`.
 tui-undo-delete = delete
+# What `u` took back: moving a task to another project or parent, as in `Undone: move`.
 tui-undo-move = move
+# What `u` took back: the change of a task's parent, as in `Undone: parent change`.
 tui-undo-reparent = parent change
+# What `u` took back: the change of a due date, as in `Undone: due date`.
 tui-undo-due = due date
+# What `u` took back: the change of a task's labels, as in `Undone: labels`.
 tui-undo-labels = labels
+# Footer notice when `u` is pressed and nothing can be taken back.
 tui-nothing-to-undo = Nothing to undo
 
 # Footer notice after marking a task done; `$title` is the task's title.
 tui-task-done = Done: { $title }
+# Footer notice after reopening a completed task; `$title` is the task's title.
 tui-task-reopened = Reopened: { $title }
+# Footer notice after adding a task; `$id` is its short id.
 tui-task-added = Added { $id }
+# Footer notice after moving a task; `$project` is the destination project's name.
 tui-task-moved = Moved to { $project }
+# Footer notice after making a task a subtask; `$parent` is the parent's title, in quotes.
 tui-task-nested = Now a subtask of “{ $parent }”
+# Footer notice after making a subtask a top-level task.
 tui-task-unnested = Now a top-level task
+# Footer notice after deleting a task.
 tui-task-deleted = Deleted
+# Footer notice after renaming a project; `$name` is the new name.
 tui-project-renamed = Renamed to { $name }
+# Footer notice after deleting a project; `$name` is its name.
 tui-project-deleted = Deleted { $name }
 # The question before deleting a project or a task could not open, as the user moved
 # on; `$name` is its name or title.
 tui-delete-dropped = Delete of { $name } not started: press Delete again
+# Footer notice after setting a due date; `$date` is the date, in the form of `tui-date-full`
+# or a relative day.
 tui-due-set = Due { $date }
+# Footer notice after removing a due date.
 tui-due-cleared = Due date cleared
+# Footer notice after `o` hands a task to agents: its stage becomes open.
 tui-stage-open-set = Handed to agents (open)
+# Footer notice after `o` hands a task to agents whose issue is still open; `$issue` is the
+# issue's number on the forge.
 tui-stage-open-set-issue = Handed to agents (open); its issue { $issue } is still open on the forge
+# Footer notice after `o` takes a task back from agents.
 tui-stage-open-cleared = Taken back from agents
+# Footer notice when a task goes back to the needs-input stage because it still has open
+# questions.
 tui-stage-needs-input-set = Back in needs-input: it has open questions
+# Footer notice after saving a task's notes.
 tui-notes-saved = Notes saved
+# Footer notice after adding a comment.
 tui-comment-added = Comment added
+# Footer notice after adding a comment to a task in the ready stage. `o` is the key and stays.
 tui-comment-added-ready = Comment added. The task is ready: press o to send it back to open
+# Footer notice after answering the last open question of a task: it goes back to the open
+# stage.
 tui-comment-added-open = Reply sent: no questions left, the task goes back to open
+# Footer notice after editing a comment.
 tui-comment-edited = Comment edited
+# Footer notice after deleting a comment.
 tui-comment-deleted = Comment deleted
+# Footer notice after adding a dependency to a task.
 tui-dependency-added = Dependency added
+# Footer notice after removing a dependency from a task.
 tui-dependency-removed = Dependency removed
 # Footer notice after saving a task's labels in the label picker.
 tui-labels-saved = Labels saved
@@ -739,32 +1122,62 @@ tui-label-removed = Removed label { $name }
 # Footer notice after choosing the labels to filter the list by; `$labels` are
 # their names, separated by commas.
 tui-label-filter-set = Showing tasks labelled { $labels }
+# Footer notice after clearing the label filter of the list.
 tui-label-filter-cleared = Label filter cleared
 
+# Footer error when `e` renames the inbox in the sidebar.
 tui-error-inbox-rename = The inbox can't be renamed
+# Footer error when deleting the inbox in the sidebar.
 tui-error-inbox-delete = The inbox can't be deleted
+# Footer error when `m` finds no project or task to move to.
 tui-error-no-move-target = There is nowhere to move it to
+# Footer error when `D` finds no other open task to depend on.
 tui-error-no-depend-target = There is no other open task to depend on
+# Footer error when `o` is pressed on a completed task.
 tui-error-open-completed = A completed task can't be opened for agents
+# Footer error when `o` is pressed on a task in another stage; `$stage` is the stage's name,
+# in quotes. The stage names `needs-input`, `open` and `ready` are the ids of the stages.
 tui-error-open-in-stage = Its stage is “{ $stage }”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled
+# Footer error when moving under a task and the server is too old to change a parent. `nudod`
+# stays.
 tui-error-parent-unsupported = This nudod does not support changing the parent; update it
+# Footer error when a task with subtasks is moved under another task.
 tui-error-has-subtasks = That task has subtasks, so it cannot become one
+# Footer error when `a` adds a subtask to a subtask.
 tui-error-subtask-has-no-subtasks = A subtask can't have subtasks
+# Footer notice when the task a draft subtask was typed under is no longer the open task.
 tui-add-parent-gone = The task is no longer open: the subtask was discarded
+# Footer error when a title is saved empty.
 tui-error-title-empty = the title is empty
+# Footer error when `j`/`k` reorders a completed task.
 tui-error-completed-no-order = Completed tasks have no manual order
+# Footer error when `j`/`k` reorders a task outside a project's own view (Today, Upcoming or
+# All).
 tui-error-order-in-project = Order is set within a project; open one
+# Footer error when `j`/`k` reorders a task in the Overdue or Upcoming section, which are
+# sorted by due date.
 tui-error-order-by-due = Overdue and Upcoming are sorted by due date
+# Footer error when `j`/`k` reorders a task while the factory view groups tasks by stage.
 tui-error-order-by-stage = Tasks in a stage are ordered by when they entered it
+# Footer error when `j`/`k` reorders a task among search results.
 tui-error-order-in-search = Results are ranked, not ordered; clear the search first
+# Footer error when the task an action meant is gone (deleted elsewhere).
 tui-error-task-not-found = task not found
+# Error when the comment an action meant is gone (deleted elsewhere).
 tui-error-comment-not-found = comment not found
+# Footer error when a task could not be added; `$title` is the text typed and `$error` why it
+# failed.
 tui-error-add-failed = Could not add "{ $title }": { $error }
+# Printed on leaving, after a save that did not end, when the input still held text and keys
+# that would have written were dropped; `$text` is that text.
 tui-error-unsent-text = Not saved: "{ $text }"
+# Printed on leaving, after a save that did not end: keys that would have written were dropped.
 tui-error-unsent = What you did after the failed save was not saved
+# Error when the thread that talks to the server stopped. `nudo` stays.
 tui-error-worker = the background worker stopped; restart nudo
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = Left while a save was still on its way: it may or may not have reached the server.
+# Footer error when the server did not answer a save.
 tui-write-no-answer = The save got no answer: it may or may not have reached the server.
 # Shown when the terminal UI cannot start; `$error` is the system's explanation.
 tui-error-terminal = cannot start the terminal UI: { $error }
@@ -773,14 +1186,17 @@ tui-background-panic = a background thread of nudo failed: { $message }
 # `$program` is the editor's command and `$status` how it ended.
 tui-error-editor-exited = { $program } exited with { $status }; nothing saved
 # `$error` is the system's explanation.
+# `$program` is the editor's command.
 tui-error-editor-run = cannot run { $program }: { $error }
 
 # Printed on the plain terminal while the notes are edited in the editor.
+# `$title` is the task's title and `$editor` the editor's command.
 tui-editing-notes =
     Editing the notes of “{ $title }” in { $editor }.
     Save and close the file to return to nudo.
 
 # Printed on the plain terminal while a comment is edited in the editor.
+# `$title` is the task's title and `$editor` the editor's command.
 tui-editing-comment =
     Editing a comment on “{ $title }” in { $editor }.
     Save and close the file to return to nudo.
@@ -791,17 +1207,27 @@ tui-editing-comment =
 tui-picker-no-match = No match
 # Title of the picker that moves a task; `$title` is the task's title.
 tui-picker-move-title = Move “{ $title }”
+# Foot of the move picker. Items are split on ` · `, each into its key and what it does on its
+# first space, so keep both. The key names are not translated.
 tui-picker-move-hint = enter move · esc cancel
+# Title of the picker that sets the theme (Settings tab).
 tui-picker-theme-title = Theme
+# Foot of the theme picker; same format as `tui-picker-move-hint`.
 tui-picker-theme-hint = enter set · esc restore
+# Line under the theme picker's list: `◐` marks dark themes and `◑` light ones; the others
+# follow the terminal's colours.
 tui-picker-theme-note = ◐ dark · ◑ light · no mark: follows the terminal
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = No parent task
+# Row of the move picker, disabled: the task has subtasks, so it cannot go under another task.
 tui-picker-has-subtasks = Has subtasks, so it cannot go under another task
+# Row of the move picker: the task `$title` that the moved task goes under.
 tui-picker-parent = Under: { $title }
+# Row of the move picker: the project `$name` the task moves to.
 tui-picker-project = Project: { $name }
 # Title of the picker that adds a dependency; `$title` is the task that will depend on the one chosen.
 tui-picker-depend-title = Make “{ $title }” depend on
+# Foot of the dependency picker; same format as `tui-picker-move-hint`.
 tui-picker-depend-hint = enter add · esc cancel
 # Heading of the label picker, above the task's title.
 tui-labels-heading = Labels
@@ -831,12 +1257,19 @@ tui-label-filter-none = No labels to filter by
 tui-popup-esc = esc
 # Heading of the help popup.
 tui-help-heading = Keys
+# Heading of a group of keys in the help popup: moving.
 tui-help-group-navigation = Navigation
+# Heading of a group of keys in the help popup: switching views.
 tui-help-group-views = Views
+# Heading of a group of keys in the help popup: working on tasks.
 tui-help-group-tasks = Tasks
+# Heading of a group of keys in the help popup: notes and comments.
 tui-help-group-notes = Notes and comments
+# Heading of a group of keys in the help popup: labels and search.
 tui-help-group-labels = Labels and search
+# Heading of a group of keys in the help popup: the screen layout.
 tui-help-group-screen = Screen
+# Heading of a group of keys in the help popup: the rest.
 tui-help-group-general = General
 # Keys at the foot of the help popup when everything fits.
 tui-help-hint = esc close
@@ -847,89 +1280,146 @@ tui-help-hint-scroll = ↑↓ scroll · esc close
 
 # Each hint is a short label next to its key. The key names are not translated.
 # Footer hint on `↑↓ ←→`, first in every footer: the arrows move through the panels and between them.
+# Fits: 11 cells.
 tui-hint-navigate = navigate
 # Footer hint on `esc`: close the open task.
+# Fits: 13 cells.
 tui-hint-close = close
 # Footer hint on `esc` in the list: clear the search filter.
+# Fits: 13 cells.
 tui-hint-clear = clear
 # Footer hint on `x`: mark the task done.
+# Fits: 15 cells.
 tui-hint-done = done
 # Footer hint on `x` for a completed task: mark it not done.
+# Fits: 15 cells.
 tui-hint-undone = undone
 # Footer hint on `space` for a section header: collapse the section.
+# Fits: 11 cells.
 tui-hint-fold = fold
 # Footer hint on `space` for a collapsed section header: expand it.
+# Fits: 11 cells.
 tui-hint-unfold = unfold
 # Footer hint on `a`: add a task.
+# Fits: 15 cells.
 tui-hint-add = add
 # Footer hint on `e`: edit the title.
+# Fits: 15 cells.
 tui-hint-edit = edit
 # Footer hint on `e` in the sidebar: rename the project.
+# Fits: 15 cells.
 tui-hint-rename = rename
 # Footer hint on `d`: set the due date.
+# Fits: 15 cells.
 tui-hint-due = due
 # Footer hint on `n`: edit the notes.
+# Fits: 15 cells.
 tui-hint-notes = notes
 # Footer hint on `C` in the open task: comment on it.
+# Fits: 15 cells.
 tui-hint-comment = comment
 # Footer hint on `del`: delete the task.
+# Fits: 13 cells.
 tui-hint-delete = delete
 # Footer hint on `c`: choose which completed tasks to show.
+# Fits: 15 cells.
 tui-hint-completed = completed
 # Footer hint on `s`: search the tasks.
+# Fits: 15 cells.
 tui-hint-search = search
 # Footer hint on `s` with the focus on the sidebar: search the projects. Also the faint word in the field while it is empty.
+# Fits: 28 cells.
 tui-hint-search-projects = search projects
 # Footer hints while the search is typed in the header: `enter` keeps what is searched for, `esc` clears it, the arrows move through the results. Items are split on " · ", and each into its key and what it does on its first space.
 tui-search-hint = enter keep · esc clear · ↑↓ results
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter open · esc close · ↑↓ choose
 # Footer hint on `?`: open the help popup.
+# Fits: 15 cells.
 tui-hint-help = help
 # Footer hint on `r` with a comment highlighted: reply to it.
+# Fits: 15 cells.
 tui-hint-reply = reply
 # Footer hint on `j k` in the list: move the task down or up.
+# Fits: 13 cells.
 tui-hint-reorder = reorder
 
 ## TUI: help popup
 
 # Each message describes the keys listed beside it in the popup.
 tui-help-move = Move between tasks and panels
+# Help popup: `home` and `end`, which go to the first and the last task.
 tui-help-top-bottom = Top / bottom
+# Help popup: `tab` and `shift+tab` go to the next and previous view of the sidebar.
 tui-help-next-view = Next / prev view
 # Keys 1 to 4 jump to a view.
 tui-help-views = { tui-view-today }, { tui-view-upcoming }, { tui-view-all }, { tui-view-inbox }
+# Help popup: `0` goes to the project the TUI started in.
 tui-help-home = Starting project
+# Help popup: `esc` closes the open task and clears the search.
 tui-help-close = Close task, clear search
+# Help popup: `]` and `[` go to the next and previous link in the task detail.
 tui-help-links = Next / previous link; enter follows it
+# Help popup: `-` goes back after following a link to a task.
 tui-help-go-back = Back after following a link
+# Help popup: `x` completes a task or reopens a completed one.
 tui-help-done = Complete / reopen
+# Help popup: `o` hands a task to agents (stage open) or takes it back.
 tui-help-open = Hand to agents / take back
+# Help popup: `space` folds the subtasks or the section. `⏵ ⏷ ⏶` are the markers that can be
+# clicked.
 tui-help-fold = Fold subtasks or section (click ⏵ ⏷ ⏶)
+# Help popup: `a` adds a task or, in the detail, a subtask. `@fri` is how a due date is typed
+# in its title; keep `@` and use a date word the parser reads.
 tui-help-add = Add task or subtask (title @fri: due)
+# Help popup: `e` edits the title; in the detail it edits a comment, in the sidebar it renames
+# the project.
 tui-help-edit = Edit title (detail: comment; sidebar: name)
+# Help popup: `d` sets the due date. The examples are what the parser reads: keep `+3d`.
 tui-help-due = Due: today, fri, +3d…
+# Help popup: `t` sets the due date to today.
 tui-help-due-today = Due today
+# Help popup: `+` moves the due date one day later.
 tui-help-postpone = Postpone one day
+# Help popup: `n` edits the notes in the footer; for several lines it opens `$EDITOR`, which
+# stays as it is.
 tui-help-notes = Quick notes (several lines: $EDITOR)
+# Help popup: `N` edits the notes in the editor; `$EDITOR` is an environment variable and
+# stays.
 tui-help-notes-editor = Notes in $EDITOR
+# Help popup: `C` adds a comment to the open task.
 tui-help-comment = Add a comment
+# Help popup: `r` replies to the highlighted comment.
 tui-help-reply = Reply to a comment
+# Help popup: `m` opens the move picker, to move a task under another task or to a project.
 tui-help-move-task = Move to a task or project
+# Help popup: `D` opens the picker that adds a dependency.
 tui-help-depend = Depend on another task
+# Help popup: `L` opens the label picker of a task; `l` also does in the open task.
 tui-help-labels = Add or remove labels (open task: also l)
+# Help popup: `l` opens the label filter of the list.
 tui-help-label-filter = Filter by labels (esc clears)
+# Help popup: `del` deletes a task; in the sidebar it deletes the project.
 tui-help-delete = Delete (sidebar: project)
+# Help popup: `j` and `k` move a task down and up in its list.
 tui-help-reorder = Move task down / up
+# Help popup: `u` takes back the last change.
 tui-help-undo = Undo last change
 # Key `c`: which completed tasks to show.
 tui-help-cycle-done = Done: today/yesterday, all, none…
+# Help popup: `f` switches the factory view, which groups tasks by stage.
 tui-help-factory = Factory view: tasks grouped by stage
+# Help popup: `s` and `/` search; in the sidebar they search the projects.
 tui-help-search = Search (sidebar: projects; esc clears)
+# Help popup: `?` and `h` open this popup.
 tui-help-help = Help
+# Help popup: `b` shows or hides the sidebar.
 tui-help-sidebar = Show / hide sidebar
+# Help popup: `z` makes a panel take the whole screen, and back.
 tui-help-maximize = Panel full screen / back
+# Help popup: `i` shows or hides the short ids of the tasks.
 tui-help-ids = Show / hide task IDs
+# Help popup: `q` leaves the TUI.
 tui-help-quit = Quit
 
 # How a load error names an embedded theme; `$name` is its name.
@@ -937,8 +1427,10 @@ theme-embedded = embedded theme `{ $name }`
 # A theme name with characters a file name should not have; `$name` is the name.
 theme-error-name = `{ $name }` is not a valid theme name: use letters, digits, `-` and `_`
 # A theme nobody provides; `$embedded` lists the embedded themes.
+# `$name` is the theme's name.
 theme-error-not-found = there is no theme named `{ $name }`: that file does not exist and the embedded themes are { $embedded }
 # The same, when there is no themes folder.
+# `$name` is the theme's name and `$embedded` lists the embedded themes.
 theme-error-not-found-no-dir = there is no theme named `{ $name }`: the embedded themes are { $embedded }
 # The `extends` of a theme names none; `$name` is the missing theme.
 theme-error-extends-missing = it extends `{ $name }`, which is neither a theme in the themes folder nor an embedded one
@@ -957,22 +1449,30 @@ theme-hint-default = To start the TUI, fix that file or remove it.
 # What a theme lacks, as the `$detail` of an invalid theme; `$key` is its path, e.g. `palette.text`.
 theme-detail-missing-key = missing key `{ $key }`
 # A whole table is missing.
+# `$key` is the table's path, e.g. `palette`.
 theme-detail-missing-table = missing table `{ $key }`
 # A key that names a palette entry where only a colour fits.
+# `$key` is the key's path.
 theme-detail-colour = `{ $key }` must be a colour, not a palette name
 # A surface `amount` out of range.
+# `$key` is the key's path.
 theme-detail-amount = `{ $key }` must be between 0 and 1
 # A surface that has nothing to show without a background.
+# `$key` is the key's path.
 theme-detail-fallback = `{ $key }` needs a `fallback` or a `fallback_256`
 # `markdown.task_link` would match every span of text.
+# `$key` is the key's path. `fg`, `bold`, `italic` and `underlined` are keys of the theme file
+# and stay.
 theme-detail-task-link = `{ $key }` needs a `fg` or one of `bold`, `italic` and `underlined`
 # A theme file given by path does not exist.
 theme-error-no-file = the file does not exist
 # `nudo theme list`: an embedded theme; `$name` is its name.
 cli-theme-embedded = { $name } (embedded)
 # A theme of the user's themes folder; `$path` is its file.
+# `$name` is the theme's name.
 cli-theme-user = { $name } ({ $path })
 # A theme of the user's that replaces the embedded one of its name.
+# `$name` is the theme's name and `$path` its file.
 cli-theme-replaces = { $name } ({ $path }, replaces the embedded one)
 # `nudo theme check` on a theme that loads; `$path` is the file.
 cli-theme-valid = { $path }: the theme is valid
@@ -981,192 +1481,404 @@ cli-theme-valid = { $path }: the theme is valid
 
 # Name of a task stage, shown by the CLI and the TUI.
 stage-open = open
+# Name of a task stage, shown by the CLI and the TUI (pills, sections of the factory view,
+# `nudo stage ls`). A project can give its stages names of its own.
 stage-planning = planning
+# Name of a task stage: the plan is done and the task waits to be worked on.
 stage-ready = ready
+# Name of a task stage: an agent is working on it.
 stage-in-progress = in progress
+# Name of a task stage: the work is done and waits for review.
 stage-on-review = in review
+# Name of a task stage: the task is blocked until someone answers its questions.
 stage-needs-input = needs input
+# Name shown for a stage this version does not know, which a newer server sent.
 stage-unknown = unknown
 
+# Help popup: `p` opens the project dashboard; `⚙` is the icon of its button.
 tui-help-dashboard = Dashboard (⚙)
+# Name of a tab of the project dashboard, in the row of tabs under the project's title.
+# Fits: 11 cells.
 tui-dashboard-tab-labels = Labels
+# Name of a tab of the project dashboard: the counts and charts of completed tasks.
+# Fits: 11 cells.
 tui-dashboard-tab-stats = Stats
+# Name of a tab of the project dashboard: the stages the project hands tasks through.
+# Fits: 11 cells.
 tui-dashboard-tab-factory = Factory
+# Name of a tab of the project dashboard: the settings of nudo.
+# Fits: 11 cells.
 tui-dashboard-tab-settings = Settings
+# Name of a tab of the project dashboard.
+# Fits: 11 cells.
 tui-dashboard-tab-about = About
+# Centered in the body of a dashboard tab that has nothing to show yet.
 tui-dashboard-empty = Pending
+# Footer hint on `tab` while the dashboard is open: go to the next tab.
+# Fits: 13 cells.
 tui-dashboard-hint-tabs = tabs
+# Footer hint on `esc` while the dashboard is open: go back to the task list.
+# Fits: 13 cells.
 tui-dashboard-hint-close = close
 
 # Drafts of the notes and comment inputs.
 tui-draft-kept = Draft kept; open it again to continue
+# Footer notice when an input opens with the text of a draft kept earlier.
 tui-draft-restored = Draft restored
+# Footer error when saving an input failed; `$error` says why. The text is kept as a draft.
 tui-error-draft-kept = { $error }; the text is kept as a draft
+# Footer error when the notes were changed elsewhere while being edited here; the text typed
+# is kept as a draft.
 tui-notes-changed = The notes changed while you were editing them; your text is kept as a draft, open it again to continue over the current notes
+# Footer hint on `↑↓` in the Settings and Factory tabs: move between rows.
+# Fits: 14 cells.
 tui-dashboard-hint-move = navigate
+# Footer hint on `←→` in the Settings tab: change the value of the row.
+# Fits: 14 cells.
 tui-dashboard-hint-change = change
+# Footer hint on `d` in the Settings tab, on the Server row: remove the remote server.
+# Fits: 15 cells.
 tui-dashboard-hint-remove = remove
+# Note under the title of the Settings tab.
 tui-settings-scope = These settings apply to every project.
+# Label of a row of the Settings tab, shown aligned in a column before its value.
 tui-settings-theme = Theme
+# Label of a row of the Settings tab: how much room the list leaves between rows.
 tui-settings-density = Density
+# Label of a row of the Settings tab: whether Nerd Font icons are drawn.
 tui-settings-icons = Icons
+# Value of the Icons row when it follows the terminal; `$value` is `on` or `off` as
+# `tui-settings-on` and `tui-settings-off` say.
 tui-settings-icons-auto = Automatic ({ $value })
+# Label of a row of the Settings tab: whether the key hints show at the bottom.
 tui-settings-key-hints = Key hints
+# Value of the Density row: rows packed with no blank line between them.
 tui-settings-density-compact = compact
+# Value of the Density row: a blank line between rows.
 tui-settings-density-comfortable = comfortable
+# Value of a row of the Settings tab that is switched on.
 tui-settings-on = on
+# Value of a row of the Settings tab that is switched off.
 tui-settings-off = off
+# Note after a row of the Settings tab that an environment variable fixes; `$var` is its name,
+# which stays.
 tui-settings-fixed-by-env = fixed by { $var }
+# Footer notice when a row fixed by the environment is changed; `$var` is the name of the
+# variable, which stays.
 tui-settings-fixed-status = { $var } is set in the environment, so it wins over the config file.
+# Footer notice when a row of the Settings tab is changed and nudo has no config file to
+# write.
 tui-settings-no-config = There is no config file path, so nothing can be changed here.
+# Help under the Settings rows, while the Theme row has the focus.
 tui-settings-help-theme = The colors of the TUI.
+# Help under the Settings rows, while the Density row has the focus.
 tui-settings-help-density = How much room the list leaves between rows.
+# Help under the Settings rows, while the Icons row has the focus; the sample below it shows
+# three icons. Terminal.app is a program's name and stays.
 tui-settings-help-icons = Nerd Font icons. If you see boxes below, install a Nerd Font and pick it in your terminal, or turn icons off. Automatic turns them off in Terminal.app when its font is not a Nerd Font.
+# Help under the Settings rows, while the Key hints row has the focus. `?` is a key and stays.
 tui-settings-help-key-hints = Shows at the bottom the keys of the task list; off, their row goes to the panels and ? still opens the help. The dashboard, the search and the popups keep theirs.
+# Before the three sample icons under the help of the Icons row.
 tui-settings-icons-sample = Sample:
 
+# Title of a sample task in the theme preview: a task with no special state.
 tui-preview-task-normal = A normal task
+# Title of a sample task in the theme preview: the highlighted one.
 tui-preview-task-selected = The selected task
+# Title of a sample task in the theme preview: a completed one.
 tui-preview-task-done = A done task
+# Title of a sample task in the theme preview: one past its due date.
 tui-preview-task-overdue = An overdue task
+# Title of a sample task in the theme preview: one due today.
 tui-preview-task-today = A task due today
+# Title of a sample task in the theme preview: one with a label and a stage pill.
 tui-preview-task-label = A task in progress
+# Name of the sample label in the theme preview, drawn as a pill.
 tui-preview-label = design
+# Sample of Markdown in the theme preview: bold, italic and code. Keep the `**`, `*` and
+# backticks.
 tui-preview-markdown-text = **Bold**, *italic* and `code`
+# Sample of a Markdown list item in the theme preview.
 tui-preview-markdown-item = A list item
+# Sample of a Markdown quote in the theme preview.
 tui-preview-markdown-quote = A quote
+# Sample of a comment in the theme preview.
 tui-preview-comment = A comment on the selected task
+# Sample of the band that popups are drawn on, in the theme preview.
 tui-preview-band = A popup band
+# Sample of a pill in the theme preview.
 tui-preview-pill = pill
 
+# Title of a card of the Stats tab: tasks completed today.
+# Fits: 10 cells.
 tui-stats-card-today = Today
+# Title of a card of the Stats tab: tasks that are not done.
+# Fits: 10 cells.
 tui-stats-card-open = Open
+# Title of a card of the Stats tab: tasks completed since Monday.
+# Fits: 10 cells.
 tui-stats-card-week = This week
+# Title of a card of the Stats tab: tasks completed since the first of the month.
+# Fits: 10 cells.
 tui-stats-card-month = This month
+# Title of a card of the Stats tab: days of the month with a completed task, out of the days
+# so far.
+# Fits: 10 cells.
 tui-stats-card-active-days = Active days
+# Title of a card of the Stats tab: days in a row with a completed task.
+# Fits: 10 cells.
 tui-stats-card-streak = Streak
+# After the value of the Open card of the Stats tab; `$count` is the number of overdue tasks.
 tui-stats-overdue = { $count } overdue
+# Centered in the Stats tab while the statistics load.
 tui-stats-loading = Loading…
+# Centered in the Stats tab when the server is too old for statistics. `nudod` stays.
 tui-stats-unsupported = The server has no stats; update nudod
+# Under the charts of the Stats tab when no task was ever completed.
 tui-stats-empty = No tasks completed yet
+# Prompt of the footer input that adds a remote server (Settings tab, Server row).
 tui-prompt-server-url = Server URL
+# Hint after `tui-prompt-server-url`.
 tui-prompt-server-url-hint = address of the nudo server
+# Label of a row of the Settings tab: which server holds the tasks.
 tui-settings-server = Server
+# Value of the Server row: the nudod on this machine, which nudo starts when needed.
 tui-settings-server-local = Local
+# Footer notice when `←→` is pressed on the Server row and no remote server is kept. `enter`
+# is a key and stays.
 tui-settings-server-no-remote = There is no remote server kept: enter to type one.
+# Help under the Settings rows, while the Server row has the focus. `nudod` and the keys `←→`,
+# `enter` and `d` stay.
 tui-settings-help-server = Where nudo’s tasks are: Local, a nudod on this machine that nudo starts when it needs it, or a remote server. ← → go through Local and each remote server; enter adds one, checked before it is saved; d removes the chosen one from this device. nudo uses it from its next start.
+# Footer notice after choosing a server.
 tui-settings-server-saved = Server saved. It applies when you restart nudo.
+# Footer error when the address typed answers but is not a nudo server; `$url` is that
+# address.
 tui-settings-server-not-nudo = { $url } answers, but it is not a nudo server.
+# Footer error when the server asks for pairing; `$url` is its address. The command stays as
+# it is; `<code>` is the pairing code.
 tui-settings-server-needs-pairing = This server asks for pairing: nudo login { $url } <code>
+# Footer question before removing a remote server from this device; `$url` is its address.
 tui-settings-server-remove-question = Remove the remote server { $url } and its token from this device?
+# Footer notice after removing a remote server; `$url` is its address.
 tui-settings-server-removed = Removed { $url } from this device. It stays paired on the server.
+# Footer notice when `d` is pressed on Local in the Server row.
 tui-settings-server-local-not-removable = Local cannot be removed.
+# Note after the value of the Server row: the choice is kept but is not the server in use.
 tui-settings-server-not-in-use = not in use
+# Note after the value of the Server row: no token is kept for that server.
 tui-settings-server-not-paired = not paired
+# Footer notice after adding a server that asks for pairing; `$url` is its address. The
+# command stays; `<code>` is the pairing code.
 tui-settings-server-added-unpaired = Added { $url }, but it asks for pairing: nudo login { $url } <code>
 
 # The Stats tab's bars of completed tasks.
 tui-stats-chart-weeks = Per week
+# Title of the chart of the Stats tab that counts completed tasks per month; see
+# `tui-stats-chart-weeks`.
 tui-stats-chart-months = Per month
+# Prompt of the footer input that sets the backups folder (Settings tab).
 tui-prompt-backup-dir = Backups folder
+# Hint after `tui-prompt-backup-dir`.
 tui-prompt-backup-dir-hint = absolute path; empty for the default
+# Label of a row of the Settings tab: the folder where backups go.
 tui-settings-backup-dir = Backups folder
+# Help under the Settings rows, while the Backups folder row has the focus. `backups/` is a
+# folder name and stays.
 tui-settings-help-backup-dir = The folder where nudod keeps its snapshots. Empty goes back to backups/ next to the database. The folder is checked before saving, and the local nudod restarts to use it. Enter to type it.
+# Value of the Backups folder row when it is empty. `backups/` is a folder name and stays.
 tui-settings-backup-dir-default = backups/ next to the database
+# Footer error after typing a backups folder; `$dir` is the folder typed.
 tui-settings-backup-dir-not-utf8 = { $dir } is not valid UTF-8.
+# Footer error after typing a backups folder; `$dir` is the folder typed.
 tui-settings-backup-dir-relative = { $dir } is not an absolute path.
+# Footer error after typing a backups folder; `$dir` is the folder typed and `$error` the
+# system's explanation.
 tui-settings-backup-dir-create = Cannot create { $dir }: { $error }
+# Footer error after typing a backups folder; `$dir` is the folder typed and `$error` the
+# system's explanation.
 tui-settings-backup-dir-write = Cannot write in { $dir }: { $error }
 
 # Dashboard settings: language
 tui-settings-language = Language
+# Value of the Language row when it follows the locale of the terminal.
 tui-settings-language-auto = Automatic
+# Help under the Settings rows, while the Language row has the focus. `LC_ALL`, `LC_MESSAGES`
+# and `LANG` are environment variables and stay.
 tui-settings-help-language = Language of nudo's text, applied at once; automatic follows the locale (LC_ALL, LC_MESSAGES, LANG).
 
 # Dashboard settings: comment author and nudod autostart
 tui-prompt-author = Comment author
+# Hint after `tui-prompt-author`.
 tui-prompt-author-hint = name of the author of your comments; empty for your system name
+# Label of a row of the Settings tab: the name comments are written under.
 tui-settings-author = Comment author
+# Help under the Settings rows, while the Comment author row has the focus. `Enter` is a key.
 tui-settings-help-author = The name your comments are written under, applied at once. Empty goes back to your system user's name. Enter to type it.
+# Label of a row of the Settings tab: whether nudo starts a local nudod. `nudod` stays.
 tui-settings-autostart = Start nudod
+# Help under the Settings rows, while the Start nudod row has the focus. `nudod` and the
+# command `nudo stop` stay.
 tui-settings-help-autostart = Whether nudo starts a local nudod when it needs one. It counts the next time you open nudo; turning it off does not stop the nudod that is running (nudo stop). With a remote server it does nothing.
 
 # Dashboard settings: the backup settings
 tui-settings-backup-enabled = Automatic backups
+# Label of a row of the Settings tab: how many recent backups are kept.
 tui-settings-backup-keep = Backups to keep
+# Label of a row of the Settings tab: for how many days one backup a day is kept.
 tui-settings-backup-days = Daily backups for (days)
+# Label of a row of the Settings tab: seconds without changes before a backup is taken.
 tui-settings-backup-delay = Wait before a backup (s)
+# Prompt of the footer input that sets the number of backups to keep.
 tui-prompt-backup-keep = Backups to keep
+# Prompt of the footer input that sets the days of daily backups.
 tui-prompt-backup-days = Days of daily backups
+# Prompt of the footer input that sets the seconds to wait before a backup.
 tui-prompt-backup-delay = Seconds before a backup
+# Hint after the prompts of the three backup numbers.
 tui-prompt-backup-number-hint = a whole number; empty for the default
+# Help under the Settings rows, while the Automatic backups row has the focus. `nudod` stays.
 tui-settings-help-backup-enabled = Whether nudod takes automatic backups. The local nudod restarts to apply a change. Enter to switch it.
+# Help under the Settings rows, while the Backups to keep row has the focus. `10` is the
+# default and `0` and `1` are values.
 tui-settings-help-backup-keep = How many recent backups to keep (10 by default). 0 counts as 1. Enter to type it.
+# Help under the Settings rows, while the Daily backups row has the focus. `30` is the default
+# and `0` a value.
 tui-settings-help-backup-days = Also keep one backup a day for this many days (30 by default). 0 keeps no daily backups. Enter to type it.
+# Help under the Settings rows, while the Wait before a backup row has the focus. `300` is the
+# default and `0` a value.
 tui-settings-help-backup-delay = Seconds without changes before a backup (300 by default). 0 makes a backup after every change. Enter to type it.
+# Note after a backup row of the Settings tab while automatic backups are off.
 tui-settings-backup-off-note = backups off
+# Label of a row of the Settings tab: what the TUI is drawn on.
 tui-settings-background = Background
+# Value of the Background row: the terminal's own background, with its transparency or image.
 tui-settings-background-terminal = terminal's
+# Value of the Background row: the background of the theme.
 tui-settings-background-theme = theme's
+# Help under the Settings rows, while the Background row has the focus.
 tui-settings-help-background = The background the TUI is drawn on: the terminal's (keeps its transparency, blur or image) or the theme's own.
+# Note after the Background row when the theme's background is asked for but the terminal has
+# no 24-bit colour.
 tui-settings-background-no-truecolor-note = terminal's: no 24-bit colour
+# Note after the Background row when the theme's background is asked for but the theme has
+# none.
 tui-settings-background-no-own-note = terminal's: the theme has none
+# Footer notice after changing a backup setting when no local nudod runs.
 tui-settings-backup-saved = Backup settings saved. They apply when nudod starts.
+# Footer notice after changing a backup setting: the local nudod was restarted.
 tui-settings-backup-restarted = Backup settings saved. The local nudod restarted to use them.
+# Footer notice after changing a backup setting when autostart is off.
 tui-settings-backup-restart-yourself = Backup settings saved. Autostart is off: restart the local nudod yourself to apply them.
+# Error after changing a backup setting when the local nudod did not pick it up.
 tui-settings-backup-not-applied = The backup settings are saved in the config file, but the local nudod has not picked them up.
 
+# Error of a stage id typed in the CLI or the Factory tab; `$id` is what the user typed.
 cli-invalid-stage-id = invalid stage id '{ $id }': use lowercase letters, digits and hyphens (up to 32 characters)
+# Error of `nudo stage add --color`; `$tone` is what the user typed. `accent`, `success`,
+# `warning` and `danger` are the names of the theme's tones and stay, as do the terminal
+# colour names.
 cli-invalid-stage-tone = invalid stage tone '{ $tone }': use a colour of the terminal (red, bright-blue...) or accent, success, warning or danger
+# Hint after `nudo stage` fails outside a project. Names commands the user can type.
 cli-hint-no-project-stage = run `nudo init` to make this directory a project, or use `--project`
+# Column header of `nudo stage ls`: the stage's id.
 cli-stage-col-id = id
+# Column header of `nudo stage ls`: the stage's name.
 cli-stage-col-name = name
+# Column header of `nudo stage ls`: the stage's colour on a dark terminal.
 cli-stage-col-color = dark
+# Column header of `nudo stage ls`: the stage's colour on a light terminal.
 cli-stage-col-light = light
+# Last column of `nudo stage ls` on a stage whose mark blinks.
 cli-stage-blink = blinks
+# `nudo stage init` when the project already has stages of its own. `open` and `needs-input`
+# are stage ids and stay.
 cli-stage-init-already = this project already has stages besides open and needs-input; nothing was written
+# Error of `nudo stage add` and of the Factory tab; `$id` is the stage's id.
 cli-stage-exists = the project already has a stage '{ $id }'
+# Error of `nudo stage edit` with no change asked for. The options stay as they are.
 cli-stage-edit-nothing = nothing to change: pass --name, --color, --color-light or --blink (or their --no- forms)
+# Error of `nudo stage mv`; `$id` is the stage's id.
 cli-stage-mv-itself = a stage can't be placed next to itself ('{ $id }')
+# Hint after a stage that the project does not have. Names commands the user can type.
 cli-hint-stage-not-in-project = see the project's stages with `nudo stage ls`; set up a factory with `nudo stage init` or `nudo stage add <id>`
+# Hint after deleting a stage that still has tasks. `--to <stage>` and `--to none` are an
+# option and stay.
 cli-hint-stage-in-use = say where its tasks go with `--to <stage>`, or `--to none` to leave them without a stage
+# Error: `$stage` is the id typed and `$valid` the project's stage ids, joined by commas.
 error-stage-not-in-project = '{ $stage }' is not a stage of this project (its stages: { $valid })
+# Error of `nudo stage rm`: `$stage` is the stage and `$tasks` how many tasks it still has.
+# `task(s)` covers one or more.
 error-stage-in-use = stage '{ $stage }' still has { $tasks } task(s)
+# Error of `nudo edit --notes` when the notes changed since they were read; `$task` is the
+# task's short id.
 error-notes-changed = the notes of task { $task } changed since you read them
+# Hint after `error-notes-changed`. `notes_md` and `notes_hash` are fields of the JSON output
+# and stay; so does the command.
 cli-hint-notes-changed = read `notes_md` and `notes_hash` again with `nudo show <task> --json`, redo the edit on the new notes and retry
+# Error when a stage every project has (open or needs-input) is deleted or changed; `$stage`
+# is its id.
 error-mandatory-stage = the stage '{ $stage }' is mandatory: every project has it
+# Error of a stage id the server refuses; `$id` is the id typed.
 error-invalid-stage-id = invalid stage id: '{ $id }'
+# Error when a project would have more stages than allowed; `$max` is the limit, a number.
 error-too-many-stages = a project has at most { $max } stages
 
 ## TUI: the dashboard's Factory tab
 
 # Heading of the Factory tab of a project that has only the stages every project has.
 tui-factory-none = This project has no factory yet.
+# Body of the Factory tab of a project with no stages of its own: what a factory is. `open`
+# and `needs input` are the names of two stages, as `stage-open` and `stage-needs-input` say.
 tui-factory-about = The factory hands tasks to agents by stage: a task moves from one stage to the next as it is planned, worked on and reviewed. Every project has open and needs input; the template adds the rest.
 # After the key `i`.
 tui-factory-apply = set up this template
+# Line before `tui-factory-flow-short` and `tui-factory-flow-long` in the Factory tab. `a`,
+# `del` and `j/k` are keys and stay.
 tui-factory-other-flows = Other flows you could build with a, del and j/k:
+# Example of a flow of stages in the Factory tab; the names are those of the stages. Keep the
+# `›` between them.
 tui-factory-flow-short = Open › Planning › In progress › On review
+# Example of a flow of stages in the Factory tab; the names are those of the stages. Keep the
+# `›` between them.
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
+# Centered in the Factory tab when the server is too old to configure stages. `nudod` stays.
 tui-factory-unsupported = The server cannot configure stages; update nudod
 # Said after the name of a stage whose mark blinks.
 tui-factory-blink = blinks
+# Footer error when a mandatory stage is renamed or deleted in the Factory tab; `$name` is its
+# name, in quotes.
 tui-factory-mandatory = “{ $name }” is mandatory: every project has it
+# Footer question before deleting a stage in the Factory tab; `$name` is its name.
 tui-confirm-delete-stage = Delete the stage { $name }? y/n
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = Replace the stages of { $name } with the template? The tasks of the stages that go are left with no stage. y/n
+# Footer notice when `i` is pressed in the Factory tab and the stages are the template's.
 tui-factory-template-already = The stages are the template already
 # Picker that says where the tasks of a deleted stage go; `$name` is the stage.
 tui-picker-no-stage = No stage
+# Title of the picker that says where the tasks of a deleted stage go; `$name` is the stage's
+# name, in quotes.
 tui-picker-stage-title = Move the tasks of “{ $name }” to
+# Foot of the stage picker; same format as `tui-picker-move-hint`.
 tui-picker-stage-hint = enter move and delete · esc cancel
+# Prompt of the footer input that renames a stage in the Factory tab.
 tui-prompt-stage-name = Stage name
+# Hint after `tui-prompt-stage-name`.
 tui-prompt-stage-name-hint = empty to use its id
+# Prompt of the footer input that adds a stage in the Factory tab.
 tui-prompt-new-stage = New stage
+# Hint after `tui-prompt-new-stage`.
 tui-prompt-new-stage-hint = its id: lowercase letters, digits and hyphens
 # Keys in the footer of the Factory tab.
+# Footer hint on `enter` in the Factory tab: rename the stage.
+# Fits: 11 cells.
 tui-dashboard-hint-rename = rename
+# Footer hint on `b` in the Factory tab: make the stage's mark blink or stop.
+# Fits: 15 cells.
 tui-dashboard-hint-blink = blink
+# Footer hint on `c` in the Factory tab: choose the stage's colour.
+# Fits: 15 cells.
 tui-dashboard-hint-color = colour
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = Stage colour
@@ -1176,7 +1888,15 @@ tui-color-hint-swatches = ←↑↓→ choose · tab hex · enter save · esc ca
 tui-color-hint-field = tab swatches · enter save · esc cancel
 # The hex field of the colour popup holds something that is not a colour.
 tui-color-invalid = Not a colour: use six hex digits such as 5fffff
+# Footer hint on `a` in the Factory tab: add a stage.
+# Fits: 15 cells.
 tui-dashboard-hint-add = add
+# Footer hint on `j k` in the Factory tab: move the stage down or up.
+# Fits: 13 cells.
 tui-dashboard-hint-reorder = reorder
+# Footer hint on `del` in the Factory tab: delete the stage.
+# Fits: 13 cells.
 tui-dashboard-hint-delete = delete
+# Footer hint on `i` in the Factory tab: replace the stages with the template.
+# Fits: 15 cells.
 tui-dashboard-hint-template = template
