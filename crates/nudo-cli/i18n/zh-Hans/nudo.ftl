@@ -495,6 +495,7 @@ tui-undoable = { $message }，u 撤销
 tui-undone = 已撤销：{ $what }
 tui-copied = 已复制
 tui-link-gone = 该任务已不存在
+tui-link-factory-hides = 工厂视图不显示该任务；按 f 可关闭
 tui-history-empty = 没有可返回的任务链接
 tui-no-links = 这里没有链接
 tui-link-copied-ssh = 已复制链接：通过 SSH 时 nudo 无法在你的电脑上打开它

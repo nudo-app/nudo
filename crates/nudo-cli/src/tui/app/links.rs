@@ -6,7 +6,9 @@
 //!
 //! Following a link opens the task it names wherever it is: the list changes view, shows
 //! completed tasks, or drops the search or the label filter that hides it, as needed. A
-//! subtask opens in its parent, highlighted. [`History`] remembers where each link was
+//! subtask opens in its parent, highlighted; in the factory view, which does not reveal a
+//! task with no stage (ADR 0097), in its own row when the parent is hidden, and a task it
+//! hides gets its own notice. [`History`] remembers where each link was
 //! followed from, for `-` to go back there.
 //!
 //! From the keyboard, `]` and `[` choose the next or the previous link the detail drew, to
@@ -32,6 +34,15 @@ struct Place {
     view: View,
     task: TaskId,
     subtask: Option<TaskId>,
+}
+
+/// Why a task cannot be shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unreachable {
+    /// The task is gone, or not loaded and not found by the search.
+    Gone,
+    /// The factory view hides the task, and it stays on (ADR 0097).
+    Hidden,
 }
 
 /// The places links were followed from, the last one on top. The oldest goes once there
@@ -85,7 +96,7 @@ impl App {
     }
 
     /// Opens the task a link names, as the list shows it: a subtask in its parent, with
-    /// it highlighted. The view, the completed tasks shown, the search, the label filter
+    /// it highlighted, or, if the factory view hides the parent, in its own row. The view, the completed tasks shown, the search, the label filter
     /// and the folds change as needed for the list to show it, and the focus goes to the
     /// detail. Where the TUI was goes on the history for `-`. A task that is gone leaves
     /// everything as it is, with a notice. A reload is needed when every completed task
@@ -97,8 +108,12 @@ impl App {
             Some(parent) => (parent, Some(id)),
             None => (id, None),
         };
-        let reached = self.go_to(row, subtask, None);
-        if let (Some(_), Some(here)) = (reached, here) {
+        let mut reached = self.go_to(row, subtask, None);
+        if reached == Err(Unreachable::Hidden) && subtask.is_some() {
+            // The factory view hides the parent, but lists the subtask in its own row.
+            reached = self.go_to(id, None, None);
+        }
+        if let (Ok(_), Some(here)) = (reached, here) {
             self.history.push(here);
         }
         self.reached(reached)
@@ -195,12 +210,16 @@ impl App {
         })
     }
 
-    /// What getting to a task needs (see [`Self::go_to`]), or a notice that it is gone.
-    fn reached(&mut self, reached: Option<bool>) -> Option<Effect> {
+    /// What getting to a task needs (see [`Self::go_to`]), or a notice of why it cannot.
+    fn reached(&mut self, reached: Result<bool, Unreachable>) -> Option<Effect> {
         match reached {
-            Some(reload) => reload.then_some(Effect::Reload),
-            None => {
+            Ok(reload) => reload.then_some(Effect::Reload),
+            Err(Unreachable::Gone) => {
                 self.set_status(fl!("tui-link-gone"), true);
+                None
+            }
+            Err(Unreachable::Hidden) => {
+                self.set_status(fl!("tui-link-factory-hides"), true);
                 None
             }
         }
@@ -208,15 +227,33 @@ impl App {
 
     /// Selects and opens task `row` with `subtask` highlighted, first in `view` if one is
     /// given, revealing it if the list does not show it, and moves the focus there.
-    /// Returns whether a reload is needed, or `None` when the list cannot show the task,
-    /// leaving everything as it was. A loaded task can always be shown; one only a search
-    /// found, only while that search shows it here.
-    fn go_to(&mut self, row: TaskId, subtask: Option<TaskId>, view: Option<View>) -> Option<bool> {
-        let task = self.task(row)?.clone();
+    /// Returns whether a reload is needed, or why the list cannot show the task, leaving
+    /// everything as it was. A loaded task can be shown unless the factory view hides it
+    /// (it does not reveal a task with no stage, ADR 0097); one only a search found, only
+    /// while that search shows it here.
+    fn go_to(
+        &mut self,
+        row: TaskId,
+        subtask: Option<TaskId>,
+        view: Option<View>,
+    ) -> Result<bool, Unreachable> {
+        let task = self.task(row).ok_or(Unreachable::Gone)?.clone();
         let switch = view.filter(|v| *v != self.list.view());
         let found_here = switch.is_none() && self.list.found_in_view(&task, &self.data);
         if self.data.loaded(row).is_none() && !found_here {
-            return None;
+            return Err(Unreachable::Gone);
+        }
+        if !(found_here || switch.is_none() && self.list.shows(row)) {
+            // The view the reveal would take the task to.
+            let at = switch.unwrap_or_else(|| self.list.view());
+            let at = if self.list.shows_under(&task, at, CompletedFilter::All) {
+                at
+            } else {
+                View::Project(task.project_id)
+            };
+            if self.list.factory_would_hide(&task, at, &self.data) {
+                return Err(Unreachable::Hidden);
+            }
         }
         let mut reload = false;
         if let Some(view) = switch {
@@ -229,12 +266,12 @@ impl App {
             self.select_task(row);
         }
         if !self.list.shows(row) {
-            return None;
+            return Err(Unreachable::Hidden);
         }
         self.detail.open(Some(row));
         self.highlight_subtask(subtask);
         self.set_focus(Focus::Detail);
-        Some(reload)
+        Ok(reload)
     }
 
     /// Makes the list show a task it does not: within the search if it found the task,

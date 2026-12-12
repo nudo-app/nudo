@@ -541,6 +541,7 @@ tui-undoable = { $message }, u para deshacer
 tui-undone = Deshecho: { $what }
 tui-copied = Copiado
 tui-link-gone = Esa tarea ya no está
+tui-link-factory-hides = La vista de la fábrica no muestra esa tarea; f la desactiva
 tui-history-empty = No hay a dónde volver
 tui-no-links = Aquí no hay enlaces
 tui-link-copied-ssh = Enlace copiado: por SSH, nudo no puede abrirlo en tu máquina

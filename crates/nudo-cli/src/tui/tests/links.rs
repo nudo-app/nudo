@@ -3,7 +3,7 @@
 //! click on one, or `enter` on the one `]`/`[` chose, opens that task wherever it is, and
 //! `-` goes back.
 
-use nudo_core::model::short_id;
+use nudo_core::model::{StageId, short_id};
 use ratatui::style::Modifier;
 
 use crate::tui::app::DetailItem;
@@ -774,4 +774,67 @@ fn f_chooses_the_parents_id_and_enter_follows_it() {
     assert_eq!(f.press(KeyCode::Enter), None);
     assert!(opened(&f.app, f.today));
     assert_ne!(f.app.open_task().map(|t| t.id), Some(f.child));
+}
+
+/// The fixture's `due today` has no stage and two subtasks, `a subtask` and `its sibling`,
+/// which are in stages; the factory view is on.
+fn factory_with_staged_siblings() -> (Fixture, TaskId) {
+    let mut f = fixture();
+    let sibling = task("its sibling", f.nudo, None, Some(f.today));
+    let sibling_id = sibling.id;
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.push(sibling);
+    for t in &mut tasks {
+        if t.id == f.child || t.id == sibling_id {
+            t.stage = Some(StageId::FLOW[1]);
+        }
+    }
+    set_tasks(&mut f.app, tasks);
+    f.press(KeyCode::Char('f'));
+    assert!(f.app.list().factory());
+    (f, sibling_id)
+}
+
+#[test]
+fn in_the_factory_a_link_to_a_sibling_whose_parent_has_no_stage_opens_the_sibling() {
+    let (mut f, sibling) = factory_with_staged_siblings();
+    open_naming(f.child, &[sibling], &mut f);
+    assert_eq!(click_link(sibling, &mut f), None);
+    assert!(opened(&f.app, sibling), "{:?}", status(&f.app));
+    assert!(f.app.list().factory());
+    assert_eq!(status(&f.app), None);
+
+    f.press(KeyCode::Char('-'));
+    assert!(opened(&f.app, f.child));
+}
+
+#[test]
+fn in_the_factory_a_link_to_a_parent_with_no_stage_says_the_factory_hides_it() {
+    let (mut f, _) = factory_with_staged_siblings();
+    open_naming(f.child, &[f.today], &mut f);
+    let view = f.app.list().view();
+    assert_eq!(click_link(f.today, &mut f), None);
+    assert!(opened(&f.app, f.child));
+    assert!(f.app.list().factory());
+    assert_eq!(f.app.list().view(), view);
+    assert_eq!(
+        status(&f.app),
+        Some("The factory view does not show that task; f turns it off")
+    );
+    assert!(f.app.chrome().status().is_some_and(|s| s.error));
+    // Nothing was followed, so there is nowhere to go back to.
+    f.press(KeyCode::Char('-'));
+    assert_eq!(status(&f.app), Some("No task link to go back from"));
+}
+
+#[test]
+fn outside_the_factory_a_link_to_a_sibling_opens_the_parent_with_it_highlighted() {
+    let (mut f, sibling) = factory_with_staged_siblings();
+    f.press(KeyCode::Char('f'));
+    assert!(!f.app.list().factory());
+    f.resize(40, H);
+    open_naming(f.child, &[sibling], &mut f);
+    click_link(sibling, &mut f);
+    assert!(opened(&f.app, f.today));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(sibling));
 }

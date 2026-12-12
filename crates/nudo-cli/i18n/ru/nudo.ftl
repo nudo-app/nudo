@@ -549,6 +549,7 @@ tui-undoable = { $message }, u — отменить
 tui-undone = Отменено: { $what }
 tui-copied = Скопировано
 tui-link-gone = Этой задачи больше нет
+tui-link-factory-hides = Вид фабрики не показывает эту задачу; f выключает его
 tui-history-empty = Нет перехода, к которому можно вернуться
 tui-no-links = Здесь нет ссылок
 tui-link-copied-ssh = Ссылка скопирована: через SSH nudo не может открыть её на вашем компьютере

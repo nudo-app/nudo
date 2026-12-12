@@ -538,6 +538,7 @@ tui-undoable = { $message }, u para desfazer
 tui-undone = Desfeito: { $what }
 tui-copied = Copiado
 tui-link-gone = Essa tarefa não existe mais
+tui-link-factory-hides = A visão da fábrica não mostra essa tarefa; f a desativa
 tui-history-empty = Nenhum link de tarefa de onde voltar
 tui-no-links = Nenhum link aqui
 tui-link-copied-ssh = Link copiado: via SSH, o nudo não consegue abri-lo na sua máquina

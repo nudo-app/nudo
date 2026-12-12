@@ -495,6 +495,7 @@ tui-undoable = { $message }。u で取り消し
 tui-undone = 取り消しました：{ $what }
 tui-copied = コピーしました
 tui-link-gone = そのタスクはもうありません
+tui-link-factory-hides = ファクトリービューにはそのタスクは表示されません。f でオフにできます
 tui-history-empty = 戻るリンクがありません
 tui-no-links = ここにはリンクがありません
 tui-link-copied-ssh = リンクをコピーしました：SSH 経由では nudo はお使いのマシンで開けません

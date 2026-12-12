@@ -541,6 +541,7 @@ tui-undoable = { $message }, u pour annuler
 tui-undone = Annulé : { $what }
 tui-copied = Copié
 tui-link-gone = Cette tâche n'existe plus
+tui-link-factory-hides = La vue usine n'affiche pas cette tâche ; f la désactive
 tui-history-empty = Aucun lien de tâche d'où revenir
 tui-no-links = Aucun lien ici
 tui-link-copied-ssh = Lien copié : via SSH, nudo ne peut pas l'ouvrir sur votre machine

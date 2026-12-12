@@ -1038,6 +1038,8 @@ tui-undone-more = Undone: { $what }, u to undo more
 tui-copied = Copied
 # Footer error when a link (or `-`) leads to a task that is no longer loaded.
 tui-link-gone = That task is no longer here
+# Footer error when a link (or `-`) leads to a task the factory view hides, because it has no stage.
+tui-link-factory-hides = The factory view does not show that task; f turns it off
 # Footer notice when `-` has nowhere to go back to.
 tui-history-empty = No task link to go back from
 # Footer notice when `]` or `[` finds no link in the task detail.

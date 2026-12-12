@@ -531,6 +531,7 @@ tui-undoable = { $message }, u zum Rückgängigmachen
 tui-undone = Rückgängig: { $what }
 tui-copied = Kopiert
 tui-link-gone = Diese Aufgabe gibt es nicht mehr
+tui-link-factory-hides = Die Fabrikansicht zeigt diese Aufgabe nicht; f schaltet sie aus
 tui-history-empty = Kein Aufgaben-Link, zu dem du zurückgehen kannst
 tui-no-links = Hier gibt es keine Links
 tui-link-copied-ssh = Link kopiert: über SSH kann nudo ihn nicht auf deinem Rechner öffnen
