@@ -60,6 +60,7 @@ pub(in crate::tui) mod hyperlink;
 pub(in crate::tui) mod icons;
 mod list;
 mod list_gaps;
+mod list_scroll;
 mod logo;
 pub(in crate::tui) mod markdown;
 mod markdown_cache;
