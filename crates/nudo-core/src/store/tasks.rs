@@ -21,6 +21,48 @@ use crate::model::{
 use crate::text::forbidden_in_line;
 use crate::{Entity, Error, Rejection, Result, TextField};
 
+/// A patch that removes a label the project has no label for fails, as it does when it
+/// changes something else. The labels it removes are ones the task doesn't have, so
+/// nothing is written and nothing is created.
+fn refuse_unknown_removed_labels(
+    conn: &Connection,
+    project: ProjectId,
+    remove_labels: &[&str],
+) -> Result<()> {
+    if !remove_labels.is_empty() {
+        label_ids(conn, project, remove_labels, false, Utc::now())?;
+    }
+    Ok(())
+}
+
+/// Moves a task, with its subtasks and its labels, to the end of `project`.
+fn move_to_project(
+    tx: &Connection,
+    id: TaskId,
+    project: ProjectId,
+    now: DateTime<Utc>,
+) -> Result<()> {
+    // Subtasks keep their positions, which only order them under their parent.
+    // Deleted ones go too: a subtask is always in its parent's project.
+    // A subtask keeps its stage if the project has it, as its parent does.
+    tx.execute(
+        "UPDATE tasks SET project_id = ?2, updated_at = ?3,
+             stage_entered_at = CASE WHEN stage IN (?4, ?5)
+                            OR stage IN (SELECT id FROM project_stages WHERE project_id = ?2)
+                          THEN stage_entered_at END,
+             stage = CASE WHEN stage IN (?4, ?5)
+                            OR stage IN (SELECT id FROM project_stages WHERE project_id = ?2)
+                          THEN stage END
+         WHERE parent_id = ?1",
+        params![id, project, now, StageId::OPEN, StageId::NEEDS_INPUT],
+    )?;
+    tx.execute(
+        "UPDATE tasks SET project_id = ?2, position = ?3 WHERE id = ?1",
+        params![id, project, next_position(tx, project, None)?],
+    )?;
+    carry_labels(tx, id, project, now)
+}
+
 /// Below this gap between two neighbours, a new position would lose precision: the siblings
 /// are renumbered instead.
 const MIN_POSITION_GAP: f64 = 1e-6;
@@ -263,14 +305,7 @@ impl Store {
         changed.stage = patch_stage(&self.conn, &task, destination, &mut patched, stage)?;
         let new_parent = parent_id.filter(|p| *p != task.parent_id);
         if let Some(parent) = new_parent {
-            if target.is_some() {
-                return Err(Error::Invalid(
-                    "change a task's project and its parent separately".into(),
-                ));
-            }
-            if let Some(parent) = parent {
-                self.check_new_parent(&task, parent)?;
-            }
+            self.check_parent_change(&task, parent, target.is_some())?;
         }
         // Nothing to write: the task keeps its `updated_at`, the database is not marked as
         // changed and the search index is left alone.
@@ -279,43 +314,14 @@ impl Store {
             && new_parent.is_none()
             && !labels_change(&task, &add_labels, &remove_labels)
         {
-            // A patch that removes a label the project has no label for fails, as it does
-            // when it changes something else. The labels it removes are ones the task
-            // doesn't have, so nothing is written and nothing is created.
-            if !remove_labels.is_empty() {
-                label_ids(
-                    &self.conn,
-                    task.project_id,
-                    &remove_labels,
-                    false,
-                    Utc::now(),
-                )?;
-            }
+            refuse_unknown_removed_labels(&self.conn, task.project_id, &remove_labels)?;
             return Ok(task);
         }
 
         let now = Utc::now();
         let tx = self.conn.transaction()?;
         if let Some(project) = target {
-            // Subtasks keep their positions, which only order them under their parent.
-            // Deleted ones go too: a subtask is always in its parent's project.
-            // A subtask keeps its stage if the project has it, as its parent does.
-            tx.execute(
-                "UPDATE tasks SET project_id = ?2, updated_at = ?3,
-                     stage_entered_at = CASE WHEN stage IN (?4, ?5)
-                                    OR stage IN (SELECT id FROM project_stages WHERE project_id = ?2)
-                                  THEN stage_entered_at END,
-                     stage = CASE WHEN stage IN (?4, ?5)
-                                    OR stage IN (SELECT id FROM project_stages WHERE project_id = ?2)
-                                  THEN stage END
-                 WHERE parent_id = ?1",
-                params![id, project, now, StageId::OPEN, StageId::NEEDS_INPUT],
-            )?;
-            tx.execute(
-                "UPDATE tasks SET project_id = ?2, position = ?3 WHERE id = ?1",
-                params![id, project, next_position(&tx, project, None)?],
-            )?;
-            carry_labels(&tx, id, project, now)?;
+            move_to_project(&tx, id, project, now)?;
         }
         if let Some(parent) = new_parent {
             tx.execute(
@@ -333,6 +339,26 @@ impl Store {
         write_changed_fields(&tx, id, &patched, &changed, now)?;
         tx.commit()?;
         self.task(id)
+    }
+
+    /// The error of a change of parent that cannot happen: the project and the parent
+    /// change in separate patches, and the new parent (none for the top level) must be
+    /// able to take the task.
+    fn check_parent_change(
+        &self,
+        task: &Task,
+        parent: Option<TaskId>,
+        project_changes: bool,
+    ) -> Result<()> {
+        if project_changes {
+            return Err(Error::Invalid(
+                "change a task's project and its parent separately".into(),
+            ));
+        }
+        match parent {
+            Some(parent) => self.check_new_parent(task, parent),
+            None => Ok(()),
+        }
     }
 
     /// The project that `project_id` moves the task to, or the error of a move that
