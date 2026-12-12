@@ -9,8 +9,8 @@ use serde::Serialize;
 use super::Ctx;
 use crate::cli::{DepAction, DepArgs};
 use crate::error::{Error, Result};
+use crate::output::deps;
 use crate::output::{JsonLayout, JsonOutput};
-use crate::output_deps;
 
 /// `nudo dep add`: the task that waits, as `--json` prints any task, plus whether the
 /// dependency is new.
@@ -60,7 +60,7 @@ impl Ctx<'_> {
             created,
         };
         self.emit(&added, || {
-            output_deps::dependency_added(&waiting, &awaited, created, &self.style)
+            deps::dependency_added(&waiting, &awaited, created, &self.style)
         })
     }
 
@@ -74,7 +74,7 @@ impl Ctx<'_> {
             depends_on: awaited.id,
         };
         self.emit(&removed, || {
-            output_deps::dependency_removed(&waiting, &awaited, &self.style)
+            deps::dependency_removed(&waiting, &awaited, &self.style)
         })
     }
 
@@ -84,7 +84,7 @@ impl Ctx<'_> {
         if waiting.id == awaited.id {
             return Err(Error::Refused {
                 code: "invalid",
-                message: output_deps::depends_on_itself(&waiting),
+                message: deps::depends_on_itself(&waiting),
             });
         }
         Ok((waiting, awaited))
@@ -97,11 +97,11 @@ fn dep_error(err: Error, waiting: &Task, awaited: &Task) -> Error {
     match err.code() {
         "dependency_cycle" => Error::Refused {
             code: "dependency_cycle",
-            message: output_deps::dependency_cycle(waiting, awaited),
+            message: deps::dependency_cycle(waiting, awaited),
         },
         "not_found" if err.subject().is_some_and(|s| s.entity == "dependency") => Error::Refused {
             code: "not_found",
-            message: output_deps::dependency_missing(waiting, awaited),
+            message: deps::dependency_missing(waiting, awaited),
         },
         _ => err,
     }

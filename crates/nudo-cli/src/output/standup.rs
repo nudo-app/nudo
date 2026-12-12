@@ -7,7 +7,7 @@ use nudo_core::model::{ProjectId, Task};
 
 use super::{Style, task_line_under};
 use crate::commands::standup::Standup;
-use crate::output_stage::StageNames;
+use crate::output::stage::StageNames;
 
 /// `nudo standup`: the Yesterday, Today and Tomorrow sections, each with its date and its
 /// tasks. On a Monday the first one is Friday and a Weekend section follows it. With

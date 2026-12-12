@@ -6,10 +6,11 @@ use crate::{assert_no_violations, rust_files};
 
 const CLI_DIR: &str = "crates/nudo-cli/src";
 
-/// The files of `nudo` that may name the HTTP client: one typed method per route, and the
-/// `/events` stream.
+/// The files of `nudo` that may name the HTTP client: one typed method per route, its
+/// transport, and the `/events` stream.
 const HTTP_FILES: &[&str] = &[
     "crates/nudo-cli/src/client.rs",
+    "crates/nudo-cli/src/client/transport.rs",
     "crates/nudo-cli/src/events.rs",
 ];
 

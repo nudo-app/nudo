@@ -14,8 +14,8 @@ use crate::cli::{
     MoveTo, StageAction, StageAddArgs, StageArgs, StageEditArgs, StageMvArgs, StageRmArgs,
 };
 use crate::error::{Error, Result};
+use crate::output::stage::stage_table;
 use crate::output::{JsonLayout, JsonOutput};
-use crate::output_stage::stage_table;
 
 /// `nudo stage init --json`: whether it set the stages up, and the stages the project has.
 #[derive(Serialize)]

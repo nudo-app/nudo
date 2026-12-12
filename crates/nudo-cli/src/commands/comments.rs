@@ -80,7 +80,7 @@ impl Ctx<'_> {
             .edit_comment(reference, body)
             .map_err(|err| comment_error(err, reference))?;
         self.emit(&comment, || {
-            crate::output_comments::comment_edited(&comment, &self.style)
+            crate::output::comments::comment_edited(&comment, &self.style)
         })
     }
 
@@ -90,14 +90,14 @@ impl Ctx<'_> {
             .withdraw_comment(reference)
             .map_err(|err| comment_error(err, reference))?;
         self.emit(&comment, || {
-            crate::output_comments::comment_withdrawn(&comment, &self.style)
+            crate::output::comments::comment_withdrawn(&comment, &self.style)
         })
     }
 
     fn comment_ls(&self, task: &str) -> Result<()> {
         let comments = self.client.task(task)?.comments;
         self.emit(&comments, || {
-            crate::output_comments::comment_list(&comments, &self.style)
+            crate::output::comments::comment_list(&comments, &self.style)
         })
     }
 

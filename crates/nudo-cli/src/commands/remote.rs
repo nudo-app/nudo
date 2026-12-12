@@ -12,8 +12,8 @@ use serde::Serialize;
 use super::Ctx;
 use crate::cli::{RemoteAction, RemoteArgs};
 use crate::error::{Error, Result};
+use crate::output::links;
 use crate::output::{self, JsonLayout, JsonOutput};
-use crate::output_links;
 
 impl JsonOutput for TaskLink {}
 
@@ -43,7 +43,7 @@ impl Ctx<'_> {
             }
             RemoteAction::Ls { task } => {
                 let links = self.client.task(task)?.links;
-                self.emit(&links, || output_links::link_list(&links, &self.style))
+                self.emit(&links, || links::link_list(&links, &self.style))
             }
             RemoteAction::Find { url, service } => {
                 self.client.require_api_version(API_VERSION_SHARED_LINKS)?;
@@ -100,7 +100,7 @@ impl Ctx<'_> {
                 .unwrap_or_default()
         };
         self.emit(&link, || {
-            output_links::link_added(&link, &task, &others, &self.style)
+            links::link_added(&link, &task, &others, &self.style)
         })
     }
 
@@ -123,7 +123,7 @@ impl Ctx<'_> {
         for (reference, id) in found {
             if let Err(err) = self.client.detach_link(&task, &id.to_string()) {
                 if !self.json && !detached.is_empty() {
-                    let lines = || output_links::links_detached(&detached, &self.style);
+                    let lines = || links::links_detached(&detached, &self.style);
                     let _ = self.emit_to(out, &detached, lines);
                 }
                 return Err(link_error(err, reference).with_detached_links(detached));
@@ -132,7 +132,7 @@ impl Ctx<'_> {
         }
         let detached = LinksDetached { detached };
         self.emit_to(out, &detached, || {
-            output_links::links_detached(&detached.detached, &self.style)
+            links::links_detached(&detached.detached, &self.style)
         })
     }
 }

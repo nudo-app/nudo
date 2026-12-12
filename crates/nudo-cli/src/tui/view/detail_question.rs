@@ -43,7 +43,7 @@ pub(super) fn reply_header(
     theme: Theme,
 ) -> Option<Line<'static>> {
     let to = comment.reply_to.as_ref()?;
-    let text = crate::output_comments::reply_line(&task.comments, to);
+    let text = crate::output::comments::reply_line(&task.comments, to);
     Some(Line::styled(truncate(&text, width), theme.dim()))
 }
 

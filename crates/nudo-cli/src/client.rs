@@ -9,11 +9,11 @@ use std::time::Duration;
 use chrono::{DateTime, NaiveDate, Utc};
 use nudo_core::api::{
     API_VERSION_NOTES_EXTEND, API_VERSION_NOTES_HISTORY, API_VERSION_NOTES_PRECONDITION,
-    API_VERSION_QUESTIONS, AddComment, AddDependency, AddLink, CLIENT_HEADER, CompletionHistory,
-    CompletionsQuery, CreatePairing, Device, EditComment, ErrorBody, Health, LabelsQuery,
-    LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
-    ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
-    ResolveRequest, SESSION_HEADER, SearchQuery, SetStages,
+    API_VERSION_QUESTIONS, AddComment, AddDependency, AddLink, CompletionHistory, CompletionsQuery,
+    CreatePairing, Device, EditComment, Health, LabelsQuery, LinkPathRequest, LinkQuery,
+    MoveProjectRequest, PairRequest, Paired, Pairing, ProjectPathsQuery, ProjectsQuery,
+    RekeyProjectRequest, RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
+    SetStages,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -23,15 +23,14 @@ use nudo_core::model::{
 };
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
-use serde::de::DeserializeOwned;
-use serde_json::Value;
-use ureq::http::Response;
-use ureq::{Agent, RequestBuilder};
+use ureq::Agent;
 use uuid::Uuid;
 
 use crate::autostart::Starter;
 use crate::client_settings::{Config, normalize_server_url};
-use crate::error::{Error, Reason, Result, Subject};
+use crate::error::{Error, Result};
+
+mod transport;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -512,186 +511,6 @@ impl Client {
             },
         )
     }
-
-    fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
-        self.send(|| self.prepare(self.agent.get(self.url(path))).call())
-    }
-
-    /// Like [`Client::get`], but waiting up to `timeout` instead of the default.
-    fn get_with_timeout<T: DeserializeOwned>(&self, path: &str, timeout: Duration) -> Result<T> {
-        self.send(|| {
-            self.prepare(self.agent.get(self.url(path)))
-                .config()
-                .timeout_global(Some(timeout))
-                .build()
-                .call()
-        })
-    }
-
-    fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
-        self.send(|| {
-            self.prepare(self.agent.post(self.url(path)))
-                .send_json(body)
-        })
-    }
-
-    fn post_empty<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
-        self.send(|| self.prepare(self.agent.post(self.url(path))).send_empty())
-    }
-
-    /// Like [`Client::post_empty`], but waiting up to `timeout` instead of the default.
-    fn post_empty_with_timeout<T: DeserializeOwned>(
-        &self,
-        path: &str,
-        timeout: Duration,
-    ) -> Result<T> {
-        self.send(|| {
-            self.prepare(self.agent.post(self.url(path)))
-                .config()
-                .timeout_global(Some(timeout))
-                .build()
-                .send_empty()
-        })
-    }
-
-    fn patch<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
-        self.send(|| {
-            self.prepare(self.agent.patch(self.url(path)))
-                .send_json(body)
-        })
-    }
-
-    fn put<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
-        self.send(|| self.prepare(self.agent.put(self.url(path))).send_json(body))
-    }
-
-    fn delete(&self, path: &str) -> Result<()> {
-        self.send(|| self.prepare(self.agent.delete(self.url(path))).call())
-    }
-
-    /// Sends the request built by `request`. If it could not even connect and this client
-    /// may start the server, starts it, at most once per client, and sends it again.
-    /// Only a request that never left is retried, so the server never sees one twice: a
-    /// connection reset after sending is returned as it is, because the server may have
-    /// acted on the request.
-    fn send<T: DeserializeOwned>(
-        &self,
-        request: impl Fn() -> std::result::Result<Response<ureq::Body>, ureq::Error>,
-    ) -> Result<T> {
-        let response = request();
-        let retry = matches!(&response, Err(e) if failed_before_sending(e));
-        let result = self.finish(response);
-        if retry
-            && let Some(starter) = &self.starter
-            // Marked before starting: the start polls `health` on this same client.
-            && !self.start_tried.replace(true)
-        {
-            starter.start(self)?;
-            return self.finish(request());
-        }
-        result
-    }
-
-    /// Adds what every request carries: [`CLIENT_HEADER`], without which a server with
-    /// no token refuses writes, [`SESSION_HEADER`], and the bearer token, if any.
-    fn prepare<B>(&self, req: RequestBuilder<B>) -> RequestBuilder<B> {
-        let req = req
-            .header(CLIENT_HEADER, client_id(nudo_core::VERSION))
-            .header(SESSION_HEADER, self.session.to_string());
-        match &self.auth {
-            Some(auth) => req.header("Authorization", auth),
-            None => req,
-        }
-    }
-
-    fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.server)
-    }
-
-    fn finish<T: DeserializeOwned>(
-        &self,
-        response: std::result::Result<Response<ureq::Body>, ureq::Error>,
-    ) -> Result<T> {
-        let mut response = response.map_err(|e| {
-            if is_unreachable(&e) {
-                Error::Unreachable(fl!(
-                    "cli-err-unreachable",
-                    server = self.server.as_str(),
-                    reason = e.to_string()
-                ))
-            } else {
-                Error::Transport(fl!(
-                    "cli-err-no-valid-answer",
-                    server = self.server.as_str(),
-                    reason = e.to_string()
-                ))
-            }
-        })?;
-        let status = response.status();
-        let text = response
-            .body_mut()
-            .with_config()
-            .limit(MAX_RESPONSE_BYTES)
-            .read_to_string();
-        if !status.is_success() {
-            // Something in between, such as a proxy, may answer with a page of its own, or
-            // with a body that cannot be read: any of them falls back to the status.
-            let body = text
-                .ok()
-                .and_then(|t| serde_json::from_str::<ErrorBody>(&t).ok());
-            return Err(match body {
-                Some(body) => Error::Api {
-                    code: body.code,
-                    message: body.error,
-                    subject: body
-                        .entity
-                        .zip(body.reference)
-                        .map(|(entity, reference)| Subject { entity, reference }),
-                    reason: body.reason.map(|name| {
-                        Box::new(Reason {
-                            name,
-                            args: body.args,
-                        })
-                    }),
-                },
-                None => Error::Api {
-                    code: status.as_u16().to_string(),
-                    message: fl!("cli-err-answered", status = status.to_string()),
-                    subject: None,
-                    reason: None,
-                },
-            });
-        }
-        let text = text.map_err(|e| bad_response(&e))?;
-        // An empty body (a 204, or `delete()`) reads as `null`, so `()` deserializes from it.
-        if text.is_empty() {
-            return serde_json::from_value(Value::Null).map_err(|e| unexpected_response(&e));
-        }
-        serde_json::from_str(&text).map_err(|e| match e.classify() {
-            serde_json::error::Category::Data => unexpected_response(&e),
-            _ => bad_response(&e),
-        })
-    }
-}
-
-/// The value of [`CLIENT_HEADER`]: `nudo/` and the version, keeping only what a header
-/// value can hold (the commit in the version can come from the build environment).
-fn client_id(version: &str) -> String {
-    format!("nudo/{version}")
-        .chars()
-        .filter(char::is_ascii_graphic)
-        .collect()
-}
-
-fn unexpected_response(reason: &dyn std::fmt::Display) -> Error {
-    Error::Transport(fl!(
-        "cli-err-unexpected-response",
-        reason = reason.to_string()
-    ))
-}
-
-fn bad_response(reason: &dyn std::fmt::Display) -> Error {
-    Error::Transport(fl!("cli-err-bad-response", reason = reason.to_string()))
 }
 
 /// Everything but the characters of an ID, so user input stays within its path segment.
@@ -706,55 +525,9 @@ fn query_string<Q: Serialize>(query: &Q) -> String {
     serde_urlencoded::to_string(query).expect("API queries always serialize")
 }
 
-/// Whether the request failed before any connection was made, i.e. nothing is listening.
-/// A server that accepted the connection but answered late or badly is not unreachable.
-/// It does not decide retries: a reset may come after the request was sent, see
-/// [`failed_before_sending`].
-fn is_unreachable(err: &ureq::Error) -> bool {
-    use std::io::ErrorKind;
-    match err {
-        ureq::Error::Io(e) => matches!(
-            e.kind(),
-            ErrorKind::ConnectionRefused
-                | ErrorKind::ConnectionReset
-                | ErrorKind::ConnectionAborted
-                | ErrorKind::AddrNotAvailable
-                | ErrorKind::HostUnreachable
-                | ErrorKind::NetworkUnreachable
-                | ErrorKind::NotConnected
-        ),
-        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => true,
-        ureq::Error::Timeout(timeout) => {
-            matches!(timeout, ureq::Timeout::Resolve | ureq::Timeout::Connect)
-        }
-        _ => false,
-    }
-}
-
-/// Whether the request certainly never reached a server, so sending it again cannot
-/// repeat it. Narrower than [`is_unreachable`]: a reset, an abort or a missing connection
-/// can happen after the request was written.
-fn failed_before_sending(err: &ureq::Error) -> bool {
-    use std::io::ErrorKind;
-    match err {
-        ureq::Error::Io(e) => matches!(
-            e.kind(),
-            ErrorKind::ConnectionRefused
-                | ErrorKind::AddrNotAvailable
-                | ErrorKind::HostUnreachable
-                | ErrorKind::NetworkUnreachable
-        ),
-        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => true,
-        ureq::Error::Timeout(timeout) => {
-            matches!(timeout, ureq::Timeout::Resolve | ureq::Timeout::Connect)
-        }
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::sync::mpsc;
     use std::thread;
@@ -772,11 +545,8 @@ pub(crate) mod tests {
     };
     use nudo_core::project::ProjectIdentity;
     use serde_json::{Value, json};
-    use ureq::{Error, Timeout};
 
-    use super::{
-        Client, NewComment, client_id, failed_before_sending, is_unreachable, query_string,
-    };
+    use super::{Client, NewComment, query_string};
     use crate::error::Error as ClientError;
     use nudo_core::model::CommentKind;
 
@@ -872,12 +642,6 @@ pub(crate) mod tests {
         let other = one.as_another_session();
         assert_ne!(other.session_id(), one.session_id());
         assert_eq!(other.server(), "http://a");
-    }
-
-    #[test]
-    fn the_client_id_is_a_valid_header_value() {
-        assert_eq!(client_id("0.1.0+4485354"), "nudo/0.1.0+4485354");
-        assert_eq!(client_id("0.1.0+ab c\nd\u{e9}"), "nudo/0.1.0+abcd");
     }
 
     /// A real nudod on a free local port, for as long as the test process lives.
@@ -1804,43 +1568,6 @@ pub(crate) mod tests {
         assert_eq!(client.tasks(&filter).unwrap_err().code(), "transport");
         let tasks = client.export_tasks(&filter).unwrap();
         assert_eq!(tasks.len(), 0, "{tasks:?}");
-    }
-
-    #[test]
-    fn only_failed_connections_are_unreachable() {
-        assert!(is_unreachable(&Error::Io(
-            ErrorKind::ConnectionRefused.into()
-        )));
-        assert!(is_unreachable(&Error::HostNotFound));
-        assert!(is_unreachable(&Error::Timeout(Timeout::Connect)));
-
-        assert!(!is_unreachable(&Error::Timeout(Timeout::Global)));
-        assert!(!is_unreachable(&Error::Timeout(Timeout::RecvResponse)));
-        assert!(!is_unreachable(&Error::StatusCode(500)));
-    }
-
-    #[test]
-    fn a_refused_connection_failed_before_sending() {
-        assert!(failed_before_sending(&Error::Io(
-            ErrorKind::ConnectionRefused.into()
-        )));
-        assert!(failed_before_sending(&Error::HostNotFound));
-        assert!(failed_before_sending(&Error::Timeout(Timeout::Connect)));
-    }
-
-    #[test]
-    fn a_reset_connection_may_have_been_sent() {
-        for kind in [
-            ErrorKind::ConnectionReset,
-            ErrorKind::ConnectionAborted,
-            ErrorKind::NotConnected,
-        ] {
-            assert!(!failed_before_sending(&Error::Io(kind.into())), "{kind:?}");
-            assert!(is_unreachable(&Error::Io(kind.into())), "{kind:?}");
-        }
-        assert!(!failed_before_sending(&Error::Timeout(
-            Timeout::RecvResponse
-        )));
     }
 
     #[test]

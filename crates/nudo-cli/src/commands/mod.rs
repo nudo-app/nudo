@@ -31,8 +31,8 @@ use crate::cli::TuiArgs;
 use crate::client::Client;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
+use crate::output::stage::StageNames;
 use crate::output::{self, JsonLayout, JsonOutput, Style};
-use crate::output_stage::StageNames;
 use crate::tui;
 
 /// `nudo stop`: whether a local nudod was running and stopped.

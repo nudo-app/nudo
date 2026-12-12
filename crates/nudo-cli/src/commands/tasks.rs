@@ -12,8 +12,8 @@ use super::Ctx;
 use crate::author;
 use crate::cli::{AddArgs, DoneArgs, EditArgs, IdsArgs, LsArgs, SearchArgs, ShowArgs};
 use crate::error::{Error, Result};
+use crate::output::stage::StageNames;
 use crate::output::{self, JsonLayout, JsonOutput};
-use crate::output_stage::StageNames;
 
 /// `nudo show`: a task and its subtasks.
 #[derive(Serialize)]

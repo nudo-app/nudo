@@ -8,35 +8,38 @@
 
 use std::collections::HashMap;
 use std::io::{self, IsTerminal, Write};
-use std::path::Path;
 
-use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
-use nudo_core::config::{Source, tilde};
-use nudo_core::model::{
-    Comment, InitOutcome, Label, LabelSummary, Project, ProjectId, ProjectKind, SearchHit, Task,
-    TaskId,
-};
-use nudo_core::project::ProjectIdentity;
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use nudo_core::model::{Comment, InitOutcome, Label, Project, ProjectId, SearchHit, Task, TaskId};
 use nudo_core::text::escape_line;
 use serde::Serialize;
 
-use crate::commands::backup::BackupReport;
-use crate::commands::config::ConfigFile;
-use crate::commands::projects::{ProjectRow, is_gone};
-use crate::config_file;
 use crate::error::{Error, Result};
-use crate::i18n::project_name;
 use crate::width::{display_width, pad_to_width};
 
+mod backup;
+pub(crate) mod comments;
+mod config;
+pub(crate) mod deps;
+pub(crate) mod detail;
 mod due;
 mod group;
+pub(crate) mod links;
+mod projects;
+pub(crate) mod stage;
 mod standup;
 
-pub use crate::output_detail::task_detail;
-use crate::output_stage::StageNames;
+pub use backup::backup_report;
+pub use config::{config_changed, config_contents, config_value};
+pub use detail::task_detail;
 use due::due_label;
 pub(crate) use due::with_time;
 use group::group_lines;
+pub use projects::{
+    label_table, project_deleted, project_initialized, project_linked, project_renamed,
+    project_table, shown_path,
+};
+use stage::StageNames;
 pub use standup::standup;
 
 /// How a value is printed with `--json`. Scripts and agents may compare the bytes, so
@@ -316,7 +319,7 @@ fn task_line_under(
     for label in &task.labels {
         title = format!("{title} {}", style.label(label));
     }
-    title.push_str(&crate::output_deps::blocked_mark(task, style));
+    title.push_str(&crate::output::deps::blocked_mark(task, style));
     // Unstyled when empty: dimming nothing would still print escape codes.
     let marks = match crate::marks::marks(task) {
         marks if marks.is_empty() => String::new(),
@@ -374,114 +377,6 @@ where
     done.with_timezone(tz).format("%Y-%m-%d %H:%M").to_string()
 }
 
-/// Result of `nudo backup`: the snapshot just taken, if any, and the backup status.
-/// `synced == Some(false)` adds advice on keeping the copies off this disk, naming the
-/// cloud folders found here. With `local_paths`, paths are shown with `~`.
-pub fn backup_report(report: &BackupReport, style: &Style) -> String {
-    let status = &report.status;
-    let folders = &report.cloud_folders;
-    let Some(dir) = &status.dir else {
-        return fl!("cli-backup-disabled");
-    };
-    let show = |p: &Path| {
-        if report.local_paths {
-            tilde(p)
-        } else {
-            p.display().to_string()
-        }
-    };
-    let mut out = Vec::new();
-    if let Some(snapshot) = &report.snapshot {
-        out.push(fl!(
-            "cli-backup-saved",
-            path = show(&snapshot.path),
-            size = human_size(snapshot.size)
-        ));
-    }
-    let labels = [
-        fl!("cli-backup-folder"),
-        fl!("cli-backup-kept"),
-        fl!("cli-backup-latest"),
-    ];
-    out.push(column(&labels[0], &labels, 3, &show(dir)));
-    let kept = fl!(
-        "cli-backup-kept-value",
-        count = status.count,
-        keep = status.keep,
-        days = status.days
-    );
-    out.push(column(&labels[1], &labels, 3, &kept));
-    if let Some(latest) = &status.latest {
-        let when = latest
-            .taken_at
-            .with_timezone(&Local)
-            .format("%Y-%m-%d %H:%M")
-            .to_string();
-        out.push(column(&labels[2], &labels, 3, &when));
-    }
-    if let Some(error) = &status.last_error {
-        out.push(style.bold(&fl!("cli-backup-last-error", error = error.as_str())));
-    }
-    if let Some(at) = status.search_index_rebuilt_at {
-        let when = at
-            .with_timezone(&Local)
-            .format("%Y-%m-%d %H:%M")
-            .to_string();
-        out.push(style.bold(&fl!("cli-backup-index-rebuilt", when = when)));
-    }
-
-    if report.synced == Some(false) {
-        out.push(String::new());
-        if folders.is_empty() {
-            out.push(fl!("cli-backup-only-here-no-folders"));
-            out.push("  nudo config set backup.dir <folder>".into());
-        } else {
-            out.push(fl!("cli-backup-only-here-folders"));
-            let width = folders
-                .iter()
-                .map(|f| display_width(&show(&f.path)))
-                .max()
-                .unwrap_or(0);
-            for f in folders {
-                out.push(format!(
-                    "  {}  {}",
-                    pad_to_width(&show(&f.path), width),
-                    style.dim(&f.label)
-                ));
-            }
-            out.push(fl!("cli-backup-use-one"));
-        }
-    }
-    out.join("\n")
-}
-
-fn human_size(bytes: u64) -> String {
-    match bytes {
-        b if b < 1024 => fl!("cli-size-bytes", size = b.to_string()),
-        b if b < 1024 * 1024 => fl!("cli-size-kb", size = (b / 1024).to_string()),
-        b => {
-            let tenths = mb_tenths(b);
-            fl!(
-                "cli-size-mb",
-                size = format!("{}.{}", tenths / 10, tenths % 10)
-            )
-        }
-    }
-}
-
-/// `bytes` in tenths of a MB, rounded half to even as `{:.1}` rounds a float: in integers,
-/// so exact at any size.
-fn mb_tenths(bytes: u64) -> u128 {
-    const MB: u128 = 1 << 20;
-    let scaled = u128::from(bytes) * 10;
-    let (tenths, rest) = (scaled / MB, scaled % MB);
-    if rest > MB / 2 || (rest == MB / 2 && tenths % 2 == 1) {
-        tenths + 1
-    } else {
-        tenths
-    }
-}
-
 /// A task `nudo rm` deleted.
 pub fn deleted_line(task: &Task, style: &Style) -> String {
     fl!(
@@ -489,160 +384,6 @@ pub fn deleted_line(task: &Task, style: &Style) -> String {
         id = style.dim(&task.short_id()),
         title = escape_line(&task.title).into_owned()
     )
-}
-
-/// A directory as printed for a person, its control characters escaped.
-pub fn shown_path(path: &Path) -> String {
-    escape_line(&path.display().to_string()).into_owned()
-}
-
-/// The lines of `nudo projects`, with the name column padded to the display width of the
-/// widest name (names are user content and may hold wide characters). With `show_paths`,
-/// each project is followed by its paths on this machine.
-pub fn project_table(rows: &[ProjectRow], show_paths: bool, style: &Style) -> String {
-    if rows.is_empty() {
-        return style.dim(&fl!("cli-no-projects"));
-    }
-    let width = rows
-        .iter()
-        .map(|row| display_width(&project_name(&row.summary.project)))
-        .max()
-        .unwrap_or(0);
-    rows.iter()
-        .map(|row| {
-            let p = row.summary;
-            let line = format!(
-                "{}  {:>3}  {}",
-                pad_to_width(&project_name(&p.project), width),
-                p.open_tasks,
-                style.dim(&escape_line(&p.project.key))
-            );
-            let mut lines = vec![if row.missing_path {
-                format!("{line}  {}", fl!("cli-project-path-missing"))
-            } else {
-                line
-            }];
-            if show_paths {
-                lines.extend(row.paths.iter().map(|path| path_line(path, style)));
-            }
-            lines.join("\n")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// The lines of `nudo labels`: each label with its open tasks and its description, the
-/// counts lined up after the widest name.
-pub fn label_table(labels: &[LabelSummary], style: &Style) -> String {
-    if labels.is_empty() {
-        return style.dim(&fl!("cli-no-labels"));
-    }
-    let width = labels
-        .iter()
-        .map(|l| display_width(&escape_line(&l.label.name)))
-        .max()
-        .unwrap_or(0);
-    labels
-        .iter()
-        .map(|l| {
-            let pad = width - display_width(&escape_line(&l.label.name));
-            let line = format!(
-                "{}{}  {:>3}",
-                style.label(&l.label),
-                " ".repeat(pad),
-                l.open_tasks
-            );
-            if l.label.description.is_empty() {
-                line
-            } else {
-                format!("{line}  {}", style.dim(&escape_line(&l.label.description)))
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// A path under its project in `nudo projects --paths`.
-fn path_line(path: &str, style: &Style) -> String {
-    let line = format!("  {}", style.dim(&escape_line(&tilde(Path::new(path)))));
-    if is_gone(path) {
-        format!("{line}  {}", fl!("cli-project-path-missing"))
-    } else {
-        line
-    }
-}
-
-/// `nudo init`: the project made of the directory `identity` describes, the project
-/// around it, and the projects inside it.
-pub fn project_initialized(
-    outcome: &InitOutcome,
-    identity: &ProjectIdentity,
-    style: &Style,
-) -> String {
-    let git = identity.kind == ProjectKind::Git;
-    let name = style.bold(&project_name(&outcome.project));
-    let mut out = vec![if git {
-        fl!("cli-project-git", name = name)
-    } else {
-        let path = shown_path(&identity.root);
-        fl!("cli-project-at", name = name, path = path)
-    }];
-    if let Some(parent) = &outcome.parent {
-        out.push(inside_notice(&project_name(parent), style));
-    }
-    if !outcome.nested_paths.is_empty() {
-        out.push(if git {
-            fl!("cli-project-took-over")
-        } else {
-            fl!("cli-project-keeps-nested")
-        });
-        let nested = outcome.nested_paths.iter();
-        out.extend(nested.map(|p| format!("  {}", escape_line(p))));
-    }
-    out.join("\n")
-}
-
-/// `nudo link`: `project` is now at `root`, as one more path when it was `attached` (it
-/// had none on this machine) or in place of a path that is gone. `parent` is the project
-/// around `root`, if any.
-pub fn project_linked(
-    project: &Project,
-    root: &Path,
-    parent: Option<&str>,
-    attached: bool,
-    style: &Style,
-) -> String {
-    let name = style.bold(&project_name(project));
-    let path = shown_path(root);
-    let mut out = vec![if attached {
-        fl!("cli-project-now-also-at", name = name, path = path)
-    } else {
-        fl!("cli-project-now-at", name = name, path = path)
-    }];
-    out.extend(parent.map(|parent| inside_notice(parent, style)));
-    out.join("\n")
-}
-
-/// `nudo rename`: `old` is now called as `new` says.
-pub fn project_renamed(old: &Project, new: &Project, style: &Style) -> String {
-    fl!(
-        "cli-project-renamed",
-        old = project_name(old).into_owned(),
-        new = style.bold(&project_name(new))
-    )
-}
-
-/// `nudo projects rm`: `project` is gone.
-pub fn project_deleted(project: &Project, style: &Style) -> String {
-    fl!(
-        "cli-project-deleted",
-        name = style.bold(&project_name(project))
-    )
-}
-
-/// A project sits inside another, `parent`, whose tasks stay there.
-fn inside_notice(parent: &str, style: &Style) -> String {
-    fl!("cli-project-inside", parent = style.bold(parent))
 }
 
 /// `nudo stop`: whether it `stopped` the nudod at `server` or none was running there.
@@ -654,57 +395,15 @@ pub fn stopped(stopped: bool, server: &str) -> String {
     }
 }
 
-/// `nudo config`: the config file as it is, or the keys it takes when it is empty.
-pub fn config_contents(file: &ConfigFile) -> String {
-    let path = file.path.display();
-    if file.content.trim().is_empty() {
-        let empty = fl!("cli-config-empty", path = path.to_string());
-        format!("{empty}\n{}", config_file::key_list())
-    } else {
-        format!("# {path}\n{}", file.content.trim_end())
-    }
-}
-
-/// `nudo config get`: the value of `key` and where it comes from.
-pub fn config_value(key: &str, value: Option<&str>, source: Source) -> String {
-    match (value, source) {
-        // Only backup.dir: its default is computed by nudod.
-        (None, Source::Default) if config_file::is_server_key(key) => {
-            fl!("cli-config-not-set-backup-dir")
-        }
-        (None, _) => fl!("cli-config-not-set"),
-        (Some(value), Source::Env) => {
-            let env = nudo_core::config::key(key).map_or("environment", |k| k.env);
-            fl!("cli-config-from-env", value = value, env = env)
-        }
-        (Some(value), Source::Default) => fl!("cli-config-default", value = value),
-        (Some(value), Source::File) => value.to_string(),
-    }
-}
-
-/// `nudo config set` and `unset`: the `key` saved, then the `note` on what it means for
-/// the server, if any.
-pub fn config_changed(key: &str, note: Option<&str>) -> String {
-    let saved = fl!("cli-config-saved", key = key);
-    match note {
-        Some(note) => format!("{saved}\n{note}"),
-        None => saved,
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::path::PathBuf;
-
     use chrono::FixedOffset;
-    use nudo_core::backup::{BackupStatus, Snapshot};
-    use nudo_core::model::{CommentId, LabelId, ProjectSummary, Rgb};
+    use nudo_core::model::{CommentId, LabelId, Rgb};
 
     use uuid::Uuid;
 
     use super::*;
-    use crate::cloud::CloudFolder;
-    use crate::output_comments::{comment_block, comment_list};
+    use crate::output::comments::{comment_block, comment_list};
 
     /// A writer that fails every write with `kind`.
     pub(crate) struct Failing(pub(crate) io::ErrorKind);
@@ -754,96 +453,8 @@ pub(crate) mod tests {
         assert_eq!(done_label(done, &Utc), "2026-10-20 23:30");
     }
 
-    #[test]
-    fn human_size_picks_the_unit() {
-        assert_eq!(human_size(0), "0 B");
-        assert_eq!(human_size(1023), "1023 B");
-        assert_eq!(human_size(1024), "1 KB");
-        assert_eq!(human_size(1024 * 1024 * 3 / 2), "1.5 MB");
-        // Halfway between two tenths, it rounds to the even one, as `{:.1}` does.
-        assert_eq!(human_size(1024 * 1024 * 5 / 4), "1.2 MB");
-        assert_eq!(human_size(1024 * 1024 * 7 / 4), "1.8 MB");
-        assert_eq!(human_size(1024 * 1024 * 1024 + 1), "1024.0 MB");
-    }
-
     pub(crate) fn plain() -> Style {
         Style { color: false }
-    }
-
-    fn status() -> BackupStatus {
-        BackupStatus {
-            enabled: true,
-            dir: Some("/backups".into()),
-            keep: 10,
-            days: 30,
-            delay_secs: 60,
-            count: 3,
-            latest: None,
-            pending: false,
-            last_error: Some("disk full".into()),
-            search_index_rebuilt_at: None,
-        }
-    }
-
-    /// [`backup_report`] of a server elsewhere, so paths are shown as they are.
-    fn rendered(
-        snapshot: Option<&Snapshot>,
-        status: &BackupStatus,
-        folders: &[CloudFolder],
-        synced: Option<bool>,
-    ) -> String {
-        let report = BackupReport {
-            snapshot: snapshot.cloned(),
-            status: status.clone(),
-            synced,
-            cloud_folders: folders.to_vec(),
-            local_paths: false,
-        };
-        backup_report(&report, &plain())
-    }
-
-    #[test]
-    fn backup_report_shows_a_rebuilt_search_index() {
-        let status = BackupStatus {
-            search_index_rebuilt_at: Some(Utc::now()),
-            ..status()
-        };
-        let report = rendered(None, &status, &[], None);
-        assert!(report.contains("Search index last rebuilt"), "{report}");
-        assert!(!rendered(None, &self::status(), &[], None).contains("Search index"));
-    }
-
-    #[test]
-    fn backup_report_shows_the_snapshot_and_status() {
-        let snapshot = Snapshot {
-            path: "/backups/nudo-1.db".into(),
-            taken_at: Utc::now(),
-            size: 2048,
-            search_index_rebuilt: false,
-        };
-        let report = rendered(Some(&snapshot), &status(), &[], None);
-        assert_eq!(
-            report,
-            "Saved /backups/nudo-1.db (2 KB)\n\
-             Folder   /backups\n\
-             Kept     3 (the 10 most recent + one a day for 30 days)\n\
-             Last error: disk full"
-        );
-    }
-
-    #[test]
-    fn backup_report_pluralizes_the_days() {
-        let kept = |days| {
-            let status = BackupStatus {
-                days,
-                last_error: None,
-                ..status()
-            };
-            rendered(None, &status, &[], None)
-        };
-        assert!(kept(0).contains("one a day for 0 days)"), "{}", kept(0));
-        assert!(kept(1).contains("one a day for 1 day)"), "{}", kept(1));
-        assert!(kept(2).contains("one a day for 2 days)"), "{}", kept(2));
     }
 
     #[test]
@@ -938,7 +549,7 @@ pub(crate) mod tests {
         );
     }
 
-    fn label(name: &str, color: Rgb, description: &str) -> Label {
+    pub(crate) fn label(name: &str, color: Rgb, description: &str) -> Label {
         Label {
             id: LabelId::now_v7(),
             project_id: ProjectId::from_uuid(Uuid::nil()),
@@ -1034,23 +645,6 @@ pub(crate) mod tests {
         );
     }
 
-    #[test]
-    fn label_table_lines_up_counts_and_shows_descriptions() {
-        assert_eq!(label_table(&[], &plain()), "No labels.");
-        let summary = |name: &str, open_tasks, description: &str| LabelSummary {
-            label: label(name, Rgb::new(0, 0x75, 0xca), description),
-            open_tasks,
-        };
-        let labels = [
-            summary("bug", 3, "Something is broken"),
-            summary("优先级", 12, ""),
-        ];
-        assert_eq!(
-            label_table(&labels, &plain()),
-            "[bug]       3  Something is broken\n[优先级]   12"
-        );
-    }
-
     pub(crate) fn standup_task(title: &str, project: ProjectId) -> Task {
         Task {
             stage: None,
@@ -1142,60 +736,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn backup_report_advises_only_when_not_synced() {
-        let folders = [CloudFolder {
-            path: "/home/me/Dropbox".into(),
-            label: "Dropbox".into(),
-        }];
-        let synced = rendered(None, &status(), &folders, Some(true));
-        assert!(!synced.contains("only on this disk"), "{synced}");
-
-        let none = rendered(None, &status(), &[], Some(false));
-        assert!(
-            none.contains("nudo config set backup.dir <folder>"),
-            "{none}"
-        );
-
-        let some = rendered(None, &status(), &folders, Some(false));
-        assert!(
-            some.contains("  /home/me/Dropbox  Dropbox\nTo use one:"),
-            "{some}"
-        );
-    }
-
-    /// The display column where `needle` starts in `line`.
-    fn column_of(line: &str, needle: &str) -> usize {
-        display_width(&line[..line.find(needle).unwrap()])
-    }
-
-    #[test]
-    fn cloud_folder_labels_line_up_by_display_width() {
-        let folders = ["/云/盘", "/home/me/Dropbox", "/备份/同步"].map(|path| CloudFolder {
-            path: path.into(),
-            label: "LABEL".into(),
-        });
-        let report = rendered(None, &status(), &folders, Some(false));
-        let rows: Vec<&str> = report.lines().filter(|l| l.contains("LABEL")).collect();
-        assert_eq!(rows.len(), 3, "{report}");
-        let column = column_of(rows[0], "LABEL");
-        for row in rows {
-            assert_eq!(column_of(row, "LABEL"), column, "{report}");
-        }
-    }
-
-    #[test]
-    fn backup_report_values_line_up_after_wide_dirs() {
-        let status = BackupStatus {
-            dir: Some("/备份".into()),
-            ..status()
-        };
-        let report = rendered(None, &status, &[], None);
-        let folder = report.lines().find(|l| l.starts_with("Folder")).unwrap();
-        let kept = report.lines().find(|l| l.starts_with("Kept")).unwrap();
-        assert_eq!(column_of(folder, "/备份"), column_of(kept, "3 (the"));
-    }
-
-    #[test]
     fn column_pads_by_display_width() {
         let labels = ["项目".to_string(), "id".to_string()];
         assert_eq!(column(&labels[0], &labels, 2, "x"), "项目  x");
@@ -1203,143 +743,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn backup_report_without_a_folder_says_backups_are_disabled() {
-        let report = rendered(None, &BackupStatus::disabled(), &[], None);
-        assert!(report.starts_with("Backups are disabled."), "{report}");
-    }
-
-    fn project(name: &str, kind: ProjectKind) -> Project {
-        Project {
-            id: ProjectId::now_v7(),
-            key: "KEY".into(),
-            name: name.into(),
-            kind,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
-            archived_at: None,
-            stages: Vec::new(),
-        }
-    }
-
-    fn summary(name: &str) -> ProjectSummary {
-        ProjectSummary {
-            project: project(name, ProjectKind::Git),
-            open_tasks: 7,
-            overdue_tasks: 0,
-        }
-    }
-
-    #[test]
-    fn project_names_line_up_by_display_width() {
-        let summaries = ["nudo", "收件箱", "项目 a"].map(summary);
-        let rows: Vec<ProjectRow> = summaries
-            .iter()
-            .map(|summary| ProjectRow {
-                summary,
-                paths: Vec::new(),
-                missing_path: false,
-            })
-            .collect();
-        let table = project_table(&rows, false, &plain());
-        let columns: Vec<usize> = table
-            .lines()
-            .map(|line| display_width(&line[..line.find("KEY").unwrap()]))
-            .collect();
-        assert_eq!(columns.len(), 3, "{table}");
-        assert!(columns.iter().all(|c| *c == columns[0]), "{table}");
-    }
-
-    #[test]
-    fn project_table_marks_missing_paths_and_says_when_there_are_none() {
-        assert_eq!(project_table(&[], true, &plain()), "No projects.");
-        let summary = summary("notes");
-        let rows = [ProjectRow {
-            summary: &summary,
-            paths: vec!["/nudo-test/gone"],
-            missing_path: true,
-        }];
-        assert_eq!(
-            project_table(&rows, false, &plain()),
-            "notes    7  KEY  (path missing, see `nudo link`)"
-        );
-        assert_eq!(
-            project_table(&rows, true, &plain()),
-            "notes    7  KEY  (path missing, see `nudo link`)\n  \
-             /nudo-test/gone  (path missing, see `nudo link`)"
-        );
-    }
-
-    fn identity(kind: ProjectKind, root: &str) -> ProjectIdentity {
-        ProjectIdentity {
-            key: root.into(),
-            aliases: Vec::new(),
-            name: "notes".into(),
-            kind,
-            root: PathBuf::from(root),
-        }
-    }
-
-    #[test]
-    fn project_initialized_names_the_project_its_parent_and_the_nested_ones() {
-        let outcome = InitOutcome {
-            project: project("notes", ProjectKind::Dir),
-            nested_paths: vec!["/home/me/notes/a\u{1b}[2J".into()],
-            parent: Some(project("home", ProjectKind::Dir)),
-        };
-        assert_eq!(
-            project_initialized(
-                &outcome,
-                &identity(ProjectKind::Dir, "/home/me/notes"),
-                &plain()
-            ),
-            "Project notes at /home/me/notes\n\
-             It is inside project home, whose tasks stay there.\n\
-             These projects inside it keep their own tasks:\n  \
-             /home/me/notes/a\\u{1b}[2J"
-        );
-        let repo = InitOutcome {
-            parent: None,
-            ..outcome
-        };
-        assert_eq!(
-            project_initialized(&repo, &identity(ProjectKind::Git, "/src/nudo"), &plain()),
-            "notes is a git repo: it is a project already.\n\
-             The repo took over these projects; their tasks only show in global views:\n  \
-             /home/me/notes/a\\u{1b}[2J"
-        );
-        let alone = InitOutcome {
-            nested_paths: Vec::new(),
-            ..repo
-        };
-        assert_eq!(
-            project_initialized(&alone, &identity(ProjectKind::Git, "/src/nudo"), &plain()),
-            "notes is a git repo: it is a project already."
-        );
-    }
-
-    #[test]
-    fn project_linked_says_whether_the_path_was_added_or_replaced() {
-        let notes = project("notes", ProjectKind::Dir);
-        let root = Path::new("/home/me/notes");
-        assert_eq!(
-            project_linked(&notes, root, None, true, &plain()),
-            "Project notes is now also at /home/me/notes"
-        );
-        assert_eq!(
-            project_linked(&notes, root, Some("home"), false, &plain()),
-            "Project notes is now at /home/me/notes\n\
-             It is inside project home, whose tasks stay there."
-        );
-    }
-
-    #[test]
     fn small_command_results_read_as_before() {
-        let old = project("old\u{7}name", ProjectKind::Dir);
-        let new = project("new", ProjectKind::Dir);
-        assert_eq!(
-            project_renamed(&old, &new, &plain()),
-            "Renamed old\\u{7}name to new"
-        );
         let task = standup_task("x\u{1b}[2Jy", ProjectId::from_uuid(Uuid::nil()));
         assert_eq!(
             deleted_line(&task, &plain()),
@@ -1353,56 +757,6 @@ pub(crate) mod tests {
         assert_eq!(
             stopped(false, server),
             "nudod is not running at http://127.0.0.1:7878"
-        );
-    }
-
-    #[test]
-    fn config_contents_lists_the_keys_only_when_the_file_is_empty() {
-        let file = |content: &str| ConfigFile {
-            content: content.into(),
-            path: "/home/me/.config/nudo/config.toml".into(),
-            unknown_keys: Vec::new(),
-        };
-        assert_eq!(
-            config_contents(&file("server = \"x\"\n\n")),
-            "# /home/me/.config/nudo/config.toml\nserver = \"x\""
-        );
-        assert_eq!(
-            config_contents(&file(" \n")),
-            format!(
-                "/home/me/.config/nudo/config.toml is empty or missing. Keys:\n{}",
-                config_file::key_list()
-            )
-        );
-    }
-
-    #[test]
-    fn config_value_says_where_the_value_comes_from() {
-        let cases = [
-            (
-                "backup.dir",
-                None,
-                Source::Default,
-                "(not set; nudod uses backups/ next to its database)",
-            ),
-            ("token", None, Source::Default, "(not set)"),
-            ("backup.dir", None, Source::File, "(not set)"),
-            (
-                "server",
-                Some("http://x"),
-                Source::Env,
-                "http://x (from NUDO_SERVER)",
-            ),
-            ("backup.keep", Some("10"), Source::Default, "10 (default)"),
-            ("backup.keep", Some("5"), Source::File, "5"),
-        ];
-        for (key, value, source, shown) in cases {
-            assert_eq!(config_value(key, value, source), shown, "{key}");
-        }
-        assert_eq!(config_changed("lang", None), "Saved lang.");
-        assert_eq!(
-            config_changed("backup.dir", Some("Restarted the local nudod to apply it.")),
-            "Saved backup.dir.\nRestarted the local nudod to apply it."
         );
     }
 }

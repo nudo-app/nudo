@@ -7,7 +7,7 @@ use nudo_core::model::Task;
 use super::Ctx;
 use crate::cli::ReorderArgs;
 use crate::error::{Error, Result};
-use crate::output_deps::named;
+use crate::output::deps::named;
 
 impl Ctx<'_> {
     pub(crate) fn reorder(&self, args: &ReorderArgs) -> Result<()> {

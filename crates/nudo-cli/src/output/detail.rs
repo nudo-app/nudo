@@ -4,8 +4,8 @@ use chrono::{Local, NaiveDate};
 use nudo_core::model::Task;
 use nudo_core::text::{escape_line, escape_notes};
 
+use crate::output::stage::StageNames;
 use crate::output::{Style, column, done_label, task_line, with_time};
-use crate::output_stage::StageNames;
 
 /// Full view of one task: header, metadata, notes and subtasks.
 pub fn task_detail(
@@ -39,8 +39,8 @@ pub fn task_detail(
         out.push(field(&labels[3], &done_label(done, &Local)));
     }
     out.extend(stages.name(task).map(|name| field(&labels[4], &name)));
-    out.extend(crate::output_deps::detail_dependencies(task, style));
-    out.extend(crate::output_links::detail_links(task, style));
+    out.extend(crate::output::deps::detail_dependencies(task, style));
+    out.extend(crate::output::links::detail_links(task, style));
     if !task.notes_md.trim().is_empty() {
         out.push(String::new());
         out.push(escape_notes(task.notes_md.trim_end()).into_owned());
@@ -55,7 +55,7 @@ pub fn task_detail(
     }
     if !task.comments.is_empty() {
         out.push(String::new());
-        out.extend(crate::output_comments::comments_section(task, style));
+        out.extend(crate::output::comments::comments_section(task, style));
     }
     out.join("\n")
 }
