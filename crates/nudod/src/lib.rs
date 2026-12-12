@@ -46,6 +46,7 @@ mod backup;
 pub mod cli;
 mod client_ip;
 mod cross_site;
+mod device_add;
 mod error;
 mod extract;
 mod purge;
