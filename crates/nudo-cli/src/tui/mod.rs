@@ -42,7 +42,7 @@ use app::frame_map::FrameMap;
 use app::{App, LoadState, View};
 #[cfg(test)]
 use runtime::effect::Load;
-use runtime::event_loop::{Io, event_loop};
+use runtime::event_loop::{Io, Terminal, event_loop};
 use runtime::msg::Background;
 pub use runtime::worker::FindHome;
 use runtime::worker::Worker;
@@ -51,7 +51,7 @@ use runtime::{follow, live, opener, settings, state};
 use shared::effect::Effect;
 use shared::effect::InEditor;
 use shared::links::OpenUrl;
-use shared::theme::TerminalAnswer;
+use shared::theme::{TerminalAnswer, Theme};
 
 /// `follow`: a file where another program writes the directory the user is at; see
 /// [`follow`].
@@ -72,8 +72,9 @@ pub fn run(
         app.open_view(View::All);
     }
     app.set_load_state(LoadState::Loading);
-    let (detected, answer) = shared::theme::Theme::detect_terminal();
-    app.set_theme(detected.restyled(&loaded));
+    let ground = config.tui_background()?;
+    let (detected, answer) = Theme::detect_terminal();
+    app.set_theme(Theme::for_terminal(detected, &loaded, ground));
     settings::apply_flags(&mut app, config);
     let density = config.tui_density()?;
     app.set_density(density);
@@ -113,7 +114,7 @@ pub fn run(
         follow::spawn(file, background.sender());
     }
     settings::spawn_for_config(
-        settings::Settings::at_startup(config, density, loaded.clone(), snapshot.clone()),
+        settings::Settings::at_startup(config, density, ground, loaded.clone(), snapshot.clone()),
         background.sender(),
     );
     let start_live = |tx| {
@@ -140,6 +141,7 @@ pub fn run(
             background,
             start_live,
             loaded,
+            Terminal { detected, ground },
         )
     };
     // Still on the alternate screen, where the flags were pushed: the stack of the main
@@ -354,7 +356,12 @@ impl Io for Tty<'_> {
                 map = Some(view::draw(frame, app));
                 // Only on the way to the terminal: what a test reads of the frame stays text.
                 let map = map.as_ref().expect("just drawn");
-                view::terminal_app::to_terminal(frame.buffer_mut(), map, self.apple_terminal);
+                view::terminal_app::to_terminal(
+                    frame.buffer_mut(),
+                    map,
+                    self.apple_terminal,
+                    app.chrome().theme().canvas(),
+                );
             })
             .map_err(|e| Error::Terminal(e.to_string()))?;
         Ok(map.expect("ratatui calls the closure on every draw"))

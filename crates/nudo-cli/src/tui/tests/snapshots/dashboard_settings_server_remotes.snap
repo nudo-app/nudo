@@ -10,6 +10,7 @@ description: "80x30: the Server row on the second of two remote servers, not pai
 |                                                                                |
 |   Icons                       Automatic (on)                                   |
 |   Theme                       default                                          |
+|   Background                  terminal's                                       |
 |   Density                     compact                                          |
 |   Key hints                   on                                               |
 |   Language                    Automatic                                        |
@@ -26,7 +27,6 @@ description: "80x30: the Server row on the second of two remote servers, not pai
 |  it needs it, or a remote server. ← → go through Local and each remote         |
 |  server; enter adds one, checked before it is saved; d removes the chosen one  |
 |  from this device. nudo uses it from its next start.                           |
-|                                                                                |
 |                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|

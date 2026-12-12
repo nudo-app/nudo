@@ -7,7 +7,7 @@
 
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
-use ratatui::style::Modifier;
+use ratatui::style::{Color, Modifier};
 
 use super::hyperlink::dot_underlines;
 use crate::tui::app::frame_map::{FrameMap, PanelScroll};
@@ -16,13 +16,37 @@ use crate::tui::app::frame_map::{FrameMap, PanelScroll};
 /// (`solid_bars`). Terminal.app does not know the dotted underline (see
 /// `knows_underline_styles`), so it keeps the plain one and gets the other block glyphs
 /// flattened; every other terminal gets the underlines dotted and those glyphs as they are.
-pub(in crate::tui) fn to_terminal(buf: &mut Buffer, map: &FrameMap, apple_terminal: bool) {
+/// With the theme's own background (`canvas`, a background and a text colour), whatever is
+/// left in the terminal's (ADR 0133) is painted last.
+pub(in crate::tui) fn to_terminal(
+    buf: &mut Buffer,
+    map: &FrameMap,
+    apple_terminal: bool,
+    canvas: Option<(Color, Color)>,
+) {
     solid_bars(buf);
     if apple_terminal {
         let thumbs: Vec<Rect> = map.scrollbars.iter().map(thumb).collect();
         flatten(buf, &thumbs);
     } else {
         dot_underlines(buf);
+    }
+    if let Some((background, text)) = canvas {
+        on_canvas(buf, background, text);
+    }
+}
+
+/// The cells that keep the terminal's own background and text colour (`Reset`) take the
+/// theme's. A reversed cell swaps them as the terminal would, so it stays legible.
+fn on_canvas(buf: &mut Buffer, background: Color, text: Color) {
+    let own = Cell::default();
+    for cell in &mut buf.content {
+        if cell.bg == own.bg {
+            cell.bg = background;
+        }
+        if cell.fg == own.fg {
+            cell.fg = text;
+        }
     }
 }
 
@@ -164,7 +188,7 @@ mod tests {
             }],
             ..FrameMap::default()
         };
-        to_terminal(&mut buf, &map, true);
+        to_terminal(&mut buf, &map, true, None);
         let symbols: Vec<&str> = (0..4).map(|y| buf[(0, y)].symbol()).collect();
         assert_eq!(symbols, ["│", " ", " ", "│"]);
         assert!(buf[(0, 1)].modifier.contains(Modifier::REVERSED));
@@ -229,9 +253,9 @@ mod tests {
     fn only_terminal_app_gets_the_glyphs_flattened() {
         let mut buf = buffer(&[("█", fg(Color::Red)), ("▄", fg(Color::Red))]);
         let before = buf.clone();
-        to_terminal(&mut buf, &FrameMap::default(), false);
+        to_terminal(&mut buf, &FrameMap::default(), false, None);
         assert_eq!(buf, before);
-        to_terminal(&mut buf, &FrameMap::default(), true);
+        to_terminal(&mut buf, &FrameMap::default(), true, None);
         assert_eq!(buf[(0, 0)].symbol(), " ");
         assert_eq!(buf[(1, 0)].symbol(), " ");
     }
@@ -253,10 +277,38 @@ mod every_terminal {
             buf[(1, 0)]
                 .set_symbol("▄")
                 .set_style(Style::new().fg(Color::Red));
-            to_terminal(&mut buf, &FrameMap::default(), apple);
+            to_terminal(&mut buf, &FrameMap::default(), apple, None);
             assert_eq!((buf[(0, 0)].symbol(), buf[(0, 0)].bg), (" ", Color::Red));
             // The half row is only flattened in Terminal.app.
             assert_eq!(buf[(1, 0)].symbol() == " ", apple);
         }
+    }
+
+    #[test]
+    fn the_canvas_replaces_only_the_colours_the_terminal_owns() {
+        let (bg, text) = (Color::Rgb(1, 2, 3), Color::Rgb(250, 250, 250));
+        for apple in [false, true] {
+            let mut buf = Buffer::empty(Rect::new(0, 0, 4, 1));
+            buf[(1, 0)].set_style(Style::new().fg(Color::Red));
+            buf[(2, 0)].set_style(Style::new().bg(Color::Blue));
+            // A selection bar of the terminal's own text colour: reversed, then painted.
+            buf[(3, 0)].set_symbol("▌");
+            to_terminal(&mut buf, &FrameMap::default(), apple, Some((bg, text)));
+            assert_eq!((buf[(0, 0)].bg, buf[(0, 0)].fg), (bg, text));
+            assert_eq!((buf[(1, 0)].bg, buf[(1, 0)].fg), (bg, Color::Red));
+            assert_eq!((buf[(2, 0)].bg, buf[(2, 0)].fg), (Color::Blue, text));
+            assert!(buf[(3, 0)].modifier.contains(Modifier::REVERSED));
+            assert_eq!((buf[(3, 0)].bg, buf[(3, 0)].fg), (bg, text));
+        }
+    }
+
+    #[test]
+    fn without_a_canvas_the_terminals_colours_stay() {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 1, 1));
+        to_terminal(&mut buf, &FrameMap::default(), false, None);
+        assert_eq!(
+            (buf[(0, 0)].bg, buf[(0, 0)].fg),
+            (Color::Reset, Color::Reset)
+        );
     }
 }

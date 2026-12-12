@@ -1,6 +1,6 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "80x40: the settings tab at 80x40 with the theme row focused: its help and the preview"
+description: "80x41: the settings tab at 80x41 with the theme row focused: its help and the preview"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 | ╭──────────╮                                                                   |
@@ -10,6 +10,7 @@ description: "80x40: the settings tab at 80x40 with the theme row focused: its h
 |                                                                                |
 |   Icons                       Automatic (on)                                   |
 | ▸ Theme                     ‹ default        ›                                 |
+|   Background                  terminal's                                       |
 |   Density                     compact                                          |
 |   Key hints                   on                                               |
 |   Language                    Automatic                                        |

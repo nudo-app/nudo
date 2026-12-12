@@ -1,6 +1,6 @@
 # 0110. The TUI follows the terminal's mode, and a late answer is never a key
 
-- Status: Accepted; amends [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md)
+- Status: Accepted; amends [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md), amended by [0133](0133-the-tui-can-be-drawn-on-the-themes-background.md)
 - Date: 2026-12-11
 
 ## Context

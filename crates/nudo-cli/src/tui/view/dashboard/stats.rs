@@ -36,7 +36,7 @@ pub(in crate::tui) enum StatsBody {
     Cards {
         cards: Vec<Card>,
         /// The year of completions, under the cards when there is room.
-        heatmap: Heatmap,
+        heatmap: Box<Heatmap>,
         /// The weeks and months of completions, in what is left under the heatmap.
         bars: Bars,
         /// Said under the heatmap when nothing was ever completed.
@@ -105,7 +105,7 @@ pub(in crate::tui) fn body(app: &App) -> StatsBody {
     ];
     StatsBody::Cards {
         cards,
-        heatmap: Heatmap::new(stats, today, theme),
+        heatmap: Box::new(Heatmap::new(stats, today, theme)),
         bars: Bars::new(stats, today, theme),
         empty: stats.is_empty().then(|| fl!("tui-stats-empty")),
         theme,

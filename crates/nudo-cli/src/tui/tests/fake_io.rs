@@ -471,6 +471,10 @@ impl Session {
             background,
             start_live,
             crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
+            crate::tui::runtime::event_loop::Terminal {
+                detected: crate::tui::shared::theme::Theme::default(),
+                ground: nudo_core::config::Background::Terminal,
+            },
         );
         assert_eq!(io.script.len(), 1, "the loop ended before its script");
         Ran { result, io, log }

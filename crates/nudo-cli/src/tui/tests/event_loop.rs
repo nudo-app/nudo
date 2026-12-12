@@ -262,6 +262,58 @@ fn a_terminal_that_turned_light_is_drawn_light_after_a_while_without_input() {
 }
 
 #[test]
+fn the_themes_background_is_drawn_once_asked_for_and_the_terminals_comes_back() {
+    use crate::tui::runtime::settings::Settings;
+    use crate::tui::shared::theme::Theme;
+    use nudo_core::config::{Background, Density};
+
+    let loaded =
+        || crate::theme::load(None, crate::theme::Source::Name("catppuccin-mocha")).unwrap();
+    let detected = Theme::new(true, true).with_background((250, 250, 250));
+    let own = Theme::for_terminal(detected, &loaded(), Background::Theme).selection_bg();
+    let terminal = Theme::for_terminal(detected, &loaded(), Background::Terminal).selection_bg();
+    assert_ne!(own, terminal);
+    let s = session(&["buy milk"]);
+    let to_loop = s.to_loop.clone();
+    let settings = move |background| {
+        BgMsg::Settings(Ok(Settings {
+            density: Density::Compact,
+            background,
+            theme: Box::new(loaded()),
+            icons: true,
+            key_hints: true,
+            lang: None,
+            author: String::new(),
+            tab: Box::default(),
+        }))
+    };
+    let (theme, back, recolour) = (
+        settings(Background::Theme),
+        settings(Background::Terminal),
+        to_loop.clone(),
+    );
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(move |io| {
+            io.terminal_theme = Some(detected);
+            io.then(vec![Event::FocusGained]);
+            to_loop.send(theme).unwrap();
+        }),
+        until("the theme's own surfaces", move |io| io.has_background(own)),
+        // The terminal is asked again: it still says what it did, and nothing changes.
+        act(move |io| io.then(vec![Event::FocusGained])),
+        pause(Duration::from_millis(100)),
+        act(move |io| assert!(io.has_background(own), "kept after a recolour")),
+        act(move |_| recolour.send(back).unwrap()),
+        until("the terminal's own surfaces", move |io| {
+            io.has_background(terminal)
+        }),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
 fn a_late_answer_of_the_terminal_does_not_arrive_as_keys() {
     for bel in [false, true] {
         let s = session(&["buy milk"]);
@@ -804,6 +856,7 @@ fn reloaded_settings_change_the_density_and_a_failed_reload_changes_nothing() {
             first
                 .send(BgMsg::Settings(Ok(Settings {
                     density: Density::Comfortable,
+                    background: nudo_core::config::Background::Terminal,
                     theme: Box::new(
                         crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
                     ),
@@ -848,6 +901,7 @@ fn reloaded_settings_turn_the_icons_on_and_off_and_feed_the_settings_tab() {
     let settings = |icons, theme: &str| {
         BgMsg::Settings(Ok(Settings {
             density: Density::Compact,
+            background: nudo_core::config::Background::Terminal,
             theme: Box::new(
                 crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
             ),
@@ -914,6 +968,7 @@ fn a_reloaded_theme_restyles_the_screen_and_a_failed_reload_keeps_it() {
             first
                 .send(BgMsg::Settings(Ok(Settings {
                     density: Density::Comfortable,
+                    background: nudo_core::config::Background::Terminal,
                     theme: Box::new(theme),
                     icons: true,
                     key_hints: true,
@@ -956,6 +1011,7 @@ fn a_reloaded_author_signs_the_next_comment() {
             to_loop
                 .send(BgMsg::Settings(Ok(Settings {
                     density: Density::Comfortable,
+                    background: nudo_core::config::Background::Terminal,
                     theme: Box::new(
                         crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
                     ),
@@ -999,6 +1055,7 @@ fn reloaded_settings_turn_the_key_hints_off() {
             to_loop
                 .send(BgMsg::Settings(Ok(Settings {
                     density: Density::Compact,
+                    background: nudo_core::config::Background::Terminal,
                     theme: Box::new(
                         crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
                     ),

@@ -32,7 +32,8 @@ use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 use crate::tui::shared::links::OpenUrl;
 use crate::tui::shared::msg::{self, Read};
-use crate::tui::shared::theme::TerminalAnswer;
+use crate::tui::shared::theme::{TerminalAnswer, Theme};
+use nudo_core::config::Background as Ground;
 
 /// How long live notices have to stop before they reload, so that a burst reloads once.
 pub(in crate::tui) const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
@@ -263,6 +264,14 @@ pub(in crate::tui) fn sidebar_visible(app: &App) -> bool {
     }
 }
 
+/// What the terminal said of itself at start, and the background the TUI is asked to be drawn
+/// on, which the theme is made for again whenever either changes (ADR 0133).
+#[derive(Clone, Copy, Debug)]
+pub(in crate::tui) struct Terminal {
+    pub detected: Theme,
+    pub ground: Ground,
+}
+
 /// Runs the TUI until the user leaves. `background` is the channel that `worker`'s thread,
 /// `--follow`'s if any, and the settings' thread send through; `start_live` opens the
 /// stream of live events, which sends through it too.
@@ -273,6 +282,7 @@ pub(in crate::tui) fn event_loop(
     background: Background,
     start_live: impl FnOnce(Sender<BgMsg>),
     theme: Loaded,
+    terminal: Terminal,
 ) -> Result<()> {
     // Sooner than the first wait for keys.
     worker.send_due(app);
@@ -284,6 +294,7 @@ pub(in crate::tui) fn event_loop(
         saved: remembered(app),
         queue: InputQueue::default(),
         theme,
+        terminal,
         coloured: Instant::now(),
         input: Instant::now(),
         refocused: false,
@@ -343,6 +354,8 @@ struct LoopState<F> {
     queue: InputQueue,
     /// The theme file as last loaded, to restyle for the terminal's mode when it changes.
     theme: Loaded,
+    /// What the terminal last said of itself, and the background setting.
+    terminal: Terminal,
     /// When the terminal was last asked for its colours.
     coloured: Instant,
     /// When the last terminal event came.
@@ -444,8 +457,10 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         let TerminalAnswer::Colours(detected) = answer else {
             return;
         };
-        if !detected.same_terminal(app.chrome().theme()) {
-            app.set_theme(detected.restyled(&self.theme));
+        self.terminal.detected = detected;
+        let theme = Theme::for_terminal(detected, &self.theme, self.terminal.ground);
+        if theme != app.chrome().theme() {
+            app.set_theme(theme);
             self.redraw = true;
         }
     }
@@ -491,8 +506,14 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
                         app.set_lang(settings.lang.as_deref());
                         app.set_author(settings.author);
                         app.set_settings(*settings.tab);
-                        app.set_theme(app.chrome().theme().restyled(&settings.theme));
                         self.theme = *settings.theme;
+                        self.terminal.ground = settings.background;
+                        let terminal = self.terminal;
+                        app.set_theme(Theme::for_terminal(
+                            terminal.detected,
+                            &self.theme,
+                            terminal.ground,
+                        ));
                     }
                     Err(error) => {
                         app.set_status(fl!("tui-settings-reload-failed", error = error), true);

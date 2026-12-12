@@ -1,6 +1,6 @@
 # 0045. Every colour of the TUI comes from a theme
 
-- Status: Accepted, amended by [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md), [0055](0055-the-code-of-the-notes-has-a-colour-of-its-own.md), [0056](0056-code-blocks-are-highlighted-by-the-language-of-their-fence.md), [0061](0061-a-highlighted-comment-is-marked-by-a-thin-bar.md), [0077](0077-a-highlighted-comment-has-a-faint-background.md), [0129](0129-a-surface-amount-can-differ-with-the-mode.md) and [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md)
+- Status: Accepted, amended by [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md), [0055](0055-the-code-of-the-notes-has-a-colour-of-its-own.md), [0056](0056-code-blocks-are-highlighted-by-the-language-of-their-fence.md), [0061](0061-a-highlighted-comment-is-marked-by-a-thin-bar.md), [0077](0077-a-highlighted-comment-has-a-faint-background.md), [0129](0129-a-surface-amount-can-differ-with-the-mode.md), [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) and [0133](0133-the-tui-can-be-drawn-on-the-themes-background.md)
 - Date: 2026-11-16
 
 ## Context

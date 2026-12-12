@@ -175,3 +175,4 @@ What follows, good and bad, including what is not built yet.
 | [0130](0130-every-footer-input-takes-the-mouse.md) | Every input in the footer takes the mouse | 2026-12-12 | Accepted; amends 0042 and 0086 |
 | [0131](0131-the-factory-views-completed-section-follows-c.md) | The factory view's completed section follows `c` | 2026-12-12 | Accepted; amends 0097 and 0099 |
 | [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) | The embedded themes include a catalog of twenty, generated from their sources | 2026-12-12 | Accepted; amends 0045 |
+| [0133](0133-the-tui-can-be-drawn-on-the-themes-background.md) | The TUI can be drawn on the theme's background | 2026-12-12 | Accepted; amends 0045 and 0110 |

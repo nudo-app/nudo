@@ -180,12 +180,8 @@ pub(super) struct ThemeFile {
     /// The name of the theme this one builds on.
     pub extends: Option<String>,
     pub palette: PaletteFile,
-    /// The background the theme was drawn on (ADR 0132). Read, not yet used: the setting that
-    /// paints it comes later.
-    #[allow(
-        dead_code,
-        reason = "read by the tests of the catalog until a setting paints it"
-    )]
+    /// The background the theme was drawn on (ADR 0132), which `tui.background = "theme"`
+    /// paints (ADR 0133).
     pub background: Option<BackgroundFile>,
     pub surfaces: SurfacesFile,
     pub markdown: MarkdownFile,

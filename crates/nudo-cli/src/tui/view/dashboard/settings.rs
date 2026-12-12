@@ -12,7 +12,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::tui::app::App;
 use crate::tui::shared::settings::{Setting, Snapshot};
 use crate::tui::shared::text::{to_u16, wrap_count_hanging};
-use crate::tui::shared::theme::Theme;
+use crate::tui::shared::theme::{Theme, Unpainted};
 use crate::tui::view::dashboard::theme_preview::{self, Look, ThemePreview};
 use crate::tui::view::icons;
 
@@ -65,6 +65,7 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
     let help = match (snapshot.editable, focus) {
         (false, _) => fl!("tui-settings-no-config"),
         (true, Setting::Theme) => fl!("tui-settings-help-theme"),
+        (true, Setting::Background) => fl!("tui-settings-help-background"),
         (true, Setting::Density) => fl!("tui-settings-help-density"),
         (true, Setting::Icons) => fl!("tui-settings-help-icons"),
         (true, Setting::KeyHints) => fl!("tui-settings-help-key-hints"),
@@ -105,9 +106,11 @@ fn row(app: &App, setting: Setting, backups_on: bool) -> Row {
     let dashboard = app.dashboard();
     let snapshot = dashboard.settings();
     let entry = snapshot.entry(setting);
-    let idle = !backups_on && is_backup_detail(setting);
+    let unpainted = unpainted_note(app, setting, &entry.value);
+    let idle = (!backups_on && is_backup_detail(setting)) || unpainted.is_some();
     let mut source = match entry.source {
-        _ if idle => fl!("tui-settings-backup-off-note"),
+        _ if !backups_on && is_backup_detail(setting) => fl!("tui-settings-backup-off-note"),
+        _ if idle => unpainted.unwrap_or_default(),
         Source::Env => fl!("tui-settings-fixed-by-env", var = setting.env()),
         // Where an ordinary value comes from says nothing worth the room.
         Source::File | Source::Default => String::new(),
@@ -138,6 +141,18 @@ fn row(app: &App, setting: Setting, backups_on: bool) -> Row {
     }
 }
 
+/// The note of the Background row when it asks for the theme's background and the theme is
+/// drawn on the terminal's: why (ADR 0133).
+fn unpainted_note(app: &App, setting: Setting, value: &str) -> Option<String> {
+    if setting != Setting::Background || value != "theme" {
+        return None;
+    }
+    app.chrome().theme().unpainted().map(|why| match why {
+        Unpainted::NoTruecolor => fl!("tui-settings-background-no-truecolor-note"),
+        Unpainted::NoOwn => fl!("tui-settings-background-no-own-note"),
+    })
+}
+
 /// What the Server row shows for the choice under its cursor: Local, or a remote server, with
 /// its place among the choices when there are several remote ones, and the note about it
 /// when it has no token or is not in use.
@@ -164,6 +179,7 @@ fn server_value(app: &App) -> (String, Option<String>) {
 fn label(setting: Setting) -> String {
     match setting {
         Setting::Theme => fl!("tui-settings-theme"),
+        Setting::Background => fl!("tui-settings-background"),
         Setting::Density => fl!("tui-settings-density"),
         Setting::Icons => fl!("tui-settings-icons"),
         Setting::KeyHints => fl!("tui-settings-key-hints"),
@@ -190,6 +206,8 @@ fn is_backup_detail(setting: Setting) -> bool {
 /// The value as the user reads it.
 fn shown(setting: Setting, value: &str, snapshot: &Snapshot) -> String {
     match (setting, value) {
+        (Setting::Background, "terminal") => fl!("tui-settings-background-terminal"),
+        (Setting::Background, "theme") => fl!("tui-settings-background-theme"),
         (Setting::Density, "compact") => fl!("tui-settings-density-compact"),
         (Setting::Density, "comfortable") => fl!("tui-settings-density-comfortable"),
         (

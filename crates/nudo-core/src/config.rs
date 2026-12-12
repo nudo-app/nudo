@@ -25,6 +25,8 @@ pub const DEFAULT_TUI_KEY_HINTS: bool = true;
 pub const DEFAULT_TUI_THEME: &str = "default";
 /// How much room the TUI's list leaves between rows when none is chosen.
 pub const DEFAULT_TUI_DENSITY: Density = Density::Compact;
+/// The background the TUI is drawn on when none is chosen.
+pub const DEFAULT_TUI_BACKGROUND: Background = Background::Terminal;
 pub const DEFAULT_BACKUP_ENABLED: bool = true;
 pub const DEFAULT_BACKUP_KEEP: usize = 10;
 pub const DEFAULT_BACKUP_DAYS: u32 = 30;
@@ -141,6 +143,14 @@ pub const KEYS: &[Key] = &[
         env: "NUDO_TUI_DENSITY",
         default: Some(DEFAULT_TUI_DENSITY.as_str()),
         help: "room between the rows of the TUI's list: `compact` or `comfortable`",
+    },
+    Key {
+        name: "tui.background",
+        kind: Kind::Text,
+        owner: Owner::Client,
+        env: "NUDO_TUI_BACKGROUND",
+        default: Some(DEFAULT_TUI_BACKGROUND.as_str()),
+        help: "background the TUI is drawn on: `terminal` (its own, with its transparency or image) or `theme` (the theme's, with 24-bit colour and a theme that has one)",
     },
     Key {
         name: "backup.enabled",
@@ -294,6 +304,8 @@ pub struct TuiSection {
     pub theme: Option<String>,
     /// Room between the rows of the list.
     pub density: Option<Density>,
+    /// The background the TUI is drawn on.
+    pub background: Option<Background>,
 }
 
 /// How much room the TUI's list leaves between rows.
@@ -336,6 +348,52 @@ impl TryFrom<String> for Density {
         Self::parse(&name).ok_or_else(|| {
             let names: Vec<&str> = Self::ALL.iter().map(|d| d.as_str()).collect();
             format!("unknown density `{name}`, expected {}", names.join(" or "))
+        })
+    }
+}
+
+/// The background the TUI is drawn on.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub enum Background {
+    /// The terminal's own, which keeps its transparency, blur or image.
+    #[default]
+    Terminal,
+    /// The theme's own, when the terminal shows 24-bit colour and the theme has one.
+    Theme,
+}
+
+impl Background {
+    pub const ALL: [Self; 2] = [Self::Terminal, Self::Theme];
+
+    /// Its name in the config file and the environment.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Terminal => "terminal",
+            Self::Theme => "theme",
+        }
+    }
+
+    /// The background named `name`, as [`Background::as_str`] writes it, in any case and
+    /// around blanks: in the file and in the environment alike.
+    pub fn parse(name: &str) -> Option<Self> {
+        let name = name.trim();
+        Self::ALL
+            .into_iter()
+            .find(|b| b.as_str().eq_ignore_ascii_case(name))
+    }
+}
+
+impl TryFrom<String> for Background {
+    type Error = String;
+
+    fn try_from(name: String) -> std::result::Result<Self, String> {
+        Self::parse(&name).ok_or_else(|| {
+            let names: Vec<&str> = Self::ALL.iter().map(|b| b.as_str()).collect();
+            format!(
+                "unknown background `{name}`, expected {}",
+                names.join(" or ")
+            )
         })
     }
 }
@@ -574,6 +632,7 @@ mod tests {
             "tui.key_hints" => file.tui.key_hints.is_some(),
             "tui.theme" => file.tui.theme.is_some(),
             "tui.density" => file.tui.density.is_some(),
+            "tui.background" => file.tui.background.is_some(),
             "backup.enabled" => file.backup.enabled.is_some(),
             "backup.dir" => file.backup.dir.is_some(),
             "backup.keep" => file.backup.keep.is_some(),
@@ -653,6 +712,21 @@ mod tests {
     }
 
     #[test]
+    fn a_background_is_read_and_named_by_the_same_word() {
+        let file = parse("[tui]\nbackground = \"Theme\"").unwrap();
+        assert_eq!(file.tui.background, Some(Background::Theme), "in any case");
+        for background in Background::ALL {
+            assert_eq!(Background::parse(background.as_str()), Some(background));
+        }
+        assert_eq!(Background::parse(" terminal "), Some(Background::Terminal));
+        assert_eq!(Background::parse("window"), None);
+        assert!(matches!(
+            parse("[tui]\nbackground = \"window\""),
+            Err(Error::Config(_))
+        ));
+    }
+
+    #[test]
     fn every_field_has_a_key() {
         // A new field fails to compile here: add the new key to KEYS.
         let ConfigFile {
@@ -670,6 +744,7 @@ mod tests {
                     key_hints: _,
                     theme: _,
                     density: _,
+                    background: _,
                 },
             backup:
                 BackupSection {
@@ -680,7 +755,7 @@ mod tests {
                     delay: _,
                 },
         } = ConfigFile::default();
-        assert_eq!(KEYS.len(), 15);
+        assert_eq!(KEYS.len(), 16);
     }
 
     #[test]
@@ -700,6 +775,7 @@ mod tests {
         assert_eq!(default("tui.key_hints"), Some("true".to_string()));
         assert_eq!(default("tui.theme"), Some("default".to_string()));
         assert_eq!(default("tui.density"), Some("compact".to_string()));
+        assert_eq!(default("tui.background"), Some("terminal".to_string()));
         assert_eq!(default("autostart"), Some(DEFAULT_AUTOSTART.to_string()));
         let enabled = DEFAULT_BACKUP_ENABLED.to_string();
         assert_eq!(default("backup.enabled"), Some(enabled));

@@ -5,6 +5,9 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use nudo_core::color::text_color;
+use nudo_core::model::Rgb;
+
 use super::file::ThemeFile;
 use super::{Styles, embedded, parse, resolve};
 
@@ -38,12 +41,26 @@ impl std::error::Error for LoadError {}
 pub struct Loaded {
     dark: Styles,
     light: Styles,
+    background: Option<Canvas>,
+}
+
+/// The background a theme was drawn on and the colour of its text on it (`[background]`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Canvas {
+    pub color: Rgb,
+    pub text: Rgb,
 }
 
 impl Loaded {
     /// The styles for a light or a dark terminal.
     pub fn styles(&self, light: bool) -> &Styles {
         if light { &self.light } else { &self.dark }
+    }
+
+    /// The background the theme brings, for both modes: `None` when it has no `[background]`
+    /// with a `color`. Without a `text`, black or white by contrast.
+    pub fn background(&self) -> Option<Canvas> {
+        self.background
     }
 }
 
@@ -108,9 +125,17 @@ pub fn load(dir: Option<&Path>, source: Source<'_>) -> Result<Loaded, LoadError>
             error(&origin, fl!("theme-error-invalid", detail = detail))
         })
     };
+    let background = merged.background.and_then(|b| {
+        let color = b.color?.0;
+        Some(Canvas {
+            color,
+            text: b.text.map_or_else(|| text_color(color), |t| t.0),
+        })
+    });
     Ok(Loaded {
         dark: styles(false)?,
         light: styles(true)?,
+        background,
     })
 }
 

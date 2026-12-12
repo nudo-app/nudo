@@ -255,6 +255,9 @@ fn item_for(key: &str, raw: &str) -> Result<Item> {
         Kind::Text if key == "tui.density" => {
             value(crate::client_settings::density(raw, key)?.as_str())
         }
+        Kind::Text if key == "tui.background" => {
+            value(crate::client_settings::background(raw, key)?.as_str())
+        }
         Kind::Text if key == "server" => {
             // Only checked: the URL is normalized where it is read, not where it is saved.
             crate::client_settings::normalize_server_url(raw)?;

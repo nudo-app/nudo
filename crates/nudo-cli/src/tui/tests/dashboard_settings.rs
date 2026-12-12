@@ -21,6 +21,7 @@ fn snapshot() -> Snapshot {
         editable: true,
         theme: entry("default", Source::Default),
         density: entry("compact", Source::File),
+        background: entry("terminal", Source::Default),
         icons: entry("", Source::Default),
         icons_detected: true,
         key_hints: entry("true", Source::Default),
@@ -69,14 +70,14 @@ fn the_tab_shows_the_rows_with_their_values_and_sources() {
 
 #[test]
 fn the_theme_row_shows_a_preview_of_the_theme() {
-    let mut f = standard(80, 40);
+    let mut f = standard(80, 41);
     f.press(KeyCode::Char('p'));
     f.press(KeyCode::Char('1'));
     f.app.set_settings(snapshot());
     focus(&mut f, Setting::Theme);
     assert_screen(
         "dashboard_settings_theme_preview",
-        "the settings tab at 80x40 with the theme row focused: its help and the preview",
+        "the settings tab at 80x41 with the theme row focused: its help and the preview",
         &mut f,
     );
 }
@@ -84,14 +85,14 @@ fn the_theme_row_shows_a_preview_of_the_theme() {
 #[test]
 fn the_preview_shows_only_with_room_and_only_for_the_theme_row() {
     let sample = "A task due today";
-    let mut f = standard(80, 40);
+    let mut f = standard(80, 41);
     f.press(KeyCode::Char('p'));
     f.press(KeyCode::Char('1'));
     f.app.set_settings(snapshot());
     focus(&mut f, Setting::Theme);
     assert!(f.screen().contains(sample));
     f.press(KeyCode::Down);
-    assert_eq!(f.app.dashboard().setting(), Setting::Density);
+    assert_eq!(f.app.dashboard().setting(), Setting::Background);
     assert!(!f.screen().contains(sample));
     // With the help in place, the 28 rows of the terminal leave the preview 3.
     let mut small = standard(80, 28);
@@ -101,6 +102,59 @@ fn the_preview_shows_only_with_room_and_only_for_the_theme_row() {
     focus(&mut small, Setting::Theme);
     assert!(small.screen().contains("The colors of the TUI."));
     assert!(!small.screen().contains("A normal task"));
+}
+
+/// The settings tab with `value` in the Background row, for a terminal `theme` draws on.
+fn background_row(value: &str, theme: crate::tui::shared::theme::Theme, loaded: &str) -> Fixture {
+    use nudo_core::config::Background;
+    let mut snapshot = snapshot();
+    snapshot.background = entry(value, Source::File);
+    let mut f = opened(snapshot);
+    let loaded = crate::theme::load(None, crate::theme::Source::Name(loaded)).unwrap();
+    let ground = Background::parse(value).unwrap();
+    f.app
+        .set_theme(crate::tui::shared::theme::Theme::for_terminal(
+            theme, &loaded, ground,
+        ));
+    focus(&mut f, Setting::Background);
+    f
+}
+
+#[test]
+fn the_background_row_says_why_the_themes_cannot_be_painted() {
+    use crate::tui::shared::theme::Theme;
+    let (no_truecolor, no_own) = (
+        fl!("tui-settings-background-no-truecolor-note"),
+        fl!("tui-settings-background-no-own-note"),
+    );
+    // Without 24-bit colour, even a theme with a background of its own is not painted.
+    let mut f = background_row("theme", Theme::new(false, false), "catppuccin-mocha");
+    assert!(f.screen().contains(&no_truecolor), "{}", f.screen());
+    assert!(f.screen().contains("The background the TUI is drawn on"));
+    // With it, a theme that has none is not either.
+    let mut f = background_row("theme", Theme::new(false, true), "default");
+    assert!(f.screen().contains(&no_own), "{}", f.screen());
+    assert!(!f.screen().contains(&no_truecolor));
+    // Painted: no note. And with the terminal's background asked for, none either.
+    let mut f = background_row("theme", Theme::new(false, true), "catppuccin-mocha");
+    assert!(!f.screen().contains(&no_own) && !f.screen().contains(&no_truecolor));
+    assert!(f.screen().contains(&fl!("tui-settings-background-theme")));
+    let mut f = background_row("terminal", Theme::new(false, false), "default");
+    assert!(!f.screen().contains(&no_own) && !f.screen().contains(&no_truecolor));
+    assert!(
+        f.screen()
+            .contains(&fl!("tui-settings-background-terminal"))
+    );
+}
+
+#[test]
+fn the_background_row_steps_between_the_two_and_saves_like_the_theme() {
+    let mut f = opened(snapshot());
+    focus(&mut f, Setting::Background);
+    assert_eq!(
+        f.press(KeyCode::Right),
+        Some(save("tui.background", "theme"))
+    );
 }
 
 #[test]

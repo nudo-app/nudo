@@ -95,13 +95,13 @@ A comment may be a question: `comment add --question` (or `--option "…"`, repe
 
 ## TUI appearance
 
-- `tui.density` is `compact` or `comfortable`; `tui.theme` is a name from `nudo theme list --json` (the embedded ones, `default` and `mono` among them, and the user's). Read them with `nudo config get <key> --json`; set or unset them only when the user asks, and before setting `tui.theme` check that the name is in `theme list` (and run `nudo theme check` on a user theme you did not just write): `set` does not check it. Then `get` again: if `source` is `env`, `NUDO_TUI_THEME` or `NUDO_TUI_DENSITY` wins over the file; tell the user.
+- `tui.density` is `compact` or `comfortable`; `tui.background` is `terminal` (the default) or `theme` (draw on the theme's own background, with 24-bit colour and a theme that has `[background]`); `tui.theme` is a name from `nudo theme list --json` (the embedded ones, `default` and `mono` among them, and the user's). Read them with `nudo config get <key> --json`; set or unset them only when the user asks, and before setting `tui.theme` check that the name is in `theme list` (and run `nudo theme check` on a user theme you did not just write): `set` does not check it. Then `get` again: if `source` is `env`, `NUDO_TUI_THEME` or `NUDO_TUI_DENSITY` wins over the file; tell the user.
 - The themes folder is `themes` next to the config file, which is `$NUDO_CONFIG` if set, else `$XDG_CONFIG_HOME/nudo/config.toml`, else `~/.config/nudo/config.toml`. Get it with the shell, and create it if it is missing:
   ```sh
   themes="$(dirname "${NUDO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/nudo/config.toml}")/themes"
   ```
 - To make a theme when asked, write `<name>.toml` there (letters, digits, `-` and `_`; never overwrite a file, nor use `default` or `mono` unless the user wants to replace that theme), with `extends = "default"` and only the keys that change. Every key, and what it is for, is in `default-theme.toml` beside this file (a copy of the embedded `default` theme: read it, never edit it). Run `nudo theme check <file> --json` and fix it until it passes, then set `tui.theme` if the user wants to use it.
-- Changes to `tui.theme`, `tui.density` and the theme files reach the open TUI within a second; an invalid theme leaves the previous one, and the TUI's footer says why, but stops a TUI that is starting. You cannot see the TUI: say what changed and let the user look, then adjust.
+- Changes to `tui.theme`, `tui.background`, `tui.density` and the theme files reach the open TUI within a second; an invalid theme leaves the previous one, and the TUI's footer says why, but stops a TUI that is starting. You cannot see the TUI: say what changed and let the user look, then adjust.
 
 ## JSON
 

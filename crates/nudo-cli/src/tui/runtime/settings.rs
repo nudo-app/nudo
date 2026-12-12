@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, SystemTime};
 
-use nudo_core::config::Density;
+use nudo_core::config::{Background, Density};
 
 use super::server_keys;
 use crate::client_settings::Config;
@@ -26,6 +26,8 @@ const POLL: Duration = Duration::from_millis(250);
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub density: Density,
+    /// The background to draw on (`tui.background`).
+    pub background: Background,
     /// Boxed: the two resolved modes are about 700 bytes, too much for every `BgMsg`.
     pub theme: Box<Loaded>,
     pub icons: bool,
@@ -40,9 +42,16 @@ pub struct Settings {
 
 impl Settings {
     /// What the TUI starts with, which only a change from is sent.
-    pub fn at_startup(config: &Config, density: Density, theme: Loaded, tab: Snapshot) -> Self {
+    pub fn at_startup(
+        config: &Config,
+        density: Density,
+        background: Background,
+        theme: Loaded,
+        tab: Snapshot,
+    ) -> Self {
         Self {
             density,
+            background,
             theme: Box::new(theme),
             icons: config.tui_icons(),
             key_hints: config.tui_key_hints(),
@@ -95,6 +104,7 @@ pub fn snapshot(config: &Config) -> Snapshot {
         editable: nudo_core::config::path().is_some(),
         theme: entry(Setting::Theme),
         density: entry(Setting::Density),
+        background: entry(Setting::Background),
         icons,
         icons_detected: config.tui_icons_detected(),
         key_hints: entry(Setting::KeyHints),
@@ -222,11 +232,13 @@ pub fn spawn<T, L>(
 fn load() -> Result<Settings, String> {
     let config = Config::load().map_err(|e| e.to_string())?;
     let density = config.tui_density().map_err(|e| e.to_string())?;
+    let background = config.tui_background().map_err(|e| e.to_string())?;
     let dir = nudo_core::config::themes_dir();
     let theme = crate::theme::load(dir.as_deref(), Source::Name(config.tui_theme()))
         .map_err(|e| e.to_string())?;
     Ok(Settings {
         density,
+        background,
         theme: Box::new(theme),
         icons: config.tui_icons(),
         key_hints: config.tui_key_hints(),
@@ -261,7 +273,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 
-    use super::{Density, Duration, Settings, Source, fingerprint, spawn};
+    use super::{Background, Density, Duration, Settings, Source, fingerprint, spawn};
     use crate::tui::runtime::msg::BgMsg;
 
     fn temp_dir() -> PathBuf {
@@ -281,6 +293,7 @@ mod tests {
             Some(themes.clone()),
             Settings {
                 density: Density::Compact,
+                background: Background::Terminal,
                 theme: Box::new(theme(&themes)),
                 icons: true,
                 key_hints: true,
@@ -295,6 +308,7 @@ mod tests {
                     .map_err(|e| e.to_string())?;
                 Ok(Settings {
                     density: file.tui.density.unwrap_or_default(),
+                    background: file.tui.background.unwrap_or_default(),
                     theme: Box::new(theme),
                     icons: file.tui.icons.unwrap_or(true),
                     key_hints: file.tui.key_hints.unwrap_or(true),

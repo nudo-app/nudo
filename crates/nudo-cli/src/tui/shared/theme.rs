@@ -1,9 +1,11 @@
 //! Colors and styles of the TUI, the ones that depend on the terminal included. The choices
 //! of colour come from the theme (`crate::theme`); this decides which one a terminal gets.
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use nudo_core::color::text_color;
+use nudo_core::config::Background;
 use nudo_core::model::{Rgb, StageDef};
 use ratatui::style::{Color, Modifier, Style};
 
@@ -25,7 +27,49 @@ pub struct Theme {
     background: Option<(u8, u8, u8)>,
     /// The colors and styles, resolved for `light`.
     styles: &'static Styles,
+    /// The colour of the text of the theme's own background, which is `background` then,
+    /// painted over the terminal's (ADR 0133).
+    canvas_text: Option<(u8, u8, u8)>,
+    /// Why `tui.background = theme` is not painted, when that is what was asked.
+    unpainted: Option<Unpainted>,
 }
+
+/// Why the theme's background is not painted although the setting asks for it (ADR 0133).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unpainted {
+    /// The terminal does not show 24-bit colour, which an exact background needs.
+    NoTruecolor,
+    /// The theme has no `[background]`.
+    NoOwn,
+}
+
+/// The `Styles` the app has drawn with, each once: a switch between themes takes the one it
+/// had before instead of leaking a copy (ADR 0133).
+struct Interner(Mutex<Vec<&'static Styles>>);
+
+impl Interner {
+    const fn new() -> Self {
+        Self(Mutex::new(Vec::new()))
+    }
+
+    /// The copy of `styles` this has, or a leaked one (about 340 B) added to it.
+    fn get(&self, styles: &Styles) -> &'static Styles {
+        let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = known.iter().find(|k| ***k == *styles) {
+            return found;
+        }
+        let leaked: &'static Styles = Box::leak(Box::new(*styles));
+        known.push(leaked);
+        leaked
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).len()
+    }
+}
+
+static INTERNED: Interner = Interner::new();
 
 impl Default for Theme {
     fn default() -> Self {
@@ -41,6 +85,8 @@ impl Theme {
             truecolor,
             background: None,
             styles: default_styles(light),
+            canvas_text: None,
+            unpainted: None,
         }
     }
 
@@ -58,19 +104,60 @@ impl Theme {
     }
 
     /// The same theme drawn with `styles`, resolved for its mode.
+    #[cfg(test)]
     pub fn with_styles(self, styles: &'static Styles) -> Self {
         Self { styles, ..self }
     }
 
-    /// The same theme drawn with the styles of `loaded` for its mode. The styles are leaked
-    /// (about 340 B) only when they differ from the current ones, so a reload that changes
-    /// nothing costs nothing (ADR 0047).
-    pub fn restyled(self, loaded: &Loaded) -> Self {
-        let styles = loaded.styles(self.light);
-        if styles == self.styles {
-            return self;
+    /// The theme for what `detected` says of the terminal, drawn with `loaded` (ADR 0133).
+    /// With `Background::Theme`, 24-bit colour and a theme that has a `[background]`, it is
+    /// drawn on that background, in the mode its luminance gives, and with its text; else
+    /// on the terminal's own, and [`Self::unpainted`] says why not.
+    pub fn for_terminal(detected: Self, loaded: &Loaded, background: Background) -> Self {
+        let terminal = Self {
+            styles: INTERNED.get(loaded.styles(detected.light)),
+            ..detected
+        };
+        if background == Background::Terminal {
+            return terminal;
         }
-        self.with_styles(Box::leak(Box::new(*styles)))
+        if !detected.truecolor {
+            return terminal.unpainted_for(Unpainted::NoTruecolor);
+        }
+        let Some(own) = loaded.background() else {
+            return terminal.unpainted_for(Unpainted::NoOwn);
+        };
+        let light = text_color(own.color) == Rgb::BLACK;
+        let color = |rgb: Rgb| {
+            let [r, g, b] = rgb.channels();
+            (r, g, b)
+        };
+        Self {
+            light,
+            background: Some(color(own.color)),
+            styles: INTERNED.get(loaded.styles(light)),
+            canvas_text: Some(color(own.text)),
+            ..detected
+        }
+    }
+
+    fn unpainted_for(self, why: Unpainted) -> Self {
+        Self {
+            unpainted: Some(why),
+            ..self
+        }
+    }
+
+    /// The theme's background and text, to paint over the terminal's own.
+    pub fn canvas(self) -> Option<(Color, Color)> {
+        let paint = |(r, g, b)| Color::Rgb(r, g, b);
+        let (background, text) = (self.background?, self.canvas_text?);
+        Some((paint(background), paint(text)))
+    }
+
+    /// Why the theme's background is not painted although `tui.background` asks for it.
+    pub fn unpainted(self) -> Option<Unpainted> {
+        self.unpainted
     }
 
     #[cfg(test)]
@@ -97,13 +184,6 @@ impl Theme {
         // Terminals that cannot answer are told apart at once; this only bounds a slow link.
         options.timeout = Duration::from_millis(300);
         answer_of(terminal_colorsaurus::color_palette(options), truecolor())
-    }
-
-    /// Whether `other` sees the terminal the same way: its mode, its colours and its
-    /// background.
-    pub fn same_terminal(self, other: Self) -> bool {
-        (self.light, self.truecolor, self.background)
-            == (other.light, other.truecolor, other.background)
     }
 
     /// A color of the theme as this terminal shows it: a hex color of a theme becomes the
@@ -826,7 +906,11 @@ mod tests {
         for name in ["default", "mono"] {
             let loaded = load(None, Source::Name(name)).unwrap();
             for (light, truecolor) in [(false, true), (false, false), (true, true), (true, false)] {
-                let theme = Theme::new(light, truecolor).restyled(&loaded);
+                let theme = Theme::for_terminal(
+                    Theme::new(light, truecolor),
+                    &loaded,
+                    Background::Terminal,
+                );
                 for bg in [theme.danger(), theme.warning()] {
                     let text = theme.pill_text(bg);
                     assert!(
@@ -858,33 +942,121 @@ mod tests {
         );
     }
 
+    fn load_theme(text: &str) -> Loaded {
+        let dir = std::env::temp_dir().join(format!("nudo-restyle-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("t.toml"), text).unwrap();
+        let loaded = crate::theme::load(Some(&dir), crate::theme::Source::Name("t")).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        loaded
+    }
+
+    const OWN: &str =
+        "extends = \"default\"\n[background]\ncolor = \"#1e1e2e\"\ntext = \"#cdd6f4\"\n";
+    const OWN_LIGHT: &str =
+        "extends = \"default\"\n[background]\ncolor = \"#eff1f5\"\ntext = \"#4c4f69\"\n";
+
     #[test]
-    fn restyling_keeps_what_the_terminal_told_and_leaks_only_when_the_styles_change() {
-        let load = |text: &str| {
-            let dir = std::env::temp_dir().join(format!("nudo-restyle-{}", uuid::Uuid::now_v7()));
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join("t.toml"), text).unwrap();
-            let loaded = crate::theme::load(Some(&dir), crate::theme::Source::Name("t")).unwrap();
-            std::fs::remove_dir_all(&dir).unwrap();
-            loaded
-        };
-        let red = load("extends = \"default\"\n[palette]\naccent = \"red\"\n");
+    fn the_terminals_background_keeps_what_the_terminal_told() {
+        let red = load_theme("extends = \"default\"\n[palette]\naccent = \"red\"\n");
         let theme = Theme::new(true, true).with_background((1, 2, 3));
-        let restyled = theme.restyled(&red);
-        assert_eq!(restyled.accent(), Color::Red);
-        assert!(restyled.light);
-        assert!(restyled.truecolor);
-        assert_eq!(restyled.background, Some((1, 2, 3)));
-        // The same styles again: nothing new is leaked.
-        let again = restyled.restyled(&red.clone());
-        assert!(std::ptr::eq(again.styles_ptr(), restyled.styles_ptr()));
-        // The default theme loaded is what the theme already draws with.
-        let default = crate::theme::load(None, crate::theme::Source::Name("default")).unwrap();
-        let base = Theme::new(false, false);
-        assert!(std::ptr::eq(
-            base.restyled(&default).styles_ptr(),
-            base.styles_ptr()
-        ));
+        let drawn = Theme::for_terminal(theme, &red, Background::Terminal);
+        assert_eq!(drawn.accent(), Color::Red);
+        assert!(drawn.light);
+        assert!(drawn.truecolor);
+        assert_eq!(drawn.background, Some((1, 2, 3)));
+        assert_eq!((drawn.canvas(), drawn.unpainted()), (None, None));
+        // The same styles again: the same copy.
+        let again = Theme::for_terminal(theme, &red.clone(), Background::Terminal);
+        assert!(std::ptr::eq(again.styles_ptr(), drawn.styles_ptr()));
+    }
+
+    #[test]
+    fn the_themes_background_replaces_the_terminals_with_truecolor() {
+        let own = load_theme(OWN);
+        // A light terminal: the theme's dark background wins, with its mode and its text.
+        let detected = Theme::new(true, true).with_background((250, 250, 250));
+        let theme = Theme::for_terminal(detected, &own, Background::Theme);
+        assert!(!theme.is_light());
+        assert_eq!(theme.background, Some((0x1e, 0x1e, 0x2e)));
+        assert_eq!(
+            theme.canvas(),
+            Some((Color::Rgb(0x1e, 0x1e, 0x2e), Color::Rgb(0xcd, 0xd6, 0xf4)))
+        );
+        assert_eq!(theme.unpainted(), None);
+        assert!(std::ptr::eq(theme.styles, INTERNED.get(own.styles(false))));
+        // Surfaces are moved off the theme's background, not the terminal's.
+        assert_ne!(theme.popup(), detected.popup());
+        // A light background gives the light mode, even on a dark terminal.
+        let light = load_theme(OWN_LIGHT);
+        let theme = Theme::for_terminal(Theme::new(false, true), &light, Background::Theme);
+        assert!(theme.is_light());
+    }
+
+    #[test]
+    fn the_theme_background_is_ignored_without_truecolor_or_a_background_of_its_own() {
+        let own = load_theme(OWN);
+        let terminal = Theme::new(false, false).with_background((5, 5, 5));
+        let theme = Theme::for_terminal(terminal, &own, Background::Theme);
+        assert_eq!(theme.canvas(), None);
+        assert_eq!(theme.unpainted(), Some(Unpainted::NoTruecolor));
+        assert_eq!(theme.background, Some((5, 5, 5)));
+        let none = load_theme("extends = \"default\"\n");
+        let terminal = Theme::new(false, true).with_background((5, 5, 5));
+        let theme = Theme::for_terminal(terminal, &none, Background::Theme);
+        assert_eq!(theme.canvas(), None);
+        assert_eq!(theme.unpainted(), Some(Unpainted::NoOwn));
+        assert_eq!(theme.background, Some((5, 5, 5)));
+        // Neither is a note when the terminal's background was asked for.
+        let theme = Theme::for_terminal(terminal, &none, Background::Terminal);
+        assert_eq!(theme.unpainted(), None);
+    }
+
+    #[test]
+    fn a_background_without_text_gets_black_or_white_by_contrast() {
+        let own = load_theme("extends = \"default\"\n[background]\ncolor = \"#101010\"\n");
+        let theme = Theme::for_terminal(Theme::new(false, true), &own, Background::Theme);
+        assert_eq!(
+            theme.canvas(),
+            Some((Color::Rgb(16, 16, 16), Color::Rgb(255, 255, 255)))
+        );
+    }
+
+    #[test]
+    fn the_interner_returns_one_copy_per_distinct_styles() {
+        let interner = Interner::new();
+        let (a, b) = (default_styles(false), default_styles(true));
+        let first = interner.get(a);
+        assert!(std::ptr::eq(first, interner.get(a)));
+        assert_eq!(interner.len(), 1);
+        let second = interner.get(b);
+        assert!(!std::ptr::eq(first, second));
+        for _ in 0..5 {
+            interner.get(a);
+            interner.get(b);
+        }
+        assert_eq!(interner.len(), 2);
+    }
+
+    #[test]
+    fn switching_between_themes_takes_the_copies_it_had() {
+        let (own, light) = (load_theme(OWN), load_theme(OWN_LIGHT));
+        let theme = Theme::new(false, true);
+        // The interner is shared with every test, so its size says nothing here: the
+        // copies of a switch are the same ones every time.
+        let switch = || {
+            let mut copies = Vec::new();
+            for loaded in [&own, &light] {
+                for background in Background::ALL {
+                    copies.push(Theme::for_terminal(theme, loaded, background).styles_ptr());
+                }
+            }
+            copies
+        };
+        let first = switch();
+        for _ in 0..10 {
+            assert_eq!(switch(), first);
+        }
     }
 
     #[test]

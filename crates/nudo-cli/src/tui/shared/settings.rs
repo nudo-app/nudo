@@ -3,13 +3,15 @@
 //! its place in [`Snapshot::entry`] and, if it picks among a few values, its
 //! [`Snapshot::choices`].
 
-use nudo_core::config::{Density, Source};
+use nudo_core::config::{Background, Density, Source};
 
 /// A row of the settings tab, in the order they show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Setting {
     Icons,
     Theme,
+    /// Whether the TUI is drawn on the terminal's own background or the theme's.
+    Background,
     Density,
     KeyHints,
     /// The language of nudo's text; empty means "automatic", from the locale.
@@ -35,9 +37,10 @@ pub enum Setting {
 
 impl Setting {
     /// Every row, in order.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Icons,
         Self::Theme,
+        Self::Background,
         Self::Density,
         Self::KeyHints,
         Self::Lang,
@@ -56,6 +59,7 @@ impl Setting {
         match self {
             Self::Theme => "tui.theme",
             Self::Density => "tui.density",
+            Self::Background => "tui.background",
             Self::Icons => "tui.icons",
             Self::KeyHints => "tui.key_hints",
             Self::Lang => "lang",
@@ -154,6 +158,7 @@ pub struct Snapshot {
     pub editable: bool,
     pub theme: Entry,
     pub density: Entry,
+    pub background: Entry,
     /// Empty when nothing sets it: the detection decides (ADR 0127).
     pub icons: Entry,
     /// What the detection says, shown beside Automatic (ADR 0109).
@@ -188,6 +193,7 @@ impl Snapshot {
         match setting {
             Setting::Theme => &self.theme,
             Setting::Density => &self.density,
+            Setting::Background => &self.background,
             Setting::Icons => &self.icons,
             Setting::KeyHints => &self.key_hints,
             Setting::Lang => &self.lang,
@@ -207,6 +213,7 @@ impl Snapshot {
         match setting {
             Setting::Theme => self.themes.clone(),
             Setting::Density => Density::ALL.map(|d| d.as_str().to_owned()).to_vec(),
+            Setting::Background => Background::ALL.map(|b| b.as_str().to_owned()).to_vec(),
             Setting::Icons => vec![String::new(), "true".to_owned(), "false".to_owned()],
             Setting::KeyHints | Setting::Autostart | Setting::BackupEnabled => {
                 vec!["true".to_owned(), "false".to_owned()]
@@ -271,6 +278,10 @@ mod tests {
                 value: "comfortable".into(),
                 source: Source::File,
             },
+            background: Entry {
+                value: "terminal".into(),
+                source: Source::Default,
+            },
             icons: Entry {
                 value: "true".into(),
                 source: Source::Env,
@@ -307,7 +318,8 @@ mod tests {
     fn after(setting: Setting) -> Option<Setting> {
         match setting {
             Setting::Icons => Some(Setting::Theme),
-            Setting::Theme => Some(Setting::Density),
+            Setting::Theme => Some(Setting::Background),
+            Setting::Background => Some(Setting::Density),
             Setting::Density => Some(Setting::KeyHints),
             Setting::KeyHints => Some(Setting::Lang),
             Setting::Lang => Some(Setting::Author),
