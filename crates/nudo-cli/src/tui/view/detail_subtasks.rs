@@ -13,6 +13,7 @@ use super::detail_labels::SubtaskPills;
 use super::detail_margin::{Edge, tab_edges};
 use super::detail_paint;
 use super::detail_section::{SECTION_LEAD, section_header};
+use super::footer_chips::Look;
 use super::panel::{dashed_rule, gap_owner, half_line};
 use super::pills::stage_in;
 use super::row_layout::{ids_width, row_marks};
@@ -173,7 +174,16 @@ impl DetailPane<'_> {
             };
             lines.push(((gap, Join::Break), None, None));
         }
-        let layout = add_row::subtask(input, (self.theme, self.ids), width, height);
+        let layout = add_row::subtask(
+            input,
+            (self.theme, self.ids),
+            Look {
+                icons: self.icons,
+                blink: self.blink,
+            },
+            width,
+            height,
+        );
         let at = lines.len();
         lines.extend((layout.text.lines.iter()).map(|l| ((l.clone(), Join::Break), None, None)));
         Some((at, layout))

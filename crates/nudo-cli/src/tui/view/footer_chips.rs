@@ -1,65 +1,105 @@
 //! The rows of buttons below the new-task input: the dates, then the project's labels,
 //! placed in order on the rows the footer leaves them.
 
-use nudo_core::model::Rgb;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use super::pills::Pill;
 use crate::tui::app::{AddDraft, Chip, Input};
+use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
 
-/// One placed button: its column, what it stands for and the text it shows.
+/// One placed button: its column, what it stands for and the text it reserves room for.
 pub(super) type Placed = (usize, Chip, String);
+
+/// How the buttons are drawn: with round caps or boxes, and in which phase of the blink of
+/// the one that has the focus.
+#[derive(Clone, Copy)]
+pub(super) struct Look {
+    pub icons: bool,
+    pub blink: BlinkPhase,
+}
 
 /// The line of a row of buttons at `row`, adding each button's place to `chips`. The row
 /// starts `indent` columns in: the buttons were placed as if it did not, in rows that much
-/// narrower.
+/// narrower. A label is placed with the room of its name checked, so one that is not
+/// checked is narrower and checking it only moves the buttons after it.
 pub(super) fn chip_line(
-    theme: Theme,
+    (theme, look): (Theme, Look),
     input: &Input,
     placed: Vec<Placed>,
     (row, indent): (u16, usize),
     chips: &mut Vec<(Rect, Chip)>,
 ) -> Line<'static> {
     let mut spans = vec![Span::raw(" ".repeat(1 + indent))];
-    for (n, (column, chip, shown)) in placed.into_iter().enumerate() {
+    let mut column = 1 + indent;
+    for (n, (_, chip, shown)) in placed.into_iter().enumerate() {
         if n > 0 {
             spans.push(Span::raw(" "));
+            column += 1;
         }
-        let rect = Rect::new(to_u16(column + indent), row, to_u16(shown.width()), 1);
-        spans.push(Span::styled(shown, chip_style(theme, input, &chip)));
-        chips.push((rect, chip));
+        let pill = chip_spans(theme, look, input, &chip, shown.trim());
+        let width: usize = pill.iter().map(Span::width).sum();
+        chips.push((Rect::new(to_u16(column), row, to_u16(width), 1), chip));
+        spans.extend(pill);
+        column += width;
     }
     Line::from(spans)
 }
 
-/// How a button of the row looks: a pill, or the selection's colors while it has the focus.
-/// A label's is in its color while it is checked, and only its text in that color otherwise.
-fn chip_style(theme: Theme, input: &Input, chip: &Chip) -> Style {
-    if input.chip_focus() == Some(chip) {
-        return theme.selection();
-    }
-    match (chip, input.draft()) {
+/// How a button of the row looks: a pill like a task's labels (a label's own color, or the
+/// plain one when it has none; `✓` before its name once checked) or the quiet one of a
+/// date. With the focus it is in the selection's colors, and in the blink's other phase in
+/// its own, in bold and underlined, so that it is never lost.
+fn chip_spans(
+    theme: Theme,
+    Look { icons, blink }: Look,
+    input: &Input,
+    chip: &Chip,
+    text: &str,
+) -> Vec<Span<'static>> {
+    let pill = match (chip, input.draft()) {
         (Chip::Label(name), Some(draft)) => {
-            let color = (draft.labels.iter().flatten())
-                .find(|(n, _)| n == name)
-                .map_or(Rgb::new(0x80, 0x80, 0x80), |(_, color)| *color);
-            let (bg, fg) = theme.label_pill(color);
-            if draft.is_chosen(name) {
-                Style::new().bg(bg).fg(fg)
+            let color = (draft.labels.iter().flatten()).find(|(n, _)| n == name);
+            let (bg, fg) = color.map_or_else(
+                || theme.plain_label_pill(),
+                |(_, color)| theme.label_pill(*color),
+            );
+            let text = if draft.is_chosen(name) {
+                format!("✓ {name}")
             } else {
-                Style::new().fg(bg)
-            }
+                name.clone()
+            };
+            Pill::label(text, bg, fg)
         }
         _ => {
             let (bg, fg) = theme.quiet_pill(true);
-            Style::new().bg(bg).fg(fg)
+            Pill::auto(text.to_string(), bg, fg)
         }
+    };
+    let mut spans = pill.spans(icons);
+    if input.chip_focus() != Some(chip) {
+        return spans;
     }
+    for span in &mut spans {
+        let body = span.style.bg.is_some();
+        span.style = match (blink, body) {
+            (BlinkPhase::Off, true) => span
+                .style
+                .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+            (BlinkPhase::Off, false) => span.style,
+            (_, true) => theme.selection(),
+            (_, false) => Style::new().fg(theme.selection_bg()),
+        };
+    }
+    spans
 }
+
+/// Most labels the row shows; the rest are behind the button that opens the popup.
+const LABELS_MAX: usize = 5;
 
 /// The labels the new-task input can offer, in the order of use: those of the project,
 /// then the chosen or pinned names that it does not have (created in the popup, even if
@@ -83,23 +123,27 @@ fn more_text(missing: usize) -> String {
 }
 
 /// The toggles of the project's labels, placed in at most `rows` rows, the button that
-/// opens the popup last. Checked or not, a toggle takes the same room: `✓` or `·` before
-/// the name. The most used labels are shown until the room is full, and so are the pinned
-/// ones, whatever their use; when they do not all fit, the last of the others (and then of
-/// the pinned) give up their place. Empty without room for even one label with the button,
-/// and before the labels arrive.
+/// opens the popup last. Checked or not, a toggle takes the room of its name checked. The
+/// pinned labels are shown, whatever their use, and the most used fill [`LABELS_MAX`] in
+/// all (with that many pinned, only those, none cut); when they do not all fit the room,
+/// the last of the others (and then of the pinned) give up their place. Empty without room
+/// for even one label with the button, and before the labels arrive.
 pub(super) fn label_rows(input: &Input, width: usize, rows: usize) -> Vec<Vec<Placed>> {
     let Some(draft) = input.draft().filter(|d| d.labels.is_some()) else {
         return Vec::new();
     };
     let all = offered(draft);
-    let mut shown = all.clone();
+    let mut room = LABELS_MAX.saturating_sub(all.iter().filter(|(_, pinned)| *pinned).count());
+    let mut shown: Vec<(String, bool)> = Vec::new();
+    for (name, pinned) in &all {
+        if *pinned || room > 0 {
+            room -= usize::from(!*pinned);
+            shown.push((name.clone(), *pinned));
+        }
+    }
     while !shown.is_empty() {
         let mut items: Vec<(Chip, String)> = (shown.iter())
-            .map(|(name, _)| {
-                let mark = if draft.is_chosen(name) { '✓' } else { '·' };
-                (Chip::Label(name.clone()), format!(" {mark} {name} "))
-            })
+            .map(|(name, _)| (Chip::Label(name.clone()), format!(" ✓ {name} ")))
             .collect();
         items.push((Chip::More, more_text(all.len() - shown.len())));
         let (placed, fits) = place(items, width, rows);

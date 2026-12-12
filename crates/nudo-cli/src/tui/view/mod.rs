@@ -14,7 +14,6 @@ use nudo_core::model::{ProjectId, StageDef, StageId, Task, TaskId};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
 
 use super::app::{
@@ -23,9 +22,9 @@ use super::app::{
 use crate::tui::app::frame_map::FrameMap;
 use crate::tui::shared::anim;
 use crate::tui::shared::settings::Setting;
-use crate::tui::shared::theme::Theme;
 use dashboard::{Dashboard, DashboardProps};
 use detail::DetailPane;
+use dim::{dim_around, dim_behind};
 use footer::{Footer, FooterProps};
 use header::{Header, HeaderProps};
 use header_filter::FilterProps;
@@ -51,6 +50,7 @@ mod detail_remotes;
 mod detail_section;
 mod detail_subtasks;
 mod detail_table;
+mod dim;
 mod footer;
 mod footer_chips;
 mod header;
@@ -148,6 +148,9 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     if app.modal().dims_main() {
         dim_behind(frame.buffer_mut(), main, theme);
     }
+    if app.modal().dims_around_draft() {
+        dim_around(frame.buffer_mut(), main, map.draft_area, theme);
+    }
     footer.render(footer_area, frame.buffer_mut());
     // A popup darkens what is behind it, which it holds the keys of.
     if app.modal().dims_behind() {
@@ -233,25 +236,6 @@ pub(in crate::tui) fn draw_detail(
     map.scrollbars.extend(drawn.scrollbar);
     if drawn.nav.is_some() {
         map.nav = drawn.nav;
-    }
-}
-
-/// Darkens every cell of `area`, for a popup over it: the colors go most of the way to
-/// the terminal's background (see [`Theme::darkened`]), and bold, reversed and blinking
-/// text lose those.
-fn dim_behind(buf: &mut Buffer, area: Rect, theme: Theme) {
-    for y in area.top()..area.bottom() {
-        for x in area.left()..area.right() {
-            let cell = &mut buf[(x, y)];
-            let (fg, bg) = (
-                theme.darkened(cell.fg, true),
-                theme.darkened(cell.bg, false),
-            );
-            cell.set_fg(fg).set_bg(bg);
-            // Bold and reversed text would stand out of the dark.
-            cell.modifier
-                .remove(Modifier::BOLD | Modifier::REVERSED | Modifier::SLOW_BLINK);
-        }
     }
 }
 

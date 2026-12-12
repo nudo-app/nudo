@@ -2543,9 +2543,15 @@ fn a_question_or_an_input_in_the_footer_darkens_what_is_above_it_but_the_search_
     let surface = f.app.chrome().theme().popup();
     assert_eq!(buffer[(0, 22)].bg, surface);
     f.app.handle_key(key(KeyCode::Esc));
-    // The draft of a new task is typed in the list, and nothing is darkened (ADR 0138).
+    // The draft of a new task is typed in the list: what is around it dims, less than for
+    // an input in the footer (ADR 0145).
     f.app.handle_key(key(KeyCode::Char('a')));
-    assert_eq!(drawn_buffer(&mut f.app, 80, 24)[side], plain_side);
+    let buffer = drawn_buffer(&mut f.app, 80, 24);
+    assert_ne!(buffer[side], plain_side);
+    f.app.handle_key(key(KeyCode::Esc));
+    f.app.handle_key(key(KeyCode::Char('e')));
+    let held = drawn_buffer(&mut f.app, 80, 24)[side].clone();
+    assert_ne!(buffer[side].fg, held.fg);
     f.app.handle_key(key(KeyCode::Esc));
     // The search narrows the list, which stays as it is.
     f.app.handle_key(key(KeyCode::Char('s')));

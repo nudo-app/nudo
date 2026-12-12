@@ -92,7 +92,7 @@ fn the_toggles_go_most_used_first_by_name_on_ties_and_keep_that_order_when_toggl
     let order = ["zeta", "Alpha", "beta", "none"];
     assert_eq!(toggles(&f), order);
     let screen = render(&mut f.app, SIZE.0, SIZE.1);
-    assert!(screen.contains("· zeta"), "{screen}");
+    assert!(screen.contains("zeta") && !screen.contains("✓"), "{screen}");
 
     to_first_toggle(&mut f);
     press(&mut f, KeyCode::Char(' '));
@@ -265,8 +265,8 @@ fn toggle_rows(height: u16) -> usize {
 fn the_toggles_take_the_rows_the_footer_has_left_and_the_rest_are_not_shown() {
     assert_eq!(toggle_rows(6), 0);
     assert_eq!(toggle_rows(10), 1);
-    assert_eq!(toggle_rows(16), 3);
-    assert_eq!(toggle_rows(30), 3);
+    assert_eq!(toggle_rows(16), 2);
+    assert_eq!(toggle_rows(30), 2);
 }
 
 #[test]
@@ -754,4 +754,57 @@ fn a_click_on_the_row_that_creates_a_label_creates_it_checked() {
     assert_eq!(add_labels_shown(&f), ["[ ] bug", "[x] fresh"]);
     assert_eq!(press(&mut f, KeyCode::Enter), None);
     assert_eq!(draft(&f).chosen, ["fresh"]);
+}
+
+#[test]
+fn only_the_five_most_used_labels_are_shown_and_the_rest_are_counted() {
+    let names: Vec<(String, u64)> = (0..8).map(|n| (format!("l{n}"), 8 - n)).collect();
+    let names: Vec<(&str, u64)> = names.iter().map(|(n, o)| (n.as_str(), *o)).collect();
+    let mut f = adding(&names);
+    assert_eq!(toggles(&f), ["l0", "l1", "l2", "l3", "l4"]);
+    let screen = render(&mut f.app, SIZE.0, SIZE.1);
+    assert!(screen.contains(&fl!("tui-add-more", count = 3)), "{screen}");
+}
+
+#[test]
+fn a_pinned_label_outside_the_five_takes_the_fifth_place() {
+    let names: Vec<(String, u64)> = (0..8).map(|n| (format!("l{n}"), 8 - n)).collect();
+    let names: Vec<(&str, u64)> = names.iter().map(|(n, o)| (n.as_str(), *o)).collect();
+    let mut f = adding(&names);
+    let Modal::Input(mut input) = f.app.take_modal() else {
+        panic!("the input is open");
+    };
+    input
+        .draft_mut()
+        .expect("the draft")
+        .pinned
+        .push("l7".into());
+    f.app.open(Modal::Input(input));
+    render(&mut f.app, SIZE.0, SIZE.1);
+    assert_eq!(toggles(&f), ["l0", "l1", "l2", "l3", "l7"]);
+}
+
+#[test]
+fn a_label_looks_like_a_label_of_a_task_and_checking_it_adds_a_tick_in_the_room_it_has() {
+    let mut f = adding(&[("bug", 3), ("docs", 2)]);
+    let screen = render(&mut f.app, SIZE.0, SIZE.1);
+    assert!(!screen.contains('·'), "{screen}");
+    let rect = |f: &Fixture, name: &str| {
+        (f.app.frame_map().add_chips.iter())
+            .find(|(_, chip)| *chip == Chip::Label(name.into()))
+            .map(|(rect, _)| *rect)
+            .expect("drawn")
+    };
+    let (bug, docs) = (rect(&f, "bug"), rect(&f, "docs"));
+    // A box with a space on each side, in the label's own color, checked or not.
+    assert_eq!(bug.width, 5);
+    assert_eq!(docs.x, bug.right() + 1);
+    to_first_toggle(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    let screen = render(&mut f.app, SIZE.0, SIZE.1);
+    assert!(screen.contains("✓ bug"), "{screen}");
+    let (checked, next) = (rect(&f, "bug"), rect(&f, "docs"));
+    assert_eq!(checked.width, 7);
+    assert_eq!(next.x, checked.right() + 1);
+    assert_eq!(next.y, bug.y);
 }

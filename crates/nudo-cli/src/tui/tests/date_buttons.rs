@@ -135,15 +135,45 @@ fn an_empty_title_with_only_a_date_adds_nothing() {
 }
 
 #[test]
-fn esc_tab_and_shift_tab_go_back_to_the_text_without_closing_it() {
-    for code in [KeyCode::Esc, KeyCode::Tab, KeyCode::BackTab] {
-        let mut f = adding("x");
+fn esc_goes_back_to_the_text_without_closing_it() {
+    let mut f = adding("x");
+    press(&mut f, KeyCode::Tab);
+    assert_eq!(focus(&f), Some(Chip::Today));
+    press(&mut f, KeyCode::Esc);
+    assert_eq!(focus(&f), None);
+    assert!(matches!(f.app.modal(), Modal::Input(_)));
+}
+
+#[test]
+fn tab_walks_every_button_and_closes_the_ring_at_the_text() {
+    let mut f = adding("x");
+    let chips = Chip::dates();
+    for chip in &chips {
         press(&mut f, KeyCode::Tab);
-        assert_eq!(focus(&f), Some(Chip::Today));
-        press(&mut f, code);
-        assert_eq!(focus(&f), None, "{code:?}");
-        assert!(matches!(f.app.modal(), Modal::Input(_)));
+        assert_eq!(focus(&f).as_ref(), Some(chip));
     }
+    press(&mut f, KeyCode::Tab);
+    assert_eq!(focus(&f), None);
+    assert!(matches!(f.app.modal(), Modal::Input(_)));
+}
+
+#[test]
+fn shift_tab_goes_from_the_text_to_the_last_button_and_back_to_the_text_from_the_first() {
+    let mut f = adding("x");
+    let chips = Chip::dates();
+    press(&mut f, KeyCode::BackTab);
+    assert_eq!(focus(&f).as_ref(), chips.last());
+    for chip in chips.iter().rev().skip(1) {
+        press(&mut f, KeyCode::BackTab);
+        assert_eq!(focus(&f).as_ref(), Some(chip));
+    }
+    press(&mut f, KeyCode::BackTab);
+    assert_eq!(focus(&f), None);
+    assert!(matches!(f.app.modal(), Modal::Input(_)));
+}
+
+#[test]
+fn esc_closes_the_input_from_the_text() {
     // From the text, esc closes as it always did.
     let mut f = adding("x");
     press(&mut f, KeyCode::Esc);
@@ -350,4 +380,60 @@ fn the_row_is_drawn_at_every_height_that_has_room() {
 #[test]
 fn the_english_words_are_read_as_the_days_they_name() {
     super::language::date_buttons_parse();
+}
+
+/// The style of the cell where the button `chip` starts, one in from its edge.
+fn style_of(f: &mut Fixture, chip: &Chip) -> ratatui::style::Style {
+    let (rect, _) = (f.app.frame_map().add_chips.iter())
+        .find(|(_, c)| c == chip)
+        .cloned()
+        .expect("drawn");
+    let mut terminal =
+        ratatui::Terminal::new(ratatui::backend::TestBackend::new(SIZE.0, SIZE.1)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let buf = terminal.backend().buffer().clone();
+    let cell = &buf[(rect.x + 1, rect.y)];
+    ratatui::style::Style::new()
+        .fg(cell.fg)
+        .bg(cell.bg)
+        .add_modifier(cell.modifier)
+}
+
+#[test]
+fn the_focused_button_blinks_between_the_selection_and_its_own_look() {
+    use crate::tui::shared::anim::BlinkPhase;
+    use ratatui::style::Modifier;
+    let mut f = adding("x");
+    let plain = style_of(&mut f, &Chip::Today);
+    press(&mut f, KeyCode::Tab);
+    f.app.set_blink_phase(BlinkPhase::On);
+    let on = style_of(&mut f, &Chip::Today);
+    f.app.set_blink_phase(BlinkPhase::Off);
+    let off = style_of(&mut f, &Chip::Today);
+    assert_ne!(on, off);
+    assert_ne!(on, plain);
+    assert_ne!(off, plain);
+    assert!(off.add_modifier.contains(Modifier::UNDERLINED));
+    assert!(!plain.add_modifier.contains(Modifier::UNDERLINED));
+    assert!(!on.add_modifier.contains(Modifier::SLOW_BLINK));
+    // The button keeps its own background while it is in its own look.
+    assert_eq!(off.bg, plain.bg);
+}
+
+#[test]
+fn the_loop_wakes_for_the_blink_only_while_a_button_has_the_focus() {
+    let mut f = adding("x");
+    let now = std::time::Instant::now();
+    assert!(f.app.blink_wait(now).is_none());
+    press(&mut f, KeyCode::Tab);
+    assert!(f.app.blink_wait(now).is_some());
+    // A new phase asks for a frame, and none is asked for once the text has the focus.
+    let later = now + crate::tui::shared::anim::BLINK_HALF;
+    assert!(f.app.blink_tick(later));
+    press(&mut f, KeyCode::Esc);
+    assert!(f.app.blink_wait(now).is_none());
+    assert!(
+        !f.app
+            .blink_tick(later + crate::tui::shared::anim::BLINK_HALF)
+    );
 }

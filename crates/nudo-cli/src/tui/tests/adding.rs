@@ -184,16 +184,22 @@ fn painted(app: &mut App, width: u16, height: u16) -> Buffer {
 }
 
 #[test]
-fn the_draft_does_not_dim_the_panels() {
+fn the_draft_dims_what_is_around_it_but_not_itself_nor_the_footer() {
     let mut f = fixture();
     let before = painted(&mut f.app, 100, 30);
     f.app.handle_key(key(KeyCode::Char('a')));
     assert!(!f.app.modal().dims_main());
+    assert!(f.app.modal().dims_around_draft());
     let after = painted(&mut f.app, 100, 30);
-    // The sidebar and the header are as they were.
+    // The sidebar and the header are dimmed.
     for (x, y) in [(5, 8), (5, 12), (60, 0)] {
-        assert_eq!(after[(x, y)], before[(x, y)], "at {x},{y}");
+        assert_ne!(after[(x, y)], before[(x, y)], "at {x},{y}");
     }
+    // The draft keeps the colors of its buttons, and the footer's band its surface.
+    let theme = f.app.chrome().theme();
+    let (rect, _) = f.app.frame_map().add_chips[0].clone();
+    assert_eq!(after[(rect.x + 1, rect.y)].bg, theme.quiet_pill(true).0);
+    assert_eq!(after[(0, 28)].bg, theme.popup());
 }
 
 #[test]

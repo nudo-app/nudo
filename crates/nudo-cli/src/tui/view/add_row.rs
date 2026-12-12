@@ -9,7 +9,7 @@ use nudo_core::config::Density;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span, Text};
 
-use super::footer_chips::{Placed, chip_line, chip_rows, label_rows, more_after_dates};
+use super::footer_chips::{Look, Placed, chip_line, chip_rows, label_rows, more_after_dates};
 use super::pills::Pill;
 use super::row_layout::{
     ListItem, ListRows, PROJECT_SEPARATOR, RowContext, ids_width, left_width, pill_room, title_left,
@@ -63,6 +63,7 @@ impl DraftLayout {
         DraftDrawn {
             drawn: self.drawn,
             text: at(text),
+            area: at(Rect::new(0, 0, area.width, to_u16(self.height))),
             chips: (self.chips.iter())
                 .map(|(rect, chip)| (at(*rect), chip.clone()))
                 .collect(),
@@ -157,6 +158,7 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
         icons,
         ids,
         global,
+        blink,
         ..
     } = rows.context;
     // After the check go the project, in the views that mix them, and the room of the id.
@@ -173,6 +175,7 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
     prompt.push(Span::raw(" ".repeat(ids_width(ids))));
     let shape = Shape {
         theme,
+        look: Look { icons, blink },
         indent: if draft.depth == 0 {
             INDENT
         } else {
@@ -192,11 +195,13 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
 pub(super) fn subtask(
     input: &Input,
     (theme, ids): (Theme, bool),
+    look: Look,
     width: usize,
     height: usize,
 ) -> DraftLayout {
     let shape = Shape {
         theme,
+        look,
         indent: SUBTASK_INDENT,
         branch: Branch::None,
         bar: false,
@@ -212,6 +217,8 @@ pub(super) fn subtask(
 /// selection bar or not, in how much room.
 struct Shape {
     theme: Theme,
+    /// How the buttons are drawn.
+    look: Look,
     /// The columns after the first that the text hangs from.
     indent: usize,
     /// Where the row sits in the tree of its parent's subtasks: its elbow before the check
@@ -227,6 +234,7 @@ struct Shape {
 fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape) -> DraftLayout {
     let Shape {
         theme,
+        look,
         indent,
         branch,
         bar,
@@ -288,7 +296,13 @@ fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape)
     let mut chips = Vec::new();
     for row in placed {
         let at = to_u16(lines.len());
-        lines.push(chip_line(theme, input, row, (at, indent), &mut chips));
+        lines.push(chip_line(
+            (theme, look),
+            input,
+            row,
+            (at, indent),
+            &mut chips,
+        ));
     }
     let cursor = input.chip_focus().is_none().then_some((
         usize::from(shown.cursor.0) + indent,

@@ -287,7 +287,17 @@ impl Theme {
     /// one; its own background stays. Without the terminal's background, the theme's guess
     /// at it stands in (see [`Self::background_guess`]).
     pub fn darkened(self, color: Color, fg: bool) -> Color {
-        const AMOUNT: f32 = 0.78;
+        self.darkened_by(color, fg, 0.78)
+    }
+
+    /// `color` as [`Self::darkened`] has it but by a lighter share, for what the draft of a
+    /// new task leaves around it (ADR 0145): the list stays in sight.
+    pub fn draft_dimmed(self, color: Color, fg: bool) -> Color {
+        self.darkened_by(color, fg, 0.45)
+    }
+
+    /// `color` by `amount` of the way to the terminal's background.
+    fn darkened_by(self, color: Color, fg: bool, amount: f32) -> Color {
         // Only the terminal's own colors have no RGB. Its text color is not known: the faint
         // one stands in for it. Its background stays.
         let rgb = match color_rgb(color) {
@@ -298,7 +308,7 @@ impl Theme {
             },
             None => return color,
         };
-        self.toward_background(rgb, AMOUNT)
+        self.toward_background(rgb, amount)
     }
 
     /// The color of a heatmap cell at `level` (1 to 4): the accent moved toward the background,
@@ -1162,6 +1172,16 @@ mod tests {
             light.darkened(Color::Rgb(0, 0, 0), true),
             Color::Rgb(195, 195, 195)
         );
+    }
+
+    #[test]
+    fn the_draft_dims_less_than_a_popup_and_more_than_nothing() {
+        let theme = Theme::new(false, true).with_background((0, 0, 0));
+        let color = Color::Rgb(200, 100, 50);
+        let dimmed = theme.draft_dimmed(color, true);
+        assert_eq!(dimmed, Color::Rgb(110, 55, 28));
+        assert_ne!(dimmed, color);
+        assert_ne!(dimmed, theme.darkened(color, true));
     }
 
     #[test]

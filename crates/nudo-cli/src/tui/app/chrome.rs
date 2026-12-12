@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use nudo_core::config::Density;
 use nudo_core::model::Task;
 
-use super::{App, Focus, Row};
+use super::{App, Focus, Modal, Row};
 use crate::theme::Loaded;
 use crate::tui::shared::anim::{self, BlinkPhase};
 use crate::tui::shared::live::Offline;
@@ -448,10 +448,17 @@ impl App {
         self.chrome.set_key_hints(key_hints);
     }
 
-    /// Moves the blink to `now`; whether the frame changes, which it does only if a task
+    /// Moves the blink to `now`; whether the frame changes, which it does only if something
     /// that blinks is shown.
-    pub(super) fn blink_tick(&mut self, now: Instant) -> bool {
-        self.chrome.tick_blink(now) && self.has_blinking_task()
+    pub(in crate::tui) fn blink_tick(&mut self, now: Instant) -> bool {
+        self.chrome.tick_blink(now) && self.has_blinking()
+    }
+
+    /// Whether something shown blinks: a task's stage, or the button of the new-task draft
+    /// that has the focus.
+    fn has_blinking(&self) -> bool {
+        self.has_blinking_task()
+            || matches!(self.modal(), Modal::Input(input) if input.chip_focus().is_some())
     }
 
     /// Whether an open task in the list's rows, the open task or one of its subtasks in the
@@ -483,10 +490,9 @@ impl App {
                 .is_some_and(|open| blinks(open) || self.subtasks(open.id).into_iter().any(blinks))
     }
 
-    /// Until the next phase of the blink, when a task shown blinks.
+    /// Until the next phase of the blink, when something shown blinks.
     pub fn blink_wait(&self, now: Instant) -> Option<Duration> {
-        self.has_blinking_task()
-            .then(|| self.chrome.blink_wait(now))
+        self.has_blinking().then(|| self.chrome.blink_wait(now))
     }
 
     /// What `i` does: shows or hides the short id of the tasks.

@@ -85,8 +85,8 @@ What follows, good and bad, including what is not built yet.
 | [0040](0040-a-comment-carries-the-name-of-whoever-writes-it.md) | A comment carries the name of whoever writes it | 2026-11-15 | Accepted; amends 0030 |
 | [0041](0041-a-comment-body-can-be-edited.md) | A comment body can be edited | 2026-11-15 | Accepted; amends decision 2 of 0030 |
 | [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) | The new-task input captures the mouse for its date buttons | 2026-11-16 | Accepted, amended by 0043, 0086, 0130 and 0138; refines 0036 |
-| [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) | The new-task input offers the project's labels as toggles | 2026-11-16 | Accepted, amended by 0044 and 0138; amends 0042 |
-| [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) | The new-task input opens the labels popup from a «more…» button | 2026-11-16 | Accepted, amended by 0138; amends 0043 |
+| [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) | The new-task input offers the project's labels as toggles | 2026-11-16 | Accepted, amended by 0044, 0138 and 0145; amends 0042 |
+| [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) | The new-task input opens the labels popup from a «more…» button | 2026-11-16 | Accepted, amended by 0138 and 0145; amends 0043 |
 | [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047, 0055, 0061, 0077, 0129 and 0132 |
 | [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted, amended by 0094 and 0104; amends 0038 and 0039 |
 | [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045, amended by 0087, 0089, 0092 and 0110 |
@@ -180,10 +180,11 @@ What follows, good and bad, including what is not built yet.
 | [0135](0135-the-open-stages-visible-name-is-translated.md) | The `open` stage's visible name is translated | 2026-12-12 | Accepted; amends 0081 |
 | [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md) | Closing the last open question sends the task to `open` | 2026-12-12 | Accepted; amends 0103 and 0114 |
 | [0137](0137-a-stages-colour-can-be-a-tone-or-a-role-of-the-theme.md) | A stage's colour can be a tone or a role of the theme | 2026-12-12 | Accepted; amends 0112, 0132 and 0081 |
-| [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md) | The new task is typed in a draft row of the list where it will appear | 2026-12-12 | Accepted, amended by 0139 and 0143; amends 0042, 0043, 0044 and 0130 |
-| [0139](0139-the-new-subtask-is-typed-in-a-draft-row-of-the-detail.md) | The new subtask is typed in a draft row of the detail | 2026-12-12 | Accepted; amends 0138; amended by 0140 |
+| [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md) | The new task is typed in a draft row of the list where it will appear | 2026-12-12 | Accepted, amended by 0139, 0143 and 0145; amends 0042, 0043, 0044 and 0130 |
+| [0139](0139-the-new-subtask-is-typed-in-a-draft-row-of-the-detail.md) | The new subtask is typed in a draft row of the detail | 2026-12-12 | Accepted; amends 0138; amended by 0140 and 0145 |
 | [0140](0140-the-subtask-draft-goes-where-the-subtask-lands-and-closes-once-saved.md) | The subtask draft goes where the subtask lands and closes once saved | 2026-12-12 | Accepted, amended by 0143; amends 0139 |
 | [0141](0141-what-the-tui-state-may-ask-the-system.md) | What the TUI's state may ask the system | 2026-12-12 | Accepted; amends 0035 and 0080 |
 | [0142](0142-waiting-is-dimmed-and-never-a-stage-colour.md) | Waiting is dimmed and never a stage colour | 2026-12-12 | Accepted; amends 0076 |
 | [0143](0143-a-on-a-subtask-in-the-list-adds-a-sibling.md) | `a` on a subtask in the list adds a sibling | 2026-12-12 | Accepted; amends 0138 and 0140 |
 | [0144](0144-labels-are-renamed-recoloured-and-deleted-by-id.md) | Labels are renamed, recoloured and deleted by id | 2026-12-12 | Accepted; amends 0029 |
+| [0145](0145-the-draft-buttons-are-label-pills-that-blink-when-focused.md) | The new-task draft's buttons are label pills that blink when focused | 2026-12-12 | Accepted; amends 0043, 0044, 0138 and 0139 |

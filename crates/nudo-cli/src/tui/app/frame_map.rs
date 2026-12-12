@@ -48,6 +48,9 @@ pub struct FrameMap {
     /// The buttons of the row below the draft of a new task, in the order of the row, when
     /// the list or the detail drew it.
     pub add_chips: Vec<(Rect, Chip)>,
+    /// Where the whole draft row of a new task is, its buttons included, when the list or
+    /// the detail drew it: what the dimming around it leaves alone.
+    pub draft_area: Option<Rect>,
     /// There is room for the detail beside the list, so opening a task leaves the
     /// focus in the list.
     pub beside: bool,
@@ -180,6 +183,8 @@ pub struct DraftDrawn {
     pub drawn: InputDrawn,
     /// Where the rows of its text are on screen.
     pub text: Rect,
+    /// Where the whole row is on screen, its buttons included.
+    pub area: Rect,
     /// Where its buttons are on screen, in the order of the rows.
     pub chips: Vec<(Rect, Chip)>,
     /// Where its text cursor is, unless a button has the focus.
@@ -194,6 +199,7 @@ impl FrameMap {
         };
         self.input = Some(draft.drawn);
         self.input_area = Some(draft.text);
+        self.draft_area = Some(draft.area);
         self.add_chips = draft.chips;
         self.text_cursor = draft.cursor;
     }

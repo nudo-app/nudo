@@ -424,6 +424,12 @@ impl Modal {
         }
     }
 
+    /// Whether what is around the draft of a new task dims, though not the draft itself, by
+    /// a lighter share than a popup's (ADR 0145): true only for the draft being typed.
+    pub fn dims_around_draft(&self) -> bool {
+        matches!(self, Self::Input(input) if input.is_draft())
+    }
+
     /// Whether it is the new-task input, the one input that has buttons to click.
     #[cfg(test)]
     pub fn is_add_input(&self) -> bool {

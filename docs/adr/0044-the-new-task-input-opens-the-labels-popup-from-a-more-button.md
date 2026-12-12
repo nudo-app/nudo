@@ -1,6 +1,6 @@
 # 0044. The new-task input opens the labels popup from a «more…» button
 
-- Status: Accepted, amended by [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md); amends decisions 3 and 4 of [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md)
+- Status: Accepted, amended by [0145](0145-the-draft-buttons-are-label-pills-that-blink-when-focused.md) §2, [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md); amends decisions 3 and 4 of [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md)
 - Date: 2026-11-16
 
 ## Context

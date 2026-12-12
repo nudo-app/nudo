@@ -284,9 +284,10 @@ fn input_key(app: &mut App, mut input: Input, key: KeyEvent) -> Option<Effect> {
 
 /// A key for the row of buttons below the new-task input, which the last frame drew
 /// (`FrameMap::add_chips`). Returns whether the row took it: `tab` goes there from the
-/// text, and from the focused button the arrows walk the row, `space` applies the button,
-/// `esc`, `tab` and `shift+tab` go back to the text, and a character goes back to the text
-/// and is typed there. `enter` is left to the text, which adds the task.
+/// text, `shift+tab` from the text goes to the last button, and from the focused button
+/// the arrows walk the row, `tab` and `shift+tab` go to the next or the previous one (the
+/// ring closes at the text), `space` applies the button, `esc` goes back to the text, and
+/// a character goes back to the text and is typed there. `enter` is left to the text, which adds the task.
 fn row_key(app: &App, input: &mut Input, key: KeyEvent) -> bool {
     let chips = &app.frame_map().add_chips;
     // A button that is not on screen cannot hold the focus.
@@ -299,17 +300,31 @@ fn row_key(app: &App, input: &mut Input, key: KeyEvent) -> bool {
         .modifiers
         .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
     let Some(focus) = focus else {
-        let first = chips.first().map(|(_, chip)| chip.clone());
-        if key.code == KeyCode::Tab && plain && first.is_some() {
-            input.focus_chip(first);
+        let edge = match key.code {
+            KeyCode::Tab => chips.first(),
+            KeyCode::BackTab => chips.last(),
+            _ => None,
+        };
+        if let Some((_, chip)) = edge.filter(|_| plain) {
+            input.focus_chip(Some(chip.clone()));
             return true;
         }
         return false;
     };
     match key.code {
         KeyCode::Enter => false,
-        KeyCode::Esc | KeyCode::Tab | KeyCode::BackTab => {
+        KeyCode::Esc => {
             input.focus_chip(None);
+            true
+        }
+        KeyCode::Tab | KeyCode::BackTab => {
+            let at = chips.iter().position(|(_, chip)| *chip == focus);
+            let to = match (key.code, at) {
+                (KeyCode::Tab, Some(i)) => chips.get(i + 1),
+                (_, Some(i)) => i.checked_sub(1).and_then(|before| chips.get(before)),
+                (_, None) => None,
+            };
+            input.focus_chip(to.map(|(_, chip)| chip.clone()));
             true
         }
         KeyCode::Char(' ') if plain => {
