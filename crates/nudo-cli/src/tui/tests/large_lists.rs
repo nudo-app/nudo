@@ -5,8 +5,11 @@
 //! debug build is about 11 times slower, and its numbers mean nothing):
 //!
 //! ```text
-//! cargo test -p nudo-cli --release --all-features -- --ignored frame_time --nocapture
+//! cargo test -p nudo-cli --release --all-features --locked --bin nudo -- --ignored frame_time --nocapture --test-threads=1
 //! ```
+//!
+//! The `bench` job of the CI runs it on pull requests that touch `tui/` and by hand,
+//! without blocking the merge.
 
 use std::time::{Duration, Instant};
 

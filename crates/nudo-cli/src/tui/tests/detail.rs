@@ -1,10 +1,15 @@
 //! The task detail: how it lays out, and how long a frame of it takes.
 //!
-//! [`detail_frame_time`] is a benchmark, ignored by default. Run it in a release build only:
+//! [`detail_frame_time`] is a benchmark, ignored by default, and so are the other frame
+//! benchmarks (`long_detail_frame_time`, [`detail_key_frame_time`]). Run them in a release
+//! build only, one at a time so that they are not measured together:
 //!
 //! ```text
-//! cargo test -p nudo-cli --release --all-features -- --ignored detail_frame_time --nocapture
+//! cargo test -p nudo-cli --release --all-features --locked --bin nudo -- --ignored frame_time --nocapture --test-threads=1
 //! ```
+//!
+//! The `bench` job of the CI runs that command on pull requests that touch `tui/` and by
+//! hand, without blocking the merge: the table stays in its log.
 
 use ratatui::buffer::Buffer;
 
@@ -801,6 +806,80 @@ fn long_detail_frame_time() {
         cfg!(debug_assertions) || over.is_empty(),
         "a frame with a 900-line note takes over {FRAME_BUDGET_MS} ms with {over:?}"
     );
+}
+
+/// `j` and the frame after it with the detail open beside the list: each `j` changes the
+/// open task, so each frame lays out another note. 5,000 tasks, 300-line notes on the first
+/// ones, which are the ones the keys go through.
+#[test]
+#[ignore = "a benchmark: run it in release, see the module docs"]
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a benchmark whose output is its timing"
+)]
+fn detail_key_frame_time() {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    if cfg!(debug_assertions) {
+        eprintln!(
+            "warning: this is a debug build; the numbers mean nothing. Run it with --release."
+        );
+    }
+    let mut app = seeded(5_000);
+    let ids: Vec<TaskId> = app
+        .rows()
+        .iter()
+        .filter_map(|row| {
+            if let Row::Task { id, .. } = row {
+                Some(*id)
+            } else {
+                None
+            }
+        })
+        .take(WARM_UP + FRAMES + 1)
+        .collect();
+    let mut tasks = app.data().tasks().to_vec();
+    for task in tasks.iter_mut().filter(|t| ids.contains(&t.id)) {
+        task.notes_md = long_notes(300);
+    }
+    set_tasks(&mut app, tasks);
+    select(&mut app, ids[0]);
+    app.handle_key(key(KeyCode::Right));
+    // Back to the list with the task still open beside it, so that `j` moves the selection.
+    app.handle_key(key(KeyCode::Left));
+    assert_eq!(app.focus(), Focus::List);
+    assert_eq!(app.open_task().map(|t| t.id), Some(ids[0]));
+
+    let mut terminal = Terminal::new(TestBackend::new(WIDTH, HEIGHT)).unwrap();
+    timed_frame(&mut terminal, &mut app);
+    let mut step = |app: &mut App| {
+        let start = std::time::Instant::now();
+        app.handle_key(key(KeyCode::Down));
+        draw(&mut terminal, app);
+        start.elapsed()
+    };
+    for _ in 0..WARM_UP {
+        step(&mut app);
+    }
+    let before = app.open_task().map(|t| t.id);
+    let (median, max) = stats((0..FRAMES).map(|_| step(&mut app)).collect());
+    assert_ne!(
+        app.open_task().map(|t| t.id),
+        before,
+        "each j opens another task"
+    );
+    println!(
+        "detail_key_frame_time: {WIDTH}x{HEIGHT}, 5000 tasks, the detail open beside the list \
+         with 300-line notes; j + frame, median / max of {FRAMES}: {median:.3} / {max:.3} ms"
+    );
+    if !cfg!(debug_assertions) {
+        assert!(
+            median < FRAME_BUDGET_MS,
+            "j and a frame of the detail take {median:.3} ms, over {FRAME_BUDGET_MS} ms"
+        );
+    }
 }
 
 /// A task with a quote in its notes and in a comment, opened in a detail `width` columns

@@ -20,7 +20,10 @@ jobs:
   # types and their fixtures (ADR 0067) are checked by a Rust test, so a hand
   # edit of them still runs Rust. Flutter runs if app/ or this file changes (a
   # change of a type in crates/ regenerates files under app/, so it runs too).
-  # Anything that is not a pull request runs both.
+  # Anything that is not a pull request runs both. `tui` is the exception: only
+  # a pull request that touches crates/nudo-cli/src/tui/ sets it (the frame
+  # benchmarks), and `both()` leaves it false, so a push to arch does not run
+  # them; the bench job also runs by hand.
   changes:
     if: github.event_name != 'schedule'
     runs-on: docker
@@ -28,6 +31,7 @@ jobs:
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       flutter: ${{ steps.filter.outputs.flutter }}
+      tui: ${{ steps.filter.outputs.tui }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,6 +46,7 @@ jobs:
           both() {
             echo "rust=true" >> "$GITHUB_OUTPUT"
             echo "flutter=true" >> "$GITHUB_OUTPUT"
+            echo "tui=false" >> "$GITHUB_OUTPUT"
             exit 0
           }
           [ "$EVENT" = pull_request ] || both
@@ -51,6 +56,7 @@ jobs:
           echo "$files"
           rust=false
           flutter=false
+          tui=false
           for f in $files; do
             case $f in
               app/packages/nudo_api/lib/src/wire/* | app/packages/nudo_api/test/fixtures/wire/*)
@@ -62,11 +68,16 @@ jobs:
                 rust=true
                 flutter=true
                 ;;
+              crates/nudo-cli/src/tui/*)
+                rust=true
+                tui=true
+                ;;
               *) rust=true ;;
             esac
           done
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "flutter=$flutter" >> "$GITHUB_OUTPUT"
+          echo "tui=$tui" >> "$GITHUB_OUTPUT"
 
   rust:
     needs: changes
@@ -313,6 +324,33 @@ jobs:
           set -eu
           (cd app/packages/nudo_api && dart test)
           (cd app && flutter test)
+
+  # The frame benchmarks of the TUI (`frame_time` in crates/nudo-cli/src/tui/tests/):
+  # ignored tests that time a frame in a release build against the budgets in the
+  # code. On pull requests that touch tui/ and by hand. Not in check's needs and
+  # continue-on-error, so a slow runner never blocks a merge; the table stays in
+  # the log. One test thread, so that no two are measured at the same time.
+  bench:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.tui == 'true'
+    runs-on: docker
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain from rust-toolchain.toml
+        run: |
+          set -eu
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+          "$HOME/.cargo/bin/rustc" -Vv
+      - uses: https://github.com/Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: |
+            . -> target
+      - name: Frame benchmarks
+        continue-on-error: true
+        run: cargo test -p nudo-cli --release --all-features --locked --bin nudo -- --ignored frame_time --nocapture --test-threads=1
 
   # The gate. Main's protection requires the status "ci / check", and a job
   # that is skipped reports no status, so this one always runs and decides:
