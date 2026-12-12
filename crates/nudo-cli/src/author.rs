@@ -64,7 +64,10 @@ mod tests {
     #[test]
     fn the_gecos_field_gives_the_name_before_the_first_comma() {
         assert_eq!(full_name("Diego,,,", "xleon"), "Diego");
-        assert_eq!(full_name("  Diego León , Room 3", "xleon"), "Diego León");
+        assert_eq!(
+            full_name("  Diego Example , Room 3", "xleon"),
+            "Diego Example"
+        );
         assert_eq!(full_name("xleon", "xleon"), "");
         assert_eq!(full_name("xleon,,,", "xleon"), "");
         assert_eq!(full_name("", "xleon"), "");

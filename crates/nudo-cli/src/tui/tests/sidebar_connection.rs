@@ -91,7 +91,7 @@ fn the_connection_takes_the_color_of_its_state() {
         let buffer = terminal.backend().buffer();
         let (x, y) = (0..HEIGHT)
             .flat_map(|y| (0..view::SIDEBAR_WIDTH).map(move |x| (x, y)))
-            .find(|&(x, y)| buffer[(x, y)].symbol() == "m" && buffer[(x + 1, y)].symbol() == "i")
+            .find(|&(x, y)| buffer[(x, y)].symbol() == "h" && buffer[(x + 1, y)].symbol() == "o")
             .expect("the server's name");
         assert_eq!(buffer[(x, y)].fg, color, "{live:?}");
     }
