@@ -1,7 +1,7 @@
-# Texte visible de `nudo` en français (traduction automatique, pas encore relue par
-# des francophones). Un message absent ici s'affiche en anglais.
+# Texte visible de `nudo` en français, relu message par message. Un message absent ici
+# s'affiche en anglais. On s'adresse à l'utilisateur avec « vous ».
 # Termes fixes : tâche, sous-tâche, projet, boîte de réception (inbox), terminée /
-# ouverte, échéance, en retard, sauvegarde, notes.
+# ouverte, échéance, en retard, sauvegarde, notes, étape, usine (factory), appairage.
 # Les indices du pied de page sont courts : ils se disputent la largeur du terminal.
 
 ## Shared
@@ -25,7 +25,7 @@ cli-comments-heading = Commentaires
 cli-no-comments = Aucun commentaire.
 cli-no-notes-history = Aucune version antérieure des notes.
 cli-notes-chars = { $count ->
-        [one] 1 caractère
+        [one] { $count } caractère
        *[other] { $count } caractères
     }
 cli-notes-no-version = la tâche { $task } n'a pas de version { $seq } de ses notes
@@ -37,24 +37,24 @@ cli-comment-deleted = Commentaire { $id } supprimé
 cli-comment-edited = Commentaire { $id } modifié
 # Under a reply's header in `nudo comment ls` and `nudo show`: the comment it answers.
 # `$id` is its short ID, `$author` who wrote it, `$excerpt` the start of its text.
-cli-reply-to = ↳ à #{ $id } : «{ $excerpt }»
-cli-reply-to-author = ↳ à #{ $id } · { $author } : «{ $excerpt }»
+cli-reply-to = ↳ à #{ $id } : « { $excerpt } »
+cli-reply-to-author = ↳ à #{ $id } · { $author } : « { $excerpt } »
 cli-reply-to-missing = ↳ à #{ $id }
 # Last line of a question: whether it still waits. `$answer` is the start of the reply.
 cli-question-open = question · sans réponse
-cli-question-answered = question · réponse : «{ $answer }»
+cli-question-answered = question · réponse : « { $answer } »
 cli-question-withdrawn = question · retirée
 # Notice in `nudo show`: `$count` questions of the task have no answer.
 cli-open-questions =
     { $count ->
-        [one] 1 question sans réponse
+        [one] { $count } question sans réponse
        *[other] { $count } questions sans réponse
     }
 # `nudo comment withdraw`: `$id` is the question as the user named it.
 cli-comment-withdrawn = Question { $id } retirée
 # `nudo edit --stage` on a task with open questions: `$questions` lists their short IDs.
 error-open-questions = la tâche { $task } a des questions ouvertes ({ $questions })
-cli-hint-open-questions = réponds avec `nudo comment add <tâche> --reply-to <question>` ou retire la question avec `nudo comment withdraw <question>`
+cli-hint-open-questions = répondez avec `nudo comment add <tâche> --reply-to <question>` ou retirez la question avec `nudo comment withdraw <question>`
 cli-nothing-to-change = rien à modifier : utilisez --title, --due, --no-due, --notes, --append-notes, --prepend-notes, --parent, --no-parent, --project, --stage, --no-stage, --label ou --unlabel
 cli-parent-unsupported = le serveur est trop ancien pour changer la tâche parente ; mettez nudod à jour
 cli-subtask-moves-with-parent = une sous-tâche suit sa tâche parente
@@ -128,7 +128,7 @@ cli-linked = { $task } { $title } liée à { $url }
 # `nudo remote find` when no task links the item.
 cli-remote-find-none = Aucune tâche ne lie cet élément.
 # `nudo remote add`: heading of the list of the other tasks that link the item.
-cli-linked-also = Aussi lié par :
+cli-linked-also = Également lié par :
 cli-link-detached = Lien { $id } retiré
 error-ambiguous-link = le préfixe '{ $prefix }' correspond à plus d'un lien
 
@@ -163,9 +163,9 @@ cli-device-current = cet appareil
 cli-device-revoked = Appareil { $name } révoqué ({ $id })
 # Same, for a device that was not in the list, named as the user named it.
 cli-device-revoked-as-named = Appareil { $id } révoqué
-cli-device-revoked-current = C'était l'appareil que vous utilisez. Pour retrouver l'accès, créez un code sur le serveur avec `nudod device add` et associez cet appareil.
+cli-device-revoked-current = C'était l'appareil que vous utilisez. Pour retrouver l'accès, créez un code sur le serveur avec `nudod device add` et appairez cet appareil.
 # `nudo device add`: `$name` is the device name and `$when` the local date and time the code stops working.
-cli-pairing-code = Code d'appairage pour { $name }, valable une fois jusqu'au { $when } :
+cli-pairing-code = Code d'appairage pour { $name }, à usage unique, valable jusqu'au { $when } :
 cli-pairing-login = Sur le nouvel appareil, lancez :
 cli-pairing-scan = Ou scannez ce code QR avec l'app nudo :
 # `$server` is the URL this client uses for the server.
@@ -189,7 +189,7 @@ cli-hint-device-choose =
 # Same as `error-ambiguous`, for a device ID prefix (`nudo device revoke`).
 error-ambiguous-device = le préfixe '{ $prefix }' correspond à plus d'un appareil
 # `$device` is what the user typed: no active device has that name or ID.
-error-no-such-device = aucun appareil actif ne s'appelle ni n'a l'ID '{ $device }'
+error-no-such-device = aucun appareil actif n'a ce nom ni cet ID : '{ $device }'
 
 ## CLI: server
 
@@ -230,11 +230,11 @@ error-control-character-comment = un commentaire ne peut pas contenir de caract�
 error-control-character-author = l'auteur d'un commentaire ne peut pas contenir de caractères de contrôle (trouvé : { $char })
 error-control-character-device-name = le nom d'un appareil ne peut pas contenir de caractères de contrôle (trouvé : { $char })
 error-control-character-stage-name = le nom d'une étape ne peut pas contenir de caractères de contrôle (trouvé : { $char })
-error-unauthorized = cet appareil n'a pas de session valide : le jeton est absent ou inconnu (lance `nudo login`)
-error-session-revoked = la session de cet appareil a été révoquée (lance `nudo login` pour le réappairer)
+error-unauthorized = cet appareil n'a pas de session valide : le jeton est absent ou inconnu (lancez `nudo login`)
+error-session-revoked = la session de cet appareil a été révoquée (lancez `nudo login` pour le réappairer)
 error-invalid-code = ce code d'appairage n'est pas valide : il est peut-être faux, expiré ou déjà utilisé
-error-auth-disabled = ce serveur n'exige pas de session, il n'a donc pas d'appareils à appairer ni à lister (définis NUDO_TOKEN sur le serveur)
-error-too-many-attempts = trop de tentatives échouées depuis cette adresse : attends quelques minutes et réessaie
+error-auth-disabled = ce serveur n'exige pas de session, il n'a donc pas d'appareils à appairer ni à lister (définissez NUDO_TOKEN sur le serveur)
+error-too-many-attempts = trop de tentatives échouées depuis cette adresse : attendez quelques minutes et réessayez
 error-payload-too-large = la requête est trop volumineuse pour le serveur (la limite est de 1 Mio)
 
 cli-err-no-log-dir = aucun répertoire trouvé pour le journal de nudod ; définissez HOME
@@ -279,9 +279,9 @@ cli-backup-kept-value =
 cli-backup-last-error = Dernière erreur : { $error }
 cli-backup-index-rebuilt = Index de recherche reconstruit pour la dernière fois { $when }, après une vérification échouée
 cli-backup-only-here-no-folders =
-    Ces copies sont uniquement sur ce disque. Pour les garder ailleurs,
+    Ces sauvegardes se trouvent uniquement sur ce disque. Pour les garder ailleurs,
     faites pointer backup.dir vers un dossier synchronisé ou sauvegardé :
-cli-backup-only-here-folders = Ces copies sont uniquement sur ce disque. Dossiers synchronisés avec le cloud ici :
+cli-backup-only-here-folders = Ces sauvegardes se trouvent uniquement sur ce disque. Dossiers de cette machine synchronisés avec le cloud :
 cli-backup-use-one = Pour en utiliser un : nudo config set backup.dir "<dossier>/nudo"
 cli-hint-backup-enable = activez-les avec `nudo config set backup.enabled true`
 cli-size-bytes = { $size } o
@@ -295,12 +295,12 @@ cli-config-not-set = (non défini)
 cli-config-not-set-backup-dir = (non défini ; nudod utilise backups/ à côté de sa base de données)
 cli-config-from-env = { $value } (depuis { $env })
 cli-config-default = { $value } (par défaut)
-cli-config-saved = { $key } enregistrée.
+cli-config-saved = { $key } enregistré.
 cli-config-restarted = nudod local redémarré pour l'appliquer.
 cli-config-note-restart-yourself = Note : { $key } est lu par nudod et le démarrage automatique est désactivé : redémarrez vous-même le nudod local pour l'appliquer.
 cli-config-saved-not-applied = { $key } est enregistré dans le fichier de configuration, mais le nudod local ne l'a pas pris en compte.
 cli-config-unknown-keys-ignored = { $keys } : clés inconnues, ignorées (écrites par une autre version de nudo ?)
-cli-config-note-remote = Note : { $key } est lue par nudod, qui tourne sur { $server } ; définissez-la là-bas.
+cli-config-note-remote = Note : { $key } est lu par nudod, qui tourne sur { $server } ; définissez-le là-bas.
 cli-config-no-location = impossible de trouver l'emplacement du fichier de configuration ; définissez HOME ou NUDO_CONFIG
 cli-config-remote-is-a-list = Les serveurs distants forment une liste : `nudo login <url>` en ajoute un, l'onglet Réglages du tableau de bord permet de passer de l'un à l'autre et de les retirer, ou modifiez le fichier
 cli-config-unknown-key =
@@ -451,7 +451,7 @@ tui-link-state-merged = fusionné
 tui-link-state-deleted = supprimé
 tui-subtasks = Sous-tâches
 tui-notes = Notes
-tui-notes-empty = Aucune pour l'instant. Appuyez sur n pour écrire.
+tui-notes-empty = Aucune note pour l'instant. Appuyez sur n pour en écrire.
 tui-comments = Commentaires
 tui-comment-button = + commentaire
 
@@ -460,6 +460,7 @@ tui-comment-button = + commentaire
 tui-confirm-delete-project = Supprimer le projet { $name } et { $tasks } ? y/n
 tui-project-tasks =
     { $total ->
+        [0] ses 0 tâche
         [one] son unique tâche
        *[other] ses { $total } tâches
     } ({ $parts })
@@ -474,6 +475,7 @@ tui-confirm-delete-dependent = { $name } ne dépendra plus de cette tâche ? y/n
 tui-confirm-delete-task-subtasks = Supprimer la tâche { $name } et { $subtasks } ? y/n
 tui-task-subtasks =
     { $total ->
+        [0] ses 0 sous-tâche
         [one] son unique sous-tâche
        *[other] ses { $total } sous-tâches
     } ({ $parts })
@@ -552,12 +554,12 @@ tui-task-done = Terminée : { $title }
 tui-task-reopened = Rouverte : { $title }
 tui-task-added = Ajoutée { $id }
 tui-task-moved = Déplacée vers { $project }
-tui-task-nested = Maintenant sous-tâche de « { $parent } »
-tui-task-unnested = Maintenant une tâche de premier niveau
+tui-task-nested = Désormais sous-tâche de « { $parent } »
+tui-task-unnested = Désormais une tâche de premier niveau
 tui-task-deleted = Supprimée
 tui-project-renamed = Renommé en { $name }
 tui-project-deleted = Supprimé { $name }
-tui-delete-dropped = Suppression de { $name } non lancée : appuyez de nouveau sur Supprimer
+tui-delete-dropped = Suppression de { $name } non lancée : appuyez de nouveau sur del
 tui-due-set = Échéance { $date }
 tui-due-cleared = Échéance effacée
 tui-stage-open-set = Confiée aux agents (ouverte)
@@ -693,13 +695,13 @@ tui-help-next-view = Vue suivante / précédente
 tui-help-views = { tui-view-today }, { tui-view-upcoming }, { tui-view-all }, Boîte
 tui-help-home = Projet de départ
 tui-help-close = Fermer la tâche, effacer la recherche
-tui-help-links = Lien suivant / précédent ; entrée le suit
+tui-help-links = Lien suivant / précédent ; enter le suit
 tui-help-go-back = Revenir après un lien suivi
 tui-help-done = Terminer / rouvrir
 tui-help-open = Confier aux agents / reprendre
 tui-help-fold = Replier sous-tâches ou section (⏵ ⏷ ⏶)
-tui-help-add = Ajouter tâche (@ven : échéance)
-tui-help-edit = Modifier titre (détail : commentaire ; latérale : nom)
+tui-help-add = Ajouter tâche ou sous-tâche (@ven : échéance)
+tui-help-edit = Modifier titre (détail : commentaire ; barre latérale : nom)
 tui-help-due = Échéance : aujourd'hui, ven, +3d…
 tui-help-due-today = Échéance aujourd'hui
 tui-help-postpone = Reporter d'un jour
@@ -711,7 +713,7 @@ tui-help-move-task = Déplacer vers tâche ou projet
 tui-help-depend = Dépendre d'une autre tâche
 tui-help-labels = Ajouter/retirer des étiquettes (tâche ouverte : aussi l)
 tui-help-label-filter = Filtrer par étiquettes (esc le retire)
-tui-help-delete = Supprimer (latérale : projet)
+tui-help-delete = Supprimer (barre latérale : projet)
 tui-help-reorder = Descendre / monter la tâche
 tui-help-undo = Annuler le dernier changement
 tui-help-cycle-done = Terminées : aujourd'hui/hier, toutes, aucune…
@@ -743,7 +745,7 @@ theme-detail-task-link = `{ $key }` a besoin d'un `fg` ou de l'un de `bold`, `it
 theme-error-no-file = le fichier n'existe pas
 cli-theme-embedded = { $name } (intégré)
 cli-theme-user = { $name } ({ $path })
-cli-theme-replaces = { $name } ({ $path }, remplace celui intégré)
+cli-theme-replaces = { $name } ({ $path }, remplace le thème intégré)
 cli-theme-valid = { $path } : le thème est valide
 
 ## Task stages
@@ -758,7 +760,7 @@ stage-unknown = inconnue
 
 tui-help-dashboard = Tableau de bord (⚙)
 tui-dashboard-tab-labels = Étiquettes
-tui-dashboard-tab-stats = Statistiques
+tui-dashboard-tab-stats = Stats
 tui-dashboard-tab-factory = Usine
 tui-dashboard-tab-settings = Réglages
 tui-dashboard-tab-about = À propos
@@ -785,8 +787,8 @@ tui-settings-density-comfortable = confortable
 tui-settings-on = oui
 tui-settings-off = non
 tui-settings-fixed-by-env = fixé par { $var }
-tui-settings-fixed-status = { $var } est définie dans l’environnement, elle l’emporte donc sur le fichier de configuration.
-tui-settings-no-config = Il n’y a pas de chemin pour le fichier de configuration, rien ne peut donc être changé ici.
+tui-settings-fixed-status = { $var } est définie dans l'environnement, elle l'emporte donc sur le fichier de configuration.
+tui-settings-no-config = Il n'y a pas de chemin pour le fichier de configuration, rien ne peut donc être changé ici.
 tui-settings-help-theme = Les couleurs de la TUI.
 tui-settings-help-density = La place que la liste laisse entre les lignes.
 tui-settings-help-icons = Icônes Nerd Font. Si vous voyez des carrés ci-dessous, installez une Nerd Font et choisissez-la dans votre terminal, ou désactivez les icônes. En automatique, nudo les désactive dans Terminal.app si sa police n'est pas une Nerd Font.
@@ -807,22 +809,22 @@ tui-preview-comment = Un commentaire de la tâche sélectionnée
 tui-preview-band = Une bande de popup
 tui-preview-pill = pastille
 
-tui-stats-card-today = Aujourd’hui
+tui-stats-card-today = Du jour
 tui-stats-card-open = Ouvertes
-tui-stats-card-week = Cette semaine
-tui-stats-card-month = Ce mois-ci
-tui-stats-card-active-days = Jours actifs
+tui-stats-card-week = Semaine
+tui-stats-card-month = Mois
+tui-stats-card-active-days = Jours act.
 tui-stats-card-streak = Série
 tui-stats-overdue = { $count } en retard
 tui-stats-loading = Chargement…
-tui-stats-unsupported = Le serveur n’a pas de statistiques ; mettez nudod à jour
-tui-stats-empty = Aucune tâche terminée pour l’instant
+tui-stats-unsupported = Le serveur n'a pas de statistiques ; mettez nudod à jour
+tui-stats-empty = Aucune tâche terminée pour l'instant
 tui-prompt-server-url = URL du serveur
 tui-prompt-server-url-hint = adresse du serveur nudo
 tui-settings-server = Serveur
 tui-settings-server-local = Local
-tui-settings-server-no-remote = Aucun serveur distant gardé : entrée pour en saisir un.
-tui-settings-help-server = Où sont les tâches de nudo : Local, un nudod sur cette machine que nudo démarre au besoin, ou un serveur distant. ← → parcourent Local et chaque serveur distant ; entrée en ajoute un, vérifié avant d’être enregistré ; d retire de cet appareil celui qui est choisi. nudo l’utilise dès son prochain démarrage.
+tui-settings-server-no-remote = Aucun serveur distant gardé : appuyez sur enter pour en saisir un.
+tui-settings-help-server = Où sont les tâches de nudo : Local, un nudod sur cette machine que nudo démarre au besoin, ou un serveur distant. ← → parcourent Local et chaque serveur distant ; enter en ajoute un, vérifié avant d'être enregistré ; d retire de cet appareil celui qui est choisi. nudo l'utilise dès son prochain démarrage.
 tui-settings-server-saved = Serveur enregistré. Il s'applique au redémarrage de nudo.
 tui-settings-server-not-nudo = { $url } répond, mais ce n'est pas un serveur nudo.
 tui-settings-server-needs-pairing = Ce serveur demande un appairage : nudo login { $url } <code>
@@ -839,7 +841,7 @@ tui-stats-chart-months = Par mois
 tui-prompt-backup-dir = Dossier des sauvegardes
 tui-prompt-backup-dir-hint = chemin absolu ; vide pour celui par défaut
 tui-settings-backup-dir = Dossier des sauvegardes
-tui-settings-help-backup-dir = Le dossier où nudod garde ses instantanés. Vide, il revient à backups/ à côté de la base. Il est vérifié avant d'être enregistré, et le nudod local redémarre pour l'utiliser. Entrée pour le saisir.
+tui-settings-help-backup-dir = Le dossier où nudod garde ses sauvegardes. Vide, il revient à backups/ à côté de la base. Il est vérifié avant d'être enregistré, et le nudod local redémarre pour l'utiliser. Appuyez sur enter pour le saisir.
 tui-settings-backup-dir-default = backups/ à côté de la base
 tui-settings-backup-dir-not-utf8 = { $dir } n'est pas de l'UTF-8 valide.
 tui-settings-backup-dir-relative = { $dir } n'est pas un chemin absolu.
@@ -855,7 +857,7 @@ tui-settings-help-language = Langue des textes de nudo, appliquée aussitôt ; a
 tui-prompt-author = Auteur des commentaires
 tui-prompt-author-hint = nom de l'auteur de vos commentaires ; vide pour celui de votre utilisateur système
 tui-settings-author = Auteur des commentaires
-tui-settings-help-author = Le nom sous lequel vos commentaires sont écrits, appliqué aussitôt. Vide revient au nom de votre utilisateur système. Entrée pour le saisir.
+tui-settings-help-author = Le nom sous lequel vos commentaires sont écrits, appliqué aussitôt. Vide revient au nom de votre utilisateur système. Appuyez sur enter pour le saisir.
 tui-settings-autostart = Démarrer nudod
 tui-settings-help-autostart = Indique si nudo démarre un nudod local quand il en a besoin. Pris en compte à la prochaine ouverture de nudo ; le désactiver n'arrête pas le nudod en cours (nudo stop). Sans effet avec un serveur distant.
 
@@ -868,10 +870,10 @@ tui-prompt-backup-keep = Sauvegardes à garder
 tui-prompt-backup-days = Jours de sauvegardes quotidiennes
 tui-prompt-backup-delay = Secondes avant une sauvegarde
 tui-prompt-backup-number-hint = un nombre entier ; vide pour celui par défaut
-tui-settings-help-backup-enabled = Si nudod fait des sauvegardes automatiques. Le nudod local redémarre pour appliquer un changement. Entrée pour le basculer.
-tui-settings-help-backup-keep = Combien de sauvegardes récentes garder (10 par défaut). 0 compte pour 1. Entrée pour le saisir.
-tui-settings-help-backup-days = Garde aussi une sauvegarde par jour pendant ce nombre de jours (30 par défaut). 0 ne garde aucune sauvegarde quotidienne. Entrée pour le saisir.
-tui-settings-help-backup-delay = Secondes sans modification avant une sauvegarde (300 par défaut). 0 fait une sauvegarde après chaque modification. Entrée pour le saisir.
+tui-settings-help-backup-enabled = Si nudod fait des sauvegardes automatiques. Le nudod local redémarre pour appliquer un changement. Appuyez sur enter pour activer ou désactiver.
+tui-settings-help-backup-keep = Combien de sauvegardes récentes garder (10 par défaut). 0 compte pour 1. Appuyez sur enter pour le saisir.
+tui-settings-help-backup-days = Garde aussi une sauvegarde par jour pendant ce nombre de jours (30 par défaut). 0 ne garde aucune sauvegarde quotidienne. Appuyez sur enter pour le saisir.
+tui-settings-help-backup-delay = Secondes sans modification avant une sauvegarde (300 par défaut). 0 fait une sauvegarde après chaque modification. Appuyez sur enter pour le saisir.
 tui-settings-backup-off-note = sauvegardes désactivées
 tui-settings-background = Arrière-plan
 tui-settings-background-terminal = celui du terminal
@@ -896,7 +898,7 @@ cli-stage-init-already = ce projet a déjà des étapes en plus de open et needs
 cli-stage-exists = le projet a déjà une étape '{ $id }'
 cli-stage-edit-nothing = rien à modifier : passez --name, --color, --color-light ou --blink (ou leurs formes --no-)
 cli-stage-mv-itself = une étape ne peut pas être placée à côté d'elle-même ('{ $id }')
-cli-hint-stage-not-in-project = voyez les étapes du projet avec `nudo stage ls` ; configurez une fabrique avec `nudo stage init` ou `nudo stage add <id>`
+cli-hint-stage-not-in-project = voyez les étapes du projet avec `nudo stage ls` ; configurez une usine avec `nudo stage init` ou `nudo stage add <id>`
 cli-hint-stage-in-use = indiquez où vont ses tâches avec `--to <étape>`, ou `--to none` pour les laisser sans étape
 error-stage-not-in-project = '{ $stage }' n'est pas une étape de ce projet (ses étapes : { $valid })
 error-stage-in-use = l'étape '{ $stage }' a encore { $tasks } tâche(s)
@@ -906,25 +908,25 @@ error-mandatory-stage = l'étape '{ $stage }' est obligatoire : tout projet l'a
 error-invalid-stage-id = identifiant d'étape invalide : '{ $id }'
 error-too-many-stages = un projet a au plus { $max } étapes
 
-## TUI : l’onglet Factory du tableau de bord
+## TUI : l'onglet Factory du tableau de bord
 
-tui-factory-none = Ce projet n’a pas encore d’usine.
-tui-factory-about = L’usine confie les tâches aux agents par étape : une tâche passe d’une étape à la suivante à mesure qu’elle est planifiée, travaillée et relue. Tout projet a ouverte et attend une réponse ; le modèle ajoute le reste.
+tui-factory-none = Ce projet n'a pas encore d'usine.
+tui-factory-about = L'usine confie les tâches aux agents par étape : une tâche passe d'une étape à la suivante à mesure qu'elle est planifiée, travaillée et relue. Tout projet a les étapes « ouverte » et « attend une réponse » ; le modèle ajoute le reste.
 tui-factory-apply = appliquer ce modèle
 tui-factory-other-flows = Autres flux possibles avec a, del et j/k :
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = Le serveur ne peut pas configurer les étapes ; mettez nudod à jour
 tui-factory-blink = clignote
-tui-factory-mandatory = « { $name } » est obligatoire : tout projet l’a
-tui-confirm-delete-stage = Supprimer l’étape { $name } ? y/n
+tui-factory-mandatory = « { $name } » est obligatoire : tout projet l'a
+tui-confirm-delete-stage = Supprimer l'étape { $name } ? y/n
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = Remplacer les étapes de { $name } par celles du modèle ? Les tâches des étapes qui disparaissent restent sans étape. y/n
 tui-factory-template-already = Les étapes sont déjà celles du modèle
 tui-picker-no-stage = Sans étape
 tui-picker-stage-title = Déplacer les tâches de « { $name } » vers
 tui-picker-stage-hint = enter déplacer et supprimer · esc annuler
-tui-prompt-stage-name = Nom de l’étape
+tui-prompt-stage-name = Nom de l'étape
 tui-prompt-stage-name-hint = vide pour utiliser son id
 tui-prompt-new-stage = Nouvelle étape
 tui-prompt-new-stage-hint = son id : minuscules, chiffres et tirets
@@ -938,7 +940,7 @@ tui-color-hint-swatches = ←↑↓→ choisir · tab hex · enter enregistrer �
 # Foot of the colour popup while the keys are in the hex field.
 tui-color-hint-field = tab échantillons · enter enregistrer · esc annuler
 # The hex field of the colour popup holds something that is not a colour.
-tui-color-invalid = Pas une couleur : six chiffres hexa comme 5fffff
+tui-color-invalid = Couleur invalide : six chiffres hexadécimaux, comme 5fffff
 tui-dashboard-hint-add = ajouter
 tui-dashboard-hint-reorder = réordonner
 tui-dashboard-hint-delete = supprimer
