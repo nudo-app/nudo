@@ -5,8 +5,8 @@
 //! calls the server is in `runtime/effect.rs` (ADR 0035).
 
 use chrono::{NaiveDate, NaiveTime};
-use nudo_core::api::{Anchor, SetStages};
-use nudo_core::model::{CommentId, ProjectId, StageId, Task, TaskId};
+use nudo_core::api::{Anchor, SetStages, UpdateLabel};
+use nudo_core::model::{CommentId, LabelId, ProjectId, StageId, Task, TaskId};
 
 use super::undo::Undo;
 
@@ -171,6 +171,19 @@ pub enum Effect {
         project: ProjectId,
         set: SetStages,
     },
+    /// Renames or recolours the label `id`, called `name` now, from the Labels tab (ADR 0144).
+    /// `u` does not take it back.
+    UpdateLabel {
+        id: LabelId,
+        name: String,
+        patch: UpdateLabel,
+    },
+    /// Deletes the label `id`, called `name`, taking it off its tasks, after asking. `u` does
+    /// not take it back.
+    DeleteLabel {
+        id: LabelId,
+        name: String,
+    },
     /// Counts the tasks of a project, to ask before deleting them with it.
     AskDeleteProject {
         id: ProjectId,
@@ -257,6 +270,8 @@ impl Effect {
             | Self::Undo { .. }
             | Self::RenameProject(..)
             | Self::SetStages { .. }
+            | Self::UpdateLabel { .. }
+            | Self::DeleteLabel { .. }
             | Self::DeleteProject { .. } => true,
         }
     }

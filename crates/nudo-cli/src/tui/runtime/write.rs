@@ -11,7 +11,9 @@ use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::Anchor;
 use nudo_core::model::{StageId, TaskId};
 
-use super::effect::{ConfirmDelete, Deleting, EffectResult, Feedback, LabelChoices, Select};
+use super::effect::{
+    ConfirmDelete, Deleting, EffectResult, Feedback, LabelChoices, LabelEdit, Select,
+};
 use crate::autostart::Applied;
 use crate::error::{Error, Result};
 use crate::tui::app::drafts::DraftKey;
@@ -201,6 +203,13 @@ pub fn finish(
     if let Some(labels) = result.project_labels {
         app.set_add_labels(labels.project, labels.labels);
     }
+    match &result.label_edit {
+        Some(LabelEdit::Updated { from, label }) => {
+            app.label_renamed(from, &label.name, label.color);
+        }
+        Some(LabelEdit::Deleted(name)) => app.label_deleted(name),
+        None => {}
+    }
     let left_project = result.left_project;
     if let Some(id) = left_project {
         app.leave_project(id);
@@ -363,6 +372,8 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::Undone { what, more: true } => fl!("tui-undone-more", what = what.label()),
         Feedback::ProjectRenamed(name) => fl!("tui-project-renamed", name = name.as_str()),
         Feedback::ProjectDeleted(name) => fl!("tui-project-deleted", name = name.as_str()),
+        Feedback::LabelUpdated(name) => fl!("tui-label-updated", name = name.as_str()),
+        Feedback::LabelDeleted(name) => fl!("tui-label-deleted", name = name.as_str()),
     }
 }
 

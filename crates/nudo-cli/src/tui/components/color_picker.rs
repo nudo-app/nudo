@@ -56,10 +56,6 @@ pub enum Swatch {
     /// A tone, painted with what the theme makes of it.
     Tone(StageTone),
     /// A colour of its own.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the Labels tab of Settings opens it (#1205)")
-    )]
     Fixed(Rgb),
 }
 
@@ -139,10 +135,6 @@ impl ColorPicker {
 
     /// The picker of a label called `name` whose colour is `color`, if it has one. The
     /// swatch of that colour starts chosen; with none, the field does, with the colour.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the Labels tab of Settings opens it (#1205)")
-    )]
     pub fn for_label(name: String, color: Option<Rgb>, theme: Theme) -> Self {
         let swatches: Vec<Swatch> = StageTone::ANSI
             .iter()

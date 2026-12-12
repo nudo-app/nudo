@@ -930,6 +930,12 @@ tui-factory-unsupported = Сервер не умеет настраивать э
 tui-factory-blink = мигает
 tui-factory-mandatory = «{ $name }» обязателен: он есть в каждом проекте
 tui-confirm-delete-stage = Удалить этап { $name }? y/n
+tui-confirm-delete-label = Удалить метку { $name }? Она будет снята со всех её задач (открыто: { $count }). y/n
+tui-prompt-label-name = Название метки
+tui-labels-tab-loading = Загрузка меток…
+tui-labels-tab-none = В этом проекте нет меток: они создаются, когда их дают задаче
+tui-label-updated = Метка { $name } обновлена
+tui-label-deleted = Метка { $name } удалена
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = Заменить этапы { $name } этапами шаблона? Задачи исчезающих этапов останутся без этапа. y/n
 tui-factory-template-already = Этапы уже совпадают с шаблоном

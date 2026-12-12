@@ -912,6 +912,12 @@ tui-factory-unsupported = Der Server kann keine Phasen konfigurieren; aktualisie
 tui-factory-blink = blinkt
 tui-factory-mandatory = „{ $name }“ ist Pflicht: Jedes Projekt hat sie
 tui-confirm-delete-stage = Phase { $name } löschen? y/n
+tui-confirm-delete-label = Label { $name } löschen? Es wird von allen seinen Aufgaben entfernt ({ $count } offen). y/n
+tui-prompt-label-name = Labelname
+tui-labels-tab-loading = Labels werden geladen…
+tui-labels-tab-none = Dieses Projekt hat keine Labels: Sie entstehen, wenn man sie einer Aufgabe gibt
+tui-label-updated = Label { $name } aktualisiert
+tui-label-deleted = Label { $name } gelöscht
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = Die Phasen von { $name } durch die der Vorlage ersetzen? Die Aufgaben wegfallender Phasen bleiben ohne Phase. y/n
 tui-factory-template-already = Die Phasen entsprechen bereits der Vorlage

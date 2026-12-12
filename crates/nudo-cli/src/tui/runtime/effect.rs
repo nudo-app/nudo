@@ -9,7 +9,7 @@
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest, SetStages};
 use nudo_core::model::{
-    CommentId, Completion, NewTask, ProjectId, Rgb, StageId, StatusFilter, Task, TaskFilter,
+    CommentId, Completion, Label, NewTask, ProjectId, Rgb, StageId, StatusFilter, Task, TaskFilter,
     TaskId, TaskPatch, short_id,
 };
 
@@ -49,10 +49,21 @@ pub struct EffectResult {
     pub pick_labels: Option<LabelChoices>,
     /// The labels of the project a new task goes to, for the new-task input.
     pub project_labels: Option<ProjectLabels>,
+    /// A label was renamed, recoloured or deleted: the filter of the list follows it.
+    pub label_edit: Option<LabelEdit>,
     /// The project is gone.
     pub left_project: Option<ProjectId>,
     /// A setting that `nudod` reads was saved: the local one restarts soon to read it.
     pub server_saved: bool,
+}
+
+/// What happened to a label, for the filter of the list that has it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LabelEdit {
+    /// The label that was called `from` is now this one.
+    Updated { from: String, label: Label },
+    /// The label of this name is gone.
+    Deleted(String),
 }
 
 /// What an effect that worked tells the user.
@@ -109,6 +120,10 @@ pub enum Feedback {
     ProjectRenamed(String),
     /// The project of this name is gone.
     ProjectDeleted(String),
+    /// The label, with the name it has now, was changed.
+    LabelUpdated(String),
+    /// The label of this name is gone.
+    LabelDeleted(String),
     /// The server URL was saved; the TUI keeps using the one it started with.
     ServerSaved,
     /// A remote server was added without a token, as it asks for pairing: the command that
@@ -234,6 +249,10 @@ impl Effect {
             Self::Undo { entry, last } => revert(client, entry, last),
             Self::RenameProject(id, name) => rename_project(client, id, name),
             Self::SetStages { project, set } => set_stages(client, project, &set),
+            Self::UpdateLabel { id, name, patch } => {
+                super::label_edits::update(client, id, name, &patch)
+            }
+            Self::DeleteLabel { id, name } => super::label_edits::delete(client, id, name),
             Self::AskDeleteProject { id, name } => ask_delete(client, Deleting::Project(id), name),
             Self::DeleteProject { id, name } => delete_project(client, id, name),
             Self::SaveSetting { key, value } => super::settings::save_setting(key, &value),

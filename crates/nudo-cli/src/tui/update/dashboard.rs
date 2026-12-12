@@ -8,7 +8,7 @@ use crate::tui::shared::effect::Effect;
 
 mod about;
 pub(super) mod factory;
-mod labels;
+pub(super) mod labels;
 mod settings;
 mod stats;
 

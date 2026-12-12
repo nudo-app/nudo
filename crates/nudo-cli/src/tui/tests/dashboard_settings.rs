@@ -442,7 +442,7 @@ fn the_settings_that_arrive_replace_the_ones_shown() {
 fn the_footer_lists_the_tabs_own_keys_only_on_this_tab() {
     let mut f = opened(snapshot());
     assert!(f.screen().contains("navigate"));
-    f.press(KeyCode::Char('3'));
+    f.press(KeyCode::Char('2'));
     assert!(!f.screen().contains("navigate"));
 }
 

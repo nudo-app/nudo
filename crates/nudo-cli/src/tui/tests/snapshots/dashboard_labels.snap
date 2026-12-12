@@ -1,6 +1,6 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "80x24: the dashboard open on the Labels tab, empty"
+description: "80x24: the dashboard open on the Labels tab, loading"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 |                      ╭────────╮                                                |
@@ -14,7 +14,7 @@ description: "80x24: the dashboard open on the Labels tab, empty"
 |                                                                                |
 |                                                                                |
 |                                                                                |
-|                                     Pending                                    |
+|                                 Loading labels…                                |
 |                                                                                |
 |                                                                                |
 |                                                                                |
@@ -24,5 +24,5 @@ description: "80x24: the dashboard open on the Labels tab, empty"
 |                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-|  tab tabs  esc close                                                           |
+|  tab tabs  ↑↓ navigate  enter rename  c colour  del delete  esc close          |
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

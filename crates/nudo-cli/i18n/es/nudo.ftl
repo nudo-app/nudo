@@ -922,6 +922,12 @@ tui-factory-unsupported = El servidor no puede configurar etapas; actualiza nudo
 tui-factory-blink = parpadea
 tui-factory-mandatory = «{ $name }» es obligatoria: todo proyecto la tiene
 tui-confirm-delete-stage = ¿Borrar la etapa { $name }? y/n
+tui-confirm-delete-label = ¿Borrar la etiqueta { $name }? Se quitará de todas sus tareas ({ $count } abiertas). y/n
+tui-prompt-label-name = Nombre de la etiqueta
+tui-labels-tab-loading = Cargando etiquetas…
+tui-labels-tab-none = Este proyecto no tiene etiquetas: se crean al dárselas a una tarea
+tui-label-updated = Etiqueta { $name } actualizada
+tui-label-deleted = Etiqueta { $name } borrada
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = ¿Cambiar las etapas de { $name } por las de la plantilla? Las tareas de las etapas que desaparecen se quedan sin etapa. y/n
 tui-factory-template-already = Las etapas ya son las de la plantilla

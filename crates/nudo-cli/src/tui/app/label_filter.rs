@@ -33,6 +33,26 @@ impl LabelFilter {
         self.0.iter().map(|(name, _)| name.clone()).collect()
     }
 
+    /// The filter with the label called `from` renamed to `name`, in `color`: a label
+    /// renamed or recoloured keeps filtering, as the same one. `None` when it is not in it.
+    fn renamed(&self, from: &str, name: &str, color: Rgb) -> Option<Self> {
+        let mut labels = self.0.clone();
+        let at = labels
+            .iter()
+            .position(|(n, _)| n.eq_ignore_ascii_case(from))?;
+        labels[at] = (name.to_owned(), color);
+        Some(Self(labels))
+    }
+
+    /// The filter without the label called `name`; `None` when it is not in it.
+    fn without(&self, name: &str) -> Option<Self> {
+        let labels: Vec<_> = (self.0.iter())
+            .filter(|(n, _)| !n.eq_ignore_ascii_case(name))
+            .cloned()
+            .collect();
+        (labels.len() != self.0.len()).then_some(Self(labels))
+    }
+
     /// Whether the task has every label of the filter.
     fn matches(&self, task: &Task) -> bool {
         self.0.iter().all(|(name, _)| {
@@ -107,6 +127,28 @@ impl App {
         self.follow_selection();
         let shown = self.label_filter().names().join(", ");
         self.set_status(fl!("tui-label-filter-set", labels = shown), false);
+    }
+
+    /// The label called `from` was renamed to `name` and recoloured `color` on the server:
+    /// the filter keeps it, under its new name and colour.
+    pub(in crate::tui) fn label_renamed(&mut self, from: &str, name: &str, color: Rgb) {
+        if let Some(filter) = self.label_filter().renamed(from, name, color) {
+            self.replace_label_filter(filter);
+        }
+    }
+
+    /// The label called `name` was deleted on the server: the filter drops it.
+    pub(in crate::tui) fn label_deleted(&mut self, name: &str) {
+        if let Some(filter) = self.label_filter().without(name) {
+            self.replace_label_filter(filter);
+        }
+    }
+
+    /// Filters by `filter`, with no word in the footer: the list is under the dashboard.
+    fn replace_label_filter(&mut self, filter: LabelFilter) {
+        let rows = self.list.set_labels(filter, &self.data);
+        self.rows_changed(rows);
+        self.follow_selection();
     }
 
     /// Takes the label at `index` off the filter.

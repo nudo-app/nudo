@@ -876,6 +876,12 @@ tui-factory-unsupported = サーバーはステージを設定できません。
 tui-factory-blink = 点滅
 tui-factory-mandatory = 「{ $name }」は必須です。どのプロジェクトにもあります
 tui-confirm-delete-stage = ステージ { $name } を削除しますか？ y/n
+tui-confirm-delete-label = ラベル { $name } を削除しますか？ すべてのタスクから外れます（未完了 { $count } 件）。y/n
+tui-prompt-label-name = ラベル名
+tui-labels-tab-loading = ラベルを読み込み中…
+tui-labels-tab-none = このプロジェクトにはラベルがありません。タスクに付けると作成されます
+tui-label-updated = ラベル { $name } を更新しました
+tui-label-deleted = ラベル { $name } を削除しました
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = { $name } のステージをテンプレートのものに置き換えますか？なくなるステージのタスクはステージなしになります。y/n
 tui-factory-template-already = ステージはすでにテンプレートどおりです

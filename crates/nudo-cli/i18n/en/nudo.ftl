@@ -1850,6 +1850,18 @@ tui-factory-blink = blinks
 tui-factory-mandatory = “{ $name }” is mandatory: every project has it
 # Footer question before deleting a stage in the Factory tab; `$name` is its name.
 tui-confirm-delete-stage = Delete the stage { $name }? y/n
+# Footer question before deleting a label in the Labels tab; `$name` is its name, `$count` how many open tasks have it.
+tui-confirm-delete-label = Delete the label { $name }? It will be removed from all its tasks ({ $count } open). y/n
+# Prompt of the input that renames a label in the Labels tab.
+tui-prompt-label-name = Label name
+# Body of the Labels tab while the labels of the project have not come yet.
+tui-labels-tab-loading = Loading labels…
+# Body of the Labels tab when the project has no labels.
+tui-labels-tab-none = This project has no labels: they are created by giving them to a task
+# Footer after a label was renamed or recoloured in the Labels tab; `$name` is its name now.
+tui-label-updated = Label { $name } updated
+# Footer after a label was deleted in the Labels tab; `$name` is its name.
+tui-label-deleted = Label { $name } deleted
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = Replace the stages of { $name } with the template? The tasks of the stages that go are left with no stage. y/n
 # Footer notice when `i` is pressed in the Factory tab and the stages are the template's.

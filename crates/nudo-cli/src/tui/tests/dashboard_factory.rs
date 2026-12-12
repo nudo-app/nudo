@@ -10,7 +10,7 @@ use nudo_core::model::{Rgb, StageDef, StageId, StageTone};
 use super::screens::{assert_screen, standard};
 use super::*;
 use crate::error::Error;
-use crate::tui::app::{DashboardTab, InputKind, Modal, stage_list};
+use crate::tui::app::{ColorTarget, DashboardTab, InputKind, Modal, stage_list};
 use crate::tui::components::color_picker::Focus;
 use crate::tui::components::picker::{Destination, Purpose};
 use crate::tui::runtime::write;
@@ -583,15 +583,10 @@ fn c_opens_the_colour_popup_on_the_swatch_of_the_stage_colour() {
     let open = all()[0].color;
     let at = TONE_COLORS.iter().position(|p| p.dark == open).unwrap();
     assert_eq!(f.press(KeyCode::Char('c')), None);
-    let Modal::Color {
-        project,
-        stage,
-        picker,
-    } = f.app.modal()
-    else {
+    let Modal::Color { target, picker } = f.app.modal() else {
         panic!("the colour popup, not {:?}", f.app.modal());
     };
-    assert_eq!((*project, *stage), (f.nudo, StageId::OPEN));
+    assert_eq!(*target, ColorTarget::Stage(f.nudo, StageId::OPEN));
     assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, at));
 }
 

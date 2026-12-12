@@ -922,6 +922,12 @@ tui-factory-unsupported = Le serveur ne peut pas configurer les étapes ; mettez
 tui-factory-blink = clignote
 tui-factory-mandatory = « { $name } » est obligatoire : tout projet l'a
 tui-confirm-delete-stage = Supprimer l'étape { $name } ? y/n
+tui-confirm-delete-label = Supprimer l'étiquette { $name } ? Elle sera retirée de toutes ses tâches ({ $count } ouvertes). y/n
+tui-prompt-label-name = Nom de l'étiquette
+tui-labels-tab-loading = Chargement des étiquettes…
+tui-labels-tab-none = Ce projet n'a pas d'étiquettes : elles se créent en les donnant à une tâche
+tui-label-updated = Étiquette { $name } mise à jour
+tui-label-deleted = Étiquette { $name } supprimée
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = Remplacer les étapes de { $name } par celles du modèle ? Les tâches des étapes qui disparaissent restent sans étape. y/n
 tui-factory-template-already = Les étapes sont déjà celles du modèle

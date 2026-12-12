@@ -145,18 +145,10 @@ fn click_popup(app: &mut App, at: Position) {
         let cells = app.frame_map().popup.as_ref().map(|p| &p.cells[..]);
         let swatch = cells.and_then(|cells| cells.iter().position(|cell| cell.contains(at)));
         if let Some(index) = swatch
-            && let Modal::Color {
-                project,
-                stage,
-                mut picker,
-            } = app.take_modal()
+            && let Modal::Color { target, mut picker } = app.take_modal()
         {
             picker.click(index);
-            app.open(Modal::Color {
-                project,
-                stage,
-                picker,
-            });
+            app.open(Modal::Color { target, picker });
         }
         return;
     }

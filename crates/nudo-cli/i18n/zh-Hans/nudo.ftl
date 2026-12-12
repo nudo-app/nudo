@@ -876,6 +876,12 @@ tui-factory-unsupported = 服务器无法配置阶段；请更新 nudod
 tui-factory-blink = 闪烁
 tui-factory-mandatory = “{ $name }”是必需的：每个项目都有它
 tui-confirm-delete-stage = 删除阶段 { $name }？y/n
+tui-confirm-delete-label = 删除标签 { $name }？它将从其所有任务中移除（{ $count } 个未完成）。y/n
+tui-prompt-label-name = 标签名称
+tui-labels-tab-loading = 正在加载标签…
+tui-labels-tab-none = 此项目没有标签：给任务添加标签时会创建
+tui-label-updated = 已更新标签 { $name }
+tui-label-deleted = 已删除标签 { $name }
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = 将 { $name } 的阶段替换为模板的阶段？消失的阶段中的任务将没有阶段。y/n
 tui-factory-template-already = 阶段已经是模板的阶段

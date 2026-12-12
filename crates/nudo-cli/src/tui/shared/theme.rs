@@ -490,10 +490,6 @@ impl Theme {
 
     /// The colour the theme gives `tone` as an [`Rgb`], whatever the terminal can show: its
     /// hex when the theme gives one, else the colour of the tone for this background.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the Labels tab of Settings opens it (#1205)")
-    )]
     pub fn tone_rgb(self, tone: StageTone) -> Rgb {
         match self.styles.tones.get(tone) {
             Color::Rgb(r, g, b) => Rgb::new(r, g, b),

@@ -20,8 +20,10 @@ pub(in crate::tui) use settings::{SettingsBody, body as settings_body};
 mod bars;
 mod factory;
 mod heatmap;
+mod labels;
 mod stats;
 pub(in crate::tui) use factory::{FactoryBody, body as factory_body};
+pub(in crate::tui) use labels::{LabelsBody, body as labels_body};
 pub(in crate::tui) use stats::{StatsBody, body as stats_body};
 
 /// Columns the title leaves free after the path: its " ()" and the last column.
@@ -51,6 +53,8 @@ pub(in crate::tui) struct DashboardProps<'a> {
     pub stats: Option<StatsBody>,
     /// The body of the factory tab, when it is the one shown.
     pub factory: Option<FactoryBody>,
+    /// The body of the labels tab, when it is the one shown.
+    pub labels: Option<LabelsBody>,
 }
 
 impl DashboardProps<'_> {
@@ -279,6 +283,10 @@ impl Widget for Dashboard<'_> {
             factory.render(body, buf);
             return;
         }
+        if let Some(labels) = &self.props.labels {
+            labels.render(body, buf);
+            return;
+        }
         // The other tabs are empty for now: the text goes in the middle of the body.
         centered_text(body, self.empty, self.props.theme.dim(), buf);
     }
@@ -304,6 +312,12 @@ pub(in crate::tui) fn hints(tab: DashboardTab, on_server: bool) -> Vec<(&'static
         hints.push(("del", fl!("tui-dashboard-hint-delete")));
         hints.push(("i", fl!("tui-dashboard-hint-template")));
     }
+    if tab == DashboardTab::Labels {
+        hints.push(("↑↓", fl!("tui-dashboard-hint-move")));
+        hints.push(("enter", fl!("tui-dashboard-hint-rename")));
+        hints.push(("c", fl!("tui-dashboard-hint-color")));
+        hints.push(("del", fl!("tui-dashboard-hint-delete")));
+    }
     hints.push(("esc", fl!("tui-dashboard-hint-close")));
     hints
 }
@@ -327,6 +341,7 @@ mod tests {
             settings: None,
             stats: None,
             factory: None,
+            labels: None,
         }
     }
 

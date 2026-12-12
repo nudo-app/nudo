@@ -386,7 +386,7 @@ fn snapshot_wide() {
     char_key(&mut f, '3');
     assert_screen(
         "dashboard_labels",
-        "the dashboard open on the Labels tab, empty",
+        "the dashboard open on the Labels tab, loading",
         &mut f,
     );
 }

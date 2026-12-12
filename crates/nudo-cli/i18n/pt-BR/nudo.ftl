@@ -919,6 +919,12 @@ tui-factory-unsupported = O servidor não consegue configurar etapas; atualize o
 tui-factory-blink = pisca
 tui-factory-mandatory = “{ $name }” é obrigatória: todo projeto a tem
 tui-confirm-delete-stage = Excluir a etapa { $name }? y/n
+tui-confirm-delete-label = Excluir a etiqueta { $name }? Ela será removida de todas as suas tarefas ({ $count } abertas). y/n
+tui-prompt-label-name = Nome da etiqueta
+tui-labels-tab-loading = Carregando etiquetas…
+tui-labels-tab-none = Este projeto não tem etiquetas: elas são criadas ao dá-las a uma tarefa
+tui-label-updated = Etiqueta { $name } atualizada
+tui-label-deleted = Etiqueta { $name } excluída
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = Trocar as etapas de { $name } pelas do modelo? As tarefas das etapas que somem ficam sem etapa. y/n
 tui-factory-template-already = As etapas já são as do modelo

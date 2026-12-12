@@ -1969,6 +1969,15 @@ fn all_effects() -> Vec<Effect> {
                 moves: std::collections::BTreeMap::default(),
             },
         },
+        Effect::UpdateLabel {
+            id: nudo_core::model::LabelId::now_v7(),
+            name: "x".into(),
+            patch: nudo_core::api::UpdateLabel::default(),
+        },
+        Effect::DeleteLabel {
+            id: nudo_core::model::LabelId::now_v7(),
+            name: "x".into(),
+        },
         Effect::AskDeleteProject {
             id: project,
             name: "x".into(),
@@ -2020,6 +2029,8 @@ fn all_effects() -> Vec<Effect> {
             | Effect::Undo { .. }
             | Effect::RenameProject(..)
             | Effect::SetStages { .. }
+            | Effect::UpdateLabel { .. }
+            | Effect::DeleteLabel { .. }
             | Effect::AskDeleteProject { .. }
             | Effect::DeleteProject { .. }
             | Effect::SaveSetting { .. }

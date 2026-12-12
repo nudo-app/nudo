@@ -3,7 +3,8 @@
 
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use nudo_core::model::{
-    ProjectId, ProjectPath, ProjectSummary, StatusFilter, Task, TaskCount, TaskFilter, TaskId,
+    LabelSummary, ProjectId, ProjectPath, ProjectSummary, StatusFilter, Task, TaskCount,
+    TaskFilter, TaskId,
 };
 
 use super::stats::StatsQuery;
@@ -37,6 +38,8 @@ pub struct Load {
     project: Option<ProjectId>,
     /// The completions of the project the dashboard shows, while it is open on the Stats tab.
     stats: Option<StatsQuery>,
+    /// The project whose labels the dashboard shows, while it is open on the Labels tab.
+    labels: Option<ProjectId>,
 }
 
 impl Search {
@@ -70,6 +73,8 @@ pub struct Loaded {
     paths: Option<Vec<ProjectPath>>,
     /// The answer to [`Load::stats`], when it asked.
     stats: Option<StatsState>,
+    /// The labels of the project [`Load::labels`] asked for.
+    labels: Option<(ProjectId, Vec<LabelSummary>)>,
 }
 
 impl Load {
@@ -87,6 +92,7 @@ impl Load {
                 _ => None,
             },
             stats: StatsQuery::of(app),
+            labels: app.labels_project(),
         }
     }
 
@@ -112,11 +118,20 @@ impl Load {
             tasks.extend(client.tasks(&older)?);
         }
         let stats = StatsQuery::answer(self.stats.as_ref(), client, &projects)?;
+        // A project deleted since the projects were asked for has no labels to ask.
+        let labels = match self
+            .labels
+            .filter(|id| projects.iter().any(|p| p.project.id == *id))
+        {
+            Some(id) => Some((id, client.labels(id)?)),
+            None => None,
+        };
         Ok(Loaded {
             projects,
             tasks,
             older: older_count,
             stats,
+            labels,
             // The paths are a nicety: a server that cannot answer them leaves the app
             // with the paths it already had, and the reload goes on.
             paths: client.project_paths(&nudo_core::machine_name()).ok(),
@@ -133,6 +148,7 @@ impl Loaded {
             older: TaskCount::default(),
             paths: None,
             stats: None,
+            labels: None,
         }
     }
 
@@ -150,6 +166,9 @@ impl Loaded {
         app.set_data(self.projects, self.tasks, self.older);
         if let Some(stats) = self.stats {
             app.set_stats(stats);
+        }
+        if let Some((project, labels)) = self.labels {
+            app.set_labels(project, labels);
         }
     }
 }

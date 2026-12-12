@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use nudo_core::model::{ProjectId, StageId, short_id};
+use nudo_core::model::{LabelId, LabelSummary, ProjectId, StageId, short_id};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::{App, Modal, View};
@@ -13,6 +13,8 @@ use crate::tui::shared::settings::{RemoteRow, Setting, Snapshot, ThemeChoice};
 
 pub mod factory;
 pub use factory::FactoryStages;
+mod labels;
+pub use labels::LabelsState;
 mod stats;
 pub use stats::{Stats, StatsState, heat, heat_cuts};
 
@@ -127,6 +129,11 @@ pub struct Dashboard {
     /// The stage of the Factory tab with the selection; the first row when it is none or the
     /// project has no such stage.
     stage: Option<StageId>,
+    /// What the labels tab shows.
+    labels: LabelsState,
+    /// The label of the Labels tab with the selection; the first row when it is none or the
+    /// project has no such label.
+    label: Option<LabelId>,
     /// When the local nudod restarts to read the server settings saved since.
     restart_at: Option<Instant>,
 }
@@ -189,6 +196,22 @@ impl Dashboard {
     /// What the stats tab shows.
     pub fn stats(&self) -> &StatsState {
         &self.stats
+    }
+
+    /// The labels of the project the dashboard is open on, once the Labels tab has them.
+    pub fn labels(&self) -> Option<&[LabelSummary]> {
+        self.labels.of(self.project()?)
+    }
+
+    /// The row of the Labels tab with the selection.
+    pub fn label_row(&self) -> usize {
+        self.project()
+            .map_or(0, |project| self.labels.place(project, self.label))
+    }
+
+    /// The label of the Labels tab with the selection, if the project has any.
+    pub fn label(&self) -> Option<&LabelSummary> {
+        self.labels()?.get(self.label_row())
     }
 
     /// The row of the settings tab with the focus.
@@ -313,6 +336,37 @@ impl App {
         self.dashboard.stats = stats;
     }
 
+    /// Takes in what the server answered for the Labels tab.
+    pub(in crate::tui) fn set_labels(&mut self, project: ProjectId, labels: Vec<LabelSummary>) {
+        self.dashboard.labels = LabelsState::Ready(project, labels);
+    }
+
+    /// Moves the selection of the Labels tab `by` rows, stopping at the first and the last.
+    pub(in crate::tui) fn move_label(&mut self, by: isize) {
+        let dashboard = &mut self.dashboard;
+        let Some(labels) = dashboard.labels() else {
+            return;
+        };
+        let last = labels.len().saturating_sub(1);
+        let row = dashboard.label_row().saturating_add_signed(by).min(last);
+        dashboard.label = labels.get(row).map(|l| l.label.id);
+    }
+
+    /// The project whose labels the reload must bring: the one the dashboard is open on,
+    /// while it shows the Labels tab.
+    pub(in crate::tui) fn labels_project(&self) -> Option<ProjectId> {
+        (self.dashboard.tab() == DashboardTab::Labels)
+            .then(|| self.dashboard.project())
+            .flatten()
+    }
+
+    /// Whether the Labels tab is shown with nothing to show yet, so that a reload has to
+    /// bring it.
+    pub(in crate::tui) fn dashboard_needs_labels(&self) -> bool {
+        self.labels_project()
+            .is_some_and(|project| self.dashboard.labels.of(project).is_none())
+    }
+
     /// Overdue tasks of every project together, for the Stats tab of All (ADR 0123).
     pub fn overdue_total(&self) -> u64 {
         self.data.overdue_total()
@@ -340,7 +394,7 @@ impl App {
 
     /// Whether the tab the dashboard shows needs a reload, for its stats.
     pub(in crate::tui) fn dashboard_needs_reload(&self) -> bool {
-        self.dashboard_needs_stats()
+        self.dashboard_needs_stats() || self.dashboard_needs_labels()
     }
 
     /// A server setting was saved: the local nudod restarts [`SERVER_RESTART_DELAY`] after the

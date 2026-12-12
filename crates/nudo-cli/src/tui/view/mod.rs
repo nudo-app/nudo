@@ -308,6 +308,8 @@ fn dashboard_props(app: &App) -> Option<DashboardProps<'_>> {
         stats: (app.dashboard().tab() == DashboardTab::Stats).then(|| dashboard::stats_body(app)),
         factory: (app.dashboard().tab() == DashboardTab::Factory)
             .then(|| dashboard::factory_body(app)),
+        labels: (app.dashboard().tab() == DashboardTab::Labels)
+            .then(|| dashboard::labels_body(app)),
     })
 }
 

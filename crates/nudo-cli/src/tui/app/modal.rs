@@ -2,8 +2,8 @@
 //! question or a popup.
 
 use nudo_core::model::{
-    CommentId, MAX_PROJECT_NAME_CHARS, MAX_STAGE_ID_LEN, MAX_STAGE_NAME_CHARS, MAX_TITLE_CHARS,
-    ProjectId, Rgb, StageId, TaskId,
+    CommentId, LabelId, MAX_LABEL_CHARS, MAX_PROJECT_NAME_CHARS, MAX_STAGE_ID_LEN,
+    MAX_STAGE_NAME_CHARS, MAX_TITLE_CHARS, ProjectId, Rgb, StageId, TaskId,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -53,6 +53,8 @@ pub enum InputKind {
     ProjectName(ProjectId),
     /// The name of a stage of a project, which may be left empty to remove it.
     StageName(ProjectId, StageId),
+    /// The name of a label of the Labels tab.
+    LabelName(LabelId),
     /// The id of a new stage of a project, to put after the stage it holds.
     NewStage(ProjectId, StageId),
     /// The server URL of the settings tab.
@@ -175,6 +177,7 @@ impl Input {
             InputKind::ProjectName(_) => field.limited(MAX_PROJECT_NAME_CHARS, Count::All),
             InputKind::StageName(..) => field.limited(MAX_STAGE_NAME_CHARS, Count::All),
             InputKind::NewStage(..) => field.limited(MAX_STAGE_ID_LEN, Count::All),
+            InputKind::LabelName(_) => field.limited(MAX_LABEL_CHARS, Count::All),
             InputKind::Notes(_)
             | InputKind::Comment(_)
             | InputKind::Reply(_)
@@ -254,6 +257,7 @@ impl Input {
                 fl!("tui-prompt-stage-name"),
                 Some(fl!("tui-prompt-stage-name-hint")),
             ),
+            InputKind::LabelName(_) => (fl!("tui-prompt-label-name"), None),
             InputKind::NewStage(..) => (
                 fl!("tui-prompt-new-stage"),
                 Some(fl!("tui-prompt-new-stage-hint")),
@@ -306,6 +310,7 @@ impl Input {
                 | InputKind::Title(_)
                 | InputKind::ProjectName(_)
                 | InputKind::NewStage(..)
+                | InputKind::LabelName(_)
                 | InputKind::ServerUrl
                 | InputKind::Comment(_)
                 | InputKind::Reply(_)
@@ -321,6 +326,15 @@ impl Input {
             && !self.field.is_new_line(key)
             && !self.enter_is_noop()
     }
+}
+
+/// What the colour popup chooses the colour of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColorTarget {
+    /// A stage of a project, from the Factory tab.
+    Stage(ProjectId, StageId),
+    /// A label, from the Labels tab.
+    Label(LabelId),
 }
 
 /// What is open over the panels and takes the keys first: at most one prompt, question or
@@ -345,10 +359,9 @@ pub enum Modal {
         input: Input,
         picker: LabelPicker,
     },
-    /// Choosing the colour of a stage of a project.
+    /// Choosing the colour of a stage or of a label.
     Color {
-        project: ProjectId,
-        stage: StageId,
+        target: ColorTarget,
         picker: ColorPicker,
     },
     /// Searching the projects at the top of the sidebar (ADR 0125).

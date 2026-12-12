@@ -7,10 +7,10 @@ use nudo_core::model::{CommentId, ProjectId, StageId, TaskId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
-use super::dashboard::factory;
+use super::dashboard::{factory, labels};
 use crate::error::Error;
 use crate::tui::app::drafts::DraftKey;
-use crate::tui::app::{App, Chip, Input, InputKind, Modal};
+use crate::tui::app::{App, Chip, ColorTarget, Input, InputKind, Modal};
 use crate::tui::components::Outcome;
 use crate::tui::components::color_picker::ColorPicker;
 use crate::tui::components::confirm::Confirm;
@@ -36,30 +36,26 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         Modal::Pick(picker) => pick_key(app, picker, key),
         Modal::Labels(picker) => labels_key(app, picker, key),
         Modal::AddLabels { input, picker } => add_labels_key(app, input, picker, key),
-        Modal::Color {
-            project,
-            stage,
-            picker,
-        } => color_key(app, (project, stage), picker, key),
+        Modal::Color { target, picker } => color_key(app, target, picker, key),
     }
 }
 
-/// Hands the key to the colour picker, then saves the colour chosen for the stage.
+/// Hands the key to the colour picker, then saves the colour chosen for the stage or the
+/// label.
 fn color_key(
     app: &mut App,
-    (project, stage): (ProjectId, StageId),
+    target: ColorTarget,
     mut picker: ColorPicker,
     key: KeyEvent,
 ) -> Option<Effect> {
     match picker.handle_key(key) {
-        Outcome::Submit(chosen) => factory::set_color(app, project, stage, chosen),
+        Outcome::Submit(chosen) => match target {
+            ColorTarget::Stage(project, stage) => factory::set_color(app, project, stage, chosen),
+            ColorTarget::Label(label) => labels::set_color(app, label, chosen),
+        },
         Outcome::Cancel => None,
         Outcome::Consumed | Outcome::Ignored => {
-            app.open(Modal::Color {
-                project,
-                stage,
-                picker,
-            });
+            app.open(Modal::Color { target, picker });
             None
         }
     }
@@ -438,6 +434,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
         | InputKind::Title(_)
         | InputKind::ProjectName(_)
         | InputKind::NewStage(..)
+        | InputKind::LabelName(_)
         | InputKind::ServerUrl
         | InputKind::Comment(_)
         | InputKind::Reply(_)
@@ -478,6 +475,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
         InputKind::ProjectName(id) => Some(Effect::RenameProject(id, text)),
         InputKind::StageName(project, id) => factory::set_name(app, project, id, &text),
         InputKind::NewStage(project, after) => factory::add(app, project, after, &text),
+        InputKind::LabelName(id) => labels::set_name(app, id, &text),
         InputKind::ServerUrl => Some(Effect::SaveServer { url: text }),
         InputKind::BackupDir => Some(Effect::SaveBackupDir { dir: text }),
         InputKind::Author => Some(Effect::SaveSetting {

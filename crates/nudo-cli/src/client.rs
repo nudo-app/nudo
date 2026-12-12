@@ -461,20 +461,12 @@ impl Client {
     }
 
     /// Renames or recolours a label (ADR 0144). Needs `API_VERSION_LABEL_EDIT`.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the label editor and `nudo label` use it")
-    )]
     pub fn update_label(&self, id: LabelId, patch: &UpdateLabel) -> Result<Label> {
         self.require_api_version(API_VERSION_LABEL_EDIT)?;
         self.patch(&format!("/labels/{id}"), patch)
     }
 
     /// Deletes a label, taking it off its tasks (ADR 0144). Needs `API_VERSION_LABEL_EDIT`.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the label editor and `nudo label` use it")
-    )]
     pub fn delete_label(&self, id: LabelId) -> Result<()> {
         self.require_api_version(API_VERSION_LABEL_EDIT)?;
         self.delete(&format!("/labels/{id}"))

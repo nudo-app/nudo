@@ -12,7 +12,7 @@ use nudo_core::model::{ProjectId, StageDef, StageId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::i18n::stage_label;
-use crate::tui::app::{App, FactoryStages, Input, InputKind, Modal, View, stage_list};
+use crate::tui::app::{App, ColorTarget, FactoryStages, Input, InputKind, Modal, View, stage_list};
 use crate::tui::components::color_picker::{Chosen, ColorPicker};
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::picker::{Destination, Picker, Purpose};
@@ -38,11 +38,8 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
                 .filter(|_| on_light)
                 .unwrap_or(selected.color);
             let picker = ColorPicker::new(name, shown, selected.tone, on_light);
-            app.open(Modal::Color {
-                project: factory.project,
-                stage: selected.id,
-                picker,
-            });
+            let target = ColorTarget::Stage(factory.project, selected.id);
+            app.open(Modal::Color { target, picker });
         }
         KeyCode::Char('a') => {
             let kind = InputKind::NewStage(factory.project, selected.id);

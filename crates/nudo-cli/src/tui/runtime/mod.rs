@@ -11,6 +11,7 @@ pub(in crate::tui) mod event_loop;
 pub(in crate::tui) mod follow;
 pub(in crate::tui) mod input_queue;
 pub(in crate::tui) mod label_choices;
+pub(in crate::tui) mod label_edits;
 pub(in crate::tui) mod late_reply;
 pub(in crate::tui) mod live;
 pub(in crate::tui) mod load;
