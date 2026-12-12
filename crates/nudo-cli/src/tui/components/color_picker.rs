@@ -1,4 +1,4 @@
-//! The popup that chooses the colour of a stage: the twelve ANSI tones of the theme as
+//! The popup that chooses the colour of a stage or of a label. For a stage: the twelve ANSI tones of the theme as
 //! swatches in two rows, painted with the theme (ADR 0137), a `#` field for any other
 //! colour, and a preview of the stage's mark with what would be saved. It knows nothing of
 //! `App`: it is handed the stage's name, its colour on this terminal's background, its tone
@@ -9,8 +9,13 @@
 //! `--color-light` sets, and keeps the other, and the stage stops following a tone. Roles
 //! of the theme are not swatches: a stage that has one opens with the swatch of its ANSI
 //! equivalent as the closest, chosen only once the user moves or clicks.
+//!
+//! For a label there are 36 swatches in a 6×6 grid, in fixed positions: the 12 tones of the
+//! theme, the 12 of `PALETTE` and the 12 of `EXTRA_LABEL_COLORS`. Every one saves a plain
+//! hex, a tone's being the one the theme gives it on this background: the label does not
+//! follow the theme afterwards.
 
-use nudo_core::color::{TONE_COLORS, role_fallback};
+use nudo_core::color::{EXTRA_LABEL_COLORS, PALETTE, TONE_COLORS, role_fallback};
 use nudo_core::model::{Rgb, StageTone};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -34,8 +39,29 @@ const CELL: u16 = 6;
 const GAP: u16 = 1;
 /// Characters the field takes: `#` and six digits.
 const FIELD_CHARS: usize = 7;
-/// Rows of the popup's body: two of swatches, a gap, the field, its error and the preview.
-const BODY_ROWS: usize = 6;
+/// Rows of the popup's body besides those of swatches: a gap, the field, its error and the
+/// preview.
+const OTHER_ROWS: usize = 4;
+
+/// What the popup chooses the colour of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Stage,
+    Label,
+}
+
+/// A swatch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Swatch {
+    /// A tone, painted with what the theme makes of it.
+    Tone(StageTone),
+    /// A colour of its own.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the Labels tab of Settings opens it (#1205)")
+    )]
+    Fixed(Rgb),
+}
 
 /// What it saves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +72,8 @@ pub enum Chosen {
     Dark(Rgb),
     /// The field on a light background: the colour `--color-light` sets.
     Light(Rgb),
+    /// A swatch or the field of a label: its colour.
+    Fixed(Rgb),
 }
 
 /// Where the keys go.
@@ -59,6 +87,9 @@ pub enum Focus {
 pub struct ColorPicker {
     /// The stage's name, for the preview.
     name: String,
+    mode: Mode,
+    /// The swatches, in the order of the grid.
+    swatches: Vec<Swatch>,
     focus: Focus,
     /// Whether the terminal's background is light, which the field writes the colour of.
     on_light: bool,
@@ -91,6 +122,8 @@ impl ColorPicker {
         let field = TextInput::new(&color.to_string()).limited(FIELD_CHARS, Count::All);
         Self {
             name,
+            mode: Mode::Stage,
+            swatches: StageTone::ANSI.map(Swatch::Tone).to_vec(),
             on_light,
             focus: if at.is_some() {
                 Focus::Swatches
@@ -102,6 +135,44 @@ impl ColorPicker {
             field,
             invalid: false,
         }
+    }
+
+    /// The picker of a label called `name` whose colour is `color`, if it has one. The
+    /// swatch of that colour starts chosen; with none, the field does, with the colour.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the Labels tab of Settings opens it (#1205)")
+    )]
+    pub fn for_label(name: String, color: Option<Rgb>, theme: Theme) -> Self {
+        let swatches: Vec<Swatch> = StageTone::ANSI
+            .iter()
+            .map(|tone| theme.tone_rgb(*tone))
+            .chain(PALETTE)
+            .chain(EXTRA_LABEL_COLORS)
+            .map(Swatch::Fixed)
+            .collect();
+        let at = color.and_then(|color| swatches.iter().position(|s| *s == Swatch::Fixed(color)));
+        let text = color.map(|color| color.to_string()).unwrap_or_default();
+        Self {
+            name,
+            mode: Mode::Label,
+            swatches,
+            on_light: theme.is_light(),
+            focus: if at.is_some() {
+                Focus::Swatches
+            } else {
+                Focus::Field
+            },
+            swatch: at.unwrap_or(0),
+            role: None,
+            field: TextInput::new(&text).limited(FIELD_CHARS, Count::All),
+            invalid: false,
+        }
+    }
+
+    /// The rows of swatches.
+    fn swatch_rows(&self) -> usize {
+        self.swatches.len().div_ceil(PER_ROW)
     }
 
     #[cfg(test)]
@@ -139,7 +210,7 @@ impl ColorPicker {
     /// Chooses the swatch `index`, as a click on it does, and leaves the field. An index
     /// that is not a swatch does nothing.
     pub fn click(&mut self, index: usize) {
-        if index < TONE_COLORS.len() {
+        if index < self.swatches.len() {
             self.swatch = index;
             self.role = None;
             self.focus = Focus::Swatches;
@@ -168,7 +239,7 @@ impl ColorPicker {
 
     fn save(&mut self) -> Outcome<Chosen> {
         match self.focus {
-            Focus::Swatches => Outcome::Submit(self.swatch_tone()),
+            Focus::Swatches => Outcome::Submit(self.swatch_chosen()),
             Focus::Field => match self.preview() {
                 Some(chosen) => Outcome::Submit(chosen),
                 None => {
@@ -180,7 +251,7 @@ impl ColorPicker {
     }
 
     fn move_swatch(&mut self, code: KeyCode) -> Outcome<Chosen> {
-        let last = TONE_COLORS.len() - 1;
+        let last = self.swatches.len() - 1;
         let before = self.swatch;
         self.swatch = match code {
             KeyCode::Left | KeyCode::Char('h') => self.swatch.saturating_sub(1),
@@ -209,18 +280,23 @@ impl ColorPicker {
     }
 
     /// What `enter` on the swatches saves: the role the stage has while the cursor is still
-    /// on its closest swatch, else the tone of the swatch.
-    fn swatch_tone(&self) -> Chosen {
-        Chosen::Tone(self.role.unwrap_or(StageTone::ANSI[self.swatch]))
+    /// on its closest swatch, else the swatch's tone or colour.
+    fn swatch_chosen(&self) -> Chosen {
+        match self.swatches[self.swatch] {
+            Swatch::Tone(tone) => Chosen::Tone(self.role.unwrap_or(tone)),
+            Swatch::Fixed(color) => Chosen::Fixed(color),
+        }
     }
 
     /// What `enter` would save: the tone of the swatch, or the colour in the field, when it
     /// is one, as that of this background.
     fn preview(&self) -> Option<Chosen> {
         match self.focus {
-            Focus::Swatches => Some(self.swatch_tone()),
+            Focus::Swatches => Some(self.swatch_chosen()),
             Focus::Field => self.parsed().map(|color| {
-                if self.on_light {
+                if self.mode == Mode::Label {
+                    Chosen::Fixed(color)
+                } else if self.on_light {
                     Chosen::Light(color)
                 } else {
                     Chosen::Dark(color)
@@ -229,12 +305,13 @@ impl ColorPicker {
         }
     }
 
-    /// The area of each swatch, in the order of the palette, for a body of the popup's full
-    /// width with text `room` columns wide. One the room or the screen leaves no space for is
-    /// empty, so that the indexes stay those of the palette.
-    pub fn cells(body: Rect, room: usize) -> Vec<Rect> {
-        let text = Rect::new(body.x + PAD, body.y, to_u16(room), body.height.min(2));
-        (0..TONE_COLORS.len())
+    /// The area of each of `count` swatches, in the order of the grid, for a body of the
+    /// popup's full width with text `room` columns wide. One the room or the screen leaves no
+    /// space for is empty, so that the indexes stay those of the grid.
+    pub fn cells(body: Rect, room: usize, count: usize) -> Vec<Rect> {
+        let rows = to_u16(count.div_ceil(PER_ROW));
+        let text = Rect::new(body.x + PAD, body.y, to_u16(room), body.height.min(rows));
+        (0..count)
             .map(|i| {
                 let x = text.x + to_u16(i % PER_ROW) * (CELL + GAP);
                 let y = text.y + to_u16(i / PER_ROW);
@@ -245,7 +322,11 @@ impl ColorPicker {
 
     /// Draws the popup in `area`; returns it and where its swatches are.
     pub fn render(&self, frame: &mut Frame, area: Rect, theme: Theme) -> (Rect, Vec<Rect>) {
-        let heading = fl!("tui-color-heading");
+        let rows = self.swatch_rows();
+        let heading = match self.mode {
+            Mode::Stage => fl!("tui-color-heading"),
+            Mode::Label => fl!("tui-color-heading-label"),
+        };
         let hint = match self.focus {
             Focus::Swatches => fl!("tui-color-hint-swatches"),
             Focus::Field => fl!("tui-color-hint-field"),
@@ -258,14 +339,15 @@ impl ColorPicker {
         };
         let PanelAreas {
             popup, body, room, ..
-        } = panel.render(area, frame.buffer_mut(), theme, BODY_ROWS);
-        let cells = Self::cells(body, room);
+        } = panel.render(area, frame.buffer_mut(), theme, rows + OTHER_ROWS);
+        let cells = Self::cells(body, room, self.swatches.len());
         for (index, cell) in cells.iter().enumerate() {
             self.draw_swatch(frame, *cell, index, theme);
         }
         let line_at = |row: u16| Rect::new(body.x + PAD, body.y + row, to_u16(room), 1);
-        if body.height > 3 {
-            let at = line_at(3);
+        let field_row = to_u16(rows + 1);
+        if body.height > field_row {
+            let at = line_at(field_row);
             let typed = Line::from(vec![
                 Span::styled("# ", theme.dim()),
                 Span::styled(truncate(self.field.text(), room), theme.text()),
@@ -277,15 +359,16 @@ impl ColorPicker {
                 frame.set_cursor_position(Position::new(x, at.y));
             }
         }
-        if body.height > 4 && self.invalid {
+        if body.height > field_row + 1 && self.invalid {
             let error = Line::styled(
                 truncate(&fl!("tui-color-invalid"), room),
                 Style::new().fg(theme.danger()),
             );
-            frame.render_widget(Paragraph::new(error), line_at(4));
+            frame.render_widget(Paragraph::new(error), line_at(field_row + 1));
         }
-        if body.height > 5 {
-            frame.render_widget(Paragraph::new(self.preview_line(theme, room)), line_at(5));
+        if body.height > field_row + 2 {
+            let line = self.preview_line(theme, room);
+            frame.render_widget(Paragraph::new(line), line_at(field_row + 2));
         }
         (popup, cells)
     }
@@ -297,8 +380,14 @@ impl ColorPicker {
         if cell.is_empty() {
             return;
         }
-        let bg = theme.tone_color(StageTone::ANSI[index]);
-        let style = Style::new().bg(bg).fg(theme.pill_text(bg));
+        let (bg, fg) = match self.swatches[index] {
+            Swatch::Tone(tone) => {
+                let bg = theme.tone_color(tone);
+                (bg, theme.pill_text(bg))
+            }
+            Swatch::Fixed(color) => theme.label_pill(color),
+        };
+        let style = Style::new().bg(bg).fg(fg);
         let mark = match (index == self.swatch, self.focus) {
             (true, Focus::Swatches) if self.role.is_some() => "≈",
             (true, Focus::Swatches) => "✓",
@@ -317,7 +406,7 @@ impl ColorPicker {
         };
         let (shown, values) = match chosen {
             Chosen::Tone(tone) => (theme.tone_color(tone), tone.to_string()),
-            Chosen::Dark(color) | Chosen::Light(color) => {
+            Chosen::Dark(color) | Chosen::Light(color) | Chosen::Fixed(color) => {
                 (theme.rgb_color(color), format!("#{color}"))
             }
         };
@@ -534,17 +623,89 @@ mod tests {
     #[test]
     fn the_swatches_are_two_rows_of_six_and_a_narrow_room_cuts_the_last_ones() {
         let body = Rect::new(10, 5, 60, 6);
-        let cells = ColorPicker::cells(body, 56);
+        let cells = ColorPicker::cells(body, 56, 12);
         assert_eq!(cells.len(), 12);
         assert_eq!(cells[0], Rect::new(12, 5, 6, 1));
         assert_eq!(cells[5], Rect::new(47, 5, 6, 1));
         assert_eq!(cells[6], Rect::new(12, 6, 6, 1));
-        let cut = ColorPicker::cells(body, 20);
+        let cut = ColorPicker::cells(body, 20, 12);
         assert_eq!(cut[2], Rect::new(26, 5, 6, 1));
         assert!(cut[3].is_empty() && cut[11].is_empty());
         // A body with no room for the second row leaves its swatches out.
-        let short = ColorPicker::cells(Rect::new(10, 5, 60, 1), 56);
+        let short = ColorPicker::cells(Rect::new(10, 5, 60, 1), 56, 12);
         assert!(short[6].is_empty() && !short[5].is_empty());
+    }
+
+    fn label_picker(color: Option<Rgb>) -> ColorPicker {
+        ColorPicker::for_label("bug".into(), color, Theme::new(false, true))
+    }
+
+    #[test]
+    fn a_label_has_36_swatches_in_a_6_by_6_grid() {
+        let picker = label_picker(None);
+        assert_eq!(picker.swatches.len(), 36);
+        assert_eq!(picker.swatch_rows(), 6);
+        let cells = ColorPicker::cells(Rect::new(0, 0, 60, 10), 56, 36);
+        assert_eq!(cells.len(), 36);
+        assert_eq!(cells[35], Rect::new(2 + 5 * 7, 5, 6, 1));
+        // The theme's tones, then PALETTE, then the extras, in fixed positions.
+        assert_eq!(picker.swatches[12], Swatch::Fixed(PALETTE[0]));
+        assert_eq!(picker.swatches[24], Swatch::Fixed(EXTRA_LABEL_COLORS[0]));
+        let mut picker = label_picker(None);
+        picker.click(35);
+        press(&mut picker, KeyCode::Down);
+        assert_eq!(picker.swatch(), 35);
+        press(&mut picker, KeyCode::Up);
+        assert_eq!(picker.swatch(), 29);
+    }
+
+    #[test]
+    fn a_label_opens_on_the_swatch_of_its_colour_or_on_the_field() {
+        let picker = label_picker(Some(PALETTE[3]));
+        assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 15));
+        let picker = label_picker(Some(Rgb::new(1, 2, 3)));
+        assert_eq!((picker.focus(), picker.text()), (Focus::Field, "010203"));
+        let picker = label_picker(None);
+        assert_eq!((picker.focus(), picker.text()), (Focus::Field, ""));
+    }
+
+    #[test]
+    fn enter_on_a_tone_stores_its_hex_and_the_field_a_fixed_colour() {
+        let theme = Theme::new(false, true);
+        let mut picker = label_picker(Some(PALETTE[0]));
+        picker.click(1);
+        assert_eq!(
+            press(&mut picker, KeyCode::Enter),
+            Outcome::Submit(Chosen::Fixed(theme.tone_rgb(StageTone::Green)))
+        );
+        press(&mut picker, KeyCode::Tab);
+        clear(&mut picker);
+        type_text(&mut picker, "#0052CC");
+        assert_eq!(
+            press(&mut picker, KeyCode::Enter),
+            Outcome::Submit(Chosen::Fixed(Rgb::new(0, 0x52, 0xcc)))
+        );
+    }
+
+    #[test]
+    fn the_label_popup_draws_all_its_swatches() {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 30)).unwrap();
+        let mut cells = Vec::new();
+        terminal
+            .draw(|frame| {
+                let picker = label_picker(Some(PALETTE[1]));
+                cells = picker
+                    .render(frame, Rect::new(0, 0, 80, 30), Theme::new(false, true))
+                    .1;
+            })
+            .unwrap();
+        assert_eq!(cells.len(), 36);
+        assert!(cells.iter().all(|cell| !cell.is_empty()));
+        assert_eq!(
+            terminal.backend().buffer()[(cells[13].x + 2, cells[13].y)].symbol(),
+            "✓"
+        );
     }
 
     #[test]

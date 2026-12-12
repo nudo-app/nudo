@@ -1879,6 +1879,8 @@ tui-dashboard-hint-blink = blink
 tui-dashboard-hint-color = colour
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = Stage colour
+# Heading of the popup that chooses the colour of a label.
+tui-color-heading-label = Label colour
 # Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
 tui-color-hint-swatches = ←↑↓→ choose · tab hex · enter save · esc cancel
 # Foot of the colour popup while the keys are in the hex field.

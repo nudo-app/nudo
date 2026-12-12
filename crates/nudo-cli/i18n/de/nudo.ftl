@@ -926,6 +926,7 @@ tui-dashboard-hint-blink = Blinken
 tui-dashboard-hint-color = Farbe
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = Farbe der Phase
+tui-color-heading-label = Farbe des Labels
 # Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
 tui-color-hint-swatches = ←↑↓→ wählen · tab Hex · enter speichern · esc abbrechen
 # Foot of the colour popup while the keys are in the hex field.

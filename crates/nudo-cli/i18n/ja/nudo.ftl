@@ -890,6 +890,7 @@ tui-dashboard-hint-blink = 点滅
 tui-dashboard-hint-color = 色
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = ステージの色
+tui-color-heading-label = ラベルの色
 # Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
 tui-color-hint-swatches = ←↑↓→ で選択 · tab で hex · enter で保存 · esc で取消
 # Foot of the colour popup while the keys are in the hex field.

@@ -933,6 +933,7 @@ tui-dashboard-hint-blink = piscar
 tui-dashboard-hint-color = cor
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = Cor da etapa
+tui-color-heading-label = Cor da etiqueta
 # Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
 tui-color-hint-swatches = ←↑↓→ escolher · tab hex · enter salvar · esc cancelar
 # Foot of the colour popup while the keys are in the hex field.

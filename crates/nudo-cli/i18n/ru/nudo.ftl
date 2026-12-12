@@ -944,6 +944,7 @@ tui-dashboard-hint-blink = мигание
 tui-dashboard-hint-color = цвет
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = Цвет этапа
+tui-color-heading-label = Цвет метки
 # Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
 tui-color-hint-swatches = ←↑↓→ выбрать · tab hex · enter сохранить · esc отмена
 # Foot of the colour popup while the keys are in the hex field.

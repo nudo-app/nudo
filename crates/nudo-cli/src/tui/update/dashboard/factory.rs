@@ -143,6 +143,8 @@ pub(in crate::tui::update) fn set_color(
             }
             Chosen::Dark(color) => s.color = color,
             Chosen::Light(color) => s.color_light = Some(color),
+            // Only the picker of a label says it.
+            Chosen::Fixed(_) => return,
         }
         // A colour of its own: the stage stops following a tone.
         if (s.color, s.color_light) != before {

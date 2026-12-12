@@ -890,6 +890,7 @@ tui-dashboard-hint-blink = 闪烁
 tui-dashboard-hint-color = 颜色
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = 阶段颜色
+tui-color-heading-label = 标签颜色
 # Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
 tui-color-hint-swatches = ←↑↓→ 选择 · tab 十六进制 · enter 保存 · esc 取消
 # Foot of the colour popup while the keys are in the hex field.

@@ -23,6 +23,23 @@ pub const PALETTE: [Rgb; 12] = [
     Rgb::new(0xd4, 0xc5, 0xf9),
 ];
 
+/// Twelve more colours for the picker of a label, after the theme's tones and [`PALETTE`]:
+/// a blue, two pale tints, greys and warm tones. None repeats another or one of [`PALETTE`].
+pub const EXTRA_LABEL_COLORS: [Rgb; 12] = [
+    Rgb::new(0x00, 0x52, 0xcc),
+    Rgb::new(0xf9, 0xd0, 0xc4),
+    Rgb::new(0xbf, 0xda, 0xdc),
+    Rgb::new(0xbf, 0xd4, 0xf2),
+    Rgb::new(0xed, 0xed, 0xed),
+    Rgb::new(0xb0, 0xb0, 0xb0),
+    Rgb::new(0x6e, 0x6e, 0x6e),
+    Rgb::new(0x2d, 0x2d, 0x2d),
+    Rgb::new(0x79, 0x55, 0x48),
+    Rgb::new(0xd7, 0xcc, 0xc8),
+    Rgb::new(0xff, 0x6f, 0x00),
+    Rgb::new(0x8b, 0xc3, 0x4a),
+];
+
 /// The colours of a stage: `dark` is written to its `color` and `light` to its `color_light`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StageColors {
@@ -234,6 +251,18 @@ mod tests {
         let grey = Rgb::new(0x77, 0x77, 0x77);
         assert!(apca_contrast(grey, Rgb::WHITE) > 0.0);
         assert!(apca_contrast(Rgb::WHITE, grey) < 0.0);
+    }
+
+    #[test]
+    fn the_extra_label_colors_repeat_nothing_and_have_readable_text() {
+        for (i, color) in EXTRA_LABEL_COLORS.iter().enumerate() {
+            assert!(!PALETTE.contains(color), "{color} is in PALETTE");
+            assert!(!EXTRA_LABEL_COLORS[..i].contains(color), "{color} twice");
+            let text = text_color(*color);
+            assert!(text == Rgb::BLACK || text == Rgb::WHITE);
+            let lc = apca_contrast(text, *color).abs();
+            assert!(lc >= 40.0, "{text} on {color}: {lc:.1}");
+        }
     }
 
     #[test]

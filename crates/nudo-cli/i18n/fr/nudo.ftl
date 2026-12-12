@@ -936,6 +936,7 @@ tui-dashboard-hint-blink = clignotement
 tui-dashboard-hint-color = couleur
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = Couleur de l'étape
+tui-color-heading-label = Couleur de l'étiquette
 # Foot of the colour popup while the keys are on the swatches: items split on " · ", key and what it does on the first space, so keep both.
 tui-color-hint-swatches = ←↑↓→ choisir · tab hex · enter enregistrer · esc annuler
 # Foot of the colour popup while the keys are in the hex field.

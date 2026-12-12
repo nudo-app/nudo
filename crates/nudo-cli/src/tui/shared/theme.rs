@@ -3,7 +3,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use nudo_core::color::text_color;
+use nudo_core::color::{text_color, tone_colors};
 use nudo_core::config::Background;
 use nudo_core::model::{Rgb, StageDef, StageTone};
 use ratatui::style::{Color, Modifier, Style};
@@ -488,6 +488,22 @@ impl Theme {
         self.fit(self.styles.tones.get(tone))
     }
 
+    /// The colour the theme gives `tone` as an [`Rgb`], whatever the terminal can show: its
+    /// hex when the theme gives one, else the colour of the tone for this background.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the Labels tab of Settings opens it (#1205)")
+    )]
+    pub fn tone_rgb(self, tone: StageTone) -> Rgb {
+        match self.styles.tones.get(tone) {
+            Color::Rgb(r, g, b) => Rgb::new(r, g, b),
+            _ => {
+                let pair = tone_colors(tone);
+                if self.light { pair.light } else { pair.dark }
+            }
+        }
+    }
+
     /// The glow of the logo's pen, brightest first.
     pub fn glow(self) -> [Color; GLOW_LEN] {
         self.styles.palette.glow.map(Color::Indexed)
@@ -541,6 +557,21 @@ mod tests {
             .unwrap()
             .extend(extra.as_object().unwrap().clone());
         serde_json::from_value(def).unwrap()
+    }
+
+    #[test]
+    fn a_tone_is_an_rgb_of_the_theme_or_of_the_background() {
+        let themed = load_theme("extends = \"default\"\n[tones]\nblue = \"#445566\"\n");
+        let theme = Theme::for_terminal(Theme::new(false, false), &themed, Background::Terminal);
+        // The hex of the theme, even where the terminal shows the nearest of 256.
+        assert_eq!(theme.tone_rgb(StageTone::Blue), Rgb::new(0x44, 0x55, 0x66));
+        let plain = Theme::new(false, true);
+        let light = Theme::new(true, true);
+        for tone in StageTone::ANSI {
+            let pair = tone_colors(tone);
+            assert_eq!(plain.tone_rgb(tone), pair.dark);
+            assert_eq!(light.tone_rgb(tone), pair.light);
+        }
     }
 
     #[test]
