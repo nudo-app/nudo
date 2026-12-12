@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{ArgGroup, Args, Parser, Subcommand};
-use nudo_core::model::{Rgb, StageId};
+use nudo_core::model::{Rgb, StageId, StageTone};
 
 /// Tasks anchored to each repo or directory.
 #[derive(Parser)]
@@ -125,6 +125,11 @@ pub(crate) struct RenameArgs {
 /// Reads a stage id typed on the command line (`--stage`, the ids of `nudo stage`).
 fn parse_stage_id(text: &str) -> Result<StageId, String> {
     StageId::parse(text).ok_or_else(|| fl!("cli-invalid-stage-id", id = text))
+}
+
+/// Reads a stage tone typed on the command line (`--tone`).
+fn parse_stage_tone(text: &str) -> Result<StageTone, String> {
+    StageTone::parse(text).ok_or_else(|| fl!("cli-invalid-stage-tone", tone = text))
 }
 
 /// Where the tasks of a removed stage go: another stage, or none.
@@ -659,12 +664,16 @@ pub(crate) struct StageAddArgs {
     /// What it is called when it is not its id.
     #[arg(long)]
     pub(crate) name: Option<String>,
-    /// Its colour on a dark terminal: six hex digits (default: the next of the stage palette).
-    #[arg(long, value_name = "HEX")]
+    /// Its colour on a dark terminal: six hex digits (default: the next tone of the palette).
+    #[arg(long, value_name = "HEX", conflicts_with = "tone")]
     pub(crate) color: Option<Rgb>,
     /// Its colour on a light terminal.
-    #[arg(long, value_name = "HEX")]
+    #[arg(long, value_name = "HEX", conflicts_with = "tone")]
     pub(crate) color_light: Option<Rgb>,
+    /// Paint it with a tone of the theme: a colour of the terminal (red, bright-blue...) or
+    /// a role (accent, success, warning, danger).
+    #[arg(long, value_name = "TONE", value_parser = parse_stage_tone)]
+    pub(crate) tone: Option<StageTone>,
     /// Make it blink (work in progress).
     #[arg(long)]
     pub(crate) blink: bool,
@@ -690,12 +699,16 @@ pub(crate) struct StageEditArgs {
     /// Go back to showing its id.
     #[arg(long)]
     pub(crate) no_name: bool,
-    /// Its colour on a dark terminal: six hex digits.
-    #[arg(long, value_name = "HEX")]
+    /// Its colour on a dark terminal: six hex digits (it stops following a tone).
+    #[arg(long, value_name = "HEX", conflicts_with = "tone")]
     pub(crate) color: Option<Rgb>,
     /// Its colour on a light terminal.
-    #[arg(long, value_name = "HEX", conflicts_with = "no_color_light")]
+    #[arg(long, value_name = "HEX", conflicts_with_all = ["no_color_light", "tone"])]
     pub(crate) color_light: Option<Rgb>,
+    /// Paint it with a tone of the theme: a colour of the terminal (red, bright-blue...) or
+    /// a role (accent, success, warning, danger).
+    #[arg(long, value_name = "TONE", value_parser = parse_stage_tone, conflicts_with = "no_color_light")]
+    pub(crate) tone: Option<StageTone>,
     /// Use the dark colour on a light terminal too.
     #[arg(long)]
     pub(crate) no_color_light: bool,

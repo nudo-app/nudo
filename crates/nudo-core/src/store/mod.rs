@@ -712,6 +712,101 @@ mod tests {
         assert_eq!(stage("q", "planning").unwrap().1, 3);
     }
 
+    /// `(id, color, color_light, tone)` of the stages of `p` after the tone migration.
+    fn tones_after_migration(stages: &str) -> Vec<(String, i64, Option<i64>, Option<String>)> {
+        let (_dir, path) = database_at(21, &[]);
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(&format!(
+            "INSERT INTO project_stages (project_id, id, name, color, color_light, blink, position)
+             VALUES {stages}"
+        ))
+        .unwrap();
+        drop(conn);
+        drop(Store::open(&path).unwrap());
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.prepare("SELECT id, color, color_light, tone FROM project_stages ORDER BY position")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    #[test]
+    #[expect(clippy::unreadable_literal, reason = "colours are written as hex rgb")]
+    fn migration_tones_untouched_template_stages() {
+        let rows = tones_after_migration(
+            "('p', 'open', NULL, 0x5fffff, 0x008787, 0, 0),
+             ('p', 'needs-input', NULL, 0xff8787, 0xd70000, 0, 1),
+             ('p', 'planning', NULL, 0xffff00, 0xaf8700, 1, 2),
+             ('p', 'ready', NULL, 0x00d75f, 0x00af00, 0, 3),
+             ('p', 'in-progress', NULL, 0x5fafff, 0x005fd7, 1, 4),
+             ('p', 'on-review', NULL, 0xff87d7, 0xaf0087, 1, 5),
+             ('p', 'qa', NULL, 0xffff00, 0xaf8700, 0, 6),
+             ('p', 'old-review', NULL, 0x5fafff, 0x005fd7, 0, 7)",
+        );
+        let seen: Vec<(&str, i64, i64, &str)> = rows
+            .iter()
+            .map(|(id, c, l, t)| (id.as_str(), *c, l.unwrap(), t.as_deref().unwrap()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                // The template stages follow their role or tone, and their fallback is
+                // the pair of its ANSI equivalent.
+                ("open", 0x5fafff, 0x005fd7, "blue"),
+                ("needs-input", 0xff8787, 0xd70000, "danger"),
+                ("planning", 0x5fffff, 0x008787, "accent"),
+                ("ready", 0x00d75f, 0x00af00, "success"),
+                ("in-progress", 0xffff00, 0xaf8700, "warning"),
+                ("on-review", 0xff87d7, 0xaf0087, "magenta"),
+                // Any other stage with a template pair gets the pair's ANSI tone.
+                ("qa", 0xffff00, 0xaf8700, "yellow"),
+                ("old-review", 0x5fafff, 0x005fd7, "blue"),
+            ]
+        );
+    }
+
+    #[test]
+    #[expect(clippy::unreadable_literal, reason = "colours are written as hex rgb")]
+    fn migration_tones_the_on_review_that_v18_seeded_yellow() {
+        // V18 seeded `on-review` in yellow, before the template moved it to magenta: it is
+        // the old template, so it follows the new one and does not look like in-progress.
+        let rows = tones_after_migration(
+            "('p', 'open', NULL, 0x5fffff, 0x008787, 0, 0),
+             ('p', 'needs-input', NULL, 0xff8787, 0xd70000, 0, 1),
+             ('p', 'in-progress', NULL, 0x5fafff, 0x005fd7, 1, 2),
+             ('p', 'on-review', NULL, 0xffff00, 0xaf8700, 1, 3)",
+        );
+        let on_review = &rows[3];
+        assert_eq!(
+            (on_review.1, on_review.2, on_review.3.as_deref()),
+            (0xff87d7, Some(0xaf0087), Some("magenta"))
+        );
+        assert_eq!(rows[2].3.as_deref(), Some("warning"));
+    }
+
+    #[test]
+    #[expect(clippy::unreadable_literal, reason = "colours are written as hex rgb")]
+    fn migration_leaves_hand_picked_colours() {
+        let rows = tones_after_migration(
+            "('p', 'open', NULL, 1234, 5678, 0, 0),
+             ('p', 'planning', NULL, 0xffff00, NULL, 0, 1),
+             ('p', 'ready', NULL, 0x00d75f, 0x00af01, 0, 2),
+             ('p', 'qa', NULL, 0xd787ff, 0x8700af, 0, 3)",
+        );
+        assert!(rows.iter().all(|r| r.3.is_none()), "{rows:?}");
+        assert_eq!(
+            rows.iter().map(|r| (r.1, r.2)).collect::<Vec<_>>(),
+            [
+                (1234, Some(5678)),
+                (0xffff00, None),
+                (0x00d75f, Some(0x00af01)),
+                (0xd787ff, Some(0x8700af))
+            ]
+        );
+    }
+
     #[test]
     fn the_stage_entry_migration_copies_updated_at_where_there_is_a_stage() {
         let (_dir, path) = database_at(

@@ -2,9 +2,9 @@
 //! the text color that reads on any [`Rgb`], by APCA contrast. A label's color can be any
 //! [`Rgb`] (one synced from a forge, say), so the text color is always computed, never
 //! stored. Stages (ADR 0112) have a palette of their own, in pairs for a dark and a light
-//! terminal.
+//! terminal, one per tone (ADR 0137).
 
-use crate::model::Rgb;
+use crate::model::{Rgb, StageDef, StageTone};
 
 /// The colors a new label gets, in the order they are handed out: strong ones first, then
 /// light ones. Taken from the GitHub label picker.
@@ -37,24 +37,62 @@ const fn pair(dark: (u8, u8, u8), light: (u8, u8, u8)) -> StageColors {
     }
 }
 
-/// The colours a new stage gets, in the order they are handed out: first the pairs of the
-/// stages of the template. Every channel is a value of the xterm colour cube, so a terminal
-/// without truecolor shows them exactly. The dark colour has an APCA contrast of at least
-/// 50 on black, and the light one on white.
-pub const STAGE_PALETTE: [StageColors; 12] = [
-    pair((0x5f, 0xff, 0xff), (0x00, 0x87, 0x87)),
+/// The colours of the 12 ANSI tones ([`StageTone::ANSI`], in that order), in the order they
+/// are handed out to new stages: the six normal ones, then the bright ones. Every channel is
+/// a value of the xterm colour cube, so a terminal without truecolor shows them exactly. The
+/// dark colour has an APCA contrast of at least 50 on black, and the light one on white.
+pub const TONE_COLORS: [StageColors; 12] = [
     pair((0xff, 0x87, 0x87), (0xd7, 0x00, 0x00)),
-    pair((0xff, 0xff, 0x00), (0xaf, 0x87, 0x00)),
     pair((0x00, 0xd7, 0x5f), (0x00, 0xaf, 0x00)),
+    pair((0xff, 0xff, 0x00), (0xaf, 0x87, 0x00)),
     pair((0x5f, 0xaf, 0xff), (0x00, 0x5f, 0xd7)),
-    pair((0xd7, 0x87, 0xff), (0x87, 0x00, 0xaf)),
-    pair((0xff, 0xaf, 0x5f), (0xaf, 0x5f, 0x00)),
     pair((0xff, 0x87, 0xd7), (0xaf, 0x00, 0x87)),
-    pair((0xaf, 0xaf, 0xff), (0x5f, 0x5f, 0xd7)),
-    pair((0x5f, 0xff, 0xaf), (0x00, 0x87, 0x5f)),
-    pair((0xaf, 0xff, 0x5f), (0x5f, 0x87, 0x00)),
-    pair((0xd7, 0xaf, 0x5f), (0x87, 0x5f, 0x00)),
+    pair((0x5f, 0xff, 0xff), (0x00, 0x87, 0x87)),
+    pair((0xff, 0xaf, 0xaf), (0xaf, 0x00, 0x00)),
+    pair((0x87, 0xff, 0x87), (0x00, 0x87, 0x00)),
+    pair((0xff, 0xff, 0x87), (0x87, 0x5f, 0x00)),
+    pair((0x87, 0xaf, 0xff), (0x00, 0x00, 0xd7)),
+    pair((0xff, 0x5f, 0xff), (0x87, 0x00, 0x87)),
+    pair((0x87, 0xff, 0xff), (0x00, 0xaf, 0xaf)),
 ];
+
+/// The ANSI tone that stands for `tone` where the theme is not known: the tone itself, or
+/// for a role the colour of the default theme (accent is cyan, danger red, warning yellow
+/// and success green).
+pub const fn role_fallback(tone: StageTone) -> StageTone {
+    match tone {
+        StageTone::Accent => StageTone::Cyan,
+        StageTone::Danger => StageTone::Red,
+        StageTone::Warning => StageTone::Yellow,
+        StageTone::Success => StageTone::Green,
+        other => other,
+    }
+}
+
+/// The fallback colours of `tone`: the pair of its ANSI tone, or of the ANSI equivalent of
+/// a role ([`role_fallback`]).
+pub const fn tone_colors(tone: StageTone) -> StageColors {
+    let index = match role_fallback(tone) {
+        StageTone::Red => 0,
+        StageTone::Green => 1,
+        StageTone::Yellow => 2,
+        StageTone::Blue => 3,
+        StageTone::Magenta => 4,
+        StageTone::Cyan => 5,
+        StageTone::BrightRed => 6,
+        StageTone::BrightGreen => 7,
+        StageTone::BrightYellow => 8,
+        StageTone::BrightBlue => 9,
+        StageTone::BrightMagenta => 10,
+        // The roles were replaced above.
+        StageTone::BrightCyan
+        | StageTone::Accent
+        | StageTone::Success
+        | StageTone::Warning
+        | StageTone::Danger => 11,
+    };
+    TONE_COLORS[index]
+}
 
 /// The screen luminance of a color, from 0 (black) to 1 (white), as APCA 0.0.98G defines
 /// it: a plain 2.4 gamma, weighted by the sRGB primaries, with the soft clamp near black.
@@ -123,14 +161,26 @@ pub fn pick_color(used: &[Rgb]) -> Rgb {
         .expect("the palette is not empty")
 }
 
-/// The colours for a new stage in a project whose stages have the dark colours `used`: the
-/// first [`STAGE_PALETTE`] pair whose dark colour none of them has, or else the pair fewest
-/// of them have, the first in the palette on a tie.
-pub fn pick_stage_colors(used: &[Rgb]) -> StageColors {
-    STAGE_PALETTE
+/// The ANSI tone a new stage in a project with the stages `used` gets: the first of
+/// [`StageTone::ANSI`] that none of them has, or else the one fewest have, the first on a
+/// tie. Never a role. A stage counts for the ANSI equivalent of its tone, or for the tone
+/// its dark colour is when it has none; a colour of its own counts for nothing.
+pub fn pick_stage_tone(used: &[StageDef]) -> StageTone {
+    let taken: Vec<StageTone> = used
+        .iter()
+        .filter_map(|stage| match stage.tone {
+            Some(tone) => Some(role_fallback(tone)),
+            None => StageTone::ANSI
+                .into_iter()
+                .zip(TONE_COLORS)
+                .find(|(_, pair)| pair.dark == stage.color)
+                .map(|(tone, _)| tone),
+        })
+        .collect();
+    StageTone::ANSI
         .into_iter()
-        .min_by_key(|pair| used.iter().filter(|u| **u == pair.dark).count())
-        .expect("the palette is not empty")
+        .min_by_key(|tone| taken.iter().filter(|t| *t == tone).count())
+        .expect("there are tones")
 }
 
 #[cfg(test)]
@@ -256,8 +306,8 @@ mod tests {
     }
 
     #[test]
-    fn every_stage_pair_reads_on_its_terminal() {
-        for pair in STAGE_PALETTE {
+    fn every_tone_pair_reads_on_its_terminal() {
+        for pair in TONE_COLORS {
             let dark = apca_contrast(pair.dark, Rgb::BLACK);
             let light = apca_contrast(pair.light, Rgb::WHITE);
             assert!(dark <= -50.0, "{} on black: {dark:.1}", pair.dark);
@@ -266,10 +316,10 @@ mod tests {
     }
 
     #[test]
-    fn the_stage_palette_has_no_repeats_and_only_xterm_cube_values() {
+    fn the_tone_colours_have_no_repeats_and_only_xterm_cube_values() {
         const CUBE: [u8; 6] = [0x00, 0x5f, 0x87, 0xaf, 0xd7, 0xff];
-        for (i, pair) in STAGE_PALETTE.iter().enumerate() {
-            assert!(!STAGE_PALETTE[..i].contains(pair), "{} repeats", pair.dark);
+        for (i, pair) in TONE_COLORS.iter().enumerate() {
+            assert!(!TONE_COLORS[..i].contains(pair), "{} repeats", pair.dark);
             for channel in pair
                 .dark
                 .channels()
@@ -282,40 +332,72 @@ mod tests {
     }
 
     #[test]
-    fn the_colours_of_the_template_stages_are_palette_pairs() {
-        use crate::model::StageDef;
-        for stage in StageDef::MANDATORY.iter().chain(&StageDef::TEMPLATE) {
-            let pair = StageColors {
-                dark: stage.color,
-                light: stage.color_light.expect("a light colour"),
-            };
-            assert!(STAGE_PALETTE.contains(&pair), "{}", stage.id);
+    fn every_tone_has_the_pair_of_its_ansi_equivalent() {
+        for (tone, pair) in StageTone::ANSI.into_iter().zip(TONE_COLORS) {
+            assert_eq!(tone_colors(tone), pair, "{tone}");
+            assert_eq!(role_fallback(tone), tone);
+        }
+        for (role, ansi) in [
+            (StageTone::Accent, StageTone::Cyan),
+            (StageTone::Danger, StageTone::Red),
+            (StageTone::Warning, StageTone::Yellow),
+            (StageTone::Success, StageTone::Green),
+        ] {
+            assert!(role.is_role());
+            assert_eq!(role_fallback(role), ansi);
+            assert_eq!(tone_colors(role), tone_colors(ansi));
+        }
+    }
+
+    fn tone_stage(tone: Option<StageTone>, color: Rgb) -> StageDef {
+        StageDef {
+            id: crate::model::StageId::parse("x").unwrap(),
+            name: None,
+            color,
+            color_light: None,
+            blink: false,
+            tone,
         }
     }
 
     #[test]
-    fn new_stages_take_unused_pairs_first_then_the_least_used() {
-        assert_eq!(pick_stage_colors(&[]), STAGE_PALETTE[0]);
-        // The template in place: the first pair after it.
-        let template: Vec<Rgb> = crate::model::StageDef::MANDATORY
+    fn new_stages_take_unused_tones_first_then_the_least_used_and_never_a_role() {
+        assert_eq!(pick_stage_tone(&[]), StageTone::Red);
+        // The template in place: every normal tone is used, so the first bright one is next.
+        let template: Vec<StageDef> = StageDef::MANDATORY
             .iter()
-            .chain(&crate::model::StageDef::TEMPLATE)
-            .map(|s| s.color)
+            .chain(&StageDef::TEMPLATE)
+            .cloned()
             .collect();
+        assert_eq!(pick_stage_tone(&template), StageTone::BrightRed);
+        // A colour of its own counts for nothing; a tone-less stage counts by its colour.
         assert_eq!(
-            pick_stage_colors(&template).dark,
-            Rgb::new(0xd7, 0x87, 0xff)
+            pick_stage_tone(&[tone_stage(None, Rgb::new(1, 2, 3))]),
+            StageTone::Red
         );
-        assert_eq!(pick_stage_colors(&[Rgb::new(1, 2, 3)]), STAGE_PALETTE[0]);
-        let mut used: Vec<Rgb> = Vec::new();
-        for expected in STAGE_PALETTE {
-            let pair = pick_stage_colors(&used);
-            assert_eq!(pair, expected);
-            used.push(pair.dark);
+        assert_eq!(
+            pick_stage_tone(&[tone_stage(None, TONE_COLORS[0].dark)]),
+            StageTone::Green
+        );
+        let mut used = Vec::new();
+        for expected in StageTone::ANSI {
+            let tone = pick_stage_tone(&used);
+            assert_eq!(tone, expected);
+            used.push(tone_stage(Some(tone), Rgb::BLACK));
         }
         // All used once: it starts over, then the least used wins.
-        assert_eq!(pick_stage_colors(&used), STAGE_PALETTE[0]);
-        used.push(STAGE_PALETTE[0].dark);
-        assert_eq!(pick_stage_colors(&used), STAGE_PALETTE[1]);
+        assert_eq!(pick_stage_tone(&used), StageTone::Red);
+        used.push(tone_stage(Some(StageTone::Danger), Rgb::BLACK));
+        assert_eq!(pick_stage_tone(&used), StageTone::Green);
+    }
+
+    #[test]
+    fn new_stages_never_take_a_role() {
+        let mut used: Vec<StageDef> = Vec::new();
+        for _ in 0..30 {
+            let tone = pick_stage_tone(&used);
+            assert!(!tone.is_role());
+            used.push(tone_stage(Some(tone), Rgb::BLACK));
+        }
     }
 }

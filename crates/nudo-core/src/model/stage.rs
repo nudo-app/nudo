@@ -5,6 +5,7 @@ use std::fmt;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::{Project, Rgb};
+use crate::color::tone_colors;
 
 /// The longest stage id, in characters.
 pub const MAX_STAGE_ID_LEN: usize = 32;
@@ -101,6 +102,101 @@ pub const MAX_STAGES: usize = 32;
 /// The longest stage name, in characters.
 pub const MAX_STAGE_NAME_CHARS: usize = 32;
 
+/// How a stage is coloured when it follows the theme (ADR 0137): one of the 12 ANSI colours
+/// of the terminal or a role of the theme. The `color` of the stage stays as the fallback
+/// for whoever does not know the tone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "json-schema", schemars(extend("x-nudo-unknown" = "null")))]
+#[serde(rename_all = "kebab-case")]
+pub enum StageTone {
+    Red,
+    Green,
+    Yellow,
+    Blue,
+    Magenta,
+    Cyan,
+    BrightRed,
+    BrightGreen,
+    BrightYellow,
+    BrightBlue,
+    BrightMagenta,
+    BrightCyan,
+    Accent,
+    Success,
+    Warning,
+    Danger,
+}
+
+impl StageTone {
+    /// The 12 ANSI tones, in the order new stages are given them.
+    pub const ANSI: [Self; 12] = [
+        Self::Red,
+        Self::Green,
+        Self::Yellow,
+        Self::Blue,
+        Self::Magenta,
+        Self::Cyan,
+        Self::BrightRed,
+        Self::BrightGreen,
+        Self::BrightYellow,
+        Self::BrightBlue,
+        Self::BrightMagenta,
+        Self::BrightCyan,
+    ];
+
+    /// The id on the wire and on the command line.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Red => "red",
+            Self::Green => "green",
+            Self::Yellow => "yellow",
+            Self::Blue => "blue",
+            Self::Magenta => "magenta",
+            Self::Cyan => "cyan",
+            Self::BrightRed => "bright-red",
+            Self::BrightGreen => "bright-green",
+            Self::BrightYellow => "bright-yellow",
+            Self::BrightBlue => "bright-blue",
+            Self::BrightMagenta => "bright-magenta",
+            Self::BrightCyan => "bright-cyan",
+            Self::Accent => "accent",
+            Self::Success => "success",
+            Self::Warning => "warning",
+            Self::Danger => "danger",
+        }
+    }
+
+    /// The tone written `text`; `None` for text that is not one.
+    pub fn parse(text: &str) -> Option<Self> {
+        [Self::Accent, Self::Success, Self::Warning, Self::Danger]
+            .into_iter()
+            .chain(Self::ANSI)
+            .find(|tone| tone.as_str() == text)
+    }
+
+    /// Whether the tone is a role of the theme rather than an ANSI colour.
+    pub const fn is_role(self) -> bool {
+        matches!(
+            self,
+            Self::Accent | Self::Success | Self::Warning | Self::Danger
+        )
+    }
+}
+
+impl fmt::Display for StageTone {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// A tone this build does not know reads as no tone, so that a newer server never breaks
+/// the reading of a project.
+fn lenient_tone<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<StageTone>, D::Error> {
+    let text = Option::<String>::deserialize(deserializer)?;
+    Ok(text.as_deref().and_then(StageTone::parse))
+}
+
 /// A stage of a project: its id and how it looks (ADR 0112). The colours are those of a
 /// dark and, when given, a light terminal; `blink` marks work in progress.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,55 +213,37 @@ pub struct StageDef {
     pub color_light: Option<Rgb>,
     #[serde(default)]
     pub blink: bool,
+    /// The tone or role of the theme the stage is painted with; the colours above are its
+    /// fallback, and the server writes them from it (ADR 0137).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_tone"
+    )]
+    pub tone: Option<StageTone>,
 }
 
 impl StageDef {
-    const fn plain(id: StageId, dark: Rgb, light: Rgb, blink: bool) -> Self {
+    /// A stage of the template: its fallback colours are those of its tone, which the
+    /// tests check.
+    const fn plain(id: StageId, tone: StageTone, blink: bool) -> Self {
+        let pair = tone_colors(tone);
         Self {
             id,
             name: None,
-            color: dark,
-            color_light: Some(light),
+            color: pair.dark,
+            color_light: Some(pair.light),
             blink,
+            tone: Some(tone),
         }
     }
 
-    const OPEN: Self = Self::plain(
-        StageId::OPEN,
-        Rgb::new(0x5f, 0xff, 0xff),
-        Rgb::new(0x00, 0x87, 0x87),
-        false,
-    );
-    const NEEDS_INPUT: Self = Self::plain(
-        StageId::NEEDS_INPUT,
-        Rgb::new(0xff, 0x87, 0x87),
-        Rgb::new(0xd7, 0x00, 0x00),
-        false,
-    );
-    const PLANNING: Self = Self::plain(
-        StageId::PLANNING,
-        Rgb::new(0xff, 0xff, 0x00),
-        Rgb::new(0xaf, 0x87, 0x00),
-        true,
-    );
-    const READY: Self = Self::plain(
-        StageId::READY,
-        Rgb::new(0x00, 0xd7, 0x5f),
-        Rgb::new(0x00, 0xaf, 0x00),
-        false,
-    );
-    const IN_PROGRESS: Self = Self::plain(
-        StageId::IN_PROGRESS,
-        Rgb::new(0x5f, 0xaf, 0xff),
-        Rgb::new(0x00, 0x5f, 0xd7),
-        true,
-    );
-    const ON_REVIEW: Self = Self::plain(
-        StageId::ON_REVIEW,
-        Rgb::new(0xff, 0x87, 0xd7),
-        Rgb::new(0xaf, 0x00, 0x87),
-        true,
-    );
+    const OPEN: Self = Self::plain(StageId::OPEN, StageTone::Blue, false);
+    const NEEDS_INPUT: Self = Self::plain(StageId::NEEDS_INPUT, StageTone::Danger, false);
+    const PLANNING: Self = Self::plain(StageId::PLANNING, StageTone::Accent, true);
+    const READY: Self = Self::plain(StageId::READY, StageTone::Success, false);
+    const IN_PROGRESS: Self = Self::plain(StageId::IN_PROGRESS, StageTone::Warning, true);
+    const ON_REVIEW: Self = Self::plain(StageId::ON_REVIEW, StageTone::Magenta, true);
 
     /// The two stages every project has: `open` and `needs-input`, in this order.
     pub const MANDATORY: [Self; 2] = [Self::OPEN, Self::NEEDS_INPUT];
@@ -333,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn the_template_colours_are_the_ones_of_the_decision() {
+    fn the_template_fallback_colours_are_those_of_its_tones() {
         let seen: Vec<(String, String, String, bool)> = StageDef::LEGACY
             .iter()
             .map(|s| {
@@ -346,11 +424,11 @@ mod tests {
             })
             .collect();
         let expected = [
-            ("open", "5fffff", "008787", false),
+            ("open", "5fafff", "005fd7", false),
             ("needs-input", "ff8787", "d70000", false),
-            ("planning", "ffff00", "af8700", true),
+            ("planning", "5fffff", "008787", true),
             ("ready", "00d75f", "00af00", false),
-            ("in-progress", "5fafff", "005fd7", true),
+            ("in-progress", "ffff00", "af8700", true),
             ("on-review", "ff87d7", "af0087", true),
         ];
         assert_eq!(seen.len(), expected.len());
@@ -386,5 +464,60 @@ mod tests {
         assert_eq!(def.name, None);
         assert_eq!(def.color_light, None);
         assert!(!def.blink);
+        assert_eq!(def.tone, None);
+    }
+
+    #[test]
+    fn an_unknown_tone_reads_as_none() {
+        for (text, tone) in [
+            ("accent", Some(StageTone::Accent)),
+            ("bright-cyan", Some(StageTone::BrightCyan)),
+            ("purple", None),
+            ("", None),
+        ] {
+            let def: StageDef =
+                serde_json::from_value(json!({ "id": "qa", "color": "ff0000", "tone": text }))
+                    .unwrap();
+            assert_eq!(def.tone, tone, "{text:?}");
+        }
+        let def: StageDef =
+            serde_json::from_value(json!({ "id": "qa", "color": "ff0000", "tone": null })).unwrap();
+        assert_eq!(def.tone, None);
+    }
+
+    #[test]
+    fn a_tone_is_kebab_case_on_the_wire_and_absent_when_none() {
+        for tone in StageTone::ANSI.into_iter().chain([
+            StageTone::Accent,
+            StageTone::Success,
+            StageTone::Warning,
+            StageTone::Danger,
+        ]) {
+            assert_eq!(serde_json::to_value(tone).unwrap(), json!(tone.as_str()));
+            assert_eq!(StageTone::parse(tone.as_str()), Some(tone));
+        }
+        let mut def = StageDef::OPEN;
+        def.tone = None;
+        let wire = serde_json::to_value(&def).unwrap();
+        assert!(wire.get("tone").is_none());
+    }
+
+    #[test]
+    fn the_template_uses_roles() {
+        let tones: Vec<(String, StageTone)> = StageDef::LEGACY
+            .iter()
+            .map(|s| (s.id.to_string(), s.tone.unwrap()))
+            .collect();
+        let expected = [
+            ("open", StageTone::Blue),
+            ("needs-input", StageTone::Danger),
+            ("planning", StageTone::Accent),
+            ("ready", StageTone::Success),
+            ("in-progress", StageTone::Warning),
+            ("on-review", StageTone::Magenta),
+        ];
+        for ((id, tone), (want_id, want)) in tones.into_iter().zip(expected) {
+            assert_eq!((id.as_str(), tone), (want_id, want));
+        }
     }
 }

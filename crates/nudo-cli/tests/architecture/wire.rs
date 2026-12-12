@@ -49,6 +49,7 @@ const FIELDLESS: &[&str] = &[
     "LinkKind",
     "LinkState",
     "CommentKind",
+    "StageTone",
 ];
 
 /// A frozen payload of a wire type, and whether it still deserializes.

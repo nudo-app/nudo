@@ -132,10 +132,17 @@ pub(in crate::tui::update) fn set_color(
     chosen: Chosen,
 ) -> Option<Effect> {
     let factory = app.factory_stages().filter(|f| f.project == project)?;
-    let stages = stage_list::edited(&factory.stages, id, |s| match chosen {
-        Chosen::Pair(dark, light) => (s.color, s.color_light) = (dark, Some(light)),
-        Chosen::Dark(color) => s.color = color,
-        Chosen::Light(color) => s.color_light = Some(color),
+    let stages = stage_list::edited(&factory.stages, id, |s| {
+        let before = (s.color, s.color_light);
+        match chosen {
+            Chosen::Pair(dark, light) => (s.color, s.color_light) = (dark, Some(light)),
+            Chosen::Dark(color) => s.color = color,
+            Chosen::Light(color) => s.color_light = Some(color),
+        }
+        // A colour of its own: the stage stops following a tone.
+        if (s.color, s.color_light) != before {
+            s.tone = None;
+        }
     });
     (stages != factory.stages).then(|| set(&factory, stages))
 }

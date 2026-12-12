@@ -12,6 +12,11 @@ _StageDef _$StageDefFromJson(Map<String, dynamic> json) => _StageDef(
   blink: json['blink'] as bool? ?? false,
   colorLight: json['color_light'] as String?,
   name: json['name'] as String?,
+  tone: $enumDecodeNullable(
+    _$StageToneEnumMap,
+    json['tone'],
+    unknownValue: JsonKey.nullForUndefinedEnumValue,
+  ),
 );
 
 Map<String, dynamic> _$StageDefToJson(_StageDef instance) => <String, dynamic>{
@@ -20,4 +25,24 @@ Map<String, dynamic> _$StageDefToJson(_StageDef instance) => <String, dynamic>{
   'blink': instance.blink,
   'color_light': instance.colorLight,
   'name': instance.name,
+  'tone': ?_$StageToneEnumMap[instance.tone],
+};
+
+const _$StageToneEnumMap = {
+  StageTone.red: 'red',
+  StageTone.green: 'green',
+  StageTone.yellow: 'yellow',
+  StageTone.blue: 'blue',
+  StageTone.magenta: 'magenta',
+  StageTone.cyan: 'cyan',
+  StageTone.brightRed: 'bright-red',
+  StageTone.brightGreen: 'bright-green',
+  StageTone.brightYellow: 'bright-yellow',
+  StageTone.brightBlue: 'bright-blue',
+  StageTone.brightMagenta: 'bright-magenta',
+  StageTone.brightCyan: 'bright-cyan',
+  StageTone.accent: 'accent',
+  StageTone.success: 'success',
+  StageTone.warning: 'warning',
+  StageTone.danger: 'danger',
 };

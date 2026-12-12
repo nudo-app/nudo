@@ -13,8 +13,10 @@ use rusqlite::{Connection, Row, params};
 use super::questions::check_stage_leaves;
 use super::{Store, check_text};
 use crate::api::SetStages;
+use crate::color::tone_colors;
 use crate::model::{
-    MAX_STAGE_NAME_CHARS, MAX_STAGES, Project, ProjectId, StageDef, StageId, Task, TaskId,
+    MAX_STAGE_NAME_CHARS, MAX_STAGES, Project, ProjectId, StageDef, StageId, StageTone, Task,
+    TaskId,
 };
 use crate::text::forbidden_in_line;
 use crate::{Error, Rejection, Result, TextField};
@@ -27,7 +29,7 @@ pub struct StagesSet {
     pub moved: Vec<Task>,
 }
 
-const STAGE_COLS: &str = "id, name, color, color_light, blink";
+const STAGE_COLS: &str = "id, name, color, color_light, blink, tone";
 
 fn stage_from_row(r: &Row) -> rusqlite::Result<StageDef> {
     Ok(StageDef {
@@ -36,6 +38,10 @@ fn stage_from_row(r: &Row) -> rusqlite::Result<StageDef> {
         color: r.get(2)?,
         color_light: r.get(3)?,
         blink: r.get(4)?,
+        // A tone this build does not know reads as none.
+        tone: r
+            .get::<_, Option<String>>(5)?
+            .and_then(|text| StageTone::parse(&text)),
     })
 }
 
@@ -56,7 +62,7 @@ pub(super) fn all_project_stages(conn: &Connection) -> Result<HashMap<ProjectId,
         "SELECT {STAGE_COLS}, project_id FROM project_stages ORDER BY project_id, position"
     ))?;
     let mut all: HashMap<ProjectId, Vec<StageDef>> = HashMap::new();
-    let rows = stmt.query_map([], |r| Ok((r.get::<_, ProjectId>(5)?, stage_from_row(r)?)))?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, ProjectId>(6)?, stage_from_row(r)?)))?;
     for row in rows {
         let (project, stage) = row?;
         all.entry(project).or_default().push(stage);
@@ -155,6 +161,12 @@ fn clean_stages(set: &SetStages) -> Result<Vec<StageDef>> {
         }
         let mut stage = stage.clone();
         stage.name = clean_stage_name(stage.name.as_deref())?;
+        // The colours of a tone are its fallback, whatever the client sent (ADR 0137).
+        if let Some(tone) = stage.tone {
+            let pair = tone_colors(tone);
+            stage.color = pair.dark;
+            stage.color_light = Some(pair.light);
+        }
         stages.push(stage);
     }
     for mandatory in StageDef::MANDATORY {
@@ -300,8 +312,8 @@ fn write_stages(conn: &Connection, project: ProjectId, stages: &[StageDef]) -> R
         return Ok(());
     }
     let mut insert = conn.prepare(
-        "INSERT INTO project_stages (project_id, id, name, color, color_light, blink, position)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO project_stages (project_id, id, name, color, color_light, blink, tone, position)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
     )?;
     for (position, stage) in stages.iter().enumerate() {
         insert.execute(params![
@@ -311,6 +323,7 @@ fn write_stages(conn: &Connection, project: ProjectId, stages: &[StageDef]) -> R
             stage.color,
             stage.color_light,
             stage.blink,
+            stage.tone.map(StageTone::as_str),
             position
         ])?;
     }
@@ -349,6 +362,7 @@ mod tests {
             color: Rgb::new(1, 2, 3),
             color_light: None,
             blink: false,
+            tone: None,
         }
     }
 
@@ -504,6 +518,7 @@ mod tests {
         blinking[1].blink = true;
         let mut recoloured = StageDef::MANDATORY.to_vec();
         recoloured[0].color = Rgb::new(9, 9, 9);
+        recoloured[0].tone = None;
         let mut reordered = StageDef::MANDATORY.to_vec();
         reordered.reverse();
         for stages in [named, blinking, recoloured, reordered] {
@@ -871,6 +886,47 @@ mod tests {
                 .len()
         };
         assert_eq!((stages(project), stages(inbox)), (6, 2));
+    }
+
+    #[test]
+    fn a_role_stores_its_ansi_pair_as_fallback() {
+        let (mut store, task) = store_with_task("a");
+        let project = project_of(&store, task);
+        let mut stages = StageDef::MANDATORY.to_vec();
+        for (id, tone, ansi) in [
+            ("a", StageTone::Accent, StageTone::Cyan),
+            ("b", StageTone::Danger, StageTone::Red),
+            ("c", StageTone::Warning, StageTone::Yellow),
+            ("d", StageTone::Success, StageTone::Green),
+            ("e", StageTone::BrightBlue, StageTone::BrightBlue),
+        ] {
+            let mut stage = def(id);
+            // The colours the client sent are replaced by the fallback of the tone.
+            stage.tone = Some(tone);
+            stages.push(stage);
+            assert_eq!(tone_colors(tone), tone_colors(ansi));
+        }
+        let set = store.set_stages(project, &set(stages)).unwrap();
+        for stage in &set.project.stages[2..] {
+            let pair = tone_colors(stage.tone.unwrap());
+            assert_eq!(stage.color, pair.dark, "{}", stage.id);
+            assert_eq!(stage.color_light, Some(pair.light), "{}", stage.id);
+        }
+        // And it is what a reading gives back, tone included.
+        let read = store.stages(project).unwrap();
+        assert_eq!(read, set.project.stages);
+        assert_eq!(read[2].tone, Some(StageTone::Accent));
+        assert_eq!(read[2].color, Rgb::new(0x5f, 0xff, 0xff));
+    }
+
+    #[test]
+    fn a_stage_without_a_tone_keeps_its_own_colours() {
+        let (mut store, task) = store_with_task("a");
+        let project = project_of(&store, task);
+        let mut stages = StageDef::MANDATORY.to_vec();
+        stages.push(def("qa"));
+        let set = store.set_stages(project, &set(stages)).unwrap();
+        assert_eq!(set.project.stages[2], def("qa"));
     }
 
     impl StageDef {

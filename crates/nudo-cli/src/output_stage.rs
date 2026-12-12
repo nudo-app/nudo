@@ -66,7 +66,9 @@ pub(crate) fn stage_table(stages: &[StageDef], style: &Style) -> String {
         [
             def.id.to_string(),
             escape_line(&crate::i18n::stage_label(def.id, Some(def))).into_owned(),
-            def.color.to_string(),
+            // A stage that follows a tone shows its id, not the fallback it stores.
+            def.tone
+                .map_or_else(|| def.color.to_string(), |tone| tone.to_string()),
             def.color_light
                 .map_or_else(|| none.clone(), |c| c.to_string()),
             if def.blink {
@@ -114,11 +116,17 @@ mod tests {
         let table = stage_table(&stages, &plain());
         let lines: Vec<&str> = table.lines().collect();
         assert_eq!(lines.len(), 7);
-        assert_eq!(lines[0], "id           name         dark    light");
-        assert_eq!(lines[1], "open         Backlog      5fffff  008787");
-        assert_eq!(lines[2], "needs-input  needs input  ff8787  d70000");
-        assert_eq!(lines[5], "in-progress  in progress  5fafff  005fd7  blinks");
-        assert_eq!(lines[6], "on-review    in review    ff87d7  -       blinks");
+        assert_eq!(lines[0], "id           name         dark     light");
+        assert_eq!(lines[1], "open         Backlog      blue     005fd7");
+        assert_eq!(lines[2], "needs-input  needs input  danger   d70000");
+        assert_eq!(
+            lines[5],
+            "in-progress  in progress  warning  af8700  blinks"
+        );
+        assert_eq!(
+            lines[6],
+            "on-review    in review    magenta  -       blinks"
+        );
     }
 
     #[test]

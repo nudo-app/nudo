@@ -1116,6 +1116,7 @@ tui-settings-backup-restart-yourself = Backup settings saved. Autostart is off: 
 tui-settings-backup-not-applied = The backup settings are saved in the config file, but the local nudod has not picked them up.
 
 cli-invalid-stage-id = invalid stage id '{ $id }': use lowercase letters, digits and hyphens (up to 32 characters)
+cli-invalid-stage-tone = invalid stage tone '{ $tone }': use a colour of the terminal (red, bright-blue...) or accent, success, warning or danger
 cli-hint-no-project-stage = run `nudo init` to make this directory a project, or use `--project`
 cli-stage-col-id = id
 cli-stage-col-name = name

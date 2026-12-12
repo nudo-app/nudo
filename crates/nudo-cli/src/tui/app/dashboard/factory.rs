@@ -2,7 +2,7 @@
 //! here is a pure function of the list, which the key handler turns into one
 //! `Effect::SetStages` that sends the list whole (ADR 0112).
 
-use nudo_core::color::pick_stage_colors;
+use nudo_core::color::{pick_stage_tone, tone_colors};
 use nudo_core::model::{ProjectId, StageDef, StageId};
 
 use crate::tui::app::{App, Data};
@@ -25,14 +25,15 @@ pub fn added(stages: &[StageDef], after: StageId, id: StageId) -> Option<Vec<Sta
     if stages.iter().any(|s| s.id == id) {
         return None;
     }
-    let used: Vec<_> = stages.iter().map(|s| s.color).collect();
-    let pair = pick_stage_colors(&used);
+    let tone = pick_stage_tone(stages);
+    let pair = tone_colors(tone);
     let def = StageDef {
         id,
         name: None,
         color: pair.dark,
         color_light: Some(pair.light),
         blink: false,
+        tone: Some(tone),
     };
     let mut list = stages.to_vec();
     let at = list
@@ -163,14 +164,14 @@ mod tests {
     }
 
     #[test]
-    fn a_new_stage_goes_after_the_selected_one_with_the_next_palette_pair() {
+    fn a_new_stage_goes_after_the_selected_one_with_the_next_tone() {
         let qa = StageId::parse("qa").unwrap();
         let list = added(&all(), StageId::OPEN, qa).unwrap();
         assert_eq!(ids(&list)[..3], ["open", "qa", "needs-input"]);
-        assert_eq!(list[1].color, nudo_core::color::STAGE_PALETTE[5].dark);
+        assert_eq!(list[1].color, nudo_core::color::TONE_COLORS[6].dark);
         assert_eq!(
             list[1].color_light,
-            Some(nudo_core::color::STAGE_PALETTE[5].light)
+            Some(nudo_core::color::TONE_COLORS[6].light)
         );
         assert!(!list[1].blink && list[1].name.is_none());
         assert_eq!(added(&list, StageId::OPEN, qa), None, "it has it already");

@@ -4453,10 +4453,12 @@ fn stage_init_sets_up_the_template_once_and_keeps_edited_mandatory_stages() {
 
     let listed = env.json(&repo, &["stage", "ls"]);
     assert_eq!(stage_ids(&listed), ["open", "needs-input"]);
-    assert_eq!(listed[0]["color"], "5fffff");
+    assert_eq!(listed[0]["color"], "5fafff");
+    assert_eq!(listed[0]["tone"], "blue");
+    assert_eq!(listed[1]["tone"], "danger");
     let text = env.ok(&repo, &["stage", "ls"]);
     assert!(
-        text.contains("needs-input") && text.contains("ff8787"),
+        text.contains("needs-input") && text.contains("danger"),
         "{text}"
     );
 
@@ -4497,11 +4499,12 @@ fn stages_are_added_and_edited() {
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
 
     // A project without a factory is configured by its first stage, which takes the next
-    // colours of the palette.
+    // tone of the palette.
     let added = env.json(&repo, &["stage", "add", "qa"]);
     assert_eq!(stage_ids(&added), ["open", "needs-input", "qa"]);
-    assert_eq!(added[2]["color"], "ffff00");
-    assert_eq!(added[2]["color_light"], "af8700");
+    assert_eq!(added[2]["tone"], "green");
+    assert_eq!(added[2]["color"], "00d75f");
+    assert_eq!(added[2]["color_light"], "00af00");
     let added = env.json(
         &repo,
         &[
@@ -4559,6 +4562,43 @@ fn stages_are_added_and_edited() {
     assert!(err.contains("nothing to change"), "{err}");
     let err = env.fails(&repo, &["stage", "edit", "nope", "--blink"]);
     assert!(err.contains("not a stage of this project"), "{err}");
+}
+
+#[test]
+fn stage_add_with_tone() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    // A role: the server stores the pair of its ANSI equivalent as the fallback.
+    let added = env.json(&repo, &["stage", "add", "qa", "--tone", "accent"]);
+    assert_eq!(added[2]["tone"], "accent");
+    assert_eq!(added[2]["color"], "5fffff");
+    assert_eq!(added[2]["color_light"], "008787");
+    let added = env.json(&repo, &["stage", "add", "late", "--tone", "bright-blue"]);
+    assert_eq!(added[3]["tone"], "bright-blue");
+    assert_eq!(added[3]["color"], "87afff");
+    let edited = env.json(&repo, &["stage", "edit", "late", "--tone", "danger"]);
+    assert_eq!(edited[3]["tone"], "danger");
+    assert_eq!(edited[3]["color"], "ff8787");
+    let text = env.ok(&repo, &["stage", "ls"]);
+    assert!(text.contains("accent") && text.contains("danger"), "{text}");
+    let err = env.fails(&repo, &["stage", "add", "x", "--tone", "purple"]);
+    assert!(err.contains("invalid stage tone"), "{err}");
+    let err = env.fails(
+        &repo,
+        &["stage", "add", "x", "--tone", "red", "--color", "112233"],
+    );
+    assert!(err.contains("cannot be used with"), "{err}");
+}
+
+#[test]
+fn color_clears_the_tone() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let added = env.json(&repo, &["stage", "add", "qa", "--tone", "warning"]);
+    assert_eq!(added[2]["tone"], "warning");
+    let edited = env.json(&repo, &["stage", "edit", "qa", "--color", "112233"]);
+    assert_eq!(edited[2].get("tone"), None, "{edited}");
+    assert_eq!(edited[2]["color"], "112233");
 }
 
 #[test]

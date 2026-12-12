@@ -72,7 +72,9 @@ pub struct Health {
 /// - 16: a task has `stage_entered_at`, when it entered its current stage (ADR 0117).
 /// - 17: `GET /completions` gives the completion history of every project together
 ///   (ADR 0123).
-pub const API_VERSION: u32 = 17;
+/// - 18: a stage has a `tone`, a colour of the terminal or a role of the theme, and the
+///   server writes its `color` and `color_light` from it (ADR 0137).
+pub const API_VERSION: u32 = 18;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -133,6 +135,10 @@ pub const API_VERSION_NOTES_PRECONDITION: u32 = 14;
 /// The API level that the history of a task's notes needs: a server below it has no
 /// `GET /tasks/{task}/notes/history`, and ignores the `author` of a patch (ADR 0116).
 pub const API_VERSION_NOTES_HISTORY: u32 = 15;
+
+/// The API level that stage tones need: a server below it drops the `tone` of a stage and
+/// keeps only its colours (ADR 0137).
+pub const API_VERSION_STAGE_TONE: u32 = 18;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

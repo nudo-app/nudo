@@ -50,6 +50,9 @@ pub fn snake(name: &str) -> String {
     out
 }
 
+/// What `x-nudo-unknown` says for an enum whose unknown values read as `null`.
+const NULL_UNKNOWN: &str = "null";
+
 /// The Dart name of an enum value: `no_date` is `noDate`, and the empty text is `unknown`.
 pub fn value_name(json: &str) -> String {
     if json.is_empty() {
@@ -216,11 +219,16 @@ fn json_key(ctx: &Ctx, field: &Field) -> Option<String> {
             args.push("includeIfNull: false".to_string());
         }
         if let Some((item, _, Some(unknown))) = enum_of(ctx, &field.ty) {
-            args.push(format!(
-                "unknownEnumValue: {}.{}",
-                item.name,
-                value_name(unknown)
-            ));
+            // `x-nudo-unknown = "null"` marks an enum that reads an unknown value as no value.
+            if unknown == NULL_UNKNOWN {
+                args.push("unknownEnumValue: JsonKey.nullForUndefinedEnumValue".to_string());
+            } else {
+                args.push(format!(
+                    "unknownEnumValue: {}.{}",
+                    item.name,
+                    value_name(unknown)
+                ));
+            }
         }
     }
     (!args.is_empty()).then(|| format!("@JsonKey({})", args.join(", ")))

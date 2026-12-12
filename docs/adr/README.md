@@ -179,3 +179,4 @@ What follows, good and bad, including what is not built yet.
 | [0134](0134-the-theme-row-opens-a-searchable-list-that-previews.md) | The Theme row opens a searchable list that previews each theme | 2026-12-12 | Accepted; amends 0047 and 0087 |
 | [0135](0135-the-open-stages-visible-name-is-translated.md) | The `open` stage's visible name is translated | 2026-12-12 | Accepted; amends 0081 |
 | [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md) | Closing the last open question sends the task to `open` | 2026-12-12 | Accepted; amends 0103 and 0114 |
+| [0137](0137-a-stages-colour-can-be-a-tone-or-a-role-of-the-theme.md) | A stage's colour can be a tone or a role of the theme | 2026-12-12 | Accepted; amends 0112, 0132 and 0081 |

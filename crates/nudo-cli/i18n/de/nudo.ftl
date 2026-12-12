@@ -876,6 +876,7 @@ tui-settings-backup-restart-yourself = Backup-Einstellungen gespeichert. Autosta
 tui-settings-backup-not-applied = Die Backup-Einstellungen sind in der Konfigurationsdatei gespeichert, aber das lokale nudod hat sie nicht übernommen.
 
 cli-invalid-stage-id = ungültige Phasen-ID '{ $id }': verwende Kleinbuchstaben, Ziffern und Bindestriche (bis zu 32 Zeichen)
+cli-invalid-stage-tone = ungültiger Phasenton '{ $tone }': verwende eine Terminalfarbe (red, bright-blue ...) oder accent, success, warning oder danger
 cli-hint-no-project-stage = führe `nudo init` aus, um dieses Verzeichnis zu einem Projekt zu machen, oder verwende `--project`
 cli-stage-col-id = ID
 cli-stage-col-name = Name

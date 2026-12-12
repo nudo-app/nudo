@@ -278,8 +278,8 @@ fn requests() -> Vec<(&'static str, Value)> {
         (
             "stage_def",
             exact::<StageDef>(json!({
-                "id": "in-progress", "name": "Doing", "color": "5fafff", "color_light": "005fd7",
-                "blink": true,
+                "id": "in-progress", "name": "Doing", "color": "ffff00", "color_light": "af8700",
+                "blink": true, "tone": "warning",
             })),
         ),
         (

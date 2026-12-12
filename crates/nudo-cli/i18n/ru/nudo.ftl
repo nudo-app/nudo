@@ -894,6 +894,7 @@ tui-settings-backup-restart-yourself = Настройки копий сохра�
 tui-settings-backup-not-applied = Настройки копий сохранены в файле конфигурации, но локальный nudod их не подхватил.
 
 cli-invalid-stage-id = недопустимый идентификатор стадии '{ $id }': используйте строчные буквы, цифры и дефисы (до 32 символов)
+cli-invalid-stage-tone = недопустимый тон стадии '{ $tone }': используйте цвет терминала (red, bright-blue...) или accent, success, warning, danger
 cli-hint-no-project-stage = выполните `nudo init`, чтобы сделать этот каталог проектом, или используйте `--project`
 cli-stage-col-id = id
 cli-stage-col-name = имя

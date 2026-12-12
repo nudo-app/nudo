@@ -103,15 +103,17 @@ async fn add(app: &Router, project_id: &str, title: &str, due: Option<&str>) -> 
 /// The stage definitions of a factory: the mandatory stages and the template, as JSON.
 fn factory() -> Vec<Value> {
     let defs = [
-        ("open", "5fffff", false),
-        ("needs-input", "ff8787", false),
-        ("planning", "ffff00", false),
-        ("ready", "00d75f", false),
-        ("in-progress", "5fafff", true),
-        ("on-review", "ffff00", true),
+        ("open", "5fafff", "blue", false),
+        ("needs-input", "ff8787", "danger", false),
+        ("planning", "5fffff", "accent", false),
+        ("ready", "00d75f", "success", false),
+        ("in-progress", "ffff00", "warning", true),
+        ("on-review", "ff87d7", "magenta", true),
     ];
     defs.iter()
-        .map(|(id, color, blink)| json!({ "id": id, "color": color, "blink": blink }))
+        .map(|(id, color, tone, blink)| {
+            json!({ "id": id, "color": color, "tone": tone, "blink": blink })
+        })
         .collect()
 }
 
@@ -155,7 +157,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 17);
+    assert_eq!(body["api_version"], 18);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -1167,7 +1169,9 @@ async fn a_project_has_the_mandatory_stages_until_it_sets_its_own() {
     assert_eq!(status, StatusCode::OK, "{set}");
     assert_eq!(stage_ids(&set).len(), 6);
     assert_eq!(set["stages"][4]["blink"], true);
-    assert_eq!(set["stages"][0]["color_light"], Value::Null);
+    // The server writes the fallback colours of the tone.
+    assert_eq!(set["stages"][0]["tone"], "blue");
+    assert_eq!(set["stages"][0]["color_light"], "005fd7");
     assert_eq!(stage_ids(&listed(&app).await), stage_ids(&set));
 
     // The project's stages are what a task may have.

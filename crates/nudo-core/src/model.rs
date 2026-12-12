@@ -18,7 +18,7 @@ pub use dependencies::{DependencyAdded, TaskRef};
 pub use link_kind::{LinkKind, LinkState};
 pub use notes::{NotesVersion, notes_hash};
 pub use rgb::{InvalidColor, Rgb};
-pub use stage::{MAX_STAGE_ID_LEN, MAX_STAGE_NAME_CHARS, MAX_STAGES, StageDef, StageId};
+pub use stage::{MAX_STAGE_ID_LEN, MAX_STAGE_NAME_CHARS, MAX_STAGES, StageDef, StageId, StageTone};
 
 /// The id of a task: a `UUIDv7`, written as the hyphenated lowercase text of the UUID on the
 /// wire, in `--json` output and in the database. It is a different type from

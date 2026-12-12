@@ -8,7 +8,7 @@
 //! field saves only the colour of the background it is on, the one `--color` or
 //! `--color-light` sets, and keeps the other.
 
-use nudo_core::color::{STAGE_PALETTE, text_color};
+use nudo_core::color::{TONE_COLORS, text_color};
 use nudo_core::model::Rgb;
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -72,7 +72,7 @@ impl ColorPicker {
     /// light one) is `color`. When it is one of the palette's the swatch starts chosen;
     /// otherwise the field does, with the colour.
     pub fn new(name: String, color: Rgb, on_light: bool) -> Self {
-        let at = STAGE_PALETTE
+        let at = TONE_COLORS
             .iter()
             .position(|pair| pair.dark == color || pair.light == color);
         let field = TextInput::new(&color.to_string()).limited(FIELD_CHARS, Count::All);
@@ -125,7 +125,7 @@ impl ColorPicker {
     /// Chooses the swatch `index`, as a click on it does, and leaves the field. An index
     /// that is not a swatch does nothing.
     pub fn click(&mut self, index: usize) {
-        if index < STAGE_PALETTE.len() {
+        if index < TONE_COLORS.len() {
             self.swatch = index;
             self.focus = Focus::Swatches;
         }
@@ -154,7 +154,7 @@ impl ColorPicker {
     fn save(&mut self) -> Outcome<Chosen> {
         match self.focus {
             Focus::Swatches => {
-                let pair = STAGE_PALETTE[self.swatch];
+                let pair = TONE_COLORS[self.swatch];
                 Outcome::Submit(Chosen::Pair(pair.dark, pair.light))
             }
             Focus::Field => match self.preview() {
@@ -168,7 +168,7 @@ impl ColorPicker {
     }
 
     fn move_swatch(&mut self, code: KeyCode) -> Outcome<Chosen> {
-        let last = STAGE_PALETTE.len() - 1;
+        let last = TONE_COLORS.len() - 1;
         self.swatch = match code {
             KeyCode::Left | KeyCode::Char('h') => self.swatch.saturating_sub(1),
             KeyCode::Right | KeyCode::Char('l') => (self.swatch + 1).min(last),
@@ -197,7 +197,7 @@ impl ColorPicker {
     fn preview(&self) -> Option<Chosen> {
         match self.focus {
             Focus::Swatches => {
-                let pair = STAGE_PALETTE[self.swatch];
+                let pair = TONE_COLORS[self.swatch];
                 Some(Chosen::Pair(pair.dark, pair.light))
             }
             Focus::Field => self.parsed().map(|color| {
@@ -215,7 +215,7 @@ impl ColorPicker {
     /// empty, so that the indexes stay those of the palette.
     pub fn cells(body: Rect, room: usize) -> Vec<Rect> {
         let text = Rect::new(body.x + PAD, body.y, to_u16(room), body.height.min(2));
-        (0..STAGE_PALETTE.len())
+        (0..TONE_COLORS.len())
             .map(|i| {
                 let x = text.x + to_u16(i % PER_ROW) * (CELL + GAP);
                 let y = text.y + to_u16(i / PER_ROW);
@@ -277,7 +277,7 @@ impl ColorPicker {
         if cell.is_empty() {
             return;
         }
-        let pair = STAGE_PALETTE[index];
+        let pair = TONE_COLORS[index];
         let shown = if theme.is_light() {
             pair.light
         } else {
@@ -348,15 +348,15 @@ mod tests {
     }
 
     fn opened() -> ColorPicker {
-        ColorPicker::new("Ready".into(), STAGE_PALETTE[0].dark, false)
+        ColorPicker::new("Ready".into(), TONE_COLORS[0].dark, false)
     }
 
     #[test]
     fn a_colour_of_the_palette_starts_with_its_swatch_chosen() {
-        let picker = ColorPicker::new("x".into(), STAGE_PALETTE[4].dark, false);
+        let picker = ColorPicker::new("x".into(), TONE_COLORS[4].dark, false);
         assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 4));
         // The light colour of a pair is its pair too.
-        let picker = ColorPicker::new("x".into(), STAGE_PALETTE[7].light, true);
+        let picker = ColorPicker::new("x".into(), TONE_COLORS[7].light, true);
         assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 7));
     }
 
@@ -413,7 +413,7 @@ mod tests {
     fn enter_on_a_swatch_saves_both_colours_of_its_pair() {
         let mut picker = opened();
         press(&mut picker, KeyCode::Right);
-        let pair = STAGE_PALETTE[1];
+        let pair = TONE_COLORS[1];
         assert_eq!(
             press(&mut picker, KeyCode::Enter),
             Outcome::Submit(Chosen::Pair(pair.dark, pair.light))

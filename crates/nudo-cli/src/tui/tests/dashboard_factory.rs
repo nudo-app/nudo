@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use nudo_core::api::SetStages;
-use nudo_core::color::STAGE_PALETTE;
+use nudo_core::color::TONE_COLORS;
 use nudo_core::model::{Rgb, StageDef, StageId};
 
 use super::screens::{assert_screen, standard};
@@ -308,10 +308,10 @@ fn a_adds_a_stage_after_the_selected_one_with_the_next_palette_pair() {
     assert_eq!(f.press(KeyCode::Enter), sent(&f, expected.clone()));
     let added = &expected[4];
     assert_eq!(added.id, qa);
-    assert_eq!(added.color, nudo_core::color::STAGE_PALETTE[5].dark);
+    assert_eq!(added.color, nudo_core::color::TONE_COLORS[6].dark);
     assert_eq!(
         added.color_light,
-        Some(nudo_core::color::STAGE_PALETTE[5].light)
+        Some(nudo_core::color::TONE_COLORS[6].light)
     );
     // The new stage has the selection once the server's list arrives.
     configure(&mut f, &expected);
@@ -540,6 +540,8 @@ fn recoloured(color: Rgb, light: Option<Rgb>) -> Vec<StageDef> {
     let mut stages = all();
     stages[0].color = color;
     stages[0].color_light = light;
+    // A colour of its own: the stage no longer follows a tone.
+    stages[0].tone = None;
     stages
 }
 
@@ -558,7 +560,7 @@ fn swatch_at(f: &Fixture, index: usize) -> (u16, u16) {
 }
 
 fn pair(index: usize) -> (Rgb, Option<Rgb>) {
-    let pair = STAGE_PALETTE[index];
+    let pair = TONE_COLORS[index];
     (pair.dark, Some(pair.light))
 }
 
@@ -572,7 +574,7 @@ fn clear_field(f: &mut Fixture) {
 fn c_opens_the_colour_popup_on_the_swatch_of_the_stage_colour() {
     let mut f = opened(&all());
     let open = all()[0].color;
-    let at = STAGE_PALETTE.iter().position(|p| p.dark == open).unwrap();
+    let at = TONE_COLORS.iter().position(|p| p.dark == open).unwrap();
     assert_eq!(f.press(KeyCode::Char('c')), None);
     let Modal::Color {
         project,
@@ -605,7 +607,7 @@ fn enter_on_a_swatch_sends_both_colours_of_a_single_changed_stage() {
     for code in [KeyCode::Right, KeyCode::Down] {
         f.press(code);
     }
-    let (dark, light) = pair(7);
+    let (dark, light) = pair(10);
     assert_eq!(f.press(KeyCode::Enter), sent(&f, recoloured(dark, light)));
     assert_eq!(f.app.modal(), &Modal::None);
 }
@@ -727,7 +729,7 @@ fn the_popup_is_drawn_with_the_swatches_the_field_and_the_preview() {
     let first = terminal.backend().buffer()[(cells[0].x, cells[0].y)].bg;
     assert_eq!(
         first,
-        Theme::new(true, true).rgb_color(STAGE_PALETTE[0].light)
+        Theme::new(true, true).rgb_color(TONE_COLORS[0].light)
     );
     assert_screen(
         "color_picker_light",

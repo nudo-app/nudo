@@ -3,6 +3,8 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'stage_tone.dart';
+
 part 'stage_def.freezed.dart';
 part 'stage_def.g.dart';
 
@@ -22,6 +24,11 @@ abstract class StageDef with _$StageDef {
 
     /// What the stage is called when it is not its id.
     String? name,
+
+    /// The tone or role of the theme the stage is painted with; the colours above are its
+    /// fallback, and the server writes them from it (ADR 0137).
+    @JsonKey(includeIfNull: false, unknownEnumValue: JsonKey.nullForUndefinedEnumValue)
+    StageTone? tone,
   }) = _StageDef;
 
   factory StageDef.fromJson(Map<String, dynamic> json) => _$StageDefFromJson(json);

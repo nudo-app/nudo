@@ -514,6 +514,7 @@ fn stage(id: &str, name: Option<&str>, rgb: &str) -> StageDef {
         color: rgb.parse().unwrap(),
         color_light: None,
         blink: false,
+        tone: None,
     }
 }
 

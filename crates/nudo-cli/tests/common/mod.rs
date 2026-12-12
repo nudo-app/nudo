@@ -96,13 +96,17 @@ impl Env {
     /// mandatory ones and the template, as a project that was configured would have.
     pub fn give_factory_stages(&self) {
         self.sql(
-            "WITH template (id, color, light, blink, position) AS (
-                 VALUES ('open', 6291455, 34695, 0, 0), ('needs-input', 16746375, 14090240, 0, 1),
-                        ('planning', 16776960, 11503360, 0, 2), ('ready', 55135, 44800, 0, 3),
-                        ('in-progress', 6270975, 24535, 1, 4), ('on-review', 16776960, 11503360, 1, 5)
+            "WITH template (id, color, light, tone, blink, position) AS (
+                 VALUES ('open', 6270975, 24535, 'blue', 0, 0),
+                        ('needs-input', 16746375, 14090240, 'danger', 0, 1),
+                        ('planning', 6291455, 34695, 'accent', 0, 2),
+                        ('ready', 55135, 44800, 'success', 0, 3),
+                        ('in-progress', 16776960, 11503360, 'warning', 1, 4),
+                        ('on-review', 16746455, 11468935, 'magenta', 1, 5)
              )
-             INSERT INTO project_stages (project_id, id, color, color_light, blink, position)
-             SELECT p.id, t.id, t.color, t.light, t.blink, t.position FROM projects p, template t",
+             INSERT INTO project_stages (project_id, id, color, color_light, tone, blink, position)
+             SELECT p.id, t.id, t.color, t.light, t.tone, t.blink, t.position
+             FROM projects p, template t",
             [],
         );
     }

@@ -11,12 +11,12 @@ description: "80x24: the colour popup on a light terminal, whose swatches take t
 |  ● planni                                                              0 open  |
 |  ● ready   Stage colour                                         esc    0 open  |
 |  ● in pro                                                              0 open  |
-|  ● in rev           ✓                                                  0 open  |
+|  ● in rev                                ✓                             0 open  |
 |                                                                                |
 |                                                                                |
-|            # 5fffff                                                            |
+|            # 5fafff                                                            |
 |                                                                                |
-|            ● open  dark #ff8787 · light #d70000                                |
+|            ● open  dark #ff87d7 · light #af0087                                |
 |                                                                                |
 |            ←↑↓→ choose   tab hex   enter save   esc cancel                     |
 |                                                                                |

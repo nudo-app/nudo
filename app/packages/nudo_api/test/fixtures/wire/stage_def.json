@@ -1,10 +1,11 @@
 {
   "json": {
     "blink": true,
-    "color": "5fafff",
-    "color_light": "005fd7",
+    "color": "ffff00",
+    "color_light": "af8700",
     "id": "in-progress",
-    "name": "Doing"
+    "name": "Doing",
+    "tone": "warning"
   },
   "type": "StageDef",
   "unknown": false

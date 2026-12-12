@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use nudo_core::Rejection;
-use nudo_core::api::{API_VERSION_STAGES_CONFIG, SetStages};
-use nudo_core::color::pick_stage_colors;
+use nudo_core::api::{API_VERSION_STAGE_TONE, API_VERSION_STAGES_CONFIG, SetStages};
+use nudo_core::color::{pick_stage_tone, tone_colors};
 use nudo_core::model::{Project, StageDef, StageId};
 use serde::Serialize;
 
@@ -96,14 +96,24 @@ fn with_template(stages: &[StageDef]) -> Vec<StageDef> {
     all
 }
 
-/// The stage `args` describes: its colours come from the palette unless it is given them.
+/// The stage `args` describes: with the tone it is given, or else the colours it is given,
+/// or else the next tone of the palette. The server writes the colours of a tone.
 fn new_stage(args: &StageAddArgs, stages: &[StageDef]) -> StageDef {
-    let (color, color_light) = match args.color {
-        Some(color) => (color, args.color_light),
-        None => {
-            let used: Vec<_> = stages.iter().map(|s| s.color).collect();
-            let pair = pick_stage_colors(&used);
-            (pair.dark, args.color_light.or(Some(pair.light)))
+    let (color, color_light, tone) = match (args.tone, args.color) {
+        (Some(tone), _) => {
+            let pair = tone_colors(tone);
+            (pair.dark, Some(pair.light), Some(tone))
+        }
+        (None, Some(color)) => (color, args.color_light, None),
+        (None, None) => {
+            let tone = pick_stage_tone(stages);
+            let pair = tone_colors(tone);
+            (
+                pair.dark,
+                args.color_light.or(Some(pair.light)),
+                // A light colour of its own is no longer the tone's.
+                args.color_light.is_none().then_some(tone),
+            )
         }
     };
     StageDef {
@@ -112,6 +122,7 @@ fn new_stage(args: &StageAddArgs, stages: &[StageDef]) -> StageDef {
         color,
         color_light,
         blink: args.blink,
+        tone,
     }
 }
 
@@ -123,14 +134,24 @@ fn edited(mut def: StageDef, args: &StageEditArgs) -> StageDef {
     if args.no_name {
         def.name = None;
     }
+    if let Some(tone) = args.tone {
+        let pair = tone_colors(tone);
+        def.tone = Some(tone);
+        def.color = pair.dark;
+        def.color_light = Some(pair.light);
+    }
+    // A colour of its own stops the stage following a tone.
     if let Some(color) = args.color {
         def.color = color;
+        def.tone = None;
     }
     if let Some(light) = args.color_light {
         def.color_light = Some(light);
+        def.tone = None;
     }
     if args.no_color_light {
         def.color_light = None;
+        def.tone = None;
     }
     if args.blink {
         def.blink = true;
@@ -145,6 +166,12 @@ impl Ctx<'_> {
     pub(crate) fn stage(&self, args: &StageArgs) -> Result<()> {
         // An older server would not know the route, or ignore the stages sent to it.
         self.client.require_api_version(API_VERSION_STAGES_CONFIG)?;
+        if matches!(&args.action, StageAction::Add(a) if a.tone.is_some())
+            || matches!(&args.action, StageAction::Edit(e) if e.tone.is_some())
+        {
+            // An older server would drop the tone and keep only the colours.
+            self.client.require_api_version(API_VERSION_STAGE_TONE)?;
+        }
         let project = match &args.project {
             Some(wanted) => self.find_project(wanted)?,
             None => self
@@ -222,6 +249,7 @@ impl Ctx<'_> {
             && !edit.no_name
             && edit.color.is_none()
             && edit.color_light.is_none()
+            && edit.tone.is_none()
             && !edit.no_color_light
             && !edit.blink
             && !edit.no_blink;
@@ -272,7 +300,7 @@ impl Ctx<'_> {
 
 #[cfg(test)]
 mod tests {
-    use nudo_core::model::Rgb;
+    use nudo_core::model::{Rgb, StageTone};
 
     use super::*;
 
@@ -290,6 +318,7 @@ mod tests {
             name: None,
             color: None,
             color_light: None,
+            tone: None,
             blink: false,
             after: None,
             before: None,
@@ -374,23 +403,34 @@ mod tests {
     }
 
     #[test]
-    fn a_new_stage_takes_the_next_palette_pair_unless_given_a_colour() {
+    fn a_new_stage_takes_the_next_tone_unless_given_a_colour_or_a_tone() {
+        let next = tone_colors(StageTone::BrightRed);
         let def = new_stage(&add_args("qa"), &all());
-        assert_eq!(def.color, Rgb::new(0xd7, 0x87, 0xff));
-        assert_eq!(def.color_light, Some(Rgb::new(0x87, 0x00, 0xaf)));
+        assert_eq!(def.tone, Some(StageTone::BrightRed));
+        assert_eq!((def.color, def.color_light), (next.dark, Some(next.light)));
         let mut args = add_args("qa");
         args.color = Some(Rgb::new(1, 2, 3));
         let def = new_stage(&args, &all());
-        assert_eq!((def.color, def.color_light), (Rgb::new(1, 2, 3), None));
+        assert_eq!(
+            (def.color, def.color_light, def.tone),
+            (Rgb::new(1, 2, 3), None, None)
+        );
         args.color_light = Some(Rgb::new(4, 5, 6));
         assert_eq!(
             new_stage(&args, &all()).color_light,
             Some(Rgb::new(4, 5, 6))
         );
+        // A light colour of its own, with the next dark one: no tone to follow.
         args.color = None;
         let def = new_stage(&args, &all());
-        assert_eq!(def.color, Rgb::new(0xd7, 0x87, 0xff));
+        assert_eq!((def.color, def.tone), (next.dark, None));
         assert_eq!(def.color_light, Some(Rgb::new(4, 5, 6)));
+        // A role is only taken when asked for.
+        let mut args = add_args("qa");
+        args.tone = Some(StageTone::Accent);
+        let def = new_stage(&args, &all());
+        assert_eq!(def.tone, Some(StageTone::Accent));
+        assert_eq!(def.color, tone_colors(StageTone::Cyan).dark);
     }
 
     #[test]
@@ -403,6 +443,7 @@ mod tests {
                 color: None,
                 color_light: None,
                 no_color_light: false,
+                tone: None,
                 blink: false,
                 no_blink: false,
             };
@@ -414,6 +455,27 @@ mod tests {
         assert_eq!(named.name.as_deref(), Some("Go"));
         assert_eq!(edit(|a| a.no_name = true).name, None);
         assert_eq!(edit(|a| a.color = Some(Rgb::WHITE)).color, Rgb::WHITE);
+        let toned = edit(|a| a.tone = Some(StageTone::Danger));
+        assert_eq!(toned.tone, Some(StageTone::Danger));
+        assert_eq!(toned.color, tone_colors(StageTone::Red).dark);
+        // A colour of its own clears the tone.
+        let mut def = toned.clone();
+        let mut args = StageEditArgs {
+            id: StageId::READY,
+            name: None,
+            no_name: false,
+            color: Some(Rgb::WHITE),
+            color_light: None,
+            no_color_light: false,
+            tone: None,
+            blink: false,
+            no_blink: false,
+        };
+        def = edited(def, &args);
+        assert_eq!((def.color, def.tone), (Rgb::WHITE, None));
+        args.color = None;
+        args.color_light = Some(Rgb::BLACK);
+        assert_eq!(edited(toned, &args).tone, None);
         assert_eq!(
             edit(|a| a.color_light = Some(Rgb::BLACK)).color_light,
             Some(Rgb::BLACK)
