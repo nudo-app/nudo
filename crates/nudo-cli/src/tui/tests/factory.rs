@@ -233,7 +233,7 @@ fn the_detail_keeps_the_open_task_when_the_selection_rests_on_a_header() {
 }
 
 #[test]
-fn the_button_switches_the_factory_and_the_completed_and_search_buttons_go_while_it_is_on() {
+fn the_button_switches_the_factory_and_the_search_button_goes_while_it_is_on() {
     let mut f = fixture();
     render(&mut f.app, 100, 20);
     assert!(button(&f.app, HeaderButton::CycleDone).is_some());
@@ -241,7 +241,7 @@ fn the_button_switches_the_factory_and_the_completed_and_search_buttons_go_while
     assert_eq!(click(&mut f.app, spot), None);
     assert!(f.app.list().factory());
     render(&mut f.app, 100, 20);
-    assert!(button(&f.app, HeaderButton::CycleDone).is_none());
+    assert!(button(&f.app, HeaderButton::CycleDone).is_some());
     assert!(button(&f.app, HeaderButton::FilterLabels).is_some());
     assert!(button(&f.app, HeaderButton::Search).is_none());
     let spot = button(&f.app, HeaderButton::Factory).expect("the button");
@@ -329,13 +329,13 @@ fn the_factory_has_no_search_and_ends_the_one_under_way() {
 }
 
 #[test]
-fn the_factory_does_not_load_older_completed_tasks() {
+fn the_factory_loads_older_completed_tasks_with_all() {
     let mut f = fixture();
-    f.show_done(CompletedFilter::All);
     set_older(&mut f.app, older(500, &[(f.nudo, 500)]));
-    assert!(f.app.near_the_end(), "the usual list asks for more");
     f.press(KeyCode::Char('f'));
-    assert!(!f.app.near_the_end());
+    assert!(!f.app.near_the_end(), "not with the default filter");
+    f.show_done(CompletedFilter::All);
+    assert!(f.app.near_the_end(), "the factory asks for more too");
 }
 
 #[test]
@@ -388,6 +388,7 @@ fn done_section(app: &App) -> Option<usize> {
 #[test]
 fn the_completed_section_is_the_last_and_lists_what_was_finished_in_the_factory() {
     let mut f = fixture();
+    f.show_done(CompletedFilter::Recent);
     f.press(KeyCode::Char('f'));
     assert_eq!(done_section(&f.app), Some(0), "seeded");
     assert_eq!(sections(&f.app).last().unwrap().0, SectionKey::FactoryDone);
@@ -436,13 +437,18 @@ fn what_was_completed_from_another_stage_or_from_none_stays_out() {
 }
 
 #[test]
-fn the_day_before_yesterday_is_out_even_if_loaded_and_the_filter_does_not_matter() {
-    for done in [
-        CompletedFilter::Hidden,
-        CompletedFilter::Today,
-        CompletedFilter::Recent,
-        CompletedFilter::All,
-    ] {
+fn the_completed_section_follows_c() {
+    // Finished the day before yesterday, yesterday and today.
+    let table = [
+        (CompletedFilter::Today, vec!["due today"]),
+        (CompletedFilter::Recent, vec!["due today", "next week"]),
+        (
+            CompletedFilter::All,
+            vec!["due today", "next week", "late one"],
+        ),
+        (CompletedFilter::Hidden, vec![]),
+    ];
+    for (done, expected) in table {
         let mut f = fixture();
         f.show_done(done);
         f.press(KeyCode::Char('f'));
@@ -451,11 +457,35 @@ fn the_day_before_yesterday_is_out_even_if_loaded_and_the_filter_does_not_matter
             &[
                 (f.late, Some(StageId::IN_PROGRESS), "2026-10-17"),
                 (f.later, Some(StageId::IN_PROGRESS), "2026-10-18"),
+                (f.today, Some(StageId::IN_PROGRESS), "2026-10-19"),
             ],
         );
-        assert_eq!(done_section(&f.app), Some(1), "{done:?}");
-        assert_eq!(titles(&f.app), ["next week"], "{done:?}");
+        assert_eq!(titles(&f.app), expected, "{done:?}");
     }
+}
+
+#[test]
+fn hidden_drops_the_factory_completed_section() {
+    let mut f = fixture();
+    f.show_done(CompletedFilter::Recent);
+    f.press(KeyCode::Char('f'));
+    assert_eq!(done_section(&f.app), Some(0), "seeded");
+    f.show_done(CompletedFilter::Hidden);
+    assert_eq!(done_section(&f.app), None);
+    f.show_done(CompletedFilter::Today);
+    assert_eq!(done_section(&f.app), Some(0));
+}
+
+#[test]
+fn the_header_shows_the_completed_filter_in_the_factory() {
+    let mut f = fixture();
+    f.show_done(CompletedFilter::All);
+    f.press(KeyCode::Char('f'));
+    let screen = render(&mut f.app, 100, 20);
+    assert!(screen.contains("done: all"), "{screen}");
+    f.show_done(CompletedFilter::Hidden);
+    let screen = render(&mut f.app, 100, 20);
+    assert!(!screen.contains("done: all"), "{screen}");
 }
 
 #[test]

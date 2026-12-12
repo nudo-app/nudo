@@ -1,10 +1,10 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x26: the factory view with icons: a section per stage, with its count, and no completed filter button"
+description: "100x26: the factory view with icons: a section per stage, with its count, and the completed filter button"
 ---
-|   nudo  (/srv/code/nudo)                                                                         |
+|   nudo  (/srv/code/nudo)                                                         done: today ✕   |
 |                                                                                                    |
-|╭──────────────────────────  ─╮╭──────────────────────────  [f] ─  [l] ─────────────────────────╮|
+|╭──────────────────────────  ─╮╭──────────────────────  [f] ─  [c] ─  [l] ─────────────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ open  0                                                        │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 ││                                                                  │|
 |│  vx.y.z                      ││ ⏷ needs input  0                                                 │|

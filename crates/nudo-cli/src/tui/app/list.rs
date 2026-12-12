@@ -491,8 +491,7 @@ impl ListView {
     /// end of the list to load the next page of completed tasks, if they show and there
     /// is one.
     pub(super) fn near_the_end(&self, data: &Data, reach: usize) -> bool {
-        !self.factory()
-            && self.done == CompletedFilter::All
+        self.done == CompletedFilter::All
             && self.older_not_loaded(data) > 0
             && self.selected.max(reach) + LOAD_AHEAD >= self.rows.len()
     }
@@ -532,7 +531,7 @@ impl ListView {
     /// Whether the view lists a task under `done`. Completed tasks show in every view but
     /// Upcoming, whatever their due date.
     fn shown(&self, task: &Task, done: CompletedFilter) -> bool {
-        !self.factory_hides(task) && self.shows_under(task, self.view, self.done_in_factory(done))
+        !self.factory_hides(task) && self.shows_under(task, self.view, done)
     }
 
     /// Whether `view` lists a task under `done`, whatever the search, the label filter and

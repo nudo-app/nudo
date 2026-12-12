@@ -277,7 +277,7 @@ pub(super) fn top_line(row: Rect, buf: &mut Buffer, theme: Theme) {
 /// key in brackets, with a bit of the line between each two; when they do not fit the keys
 /// go first, then the bits of line. Without icons each one is its name in a box, and when the
 /// names do not all fit, its key; those that still do not fit go, from the first. The factory
-/// view lists no completed task, so it has no button for them (ADR 0097). `factory` is
+/// view has the completed button too, but no search (ADR 0131). `factory` is
 /// `None` when the view has no factory, which has no button (ADR 0128), and otherwise
 /// whether the factory view is on.
 pub(super) fn list_buttons(
@@ -341,14 +341,12 @@ fn list_button_texts(
             HeaderButton::Factory,
         ));
     }
-    if !on {
-        buttons.push((
-            icons::DONE_FILTER,
-            fl!("tui-hint-completed"),
-            "c",
-            HeaderButton::CycleDone,
-        ));
-    }
+    buttons.push((
+        icons::DONE_FILTER,
+        fl!("tui-hint-completed"),
+        "c",
+        HeaderButton::CycleDone,
+    ));
     buttons.push((
         icons::TAG,
         fl!("tui-header-labels-button"),
@@ -499,8 +497,10 @@ mod tests {
         assert!(!has(None));
         assert!(has(Some(false)));
         assert!(has(Some(true)));
-        let none = list_button_texts(None, true, true, 80);
-        assert!(none.iter().any(|b| b.which == HeaderButton::CycleDone));
+        for factory in [None, Some(false), Some(true)] {
+            let buttons = list_button_texts(factory, true, true, 80);
+            assert!(buttons.iter().any(|b| b.which == HeaderButton::CycleDone));
+        }
     }
 
     #[test]

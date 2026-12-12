@@ -69,7 +69,7 @@ impl ListView {
     }
 
     /// Whether the factory view leaves a task out: it lists only those with a stage and
-    /// the completed ones finished in the factory today or yesterday.
+    /// the completed ones finished in the factory that the `c` filter shows.
     pub(super) fn factory_hides(&self, task: &Task) -> bool {
         self.factory()
             && if task.is_completed() {
@@ -79,21 +79,11 @@ impl ListView {
             }
     }
 
-    /// The completed filter that applies: in the factory view the window is always
-    /// today's and yesterday's, whatever `c` says, as the TUI loads no more.
-    pub(super) fn done_in_factory(&self, done: CompletedFilter) -> CompletedFilter {
-        if self.factory() {
-            CompletedFilter::Recent
-        } else {
-            done
-        }
-    }
-
-    /// Whether a task was finished in the factory today or yesterday.
+    /// Whether a task was finished in the factory and the `c` filter shows it.
     fn finished_in_factory(&self, task: &Task) -> bool {
         task.completed_from
             .is_some_and(StageId::finished_in_factory)
-            && self.done_section(task, CompletedFilter::Recent).is_some()
+            && self.done_section(task, self.done).is_some()
     }
 
     /// The section of a task in the factory view: its stage's, or the completed ones'.
@@ -126,7 +116,9 @@ impl ListView {
             for def in &self.stages {
                 grouped.sections.entry(self.stage_key(def.id)).or_default();
             }
-            grouped.sections.entry(SectionKey::FactoryDone).or_default();
+            if self.done != CompletedFilter::Hidden {
+                grouped.sections.entry(SectionKey::FactoryDone).or_default();
+            }
         }
     }
 }

@@ -273,7 +273,7 @@ fn factory_view() {
     assert!(f.app.list().factory());
     assert_screen(
         "factory_view",
-        "the factory view with icons: a section per stage, with its count, and no completed filter button",
+        "the factory view with icons: a section per stage, with its count, and the completed filter button",
         &mut f,
     );
 }
