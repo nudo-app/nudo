@@ -1,0 +1,292 @@
+//! The draft row of a new task in the list (ADR 0138): the row the task will have once it is
+//! saved, being typed where it will appear, with the buttons of its date and its labels
+//! under it. It is not one of the list's rows: the list puts it among its items at the place
+//! `ListView::draft_slot` gives, every frame.
+
+use nudo_core::config::Density;
+use ratatui::layout::{Position, Rect};
+use ratatui::style::Style;
+use ratatui::text::{Line, Span, Text};
+
+use super::footer_chips::{Placed, chip_line, chip_rows, label_rows, more_after_dates};
+use super::pills::Pill;
+use super::row_layout::{
+    ListItem, ListRows, PROJECT_SEPARATOR, RowContext, ids_width, left_width, pill_room, title_left,
+};
+use crate::tui::app::frame_map::DraftDrawn;
+use crate::tui::app::{Chip, DraftRow, Row};
+use crate::tui::components::text_input::InputDrawn;
+use crate::tui::components::with_selection_bar;
+use crate::tui::shared::text::{to_u16, truncate};
+
+/// Columns before the text of a continuation line, and before the buttons: the bar, the
+/// indent and the check of a task row, which the title hangs from.
+const INDENT: usize = 3;
+/// Most rows the buttons may take, as under the footer's input.
+const CHIP_ROWS_MAX: usize = 4;
+
+/// The draft row laid out for a width and a height: its lines, and where in them the text,
+/// the cursor and the buttons are.
+pub(super) struct DraftLayout {
+    /// The lines of the row, the selection bar in front.
+    pub text: Text<'static>,
+    pub height: usize,
+    /// The rows the text takes, from the first.
+    text_rows: usize,
+    /// The cursor, as (column, row) within the row.
+    cursor: Option<(usize, usize)>,
+    drawn: InputDrawn,
+    /// The buttons, placed within the row.
+    chips: Vec<(Rect, Chip)>,
+}
+
+impl DraftLayout {
+    /// Where the row is once drawn in `area` with its first line `offset` lines from the top
+    /// of the area (negative when it starts above), for the frame map.
+    pub(super) fn drawn(&self, area: Rect, offset: i32) -> DraftDrawn {
+        let at = |rect: Rect| on_screen(area, offset, rect);
+        let text = Rect::new(
+            to_u16(INDENT),
+            0,
+            area.width.saturating_sub(to_u16(INDENT)),
+            to_u16(self.text_rows),
+        );
+        DraftDrawn {
+            drawn: self.drawn,
+            text: at(text),
+            chips: (self.chips.iter())
+                .map(|(rect, chip)| (at(*rect), chip.clone()))
+                .collect(),
+            cursor: self.cursor.and_then(|(column, row)| {
+                let place = at(Rect::new(to_u16(column), to_u16(row), 1, 1));
+                (place.width > 0).then(|| Position::new(place.x, place.y))
+            }),
+        }
+    }
+}
+
+/// `rect`, which is within a row `offset` lines from the top of `area`, as it is on screen:
+/// cut to the area, and empty when none of it is in.
+fn on_screen(area: Rect, offset: i32, rect: Rect) -> Rect {
+    let top = i32::from(area.y) + offset + i32::from(rect.y);
+    let from = top.max(i32::from(area.y));
+    let to = (top + i32::from(rect.height)).min(i32::from(area.bottom()));
+    let (Ok(y), Ok(height)) = (u16::try_from(from), u16::try_from(to - from)) else {
+        return Rect::default();
+    };
+    if height == 0 {
+        return Rect::default();
+    }
+    Rect::new(area.x.saturating_add(rect.x), y, rect.width, height).intersection(area)
+}
+
+/// Lays the draft out and puts it among the `items` of the list, before the item of the
+/// row at its slot (and the blank line that goes before that), with a blank line before it
+/// in the comfortable density, as a sibling has. `rows` are the list's, which the items are
+/// of, and `height` the lines of the list. Returns the layout and the index of its item.
+pub(super) fn insert(
+    draft: &DraftRow,
+    (rows, task_rows): (&ListRows, &[Row]),
+    items: &mut Vec<ListItem>,
+    height: usize,
+) -> (DraftLayout, usize) {
+    let layout = layout(draft, rows, height);
+    let slot = draft.slot;
+    let mut at = (items.iter())
+        .position(|item| item.row.is_some_and(|row| row >= slot))
+        .unwrap_or(items.len());
+    let blank_before = at > 0 && items[at - 1].row.is_none();
+    if blank_before {
+        at -= 1;
+    }
+    let blank = |rule| ListItem {
+        row: None,
+        section: None,
+        height: 1,
+        rule,
+        trunk: false,
+        draft: false,
+    };
+    let comfortable = rows.context.density == Density::Comfortable;
+    let sibling = left_width(0) - 2;
+    let top_level = |row: Option<&Row>| matches!(row, Some(Row::Task { depth: 0, .. }));
+    let mut put = Vec::with_capacity(3);
+    if comfortable {
+        // The rule between siblings, as between two tasks.
+        let rule = (slot > 0 && top_level(task_rows.get(slot - 1))).then_some(sibling);
+        put.push(blank(rule));
+    }
+    let draft_item = ListItem {
+        height: layout.height,
+        draft: true,
+        ..blank(None)
+    };
+    put.push(draft_item);
+    let before_header = matches!(task_rows.get(slot), Some(Row::Section { .. }));
+    if blank_before && top_level(task_rows.get(slot)) {
+        items[at].rule = Some(sibling);
+    }
+    if before_header && !blank_before {
+        put.push(blank(None));
+    }
+    let index = at + usize::from(comfortable);
+    items.splice(at..at, put);
+    (layout, index)
+}
+
+/// The draft laid out in rows `rows.width` wide, in a list `height` lines tall.
+fn layout(draft: &DraftRow, rows: &ListRows, height: usize) -> DraftLayout {
+    let RowContext {
+        theme,
+        icons,
+        ids,
+        global,
+        ..
+    } = rows.context;
+    let (input, width) = (draft.input, rows.width);
+    // After the check go the project, in the views that mix them, and the room of the id.
+    let mut prompt = Vec::new();
+    let mut start = ids_width(ids);
+    if let Some(name) = draft.project.as_ref().filter(|_| global) {
+        let half = pill_room(rows.task_width(), title_left(0, ids)) / 2;
+        let name = truncate(name, half.saturating_sub(2).max(1));
+        let pill = Pill::text(format!("{name} {PROJECT_SEPARATOR}"), theme.dim_color());
+        start += pill.width() + 1;
+        prompt.extend(pill.spans(icons));
+        prompt.push(Span::raw(" "));
+    }
+    prompt.push(Span::raw(" ".repeat(ids_width(ids))));
+
+    // The buttons take the rows they need, up to a few, and the text the rest. If the dates
+    // do not all fit, there are none.
+    let room = height.saturating_sub(1).min(CHIP_ROWS_MAX);
+    let wide = width.saturating_sub(INDENT + 1);
+    let placed: Vec<Vec<Placed>> = chip_rows(&Chip::dates(), wide, room)
+        .map(|mut dates| {
+            let spare = room - dates.len();
+            let toggles = label_rows(input, wide, spare);
+            if toggles.is_empty() {
+                more_after_dates(input, &mut dates, wide, spare);
+            }
+            dates.into_iter().chain(toggles).collect()
+        })
+        .unwrap_or_default();
+    let shown = input.field.lines(
+        prompt,
+        start,
+        width.saturating_sub(INDENT + 1).max(1),
+        height.saturating_sub(placed.len()).max(1),
+        theme,
+    );
+
+    // Each line gets what a task row has before its title: the bar, the indent and the
+    // check on the first, the room of them on the others.
+    let first = shown.drawn.first;
+    let check = Span::styled("○ ", Style::new());
+    let mut lines: Vec<Line<'static>> = (shown.lines.into_iter().enumerate())
+        .map(|(n, mut line)| {
+            let before = if first + n == 0 {
+                vec![Span::raw(" "), check.clone()]
+            } else {
+                vec![Span::raw(" ".repeat(INDENT))]
+            };
+            line.spans.splice(1..1, before);
+            line
+        })
+        .collect();
+    let text_rows = lines.len();
+    let mut chips = Vec::new();
+    for row in placed {
+        let at = to_u16(lines.len());
+        lines.push(chip_line(theme, input, row, (at, INDENT), &mut chips));
+    }
+    let cursor = input.chip_focus().is_none().then_some((
+        usize::from(shown.cursor.0) + INDENT,
+        usize::from(shown.cursor.1),
+    ));
+    DraftLayout {
+        height: lines.len(),
+        text: with_selection_bar(Text::from(lines), theme),
+        text_rows,
+        cursor,
+        drawn: shown.drawn,
+        chips,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::borrow::Cow;
+
+    use super::super::row_layout::testing::Tasks;
+    use super::*;
+    use crate::tui::app::{AddDraft, Input, InputKind};
+
+    /// The draft of a task typed as `text`, laid out `width` columns wide in `height` lines.
+    fn laid(text: &str, width: usize, height: usize) -> (DraftLayout, Vec<String>) {
+        let tasks = Tasks::default();
+        let rows = ListRows::new(tasks.context(false), width);
+        let kind = InputKind::Add {
+            project: None,
+            parent: None,
+            due_today: false,
+            draft: AddDraft::default(),
+        };
+        let input = Input::new(kind, text);
+        let draft = DraftRow {
+            slot: 0,
+            input: &input,
+            project: Some(Cow::Borrowed("nudo")),
+        };
+        let layout = layout(&draft, &rows, height);
+        let lines = layout.text.lines.iter().map(ToString::to_string).collect();
+        (layout, lines)
+    }
+
+    #[test]
+    fn a_long_draft_wraps_under_its_title_and_keeps_its_chips() {
+        let (layout, lines) = laid("configure access to the api of the server", 24, 12);
+        assert_eq!(
+            lines,
+            [
+                "▌ ○ configure access to ",
+                "▌   the api of the ",
+                "▌   server",
+                "▌    @today ",
+                "▌    @tomorrow   @+2d ",
+                "▌    @monday ",
+            ]
+        );
+        assert_eq!(layout.height, 6);
+        assert_eq!(layout.text_rows, 3);
+        // The cursor is after the last word, and the buttons start under the title.
+        assert_eq!(layout.cursor, Some((10, 2)));
+        assert_eq!(layout.chips[0].0.x, 4);
+    }
+
+    #[test]
+    fn a_low_list_keeps_one_text_row() {
+        let (layout, lines) = laid("configure access to the api of the server", 60, 2);
+        // One row for the buttons and one for the text, which scrolls to the cursor.
+        assert_eq!(layout.height, 2, "{lines:?}");
+        assert_eq!(layout.text_rows, 1);
+        assert_eq!(layout.chips.len(), 4);
+        assert_eq!(layout.cursor, Some((4 + 41, 0)));
+        // With room for nothing else, the text is all there is.
+        let (layout, _) = laid("x", 60, 1);
+        assert_eq!((layout.height, layout.text_rows), (1, 1));
+        assert_eq!(layout.chips.len(), 0);
+    }
+
+    #[test]
+    fn no_chips_when_the_dates_do_not_fit() {
+        // A row too narrow for the buttons, though the list is tall.
+        let (layout, _) = laid("x", 8, 12);
+        assert_eq!(layout.chips.len(), 0);
+        assert_eq!(layout.height, 1);
+        // A list too low for all the dates: none of them.
+        let (layout, _) = laid("x", 24, 3);
+        assert_eq!(layout.chips.len(), 0, "{:?}", layout.chips);
+        assert_eq!(layout.height, 1);
+    }
+}

@@ -257,13 +257,13 @@ fn the_field_is_above_the_logo_and_has_the_cursor() {
     let map = f.app.frame_map();
     let inner = map.sidebar.as_ref().expect("a sidebar").inner;
     assert_eq!(
-        map.sidebar_cursor,
+        map.text_cursor,
         Some(Position::new(inner.x + 2, inner.y - 1))
     );
     type_text(&mut f.app, "ab");
     f.screen();
     assert_eq!(
-        f.app.frame_map().sidebar_cursor,
+        f.app.frame_map().text_cursor,
         Some(Position::new(inner.x + 4, inner.y - 1))
     );
 }

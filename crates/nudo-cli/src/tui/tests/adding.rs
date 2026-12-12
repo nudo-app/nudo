@@ -49,3 +49,210 @@ fn a_failed_add_over_a_server_reopens_the_prompt_with_the_text() {
     }
     assert!(app.chrome().status().is_some_and(|s| s.error));
 }
+
+/// The line of the screen that has `text`.
+fn line_of(screen: &str, text: &str) -> usize {
+    (screen.lines())
+        .position(|l| l.contains(text))
+        .unwrap_or_else(|| panic!("no {text} in:\n{screen}"))
+}
+
+/// The app in the All view, with a task with no date in each project.
+fn all_with_no_date_tasks() -> (Fixture, Vec<Task>) {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.push(task("elsewhere", f.other, None, None));
+    set_tasks(&mut f.app, tasks.clone());
+    (f, tasks)
+}
+
+/// `tasks` with `title`, new in `project`, where the server puts it: last of its project.
+fn saved(tasks: &[Task], project: ProjectId, title: &str) -> Vec<Task> {
+    let mut tasks = tasks.to_vec();
+    let at = tasks.iter().rposition(|t| t.project_id == project).unwrap() + 1;
+    tasks.insert(at, task(title, project, None, None));
+    tasks
+}
+
+#[test]
+fn a_shows_the_draft_where_the_task_will_appear() {
+    let (mut f, tasks) = all_with_no_date_tasks();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let before = render(&mut f.app, 100, 40);
+    let draft = line_of(&before, "brand new");
+    // Under the project that comes first in No date: nudo comes after other.
+    assert!(line_of(&before, "elsewhere") < draft, "{before}");
+    assert!(draft < line_of(&before, "someday"), "{before}");
+
+    // Saved, the task takes the line of the draft.
+    f.app.handle_key(key(KeyCode::Esc));
+    set_tasks(&mut f.app, saved(&tasks, f.nudo, "brand new"));
+    let after = render(&mut f.app, 100, 40);
+    assert_eq!(line_of(&after, "brand new"), draft, "{after}");
+}
+
+#[test]
+fn a_shows_the_draft_in_today_after_the_last_task_of_its_project() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('1')));
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let screen = render(&mut f.app, 100, 40);
+    // Today lists "due today" of nudo, then "other today": the draft is in between.
+    assert!(
+        line_of(&screen, "due today") < line_of(&screen, "brand new"),
+        "{screen}"
+    );
+    assert!(
+        line_of(&screen, "brand new") < line_of(&screen, "other today"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn an_empty_list_shows_the_draft() {
+    let mut f = fixture();
+    set_tasks(&mut f.app, Vec::new());
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "first");
+    let screen = render(&mut f.app, 100, 20);
+    assert!(screen.contains("○ first"), "{screen}");
+    assert!(!screen.contains(&fl!("tui-empty-list")), "{screen}");
+    // No header comes before the task is saved.
+    assert!(!screen.contains("No date"), "{screen}");
+}
+
+#[test]
+fn the_list_scrolls_to_keep_the_draft_in_sight() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    for n in 0..30 {
+        tasks.push(task(
+            &format!("overdue {n}"),
+            f.nudo,
+            Some("2026-10-10"),
+            None,
+        ));
+    }
+    set_tasks(&mut f.app, tasks);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let screen = render(&mut f.app, 100, 16);
+    assert!(screen.contains("○ brand new"), "{screen}");
+    assert!(screen.contains("@tomorrow"), "{screen}");
+    // The text cursor is on it.
+    let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let at = terminal.get_cursor_position().unwrap();
+    assert_eq!(usize::from(at.y), line_of(&screen, "○ brand new"));
+}
+
+#[test]
+fn a_live_reload_keeps_the_draft_at_its_anchor() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let first = render(&mut f.app, 100, 40);
+    assert!(
+        line_of(&first, "brand new") < line_of(&first, "someday"),
+        "{first}"
+    );
+    // Tasks come in above and below it: it stays first of No date.
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.push(task("overdue", f.nudo, Some("2026-10-01"), None));
+    tasks.insert(0, task("no date either", f.nudo, None, None));
+    set_tasks(&mut f.app, tasks);
+    let second = render(&mut f.app, 100, 40);
+    assert!(
+        line_of(&second, "overdue") < line_of(&second, "brand new"),
+        "{second}"
+    );
+    assert!(
+        line_of(&second, "brand new") < line_of(&second, "no date either"),
+        "{second}"
+    );
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "brand new"));
+}
+
+/// Paints the app and gives back the buffer, to read the colors.
+fn painted(app: &mut App, width: u16, height: u16) -> Buffer {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    draw(&mut terminal, app);
+    terminal.backend().buffer().clone()
+}
+
+#[test]
+fn the_draft_does_not_dim_the_panels() {
+    let mut f = fixture();
+    let before = painted(&mut f.app, 100, 30);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert!(!f.app.modal().dims_main());
+    let after = painted(&mut f.app, 100, 30);
+    // The sidebar and the header are as they were.
+    for (x, y) in [(5, 8), (5, 12), (60, 0)] {
+        assert_eq!(after[(x, y)], before[(x, y)], "at {x},{y}");
+    }
+}
+
+#[test]
+fn the_comfortable_draft_has_its_gap() {
+    let mut f = fixture();
+    f.app.set_density(nudo_core::config::Density::Comfortable);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let screen = render(&mut f.app, 100, 40);
+    let lines: Vec<&str> = screen.lines().collect();
+    let draft = line_of(&screen, "brand new");
+    // A blank line goes before it, under the header, as before any task.
+    assert!(
+        lines[draft - 1]
+            .replace(['│', '▐', '▌', '█'], "")
+            .trim()
+            .is_empty(),
+        "{screen}"
+    );
+    // And the rule between siblings, under its buttons, before the task below.
+    assert!(lines[draft + 2].contains('╌'), "{screen}");
+    assert!(lines[draft + 3].contains("someday"), "{screen}");
+}
+
+#[test]
+fn a_click_on_the_draft_moves_its_cursor() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let screen = render(&mut f.app, 100, 40);
+    let (y, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains("brand new"))
+        .unwrap();
+    let x = line
+        .find("brand")
+        .map(|b| line[..b].chars().count())
+        .unwrap();
+    click(
+        &mut f.app,
+        (u16::try_from(x + 2).unwrap(), u16::try_from(y).unwrap()),
+    );
+    match f.app.modal() {
+        Modal::Input(input) => assert_eq!(input.field.cursor(), 2),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn a_saving_message_leaves_the_draft_in_the_list() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "milk");
+    let start = Instant::now();
+    f.app.set_work(true, true, start);
+    f.app
+        .tick(start + Duration::from_millis(1000), day(TODAY), false);
+    let shown = render(&mut f.app, 100, 12);
+    assert!(shown.contains("○ milk"), "{shown}");
+    assert!(shown.contains(&fl!("tui-saving")), "{shown}");
+}

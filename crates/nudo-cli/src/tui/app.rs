@@ -82,7 +82,7 @@ pub use detail::{CommentAnchor, Detail, DetailItem};
 pub use focus::{Focus, HintContext, Target, Viewpoint};
 use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;
-pub use list::{ClickTarget, ListView, Row, RowId, SectionKey, Subtasks};
+pub use list::{ClickTarget, DraftRow, ListView, Row, RowId, SectionKey, Subtasks};
 pub use modal::{AddDraft, Chip, Input, InputKind, Modal, is_interrupt};
 use outbox::Outbox;
 #[cfg(test)]

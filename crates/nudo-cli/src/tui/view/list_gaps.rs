@@ -201,6 +201,7 @@ mod tests {
             searching: false,
             free: false,
             selection: None,
+            draft: None,
             panel: PanelProps {
                 focused: true,
                 framed: false,

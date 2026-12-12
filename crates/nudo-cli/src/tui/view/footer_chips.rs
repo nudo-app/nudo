@@ -7,28 +7,30 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::footer::FooterProps;
 use crate::tui::app::{AddDraft, Chip, Input};
 use crate::tui::shared::text::to_u16;
+use crate::tui::shared::theme::Theme;
 
 /// One placed button: its column, what it stands for and the text it shows.
 pub(super) type Placed = (usize, Chip, String);
 
-/// The line of a row of buttons at `row`, adding each button's place to `chips`.
+/// The line of a row of buttons at `row`, adding each button's place to `chips`. The row
+/// starts `indent` columns in: the buttons were placed as if it did not, in rows that much
+/// narrower.
 pub(super) fn chip_line(
-    props: &FooterProps,
+    theme: Theme,
     input: &Input,
     placed: Vec<Placed>,
-    row: u16,
+    (row, indent): (u16, usize),
     chips: &mut Vec<(Rect, Chip)>,
 ) -> Line<'static> {
-    let mut spans = vec![Span::raw(" ")];
+    let mut spans = vec![Span::raw(" ".repeat(1 + indent))];
     for (n, (column, chip, shown)) in placed.into_iter().enumerate() {
         if n > 0 {
             spans.push(Span::raw(" "));
         }
-        let rect = Rect::new(to_u16(column), row, to_u16(shown.width()), 1);
-        spans.push(Span::styled(shown, chip_style(props, input, &chip)));
+        let rect = Rect::new(to_u16(column + indent), row, to_u16(shown.width()), 1);
+        spans.push(Span::styled(shown, chip_style(theme, input, &chip)));
         chips.push((rect, chip));
     }
     Line::from(spans)
@@ -36,16 +38,16 @@ pub(super) fn chip_line(
 
 /// How a button of the row looks: a pill, or the selection's colors while it has the focus.
 /// A label's is in its color while it is checked, and only its text in that color otherwise.
-fn chip_style(props: &FooterProps, input: &Input, chip: &Chip) -> Style {
+fn chip_style(theme: Theme, input: &Input, chip: &Chip) -> Style {
     if input.chip_focus() == Some(chip) {
-        return props.theme.selection();
+        return theme.selection();
     }
     match (chip, input.draft()) {
         (Chip::Label(name), Some(draft)) => {
             let color = (draft.labels.iter().flatten())
                 .find(|(n, _)| n == name)
                 .map_or(Rgb::new(0x80, 0x80, 0x80), |(_, color)| *color);
-            let (bg, fg) = props.theme.label_pill(color);
+            let (bg, fg) = theme.label_pill(color);
             if draft.is_chosen(name) {
                 Style::new().bg(bg).fg(fg)
             } else {
@@ -53,7 +55,7 @@ fn chip_style(props: &FooterProps, input: &Input, chip: &Chip) -> Style {
             }
         }
         _ => {
-            let (bg, fg) = props.theme.quiet_pill(true);
+            let (bg, fg) = theme.quiet_pill(true);
             Style::new().bg(bg).fg(fg)
         }
     }

@@ -379,7 +379,7 @@ fn a_project_name_has_its_own_limit() {
     // A task title in the same session still counts against its own limit.
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('a')));
-    let counter = format!("(0/{MAX_TITLE_CHARS}");
+    let counter = format!(" 0/{MAX_TITLE_CHARS}  ");
     assert!(footer(&mut f.app, 127).contains(&counter));
 }
 

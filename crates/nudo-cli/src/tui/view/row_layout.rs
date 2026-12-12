@@ -82,6 +82,8 @@ pub(super) struct ListItem {
     /// Whether the blank line is between a parent and its subtasks, or between two of them:
     /// the line of the tree goes through it.
     pub trunk: bool,
+    /// Whether it is the draft of a new task (see `add_row`), which is no row of the list.
+    pub draft: bool,
 }
 
 /// The columns at the end of every task row for the `⏷`/`⏵` marker of a task with
@@ -216,6 +218,7 @@ impl<'a> ListRows<'a> {
                     height: 1,
                     rule,
                     trunk: matches!(row, Row::Task { depth: 1, .. }),
+                    draft: false,
                 });
                 if i <= selected {
                     shifted += 1;
@@ -228,6 +231,7 @@ impl<'a> ListRows<'a> {
                 height,
                 rule: None,
                 trunk: false,
+                draft: false,
             });
         }
         (items, shifted)
@@ -349,7 +353,7 @@ impl<'a> ListRows<'a> {
 }
 
 /// What separates a task's project from its title in mixed views.
-const PROJECT_SEPARATOR: &str = "›";
+pub(super) const PROJECT_SEPARATOR: &str = "›";
 
 /// How a task's row is laid out: the columns of its title, the lines it takes, its pills
 /// and where they go. The measurement of a row and its drawing both read it.

@@ -23,8 +23,9 @@ use crate::tui::components::text_input::InputDrawn;
 #[derive(Debug, Clone, Default)]
 pub struct FrameMap {
     pub sidebar: Option<PanelMap<View>>,
-    /// Where the cursor of the sidebar's search is, while it is open.
-    pub sidebar_cursor: Option<Position>,
+    /// Where the text cursor is, while the sidebar's search or the draft of a new task in
+    /// the list is open.
+    pub text_cursor: Option<Position>,
     /// The row each line of the list shows.
     pub list: Option<PanelMap<usize>>,
     /// The id and the title of each task of the list on screen, to select them. Shared like
@@ -68,11 +69,11 @@ pub struct FrameMap {
     pub detail_scroll: Option<usize>,
     /// The comment at the top of the open task's screen, when it is in the comments.
     pub detail_anchor: Option<CommentAnchor>,
-    /// How the input in the footer was laid out (its first visible row and its wrap),
-    /// when one was drawn.
+    /// How the input in the footer, or the draft of a new task in the list, was laid out
+    /// (its first visible row and its wrap), when one was drawn.
     pub input: Option<InputDrawn>,
-    /// Where the rows of the text of the input in the footer are, when one was drawn: a
-    /// click there moves its cursor.
+    /// Where the rows of the text of the input in the footer, or of the draft in the list, are,
+    /// when one was drawn: a click there moves its cursor.
     pub input_area: Option<Rect>,
     /// First visible row of the project or the label picker, when it was drawn.
     pub picker_scroll: Option<usize>,
@@ -137,7 +138,31 @@ impl App {
     }
 }
 
+/// What the list drew of the draft row of a new task, for the mouse and the cursor.
+#[derive(Debug, Clone)]
+pub struct DraftDrawn {
+    /// How its text was laid out.
+    pub drawn: InputDrawn,
+    /// Where the rows of its text are on screen.
+    pub text: Rect,
+    /// Where its buttons are on screen, in the order of the rows.
+    pub chips: Vec<(Rect, Chip)>,
+    /// Where its text cursor is, unless a button has the focus.
+    pub cursor: Option<Position>,
+}
+
 impl FrameMap {
+    /// Takes in the draft row the list drew, if it drew one.
+    pub(in crate::tui) fn take_draft(&mut self, draft: Option<DraftDrawn>) {
+        let Some(draft) = draft else {
+            return;
+        };
+        self.input = Some(draft.drawn);
+        self.input_area = Some(draft.text);
+        self.add_chips = draft.chips;
+        self.text_cursor = draft.cursor;
+    }
+
     /// A frame that has drawn nothing yet, with the panels scrolled as the state has them.
     pub fn new(scroll: Scroll) -> Self {
         Self {

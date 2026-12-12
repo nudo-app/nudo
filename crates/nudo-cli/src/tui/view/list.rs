@@ -8,6 +8,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
+use super::add_row::{self, DraftLayout};
 use super::panel::{
     PanelProps, PanelScrollbar, bar_against_frame, button_on_frame, centered_text, gap_owner, panel,
 };
@@ -15,9 +16,9 @@ use super::row_layout::{ListItem, ListRows, RowContext};
 use super::task_row::row_text_and_title;
 use super::task_tree::Branch;
 use super::text_selection;
-use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
+use crate::tui::app::frame_map::{DraftDrawn, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, ListText, Selection, TextRow};
-use crate::tui::app::{LoadState, Row};
+use crate::tui::app::{DraftRow, LoadState, Row};
 use crate::tui::shared::text::to_u16;
 
 /// The rows of the view and how the list sits on screen.
@@ -37,6 +38,9 @@ pub(in crate::tui) struct TaskList<'a> {
     pub free: bool,
     /// The text dragged over in the title of a task of the list, shown reversed.
     pub selection: Option<&'a Selection>,
+    /// The draft of a new task, typed among the rows (ADR 0138). While it is open the
+    /// selection is not shown and the list follows the draft.
+    pub draft: Option<DraftRow<'a>>,
     pub panel: PanelProps,
 }
 
@@ -49,6 +53,28 @@ pub(in crate::tui) struct ListMap {
     pub scrollbar: Option<PanelScroll>,
     /// The id and the title of each task on screen, to select them.
     pub texts: Vec<ListText>,
+    /// Where it drew the draft of a new task, if there was one.
+    pub draft: Option<DraftDrawn>,
+}
+
+/// What drawing the rows gave.
+#[derive(Default)]
+struct Rendered {
+    /// The row each line shows.
+    lines: Vec<Option<usize>>,
+    scrollbar: Option<PanelScroll>,
+    texts: Vec<ListText>,
+    draft: Option<DraftDrawn>,
+}
+
+/// The rows laid out for an area.
+struct Laid<'a> {
+    area: Rect,
+    rows: ListRows<'a>,
+    items: Vec<ListItem>,
+    /// The item the list keeps in sight: the selected row's, or the draft's.
+    selected: usize,
+    draft: Option<DraftLayout>,
 }
 
 impl<'a> TaskList<'a> {
@@ -73,12 +99,12 @@ impl<'a> TaskList<'a> {
             buf,
             self.context.theme,
         );
-        let (lines, scrollbar, texts) = if let Some((message, at)) = self.message(area) {
+        let rendered = if let Some((message, at)) = self.message(area) {
             message.render(at, buf);
-            (Vec::new(), None, Vec::new())
+            Rendered::default()
         } else if let Some(text) = self.empty_text() {
             centered_text(area, text, self.context.theme.dim(), buf);
-            (Vec::new(), None, Vec::new())
+            Rendered::default()
         } else {
             self.render_rows(outer, area, buf, top)
         };
@@ -86,11 +112,12 @@ impl<'a> TaskList<'a> {
             rows: PanelMap {
                 area: outer,
                 inner: area,
-                lines,
+                lines: rendered.lines,
             },
             nav,
-            scrollbar,
-            texts,
+            scrollbar: rendered.scrollbar,
+            texts: rendered.texts,
+            draft: rendered.draft,
         }
     }
 
@@ -115,12 +142,17 @@ impl<'a> TaskList<'a> {
         Some((Paragraph::new(lines).wrap(Wrap { trim: false }), inner))
     }
 
+    /// Whether the list stays where the mouse scrolled it: not while it follows the draft.
+    fn is_free(&self) -> bool {
+        self.free && self.draft.is_none()
+    }
+
     /// The short text the list centers instead of rows: it is loading, or there is nothing
     /// to show.
     fn empty_text(&self) -> Option<String> {
         let loading = *self.load == LoadState::Loading;
         // The factory view has its headers before the first load brings any task.
-        if !self.rows.is_empty() && !loading {
+        if (!self.rows.is_empty() || self.draft.is_some()) && !loading {
             return None;
         }
         Some(if loading {
@@ -132,40 +164,54 @@ impl<'a> TaskList<'a> {
         })
     }
 
-    /// The rows laid out to fit `area`, and where the selected one is among them. Alone, the
-    /// list has its scrollbar in its last column: when it scrolls, its rows leave a blank
-    /// column before it, so they are laid out a column narrower, in the area that comes back.
-    fn laid_out(&self, area: Rect) -> (Rect, ListRows<'a>, Vec<ListItem>, usize) {
-        let mut rows = ListRows::new(self.context, area.width as usize);
-        let (items, selected) = rows.items(self.rows, self.selected);
-        let total: usize = items.iter().map(|item| item.height).sum();
+    /// The rows laid out to fit `area`, and where the selected one is among them, or the
+    /// draft of a new task, which the list then keeps in sight. Alone, the list has its
+    /// scrollbar in its last column: when it scrolls, its rows leave a blank column before
+    /// it, so they are laid out a column narrower, in the area that comes back.
+    fn laid_out(&self, area: Rect) -> Laid<'a> {
+        let lay = |area: Rect| {
+            let mut rows = ListRows::new(self.context, area.width as usize);
+            let (mut items, mut selected) = rows.items(self.rows, self.selected);
+            let draft = self.draft.as_ref().map(|draft| {
+                let (layout, at) =
+                    add_row::insert(draft, (&rows, self.rows), &mut items, area.height as usize);
+                selected = at;
+                layout
+            });
+            Laid {
+                area,
+                rows,
+                items,
+                selected,
+                draft,
+            }
+        };
+        let laid = lay(area);
+        let total: usize = laid.items.iter().map(|item| item.height).sum();
         if self.panel.framed || total <= area.height as usize {
-            return (area, rows, items, selected);
+            return laid;
         }
-        let narrow = Rect {
+        lay(Rect {
             width: area.width.saturating_sub(1),
             ..area
-        };
-        let mut rows = ListRows::new(self.context, narrow.width as usize);
-        let (items, selected) = rows.items(self.rows, self.selected);
-        (narrow, rows, items, selected)
+        })
     }
 
     /// Draws the rows on screen in `area`, inside `outer`, and returns the row of each
     /// line and the scrollbar, if the rows do not fit. Scrolled by lines, not by items, so a task that doesn't fit is cut at the
     /// bottom instead of leaving the rows below the last whole one blank.
-    fn render_rows(
-        &self,
-        outer: Rect,
-        area: Rect,
-        buf: &mut Buffer,
-        top: &mut usize,
-    ) -> (Vec<Option<usize>>, Option<PanelScroll>, Vec<ListText>) {
+    fn render_rows(&self, outer: Rect, area: Rect, buf: &mut Buffer, top: &mut usize) -> Rendered {
         let height = area.height as usize;
-        let (area, mut rows, items, selected) = self.laid_out(area);
+        let Laid {
+            area,
+            mut rows,
+            items,
+            selected,
+            draft,
+        } = self.laid_out(area);
         let heights: Vec<usize> = items.iter().map(|item| item.height).collect();
         let content_rows: usize = heights.iter().sum();
-        *top = if self.free {
+        *top = if self.is_free() {
             // Where `list_scroll` stops too, so that going back to the selection is no jump.
             (*top).min((content_rows + 1).saturating_sub(height))
         } else {
@@ -190,7 +236,7 @@ impl<'a> TaskList<'a> {
                 break;
             }
             let padded = self.padded(&items, k, selected);
-            let (text, style, title) = self.item_text(&mut rows, &items, k);
+            let (text, style, title) = self.item_or_draft(&mut rows, &items, k, draft.as_ref());
             let skip = top.saturating_sub(start);
             let shown_rows = to_u16(end.min(top + height) - start - skip);
             let rect = Rect {
@@ -235,7 +281,15 @@ impl<'a> TaskList<'a> {
             }
             .render(outer, area, buf, self.context.theme)
         });
-        (lines, scrollbar.flatten(), texts)
+        // The draft is the item the list kept in sight.
+        let first: usize = heights[..selected.min(heights.len())].iter().sum();
+        let at = i32::try_from(first).unwrap_or(0) - i32::try_from(top).unwrap_or(0);
+        Rendered {
+            lines,
+            scrollbar: scrollbar.flatten(),
+            texts,
+            draft: draft.map(|draft| draft.drawn(area, at)),
+        }
     }
 
     /// Where the id and the title of the task of `item` are on screen: its first `title`
@@ -281,7 +335,8 @@ impl<'a> TaskList<'a> {
                 .get(k + 1)
                 .and_then(|next| next.row)
                 .is_some_and(|i| matches!(self.rows[i], Row::Task { .. }));
-            if item.row.is_none() && next_is_task {
+            let next_is_draft = items.get(k + 1).is_some_and(|next| next.draft);
+            if item.row.is_none() && (next_is_task || next_is_draft) {
                 pending += item.height;
                 continue;
             }
@@ -322,7 +377,7 @@ impl<'a> TaskList<'a> {
         selected: usize,
         padded: Option<bool>,
     ) -> Option<usize> {
-        if items[k].row.is_some() {
+        if items[k].row.is_some() || items[k].draft {
             return items[k].row;
         }
         let selected = items.get(selected).and_then(|item| item.row);
@@ -330,6 +385,21 @@ impl<'a> TaskList<'a> {
         let below = items.get(k + 1).and_then(|item| item.row);
         let below = below.filter(|&row| matches!(self.rows[row], Row::Task { .. }));
         gap_owner(above, below, selected)
+    }
+
+    /// [`Self::item_text`], or the draft's, which takes the selection's background, if
+    /// item `k` is the draft.
+    fn item_or_draft(
+        &self,
+        rows: &mut ListRows,
+        items: &[ListItem],
+        k: usize,
+        draft: Option<&DraftLayout>,
+    ) -> (Text<'static>, Style, Option<Vec<TextRow>>) {
+        match draft.filter(|_| items[k].draft) {
+            Some(draft) => (draft.text.clone(), self.context.theme.selection(), None),
+            None => self.item_text(rows, items, k),
+        }
     }
 
     /// The text of an item on screen and its style.
@@ -457,6 +527,7 @@ mod tests {
             searching: false,
             free: false,
             selection: None,
+            draft: None,
             panel: PanelProps {
                 focused: true,
                 framed: false,

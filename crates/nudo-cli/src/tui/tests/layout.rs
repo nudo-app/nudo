@@ -2520,17 +2520,24 @@ fn without_key_hints_there_is_no_band() {
 }
 
 #[test]
-fn a_question_or_an_input_in_the_footer_darkens_what_is_above_it_but_the_search_does_not() {
+fn a_question_or_an_input_in_the_footer_darkens_what_is_above_it_but_the_search_and_the_draft_do_not()
+ {
     let mut f = fixture();
     let at = (40, 10);
-    let plain = drawn_buffer(&mut f.app, 80, 24)[at].clone();
-    // The new-task input holds the keys: the panels darken.
-    f.app.handle_key(key(KeyCode::Char('a')));
+    let side = (5, 10);
+    let buffer = drawn_buffer(&mut f.app, 80, 24);
+    let (plain, plain_side) = (buffer[at].clone(), buffer[side].clone());
+    // An input in the footer holds the keys: the panels darken.
+    f.app.handle_key(key(KeyCode::Char('e')));
     let buffer = drawn_buffer(&mut f.app, 80, 24);
     assert_ne!(buffer[at], plain);
     // The band of the footer keeps its surface.
     let surface = f.app.chrome().theme().popup();
     assert_eq!(buffer[(0, 22)].bg, surface);
+    f.app.handle_key(key(KeyCode::Esc));
+    // The draft of a new task is typed in the list, and nothing is darkened (ADR 0138).
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert_eq!(drawn_buffer(&mut f.app, 80, 24)[side], plain_side);
     f.app.handle_key(key(KeyCode::Esc));
     // The search narrows the list, which stays as it is.
     f.app.handle_key(key(KeyCode::Char('s')));

@@ -37,6 +37,7 @@ use row_layout::{RowContext, TaskSource};
 use sidebar::{SidebarEntry, SidebarSearchProps, SidebarView};
 
 // The modules the TUI's tests reach into are visible to them; the others are the view's.
+mod add_row;
 mod dashboard;
 pub(in crate::tui) mod detail;
 mod detail_comments;
@@ -88,11 +89,8 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     let screen = frame.area();
     let panels = Panels::new(app, screen.width);
     let header = Header::new(&header_props(app, panels.list()), screen.width);
-    let footer = Footer::new(
-        &footer_props(app),
-        screen.width,
-        footer::max_rows(screen.height),
-    );
+    let props = footer_props(app);
+    let mut footer = Footer::new(&props, screen.width, footer::max_rows(screen.height));
     map.input = footer.input();
     // The footer sits on a band of its own color, which starts half a row above it and ends
     // half a row below it, to set it off the panels and center the text.
@@ -125,18 +123,19 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         }
         header.render(header_area, frame.buffer_mut());
         panels::draw_body(app, &panels, &mut map, body, frame.buffer_mut());
-        if let Some(at) = map.sidebar_cursor {
+        if let Some(at) = map.text_cursor {
             frame.set_cursor_position(at);
         }
     }
 
+    footer.draft_keys(&props, &map.add_chips);
     if let Some((column, row)) = footer.cursor() {
         let x = (footer_area.x + column).min(footer_area.right().saturating_sub(1));
         frame.set_cursor_position((x, footer_area.y + row));
     }
-    map.add_chips = footer.chips(footer_area);
-    map.input_area = footer.input_area(footer_area);
-    paint_band(
+    map.add_chips.extend(footer.chips(footer_area));
+    map.input_area = map.input_area.or_else(|| footer.input_area(footer_area));
+    footer::paint_band(
         frame.buffer_mut(),
         band_area,
         footer_area,
@@ -144,8 +143,9 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     );
     let theme = app.chrome().theme();
     // A question or an input in the footer holds every key as a popup does: what is above
-    // it darkens. The search is typed where it narrows the list, which stays in sight.
-    if matches!(app.modal(), Modal::Confirm(_)) || app.modal().is_footer_input() {
+    // it darkens. The search is typed where it narrows the list, which stays in sight, and
+    // so is the draft of a new task.
+    if app.modal().dims_main() {
         dim_behind(frame.buffer_mut(), main, theme);
     }
     footer.render(footer_area, frame.buffer_mut());
@@ -189,54 +189,35 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     map
 }
 
-/// The footer's band: `footer_area` on the popup surface, with the row above `band_area`'s
-/// text half of it (its lower half takes the band's color, so the band starts half a row above
-/// the text) and the row below the other half.
-fn paint_band(buf: &mut Buffer, band_area: Rect, footer_area: Rect, theme: Theme) {
-    let surface = theme.popup();
-    buf.set_style(footer_area, ratatui::style::Style::new().bg(surface));
-    let style = ratatui::style::Style::new().fg(surface);
-    if band_area.height > 0 {
-        for x in band_area.left()..band_area.right() {
-            buf[(x, band_area.y)].set_symbol("▄").set_style(style);
-        }
-    }
-    // Below the text goes the same: the upper half of the last row takes the band's color.
-    if footer_area.bottom() < band_area.bottom() {
-        for x in band_area.left()..band_area.right() {
-            buf[(x, band_area.bottom() - 1)]
-                .set_symbol("▀")
-                .set_style(style);
-        }
-    }
-}
-
 /// The sidebar in `area`, `framed` beside the list, and where it drew its views and its
 /// scrollbar.
 fn draw_sidebar(app: &App, framed: bool, map: &mut FrameMap, area: Rect, buf: &mut Buffer) {
     let drawn = sidebar(app, framed).render(area, buf, &mut map.scroll);
     map.sidebar = Some(drawn.views);
-    map.sidebar_cursor = drawn.caret;
+    map.text_cursor = drawn.caret;
     map.scrollbars.extend(drawn.scrollbar);
 }
 
 /// The list in `area`, and where it drew its rows, its button and its scrollbar.
 fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: &mut Buffer) {
+    let draft = app.add_draft();
     let list = TaskList {
         load: app.session().load_state(),
         rows: app.rows(),
         context: row_context(app),
         selected: app.list().selected(),
-        show_selection: app.has_selection(),
+        show_selection: app.has_selection() && draft.is_none(),
         searching: app.search_active(),
         free: app.scroll().list_free,
         selection: app.list_selection(),
+        draft,
         panel,
     };
     let drawn = list.render(area, buf, &mut map.scroll.list);
     map.list = Some(drawn.rows);
     map.list_text = Arc::new(drawn.texts);
     map.scrollbars.extend(drawn.scrollbar);
+    map.take_draft(drawn.draft);
     if drawn.nav.is_some() {
         map.nav = drawn.nav;
     }

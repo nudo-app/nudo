@@ -54,12 +54,12 @@ mod ru {
 
 /// Checks for languages whose characters take two cells each. The arguments are texts of
 /// the language: the inbox, "overdue" and "help" as shown, a long title and the start of
-/// it, the title of the add prompt, text for the picker, a backup folder, a cloud folder
+/// it, text for the picker, a backup folder, a cloud folder
 /// and its label, and the backup report's "folder" and "kept".
 macro_rules! wide_language_tests {
     (
         $lang:expr, inbox: $inbox:expr, overdue: $overdue:expr, help: $help:expr,
-        title: $title:expr, title_start: $title_start:expr, new_task: $new_task:expr,
+        title: $title:expr, title_start: $title_start:expr,
         picker: $picker:expr, dir: $dir:expr, cloud: $cloud:expr, tag: $tag:expr,
         folder: $folder:expr, kept: $kept:expr
     ) => {
@@ -94,7 +94,6 @@ macro_rules! wide_language_tests {
             }
             // The cursor is over the typed text, in cells, not in characters.
             let screen = render(&mut f.app, 60, 16);
-            assert!(screen.contains($new_task), "{screen}");
             assert!(screen.contains($title_start), "{screen}");
         }
 
@@ -209,7 +208,7 @@ mod zh_hans {
     language_layout_tests!("zh-Hans");
     wide_language_tests!(
         "zh-Hans", inbox: "收件箱", overdue: "已逾期", help: "帮助",
-        title: "写一份很长很长很长的周报", title_start: "写一份很长", new_task: "新任务",
+        title: "写一份很长很长很长的周报", title_start: "写一份很长",
         picker: "项目", dir: "/备份/nudo", cloud: "/云盘", tag: "标签",
         folder: "文件夹", kept: "保留"
     );
@@ -221,7 +220,7 @@ mod ja {
     language_layout_tests!("ja");
     wide_language_tests!(
         "ja", inbox: "受信箱", overdue: "期限切れ", help: "ヘルプ",
-        title: "長い長い長い週報を書く", title_start: "長い長い長い", new_task: "新しいタスク",
+        title: "長い長い長い週報を書く", title_start: "長い長い長い",
         picker: "プロジェクト", dir: "/バックアップ/nudo", cloud: "/クラウド", tag: "ラベル",
         folder: "フォルダ", kept: "保持"
     );

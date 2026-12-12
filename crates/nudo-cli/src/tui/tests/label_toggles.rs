@@ -370,7 +370,7 @@ fn the_explanation_names_the_labels_only_when_a_toggle_is_drawn() {
 
     // With labels, but no row left for them.
     let mut f = adding(&[("bug", 3)]);
-    assert_eq!(hint_shown(&mut f, 6), (false, true));
+    assert_eq!(hint_shown(&mut f, 9), (false, true));
     assert_eq!(toggles(&f), Vec::<String>::new());
 }
 
@@ -455,19 +455,19 @@ fn the_more_button_ends_the_last_row_and_counts_the_labels_that_are_missing() {
 
 #[test]
 fn without_a_row_of_labels_the_button_goes_after_the_dates() {
-    // The input has room for the dates but not for a row of labels.
-    let mut f = offered_many(6, 3);
+    // The draft has room for the dates but not for a row of labels.
+    let mut f = offered_many(9, 3);
     let all = chips(&f);
     assert!(toggles(&f).is_empty(), "{all:?}");
     assert_eq!(all.len(), 5, "{all:?}");
     assert_eq!(all[4].1, Chip::More);
     assert_eq!(all[4].0, all[3].0, "the dates' last row: {all:?}");
-    let screen = render(&mut f.app, SIZE.0, 6);
+    let screen = render(&mut f.app, SIZE.0, 9);
     assert!(screen.contains("+3 more…"), "{screen}");
     // Not there before the labels arrive.
     let mut g = fixture();
     g.app.handle_key(key(KeyCode::Char('a')));
-    render(&mut g.app, SIZE.0, 6);
+    render(&mut g.app, SIZE.0, 9);
     assert_eq!(g.app.frame_map().add_chips.len(), 4);
 }
 
@@ -610,14 +610,15 @@ fn a_failed_add_brings_its_text_back_into_the_input_parked_behind_the_popup() {
 }
 
 #[test]
-fn a_click_on_the_input_under_the_popup_closes_the_popup() {
+fn a_click_outside_the_popup_closes_it_and_keeps_the_draft() {
     let mut f = adding(&[("bug", 3)]);
     type_and_draw(&mut f, "keep me");
     to_more(&mut f);
     press(&mut f, KeyCode::Char(' '));
     assert!(matches!(f.app.modal(), Modal::AddLabels { .. }));
-    let area = f.app.frame_map().input_area.unwrap();
-    click(&mut f.app, (area.x + 3, area.y));
+    // The draft stays drawn under the popup.
+    assert!(f.app.frame_map().input_area.is_some());
+    click(&mut f.app, (0, 0));
     assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "keep me"));
 }
 

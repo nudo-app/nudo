@@ -6,15 +6,15 @@ description: "40x16: a new task's title that wraps over the footer, cut inside a
 | done: today ✕                          |
 |                                        |
 | «  ────────  f   c   l   s  ───────────|
-|  ⏷ Overdue  1                         █|
-|▐  ○ late one                          █|
-|▐    ◷ 15 Oct                           |
+|  ⏷ Upcoming  1                         |
+|   ○ next week                          |
+|     ◷ Sat                              |
 |                                        |
-|  ⏷ Today  2                            |
-|   ○ due today                       ⏶  |
+|  ⏷ No date  1                         █|
+|▐  ○ Read https://example.com/releases/█|
+|▐    2026/notes-for-the-next-one       █|
+|▐     @today   @tomorrow   @+2d        █|
+|▐     @monday                           |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
-| New task (61/230): Read https://example|
-| .com/releases/2026/notes-for-the-next-o|
-| ne                                     |
-|  @today   @tomorrow   @+2d   @monday   |
+| 61/230  enter adds, tab dates, esc canc|
 |▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

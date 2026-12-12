@@ -180,7 +180,8 @@ fn the_message_of_the_last_add_does_not_hide_the_explanation_over_an_input() {
 #[test]
 fn a_one_row_footer_keeps_the_input_over_the_explanation() {
     let mut f = fixture();
-    f.app.handle_key(key(KeyCode::Char('a')));
+    f.app.handle_key(key(KeyCode::Char('e')));
+    f.app.handle_key(ctrl('u'));
     type_text(&mut f.app, "milk");
     let start = Instant::now();
     f.app.set_work(true, true, start);

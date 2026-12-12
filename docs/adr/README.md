@@ -84,9 +84,9 @@ What follows, good and bad, including what is not built yet.
 | [0039](0039-remote-links-registration-idempotence-and-wrapping.md) | Remote links: when a source is registered, linking twice is a no-op, and one entry per link | 2026-11-15 | Accepted, amended by 0046 and 0094; amends 0038 |
 | [0040](0040-a-comment-carries-the-name-of-whoever-writes-it.md) | A comment carries the name of whoever writes it | 2026-11-15 | Accepted; amends 0030 |
 | [0041](0041-a-comment-body-can-be-edited.md) | A comment body can be edited | 2026-11-15 | Accepted; amends decision 2 of 0030 |
-| [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) | The new-task input captures the mouse for its date buttons | 2026-11-16 | Accepted, amended by 0043, 0086 and 0130; refines 0036 |
-| [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) | The new-task input offers the project's labels as toggles | 2026-11-16 | Accepted, amended by 0044; amends 0042 |
-| [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) | The new-task input opens the labels popup from a «more…» button | 2026-11-16 | Accepted; amends 0043 |
+| [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) | The new-task input captures the mouse for its date buttons | 2026-11-16 | Accepted, amended by 0043, 0086, 0130 and 0138; refines 0036 |
+| [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) | The new-task input offers the project's labels as toggles | 2026-11-16 | Accepted, amended by 0044 and 0138; amends 0042 |
+| [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) | The new-task input opens the labels popup from a «more…» button | 2026-11-16 | Accepted, amended by 0138; amends 0043 |
 | [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047, 0055, 0061, 0077, 0129 and 0132 |
 | [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted, amended by 0094 and 0104; amends 0038 and 0039 |
 | [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045, amended by 0087, 0089, 0092 and 0110 |
@@ -172,7 +172,7 @@ What follows, good and bad, including what is not built yet.
 | [0127](0127-the-icons-row-can-go-back-to-automatic.md) | The icons row can go back to automatic | 2026-12-11 | Accepted; amends 0087 and 0109 |
 | [0128](0128-the-factory-view-shows-only-where-there-is-a-factory.md) | The factory view shows only where there is a factory | 2026-12-11 | Accepted; amends 0097 |
 | [0129](0129-a-surface-amount-can-differ-with-the-mode.md) | A surface's amount can differ with the mode | 2026-12-11 | Accepted; amends 0045 |
-| [0130](0130-every-footer-input-takes-the-mouse.md) | Every input in the footer takes the mouse | 2026-12-12 | Accepted; amends 0042 and 0086 |
+| [0130](0130-every-footer-input-takes-the-mouse.md) | Every input in the footer takes the mouse | 2026-12-12 | Accepted, amended by 0138; amends 0042 and 0086 |
 | [0131](0131-the-factory-views-completed-section-follows-c.md) | The factory view's completed section follows `c` | 2026-12-12 | Accepted; amends 0097 and 0099 |
 | [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) | The embedded themes include a catalog of twenty, generated from their sources | 2026-12-12 | Accepted; amends 0045; §6 amended in place |
 | [0133](0133-the-tui-can-be-drawn-on-the-themes-background.md) | The TUI can be drawn on the theme's background | 2026-12-12 | Accepted; amends 0045 and 0110 |
@@ -180,3 +180,4 @@ What follows, good and bad, including what is not built yet.
 | [0135](0135-the-open-stages-visible-name-is-translated.md) | The `open` stage's visible name is translated | 2026-12-12 | Accepted; amends 0081 |
 | [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md) | Closing the last open question sends the task to `open` | 2026-12-12 | Accepted; amends 0103 and 0114 |
 | [0137](0137-a-stages-colour-can-be-a-tone-or-a-role-of-the-theme.md) | A stage's colour can be a tone or a role of the theme | 2026-12-12 | Accepted; amends 0112, 0132 and 0081 |
+| [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md) | The new task is typed in a draft row of the list where it will appear | 2026-12-12 | Accepted; amends 0042, 0043, 0044 and 0130 |

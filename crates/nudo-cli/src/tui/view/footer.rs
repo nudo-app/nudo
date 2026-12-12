@@ -62,6 +62,9 @@ pub(in crate::tui) struct Footer {
     /// The buttons below the new-task input, if it has room for them, with their place
     /// within the footer.
     chips: Vec<(Rect, Chip)>,
+    /// It holds the keys of the draft of a new task, which say what the list drew with it
+    /// (see [`Footer::draft_keys`]).
+    keys: bool,
 }
 
 /// Rows the footer may take on a screen `height` rows tall.
@@ -81,8 +84,19 @@ impl Footer {
             input: None,
             input_rows: None,
             chips: Vec::new(),
+            keys: false,
         };
         match props.modal {
+            // The draft of a new task is typed in the list: the footer has its keys.
+            Modal::Input(input) | Modal::AddLabels { input, .. } if input.is_draft() => {
+                match draft_message(props, text_width, max_rows) {
+                    Some(lines) => plain(lines),
+                    None => Self {
+                        keys: true,
+                        ..plain(draft_keys(props.theme, input, &[]))
+                    },
+                }
+            }
             // The popup of labels is drawn over the panels; the input stays in the footer.
             // The search is typed in the header.
             Modal::Input(input) | Modal::AddLabels { input, .. }
@@ -144,6 +158,16 @@ impl Footer {
         }
     }
 
+    /// Words the keys of the draft of a new task for the `chips` the list drew with it,
+    /// which the footer cannot know until the list is drawn. The row it takes stays.
+    pub(in crate::tui) fn draft_keys(&mut self, props: &FooterProps, chips: &[(Rect, Chip)]) {
+        if let (true, Modal::Input(input) | Modal::AddLabels { input, .. }) =
+            (self.keys, props.modal)
+        {
+            self.lines = draft_keys(props.theme, input, chips);
+        }
+    }
+
     /// Rows it takes.
     pub(in crate::tui) fn height(&self) -> u16 {
         to_u16(self.lines.len())
@@ -195,6 +219,7 @@ fn below(mut lines: Vec<Line<'static>>, mut footer: Footer) -> Footer {
             .map(|(column, row)| (column, row + to_u16(rows))),
         input: footer.input,
         input_rows: (footer.input_rows).map(|(first, count)| (first + to_u16(rows), count)),
+        keys: false,
         chips: (footer.chips.into_iter())
             .map(|(rect, chip)| {
                 (
@@ -223,6 +248,69 @@ fn status_lines(text: &str, width: usize, max_rows: usize, color: Color) -> Vec<
             .map(|row| vec![Span::styled(row, style)])
             .collect(),
     )
+}
+
+/// The error or the wait of a save, which the footer says over the draft of a new task
+/// instead of its keys. They are short, so that the list keeps the room for the draft.
+fn draft_message(props: &FooterProps, width: usize, max_rows: usize) -> Option<Vec<Line<'static>>> {
+    let theme = props.theme;
+    match props.status {
+        Some(Status {
+            text, error: true, ..
+        }) => Some(status_lines(text, width, max_rows.min(2), theme.danger())),
+        _ if props.slow_write => Some(status_lines(&fl!("tui-saving"), width, 1, theme.warning())),
+        _ => None,
+    }
+}
+
+/// The keys of the draft of a new task and the characters left of its title, for the
+/// `chips` the list drew with it: the explanation names the dates and the labels only when
+/// their buttons are drawn.
+fn draft_keys(theme: Theme, input: &Input, chips: &[(Rect, Chip)]) -> Vec<Line<'static>> {
+    let drawn = |is: fn(&Chip) -> bool| chips.iter().any(|(_, chip)| is(chip));
+    let (dates, labels) = (
+        drawn(|chip| matches!(chip, Chip::Today)),
+        drawn(|chip| matches!(chip, Chip::Label(_))),
+    );
+    // The counter first, so that a narrow footer cuts the keys and not it.
+    let mut spans = Vec::new();
+    if let Some((chars, limit)) = input.field.counted_chars().zip(input.field.limit()) {
+        let style = if input.field.over_limit() {
+            Style::new().fg(theme.danger())
+        } else {
+            theme.dim()
+        };
+        spans.push(Span::styled(format!("{chars}/{limit}  "), style));
+    }
+    let hint = if dates {
+        input.prompt_with_row(labels).1
+    } else {
+        input.prompt().1
+    };
+    spans.push(Span::styled(hint.unwrap_or_default(), theme.dim()));
+    margined(vec![spans])
+}
+
+/// The footer's band: `footer_area` on the popup surface, with the row above `band_area`'s
+/// text half of it (its lower half takes the band's color, so the band starts half a row above
+/// the text) and the row below the other half.
+pub(super) fn paint_band(buf: &mut Buffer, band_area: Rect, footer_area: Rect, theme: Theme) {
+    let surface = theme.popup();
+    buf.set_style(footer_area, Style::new().bg(surface));
+    let style = Style::new().fg(surface);
+    if band_area.height > 0 {
+        for x in band_area.left()..band_area.right() {
+            buf[(x, band_area.y)].set_symbol("▄").set_style(style);
+        }
+    }
+    // Below the text goes the same: the upper half of the last row takes the band's color.
+    if footer_area.bottom() < band_area.bottom() {
+        for x in band_area.left()..band_area.right() {
+            buf[(x, band_area.bottom() - 1)]
+                .set_symbol("▀")
+                .set_style(style);
+        }
+    }
 }
 
 /// The prompt and the text, wrapped. Past `max_rows` it shows the rows around the
@@ -270,7 +358,7 @@ fn add_footer(
     let focus = input.chip_focus();
     for placed in dates.into_iter().chain(toggles) {
         let row = to_u16(footer.lines.len());
-        let line = chip_line(props, input, placed, row, &mut footer.chips);
+        let line = chip_line(props.theme, input, placed, (row, 0), &mut footer.chips);
         footer.lines.push(line);
     }
     if focus.is_some() {
@@ -344,6 +432,7 @@ fn text_footer(
         input: Some(shown.drawn),
         input_rows: Some((0, rows)),
         chips: Vec::new(),
+        keys: false,
     }
 }
 

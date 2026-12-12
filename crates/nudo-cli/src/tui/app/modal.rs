@@ -178,6 +178,12 @@ impl Input {
         Self { kind, field }
     }
 
+    /// Whether it is the draft of a new top-level task, which is typed in the list (ADR 0138)
+    /// and not in the footer.
+    pub fn is_draft(&self) -> bool {
+        matches!(self.kind, InputKind::Add { parent: None, .. })
+    }
+
     /// The button of the row below a new-task input that has the focus.
     pub fn chip_focus(&self) -> Option<&Chip> {
         match &self.kind {
@@ -387,6 +393,17 @@ impl Modal {
     /// the header. A click on its text moves its cursor.
     pub fn is_footer_input(&self) -> bool {
         matches!(self, Self::Input(input) if input.kind != InputKind::Search)
+    }
+
+    /// Whether what is behind it darkens: a question or an input in the footer, which hold
+    /// every key as a popup does. The draft of a new task is typed in the list, which it
+    /// leaves as it is (ADR 0138).
+    pub fn dims_main(&self) -> bool {
+        match self {
+            Self::Confirm(_) => true,
+            Self::Input(input) if input.is_draft() => false,
+            _ => self.is_footer_input(),
+        }
     }
 
     /// Whether it is the new-task input, the one input that has buttons to click.

@@ -475,8 +475,14 @@ pub(super) fn date_buttons_parse() {
 /// shown, and past the narrowest sizes the typed text is on the screen, which means the
 /// prompt left room for it.
 fn assert_input_footer_fits(name: &str, app: &mut App, typed: &str) {
+    // The draft of a new task is typed in the list, wherever it is on the screen.
+    let draft = name.starts_with("add");
     assert_input_fits(name, app, typed, |screen, height| {
-        last_rows(screen, footer_rows(height)).join("\n")
+        if draft {
+            screen.to_string()
+        } else {
+            last_rows(screen, footer_rows(height)).join("\n")
+        }
     });
 }
 

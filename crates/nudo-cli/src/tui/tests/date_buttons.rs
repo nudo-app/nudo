@@ -46,15 +46,14 @@ fn due_of(effect: Option<Effect>) -> (String, Option<chrono::NaiveDate>) {
 }
 
 #[test]
-fn the_row_is_below_the_input_with_the_words_it_writes() {
+fn the_row_is_below_the_draft_with_the_words_it_writes() {
     let mut f = adding("buy milk");
     let screen = render(&mut f.app, SIZE.0, SIZE.1);
-    let rows = without_band_end(&screen);
-    let last = rows.last().unwrap();
+    let rows: Vec<&str> = screen.lines().collect();
+    let draft = rows.iter().position(|l| l.contains("buy milk")).unwrap();
     for word in ["@today", "@tomorrow", "@+2d", "@monday"] {
-        assert!(last.contains(word), "{word} in:\n{screen}");
+        assert!(rows[draft + 1].contains(word), "{word} in:\n{screen}");
     }
-    assert!(rows[rows.len() - 2].contains("buy milk"), "{screen}");
     let chips = &f.app.frame_map().add_chips;
     assert_eq!(
         chips
@@ -216,12 +215,10 @@ fn up_and_down_move_between_rows_when_the_row_wraps() {
 fn there_is_no_row_without_room_and_tab_does_nothing() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
-    // A footer of one row has the text only.
-    let screen = render(&mut f.app, 100, 4);
+    // A list of one row has the text only.
+    let screen = render(&mut f.app, 100, 6);
     assert!(f.app.frame_map().add_chips.is_empty(), "{screen}");
     assert!(!screen.contains("@today"), "{screen}");
-    assert!(!screen.contains("tab dates"), "{screen}");
-    assert!(screen.contains("enter adds, esc cancels"), "{screen}");
     f.app.handle_key(key(KeyCode::Tab));
     assert_eq!(focus(&f), None);
 }
