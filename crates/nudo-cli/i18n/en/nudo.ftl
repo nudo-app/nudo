@@ -170,6 +170,12 @@ cli-project-now-at = Project { $name } is now at { $path }
 cli-project-renamed = Renamed { $old } to { $new }
 # `$name` is a project name.
 cli-project-deleted = Deleted project { $name }
+# `nudo labels rename`: `$old` and `$new` are the label's names.
+cli-label-renamed = Renamed label { $old } to { $new }
+# `nudo labels color`: `$name` is the label, `$color` six hex digits.
+cli-label-recolored = Label { $name } is now { $color }
+# `nudo labels rm`: `$name` is the label.
+cli-label-deleted = Deleted label { $name }
 # Error of `nudo projects rm` on the inbox.
 cli-project-delete-inbox = the inbox can't be deleted
 # Asked on the terminal before `nudo projects rm`; `$name` is the project and `$tasks` the `tui-project-tasks` message.
@@ -205,10 +211,14 @@ cli-project-rekeyed = { $linked }
 cli-project-link-inbox = the inbox has no directory and can't be linked to one
 # Error naming a project that does not exist; `$name` is what the user typed.
 cli-project-not-found = no project named '{ $name }'
+# `$name` is a label name; the hint is `cli-hint-see-labels`.
+cli-label-not-found = no label named '{ $name }'
 # Error: several projects share a name; `$name` is what the user typed.
 cli-project-ambiguous = several projects are named '{ $name }'
 # Hint after a project was not found. Names a command the user can type.
 cli-hint-see-projects = see `nudo projects`
+# Hint after `cli-label-not-found`.
+cli-hint-see-labels = see `nudo labels`
 # Hint: `$ids` is a list of project ids, one per line, already indented.
 cli-hint-use-id =
     use its id:

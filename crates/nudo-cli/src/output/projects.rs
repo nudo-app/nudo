@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use nudo_core::config::tilde;
-use nudo_core::model::{InitOutcome, LabelSummary, Project, ProjectKind};
+use nudo_core::model::{InitOutcome, Label, LabelSummary, Project, ProjectKind};
 use nudo_core::project::ProjectIdentity;
 use nudo_core::text::escape_line;
 
@@ -157,6 +157,29 @@ pub fn project_deleted(project: &Project, style: &Style) -> String {
         "cli-project-deleted",
         name = style.bold(&project_name(project))
     )
+}
+
+/// `nudo labels rename`.
+pub fn label_renamed(old: &Label, new: &Label, style: &Style) -> String {
+    fl!(
+        "cli-label-renamed",
+        old = escape_line(&old.name).into_owned(),
+        new = style.label(new)
+    )
+}
+
+/// `nudo labels color`: the label in its new color.
+pub fn label_recolored(label: &Label, style: &Style) -> String {
+    fl!(
+        "cli-label-recolored",
+        name = style.label(label),
+        color = label.color.to_string()
+    )
+}
+
+/// `nudo labels rm`: `label` is gone.
+pub fn label_deleted(label: &Label, style: &Style) -> String {
+    fl!("cli-label-deleted", name = style.label(label))
 }
 
 /// A project sits inside another, `parent`, whose tasks stay there.

@@ -36,8 +36,8 @@ use due::due_label;
 pub(crate) use due::with_time;
 use group::group_lines;
 pub use projects::{
-    label_table, project_deleted, project_initialized, project_linked, project_renamed,
-    project_table, shown_path,
+    label_deleted, label_recolored, label_renamed, label_table, project_deleted,
+    project_initialized, project_linked, project_renamed, project_table, shown_path,
 };
 use stage::StageNames;
 pub use standup::standup;
@@ -62,6 +62,7 @@ pub(crate) trait JsonOutput: Serialize {
 
 impl JsonOutput for Task {}
 impl JsonOutput for Project {}
+impl JsonOutput for Label {}
 impl JsonOutput for InitOutcome {}
 impl<T: Serialize> JsonOutput for Vec<T> {}
 

@@ -1907,6 +1907,74 @@ fn labels_are_added_removed_and_listed() {
 }
 
 #[test]
+fn labels_are_renamed_recolored_and_deleted_by_name() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = env.json(&repo, &["add", "fix", "-l", "bug", "-l", "ui"]);
+    let id = short(&task);
+
+    // Names match ignoring case; the label keeps its id, so it stays on its task.
+    let renamed = env.json(&repo, &["labels", "rename", "BUG", "defect"]);
+    assert_eq!(renamed["name"], "defect");
+    assert_eq!(
+        label_names(&env.json(&repo, &["show", &id])["task"]),
+        ["defect", "ui"]
+    );
+    assert_eq!(
+        env.ok(&repo, &["labels", "rename", "ui", "look"]),
+        "Renamed label ui to [look]\n"
+    );
+
+    let recolored = env.json(&repo, &["labels", "color", "defect", "#ABCDEF"]);
+    assert_eq!(recolored["color"], "abcdef");
+    assert_eq!(
+        env.ok(&repo, &["labels", "color", "look", "112233"]),
+        "Label [look] is now 112233\n"
+    );
+    let err = env.fails(&repo, &["labels", "color", "look", "blue"]);
+    assert!(err.contains("blue"), "{err}");
+
+    // Another project's labels by name, with `-p` before or after the subcommand.
+    let docs = env.path("docs");
+    env.ok(&docs, &["init"]);
+    let renamed = env.json(&docs, &["labels", "-p", "foo", "rename", "look", "view"]);
+    assert_eq!(renamed["name"], "view");
+    env.ok(&docs, &["labels", "rename", "-p", "foo", "view", "ui"]);
+
+    // Unknown names and name clashes are refused, with nothing changed.
+    let unknown: [&[&str]; 3] = [
+        &["labels", "rename", "nope", "x"],
+        &["labels", "color", "nope", "000000"],
+        &["labels", "rm", "nope"],
+    ];
+    for args in unknown {
+        let mut args = args.to_vec();
+        args.push("--json");
+        let out = env.run(&repo, &args);
+        assert!(!out.status.success());
+        let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(err["code"], "not_found", "{args:?}");
+    }
+    let out = env.run(&repo, &["labels", "rename", "defect", "UI", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "label_exists");
+
+    // Removing takes the label off its tasks.
+    let gone = env.json(&repo, &["labels", "rm", "DEFECT"]);
+    assert_eq!(gone["name"], "defect");
+    assert_eq!(
+        env.ok(&repo, &["labels", "rm", "ui"]),
+        "Deleted label [ui]\n"
+    );
+    assert_eq!(env.ok(&repo, &["labels"]), "foo\nNo labels.\n");
+    assert_eq!(
+        label_names(&env.json(&repo, &["show", &id])["task"]),
+        [] as [&str; 0]
+    );
+}
+
+#[test]
 fn notes_and_titles_may_start_with_a_hyphen() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");

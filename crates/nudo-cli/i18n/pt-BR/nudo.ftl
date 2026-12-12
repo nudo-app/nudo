@@ -82,6 +82,9 @@ cli-project-now-also-at = O projeto { $name } agora também está em { $path }
 cli-project-now-at = O projeto { $name } agora está em { $path }
 cli-project-renamed = { $old } renomeado para { $new }
 cli-project-deleted = Projeto { $name } excluído
+cli-label-renamed = Etiqueta { $old } renomeada para { $new }
+cli-label-recolored = A etiqueta { $name } agora é { $color }
+cli-label-deleted = Etiqueta { $name } excluída
 cli-project-delete-inbox = a caixa de entrada não pode ser excluída
 cli-confirm-delete-project = Excluir o projeto { $name } e { $tasks }? [y/N]
 cli-confirm-required = excluir o projeto { $name } precisa de confirmação
@@ -96,8 +99,10 @@ cli-project-rekeyed = { $linked }
     Agora ele segue { $key }
 cli-project-link-inbox = a caixa de entrada não tem diretório e não pode ser vinculada a um
 cli-project-not-found = nenhum projeto chamado '{ $name }'
+cli-label-not-found = nenhuma etiqueta chamada '{ $name }'
 cli-project-ambiguous = vários projetos se chamam '{ $name }'
 cli-hint-see-projects = veja `nudo projects`
+cli-hint-see-labels = veja `nudo labels`
 cli-hint-use-id =
     use o id dele:
       { $ids }

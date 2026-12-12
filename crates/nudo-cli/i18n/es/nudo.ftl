@@ -85,6 +85,9 @@ cli-project-now-also-at = El proyecto { $name } ahora también está en { $path 
 cli-project-now-at = El proyecto { $name } ahora está en { $path }
 cli-project-renamed = { $old } renombrado a { $new }
 cli-project-deleted = Proyecto { $name } borrado
+cli-label-renamed = Etiqueta { $old } renombrada a { $new }
+cli-label-recolored = La etiqueta { $name } ahora es { $color }
+cli-label-deleted = Etiqueta { $name } borrada
 cli-project-delete-inbox = la bandeja de entrada no se puede borrar
 cli-confirm-delete-project = ¿Borrar el proyecto { $name } y { $tasks }? [y/N]
 cli-confirm-required = borrar el proyecto { $name } necesita confirmación
@@ -99,8 +102,10 @@ cli-project-rekeyed = { $linked }
     Ahora sigue a { $key }
 cli-project-link-inbox = la bandeja de entrada no tiene directorio y no se puede enlazar a uno
 cli-project-not-found = no hay ningún proyecto llamado '{ $name }'
+cli-label-not-found = no hay ninguna etiqueta llamada '{ $name }'
 cli-project-ambiguous = varios proyectos se llaman '{ $name }'
 cli-hint-see-projects = mira `nudo projects`
+cli-hint-see-labels = mira `nudo labels`
 cli-hint-use-id =
     usa su id:
       { $ids }

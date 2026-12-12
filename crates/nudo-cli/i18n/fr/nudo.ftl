@@ -83,6 +83,9 @@ cli-project-now-also-at = Le projet { $name } est maintenant aussi dans { $path 
 cli-project-now-at = Le projet { $name } est maintenant dans { $path }
 cli-project-renamed = { $old } renommé en { $new }
 cli-project-deleted = Projet { $name } supprimé
+cli-label-renamed = Étiquette { $old } renommée en { $new }
+cli-label-recolored = L'étiquette { $name } est maintenant { $color }
+cli-label-deleted = Étiquette { $name } supprimée
 cli-project-delete-inbox = la boîte de réception ne peut pas être supprimée
 cli-confirm-delete-project = Supprimer le projet { $name } et { $tasks } ? [y/N]
 cli-confirm-required = la suppression du projet { $name } doit être confirmée
@@ -97,8 +100,10 @@ cli-project-rekeyed = { $linked }
     Il suit maintenant { $key }
 cli-project-link-inbox = la boîte de réception n'a pas de répertoire et ne peut pas être liée à un
 cli-project-not-found = aucun projet nommé '{ $name }'
+cli-label-not-found = aucune étiquette nommée '{ $name }'
 cli-project-ambiguous = plusieurs projets s'appellent '{ $name }'
 cli-hint-see-projects = voir `nudo projects`
+cli-hint-see-labels = voir `nudo labels`
 cli-hint-use-id =
     utilisez son id :
       { $ids }

@@ -75,6 +75,9 @@ cli-project-now-also-at = プロジェクト { $name } は { $path } にも置�
 cli-project-now-at = プロジェクト { $name } は { $path } に置かれるようになりました
 cli-project-renamed = { $old } を { $new } に名前変更しました
 cli-project-deleted = プロジェクト { $name } を削除しました
+cli-label-renamed = ラベル { $old } を { $new } に名前変更しました
+cli-label-recolored = ラベル { $name } の色を { $color } にしました
+cli-label-deleted = ラベル { $name } を削除しました
 cli-project-delete-inbox = 受信箱は削除できません
 cli-confirm-delete-project = プロジェクト { $name } と{ $tasks }を削除しますか？ [y/N]
 cli-confirm-required = プロジェクト { $name } の削除には確認が必要です
@@ -89,8 +92,10 @@ cli-project-rekeyed = { $linked }
     { $key } を追跡するようになりました
 cli-project-link-inbox = 受信箱にはディレクトリがないため、ディレクトリにリンクできません
 cli-project-not-found = '{ $name }' というプロジェクトはありません
+cli-label-not-found = '{ $name }' というラベルはありません
 cli-project-ambiguous = '{ $name }' というプロジェクトが複数あります
 cli-hint-see-projects = `nudo projects` を参照してください
+cli-hint-see-labels = `nudo labels` を参照してください
 cli-hint-use-id =
     id を使ってください：
       { $ids }

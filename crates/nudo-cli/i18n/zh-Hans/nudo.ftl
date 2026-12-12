@@ -75,6 +75,9 @@ cli-project-now-also-at = 项目 { $name } 现在也位于 { $path }
 cli-project-now-at = 项目 { $name } 现在位于 { $path }
 cli-project-renamed = 已将 { $old } 重命名为 { $new }
 cli-project-deleted = 已删除项目 { $name }
+cli-label-renamed = 已将标签 { $old } 重命名为 { $new }
+cli-label-recolored = 标签 { $name } 的颜色现为 { $color }
+cli-label-deleted = 已删除标签 { $name }
 cli-project-delete-inbox = 无法删除收件箱
 cli-confirm-delete-project = 删除项目 { $name } 及{ $tasks }？[y/N]
 cli-confirm-required = 删除项目 { $name } 需要确认
@@ -89,8 +92,10 @@ cli-project-rekeyed = { $linked }
     现在它跟随 { $key }
 cli-project-link-inbox = 收件箱没有目录，无法链接到目录
 cli-project-not-found = 没有名为“{ $name }”的项目
+cli-label-not-found = 没有名为“{ $name }”的标签
 cli-project-ambiguous = 有多个项目名为“{ $name }”
 cli-hint-see-projects = 参见 `nudo projects`
+cli-hint-see-labels = 参见 `nudo labels`
 cli-hint-use-id =
     请使用它的 id：
       { $ids }

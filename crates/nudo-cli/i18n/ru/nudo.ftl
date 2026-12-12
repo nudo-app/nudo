@@ -87,6 +87,9 @@ cli-project-now-also-at = Проект { $name } теперь также в { $p
 cli-project-now-at = Проект { $name } теперь в { $path }
 cli-project-renamed = { $old } переименован в { $new }
 cli-project-deleted = Проект { $name } удалён
+cli-label-renamed = Метка { $old } переименована в { $new }
+cli-label-recolored = Теперь метка { $name } имеет цвет { $color }
+cli-label-deleted = Метка { $name } удалена
 cli-project-delete-inbox = входящие нельзя удалить
 cli-confirm-delete-project = Удалить проект { $name } и { $tasks }? [y/N]
 cli-confirm-required = удаление проекта { $name } нужно подтвердить
@@ -101,8 +104,10 @@ cli-project-rekeyed = { $linked }
     Теперь он следует за { $key }
 cli-project-link-inbox = у входящих нет каталога, и их нельзя привязать к каталогу
 cli-project-not-found = нет проекта с именем «{ $name }»
+cli-label-not-found = нет метки с именем «{ $name }»
 cli-project-ambiguous = несколько проектов называются «{ $name }»
 cli-hint-see-projects = см. `nudo projects`
+cli-hint-see-labels = см. `nudo labels`
 cli-hint-use-id =
     используйте его id:
       { $ids }

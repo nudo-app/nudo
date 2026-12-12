@@ -58,7 +58,8 @@ pub(crate) enum Command {
     Standup(StandupArgs),
     /// List projects with their open task count, or delete one (`nudo projects rm`).
     Projects(ProjectsArgs),
-    /// List the current project's labels with their open task count.
+    /// List the current project's labels with their open task count, or rename, recolor or
+    /// delete one (`nudo labels rename`, `color`, `rm`).
     Labels(LabelsArgs),
     /// The stages of the project: list, add, edit, remove and move them (`nudo stage init`).
     Stage(StageArgs),
@@ -301,9 +302,36 @@ pub(crate) enum ProjectsAction {
 
 #[derive(Args)]
 pub(crate) struct LabelsArgs {
-    /// Project whose labels to list: its name or id, instead of the current one.
-    #[arg(short, long)]
+    /// Project whose labels to list or edit: its name or id, instead of the current one.
+    #[arg(short, long, global = true)]
     pub(crate) project: Option<String>,
+
+    #[command(subcommand)]
+    pub(crate) action: Option<LabelsAction>,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum LabelsAction {
+    /// Rename a label, on every task that has it.
+    Rename {
+        /// The label's current name (case does not matter).
+        name: String,
+        /// Its new name.
+        new: String,
+    },
+    /// Change the color of a label.
+    Color {
+        /// The label's name (case does not matter).
+        name: String,
+        /// Its new color: six hex digits.
+        #[arg(value_name = "HEX")]
+        color: Rgb,
+    },
+    /// Delete a label, taking it off its tasks.
+    Rm {
+        /// The label's name (case does not matter).
+        name: String,
+    },
 }
 
 #[derive(Args)]

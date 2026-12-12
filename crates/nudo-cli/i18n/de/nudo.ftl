@@ -83,6 +83,9 @@ cli-project-now-also-at = Projekt { $name } liegt jetzt auch in { $path }
 cli-project-now-at = Projekt { $name } liegt jetzt in { $path }
 cli-project-renamed = { $old } umbenannt in { $new }
 cli-project-deleted = Projekt { $name } gelöscht
+cli-label-renamed = Label { $old } umbenannt in { $new }
+cli-label-recolored = Label { $name } ist jetzt { $color }
+cli-label-deleted = Label { $name } gelöscht
 cli-project-delete-inbox = der Eingang kann nicht gelöscht werden
 cli-confirm-delete-project = Projekt { $name } und { $tasks } löschen? [y/N]
 cli-confirm-required = das Löschen des Projekts { $name } muss bestätigt werden
@@ -97,8 +100,10 @@ cli-project-rekeyed = { $linked }
     Es folgt jetzt { $key }
 cli-project-link-inbox = der Eingang hat kein Verzeichnis und kann nicht mit einem verknüpft werden
 cli-project-not-found = kein Projekt namens '{ $name }'
+cli-label-not-found = kein Label namens '{ $name }'
 cli-project-ambiguous = mehrere Projekte heißen '{ $name }'
 cli-hint-see-projects = siehe `nudo projects`
+cli-hint-see-labels = siehe `nudo labels`
 cli-hint-use-id =
     verwende seine ID:
       { $ids }
