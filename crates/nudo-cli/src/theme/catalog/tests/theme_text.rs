@@ -132,16 +132,7 @@ fn surfaces(light: bool, sheet: &Sheet) -> String {
     let s = default_styles(light).surfaces;
     let target = if light { Rgb::BLACK } else { Rgb::WHITE };
     let mut out = String::new();
-    for (name, surface) in [
-        ("selection", s.selection),
-        ("highlight", s.highlight),
-        ("pill", s.pill),
-        ("pill_faint", s.pill_faint),
-        ("pill_done", s.pill_done),
-        ("separator", s.separator),
-        ("comment_selected", s.comment_selected),
-        ("popup", s.popup),
-    ] {
+    for (name, surface) in s.named() {
         let fallback = if name == "selection" {
             sheet.selection
         } else {

@@ -116,6 +116,34 @@ pub struct Surfaces {
     pub popup: Surface,
 }
 
+impl Surfaces {
+    /// Every surface with the name of its `[surfaces.<name>]` table. It destructures the
+    /// struct, so a new surface does not compile until it is added here.
+    #[cfg(test)]
+    pub(crate) fn named(&self) -> [(&'static str, Surface); 8] {
+        let Self {
+            selection,
+            highlight,
+            pill,
+            pill_faint,
+            pill_done,
+            separator,
+            comment_selected,
+            popup,
+        } = *self;
+        [
+            ("selection", selection),
+            ("highlight", highlight),
+            ("pill", pill),
+            ("pill_faint", pill_faint),
+            ("pill_done", pill_done),
+            ("separator", separator),
+            ("comment_selected", comment_selected),
+            ("popup", popup),
+        ]
+    }
+}
+
 /// The styles of the markdown of notes and comments, and of its tables.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Markdown {
@@ -586,5 +614,32 @@ mod tests {
         let text = DEFAULT.replace("fallback_256 = \"gray\"\n", "");
         let error = resolve::resolve(&parse(&text).unwrap(), false).unwrap_err();
         assert!(error.contains("surfaces.pill"), "{error}");
+    }
+
+    #[test]
+    fn every_surface_but_the_popup_is_required_by_its_key() {
+        let file = parse(DEFAULT).unwrap();
+        let resolved = resolve::resolve(&file, false).unwrap();
+        for (name, _) in resolved.surfaces.named() {
+            if name == "popup" {
+                continue;
+            }
+            let header = format!("[surfaces.{name}]\n");
+            let start = DEFAULT
+                .find(&header)
+                .unwrap_or_else(|| panic!("{name} table"));
+            let end = DEFAULT[start..]
+                .find("\n\n")
+                .map_or(DEFAULT.len(), |at| start + at + 2);
+            let without = format!("{}{}", &DEFAULT[..start], &DEFAULT[end..]);
+            let error = match parse(&without) {
+                Ok(file) => resolve::resolve(&file, false).unwrap_err(),
+                Err(e) => e.to_string(),
+            };
+            assert!(
+                error.contains(&format!("surfaces.{name}")),
+                "{name}: {error}"
+            );
+        }
     }
 }
