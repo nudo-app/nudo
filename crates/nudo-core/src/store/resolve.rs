@@ -195,18 +195,7 @@ impl Store {
     ) -> Result<Project> {
         let project = self.project(project_id)?;
         refuse_inbox(&project, "have paths")?;
-        if let Some(owner) = project_at_path(&self.conn, machine, path)?
-            && owner != project_id
-        {
-            return Err(Error::PathTaken {
-                path: path.to_string(),
-                name: get_project_in(&self.conn, owner)?.name,
-            });
-        }
-        if project.kind == ProjectKind::Dir {
-            refuse_inside_repo(&self.conn, machine, Path::new(path))?;
-        }
-        upsert_path(&self.conn, machine, path, project_id)?;
+        claim_path(&self.conn, machine, path, &project)?;
         Ok(project)
     }
 
@@ -231,26 +220,8 @@ impl Store {
         if from == to {
             return Err(Error::Invalid(format!("project is already at '{to}'")));
         }
-        if project_at_path(&tx, machine, from)? != Some(project_id) {
-            return Err(Error::not_found(Entity::ProjectPath, from));
-        }
-        tx.execute(
-            "DELETE FROM project_paths WHERE machine = ?1 AND path = ?2",
-            params![machine, from],
-        )?;
-
-        if let Some(owner) = project_at_path(&tx, machine, to)?
-            && owner != project_id
-        {
-            return Err(Error::PathTaken {
-                path: to.to_string(),
-                name: get_project_in(&tx, owner)?.name,
-            });
-        }
-        if project.kind == ProjectKind::Dir {
-            refuse_inside_repo(&tx, machine, Path::new(to))?;
-        }
-        upsert_path(&tx, machine, to, project_id)?;
+        remove_own_path(&tx, machine, from, project_id)?;
+        claim_path(&tx, machine, to, &project)?;
 
         let key_moves = project.key == from;
         if key_moves {
@@ -270,23 +241,9 @@ impl Store {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
         };
-        let name = match (basename(from), basename(to)) {
-            (Some(old), Some(new)) if truncate_name(&old) == project.name => {
-                let new = truncate_name(&new);
-                check_text(new, TextField::ProjectName, forbidden_in_line)?;
-                new.to_string()
-            }
-            _ => project.name,
-        };
-        tx.execute(
-            "UPDATE projects SET key = ?2, name = ?3, updated_at = ?4 WHERE id = ?1",
-            params![
-                project_id,
-                if key_moves { to } else { project.key.as_str() },
-                name,
-                Utc::now()
-            ],
-        )?;
+        let name = followed_name(project.name, basename(from), basename(to))?;
+        let key = if key_moves { to } else { project.key.as_str() };
+        set_key_and_name(&tx, project_id, key, &name)?;
         let project = get_project_in(&tx, project_id)?;
         tx.commit()?;
         Ok(project)
@@ -334,39 +291,16 @@ impl Store {
             }
         }
         let root = identity.root.to_string_lossy();
-        if let Some(owner) = project_at_path(&tx, machine, &root)?
-            && owner != id
-        {
-            return Err(Error::PathTaken {
-                path: root.into_owned(),
-                name: get_project_in(&tx, owner)?.name,
-            });
-        }
+        refuse_path_taken(&tx, machine, &root, id)?;
         if let Some(from) = from {
-            if project_at_path(&tx, machine, from)? != Some(id) {
-                return Err(Error::not_found(Entity::ProjectPath, from));
-            }
-            tx.execute(
-                "DELETE FROM project_paths WHERE machine = ?1 AND path = ?2",
-                params![machine, from],
-            )?;
+            remove_own_path(&tx, machine, from, id)?;
         }
 
         keep_old_key_as_alias(&tx, &project)?;
         let last_segment = |key: &str| key.rsplit('/').next().map(str::to_string);
-        let name = match last_segment(&project.key) {
-            Some(old) if truncate_name(&old) == project.name => {
-                let new = last_segment(&identity.key).unwrap_or_else(|| identity.name.clone());
-                let new = truncate_name(&new);
-                check_text(new, TextField::ProjectName, forbidden_in_line)?;
-                new.to_string()
-            }
-            _ => project.name,
-        };
-        tx.execute(
-            "UPDATE projects SET key = ?2, name = ?3, updated_at = ?4 WHERE id = ?1",
-            params![id, identity.key, name, Utc::now()],
-        )?;
+        let new = last_segment(&identity.key).unwrap_or_else(|| identity.name.clone());
+        let name = followed_name(project.name, last_segment(&project.key), Some(new))?;
+        set_key_and_name(&tx, id, &identity.key, &name)?;
         record_path_and_aliases(&tx, machine, &identity.root.to_string_lossy(), id, identity)?;
         let project = get_project_in(&tx, id)?;
         tx.commit()?;
@@ -386,6 +320,65 @@ impl Store {
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
+}
+
+/// Fails with [`Error::PathTaken`] if `path` on `machine` belongs to a project other than `project`.
+fn refuse_path_taken(
+    conn: &Connection,
+    machine: &str,
+    path: &str,
+    project: ProjectId,
+) -> Result<()> {
+    match project_at_path(conn, machine, path)? {
+        Some(owner) if owner != project => Err(Error::PathTaken {
+            path: path.to_string(),
+            name: get_project_in(conn, owner)?.name,
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// Makes `path` a path of `project`: refuses one that is another project's, or a directory
+/// project's inside a git repo.
+fn claim_path(conn: &Connection, machine: &str, path: &str, project: &Project) -> Result<()> {
+    refuse_path_taken(conn, machine, path, project.id)?;
+    if project.kind == ProjectKind::Dir {
+        refuse_inside_repo(conn, machine, Path::new(path))?;
+    }
+    upsert_path(conn, machine, path, project.id)
+}
+
+/// Stops `path` being a path of `project`; not found if it was not one of its own.
+fn remove_own_path(conn: &Connection, machine: &str, path: &str, project: ProjectId) -> Result<()> {
+    if project_at_path(conn, machine, path)? != Some(project) {
+        return Err(Error::not_found(Entity::ProjectPath, path));
+    }
+    conn.execute(
+        "DELETE FROM project_paths WHERE machine = ?1 AND path = ?2",
+        params![machine, path],
+    )?;
+    Ok(())
+}
+
+/// The name after what it was derived from changed from `old` to `new`: a name equal to
+/// `old` (cut like a new project's) follows `new`, one set by hand stays.
+fn followed_name(current: String, old: Option<String>, new: Option<String>) -> Result<String> {
+    match (old, new) {
+        (Some(old), Some(new)) if truncate_name(&old) == current => {
+            let new = truncate_name(&new);
+            check_text(new, TextField::ProjectName, forbidden_in_line)?;
+            Ok(new.to_string())
+        }
+        _ => Ok(current),
+    }
+}
+
+fn set_key_and_name(conn: &Connection, id: ProjectId, key: &str, name: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE projects SET key = ?2, name = ?3, updated_at = ?4 WHERE id = ?1",
+        params![id, key, name, Utc::now()],
+    )?;
+    Ok(())
 }
 
 /// Skips no-op updates so that resolving a known project doesn't count as a change for backups.
@@ -588,4 +581,39 @@ pub(super) fn project_by_any_key(conn: &Connection, key: &str) -> Result<Option<
         "WHERE key = ?1 OR id = (SELECT project_id FROM project_keys WHERE key = ?1)",
         params![key],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::followed_name;
+
+    #[test]
+    fn a_derived_name_follows_and_one_set_by_hand_stays() {
+        assert_eq!(
+            followed_name(
+                "old".into(),
+                Some("old".to_string()),
+                Some("new".to_string())
+            )
+            .unwrap(),
+            "new"
+        );
+        assert_eq!(
+            followed_name(
+                "mine".into(),
+                Some("old".to_string()),
+                Some("new".to_string())
+            )
+            .unwrap(),
+            "mine"
+        );
+        assert_eq!(
+            followed_name("old".into(), Some("old".to_string()), None).unwrap(),
+            "old"
+        );
+        assert_eq!(
+            followed_name("old".into(), None, Some("new".to_string())).unwrap(),
+            "old"
+        );
+    }
 }
