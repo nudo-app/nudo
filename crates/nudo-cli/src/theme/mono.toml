@@ -11,6 +11,14 @@ warning = { dark = "gray", light = 240 }
 success = "reset"
 glow = { dark = [255, 253, 250, 247, 244], light = [232, 235, 238, 241, 244] }
 
+# Stages keep their colour in mono, like the labels: the roles are pinned to the colours
+# their ANSI equivalents have (accent is cyan, danger red, warning yellow, success green).
+[tones]
+accent = { dark = "#5fffff", light = "#008787" }
+danger = { dark = "#ff8787", light = "#d70000" }
+warning = { dark = "#ffff00", light = "#af8700" }
+success = { dark = "#00d75f", light = "#00af00" }
+
 # What stands in for the surfaces when the terminal does not tell its background.
 [surfaces.selection]
 fallback = { dark = "#3a3a3a", light = "#dcdcdc" }

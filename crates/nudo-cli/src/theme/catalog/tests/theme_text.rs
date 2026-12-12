@@ -156,6 +156,30 @@ fn surfaces(light: bool, sheet: &Sheet) -> String {
     out
 }
 
+/// The `[tones]` table: the sheet's ANSI colours 1 to 6 and 9 to 14, as legible as the text.
+/// The roles are left to the default theme, which names the palette.
+fn tones(sheet: &Sheet) -> String {
+    let mut out = String::from("\n[tones]\n");
+    for (key, index) in [
+        ("red", 1),
+        ("green", 2),
+        ("yellow", 3),
+        ("blue", 4),
+        ("magenta", 5),
+        ("cyan", 6),
+        ("bright_red", 9),
+        ("bright_green", 10),
+        ("bright_yellow", 11),
+        ("bright_blue", 12),
+        ("bright_magenta", 13),
+        ("bright_cyan", 14),
+    ] {
+        let colour = legible(sheet.palette[index], sheet, TEXT_MIN);
+        let _ = writeln!(out, "{key} = \"#{colour}\"");
+    }
+    out
+}
+
 /// The text of `<name>.toml`.
 pub(super) fn theme_toml(entry: &Entry, sheet: &Sheet) -> String {
     let light = entry.mode == Mode::Light;
@@ -175,6 +199,7 @@ pub(super) fn theme_toml(entry: &Entry, sheet: &Sheet) -> String {
         text(3),
         text(2),
     );
+    out.push_str(&tones(sheet));
     out.push_str(&surfaces(light, sheet));
     let _ = write!(
         out,
@@ -305,5 +330,32 @@ fn the_stage_roles_and_tones_of_a_theme_are_distinct() {
                 assert_ne!(a, b, "{}: {colours:?}", entry.name);
             }
         }
+    }
+}
+
+#[test]
+fn the_written_tones_of_a_theme_keep_its_roles_and_blue_and_magenta_distinct() {
+    use crate::theme::{Source, load};
+    use nudo_core::model::StageTone;
+    for entry in super::manifest() {
+        let loaded = load(None, Source::Name(&entry.name)).unwrap();
+        let styles = loaded.styles(entry.mode == Mode::Light);
+        let tones = [
+            StageTone::Danger,
+            StageTone::Warning,
+            StageTone::Success,
+            StageTone::Accent,
+            StageTone::Blue,
+            StageTone::Magenta,
+        ]
+        .map(|tone| styles.tones.get(tone));
+        for (i, a) in tones.iter().enumerate() {
+            for b in &tones[i + 1..] {
+                assert_ne!(a, b, "{}: {tones:?}", entry.name);
+            }
+        }
+        // The roles follow the palette; the ANSI tones are the sheet's, as legible as text.
+        assert_eq!(styles.tones.get(StageTone::Accent), styles.palette.accent);
+        assert_eq!(styles.tones.get(StageTone::Danger), styles.palette.danger);
     }
 }

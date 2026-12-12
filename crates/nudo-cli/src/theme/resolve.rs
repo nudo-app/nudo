@@ -6,9 +6,11 @@ use ratatui::style::{Color, Modifier, Style};
 
 use super::file::{
     Colour, MarkdownFile, Modal, PaletteFile, PaletteKey, StyleSpec, SurfaceFile, SurfacesFile,
-    SyntaxFile, ThemeFile,
+    SyntaxFile, ThemeFile, TonesFile,
 };
-use super::{Markdown, Palette, Styles, Surface, Surfaces, Syntax};
+use nudo_core::model::StageTone;
+
+use super::{Markdown, Palette, Styles, Surface, Surfaces, Syntax, Tones};
 
 pub(super) fn resolve(file: &ThemeFile, light: bool) -> Result<Styles, String> {
     let palette = palette(&file.palette, light)?;
@@ -18,6 +20,7 @@ pub(super) fn resolve(file: &ThemeFile, light: bool) -> Result<Styles, String> {
         surfaces: surfaces(&file.surfaces, light)?,
         markdown,
         syntax: syntax(&file.syntax, light, &palette, markdown.code),
+        tones: tones(&file.tones, light, &palette),
     })
 }
 
@@ -43,6 +46,52 @@ fn palette(file: &PaletteFile, light: bool) -> Result<Palette, String> {
         success: colour(&file.success, "palette.success")?,
         glow: need(file.glow.as_ref(), "palette.glow", light)?.0,
     })
+}
+
+/// The tones: an ANSI key the file leaves out is the default theme's and a role key the
+/// theme's own palette colour, which is what a theme that does not extend `default` and was
+/// written before `[tones]` relies on.
+fn tones(file: &TonesFile, light: bool, palette: &Palette) -> Tones {
+    let own = [
+        &file.red,
+        &file.green,
+        &file.yellow,
+        &file.blue,
+        &file.magenta,
+        &file.cyan,
+        &file.bright_red,
+        &file.bright_green,
+        &file.bright_yellow,
+        &file.bright_blue,
+        &file.bright_magenta,
+        &file.bright_cyan,
+        &file.accent,
+        &file.success,
+        &file.warning,
+        &file.danger,
+    ];
+    let tones: Vec<StageTone> = StageTone::ANSI
+        .into_iter()
+        .chain([
+            StageTone::Accent,
+            StageTone::Success,
+            StageTone::Warning,
+            StageTone::Danger,
+        ])
+        .collect();
+    Tones(std::array::from_fn(|i| match own[i] {
+        Some(value) => match value.pick(light) {
+            Colour::Direct(color) => *color,
+            Colour::Palette(key) => named(palette, *key),
+        },
+        None => match tones[i] {
+            StageTone::Accent => palette.accent,
+            StageTone::Success => palette.success,
+            StageTone::Warning => palette.warning,
+            StageTone::Danger => palette.danger,
+            ansi => super::default_styles(light).tones.get(ansi),
+        },
+    }))
 }
 
 fn surfaces(file: &SurfacesFile, light: bool) -> Result<Surfaces, String> {

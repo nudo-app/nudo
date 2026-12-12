@@ -486,14 +486,18 @@ impl Theme {
     }
 
     /// The style of the mark and the name of a stage, and whether its mark blinks, from the
-    /// project's definition of it (ADRs 0106 and 0112): its colour, the light one on a light
-    /// terminal when it has one. A stage with no definition (`Unknown`, or one the project
-    /// no longer has) is drawn plain and steady. The colours stay in `mono`, like those of
-    /// the labels.
+    /// project's definition of it (ADRs 0106, 0112 and 0137): the colour the theme gives its
+    /// tone or, with no tone, its own, the light one on a light terminal when it has one. A
+    /// stage with no definition (`Unknown`, or one the project no longer has) is drawn plain
+    /// and steady. The colours stay in `mono`, like those of the labels.
     pub fn stage(self, def: Option<&StageDef>) -> (Style, bool) {
         let Some(def) = def else {
             return (Style::new(), false);
         };
+        if let Some(tone) = def.tone {
+            let color = self.fit(self.styles.tones.get(tone));
+            return (Style::new().fg(color), def.blink);
+        }
         let rgb = match def.color_light {
             Some(light) if self.light => light,
             _ => def.color,
@@ -585,6 +589,117 @@ mod tests {
         assert_eq!(plain.syntax().keyword.fg, Some(Color::Indexed(244)));
         let truecolor = Theme::new(false, true).with_styles(styles);
         assert_eq!(truecolor.accent(), Color::Rgb(0, 0x5f, 0x87));
+    }
+
+    fn stage_def(extra: &serde_json::Value) -> StageDef {
+        let mut def = serde_json::json!({ "id": "qa", "color": "ff0000" });
+        def.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::from_value(def).unwrap()
+    }
+
+    #[test]
+    fn a_role_stage_follows_the_theme_palette() {
+        let red = load_theme("extends = \"default\"\n[palette]\naccent = \"#112233\"\n");
+        let theme = Theme::for_terminal(Theme::new(false, true), &red, Background::Terminal);
+        let planning = stage_def(&serde_json::json!({ "tone": "accent" }));
+        assert_eq!(
+            theme.stage(Some(&planning)).0.fg,
+            Some(Color::Rgb(0x11, 0x22, 0x33))
+        );
+        // An ANSI tone is the theme's `[tones]` entry, which a theme can change.
+        let themed = load_theme("extends = \"default\"\n[tones]\nblue = \"#445566\"\n");
+        let theme = Theme::for_terminal(Theme::new(false, true), &themed, Background::Terminal);
+        let open = stage_def(&serde_json::json!({ "tone": "blue" }));
+        assert_eq!(
+            theme.stage(Some(&open)).0.fg,
+            Some(Color::Rgb(0x44, 0x55, 0x66))
+        );
+        // Without truecolor a hex tone is the nearest of the 256.
+        let plain = Theme::for_terminal(Theme::new(false, false), &themed, Background::Terminal);
+        assert!(matches!(
+            plain.stage(Some(&open)).0.fg,
+            Some(Color::Indexed(_))
+        ));
+    }
+
+    #[test]
+    fn a_theme_without_tones_paints_roles_with_its_own_palette() {
+        let own = load_theme(
+            "[palette]\naccent = \"#010203\"\ntext = \"reset\"\ndim = \"darkgray\"\ndanger = \"#040506\"\n\
+             warning = \"#070809\"\nsuccess = \"#0a0b0c\"\nglow = [1, 2, 3, 4, 5]\n\
+             [surfaces.selection]\namount = 0.1\nfallback_256 = 1\n\
+             [surfaces.highlight]\namount = 0.1\nfallback_256 = 1\n\
+             [surfaces.pill]\namount = 0.1\nfallback_256 = 1\n\
+             [surfaces.pill_faint]\namount = 0.1\nfallback_256 = 1\n\
+             [surfaces.pill_done]\namount = 0.1\nfallback_256 = 1\nfallback_fg = 1\n\
+             [surfaces.separator]\namount = 0.1\nfallback_256 = 1\n\
+             [surfaces.comment_selected]\namount = 0.1\nfallback_256 = 1\n\
+             [markdown]\nheading = { bold = true }\nurl = { fg = 1 }\ntask_link = { fg = 1 }\n\
+             link_text = { fg = 1 }\nlink_url = { fg = 1 }\nrule = { fg = 1 }\nquote = { fg = 1 }\n\
+             list_marker = { fg = 1 }\nhtml = { fg = 1 }\nchecklist_done = { fg = 1 }\n\
+             table_border = { fg = 1 }\ntable_header = { bold = true }\ncode = { fg = 1 }\n",
+        );
+        let theme = Theme::for_terminal(Theme::new(false, true), &own, Background::Terminal);
+        for (tone, rgb) in [
+            ("accent", (1, 2, 3)),
+            ("danger", (4, 5, 6)),
+            ("warning", (7, 8, 9)),
+            ("success", (10, 11, 12)),
+        ] {
+            let def = stage_def(&serde_json::json!({ "tone": tone }));
+            let (r, g, b) = rgb;
+            assert_eq!(
+                theme.stage(Some(&def)).0.fg,
+                Some(Color::Rgb(r, g, b)),
+                "{tone}"
+            );
+        }
+    }
+
+    #[test]
+    fn mono_keeps_stage_colours() {
+        let mono = crate::theme::load(None, crate::theme::Source::Name("mono")).unwrap();
+        let theme = Theme::for_terminal(Theme::new(false, true), &mono, Background::Terminal);
+        for (tone, hex) in [
+            ("accent", (0x5f, 0xff, 0xff)),
+            ("danger", (0xff, 0x87, 0x87)),
+            ("warning", (0xff, 0xff, 0x00)),
+            ("success", (0x00, 0xd7, 0x5f)),
+        ] {
+            let def = stage_def(&serde_json::json!({ "tone": tone }));
+            let (r, g, b) = hex;
+            assert_eq!(
+                theme.stage(Some(&def)).0.fg,
+                Some(Color::Rgb(r, g, b)),
+                "{tone}"
+            );
+        }
+        let light = Theme::for_terminal(Theme::new(true, true), &mono, Background::Terminal);
+        let def = stage_def(&serde_json::json!({ "tone": "accent" }));
+        assert_eq!(
+            light.stage(Some(&def)).0.fg,
+            Some(Color::Rgb(0, 0x87, 0x87))
+        );
+    }
+
+    #[test]
+    fn a_hex_stage_ignores_the_theme() {
+        let red = load_theme(
+            "extends = \"default\"\n[palette]\naccent = \"red\"\n[tones]\nblue = \"#445566\"\n",
+        );
+        let theme = Theme::for_terminal(Theme::new(false, true), &red, Background::Terminal);
+        let def = stage_def(&serde_json::json!({ "color": "123456", "color_light": "654321" }));
+        assert_eq!(
+            theme.stage(Some(&def)).0.fg,
+            Some(Color::Rgb(0x12, 0x34, 0x56))
+        );
+        let light = Theme::for_terminal(Theme::new(true, true), &red, Background::Terminal);
+        assert_eq!(
+            light.stage(Some(&def)).0.fg,
+            Some(Color::Rgb(0x65, 0x43, 0x21))
+        );
     }
 
     #[test]

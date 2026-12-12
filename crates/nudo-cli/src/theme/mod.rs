@@ -11,7 +11,7 @@ mod resolve;
 
 use std::sync::OnceLock;
 
-use nudo_core::model::Rgb;
+use nudo_core::model::{Rgb, StageTone};
 use ratatui::style::{Color, Style};
 
 use file::ThemeFile;
@@ -39,6 +39,37 @@ pub struct Styles {
     pub surfaces: Surfaces,
     pub markdown: Markdown,
     pub syntax: Syntax,
+    pub tones: Tones,
+}
+
+/// The colour of each tone a stage can have (ADR 0137): the 12 ANSI ones in the order of
+/// [`StageTone::ANSI`], then the roles `accent`, `success`, `warning` and `danger`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tones([Color; 16]);
+
+impl Tones {
+    /// The colour of `tone`.
+    pub fn get(&self, tone: StageTone) -> Color {
+        let index = match tone {
+            StageTone::Red => 0,
+            StageTone::Green => 1,
+            StageTone::Yellow => 2,
+            StageTone::Blue => 3,
+            StageTone::Magenta => 4,
+            StageTone::Cyan => 5,
+            StageTone::BrightRed => 6,
+            StageTone::BrightGreen => 7,
+            StageTone::BrightYellow => 8,
+            StageTone::BrightBlue => 9,
+            StageTone::BrightMagenta => 10,
+            StageTone::BrightCyan => 11,
+            StageTone::Accent => 12,
+            StageTone::Success => 13,
+            StageTone::Warning => 14,
+            StageTone::Danger => 15,
+        };
+        self.0[index]
+    }
 }
 
 /// The colours the TUI is drawn with.
@@ -429,6 +460,52 @@ mod tests {
                 operator: Style::new().fg(Color::LightRed),
                 punctuation: code,
             },
+            tones: expected_tones(light),
+        }
+    }
+
+    /// The 12 ANSI pairs of the core, then the four roles, which are the palette's own.
+    fn expected_tones(light: bool) -> Tones {
+        let colours = nudo_core::color::TONE_COLORS.map(|pair| {
+            let [r, g, b] = if light { pair.light } else { pair.dark }.channels();
+            Color::Rgb(r, g, b)
+        });
+        let palette = [
+            Color::Cyan,
+            if light {
+                Color::Rgb(0, 0xaf, 0)
+            } else {
+                Color::Rgb(0, 0xd7, 0x5f)
+            },
+            Color::Yellow,
+            Color::Red,
+        ];
+        Tones(std::array::from_fn(|i| {
+            if i < 12 { colours[i] } else { palette[i - 12] }
+        }))
+    }
+
+    #[test]
+    fn default_tones_are_the_core_pairs() {
+        for light in [false, true] {
+            let tones = default_styles(light).tones;
+            for (tone, pair) in StageTone::ANSI
+                .into_iter()
+                .zip(nudo_core::color::TONE_COLORS)
+            {
+                let [r, g, b] = if light { pair.light } else { pair.dark }.channels();
+                assert_eq!(
+                    tones.get(tone),
+                    Color::Rgb(r, g, b),
+                    "{tone} light: {light}"
+                );
+            }
+            // A role is the colour of the palette, so a theme's own palette is followed.
+            let palette = default_styles(light).palette;
+            assert_eq!(tones.get(StageTone::Accent), palette.accent);
+            assert_eq!(tones.get(StageTone::Success), palette.success);
+            assert_eq!(tones.get(StageTone::Warning), palette.warning);
+            assert_eq!(tones.get(StageTone::Danger), palette.danger);
         }
     }
 

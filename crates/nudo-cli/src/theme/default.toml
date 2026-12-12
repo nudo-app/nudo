@@ -77,6 +77,27 @@ amount = { dark = 0.06, light = 0.12 }
 fallback = { dark = "#2c2d33", light = "#dcdcdc" }
 fallback_256 = { dark = 236, light = 253 }
 
+# The colour of each tone a stage can have (ADR 0137): the 12 ANSI ones, which a stage of the
+# template or one picked in the stage editor takes, and the 4 roles, which name the palette
+# colour so that a theme that sets its own palette paints those stages with it.
+[tones]
+red = { dark = "#ff8787", light = "#d70000" }
+green = { dark = "#00d75f", light = "#00af00" }
+yellow = { dark = "#ffff00", light = "#af8700" }
+blue = { dark = "#5fafff", light = "#005fd7" }
+magenta = { dark = "#ff87d7", light = "#af0087" }
+cyan = { dark = "#5fffff", light = "#008787" }
+bright_red = { dark = "#ffafaf", light = "#af0000" }
+bright_green = { dark = "#87ff87", light = "#008700" }
+bright_yellow = { dark = "#ffff87", light = "#875f00" }
+bright_blue = { dark = "#87afff", light = "#0000d7" }
+bright_magenta = { dark = "#ff5fff", light = "#870087" }
+bright_cyan = { dark = "#87ffff", light = "#00afaf" }
+accent = "accent"
+success = "success"
+warning = "warning"
+danger = "danger"
+
 [markdown]
 heading = { fg = "accent", bold = true }
 url = { dark = { fg = 75, underlined = true }, light = { fg = 26, underlined = true } }

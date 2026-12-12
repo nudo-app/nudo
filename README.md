@@ -200,7 +200,7 @@ You can edit the file by hand or with `nudo config` (`nudo config set <key> <val
 nudo config set tui.icons false   # or NUDO_TUI_ICONS=false
 ```
 
-The symbol of a task in a stage that its project marks as blinking (`nudo stage edit <id> --blink`; `planning`, `in-progress` and `on-review` do after `nudo stage init`) alternates `○` and `●` in the stage colour, every half second and all in sync. The name and the colour of a stage come from its project (`nudo stage`), not from the theme: a theme's `[stages]` table is accepted and ignored, and the `mono` theme keeps the stage colours.
+The symbol of a task in a stage that its project marks as blinking (`nudo stage edit <id> --blink`; `planning`, `in-progress` and `on-review` do after `nudo stage init`) alternates `○` and `●` in the stage colour, every half second and all in sync. The name of a stage comes from its project (`nudo stage`). Its colour is the theme's when the stage has a tone (the stages of the template, `nudo stage add --tone <tone>` and the stages the migration gave one): the theme's `[tones]` entry, where the roles `accent`, `success`, `warning` and `danger` follow the theme's palette. A stage that has only a hex colour keeps it in every theme. A theme's `[stages]` table is accepted and ignored, and the `mono` theme keeps the stage colours.
 
 A task in a stage shows its name (the project's, if it gave one) after a bolt (with `tui.icons`) or `ϟ`, as text in the stage colour with no box, first among its pills (before the date, `waiting` and the labels), in the list and under the subtasks of the detail. It never blinks, and a completed task has none.
 
@@ -225,6 +225,10 @@ heading = { fg = "accent", bold = true }    # a style: fg, bg, bold, italic, und
 
 [syntax]                                    # the tokens of a fenced code block that names its language
 keyword = { fg = "blue", bold = true }
+
+[tones]                                     # the colours of the stages with a tone: red ... bright_cyan, or a role
+blue = { dark = "#5fafff", light = "#005fd7" }
+danger = "danger"                           # a role names the palette colour it follows
 ```
 
 `tui.background` (or `NUDO_TUI_BACKGROUND`) is `terminal` (the default) or `theme`. With `terminal` the TUI is drawn on the terminal's own background, which keeps its transparency, blur or image. With `theme` it is drawn on the `[background]` of the theme (`color`, and `text` for the text on it), in the light or dark styles that colour calls for, whatever the terminal's mode is; the catalog's themes have one, `default` and `mono` do not. It needs a terminal with 24-bit colour (`COLORTERM=truecolor`) and a theme with a `[background]`: without them the terminal's is used and the Settings row says why. A `[background]` is optional in your own themes too:

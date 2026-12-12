@@ -18,6 +18,20 @@ warning = "#8c6c3e"
 success = "#587539"
 glow = [17, 19, 21, 27, 33]
 
+[tones]
+red = "#f52a65"
+green = "#587539"
+yellow = "#8c6c3e"
+blue = "#2e7de9"
+magenta = "#9854f1"
+cyan = "#007197"
+bright_red = "#f2436e"
+bright_green = "#5c8524"
+bright_yellow = "#a27629"
+bright_blue = "#3283f2"
+bright_magenta = "#a463ff"
+bright_cyan = "#007ea8"
+
 [surfaces.selection]
 fallback = "#b7c1e3"
 fallback_256 = 146

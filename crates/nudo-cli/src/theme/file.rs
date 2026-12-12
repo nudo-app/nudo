@@ -186,6 +186,7 @@ pub(super) struct ThemeFile {
     pub surfaces: SurfacesFile,
     pub markdown: MarkdownFile,
     pub syntax: SyntaxFile,
+    pub tones: TonesFile,
     /// The stages are a project's now (ADR 0112): a theme that still has the table is read and
     /// the table is ignored.
     #[allow(dead_code, reason = "read only to be ignored")]
@@ -291,6 +292,30 @@ pub(super) struct SyntaxFile {
     pub punctuation: Option<Modal<StyleSpec>>,
 }
 
+/// `[tones]`: the colour of each tone a stage can have (ADR 0137), an ANSI one or a role of the
+/// theme. A key may name a `[palette]` colour (`accent = "accent"`), which then follows the
+/// theme's own.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct TonesFile {
+    pub red: Option<Modal<Colour>>,
+    pub green: Option<Modal<Colour>>,
+    pub yellow: Option<Modal<Colour>>,
+    pub blue: Option<Modal<Colour>>,
+    pub magenta: Option<Modal<Colour>>,
+    pub cyan: Option<Modal<Colour>>,
+    pub bright_red: Option<Modal<Colour>>,
+    pub bright_green: Option<Modal<Colour>>,
+    pub bright_yellow: Option<Modal<Colour>>,
+    pub bright_blue: Option<Modal<Colour>>,
+    pub bright_magenta: Option<Modal<Colour>>,
+    pub bright_cyan: Option<Modal<Colour>>,
+    pub accent: Option<Modal<Colour>>,
+    pub success: Option<Modal<Colour>>,
+    pub warning: Option<Modal<Colour>>,
+    pub danger: Option<Modal<Colour>>,
+}
+
 /// `child`'s value for every key it sets, `parent`'s for the rest.
 macro_rules! overlay {
     ($parent:ident, $child:ident, $table:ident { $($key:ident),* $(,)? }) => {
@@ -353,6 +378,29 @@ impl ThemeFile {
                 punctuation
             }
         );
+        let (p, c) = (self.tones, child.tones);
+        let tones = overlay!(
+            p,
+            c,
+            TonesFile {
+                red,
+                green,
+                yellow,
+                blue,
+                magenta,
+                cyan,
+                bright_red,
+                bright_green,
+                bright_yellow,
+                bright_blue,
+                bright_magenta,
+                bright_cyan,
+                accent,
+                success,
+                warning,
+                danger
+            }
+        );
         let (p, c) = (self.surfaces, child.surfaces);
         let surfaces = SurfacesFile {
             selection: SurfaceFile::under(p.selection, c.selection),
@@ -376,6 +424,7 @@ impl ThemeFile {
             surfaces,
             markdown,
             syntax,
+            tones,
             stages: None,
         }
     }
