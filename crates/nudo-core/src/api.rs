@@ -8,7 +8,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::model::{Comment, CommentKind, Project, ProjectId, StageDef, StageId, Task, TaskId};
+use crate::model::{
+    Comment, CommentKind, Project, ProjectId, Rgb, StageDef, StageId, Task, TaskId,
+};
 use crate::project::ProjectIdentity;
 
 mod pair_link;
@@ -74,7 +76,9 @@ pub struct Health {
 ///   (ADR 0123).
 /// - 18: a stage has a `tone`, a colour of the terminal or a role of the theme, and the
 ///   server writes its `color` and `color_light` from it (ADR 0137).
-pub const API_VERSION: u32 = 18;
+/// - 19: `PATCH /labels/{id}` renames and recolours a label, `DELETE /labels/{id}` removes
+///   it, and `labels_changed` joins `/events` (ADR 0144).
+pub const API_VERSION: u32 = 19;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -139,6 +143,10 @@ pub const API_VERSION_NOTES_HISTORY: u32 = 15;
 /// The API level that stage tones need: a server below it drops the `tone` of a stage and
 /// keeps only its colours (ADR 0137).
 pub const API_VERSION_STAGE_TONE: u32 = 18;
+
+/// The API level that editing labels needs: a server below it has no `PATCH /labels/{id}`
+/// or `DELETE /labels/{id}` (ADR 0144).
+pub const API_VERSION_LABEL_EDIT: u32 = 19;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -467,6 +475,18 @@ pub struct LabelsQuery {
     pub project: ProjectId,
 }
 
+/// Body of `PATCH /labels/{id}`: what to change about a label, nothing for what is left out
+/// (ADR 0144). A name is checked like the ones tasks give (ADR 0029); the color is a fixed
+/// RGB.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct UpdateLabel {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Rgb>,
+}
+
 /// Query of `GET /search`, next to a [`TaskFilter`](crate::model::TaskFilter).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
@@ -504,6 +524,12 @@ pub enum Event {
         /// The parent of the task commented on, if it is a subtask.
         parent_id: Option<TaskId>,
     },
+    /// The labels of a project changed: one was renamed, recoloured or deleted (ADR 0144).
+    /// The tasks that have it come as `task_updated` before it; a label that no task has
+    /// comes only as this.
+    LabelsChanged {
+        project_id: ProjectId,
+    },
     /// The subscriber fell behind and missed events: it should reload everything.
     Resync,
 }
@@ -518,6 +544,7 @@ impl Event {
             Self::ProjectUpdated { .. } => "project_updated",
             Self::ProjectDeleted { .. } => "project_deleted",
             Self::CommentAdded { .. } => "comment_added",
+            Self::LabelsChanged { .. } => "labels_changed",
             Self::Resync => "resync",
         }
     }
@@ -617,7 +644,7 @@ mod tests {
         }
     }
 
-    fn events() -> [Event; 7] {
+    fn events() -> [Event; 8] {
         [
             Event::TaskCreated { task: task() },
             Event::TaskUpdated { task: task() },
@@ -630,6 +657,9 @@ mod tests {
                 id: ProjectId::now_v7(),
             },
             Event::Resync,
+            Event::LabelsChanged {
+                project_id: ProjectId::now_v7(),
+            },
             Event::CommentAdded {
                 comment: Comment {
                     id: CommentId::now_v7(),

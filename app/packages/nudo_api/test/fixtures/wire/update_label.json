@@ -1,0 +1,8 @@
+{
+  "json": {
+    "color": "123abc",
+    "name": "defect"
+  },
+  "type": "UpdateLabel",
+  "unknown": false
+}

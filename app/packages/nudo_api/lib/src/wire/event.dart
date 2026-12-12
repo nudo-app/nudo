@@ -43,6 +43,11 @@ sealed class Event with _$Event {
     @JsonKey(name: 'parent_id', includeIfNull: false) @NullableTaskIdConverter() TaskId? parentId,
   }) = EventCommentAdded;
 
+  @FreezedUnionValue('labels_changed')
+  const factory Event.labelsChanged({
+    @JsonKey(name: 'project_id') @ProjectIdConverter() required ProjectId projectId,
+  }) = EventLabelsChanged;
+
   @FreezedUnionValue('resync')
   const factory Event.resync() = EventResync;
 

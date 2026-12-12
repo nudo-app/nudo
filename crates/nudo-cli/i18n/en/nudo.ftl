@@ -637,6 +637,8 @@ watch-task-deleted = task { $id } deleted
 watch-project-updated = project { $name } updated
 # `nudo watch`: a project was deleted; `$id` is its full id.
 watch-project-deleted = project { $id } deleted
+# `nudo watch`: the labels of a project changed; `$id` is its full id.
+watch-labels-changed = labels of project { $id } changed
 # `nudo watch`: a comment was added to the task `$id`; `$body` is its first line, with an ellipsis if it goes on.
 # `$author` is who wrote the comment.
 watch-comment = comment on { $id } by { $author }: { $body }

@@ -71,7 +71,7 @@ What follows, good and bad, including what is not built yet.
 | [0026](0026-full-reloads-with-sse-notices.md) | Full reloads, with SSE events as notices and own writes known by a session id | 2026-11-09 | Accepted; amends 0022; amended by 0100 |
 | [0027](0027-tokenless-nudod-refuses-cross-site-requests.md) | A nudod without a token refuses cross-site and DNS-rebinding requests | 2026-11-09 | Accepted |
 | [0028](0028-control-characters-refused-in-text-and-escaped-on-output.md) | Control characters are refused in stored text and escaped on output | 2026-11-09 | Accepted, amended by 0032 |
-| [0029](0029-per-project-labels-with-rgb-colors.md) | Labels belong to a project and have an RGB color | 2026-11-10 | Accepted; amended by 0075 |
+| [0029](0029-per-project-labels-with-rgb-colors.md) | Labels belong to a project and have an RGB color | 2026-11-10 | Accepted; amended by 0075 and 0144 |
 | [0030](0030-task-comments.md) | Comments travel inside their task and are deleted for good | 2026-11-13 | Accepted, amended by 0031, 0040, 0041, 0077, 0096 and 0100 |
 | [0031](0031-look-up-one-comment.md) | One comment can be looked up by a fragment of its ID | 2026-11-13 | Accepted, amended by 0065 |
 | [0032](0032-tui-links-as-osc-8-hyperlinks.md) | Links in the TUI are OSC 8 hyperlinks | 2026-11-13 | Accepted; amends 0028, amended by 0033 |
@@ -186,3 +186,4 @@ What follows, good and bad, including what is not built yet.
 | [0141](0141-what-the-tui-state-may-ask-the-system.md) | What the TUI's state may ask the system | 2026-12-12 | Accepted; amends 0035 and 0080 |
 | [0142](0142-waiting-is-dimmed-and-never-a-stage-colour.md) | Waiting is dimmed and never a stage colour | 2026-12-12 | Accepted; amends 0076 |
 | [0143](0143-a-on-a-subtask-in-the-list-adds-a-sibling.md) | `a` on a subtask in the list adds a sibling | 2026-12-12 | Accepted; amends 0138 and 0140 |
+| [0144](0144-labels-are-renamed-recoloured-and-deleted-by-id.md) | Labels are renamed, recoloured and deleted by id | 2026-12-12 | Accepted; amends 0029 |

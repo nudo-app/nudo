@@ -40,6 +40,10 @@ Event _$EventFromJson(
           return EventCommentAdded.fromJson(
             json
           );
+                case 'labels_changed':
+          return EventLabelsChanged.fromJson(
+            json
+          );
                 case 'resync':
           return EventResync.fromJson(
             json
@@ -99,7 +103,7 @@ extension EventPatterns on Event {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( EventTaskCreated value)?  taskCreated,TResult Function( EventTaskUpdated value)?  taskUpdated,TResult Function( EventTaskDeleted value)?  taskDeleted,TResult Function( EventProjectUpdated value)?  projectUpdated,TResult Function( EventProjectDeleted value)?  projectDeleted,TResult Function( EventCommentAdded value)?  commentAdded,TResult Function( EventResync value)?  resync,TResult Function( EventUnknown value)?  unknown,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( EventTaskCreated value)?  taskCreated,TResult Function( EventTaskUpdated value)?  taskUpdated,TResult Function( EventTaskDeleted value)?  taskDeleted,TResult Function( EventProjectUpdated value)?  projectUpdated,TResult Function( EventProjectDeleted value)?  projectDeleted,TResult Function( EventCommentAdded value)?  commentAdded,TResult Function( EventLabelsChanged value)?  labelsChanged,TResult Function( EventResync value)?  resync,TResult Function( EventUnknown value)?  unknown,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case EventTaskCreated() when taskCreated != null:
@@ -108,7 +112,8 @@ return taskUpdated(_that);case EventTaskDeleted() when taskDeleted != null:
 return taskDeleted(_that);case EventProjectUpdated() when projectUpdated != null:
 return projectUpdated(_that);case EventProjectDeleted() when projectDeleted != null:
 return projectDeleted(_that);case EventCommentAdded() when commentAdded != null:
-return commentAdded(_that);case EventResync() when resync != null:
+return commentAdded(_that);case EventLabelsChanged() when labelsChanged != null:
+return labelsChanged(_that);case EventResync() when resync != null:
 return resync(_that);case EventUnknown() when unknown != null:
 return unknown(_that);case _:
   return orElse();
@@ -128,7 +133,7 @@ return unknown(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( EventTaskCreated value)  taskCreated,required TResult Function( EventTaskUpdated value)  taskUpdated,required TResult Function( EventTaskDeleted value)  taskDeleted,required TResult Function( EventProjectUpdated value)  projectUpdated,required TResult Function( EventProjectDeleted value)  projectDeleted,required TResult Function( EventCommentAdded value)  commentAdded,required TResult Function( EventResync value)  resync,required TResult Function( EventUnknown value)  unknown,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( EventTaskCreated value)  taskCreated,required TResult Function( EventTaskUpdated value)  taskUpdated,required TResult Function( EventTaskDeleted value)  taskDeleted,required TResult Function( EventProjectUpdated value)  projectUpdated,required TResult Function( EventProjectDeleted value)  projectDeleted,required TResult Function( EventCommentAdded value)  commentAdded,required TResult Function( EventLabelsChanged value)  labelsChanged,required TResult Function( EventResync value)  resync,required TResult Function( EventUnknown value)  unknown,}){
 final _that = this;
 switch (_that) {
 case EventTaskCreated():
@@ -137,7 +142,8 @@ return taskUpdated(_that);case EventTaskDeleted():
 return taskDeleted(_that);case EventProjectUpdated():
 return projectUpdated(_that);case EventProjectDeleted():
 return projectDeleted(_that);case EventCommentAdded():
-return commentAdded(_that);case EventResync():
+return commentAdded(_that);case EventLabelsChanged():
+return labelsChanged(_that);case EventResync():
 return resync(_that);case EventUnknown():
 return unknown(_that);}
 }
@@ -153,7 +159,7 @@ return unknown(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( EventTaskCreated value)?  taskCreated,TResult? Function( EventTaskUpdated value)?  taskUpdated,TResult? Function( EventTaskDeleted value)?  taskDeleted,TResult? Function( EventProjectUpdated value)?  projectUpdated,TResult? Function( EventProjectDeleted value)?  projectDeleted,TResult? Function( EventCommentAdded value)?  commentAdded,TResult? Function( EventResync value)?  resync,TResult? Function( EventUnknown value)?  unknown,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( EventTaskCreated value)?  taskCreated,TResult? Function( EventTaskUpdated value)?  taskUpdated,TResult? Function( EventTaskDeleted value)?  taskDeleted,TResult? Function( EventProjectUpdated value)?  projectUpdated,TResult? Function( EventProjectDeleted value)?  projectDeleted,TResult? Function( EventCommentAdded value)?  commentAdded,TResult? Function( EventLabelsChanged value)?  labelsChanged,TResult? Function( EventResync value)?  resync,TResult? Function( EventUnknown value)?  unknown,}){
 final _that = this;
 switch (_that) {
 case EventTaskCreated() when taskCreated != null:
@@ -162,7 +168,8 @@ return taskUpdated(_that);case EventTaskDeleted() when taskDeleted != null:
 return taskDeleted(_that);case EventProjectUpdated() when projectUpdated != null:
 return projectUpdated(_that);case EventProjectDeleted() when projectDeleted != null:
 return projectDeleted(_that);case EventCommentAdded() when commentAdded != null:
-return commentAdded(_that);case EventResync() when resync != null:
+return commentAdded(_that);case EventLabelsChanged() when labelsChanged != null:
+return labelsChanged(_that);case EventResync() when resync != null:
 return resync(_that);case EventUnknown() when unknown != null:
 return unknown(_that);case _:
   return null;
@@ -181,7 +188,7 @@ return unknown(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( Task task)?  taskCreated,TResult Function( Task task)?  taskUpdated,TResult Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId)?  taskDeleted,TResult Function( Project project)?  projectUpdated,TResult Function(@ProjectIdConverter()  ProjectId id)?  projectDeleted,TResult Function( Comment comment, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId, @JsonKey(name: 'parent_id', includeIfNull: false)@NullableTaskIdConverter()  TaskId? parentId)?  commentAdded,TResult Function()?  resync,TResult Function()?  unknown,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( Task task)?  taskCreated,TResult Function( Task task)?  taskUpdated,TResult Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId)?  taskDeleted,TResult Function( Project project)?  projectUpdated,TResult Function(@ProjectIdConverter()  ProjectId id)?  projectDeleted,TResult Function( Comment comment, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId, @JsonKey(name: 'parent_id', includeIfNull: false)@NullableTaskIdConverter()  TaskId? parentId)?  commentAdded,TResult Function(@JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId)?  labelsChanged,TResult Function()?  resync,TResult Function()?  unknown,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case EventTaskCreated() when taskCreated != null:
 return taskCreated(_that.task);case EventTaskUpdated() when taskUpdated != null:
@@ -189,7 +196,8 @@ return taskUpdated(_that.task);case EventTaskDeleted() when taskDeleted != null:
 return taskDeleted(_that.id,_that.projectId);case EventProjectUpdated() when projectUpdated != null:
 return projectUpdated(_that.project);case EventProjectDeleted() when projectDeleted != null:
 return projectDeleted(_that.id);case EventCommentAdded() when commentAdded != null:
-return commentAdded(_that.comment,_that.projectId,_that.parentId);case EventResync() when resync != null:
+return commentAdded(_that.comment,_that.projectId,_that.parentId);case EventLabelsChanged() when labelsChanged != null:
+return labelsChanged(_that.projectId);case EventResync() when resync != null:
 return resync();case EventUnknown() when unknown != null:
 return unknown();case _:
   return orElse();
@@ -209,7 +217,7 @@ return unknown();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( Task task)  taskCreated,required TResult Function( Task task)  taskUpdated,required TResult Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId)  taskDeleted,required TResult Function( Project project)  projectUpdated,required TResult Function(@ProjectIdConverter()  ProjectId id)  projectDeleted,required TResult Function( Comment comment, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId, @JsonKey(name: 'parent_id', includeIfNull: false)@NullableTaskIdConverter()  TaskId? parentId)  commentAdded,required TResult Function()  resync,required TResult Function()  unknown,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( Task task)  taskCreated,required TResult Function( Task task)  taskUpdated,required TResult Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId)  taskDeleted,required TResult Function( Project project)  projectUpdated,required TResult Function(@ProjectIdConverter()  ProjectId id)  projectDeleted,required TResult Function( Comment comment, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId, @JsonKey(name: 'parent_id', includeIfNull: false)@NullableTaskIdConverter()  TaskId? parentId)  commentAdded,required TResult Function(@JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId)  labelsChanged,required TResult Function()  resync,required TResult Function()  unknown,}) {final _that = this;
 switch (_that) {
 case EventTaskCreated():
 return taskCreated(_that.task);case EventTaskUpdated():
@@ -217,7 +225,8 @@ return taskUpdated(_that.task);case EventTaskDeleted():
 return taskDeleted(_that.id,_that.projectId);case EventProjectUpdated():
 return projectUpdated(_that.project);case EventProjectDeleted():
 return projectDeleted(_that.id);case EventCommentAdded():
-return commentAdded(_that.comment,_that.projectId,_that.parentId);case EventResync():
+return commentAdded(_that.comment,_that.projectId,_that.parentId);case EventLabelsChanged():
+return labelsChanged(_that.projectId);case EventResync():
 return resync();case EventUnknown():
 return unknown();}
 }
@@ -233,7 +242,7 @@ return unknown();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( Task task)?  taskCreated,TResult? Function( Task task)?  taskUpdated,TResult? Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId)?  taskDeleted,TResult? Function( Project project)?  projectUpdated,TResult? Function(@ProjectIdConverter()  ProjectId id)?  projectDeleted,TResult? Function( Comment comment, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId, @JsonKey(name: 'parent_id', includeIfNull: false)@NullableTaskIdConverter()  TaskId? parentId)?  commentAdded,TResult? Function()?  resync,TResult? Function()?  unknown,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( Task task)?  taskCreated,TResult? Function( Task task)?  taskUpdated,TResult? Function(@TaskIdConverter()  TaskId id, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId)?  taskDeleted,TResult? Function( Project project)?  projectUpdated,TResult? Function(@ProjectIdConverter()  ProjectId id)?  projectDeleted,TResult? Function( Comment comment, @JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId, @JsonKey(name: 'parent_id', includeIfNull: false)@NullableTaskIdConverter()  TaskId? parentId)?  commentAdded,TResult? Function(@JsonKey(name: 'project_id')@ProjectIdConverter()  ProjectId projectId)?  labelsChanged,TResult? Function()?  resync,TResult? Function()?  unknown,}) {final _that = this;
 switch (_that) {
 case EventTaskCreated() when taskCreated != null:
 return taskCreated(_that.task);case EventTaskUpdated() when taskUpdated != null:
@@ -241,7 +250,8 @@ return taskUpdated(_that.task);case EventTaskDeleted() when taskDeleted != null:
 return taskDeleted(_that.id,_that.projectId);case EventProjectUpdated() when projectUpdated != null:
 return projectUpdated(_that.project);case EventProjectDeleted() when projectDeleted != null:
 return projectDeleted(_that.id);case EventCommentAdded() when commentAdded != null:
-return commentAdded(_that.comment,_that.projectId,_that.parentId);case EventResync() when resync != null:
+return commentAdded(_that.comment,_that.projectId,_that.parentId);case EventLabelsChanged() when labelsChanged != null:
+return labelsChanged(_that.projectId);case EventResync() when resync != null:
 return resync();case EventUnknown() when unknown != null:
 return unknown();case _:
   return null;
@@ -742,6 +752,81 @@ $CommentCopyWith<$Res> get comment {
     return _then(_self.copyWith(comment: value));
   });
 }
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class EventLabelsChanged implements Event {
+  const EventLabelsChanged({@JsonKey(name: 'project_id')@ProjectIdConverter() required this.projectId,  String? $type}): $type = $type ?? 'labels_changed';
+  factory EventLabelsChanged.fromJson(Map<String, dynamic> json) => _$EventLabelsChangedFromJson(json);
+
+@JsonKey(name: 'project_id')@ProjectIdConverter() final  ProjectId projectId;
+
+@JsonKey(name: 'type')
+final String $type;
+
+
+/// Create a copy of Event
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$EventLabelsChangedCopyWith<EventLabelsChanged> get copyWith => _$EventLabelsChangedCopyWithImpl<EventLabelsChanged>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$EventLabelsChangedToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is EventLabelsChanged&&(identical(other.projectId, projectId) || other.projectId == projectId));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,projectId);
+}
+
+@override
+String toString() {
+    return 'Event.labelsChanged(projectId: $projectId)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $EventLabelsChangedCopyWith<$Res> implements $EventCopyWith<$Res> {
+  factory $EventLabelsChangedCopyWith(EventLabelsChanged value, $Res Function(EventLabelsChanged) _then) = _$EventLabelsChangedCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'project_id')@ProjectIdConverter() ProjectId projectId
+});
+
+
+
+
+}
+/// @nodoc
+class _$EventLabelsChangedCopyWithImpl<$Res>
+    implements $EventLabelsChangedCopyWith<$Res> {
+  _$EventLabelsChangedCopyWithImpl(this._self, this._then);
+
+  final EventLabelsChanged _self;
+  final $Res Function(EventLabelsChanged) _then;
+
+/// Create a copy of Event
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? projectId = null,}) {
+  return _then(EventLabelsChanged(
+projectId: null == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable
+as ProjectId,
+  ));
+}
+
+
 }
 
 /// @nodoc

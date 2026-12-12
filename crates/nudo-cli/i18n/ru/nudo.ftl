@@ -330,6 +330,7 @@ watch-task-updated = задача { $id } изменена: { $title }
 watch-task-deleted = задача { $id } удалена
 watch-project-updated = проект { $name } изменён
 watch-project-deleted = проект { $id } удалён
+watch-labels-changed = метки проекта { $id } изменены
 watch-comment = комментарий к { $id } от { $author }: { $body }
 watch-resync = resync: возможно, часть событий пропущена
 watch-lost = соединение потеряно ({ $reason }); повторная попытка

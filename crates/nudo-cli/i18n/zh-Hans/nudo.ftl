@@ -312,6 +312,7 @@ watch-task-updated = 任务 { $id } 已更新：{ $title }
 watch-task-deleted = 任务 { $id } 已删除
 watch-project-updated = 项目 { $name } 已更新
 watch-project-deleted = 项目 { $id } 已删除
+watch-labels-changed = 项目 { $id } 的标签已更改
 watch-comment = { $author } 对 { $id } 的评论：{ $body }
 watch-resync = resync：可能错过了部分事件
 watch-lost = 连接已断开（{ $reason }）；正在重试

@@ -68,4 +68,8 @@ final Map<String, WireCodec> wireCodecs = {
   'TaskLink': (fromJson: TaskLink.fromJson, toJson: (value) => (value as TaskLink).toJson()),
   'TaskPatch': (fromJson: TaskPatch.fromJson, toJson: (value) => (value as TaskPatch).toJson()),
   'TaskRef': (fromJson: TaskRef.fromJson, toJson: (value) => (value as TaskRef).toJson()),
+  'UpdateLabel': (
+    fromJson: UpdateLabel.fromJson,
+    toJson: (value) => (value as UpdateLabel).toJson(),
+  ),
 };

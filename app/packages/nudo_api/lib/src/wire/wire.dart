@@ -44,3 +44,4 @@ export 'task_filter.dart';
 export 'task_link.dart';
 export 'task_patch.dart';
 export 'task_ref.dart';
+export 'update_label.dart';

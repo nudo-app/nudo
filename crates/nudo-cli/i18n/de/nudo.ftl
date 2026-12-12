@@ -324,6 +324,7 @@ watch-task-updated = Aufgabe { $id } geändert: { $title }
 watch-task-deleted = Aufgabe { $id } gelöscht
 watch-project-updated = Projekt { $name } geändert
 watch-project-deleted = Projekt { $id } gelöscht
+watch-labels-changed = Labels von Projekt { $id } geändert
 watch-comment = Kommentar zu { $id } von { $author }: { $body }
 watch-resync = resync: Ereignisse könnten verpasst worden sein
 watch-lost = Verbindung verloren ({ $reason }); neuer Versuch

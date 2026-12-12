@@ -96,6 +96,7 @@ impl Filter {
             Event::TaskDeleted { id, project_id } => self.scope.takes(*project_id, Some(*id), None),
             Event::ProjectUpdated { project } => self.scope.takes(project.id, None, None),
             Event::ProjectDeleted { id } => self.scope.takes(*id, None, None),
+            Event::LabelsChanged { project_id } => self.scope.takes(*project_id, None, None),
         }
     }
 
@@ -144,6 +145,9 @@ fn describe(event: &Event) -> String {
             author = escape_line(comment.author.trim()).into_owned(),
             body = escape_line(&first_line(&comment.body_md)).into_owned()
         ),
+        Event::LabelsChanged { project_id } => {
+            fl!("watch-labels-changed", id = project_id.to_string())
+        }
         Event::Resync => fl!("watch-resync"),
     }
 }

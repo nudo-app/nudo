@@ -8,7 +8,7 @@ use nudo_core::api::{
     CreatePairing, Device, EditComment, ErrorBody, Event, EventEnvelope, Health, LabelsQuery,
     LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
     ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
-    ResolveRequest, SearchQuery, SetStages,
+    ResolveRequest, SearchQuery, SetStages, UpdateLabel,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -121,6 +121,7 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<RekeyProjectRequest>(merged(&identity, &json!({ "machine": "m" }))),
         from_json::<RenameProjectRequest>(json!({ "name": "n" })),
         from_json::<SetStages>(json!({ "stages": [] })),
+        from_json::<UpdateLabel>(json!({})),
         from_json::<ReorderRequest>(json!({})),
         from_query::<ProjectsQuery>(""),
         from_query::<ProjectPathsQuery>("machine=m"),

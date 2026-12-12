@@ -240,6 +240,11 @@ pub enum Error {
     #[error("a project named '{name}' already has key '{key}' (it has no path on this machine)")]
     ProjectExists { key: String, name: String },
 
+    /// Another label of the project already has the name, ignoring ASCII case; labels are
+    /// never merged (ADR 0144).
+    #[error("a label named '{name}' already exists in this project")]
+    LabelExists { name: String },
+
     /// The dependency would close a cycle: `depends_on` already waits for `task`, directly
     /// or through other tasks, deleted ones included (ADR 0059, point 4).
     #[error(
@@ -373,6 +378,7 @@ impl Error {
             Self::NestedProject { .. } => "nested_project",
             Self::PathTaken { .. } => "path_taken",
             Self::ProjectExists { .. } => "project_exists",
+            Self::LabelExists { .. } => "label_exists",
             Self::DependencyCycle { .. } => "dependency_cycle",
             Self::OpenQuestions { .. } => "open_questions",
             Self::StageInUse { .. } => "stage_in_use",

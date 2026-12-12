@@ -279,6 +279,10 @@ pub fn router(state: AppState) -> Router {
         .route("/links", get(links::task_for_url))
         .route("/links/tasks", get(links::tasks_for_url))
         .route("/labels", get(labels::list_labels))
+        .route(
+            "/labels/{id}",
+            patch(labels::update_label).delete(labels::delete_label),
+        )
         .route("/search", get(tasks::search))
         .route("/events", get(events::events))
         .route("/devices", get(devices::list_devices))

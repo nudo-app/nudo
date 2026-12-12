@@ -1,6 +1,6 @@
 # 0029. Labels belong to a project and have an RGB color
 
-- Status: Accepted; amended by [0075](0075-pill-text-is-black-or-white-by-apca.md)
+- Status: Accepted; amended by [0075](0075-pill-text-is-black-or-white-by-apca.md) and [0144](0144-labels-are-renamed-recoloured-and-deleted-by-id.md) (§6)
 - Date: 2026-11-10
 
 ## Context

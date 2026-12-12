@@ -30,7 +30,7 @@ enum NudoApiExceptionKind {
   notFound,
 
   /// 409 (`ambiguous`, `nested_project`, `path_taken`, `project_exists`,
-  /// `dependency_cycle`).
+  /// `label_exists`, `dependency_cycle`).
   conflict,
 
   /// 400, 413 or 422: the server refused the request (`invalid`, `invalid_code`,

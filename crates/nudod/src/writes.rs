@@ -17,11 +17,11 @@ use axum::extract::FromRequestParts;
 use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use nudo_core::Store;
-use nudo_core::api::{AddComment, EventEnvelope, SESSION_HEADER, SetStages};
+use nudo_core::api::{AddComment, EventEnvelope, SESSION_HEADER, SetStages, UpdateLabel};
 use nudo_core::model::{
-    Comment, CommentId, InitOutcome, NewComment, Project, ProjectId, Task, TaskId,
+    Comment, CommentId, InitOutcome, LabelId, NewComment, Project, ProjectId, Task, TaskId,
 };
-use nudo_core::store::{Added, StagesSet};
+use nudo_core::store::{Added, LabelEdit, StagesSet};
 use uuid::Uuid;
 
 use crate::{AppState, Event};
@@ -312,6 +312,23 @@ impl Writer {
         .await
     }
 
+    /// Renames or recolours a label and announces each live task that has it as
+    /// `task_updated`, then `labels_changed`; nothing if the patch changed nothing (ADR 0144).
+    pub(crate) async fn update_label(
+        &self,
+        id: LabelId,
+        patch: &UpdateLabel,
+    ) -> nudo_core::Result<LabelEdit> {
+        self.write_announced(|store| store.update_label(id, patch), label_events)
+            .await
+    }
+
+    /// Deletes a label and announces like [`Writer::update_label`] (ADR 0144).
+    pub(crate) async fn delete_label(&self, id: LabelId) -> nudo_core::Result<LabelEdit> {
+        self.write_announced(|store| store.delete_label(id), label_events)
+            .await
+    }
+
     /// Deletes a project and all its tasks, and announces it as `project_deleted`.
     pub(crate) async fn delete_project(&self, id: ProjectId) -> nudo_core::Result<()> {
         self.write_announced(
@@ -352,6 +369,22 @@ impl Writer {
         // No subscribers is not an error.
         let _ = self.state.events.send(envelope);
     }
+}
+
+/// The events of a label edit: its tasks, then the labels of the project. None if it
+/// changed nothing.
+fn label_events(edit: &LabelEdit) -> Vec<Event> {
+    if !edit.changed {
+        return Vec::new();
+    }
+    let tasks = edit
+        .tasks
+        .iter()
+        .map(|task| Event::TaskUpdated { task: task.clone() });
+    let labels = Event::LabelsChanged {
+        project_id: edit.project_id,
+    };
+    tasks.chain(std::iter::once(labels)).collect()
 }
 
 /// What a project write returns, holding the project to announce.

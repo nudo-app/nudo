@@ -312,6 +312,7 @@ watch-task-updated = タスク { $id } を更新しました：{ $title }
 watch-task-deleted = タスク { $id } を削除しました
 watch-project-updated = プロジェクト { $name } を更新しました
 watch-project-deleted = プロジェクト { $id } を削除しました
+watch-labels-changed = プロジェクト { $id } のラベルが変わりました
 watch-comment = { $id } への { $author } のコメント：{ $body }
 watch-resync = resync：イベントを取りこぼした可能性があります
 watch-lost = 接続が切れました（{ $reason }）。再試行します

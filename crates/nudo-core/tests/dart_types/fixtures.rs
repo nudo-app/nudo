@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use nudo_core::api::{
     AddComment, AddDependency, AddLink, CreatePairing, Device, EditComment, ErrorBody, Event,
     EventEnvelope, Health, PairRequest, Paired, Pairing, RenameProjectRequest, ReorderRequest,
-    SetStages,
+    SetStages, UpdateLabel,
 };
 use nudo_core::model::{
     Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit,
@@ -276,6 +276,14 @@ fn requests() -> Vec<(&'static str, Value)> {
             exact::<RenameProjectRequest>(json!({ "name": "new" })),
         ),
         (
+            "update_label",
+            exact::<UpdateLabel>(json!({ "name": "defect", "color": "123abc" })),
+        ),
+        (
+            "update_label_name_only",
+            exact::<UpdateLabel>(json!({ "name": "defect" })),
+        ),
+        (
             "stage_def",
             exact::<StageDef>(json!({
                 "id": "in-progress", "name": "Doing", "color": "ffff00", "color_light": "af8700",
@@ -413,6 +421,10 @@ fn events() -> Vec<(String, Value)> {
         (
             "project_deleted",
             json!({ "type": "project_deleted", "id": id(1) }),
+        ),
+        (
+            "labels_changed",
+            json!({ "type": "labels_changed", "project_id": id(2) }),
         ),
         ("resync", json!({ "type": "resync" })),
     ];

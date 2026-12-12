@@ -9,10 +9,24 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::{Store, TaskSlot, check_text, json_ids};
+use crate::api::UpdateLabel;
 use crate::color::pick_color;
 use crate::model::{Label, LabelId, LabelSummary, MAX_LABEL_CHARS, ProjectId, Rgb, Task, TaskId};
 use crate::text::forbidden_in_line;
 use crate::{Entity, Error, Rejection, Result, TextField};
+
+/// What [`Store::update_label`] or [`Store::delete_label`] did, for the server to announce.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LabelEdit {
+    pub project_id: ProjectId,
+    /// The label as it is now, or `None` once deleted.
+    pub label: Option<Label>,
+    /// Whether anything changed: a patch that changes nothing announces nothing.
+    pub changed: bool,
+    /// The live tasks (completed ones included, trashed ones not) that have the label, as
+    /// they are now, with their labels.
+    pub tasks: Vec<Task>,
+}
 
 /// Qualified with `l.`, so queries select them `FROM labels l`.
 const LABEL_COLS: &str = "l.id, l.project_id, l.name, l.color, l.description";
@@ -39,6 +53,89 @@ impl Store {
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
+
+    /// Renames and recolours a label (ADR 0144). Another label of the project with the name,
+    /// ignoring ASCII case, is `LabelExists`: labels are never merged. Changing only the case
+    /// of the name is allowed. A patch that changes nothing writes nothing. The tasks keep
+    /// their `updated_at`; the label's moves.
+    pub fn update_label(&mut self, id: LabelId, patch: &UpdateLabel) -> Result<LabelEdit> {
+        let label = self.label(id)?;
+        let name = patch.name.as_deref().map(clean_label_name).transpose()?;
+        if let Some(name) = name
+            && let Some(other) = find_label(&self.conn, label.project_id, name)?
+            && other.id != id
+        {
+            return Err(Error::LabelExists { name: name.into() });
+        }
+        let name = name.unwrap_or(&label.name);
+        let color = patch.color.unwrap_or(label.color);
+        if name == label.name && color == label.color {
+            return Ok(LabelEdit {
+                project_id: label.project_id,
+                label: Some(label),
+                changed: false,
+                tasks: Vec::new(),
+            });
+        }
+        self.conn.execute(
+            "UPDATE labels SET name = ?2, color = ?3, updated_at = ?4 WHERE id = ?1",
+            params![id, name, color, Utc::now()],
+        )?;
+        Ok(LabelEdit {
+            project_id: label.project_id,
+            label: Some(self.label(id)?),
+            changed: true,
+            tasks: self.live_tasks_with(id)?,
+        })
+    }
+
+    /// Deletes a label and takes it off every task that has it, trashed ones too (ADR 0144).
+    pub fn delete_label(&mut self, id: LabelId) -> Result<LabelEdit> {
+        let label = self.label(id)?;
+        let tx = self.conn.transaction()?;
+        let ids = live_task_ids(&tx, id)?;
+        tx.execute("DELETE FROM labels WHERE id = ?1", params![id])?;
+        tx.commit()?;
+        let tasks = ids
+            .into_iter()
+            .map(|task| self.task(task))
+            .collect::<Result<_>>()?;
+        Ok(LabelEdit {
+            project_id: label.project_id,
+            label: None,
+            changed: true,
+            tasks,
+        })
+    }
+
+    fn label(&self, id: LabelId) -> Result<Label> {
+        self.conn
+            .query_row(
+                &format!("SELECT {LABEL_COLS} FROM labels l WHERE l.id = ?1"),
+                params![id],
+                |r| label_from_row(r, 0),
+            )
+            .optional()?
+            .ok_or_else(|| Error::not_found(Entity::Label, id))
+    }
+
+    fn live_tasks_with(&self, label: LabelId) -> Result<Vec<Task>> {
+        live_task_ids(&self.conn, label)?
+            .into_iter()
+            .map(|task| self.task(task))
+            .collect()
+    }
+}
+
+/// The ids of the live tasks, completed ones included, that have `label`.
+fn live_task_ids(conn: &Connection, label: LabelId) -> Result<Vec<TaskId>> {
+    let mut stmt = conn.prepare(
+        "SELECT t.id FROM task_labels tl JOIN tasks t ON t.id = tl.task_id
+         WHERE tl.label_id = ?1 AND t.deleted_at IS NULL
+         ORDER BY t.id",
+    )?;
+    let rows = stmt.query_map(params![label], |r| r.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// The names of `names`, trimmed, or the error of the first one that can't be a label's:

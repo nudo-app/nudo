@@ -8,18 +8,18 @@ use std::time::Duration;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nudo_core::api::{
-    API_VERSION_NOTES_EXTEND, API_VERSION_NOTES_HISTORY, API_VERSION_NOTES_PRECONDITION,
-    API_VERSION_QUESTIONS, AddComment, AddDependency, AddLink, CompletionHistory, CompletionsQuery,
-    CreatePairing, Device, EditComment, Health, LabelsQuery, LinkPathRequest, LinkQuery,
-    MoveProjectRequest, PairRequest, Paired, Pairing, ProjectPathsQuery, ProjectsQuery,
-    RekeyProjectRequest, RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
-    SetStages,
+    API_VERSION_LABEL_EDIT, API_VERSION_NOTES_EXTEND, API_VERSION_NOTES_HISTORY,
+    API_VERSION_NOTES_PRECONDITION, API_VERSION_QUESTIONS, AddComment, AddDependency, AddLink,
+    CompletionHistory, CompletionsQuery, CreatePairing, Device, EditComment, Health, LabelsQuery,
+    LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
+    ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
+    ResolveRequest, SearchQuery, SetStages, UpdateLabel,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
-    Comment, CommentKind, Completion, InitOutcome, LabelSummary, NewTask, NotesVersion, Project,
-    ProjectId, ProjectPath, ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskId,
-    TaskLink, TaskPatch,
+    Comment, CommentKind, Completion, InitOutcome, Label, LabelId, LabelSummary, NewTask,
+    NotesVersion, Project, ProjectId, ProjectPath, ProjectSummary, SearchHit, Task, TaskCount,
+    TaskFilter, TaskId, TaskLink, TaskPatch,
 };
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
@@ -458,6 +458,26 @@ impl Client {
     pub fn labels(&self, project: ProjectId) -> Result<Vec<LabelSummary>> {
         let query = query_string(&LabelsQuery { project });
         self.get(&format!("/labels?{query}"))
+    }
+
+    /// Renames or recolours a label (ADR 0144). Needs `API_VERSION_LABEL_EDIT`.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the label editor and `nudo label` use it")
+    )]
+    pub fn update_label(&self, id: LabelId, patch: &UpdateLabel) -> Result<Label> {
+        self.require_api_version(API_VERSION_LABEL_EDIT)?;
+        self.patch(&format!("/labels/{id}"), patch)
+    }
+
+    /// Deletes a label, taking it off its tasks (ADR 0144). Needs `API_VERSION_LABEL_EDIT`.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the label editor and `nudo label` use it")
+    )]
+    pub fn delete_label(&self, id: LabelId) -> Result<()> {
+        self.require_api_version(API_VERSION_LABEL_EDIT)?;
+        self.delete(&format!("/labels/{id}"))
     }
 
     /// Two query strings joined: nudod reads them as two extractors too.
@@ -1063,6 +1083,41 @@ pub(crate) mod tests {
 
         let missing = client.labels(nudo_core::model::ProjectId::now_v7());
         assert_eq!(missing.unwrap_err().code(), "not_found");
+    }
+
+    #[test]
+    fn labels_are_renamed_recoloured_and_deleted_by_id() {
+        let client = nudod();
+        let project = client.init(&resolve_request("/tmp/edit")).unwrap().project;
+        let new = NewTask {
+            project_id: project.id,
+            title: "labelled".into(),
+            labels: vec!["bug".into(), "ui".into()],
+            ..Default::default()
+        };
+        let task = client.add_task(&new).unwrap();
+        let bug = task.labels[0].id;
+
+        let patch = nudo_core::api::UpdateLabel {
+            name: Some("defect".into()),
+            color: Some(nudo_core::model::Rgb::new(1, 2, 3)),
+        };
+        let label = client.update_label(bug, &patch).unwrap();
+        assert_eq!(
+            (label.name.as_str(), label.color),
+            ("defect", nudo_core::model::Rgb::new(1, 2, 3))
+        );
+        let clash = nudo_core::api::UpdateLabel {
+            name: Some("UI".into()),
+            ..Default::default()
+        };
+        let err = client.update_label(bug, &clash).unwrap_err();
+        assert_eq!(err.code(), "label_exists");
+
+        client.delete_label(bug).unwrap();
+        assert_eq!(client.task(&task.short_id()).unwrap().labels.len(), 1);
+        let err = client.delete_label(bug).unwrap_err();
+        assert_eq!(err.code(), "not_found");
     }
 
     #[test]

@@ -72,6 +72,16 @@ Map<String, dynamic> _$EventCommentAddedToJson(EventCommentAdded instance) => <S
   'type': instance.$type,
 };
 
+EventLabelsChanged _$EventLabelsChangedFromJson(Map<String, dynamic> json) => EventLabelsChanged(
+  projectId: const ProjectIdConverter().fromJson(json['project_id'] as String),
+  $type: json['type'] as String?,
+);
+
+Map<String, dynamic> _$EventLabelsChangedToJson(EventLabelsChanged instance) => <String, dynamic>{
+  'project_id': const ProjectIdConverter().toJson(instance.projectId),
+  'type': instance.$type,
+};
+
 EventResync _$EventResyncFromJson(Map<String, dynamic> json) =>
     EventResync($type: json['type'] as String?);
 

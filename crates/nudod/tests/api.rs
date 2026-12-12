@@ -157,7 +157,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 18);
+    assert_eq!(body["api_version"], 19);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -4681,4 +4681,246 @@ async fn a_repeated_client_id_answers_200_and_announces_one_task_created() {
         .collect();
     assert_eq!(created.len(), 2, "{seen:?}");
     assert!(created[0].contains(&id));
+}
+
+/// A project with a label per name in `names`, each on its own task: the label ids by name,
+/// and the tasks' ids by title (the label's name).
+async fn labelled_tasks(
+    app: &Router,
+    project_id: &str,
+    names: &[&str],
+) -> (Vec<String>, Vec<String>) {
+    let mut labels = Vec::new();
+    let mut tasks = Vec::new();
+    for name in names {
+        let body = json!({ "project_id": project_id, "title": name, "labels": [name] });
+        let (status, task) = call(app, "POST", "/tasks", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        labels.push(task["labels"][0]["id"].as_str().unwrap().to_string());
+        tasks.push(task["id"].as_str().unwrap().to_string());
+    }
+    (labels, tasks)
+}
+
+#[tokio::test]
+async fn a_label_is_renamed_and_recoloured_by_id() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let (labels, tasks) = labelled_tasks(&app, &project_id, &["bug", "ui"]).await;
+    let uri = format!("/labels/{}", labels[0]);
+
+    let patch = json!({ "name": "  Defect ", "color": "123abc" });
+    let (status, label) = call(&app, "PATCH", &uri, Some(patch)).await;
+    assert_eq!(status, StatusCode::OK, "{label}");
+    assert_eq!(label["id"], labels[0]);
+    assert_eq!(label["name"], "Defect");
+    assert_eq!(label["color"], "123abc");
+    let (_, task) = call(&app, "GET", &format!("/tasks/{}", tasks[0]), None).await;
+    assert_eq!(task["labels"][0]["name"], "Defect");
+
+    // Only the case changes, and only the color: both are fine.
+    let (status, label) = call(&app, "PATCH", &uri, Some(json!({ "name": "DEFECT" }))).await;
+    assert_eq!((status, &label["name"]), (StatusCode::OK, &json!("DEFECT")));
+    let (status, label) = call(&app, "PATCH", &uri, Some(json!({ "color": "000001" }))).await;
+    assert_eq!((status, &label["name"]), (StatusCode::OK, &json!("DEFECT")));
+
+    // Another label's name, in any case, is a conflict: nothing is merged.
+    let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "name": "UI" }))).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "label_exists");
+    let (status, _) = call(&app, "PATCH", &uri, Some(json!({ "name": "ui" }))).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (_, listed) = call(&app, "GET", &format!("/labels?project={project_id}"), None).await;
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+
+    for name in ["", "   ", &"x".repeat(256)] {
+        let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "name": name }))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{name:?}");
+        assert_eq!(err["code"], "invalid");
+    }
+    let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "name": "a\u{1b}b" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "control_character");
+
+    let missing = format!("/labels/{}", uuid::Uuid::now_v7());
+    let (status, err) = call(&app, "PATCH", &missing, Some(json!({ "name": "x" }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        (&err["code"], &err["entity"]),
+        (&json!("not_found"), &json!("label"))
+    );
+    let (status, _) = call(&app, "DELETE", &missing, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn labels_of_other_projects_are_not_touched() {
+    let app = app(None);
+    let first = project(&app).await;
+    let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+    let second = inbox["id"].as_str().unwrap().to_string();
+    let (a, _) = labelled_tasks(&app, &first, &["bug"]).await;
+    let (b, tasks) = labelled_tasks(&app, &second, &["bug"]).await;
+
+    let patch = json!({ "name": "defect", "color": "010203" });
+    let (status, _) = call(&app, "PATCH", &format!("/labels/{}", a[0]), Some(patch)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, listed) = call(&app, "GET", &format!("/labels?project={second}"), None).await;
+    assert_eq!(listed[0]["name"], "bug");
+    assert_ne!(listed[0]["color"], "010203");
+
+    // The same name is free in the other project, and deleting one leaves the other.
+    let patch = json!({ "name": "defect" });
+    let (status, _) = call(&app, "PATCH", &format!("/labels/{}", b[0]), Some(patch)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(&app, "DELETE", &format!("/labels/{}", a[0]), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, task) = call(&app, "GET", &format!("/tasks/{}", tasks[0]), None).await;
+    assert_eq!(task["labels"][0]["name"], "defect");
+}
+
+#[tokio::test]
+async fn deleting_a_label_takes_it_off_open_completed_and_trashed_tasks() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let (labels, _) = labelled_tasks(&app, &project_id, &["gone"]).await;
+    let mut tasks = Vec::new();
+    for title in ["completed", "trashed"] {
+        let body = json!({ "project_id": project_id, "title": title, "labels": ["gone", "kept"] });
+        let (_, task) = call(&app, "POST", "/tasks", Some(body)).await;
+        tasks.push(task["id"].as_str().unwrap().to_string());
+    }
+    let (_, open) = call(&app, "GET", &format!("/labels?project={project_id}"), None).await;
+    assert_eq!(open.as_array().unwrap().len(), 2);
+    let (status, _) = call(&app, "POST", &format!("/tasks/{}/complete", tasks[0]), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(&app, "DELETE", &format!("/tasks/{}", tasks[1]), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let mut events = EventReader::open(&app).await;
+    let (status, _) = call(&app, "DELETE", &format!("/labels/{}", labels[0]), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (_, listed) = call(&app, "GET", &format!("/labels?project={project_id}"), None).await;
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["name"], "kept");
+    let filter = format!("/tasks?project={project_id}&include_deleted=true&status=all");
+    let (_, all) = call(&app, "GET", &filter, None).await;
+    for task in all.as_array().unwrap() {
+        let names: Vec<&str> = task["labels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l["name"].as_str().unwrap())
+            .collect();
+        assert!(!names.contains(&"gone"), "{task}");
+    }
+
+    // The two live tasks that had it (open and completed) and then the labels; the trashed
+    // one is not announced.
+    let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+    let seen = events
+        .until_sentinel(&app, inbox["id"].as_str().unwrap())
+        .await;
+    let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["task_updated", "task_updated", "labels_changed"]);
+    let mut ids: Vec<&str> = seen[..2]
+        .iter()
+        .map(|(_, data)| data["task"]["id"].as_str().unwrap())
+        .collect();
+    ids.sort_unstable();
+    let mut expected = vec![
+        seen[0].1["task"]["id"].as_str().unwrap(),
+        seen[1].1["task"]["id"].as_str().unwrap(),
+    ];
+    expected.sort_unstable();
+    assert_eq!(ids, expected);
+    assert!(!ids.contains(&tasks[1].as_str()));
+    assert_eq!(seen[2].1["project_id"], project_id);
+}
+
+#[tokio::test]
+async fn editing_a_label_announces_its_tasks_and_a_change_of_nothing_announces_nothing() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let (labels, tasks) = labelled_tasks(&app, &project_id, &["bug"]).await;
+    // A label that no task has any more, and a trashed task that has one.
+    let (idle, idle_tasks) = labelled_tasks(&app, &project_id, &["idle"]).await;
+    let patch = json!({ "remove_labels": ["idle"] });
+    let (status, _) = call(
+        &app,
+        "PATCH",
+        &format!("/tasks/{}", idle_tasks[0]),
+        Some(patch),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (trashed, trashed_tasks) = labelled_tasks(&app, &project_id, &["old"]).await;
+    let (status, _) = call(
+        &app,
+        "DELETE",
+        &format!("/tasks/{}", trashed_tasks[0]),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, before) = call(&app, "GET", &format!("/tasks/{}", tasks[0]), None).await;
+    let mut events = EventReader::open(&app).await;
+
+    let uri = format!("/labels/{}", labels[0]);
+    let (status, _) = call(
+        &app,
+        "PATCH",
+        &uri,
+        Some(json!({ "name": "BUG", "color": "000000" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    // The same values again, and an empty patch: 200 and no events.
+    let (status, _) = call(
+        &app,
+        "PATCH",
+        &uri,
+        Some(json!({ "name": "BUG", "color": "000000" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, label) = call(&app, "PATCH", &uri, Some(json!({}))).await;
+    assert_eq!((status, &label["name"]), (StatusCode::OK, &json!("BUG")));
+    // A label no task has is announced as `labels_changed` alone.
+    let (status, _) = call(
+        &app,
+        "PATCH",
+        &format!("/labels/{}", idle[0]),
+        Some(json!({ "color": "ffffff" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+    let seen = events
+        .until_sentinel(&app, inbox["id"].as_str().unwrap())
+        .await;
+    let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["task_updated", "labels_changed", "labels_changed"]);
+    assert_eq!(seen[0].1["task"]["id"], tasks[0]);
+    assert_eq!(seen[0].1["task"]["labels"][0]["name"], "BUG");
+    // The task itself did not change.
+    assert_eq!(seen[0].1["task"]["updated_at"], before["updated_at"]);
+
+    // A label only trashed tasks have announces no task.
+    let patch = json!({ "color": "ffffff" });
+    let (status, _) = call(
+        &app,
+        "PATCH",
+        &format!("/labels/{}", trashed[0]),
+        Some(patch),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let seen = events
+        .until_sentinel(&app, inbox["id"].as_str().unwrap())
+        .await;
+    let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["labels_changed"]);
 }

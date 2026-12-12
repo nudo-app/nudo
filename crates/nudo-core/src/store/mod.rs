@@ -13,6 +13,7 @@ use std::path::Path;
 use chrono::NaiveDate;
 use rusqlite::{Connection, OpenFlags, Row, TransactionBehavior};
 
+pub use self::labels::LabelEdit;
 pub use self::links::Linked;
 pub use self::pairings::{NewPairing, PairedSession};
 pub use self::sessions::{
