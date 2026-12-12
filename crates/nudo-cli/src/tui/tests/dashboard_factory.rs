@@ -488,7 +488,7 @@ fn the_server_refusing_a_stage_with_tasks_says_so_in_the_footer() {
 }
 
 #[test]
-fn only_the_keys_that_send_the_stages_wait_for_the_writes_before_them() {
+fn only_the_keys_that_send_the_stages_wait_for_the_writes_before_them_on_this_tab() {
     let f = opened(&all());
     for c in ['i', 'b', 'j', 'k'] {
         assert!(f.app.key_may_write(key(KeyCode::Char(c))), "{c}");
@@ -502,8 +502,9 @@ fn only_the_keys_that_send_the_stages_wait_for_the_writes_before_them() {
     ] {
         assert!(!f.app.key_may_write(key(code)), "{code:?}");
     }
-    // Another tab writes nothing.
+    // The other tabs do not mark those keys.
     assert!(!DashboardTab::Stats.key_may_write(key(KeyCode::Char('b'))));
+    assert!(!DashboardTab::Settings.key_may_write(key(KeyCode::Char('b'))));
 }
 
 #[test]

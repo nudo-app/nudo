@@ -80,10 +80,18 @@ impl DashboardTab {
     }
 
     /// Whether the key, with this tab shown, may write: on the Factory tab, those that send
-    /// the stages (the template, blink, moving a stage). The others only open an input, a
-    /// question or a popup, whose own keys write.
+    /// the stages (the template, blink, moving a stage); on the Settings tab, those that
+    /// change a row (`←`, `→`, `space`, `enter`). The others only open an input, a question
+    /// or a popup, whose own keys write.
     pub fn key_may_write(self, key: KeyEvent) -> bool {
-        self == Self::Factory && matches!(key.code, KeyCode::Char('i' | 'b' | 'j' | 'k'))
+        match self {
+            Self::Factory => matches!(key.code, KeyCode::Char('i' | 'b' | 'j' | 'k')),
+            Self::Settings => matches!(
+                key.code,
+                KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') | KeyCode::Enter
+            ),
+            _ => false,
+        }
     }
 }
 

@@ -5,7 +5,7 @@ use nudo_core::config::Source;
 use super::screens::{assert_screen, standard};
 use super::*;
 use crate::error::Error;
-use crate::tui::app::{InputKind, Modal};
+use crate::tui::app::{DashboardTab, InputKind, Modal};
 use crate::tui::components::picker::Destination;
 use crate::tui::runtime::write;
 use crate::tui::shared::settings::{Entry, RemoteRow, Setting, Snapshot, ThemeChoice};
@@ -1072,4 +1072,57 @@ fn autostart_fixed_by_the_environment_saves_nothing() {
     assert_eq!(f.press(KeyCode::Char(' ')), None);
     let status = f.app.chrome().status().expect("a message");
     assert!(status.text.contains("NUDO_AUTOSTART"), "{}", status.text);
+}
+
+/// A fresh fixture on `tab` (and, on Settings, with `row` focused), with a remote server
+/// and a project with a factory so that every key has something to do.
+fn on_tab(tab: DashboardTab, row: usize) -> Fixture {
+    let mut f = opened(Snapshot {
+        remotes: vec![remote(A, true)],
+        ..snapshot()
+    });
+    super::dashboard_factory::configure(&mut f, &super::dashboard_factory::all());
+    let number = DashboardTab::ALL.iter().position(|t| *t == tab).unwrap() + 1;
+    let digit = char::from_digit(u32::try_from(number).unwrap(), 10).unwrap();
+    f.press(KeyCode::Char(digit));
+    assert_eq!(f.app.dashboard().tab(), tab);
+    for _ in 0..row {
+        f.press(KeyCode::Down);
+    }
+    f
+}
+
+#[test]
+fn every_dashboard_key_that_sends_an_effect_waits_for_the_writes() {
+    let letters = ('a'..='z').chain('0'..='9').map(KeyCode::Char);
+    let others = [
+        KeyCode::Left,
+        KeyCode::Right,
+        KeyCode::Up,
+        KeyCode::Down,
+        KeyCode::Enter,
+        KeyCode::Char(' '),
+        KeyCode::Tab,
+        KeyCode::Esc,
+        KeyCode::Backspace,
+        KeyCode::Delete,
+    ];
+    let keys: Vec<KeyCode> = letters.chain(others).collect();
+    for tab in DashboardTab::ALL {
+        let rows = if tab == DashboardTab::Settings {
+            Setting::ALL.len()
+        } else {
+            1
+        };
+        for row in 0..rows {
+            for &code in &keys {
+                let mut f = on_tab(tab, row);
+                let may_write = f.app.key_may_write(key(code));
+                let effect = f.press(code);
+                if effect.as_ref().is_some_and(|e| *e != Effect::Reload) {
+                    assert!(may_write, "{tab:?} row {row} {code:?}: {effect:?}");
+                }
+            }
+        }
+    }
 }

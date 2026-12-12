@@ -888,6 +888,47 @@ fn a_key_waits_for_a_write_exactly_when_its_row_says_it_may_write() {
 }
 
 #[test]
+fn a_settings_key_waits_for_the_write_before_it() {
+    use crate::tui::shared::settings::{RemoteRow, Setting, Snapshot};
+    let mut w = Fake::new();
+    w.press(KeyCode::Char('+'));
+    assert!(w.worker.writing());
+    w.press(KeyCode::Char('p'));
+    w.press(KeyCode::Char('1'));
+    w.f.app.set_settings(Snapshot {
+        remotes: vec![RemoteRow {
+            url: "https://host.example:7878".into(),
+            paired: true,
+        }],
+        ..super::dashboard_settings::snapshot()
+    });
+    while w.f.app.dashboard().setting() != Setting::Server {
+        w.press(KeyCode::Down);
+    }
+    assert_eq!(w.queue.waiting(), 0);
+    w.press(KeyCode::Right);
+    assert_eq!(w.queue.waiting(), 1);
+    assert!(
+        w.requests
+            .try_recv()
+            .is_ok_and(|r| matches!(r, Request::Effect(_)))
+    );
+    assert!(
+        w.requests.try_recv().is_err(),
+        "the switch has not gone out"
+    );
+    w.write_and_reload_done();
+    assert_eq!(w.queue.waiting(), 0);
+    let sent: Vec<_> = w.requests.try_iter().collect();
+    assert!(
+        sent.iter()
+            .any(|r| matches!(r, Request::Effect(e) if matches!(**e, Effect::SwitchServer { .. }))),
+        "{} requests",
+        sent.len()
+    );
+}
+
+#[test]
 fn adding_waits_for_a_move_that_changes_its_project() {
     let mut s = session(&["task"]);
     let inbox = s.app.inbox().unwrap();

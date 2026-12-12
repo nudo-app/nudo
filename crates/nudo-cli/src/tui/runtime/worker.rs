@@ -305,6 +305,7 @@ impl Worker {
 
     /// Sends a write. Only with [`Self::busy`] false, which [`InputQueue`] sees to.
     pub fn write(&mut self, effect: Effect, pending: PendingWrite, app: &mut App) {
+        debug_assert!(!self.busy(), "a write was sent while another is in flight");
         self.failure = None;
         let writes = effect.writes();
         self.toggled = match &effect {
