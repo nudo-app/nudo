@@ -94,8 +94,8 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     let props = footer_props(app);
     let mut footer = Footer::new(&props, screen.width, footer::max_rows(screen.height));
     map.input = footer.input();
-    // The footer sits on a band of its own color, which starts half a row above it and ends
-    // half a row below it, to set it off the panels and center the text.
+    // The footer sits on a band of its own color, which starts half a row above it and fills
+    // the screen's last row, to set it off the panels.
     let band = match footer.height() {
         0 => 0,
         rows => rows + 2,

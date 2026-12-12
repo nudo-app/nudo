@@ -2497,14 +2497,14 @@ fn drawn_buffer(app: &mut App, width: u16, height: u16) -> Buffer {
 }
 
 #[test]
-fn the_footer_band_has_half_a_row_above_and_below_the_text() {
+fn the_footer_band_has_half_a_row_above_and_a_whole_row_below_the_text() {
     let mut f = fixture();
     let surface = f.app.chrome().theme().popup();
     let buffer = drawn_buffer(&mut f.app, 50, 24);
     let row = |y: u16| (0..50).map(|x| buffer[(x, y)].clone()).collect::<Vec<_>>();
-    // Two rows of hints at this width: the band is the half row, them, and the half row.
+    // Two rows of hints at this width: the band is the half row, them, and the whole row.
     assert!(row(20).iter().all(|c| c.symbol() == "▄" && c.fg == surface));
-    assert!(row(23).iter().all(|c| c.symbol() == "▀" && c.fg == surface));
+    assert!(row(23).iter().all(|c| c.symbol() == " " && c.bg == surface));
     assert!(row(21).iter().all(|c| c.bg == surface));
     assert!(row(22).iter().all(|c| c.bg == surface));
 }
@@ -2517,6 +2517,7 @@ fn a_short_screen_loses_the_bottom_padding_before_the_text() {
     assert!(lines[1].starts_with('▄'), "{screen}");
     assert!(lines[2].ends_with("? help"), "{screen}");
     assert!(!screen.contains('▀'), "{screen}");
+    assert!(lines.len() == 3, "{screen}");
 }
 
 #[test]

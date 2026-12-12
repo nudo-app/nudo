@@ -108,8 +108,9 @@ pub(super) fn assert_screen(name: &str, what: &str, f: &mut Fixture) {
 
 /// Every row between `|`, padded with spaces to `width` cells.
 fn framed(screen: &str, width: u16) -> String {
+    // Not `lines()`: the footer band's last row is blank and must stay a row.
     screen
-        .lines()
+        .split('\n')
         .map(|row| {
             let pad = usize::from(width)
                 .checked_sub(row.width())
@@ -141,7 +142,11 @@ fn mask_version(screen: &str) -> String {
         let (before, after) = (&row[..at], &row[at + shown..]);
         format!("{before}{VERSION_MASK:<shown$}{after}")
     };
-    screen.lines().map(mask_row).collect::<Vec<_>>().join("\n")
+    screen
+        .split('\n')
+        .map(mask_row)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[test]

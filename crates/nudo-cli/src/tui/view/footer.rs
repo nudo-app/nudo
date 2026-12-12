@@ -255,25 +255,26 @@ fn draft_keys(theme: Theme, input: &Input, chips: &[(Rect, Chip)]) -> Vec<Line<'
     margined(vec![spans])
 }
 
-/// The footer's band: `footer_area` on the popup surface, with the row above `band_area`'s
-/// text half of it (its lower half takes the band's color, so the band starts half a row above
-/// the text) and the row below the other half.
+/// The footer's band: `footer_area` on the popup surface, with half a row above the text (the
+/// top row of `band_area` paints its lower half with the band's color) and a whole row below it,
+/// which fills the screen's last row.
 pub(super) fn paint_band(buf: &mut Buffer, band_area: Rect, footer_area: Rect, theme: Theme) {
     let surface = theme.popup();
     buf.set_style(footer_area, Style::new().bg(surface));
-    let style = Style::new().fg(surface);
     if band_area.height > 0 {
+        let style = Style::new().fg(surface);
         for x in band_area.left()..band_area.right() {
             buf[(x, band_area.y)].set_symbol("▄").set_style(style);
         }
     }
-    // Below the text goes the same: the upper half of the last row takes the band's color.
+    // Below the text goes the band's color on the whole row.
     if footer_area.bottom() < band_area.bottom() {
-        for x in band_area.left()..band_area.right() {
-            buf[(x, band_area.bottom() - 1)]
-                .set_symbol("▀")
-                .set_style(style);
-        }
+        let below = Rect {
+            y: footer_area.bottom(),
+            height: band_area.bottom() - footer_area.bottom(),
+            ..band_area
+        };
+        buf.set_style(below, Style::new().bg(surface));
     }
 }
 
