@@ -435,6 +435,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
             author: app.author().to_string(),
             body: text,
             reply_to: None,
+            released: false,
         }),
         InputKind::Reply(comment) => reply(app, comment, text),
         InputKind::EditComment(id) => app.comment_edit(id, text),
@@ -465,6 +466,7 @@ fn reply(app: &App, comment: CommentId, text: String) -> Option<Effect> {
         author: app.author().to_string(),
         body: text,
         reply_to: Some(comment),
+        released: false,
     })
 }
 

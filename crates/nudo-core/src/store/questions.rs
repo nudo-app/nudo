@@ -2,7 +2,8 @@
 //! live task that is not completed and has open questions is in `needs-input`, or has no
 //! stage at all (parked). A question moves the task there, the task can lose its stage but
 //! can't go to another one while a question is open, and deleting an answer, or reopening
-//! the task, applies the rule again; a note or an answer moves nothing. Which questions are open is
+//! the task, applies the rule again; a note moves nothing, and closing the last open question
+//! (an answer, a withdrawal or a deletion) sends a `needs-input` task to `open`. Which questions are open is
 //! decided once, by [`Task::open_questions`].
 
 use chrono::Utc;
@@ -48,10 +49,35 @@ impl Store {
         Ok(())
     }
 
+    /// Moves the task from `needs-input` to `open` when a write closed its last open
+    /// question: `before` questions were open, none is now, the task is in `needs-input`
+    /// and not completed. `open` is the green light, as the previous stage isn't kept.
+    /// Call it inside the transaction that wrote the comment.
+    pub(super) fn release_if_answered(
+        &mut self,
+        id: crate::model::TaskId,
+        before: usize,
+    ) -> Result<()> {
+        let task = self.task(id)?;
+        if before == 0
+            || !task.open_questions().is_empty()
+            || task.is_completed()
+            || task.stage != Some(StageId::NEEDS_INPUT)
+        {
+            return Ok(());
+        }
+        self.conn.execute(
+            "UPDATE tasks SET stage = ?2, stage_entered_at = ?3, updated_at = ?3 WHERE id = ?1",
+            params![id, StageId::OPEN, Utc::now()],
+        )?;
+        Ok(())
+    }
+
     /// Withdraws a question, given by its ID, so it no longer waits for an answer. It is
     /// returned as it is, with nothing written, when it is already closed: answered or
-    /// withdrawn. The task's stage and `updated_at` stay as they are, like when it is
-    /// answered; a comment that is not a question is refused (ADR 0103).
+    /// withdrawn. Closing the last open question of a `needs-input` task sends it to
+    /// `open`, like answering it; otherwise the task's stage and `updated_at` stay as
+    /// they are. A comment that is not a question is refused (ADR 0103).
     pub fn withdraw_comment(&mut self, id: CommentId) -> Result<Comment> {
         let comment = self.find_comment(&id.to_string())?;
         if comment.kind != CommentKind::Question {
@@ -63,10 +89,14 @@ impl Store {
             return Ok(comment);
         }
         let now = Utc::now();
-        self.conn.execute(
-            "UPDATE comments SET withdrawn_at = ?2 WHERE id = ?1",
-            params![id, now],
-        )?;
+        let before = task.open_questions().len();
+        self.immediate(|store| {
+            store.conn.execute(
+                "UPDATE comments SET withdrawn_at = ?2 WHERE id = ?1",
+                params![id, now],
+            )?;
+            store.release_if_answered(comment.task_id, before)
+        })?;
         Ok(Comment {
             withdrawn_at: Some(now),
             ..comment
@@ -223,7 +253,7 @@ mod tests {
     }
 
     #[test]
-    fn leaving_is_allowed_once_answered_or_withdrawn_and_answering_does_not_move_it() {
+    fn leaving_is_allowed_once_answered_or_withdrawn_and_only_the_last_one_releases_it() {
         let (mut store, task) = store_with_factory("t");
         let first = question(&mut store, task, "one?");
         let second = question(&mut store, task, "two?");
@@ -231,9 +261,91 @@ mod tests {
         assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
         assert!(set_stage(&mut store, task, Some(StageId::IN_PROGRESS)).is_err());
         store.withdraw_comment(second.id).unwrap();
-        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+        assert_eq!(stage(&store, task), Some(StageId::OPEN));
         set_stage(&mut store, task, Some(StageId::IN_PROGRESS)).unwrap();
         assert_eq!(stage(&store, task), Some(StageId::IN_PROGRESS));
+    }
+
+    #[test]
+    fn the_last_answer_sends_the_task_to_open_with_a_new_mark() {
+        let (mut store, task) = store_with_factory("t");
+        let first = question(&mut store, task, "one?");
+        let second = question(&mut store, task, "two?");
+        let held = store.task(task).unwrap();
+        answer(&mut store, task, first.id);
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+        assert_eq!(store.task(task).unwrap().updated_at, held.updated_at);
+        answer(&mut store, task, second.id);
+        let released = store.task(task).unwrap();
+        assert_eq!(released.stage, Some(StageId::OPEN));
+        assert!(released.updated_at > held.updated_at);
+        assert_eq!(released.stage_entered_at, Some(released.updated_at));
+    }
+
+    #[test]
+    fn withdrawing_or_deleting_the_last_open_question_sends_the_task_to_open() {
+        let (mut store, task) = store_with_factory("t");
+        let asked = question(&mut store, task, "one?");
+        store.withdraw_comment(asked.id).unwrap();
+        assert_eq!(stage(&store, task), Some(StageId::OPEN));
+
+        let (mut store, task) = store_with_factory("t");
+        let asked = question(&mut store, task, "one?");
+        let other = question(&mut store, task, "two?");
+        store.delete_comment(asked.id).unwrap();
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+        store.delete_comment(other.id).unwrap();
+        assert_eq!(stage(&store, task), Some(StageId::OPEN));
+    }
+
+    #[test]
+    fn parked_completed_and_question_less_tasks_are_not_released() {
+        let (mut store, task) = store_with_factory("t");
+        let asked = question(&mut store, task, "one?");
+        set_stage(&mut store, task, None).unwrap();
+        answer(&mut store, task, asked.id);
+        assert_eq!(stage(&store, task), None);
+
+        let (mut store, task) = store_with_factory("t");
+        let asked = question(&mut store, task, "one?");
+        store.complete_task(task).unwrap();
+        store.withdraw_comment(asked.id).unwrap();
+        assert_eq!(stage(&store, task), None);
+
+        // `needs-input` set by hand, with no question ever asked.
+        let (mut store, task) = store_with_factory("t");
+        set_stage(&mut store, task, Some(StageId::NEEDS_INPUT)).unwrap();
+        let note = note(&mut store, task);
+        store.delete_comment(note.id).unwrap();
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+    }
+
+    #[test]
+    fn a_failed_release_rolls_the_answer_back() {
+        let (mut store, task) = store_with_factory("t");
+        let asked = question(&mut store, task, "one?");
+        store
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER no_release BEFORE UPDATE OF stage ON tasks
+                 WHEN NEW.stage = 'open' BEGIN SELECT RAISE(ABORT, 'no'); END;",
+            )
+            .unwrap();
+        let err = store
+            .add_comment(
+                task,
+                &NewComment {
+                    body_md: "yes".into(),
+                    reply_to: Some(asked.id),
+                    ..NewComment::default()
+                },
+            )
+            .unwrap_err();
+        assert!(matches!(err, Error::Db(_)), "{err}");
+        assert_eq!(store.task(task).unwrap().comments.len(), 1);
+        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+        assert!(store.withdraw_comment(asked.id).is_err());
+        assert_eq!(store.task(task).unwrap().open_questions().len(), 1);
     }
 
     #[test]
@@ -310,7 +422,7 @@ mod tests {
         answer(&mut store, task, asked.id);
         store.delete_comment(asked.id).unwrap();
         let after = store.task(task).unwrap();
-        assert_eq!(after.stage, Some(StageId::NEEDS_INPUT));
+        assert_eq!(after.stage, Some(StageId::OPEN));
         assert_eq!(after.comments.len(), 1);
         assert_eq!(after.comments[0].reply_to, None);
         set_stage(&mut store, task, None).unwrap();
@@ -469,8 +581,10 @@ mod tests {
         assert!(first.withdrawn_at.is_some());
         assert_eq!(store.find_comment(&asked.short_id()).unwrap(), first);
         assert_eq!(store.withdraw_comment(asked.id).unwrap(), first);
-        assert_eq!(store.task(task).unwrap().updated_at, stamp);
-        assert_eq!(stage(&store, task), Some(StageId::NEEDS_INPUT));
+        // The last open question closed: the task goes to open, once.
+        let released = store.task(task).unwrap();
+        assert_eq!(released.stage, Some(StageId::OPEN));
+        assert!(released.updated_at > stamp);
 
         // An answered question is returned as it is.
         let other = question(&mut store, task, "two?");

@@ -567,6 +567,7 @@ tui-stage-needs-input-set = De nouveau en attente de réponse : elle a des quest
 tui-notes-saved = Notes enregistrées
 tui-comment-added = Commentaire ajouté
 tui-comment-added-ready = Commentaire ajouté. La tâche est prête : appuyez sur o pour la remettre en ouverte
+tui-comment-added-open = Réponse envoyée : plus aucune question, la tâche revient en ouverte
 tui-comment-edited = Commentaire modifié
 tui-comment-deleted = Commentaire supprimé
 tui-dependency-added = Dépendance ajoutée

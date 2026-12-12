@@ -1903,6 +1903,7 @@ fn all_effects() -> Vec<Effect> {
             body: "x".into(),
             reply_to: None,
             ready: false,
+            released: false,
         },
         Effect::EditComment {
             id: CommentId::now_v7(),

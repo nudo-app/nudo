@@ -199,10 +199,26 @@ fn every_feedback_has_its_words() {
         ),
         (Feedback::DueCleared, "Due date cleared, u to undo"),
         (Feedback::NotesSaved, "Notes saved"),
-        (Feedback::Commented { ready: false }, "Comment added"),
         (
-            Feedback::Commented { ready: true },
+            Feedback::Commented {
+                ready: false,
+                released: false,
+            },
+            "Comment added",
+        ),
+        (
+            Feedback::Commented {
+                ready: true,
+                released: false,
+            },
             "Comment added. The task is ready: press o to send it back to open",
+        ),
+        (
+            Feedback::Commented {
+                ready: false,
+                released: true,
+            },
+            "Reply sent: no questions left, the task goes back to open",
         ),
         (
             Feedback::StageOpen {

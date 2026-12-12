@@ -523,6 +523,7 @@ tui-stage-needs-input-set = 返答待ちに戻しました。未回答の質問�
 tui-notes-saved = メモを保存しました
 tui-comment-added = コメントを追加しました
 tui-comment-added-ready = コメントを追加しました。タスクは準備完了です。o でオープンに戻せます
+tui-comment-added-open = 返信を送信しました。未回答の質問はなくなり、タスクはオープンに戻ります
 tui-comment-edited = コメントを編集しました
 tui-comment-deleted = コメントを削除しました
 tui-dependency-added = 依存を追加しました

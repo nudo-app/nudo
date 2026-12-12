@@ -1,6 +1,6 @@
 # 0114. A task with open questions can lose its stage
 
-- Status: Accepted; amends [0083](0083-o-sends-a-ready-task-back-to-open.md) and [0103](0103-a-question-holds-its-task-in-needs-input.md)
+- Status: Accepted; amends [0083](0083-o-sends-a-ready-task-back-to-open.md) and [0103](0103-a-question-holds-its-task-in-needs-input.md); amended by [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md)
 - Date: 2026-12-11
 
 ## Context
@@ -14,7 +14,7 @@ A task without a stage is treated like a completed one: it can hold open questio
 **Invariant:** a live, uncompleted task *with a stage* that has open questions is in `needs-input`. A task without a stage is outside the rule.
 
 1. **Changing the stage** of a task with open questions to `null` is allowed (it amends 0103, point 4); to `needs-input` too. Any other stage is still refused with `409 open_questions`. The questions stay open and the ⁇ mark stays visible.
-2. **`hold_for_questions` runs only when an open question appears**, so a note, an answer or deleting a note never moves a parked task. Creating a question on a task without a stage moves it to `needs-input`; deleting an answer (the task has more open questions than before) does as well (amends 0103, point 6). Reopening a completed task with open questions still takes it to `needs-input`.
+2. **`hold_for_questions` runs only when an open question appears**, so a note, an answer or deleting a note never moves a parked task (closing the last open question of a `needs-input` task moves it to `open`, [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md)). Creating a question on a task without a stage moves it to `needs-input`; deleting an answer (the task has more open questions than before) does as well (amends 0103, point 6). Reopening a completed task with open questions still takes it to `needs-input`.
 3. **`o` in the TUI** (amends 0083, point 2): in `needs-input` it clears the stage, with or without open questions; on a task without a stage and with open questions it sends it to `needs-input`, not to `open`. The footer then says the task is back in `needs-input`.
 4. No API changes and no `API_VERSION` bump.
 

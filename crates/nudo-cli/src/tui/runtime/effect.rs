@@ -79,9 +79,11 @@ pub enum Feedback {
     /// The task has no stage any more.
     StageCleared,
     NotesSaved,
-    /// A comment was added; `ready` when the task is `ready`.
+    /// A comment was added; `ready` when the task is `ready`, `released` when it closed
+    /// the last open question and the task went back to `open`.
     Commented {
         ready: bool,
+        released: bool,
     },
     CommentEdited,
     CommentDeleted,
@@ -232,7 +234,8 @@ impl Effect {
                 body,
                 reply_to,
                 ready,
-            } => super::comments::add(client, id, &author, &body, reply_to, ready),
+                released,
+            } => super::comments::add(client, id, &author, &body, reply_to, (ready, released)),
             Self::EditComment { id, body } => {
                 client.edit_comment(&id.to_string(), &body)?;
                 Ok(feedback(Feedback::CommentEdited))

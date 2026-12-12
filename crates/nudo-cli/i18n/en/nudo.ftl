@@ -726,6 +726,7 @@ tui-stage-needs-input-set = Back in needs-input: it has open questions
 tui-notes-saved = Notes saved
 tui-comment-added = Comment added
 tui-comment-added-ready = Comment added. The task is ready: press o to send it back to open
+tui-comment-added-open = Reply sent: no questions left, the task goes back to open
 tui-comment-edited = Comment edited
 tui-comment-deleted = Comment deleted
 tui-dependency-added = Dependency added

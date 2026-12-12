@@ -9,14 +9,15 @@ use crate::client::{Client, NewComment};
 use crate::error::{Error, Result};
 
 /// Adds a comment by `author` to the task `id`, a reply to the comment `reply_to` of it if
-/// there is one. `ready` is whether the task is `ready`, for the footer.
+/// there is one. `ready` and `released` (whether the task is `ready`, and whether the reply
+/// sends it back to `open`) are for the footer.
 pub(super) fn add(
     client: &Client,
     id: TaskId,
     author: &str,
     body: &str,
     reply_to: Option<CommentId>,
-    ready: bool,
+    (ready, released): (bool, bool),
 ) -> Result<EffectResult> {
     let reply = reply_to.map(|comment| comment.to_string());
     let new = NewComment {
@@ -26,7 +27,7 @@ pub(super) fn add(
     let comment = client.add_comment(&id.to_string(), &new)?;
     Ok(EffectResult {
         select: Some(Select::Commented(id, comment.id)),
-        feedback: Some(Feedback::Commented { ready }),
+        feedback: Some(Feedback::Commented { ready, released }),
         ..EffectResult::default()
     })
 }

@@ -523,6 +523,7 @@ tui-stage-needs-input-set = 已回到需要回复：仍有未解答的问题
 tui-notes-saved = 备注已保存
 tui-comment-added = 评论已添加
 tui-comment-added-ready = 评论已添加。任务已就绪：按 o 可退回开放
+tui-comment-added-open = 回复已发送：没有待回答的问题，任务回到开放
 tui-comment-edited = 评论已编辑
 tui-comment-deleted = 评论已删除
 tui-dependency-added = 已添加依赖

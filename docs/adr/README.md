@@ -145,7 +145,7 @@ What follows, good and bad, including what is not built yet.
 | [0100](0100-adding-a-comment-announces-a-comment-added-event.md) | Adding a comment announces a `comment_added` event | 2026-12-09 | Accepted; amends 0030 and 0026 |
 | [0101](0101-nudo-follows-events-through-a-shared-reader.md) | `nudo` follows `/events` through a shared reader | 2026-12-09 | Accepted; amends 0018 |
 | [0102](0102-terminal-app-keeps-the-plain-underline.md) | Terminal.app keeps the plain underline | 2026-12-09 | Accepted; amends 0079 |
-| [0103](0103-a-question-holds-its-task-in-needs-input.md) | A question holds its task in `needs-input` | 2026-12-09 | Accepted; amends 0030, 0041 and 0072; amended by 0114 |
+| [0103](0103-a-question-holds-its-task-in-needs-input.md) | A question holds its task in `needs-input` | 2026-12-09 | Accepted; amends 0030, 0041 and 0072; amended by 0114 and 0136 |
 | [0104](0104-a-link-can-have-a-name-shown-instead-of-its-reference.md) | A link can have a name that the detail shows instead of its short reference | 2026-12-09 | Accepted; amends 0046 and 0094 |
 | [0105](0105-terminal-app-draws-block-glyphs-as-backgrounds.md) | Terminal.app draws block glyphs as backgrounds | 2026-12-10 | Accepted |
 | [0106](0106-blink-and-the-stage-pill-are-not-settings.md) | Blink and the stage pill are not settings | 2026-12-11 | Accepted; amends 0073, 0074 and 0089; amended by 0112 |
@@ -156,7 +156,7 @@ What follows, good and bad, including what is not built yet.
 | [0111](0111-the-selection-bar-is-a-whole-cell-in-every-terminal.md) | The selection bar is a whole cell in every terminal | 2026-12-11 | Accepted; amends 0105 |
 | [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md) | A stage is a free id, `refinement` and `wip` are renamed, and `ci` goes | 2026-12-11 | Accepted; supersedes 0073; amends 0072, 0082, 0097, 0099 and 0106 |
 | [0113](0113-the-help-popup-has-a-draggable-scrollbar.md) | The help popup has a draggable scrollbar | 2026-12-11 | Accepted; amends 0037 and 0086 |
-| [0114](0114-a-task-with-open-questions-can-lose-its-stage.md) | A task with open questions can lose its stage | 2026-12-11 | Accepted; amends 0083 and 0103 |
+| [0114](0114-a-task-with-open-questions-can-lose-its-stage.md) | A task with open questions can lose its stage | 2026-12-11 | Accepted; amends 0083 and 0103; amended by 0136 |
 | [0115](0115-an-edit-of-the-notes-can-require-that-they-did-not-change.md) | An edit of the notes can require that they did not change | 2026-12-11 | Accepted |
 | [0116](0116-notes-keep-their-previous-20-versions.md) | Notes keep their previous 20 versions | 2026-12-11 | Accepted |
 | [0117](0117-each-stage-is-ordered-by-entry.md) | Each stage of the factory view is ordered by entry | 2026-12-11 | Accepted; amends 0097; amended by 0120 |
@@ -177,3 +177,4 @@ What follows, good and bad, including what is not built yet.
 | [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) | The embedded themes include a catalog of twenty, generated from their sources | 2026-12-12 | Accepted; amends 0045 |
 | [0133](0133-the-tui-can-be-drawn-on-the-themes-background.md) | The TUI can be drawn on the theme's background | 2026-12-12 | Accepted; amends 0045 and 0110 |
 | [0135](0135-the-open-stages-visible-name-is-translated.md) | The `open` stage's visible name is translated | 2026-12-12 | Accepted; amends 0081 |
+| [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md) | Closing the last open question sends the task to `open` | 2026-12-12 | Accepted; amends 0103 and 0114 |

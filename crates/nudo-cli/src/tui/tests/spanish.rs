@@ -155,7 +155,13 @@ fn the_footer_tells_what_an_effect_did_in_spanish() {
             "Movida a nudo, u para deshacer",
         ),
         (Feedback::NotesSaved, "Notas guardadas"),
-        (Feedback::Commented { ready: false }, "Comentario añadido"),
+        (
+            Feedback::Commented {
+                ready: false,
+                released: false,
+            },
+            "Comentario añadido",
+        ),
         (Feedback::CommentEdited, "Comentario editado"),
         (Feedback::CommentDeleted, "Comentario borrado"),
         (Feedback::DependencyAdded, "Dependencia añadida"),

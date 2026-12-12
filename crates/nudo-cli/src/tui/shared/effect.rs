@@ -134,6 +134,9 @@ pub enum Effect {
         reply_to: Option<CommentId>,
         /// The task is `ready`: the footer suggests `o` to send it back to `open`.
         ready: bool,
+        /// Answering it closes the last open question of a `needs-input` task, which the
+        /// server sends to `open`: the footer says so.
+        released: bool,
     },
     /// Replaces the body of a comment. `u` does not take it back.
     EditComment {

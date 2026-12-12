@@ -62,6 +62,7 @@ fn c_in_the_list_opens_the_input_of_a_comment_on_the_selected_task() {
             body: "an idea\nover two lines".into(),
             reply_to: None,
             ready: false,
+            released: false,
         })
     );
     assert_eq!(*f.app.modal(), Modal::None);
@@ -263,6 +264,7 @@ fn comments_go_to_the_server_and_u_does_not_take_them_back() {
         body: "a *thought*".into(),
         reply_to: None,
         ready: false,
+        released: false,
     });
     assert_eq!(status(&app), ("Comment added", false));
     let comments = &app.task(task.id).unwrap().comments;
@@ -321,6 +323,7 @@ fn a_new_comment_carries_the_resolved_author() {
             body: "hi".into(),
             reply_to: None,
             ready: false,
+            released: false,
         })
     );
 }
@@ -1039,6 +1042,7 @@ fn commenting_on_a_ready_task_asks_the_footer_to_suggest_o() {
                 body: "a change of plan".into(),
                 reply_to: None,
                 ready,
+                released: false,
             }),
             "{stage:?}"
         );

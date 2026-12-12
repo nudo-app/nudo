@@ -30,6 +30,9 @@ pub(super) fn effect(app: &App, question: CommentId, option: usize) -> Option<Ef
         ready: app
             .task(task)
             .is_some_and(|t| t.stage == Some(StageId::READY)),
+        released: app.task(task).is_some_and(|t| {
+            t.stage == Some(StageId::NEEDS_INPUT) && t.open_questions().len() == 1
+        }),
     })
 }
 

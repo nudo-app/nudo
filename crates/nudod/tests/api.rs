@@ -969,13 +969,14 @@ async fn a_question_holds_its_task_in_needs_input_until_it_is_answered() {
     .await;
     assert_eq!(status, StatusCode::OK, "{back}");
 
-    // An answer, by fragment, does not move the task; leaving is then allowed.
+    // The answer to the last open question, by fragment, sends the task to `open`; leaving
+    // is then allowed.
     let reply = json!({ "body_md": "a", "reply_to": question["short_id"] });
     let (status, answer) = call(&app, "POST", &uri, Some(reply)).await;
     assert_eq!(status, StatusCode::CREATED, "{answer}");
     assert_eq!(answer["reply_to"], question["id"]);
     let (_, read) = call(&app, "GET", &task_uri, None).await;
-    assert_eq!(read["stage"], "needs-input");
+    assert_eq!(read["stage"], "open");
     let (status, left) = call(
         &app,
         "PATCH",
@@ -1003,6 +1004,12 @@ async fn a_question_holds_its_task_in_needs_input_until_it_is_answered() {
     assert_eq!(seen[0].1["task"]["stage"], "needs-input");
     assert_eq!(seen[1].0, "comment_added");
     assert_eq!(seen[1].1["comment"]["kind"], "question");
+    // The answer announced its task already in `open`.
+    let answered = seen
+        .iter()
+        .find(|(name, data)| name == "task_updated" && data["task"]["stage"] == "open")
+        .expect("a task_updated with stage open");
+    assert_eq!(answered.1["task"]["id"], seen[0].1["task"]["id"]);
 }
 
 #[tokio::test]

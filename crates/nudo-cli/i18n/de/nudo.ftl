@@ -559,6 +559,7 @@ tui-stage-needs-input-set = Wieder braucht sie eine Antwort: sie hat offene Frag
 tui-notes-saved = Notizen gespeichert
 tui-comment-added = Kommentar hinzugefügt
 tui-comment-added-ready = Kommentar hinzugefügt. Die Aufgabe ist bereit: o schickt sie zurück auf offen
+tui-comment-added-open = Antwort gesendet: keine Fragen mehr offen, die Aufgabe geht zurück auf offen
 tui-comment-edited = Kommentar geändert
 tui-comment-deleted = Kommentar gelöscht
 tui-dependency-added = Abhängigkeit hinzugefügt

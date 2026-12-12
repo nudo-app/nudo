@@ -577,6 +577,7 @@ tui-stage-needs-input-set = Снова нужен ответ: у неё есть
 tui-notes-saved = Заметки сохранены
 tui-comment-added = Комментарий добавлен
 tui-comment-added-ready = Комментарий добавлен. Задача готова: нажмите o, чтобы вернуть её в «открыта»
+tui-comment-added-open = Ответ отправлен: вопросов не осталось, задача возвращается в «открыта»
 tui-comment-edited = Комментарий изменён
 tui-comment-deleted = Комментарий удалён
 tui-dependency-added = Зависимость добавлена

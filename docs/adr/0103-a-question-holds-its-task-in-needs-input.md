@@ -1,6 +1,6 @@
 # 0103. A question holds its task in `needs-input`
 
-- Status: Accepted; amends [0030](0030-task-comments.md), [0041](0041-a-comment-body-can-be-edited.md) and [0072](0072-a-task-has-a-stage.md)
+- Status: Accepted; amends [0030](0030-task-comments.md), [0041](0041-a-comment-body-can-be-edited.md) and [0072](0072-a-task-has-a-stage.md); amended by [0114](0114-a-task-with-open-questions-can-lose-its-stage.md) and [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md)
 - Date: 2026-12-09
 
 ## Context
@@ -14,7 +14,7 @@ An agent that needs an answer from the user writes a comment and sets the stage 
 1. **A comment has a `kind`** (`note`, the default, or `question`; an unknown one reads as `unknown` and is never written), **`options`** (the answers a question suggests, a JSON array in the database), **`reply_to`** (a comment of the same task) and **`withdrawn_at`**. They are columns of `comments` (migration V16), and they are missing from an older server's comments, which read as notes.
 2. **An open question** has `kind = question`, no `withdrawn_at`, and no comment with `reply_to` equal to its id. Any comment, from any author, that replies directly to it answers it; a reply to a reply does not. The rule lives once, in `Task::open_questions()`, and the store, the CLI and the TUI use it.
 3. **Creating a question** moves the task to `needs-input` if it is not there, and changes its `updated_at` like a stage patch. On a completed task it is refused (`invalid`, reason `question_on_completed_task`), because a completed task has no stage ([0099](0099-a-completed-task-keeps-the-stage-it-had.md)).
-4. **Changing the stage** of a task with open questions to anything but `needs-input`, `null` included, is refused with `409 open_questions`, whose message names the questions by their short ids. It covers every client, old ones included, which see the text. Answering does not move the task, and leaving stays manual.
+4. **Changing the stage** of a task with open questions to anything but `needs-input`, `null` included, is refused with `409 open_questions`, whose message names the questions by their short ids. It covers every client, old ones included, which see the text. Answering the last open question sends the task to `open` ([0136](0136-closing-the-last-open-question-sends-the-task-to-open.md)); otherwise leaving stays manual.
 5. **Completing** a task with open questions is allowed: it clears the stage as always, and the questions stay open without effect. **Reopening** it puts it back in `needs-input` if open questions remain; otherwise it has no stage, as before.
 6. **Deleting a comment.** Deleting the answer of a question reopens it, and the task goes back to `needs-input` unless it is completed. Deleting a question removes it, leaves the stage alone, and its answers keep their text with `reply_to` null (`ON DELETE SET NULL`).
 7. **Editing** still changes only the body ([0041](0041-a-comment-body-can-be-edited.md)). `kind` and `options` do not change after creation: to drop options, withdraw the question and ask another.
@@ -33,5 +33,5 @@ An agent that needs an answer from the user writes a comment and sets the stage 
 ## Alternatives considered
 
 - **A derived `open_questions` in the wire `Task`.** It would grow every task on the wire for something computed from `comments`.
-- **Moving the task out of `needs-input` when the last question is answered.** The stage before is not kept, and leaving is the user's decision.
+- **Moving the task out of `needs-input` when the last question is answered.** The stage before is not kept, and leaving is the user's decision. Later adopted, towards `open` ([0136](0136-closing-the-last-open-question-sends-the-task-to-open.md)).
 - **Refusing to complete a task with open questions.** The user decided that completing is allowed.

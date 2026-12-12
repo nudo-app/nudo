@@ -107,7 +107,35 @@ fn no_to_ship(f: &Fixture) -> Effect {
         body: "No".into(),
         reply_to: Some(id(SHIP)),
         ready: false,
+        released: false,
     }
+}
+
+#[test]
+fn an_answer_that_closes_the_last_question_of_a_needs_input_task_says_it_goes_back_to_open() {
+    let answer_ship = |f: &mut Fixture| {
+        highlight(f, SHIP);
+        f.press(KeyCode::Char('2'));
+        f.press(KeyCode::Enter).expect("an answer")
+    };
+    let released = |effect: Effect| matches!(effect, Effect::AddComment { released: true, .. });
+
+    // Another question is open: the answer does not release the task.
+    let mut f = asking(127, 64);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.stage = Some(StageId::NEEDS_INPUT);
+    task.comments[2].reply_to = None;
+    set_tasks(&mut f.app, tasks);
+    assert!(!released(answer_ship(&mut f)));
+
+    // Only `SHIP` is open.
+    let mut f = asking(127, 64);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.stage = Some(StageId::NEEDS_INPUT);
+    set_tasks(&mut f.app, tasks);
+    assert!(released(answer_ship(&mut f)));
 }
 
 /// Where the last frame drew the detail button `which`.
@@ -233,6 +261,7 @@ fn r_opens_the_reply_to_the_highlighted_comment_and_sends_it() {
             body: "fine".into(),
             reply_to: Some(id(NEVER_MIND)),
             ready: false,
+            released: false,
         })
     );
 }
@@ -308,6 +337,7 @@ fn answering_through_the_server_closes_the_question_and_the_notice() {
         body: "Yes".into(),
         reply_to: Some(ask.id),
         ready: false,
+        released: false,
     });
     let held = app.task(task.id).unwrap();
     assert_eq!(held.open_questions().len(), 0);

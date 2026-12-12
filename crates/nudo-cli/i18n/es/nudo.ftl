@@ -569,6 +569,7 @@ tui-stage-needs-input-set = Necesita respuesta otra vez: tiene preguntas abierta
 tui-notes-saved = Notas guardadas
 tui-comment-added = Comentario añadido
 tui-comment-added-ready = Comentario añadido. La tarea está lista: pulsa o para devolverla a abierta
+tui-comment-added-open = Respuesta enviada: no quedan preguntas, la tarea vuelve a abierta
 tui-comment-edited = Comentario editado
 tui-comment-deleted = Comentario borrado
 tui-dependency-added = Dependencia añadida
