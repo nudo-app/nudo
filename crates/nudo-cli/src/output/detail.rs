@@ -1,22 +1,15 @@
 //! The detail of one task for `nudo show`: header, metadata, notes, subtasks and comments.
 
-use chrono::{Local, NaiveDate};
+use chrono::Local;
 use nudo_core::model::Task;
 use nudo_core::text::{escape_line, escape_notes};
 
-use crate::output::stage::StageNames;
-use crate::output::{Style, column, done_label, task_line, with_time};
+use crate::output::{Render, column, done_label, task_line, with_time};
 
 /// Full view of one task: header, metadata, notes and subtasks.
-pub fn task_detail(
-    task: &Task,
-    project: &str,
-    subtasks: &[Task],
-    today: NaiveDate,
-    style: &Style,
-    stages: &StageNames,
-) -> String {
-    let mut out = vec![task_line(task, today, 0, style, stages)];
+pub fn task_detail(task: &Task, project: &str, subtasks: &[Task], render: &Render) -> String {
+    let Render { style, stages, .. } = *render;
+    let mut out = vec![task_line(task, 0, render)];
     let labels = [
         fl!("cli-detail-id"),
         fl!("cli-detail-project"),
@@ -47,11 +40,7 @@ pub fn task_detail(
     }
     if !subtasks.is_empty() {
         out.push(String::new());
-        out.extend(
-            subtasks
-                .iter()
-                .map(|t| task_line(t, today, 0, style, stages)),
-        );
+        out.extend(subtasks.iter().map(|t| task_line(t, 0, render)));
     }
     if !task.comments.is_empty() {
         out.push(String::new());

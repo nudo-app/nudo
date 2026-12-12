@@ -2,23 +2,20 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
 use nudo_core::model::{ProjectId, Task};
 
-use super::{Style, task_line_under};
+use super::{Render, task_line_under};
 use crate::commands::standup::Standup;
-use crate::output::stage::StageNames;
 
 /// `nudo standup`: the Yesterday, Today and Tomorrow sections, each with its date and its
 /// tasks. On a Monday the first one is Friday and a Weekend section follows it. With
 /// `projects`, every task starts with its project's name in brackets.
 pub fn standup(
     s: &Standup,
-    today: NaiveDate,
     projects: Option<&HashMap<ProjectId, String>>,
-    style: &Style,
-    stages: &StageNames,
+    render: &Render,
 ) -> String {
+    let style = render.style;
     let line = |task: &Task, overdue: bool| {
         let mut prefix = String::new();
         if let Some(names) = projects {
@@ -33,10 +30,7 @@ pub fn standup(
             .parent_id
             .and_then(|p| s.titles.get(&p))
             .map(String::as_str);
-        format!(
-            "{prefix}{}",
-            task_line_under(task, parent, today, 0, style, stages)
-        )
+        format!("{prefix}{}", task_line_under(task, parent, 0, render))
     };
     let section = |title: String, date: String, lists: &[(&[Task], bool)]| {
         let mut out = vec![format!("{} {}", style.bold(&title), style.dim(&date))];
@@ -84,9 +78,9 @@ pub fn standup(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{Days, Utc};
+    use chrono::{Days, NaiveDate, Utc};
 
-    use super::super::tests::{plain, standup_task};
+    use super::super::tests::{plain_render, standup_task};
     use super::*;
     use crate::commands::standup::{Today, Tomorrow, Weekend, Yesterday};
 
@@ -128,7 +122,7 @@ mod tests {
         };
         let names = HashMap::from([(project, "api".to_string())]);
 
-        let text = standup(&s, today, Some(&names), &plain(), &StageNames::default());
+        let text = standup(&s, Some(&names), &plain_render(today));
         let expected = format!(
             "Yesterday 2026-11-07\n\
              [api] ◉ {} shipped\n\
@@ -145,7 +139,7 @@ mod tests {
         );
         assert_eq!(text, expected);
 
-        let untagged = standup(&s, today, None, &plain(), &StageNames::default());
+        let untagged = standup(&s, None, &plain_render(today));
         assert!(!untagged.contains("[api]"), "{untagged}");
         assert!(
             untagged.contains(&format!("\n[overdue] ○ {} late", late.short_id())),
@@ -197,9 +191,6 @@ mod tests {
             friday.short_id(),
             sunday.short_id()
         );
-        assert_eq!(
-            standup(&s, monday, None, &plain(), &StageNames::default()),
-            expected
-        );
+        assert_eq!(standup(&s, None, &plain_render(monday)), expected);
     }
 }

@@ -92,9 +92,7 @@ impl Ctx<'_> {
             return Err(self.failed_after_saving(&mut io::stdout().lock(), &task, err));
         }
         let stages = self.stage_names(std::slice::from_ref(&task))?;
-        self.emit(&task, || {
-            output::task_line(&task, self.today, 0, &self.style, &stages)
-        })
+        self.emit(&task, || output::task_line(&task, 0, &self.render(&stages)))
     }
 
     /// With `--project`, the task `edit` moves and the project it moves to. A subtask
@@ -160,7 +158,7 @@ impl Ctx<'_> {
             None => Some(self.project_names()?),
         };
         self.emit(&tasks, || {
-            let list = output::task_list(&tasks, self.today, names.as_ref(), &self.style, &stages);
+            let list = output::task_list(&tasks, names.as_ref(), &self.render(&stages));
             output::under_header(header.as_deref(), list, &self.style)
         })
     }
@@ -190,7 +188,7 @@ impl Ctx<'_> {
             let Shown { task, subtasks } = &shown;
             let project = names.as_ref().and_then(|names| names.get(&task.project_id));
             let project = project.map_or("?", String::as_str);
-            output::task_detail(task, project, subtasks, self.today, &self.style, &stages)
+            output::task_detail(task, project, subtasks, &self.render(&stages))
         })
     }
 
@@ -216,7 +214,7 @@ impl Ctx<'_> {
         self.change_each::<Vec<Task>>(
             self.resolve_all(ids)?,
             |task, _| change(task.id),
-            |task| output::task_line(task, self.today, 0, &self.style, &stages),
+            |task| output::task_line(task, 0, &self.render(&stages)),
         )
     }
 
@@ -289,7 +287,7 @@ impl Ctx<'_> {
             .filter(|(before, project)| before.project_id != project.id)
             .map(|(_, project)| project);
         self.emit(&task, || {
-            let line = output::task_line(&task, self.today, 0, &self.style, &stages);
+            let line = output::task_line(&task, 0, &self.render(&stages));
             match moved_to {
                 Some(project) => {
                     let name = crate::i18n::project_name(&project);
@@ -363,7 +361,7 @@ impl Ctx<'_> {
                 .stage_names(std::slice::from_ref(task))
                 .unwrap_or_default();
             let _ = self.emit_to(out, task, || {
-                output::task_line(task, self.today, 0, &self.style, &stages)
+                output::task_line(task, 0, &self.render(&stages))
             });
         }
         err.with_applied(std::slice::from_ref(task))
@@ -489,8 +487,7 @@ impl Ctx<'_> {
         let found: Vec<Task> = hits.iter().map(|hit| hit.task.clone()).collect();
         let stages = self.stage_names(&found)?;
         self.emit(&hits, || {
-            let list =
-                output::search_results(&hits, self.today, names.as_ref(), &self.style, &stages);
+            let list = output::search_results(&hits, names.as_ref(), &self.render(&stages));
             output::under_header(header.as_deref(), list, &self.style)
         })
     }

@@ -11,7 +11,7 @@ use serde::Serialize;
 use super::Ctx;
 use crate::cli::StandupArgs;
 use crate::error::Result;
-use crate::output::{self, JsonOutput};
+use crate::output::{self, JsonOutput, Render};
 
 /// The sections of a standup. Serialized as is for `--json`: CLI output, not an
 /// API wire type.
@@ -103,7 +103,11 @@ impl Ctx<'_> {
         let tagged = (wanted.len() != 1).then_some(&names);
         let stages = self.all_stage_names()?;
         self.emit(&standup, || {
-            output::standup(&standup, today, tagged, &self.style, &stages)
+            let render = Render {
+                today,
+                ..self.render(&stages)
+            };
+            output::standup(&standup, tagged, &render)
         })
     }
 }

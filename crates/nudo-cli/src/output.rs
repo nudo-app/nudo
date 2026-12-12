@@ -109,6 +109,14 @@ pub(crate) fn emit_to<T: JsonOutput + ?Sized>(
     }
 }
 
+/// What turns tasks into text: the client's `today`, the colors and the stage names. They
+/// travel together through every task listing.
+pub struct Render<'a> {
+    pub today: NaiveDate,
+    pub style: &'a Style,
+    pub stages: &'a StageNames,
+}
+
 pub struct Style {
     color: bool,
 }
@@ -181,29 +189,25 @@ impl Style {
 /// grouped under a header per project (global view).
 pub fn task_list(
     tasks: &[Task],
-    today: NaiveDate,
     projects: Option<&HashMap<ProjectId, String>>,
-    style: &Style,
-    stages: &StageNames,
+    render: &Render,
 ) -> String {
-    task_list_with(tasks, today, projects, style, stages, |_| None)
+    task_list_with(tasks, projects, render, |_| None)
 }
 
 /// Like [`task_list`], with the matching excerpt of the notes under each task that has one.
 pub fn search_results(
     hits: &[SearchHit],
-    today: NaiveDate,
     projects: Option<&HashMap<ProjectId, String>>,
-    style: &Style,
-    stages: &StageNames,
+    render: &Render,
 ) -> String {
     let tasks: Vec<Task> = hits.iter().map(|h| h.task.clone()).collect();
     let snippets: HashMap<TaskId, &str> = hits
         .iter()
         .filter_map(|h| Some((h.task.id, h.snippet.as_deref()?)))
         .collect();
-    task_list_with(&tasks, today, projects, style, stages, |task| {
-        snippets.get(&task.id).map(|s| snippet(s, style))
+    task_list_with(&tasks, projects, render, |task| {
+        snippets.get(&task.id).map(|s| snippet(s, render.style))
     })
 }
 
@@ -211,14 +215,12 @@ pub fn search_results(
 /// aligned with its title.
 fn task_list_with(
     tasks: &[Task],
-    today: NaiveDate,
     projects: Option<&HashMap<ProjectId, String>>,
-    style: &Style,
-    stages: &StageNames,
+    render: &Render,
     below: impl Fn(&Task) -> Option<String>,
 ) -> String {
     if tasks.is_empty() {
-        return style.dim(&fl!("cli-no-tasks"));
+        return render.style.dim(&fl!("cli-no-tasks"));
     }
     let mut out = Vec::new();
     for (project_id, group) in &group_by_project(tasks) {
@@ -227,10 +229,10 @@ fn task_list_with(
                 out.push(String::new());
             }
             let name = names.get(project_id).map_or("?", String::as_str);
-            out.push(project_header(name, group.len(), style));
+            out.push(project_header(name, group.len(), render.style));
         }
         group_lines(group, &mut |task, depth| {
-            out.push(task_line(task, today, depth, style, stages));
+            out.push(task_line(task, depth, render));
             out.extend(below(task).map(|line| aligned_below(task, depth, &line)));
         });
     }
@@ -285,25 +287,17 @@ fn snippet(text: &str, style: &Style) -> String {
         .collect()
 }
 
-pub fn task_line(
-    task: &Task,
-    today: NaiveDate,
-    depth: usize,
-    style: &Style,
-    stages: &StageNames,
-) -> String {
-    task_line_under(task, None, today, depth, style, stages)
+pub fn task_line(task: &Task, depth: usize, render: &Render) -> String {
+    task_line_under(task, None, depth, render)
 }
 
 /// [`task_line`], with the title of the task's `parent`, dimmed, before its own.
-fn task_line_under(
-    task: &Task,
-    parent: Option<&str>,
-    today: NaiveDate,
-    depth: usize,
-    style: &Style,
-    stages: &StageNames,
-) -> String {
+fn task_line_under(task: &Task, parent: Option<&str>, depth: usize, render: &Render) -> String {
+    let Render {
+        today,
+        style,
+        stages,
+    } = *render;
     let indent = "    ".repeat(depth);
     let title = escape_line(&task.title);
     let (check, mut title) = if task.is_completed() {
@@ -457,6 +451,25 @@ pub(crate) mod tests {
         Style { color: false }
     }
 
+    /// A [`Render`] of `today` without colors or stage names.
+    pub(crate) fn plain_render(today: NaiveDate) -> Render<'static> {
+        render_with(today, Style { color: false })
+    }
+
+    /// [`plain_render`], with colors.
+    fn color_render(today: NaiveDate) -> Render<'static> {
+        render_with(today, Style { color: true })
+    }
+
+    fn render_with(today: NaiveDate, style: Style) -> Render<'static> {
+        // Leaked: the few bytes of a test's style, so a `Render` needs no owner.
+        Render {
+            today,
+            style: Box::leak(Box::new(style)),
+            stages: Box::leak(Box::new(StageNames::default())),
+        }
+    }
+
     #[test]
     fn task_detail_aligns_its_fields() {
         let task = Task {
@@ -482,7 +495,7 @@ pub(crate) mod tests {
             blocks: Vec::new(),
         };
         let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
-        let detail = task_detail(&task, "foo", &[], today, &plain(), &StageNames::default());
+        let detail = task_detail(&task, "foo", &[], &plain_render(today));
         assert!(
             detail.contains("\nid       00000000-0000-0000-0000-000000000000\n"),
             "{detail}"
@@ -525,12 +538,9 @@ pub(crate) mod tests {
     fn task_detail_ends_with_its_comments() {
         let mut task = standup_task("t", ProjectId::from_uuid(Uuid::nil()));
         let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
-        assert!(
-            !task_detail(&task, "foo", &[], today, &plain(), &StageNames::default())
-                .contains("Comments")
-        );
+        assert!(!task_detail(&task, "foo", &[], &plain_render(today)).contains("Comments"));
         task.comments = vec![comment(1, "first"), comment(2, "second")];
-        let detail = task_detail(&task, "foo", &[], today, &plain(), &StageNames::default());
+        let detail = task_detail(&task, "foo", &[], &plain_render(today));
         let (_, comments) = detail.split_once("\n\nComments\n000001  ").unwrap();
         assert!(comments.ends_with("\n  second"), "{detail}");
     }
@@ -568,17 +578,11 @@ pub(crate) mod tests {
             label("ui", Rgb::new(0xfb, 0xca, 0x04), ""),
         ];
         let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
-        let line = task_line(&task, today, 0, &plain(), &StageNames::default());
+        let line = task_line(&task, 0, &plain_render(today));
         assert!(line.ends_with(" fix it [type/bug] [ui] ≡"), "{line}");
 
         // A pill in the label's color, with the text color that contrasts with it.
-        let colored = task_line(
-            &task,
-            today,
-            0,
-            &Style { color: true },
-            &StageNames::default(),
-        );
+        let colored = task_line(&task, 0, &color_render(today));
         assert!(
             colored.contains("\x1b[38;2;255;255;255;48;2;83;25;231m type/bug \x1b[0m"),
             "{colored:?}"
@@ -593,32 +597,18 @@ pub(crate) mod tests {
     fn task_lines_mark_notes_and_comments_after_the_title() {
         let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
         let mut task = standup_task("fix it", ProjectId::from_uuid(Uuid::nil()));
-        let colored = |task: &Task| {
-            task_line(
-                task,
-                today,
-                0,
-                &Style { color: true },
-                &StageNames::default(),
-            )
-        };
+        let colored = |task: &Task| task_line(task, 0, &color_render(today));
         // No mark adds no escape codes either: the line ends right after the title.
-        assert!(task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it"));
+        assert!(task_line(&task, 0, &plain_render(today)).ends_with(" fix it"));
         assert!(colored(&task).ends_with(" fix it"), "{:?}", colored(&task));
 
         task.comments = vec![comment(1, "seen")];
-        assert!(
-            task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it ❝")
-        );
+        assert!(task_line(&task, 0, &plain_render(today)).ends_with(" fix it ❝"));
         assert!(colored(&task).ends_with(" fix it\x1b[2m ❝\x1b[0m"));
         task.notes_md = "why".into();
-        assert!(
-            task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it ≡ ❝")
-        );
+        assert!(task_line(&task, 0, &plain_render(today)).ends_with(" fix it ≡ ❝"));
         task.comments.clear();
-        assert!(
-            task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it ≡")
-        );
+        assert!(task_line(&task, 0, &plain_render(today)).ends_with(" fix it ≡"));
     }
 
     #[test]
@@ -636,13 +626,9 @@ pub(crate) mod tests {
             state: LinkState::Open,
             name: String::new(),
         }];
-        assert!(
-            task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it ⎇")
-        );
+        assert!(task_line(&task, 0, &plain_render(today)).ends_with(" fix it ⎇"));
         task.notes_md = "why".into();
-        assert!(
-            task_line(&task, today, 0, &plain(), &StageNames::default()).ends_with(" fix it ≡ ⎇")
-        );
+        assert!(task_line(&task, 0, &plain_render(today)).ends_with(" fix it ≡ ⎇"));
     }
 
     pub(crate) fn standup_task(title: &str, project: ProjectId) -> Task {
@@ -682,37 +668,17 @@ pub(crate) mod tests {
             ..standup_task(HOSTILE_TITLE, ProjectId::from_uuid(Uuid::nil()))
         };
 
-        let line = task_line_under(
-            &task,
-            Some("par\u{1b}[8ment"),
-            today,
-            0,
-            &plain(),
-            &StageNames::default(),
-        );
+        let line = task_line_under(&task, Some("par\u{1b}[8ment"), 0, &plain_render(today));
         assert!(
             line.ends_with(&format!("par\\u{{1b}}[8ment › {ESCAPED_TITLE} ≡")),
             "{line}"
         );
         // With colors, the only escape sequences are the ones the style adds.
-        let colored = task_line(
-            &task,
-            today,
-            0,
-            &Style { color: true },
-            &StageNames::default(),
-        );
+        let colored = task_line(&task, 0, &color_render(today));
         assert!(colored.contains(ESCAPED_TITLE), "{colored:?}");
         assert!(!colored.contains("\u{1b}]") && !colored.contains('\u{7}'));
 
-        let detail = task_detail(
-            &task,
-            "pro\u{1b}[2Jject",
-            &[],
-            today,
-            &plain(),
-            &StageNames::default(),
-        );
+        let detail = task_detail(&task, "pro\u{1b}[2Jject", &[], &plain_render(today));
         assert!(detail.contains("\nproject  pro\\u{1b}[2Jject"), "{detail}");
         // Line breaks and tabs stay in the notes; the rest is escaped.
         assert!(

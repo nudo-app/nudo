@@ -37,7 +37,15 @@ impl Ctx<'_> {
                 new_remote,
                 service,
                 name,
-            } => self.remote_add(task, url, service.clone(), *new_remote, name.clone()),
+            } => {
+                let body = AddLink {
+                    url: url.clone(),
+                    service: service.clone(),
+                    new_remote: *new_remote,
+                    name: name.clone(),
+                };
+                self.remote_add(task, &body)
+            }
             RemoteAction::Rm { task, links } => {
                 self.remote_rm_to(&mut io::stdout().lock(), task, links)
             }
@@ -55,7 +63,7 @@ impl Ctx<'_> {
                     }
                     let lines: Vec<String> = tasks
                         .iter()
-                        .map(|task| output::task_line(task, self.today, 0, &self.style, &stages))
+                        .map(|task| output::task_line(task, 0, &self.render(&stages)))
                         .collect();
                     lines.join("\n")
                 })
@@ -63,27 +71,14 @@ impl Ctx<'_> {
         }
     }
 
-    fn remote_add(
-        &self,
-        task: &str,
-        url: &str,
-        service: Option<String>,
-        new_remote: bool,
-        name: Option<String>,
-    ) -> Result<()> {
+    fn remote_add(&self, task: &str, body: &AddLink) -> Result<()> {
         // A server below the level would ignore the name without a word.
-        if name.is_some() {
+        if body.name.is_some() {
             self.client.require_api_version(API_VERSION_LINK_NAMES)?;
         }
         // Asked for first, for its title, and so the link lands on the task found.
         let task = self.client.task(task)?;
-        let body = AddLink {
-            url: url.to_string(),
-            service,
-            new_remote,
-            name,
-        };
-        let link = self.client.add_link(&task.id.to_string(), &body)?;
+        let link = self.client.add_link(&task.id.to_string(), body)?;
         // Another task may link the item too (ADR 0094): name them. A server below that
         // level cannot have shared it, and the note is not worth failing a link that was made.
         let others = if self.json
@@ -95,7 +90,7 @@ impl Ctx<'_> {
             Vec::new()
         } else {
             self.client
-                .tasks_for_url(url, body.service.as_deref())
+                .tasks_for_url(&body.url, body.service.as_deref())
                 .map(|tasks| tasks.into_iter().filter(|t| t.id != task.id).collect())
                 .unwrap_or_default()
         };

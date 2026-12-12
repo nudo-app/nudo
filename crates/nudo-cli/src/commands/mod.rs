@@ -32,7 +32,7 @@ use crate::client::Client;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::output::stage::StageNames;
-use crate::output::{self, JsonLayout, JsonOutput, Style};
+use crate::output::{self, JsonLayout, JsonOutput, Render, Style};
 use crate::tui;
 
 /// `nudo stop`: whether a local nudod was running and stopped.
@@ -156,6 +156,15 @@ impl Ctx<'_> {
                 )
             })
             .collect())
+    }
+
+    /// What the text output of tasks needs, with the stage names it was given.
+    pub(crate) fn render<'a>(&'a self, stages: &'a StageNames) -> Render<'a> {
+        Render {
+            today: self.today,
+            style: &self.style,
+            stages,
+        }
     }
 
     /// What the stages of `tasks` are called in their projects: one `projects()` call, and
