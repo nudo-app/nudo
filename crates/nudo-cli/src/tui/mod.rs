@@ -38,7 +38,7 @@ use runtime::load::Load;
 use runtime::msg::Background;
 pub use runtime::worker::FindHome;
 use runtime::worker::Worker;
-use runtime::{follow, live, opener, settings, state};
+use runtime::{follow, live, opener, settings, state, terminal_colours};
 #[cfg(test)]
 use shared::effect::Effect;
 use shared::effect::InEditor;
@@ -65,7 +65,7 @@ pub fn run(
     }
     app.set_load_state(LoadState::Loading);
     let ground = config.tui_background()?;
-    let (detected, answer) = Theme::detect_terminal();
+    let (detected, answer) = terminal_colours::detect_terminal();
     app.set_theme(Theme::for_terminal(detected, &loaded, ground));
     settings::apply_flags(&mut app, config);
     let density = config.tui_density()?;
@@ -350,7 +350,7 @@ impl Io for Tty<'_> {
         if !self.answers || (idle && self.over_ssh) {
             return None;
         }
-        let answer = shared::theme::Theme::ask_terminal();
+        let answer = terminal_colours::ask_terminal();
         // Only a terminal that cannot answer is given up on; a slow one is `Late`.
         if answer == TerminalAnswer::Silent {
             self.answers = false;

@@ -1,6 +1,6 @@
 # 0035. The TUI's role folders are layers
 
-- Status: Accepted
+- Status: Accepted; amended by [0141](0141-what-the-tui-state-may-ask-the-system.md) §1 to §3
 - Date: 2026-11-15
 
 ## Context

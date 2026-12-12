@@ -183,3 +183,4 @@ What follows, good and bad, including what is not built yet.
 | [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md) | The new task is typed in a draft row of the list where it will appear | 2026-12-12 | Accepted, amended by 0139; amends 0042, 0043, 0044 and 0130 |
 | [0139](0139-the-new-subtask-is-typed-in-a-draft-row-of-the-detail.md) | The new subtask is typed in a draft row of the detail | 2026-12-12 | Accepted; amends 0138; amended by 0140 |
 | [0140](0140-the-subtask-draft-goes-where-the-subtask-lands-and-closes-once-saved.md) | The subtask draft goes where the subtask lands and closes once saved | 2026-12-12 | Accepted; amends 0139 |
+| [0141](0141-what-the-tui-state-may-ask-the-system.md) | What the TUI's state may ask the system | 2026-12-12 | Accepted; amends 0035 and 0080 |

@@ -1,6 +1,6 @@
 # 0080. Local paths that exist are `file://` links
 
-- Status: Accepted
+- Status: Accepted; amended by [0141](0141-what-the-tui-state-may-ask-the-system.md) §3
 - Date: 2026-12-06
 
 ## Context

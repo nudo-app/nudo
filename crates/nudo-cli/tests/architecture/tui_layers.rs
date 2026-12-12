@@ -1,6 +1,6 @@
 //! The TUI's role folders are layers (ADR 0035; ARCHITECTURE.md, "Rules and budgets"): a
 //! module imports from its own folder and from the folders its row of [`LAYERS`] allows,
-//! and only the runtime talks to the outside world ([`OUTSIDE_WORLD`]).
+//! and only the runtime talks to the outside world ([`OUTSIDE_WORLD`], [`DISK_METHODS`]; ADR 0141).
 //!
 //! Each file's layer is read from the folder it sits in, as in `view.rs`, so a new file is
 //! checked from the day it is added. Every `use` (its `{…}` groups expanded) and every path
@@ -34,14 +34,44 @@ const LAYERS: &[(&str, &[&str])] = &[
 ];
 
 /// The paths that reach the outside world, which only the runtime and the root may name:
-/// the server, the network, files and processes.
+/// the server, the network, files, processes, the environment and the terminal (ADR 0141).
 const OUTSIDE_WORLD: &[&[&str]] = &[
     &["crate", "client"],
     &["ureq"],
     &["std", "fs"],
     &["std", "process"],
     &["std", "net"],
+    &["std", "env"],
+    &["terminal_colorsaurus"],
 ];
+
+/// The methods that ask the disk about a path, searched as `.name(`: outside the runtime
+/// they are as much the outside world as `std::fs` (ADR 0141).
+const DISK_METHODS: &[&str] = &[
+    "canonicalize",
+    "exists",
+    "try_exists",
+    "metadata",
+    "symlink_metadata",
+    "is_file",
+    "is_dir",
+    "is_symlink",
+    "read_dir",
+    "read_link",
+];
+
+/// The files outside the runtime that may call [`DISK_METHODS`], as a written exception of
+/// ADR 0141: `App::resolve_local_paths` looks up the local paths of notes on the main thread.
+const DISK_EXCEPTIONS: &[&str] = &["app/local_paths.rs"];
+
+/// The disk methods called in `code`, one statement of source: each name found as `.name(`.
+fn disk_calls(code: &str) -> Vec<&'static str> {
+    DISK_METHODS
+        .iter()
+        .copied()
+        .filter(|name| code.contains(&format!(".{name}(")))
+        .collect()
+}
 
 /// The layer of the file at `relative`, a path relative to `tui/`: its first folder, or
 /// `app` for `app.rs`; [`ROOT`] for `mod.rs`; `None` for the TUI's tests.
@@ -259,6 +289,16 @@ fn layer_violations(files: &[(String, String)]) -> Vec<String> {
                 .iter()
                 .flat_map(|reach| reach_violations(path, from, reach)),
         );
+        if from != ROOT && from != "runtime" && !DISK_EXCEPTIONS.contains(&path.as_str()) {
+            for (number, code) in statements(src) {
+                for name in disk_calls(&code) {
+                    violations.push(format!(
+                        "{path}:{number} asks the disk with `.{name}(`: only runtime/ talks to \
+                         files; see ADR 0141 for the one exception"
+                    ));
+                }
+            }
+        }
     }
     violations
 }
@@ -289,7 +329,7 @@ fn reach_violations(path: &str, from: &str, reach: &Reach) -> Vec<String> {
     if from != ROOT && from != "runtime" && reaches_outside(target) {
         violations.push(format!(
             "{path}:{number} reaches the outside world with `{code}`: only runtime/ talks to \
-             the server, the network, files and processes"
+             the server, the network, files, processes, the environment and the terminal"
         ));
     }
     violations
@@ -448,6 +488,7 @@ use super::super::super::client::Client;
 fn f() {
     std::process::Command::new(\"open\");
     let s = ureq_free::x();
+    let v = std::env::var(\"X\");
 }
 ";
     let violations = layer_violations(&owned(&[
@@ -458,6 +499,7 @@ fn f() {
             "view/c.rs",
             "use std::net::TcpStream;\nuse std::io::Write;\n",
         ),
+        ("view/d.rs", "use terminal_colorsaurus::QueryOptions;\n"),
     ]));
     let lines: Vec<&str> = violations
         .iter()
@@ -470,7 +512,9 @@ fn f() {
             "app/a.rs:2",
             "app/a.rs:3",
             "app/a.rs:5",
-            "view/c.rs:1"
+            "app/a.rs:7",
+            "view/c.rs:1",
+            "view/d.rs:1"
         ]
     );
     assert!(
@@ -478,6 +522,36 @@ fn f() {
             .iter()
             .all(|v| v.contains("reaches the outside world"))
     );
+}
+
+#[test]
+fn layer_check_catches_disk_methods_outside_the_runtime() {
+    let calls = "\
+fn f(p: &Path) {
+    let a = p.canonicalize();
+    let b = p.exists();
+    let c = p.exists_in(\"x\");
+    let d = metadata(p);
+}
+";
+    let tested = "\
+#[cfg(test)]
+mod tests {
+    fn g(p: &Path) {
+        p.exists();
+    }
+}
+";
+    let violations = layer_violations(&owned(&[
+        ("app/a.rs", calls),
+        ("app/local_paths.rs", calls),
+        ("runtime/b.rs", calls),
+        ("mod.rs", calls),
+        ("app/c.rs", tested),
+    ]));
+    assert_eq!(violations.len(), 2, "{violations:#?}");
+    assert!(violations[0].starts_with("app/a.rs:2 asks the disk with `.canonicalize(`"));
+    assert!(violations[1].starts_with("app/a.rs:3 asks the disk with `.exists(`"));
 }
 
 #[test]

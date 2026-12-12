@@ -2,7 +2,6 @@
 //! of colour come from the theme (`crate::theme`); this decides which one a terminal gets.
 
 use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
 
 use nudo_core::color::text_color;
 use nudo_core::config::Background;
@@ -163,27 +162,6 @@ impl Theme {
     #[cfg(test)]
     fn styles_ptr(self) -> *const Styles {
         self.styles
-    }
-
-    /// Asks the terminal for its colors, and the environment for how many it shows, with
-    /// what it answered; a dark terminal when it did not tell.
-    pub fn detect_terminal() -> (Self, TerminalAnswer) {
-        let answer = Self::ask_terminal();
-        let theme = match answer {
-            TerminalAnswer::Colours(theme) => theme,
-            TerminalAnswer::Silent | TerminalAnswer::Late | TerminalAnswer::Garbled => {
-                Self::new(false, truecolor())
-            }
-        };
-        (theme, answer)
-    }
-
-    /// What the terminal answers when asked for its colours.
-    pub fn ask_terminal() -> TerminalAnswer {
-        let mut options = terminal_colorsaurus::QueryOptions::default();
-        // Terminals that cannot answer are told apart at once; this only bounds a slow link.
-        options.timeout = Duration::from_millis(300);
-        answer_of(terminal_colorsaurus::color_palette(options), truecolor())
     }
 
     /// A color of the theme as this terminal shows it: a hex color of a theme becomes the
@@ -522,28 +500,7 @@ impl Theme {
     }
 }
 
-/// What the terminal's answer to the question for its colours says (ADR 0110): a timeout
-/// is [`TerminalAnswer::Late`], not silence, because the answer may only be slow (and
-/// `UnsupportedTerminal` already tells the terminals that cannot answer, as the `DA1` that
-/// comes after the question answers at once).
-fn answer_of(
-    result: Result<terminal_colorsaurus::ColorPalette, terminal_colorsaurus::Error>,
-    truecolor: bool,
-) -> TerminalAnswer {
-    use terminal_colorsaurus::Error;
-    match result {
-        Ok(palette) => {
-            let light = palette.theme_mode() == terminal_colorsaurus::ThemeMode::Light;
-            let theme = Theme::new(light, truecolor);
-            TerminalAnswer::Colours(theme.with_background(palette.background.scale_to_8bit()))
-        }
-        Err(Error::Timeout(_)) => TerminalAnswer::Late,
-        Err(Error::Parse(_)) => TerminalAnswer::Garbled,
-        Err(_) => TerminalAnswer::Silent,
-    }
-}
-
-/// What a terminal answers when asked for its colours (see [`Theme::ask_terminal`]).
+/// What a terminal answers when asked for its colours (see `runtime/terminal_colours.rs`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TerminalAnswer {
     /// Its mode and background.
@@ -557,29 +514,11 @@ pub enum TerminalAnswer {
     Garbled,
 }
 
-/// Whether the environment says the terminal shows 24-bit colour.
-fn truecolor() -> bool {
-    std::env::var("COLORTERM").is_ok_and(|v| v == "truecolor" || v == "24bit")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const SELECTION: f32 = 0.14;
-
-    #[test]
-    fn a_timeout_is_a_late_answer_and_a_broken_terminal_is_silent() {
-        use terminal_colorsaurus::Error;
-        let answer = |error| answer_of(Err(error), true);
-        assert_eq!(
-            answer(Error::Timeout(Duration::from_millis(300))),
-            TerminalAnswer::Late
-        );
-        assert_eq!(answer(Error::Parse(b"x".to_vec())), TerminalAnswer::Garbled);
-        let io = std::io::Error::other("broken pipe");
-        assert_eq!(answer(Error::Io(io)), TerminalAnswer::Silent);
-    }
 
     #[test]
     fn a_hex_colour_of_a_theme_is_the_nearest_of_the_256_without_truecolor() {
