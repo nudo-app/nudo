@@ -108,11 +108,13 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         height: footer.height().min(band_area.height.saturating_sub(1)),
         ..band_area
     };
+    let mut preview = None;
     if let Some(props) = dashboard_props(app) {
         // The dashboard covers the header and the panels, so nothing of them can be clicked.
         let dashboard = Dashboard::new(props);
         map.dashboard_close = Some(dashboard.close_button(main));
         map.dashboard_tabs = dashboard.tab_buttons(main);
+        preview = dashboard.preview_area(main);
         dashboard.render(main, frame.buffer_mut());
     } else {
         let [header_area, body] =
@@ -148,7 +150,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     }
     footer.render(footer_area, frame.buffer_mut());
     // A popup darkens what is behind it, which it holds the keys of.
-    if app.modal().is_popup() {
+    if app.modal().dims_behind() {
         dim_behind(frame.buffer_mut(), screen, theme);
     }
     match app.modal() {
@@ -166,7 +168,8 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
             map.popup = Some(drawn.popup);
         }
         Modal::Pick(picker) => {
-            let (first, popup) = picker.render(frame, screen, theme);
+            let room = picker.room(screen, preview);
+            let (first, popup) = picker.render(frame, room, theme);
             map.picker_scroll = Some(first);
             map.popup = Some(popup);
         }

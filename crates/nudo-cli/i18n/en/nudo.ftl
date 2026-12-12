@@ -791,6 +791,9 @@ tui-picker-no-match = No match
 # Title of the picker that moves a task; `$title` is the task's title.
 tui-picker-move-title = Move “{ $title }”
 tui-picker-move-hint = enter move · esc cancel
+tui-picker-theme-title = Theme
+tui-picker-theme-hint = enter set · esc restore
+tui-picker-theme-note = ◐ dark · ◑ light · no mark: follows the terminal
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = No parent task
 tui-picker-has-subtasks = Has subtasks, so it cannot go under another task

@@ -1,0 +1,45 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "80x41: the list of themes over the settings tab at 80x41, with the preview below it"
+---
+| « nudo [git] (/srv/code/nudo)                                                  |
+| ╭──────────╮                                                                   |
+| │ Settings │  Stats    Labels    Factory    About                              |
+|─┘          └───────────────────────────────────────────────────────────────────|
+|  These settings apply to every project.                                        |
+|                                                                                |
+|   Icons    Theme                                                esc            |
+| ▸ Theme                                                                        |
+|   Backgro  search                                                              |
+|   Density                                                                      |
+|   Key hin    default                                                           |
+|   Languag  ◐ catppuccin-mocha                                                  |
+|   Comment  ◑ catppuccin-latte                                                  |
+|   Server   ◐ dark · ◑ light · no mark: follows the terminal                    |
+|   Automat                                                                      |
+|   Backups  enter set   esc restore                                             |
+|   Backups                                                                      |
+|   Daily backups for (days)    30                                               |
+|   Wait before a backup (s)    300                                              |
+|   Start nudod                 on                                               |
+|                                                                                |
+|  The colors of the TUI.                                                        |
+|                                                                                |
+|    ○ A normal task                                                             |
+|  ▌ ○ The selected task                                                         |
+|    ◉ A done task                                                               |
+|    ○ An overdue task                                                           |
+|      ◷ 16 Oct                                                                  |
+|    ○ A task due today                                                          |
+|      ◷ today                                                                   |
+|    ○ A task in progress                                                        |
+|      ϟ in progress ◷ today  design                                             |
+|                                                                                |
+|  Bold, italic and code                                                         |
+|  • A list item                                                                 |
+|  • A quote                                                                     |
+|  A comment on the selected task                                                |
+|   A popup band   pill                                                          |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  tab tabs  ↑↓ navigate  ←→ change  esc close                                   |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

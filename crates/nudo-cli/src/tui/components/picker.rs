@@ -17,6 +17,9 @@ use crate::tui::shared::keymap::PAGE_LINES;
 use crate::tui::shared::text::{to_u16, truncate, wrap};
 use crate::tui::shared::theme::Theme;
 
+/// Rows the popup that previews needs above the sample; with fewer it covers the screen.
+const MIN_PREVIEW_POPUP: u16 = 8;
+
 /// Where the picker can send a task. The variants are in the order the popup lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Destination {
@@ -30,6 +33,9 @@ pub enum Destination {
     Task(TaskId),
     /// Another stage of the project, or none: where the tasks of a stage that is deleted go.
     Stage(Option<StageId>),
+    /// The theme at this place of the Settings tab's themes, which has no place to go to:
+    /// choosing it sets it.
+    Theme(usize),
 }
 
 impl Destination {
@@ -41,6 +47,7 @@ impl Destination {
             Self::Project(_) => 2,
             Self::Task(_) => 3,
             Self::Stage(_) => 4,
+            Self::Theme(_) => 5,
         }
     }
 }
@@ -60,6 +67,9 @@ pub enum Purpose {
         /// The name the stage is shown by.
         name: String,
     },
+    /// Set the theme chosen, which is applied as the selection moves and put back on
+    /// `Esc` (ADR 0134).
+    Theme,
 }
 
 /// A candidate with the text it shows and that text folded, both worked out when the
@@ -148,6 +158,32 @@ impl Picker {
         &self.purpose
     }
 
+    /// Whether it previews what it chooses on the screen behind it, which it leaves lit.
+    pub fn previews(&self) -> bool {
+        self.purpose == Purpose::Theme
+    }
+
+    /// Where it is drawn on `screen`: the popup that previews a theme stays above `sample`,
+    /// where the theme is shown, to leave it in sight, as far as there are
+    /// [`MIN_PREVIEW_POPUP`] rows for it; any other takes the whole screen.
+    pub fn room(&self, screen: Rect, sample: Option<Rect>) -> Rect {
+        match sample.filter(|_| self.previews()) {
+            Some(below) if below.y.saturating_sub(screen.y) >= MIN_PREVIEW_POPUP => Rect {
+                height: below.y.saturating_sub(screen.y),
+                ..screen
+            },
+            _ => screen,
+        }
+    }
+
+    /// Selects `target`, if it matches the query, as when the picker opens on the choice in
+    /// use.
+    pub fn select(&mut self, target: Destination) {
+        if let Some(at) = self.matched.iter().position(|(t, _)| *t == target) {
+            self.selected = at;
+        }
+    }
+
     #[cfg(test)]
     pub fn query(&self) -> &str {
         &self.query
@@ -182,7 +218,6 @@ impl Picker {
     }
 
     /// The selected match, `None` when nothing matches.
-    #[cfg(test)]
     pub fn selected(&self) -> Option<Destination> {
         let at = self.selected.min(self.matched.len().saturating_sub(1));
         self.matched.get(at).map(|(target, _)| *target)
@@ -324,6 +359,7 @@ impl Picker {
                 ),
                 fl!("tui-picker-stage-hint"),
             ),
+            Purpose::Theme => (fl!("tui-picker-theme-title"), fl!("tui-picker-theme-hint")),
             Purpose::DependOn { title, .. } => (
                 fl!(
                     "tui-picker-depend-title",
@@ -788,6 +824,28 @@ mod tests {
     }
 
     #[test]
+    fn a_picker_of_themes_previews_and_opens_on_the_one_in_use() {
+        let targets = ["◐ nord", "◑ paper", "  mono"]
+            .into_iter()
+            .enumerate()
+            .map(|(at, name)| (Destination::Theme(at), name.to_string()))
+            .collect();
+        let mut p = Picker::new(Purpose::Theme, targets);
+        assert!(p.previews());
+        assert_eq!(p.selected(), Some(Destination::Theme(0)));
+        p.select(Destination::Theme(2));
+        assert_eq!(p.selected(), Some(Destination::Theme(2)));
+        // What is typed narrows the list, and the mark is part of what it matches.
+        type_text(&mut p, "◑");
+        assert_eq!(p.selected(), Some(Destination::Theme(1)));
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(Destination::Theme(1))
+        );
+        assert_eq!(press(&mut p, KeyCode::Esc), Outcome::Cancel);
+    }
+
+    #[test]
     fn rename_names_each_kind_of_destination_again() {
         let mut p = destinations();
         p.rename(|destination| match destination {
@@ -796,6 +854,7 @@ mod tests {
             Destination::Project(_) => "renamed".into(),
             Destination::Task(_) => "task".into(),
             Destination::Stage(_) => "stage".into(),
+            Destination::Theme(_) => "theme".into(),
         });
         assert_eq!(
             names(&p),

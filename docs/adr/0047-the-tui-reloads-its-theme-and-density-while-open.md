@@ -1,6 +1,6 @@
 # 0047. The TUI reloads its theme and its density while it is open
 
-- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); amended by [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) (`tui.icons` reloads too) and [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) (`tui.blink`, `tui.stage_pill`, `tui.key_hints`, `author`) and [0092](0092-the-tui-changes-its-language-while-it-is-open.md) (`lang`) and [0110](0110-the-tui-follows-the-terminal-and-a-late-answer-is-never-a-key.md) (the terminal is queried again)
+- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); amended by [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) (`tui.icons` reloads too) and [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) (`tui.blink`, `tui.stage_pill`, `tui.key_hints`, `author`) and [0092](0092-the-tui-changes-its-language-while-it-is-open.md) (`lang`) and [0110](0110-the-tui-follows-the-terminal-and-a-late-answer-is-never-a-key.md) (the terminal is queried again) and [0134](0134-the-theme-row-opens-a-searchable-list-that-previews.md) (the open TUI draws the theme under the picker's selection)
 - Date: 2026-11-17
 
 ## Context

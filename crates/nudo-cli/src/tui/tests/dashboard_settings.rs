@@ -6,8 +6,9 @@ use super::screens::{assert_screen, standard};
 use super::*;
 use crate::error::Error;
 use crate::tui::app::{InputKind, Modal};
+use crate::tui::components::picker::Destination;
 use crate::tui::runtime::write;
-use crate::tui::shared::settings::{Entry, RemoteRow, Setting, Snapshot};
+use crate::tui::shared::settings::{Entry, RemoteRow, Setting, Snapshot, ThemeChoice};
 
 fn entry(value: &str, source: Source) -> Entry {
     Entry {
@@ -195,10 +196,172 @@ fn right_and_left_save_the_next_and_the_previous_theme_and_h_l_do_not() {
     focus(&mut f, Setting::Theme);
     assert_eq!(f.press(KeyCode::Right), Some(save("tui.theme", "mono")));
     assert_eq!(f.press(KeyCode::Char('l')), None);
-    assert_eq!(f.press(KeyCode::Enter), Some(save("tui.theme", "mono")));
     assert_eq!(f.press(KeyCode::Char(' ')), Some(save("tui.theme", "mono")));
     assert_eq!(f.press(KeyCode::Left), Some(save("tui.theme", "paper")));
     assert_eq!(f.press(KeyCode::Char('h')), None);
+}
+
+/// The snapshot with three themes that load, the first in use, to preview them: the default
+/// one, which follows the terminal, a dark one and a light one.
+fn themed() -> Snapshot {
+    let choice = |name: &str| ThemeChoice {
+        name: name.into(),
+        loaded: Some(crate::theme::load(None, crate::theme::Source::Name(name)).unwrap()),
+    };
+    Snapshot {
+        themes: ["default", "catppuccin-mocha", "catppuccin-latte"]
+            .map(choice)
+            .into(),
+        ..snapshot()
+    }
+}
+
+/// The settings tab on the Theme row of `snapshot`, with the list of themes open.
+fn picking(snapshot: Snapshot) -> Fixture {
+    let mut f = standard(80, 41);
+    f.press(KeyCode::Char('p'));
+    f.press(KeyCode::Char('1'));
+    f.app.set_settings(snapshot);
+    focus(&mut f, Setting::Theme);
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert!(matches!(f.app.modal(), Modal::Pick(p) if p.previews()));
+    f
+}
+
+#[test]
+fn enter_on_the_theme_row_opens_the_list_on_the_theme_in_use_with_a_mark_for_its_mode() {
+    let mut f = picking(themed());
+    let screen = f.screen();
+    assert!(screen.contains("  default"), "{screen}");
+    assert!(screen.contains("◐ catppuccin-mocha"), "{screen}");
+    assert!(screen.contains("◑ catppuccin-latte"), "{screen}");
+    assert!(screen.contains(&fl!("tui-picker-theme-note")), "{screen}");
+    let Modal::Pick(picker) = f.app.modal() else {
+        panic!("a picker");
+    };
+    assert_eq!(picker.selected(), Some(Destination::Theme(0)));
+    assert!(!f.app.modal().dims_behind());
+    // The arrows still step through the values, so that the keys did not change.
+    f.press(KeyCode::Esc);
+    assert_eq!(
+        f.press(KeyCode::Right),
+        Some(save("tui.theme", "catppuccin-mocha"))
+    );
+}
+
+#[test]
+fn the_list_of_themes_leaves_the_preview_in_sight_and_lit() {
+    let mut f = picking(themed());
+    let screen = f.screen();
+    assert!(screen.contains("A task due today"), "{screen}");
+    assert_screen(
+        "dashboard_settings_theme_picker",
+        "the list of themes over the settings tab at 80x41, with the preview below it",
+        &mut f,
+    );
+}
+
+#[test]
+fn moving_through_the_themes_previews_each_and_esc_puts_the_original_back() {
+    let mut f = picking(themed());
+    assert!(f.app.chrome().preview().is_none());
+    f.press(KeyCode::Down);
+    assert!(f.app.take_retheme());
+    let mocha = crate::theme::load(None, crate::theme::Source::Name("catppuccin-mocha")).unwrap();
+    assert_eq!(f.app.chrome().preview(), Some(&mocha));
+    // Moving off and on again, and typing, preview what is selected.
+    f.press(KeyCode::Up);
+    assert!(f.app.chrome().preview().is_some_and(|l| l != &mocha));
+    for c in "latte".chars() {
+        f.press(KeyCode::Char(c));
+    }
+    let latte = crate::theme::load(None, crate::theme::Source::Name("catppuccin-latte")).unwrap();
+    assert_eq!(f.app.chrome().preview(), Some(&latte));
+    f.app.take_retheme();
+    assert_eq!(f.press(KeyCode::Esc), None);
+    assert!(matches!(f.app.modal(), Modal::None));
+    assert!(f.app.chrome().preview().is_none());
+    assert!(f.app.take_retheme());
+    assert_eq!(f.app.dashboard().settings().theme.value, "default");
+}
+
+#[test]
+fn enter_saves_the_theme_selected_and_the_one_in_use_saves_nothing() {
+    let mut f = picking(themed());
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Down);
+    assert_eq!(
+        f.press(KeyCode::Enter),
+        Some(save("tui.theme", "catppuccin-latte"))
+    );
+    assert!(matches!(f.app.modal(), Modal::None));
+    // It stays drawn until the reload of the config brings it.
+    assert!(f.app.chrome().preview().is_some());
+    let mut reloaded = themed();
+    reloaded.theme = entry("catppuccin-latte", Source::File);
+    f.app.set_settings(reloaded);
+    assert!(f.app.chrome().preview().is_none());
+
+    let mut f = picking(themed());
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert!(matches!(f.app.modal(), Modal::None));
+    assert!(f.app.chrome().preview().is_none());
+}
+
+#[test]
+fn the_list_of_themes_filters_as_one_types() {
+    let mut f = picking(themed());
+    for c in "lat".chars() {
+        f.press(KeyCode::Char(c));
+    }
+    let Modal::Pick(picker) = f.app.modal() else {
+        panic!("a picker");
+    };
+    assert_eq!(
+        picker.matches(),
+        [(Destination::Theme(2), "◑ catppuccin-latte".to_string())]
+    );
+    f.press(KeyCode::Char('z'));
+    let Modal::Pick(picker) = f.app.modal() else {
+        panic!("a picker");
+    };
+    assert_eq!(picker.selected(), None);
+    assert!(f.app.chrome().preview().is_none());
+}
+
+fn themed_without_mocha() -> Snapshot {
+    let mut fewer = themed();
+    fewer.themes.remove(1);
+    fewer
+}
+
+#[test]
+fn a_reload_with_the_list_open_keeps_the_preview_and_names_the_themes_again() {
+    let mut f = picking(themed());
+    f.press(KeyCode::Down);
+    let before = f.app.chrome().preview().cloned();
+    assert!(before.is_some());
+    // The themes folder changed: the dark theme is gone from the list.
+    f.app.set_settings(themed_without_mocha());
+    // The selection is on the theme that took its place, and that one is previewed.
+    let latte = crate::theme::load(None, crate::theme::Source::Name("catppuccin-latte")).unwrap();
+    assert_eq!(f.app.chrome().preview(), Some(&latte));
+    // A reload that changes nothing keeps it.
+    f.app.set_settings(themed_without_mocha());
+    assert_eq!(f.app.chrome().preview(), Some(&latte));
+    assert!(matches!(f.app.modal(), Modal::Pick(_)));
+    assert!(f.screen().contains("◑ catppuccin-latte"));
+}
+
+#[test]
+fn a_theme_fixed_by_the_environment_does_not_open_the_list() {
+    let mut fixed = themed();
+    fixed.theme = entry("default", Source::Env);
+    let mut f = opened(fixed);
+    focus(&mut f, Setting::Theme);
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert!(matches!(f.app.modal(), Modal::None));
+    assert!(f.app.chrome().status().is_some());
 }
 
 #[test]

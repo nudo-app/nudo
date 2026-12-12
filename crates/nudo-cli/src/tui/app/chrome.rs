@@ -8,6 +8,7 @@ use nudo_core::config::Density;
 use nudo_core::model::Task;
 
 use super::{App, Focus, Row};
+use crate::theme::Loaded;
 use crate::tui::shared::anim::{self, BlinkPhase};
 use crate::tui::shared::live::Offline;
 use crate::tui::shared::theme::Theme;
@@ -102,6 +103,11 @@ impl Default for Clocks {
 pub struct Chrome {
     /// Colors for the terminal's background and what it can show.
     theme: Theme,
+    /// The theme the picker of themes has under its selection, drawn instead of the one in
+    /// the config until the picker closes (ADR 0134).
+    preview: Option<Loaded>,
+    /// The theme has to be made again: the preview changed.
+    retheme: bool,
     /// Show Nerd Font icons (the `tui.icons` setting).
     icons: bool,
     /// Show the keys of the main view in the footer (the `tui.key_hints` setting).
@@ -129,6 +135,8 @@ impl Chrome {
     pub(super) fn new(server_label: String) -> Self {
         Self {
             theme: Theme::default(),
+            preview: None,
+            retheme: false,
             icons: false,
             key_hints: true,
             density: Density::default(),
@@ -248,6 +256,24 @@ impl Chrome {
 
     pub(super) fn set_theme(&mut self, theme: Theme) {
         self.theme = theme;
+    }
+
+    /// The theme being previewed, if any.
+    pub fn preview(&self) -> Option<&Loaded> {
+        self.preview.as_ref()
+    }
+
+    /// Previews `theme`, or goes back to the one in the config with `None`.
+    pub(super) fn set_preview(&mut self, theme: Option<Loaded>) {
+        if self.preview != theme {
+            self.preview = theme;
+            self.retheme = true;
+        }
+    }
+
+    /// Whether the preview changed since the theme was last made, once.
+    pub(super) fn take_retheme(&mut self) -> bool {
+        std::mem::take(&mut self.retheme)
     }
 
     pub(super) fn set_icons(&mut self, icons: bool) {

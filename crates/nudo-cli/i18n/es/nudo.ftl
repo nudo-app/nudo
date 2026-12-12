@@ -621,6 +621,9 @@ tui-editing-comment =
 tui-picker-no-match = Sin coincidencias
 tui-picker-move-title = Mover “{ $title }”
 tui-picker-move-hint = enter mover · esc cancelar
+tui-picker-theme-title = Tema
+tui-picker-theme-hint = enter fijar · esc restaurar
+tui-picker-theme-note = ◐ oscuro · ◑ claro · sin marca: sigue al terminal
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = Sin tarea principal
 tui-picker-has-subtasks = Tiene subtareas: no puede ir dentro de otra tarea

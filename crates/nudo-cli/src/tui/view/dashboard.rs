@@ -239,14 +239,31 @@ impl Dashboard<'_> {
     }
 }
 
-impl Widget for Dashboard<'_> {
-    fn render(self, area: Rect, buf: &mut Buffer) {
+impl Dashboard<'_> {
+    /// Where the sample of the theme is once the dashboard is drawn in `area`, while the
+    /// Settings tab shows one.
+    pub(in crate::tui) fn preview_area(&self, area: Rect) -> Option<Rect> {
+        self.props
+            .settings
+            .as_ref()?
+            .preview_area(Self::split(area).2)
+    }
+
+    /// The title, the tabs and the body of the dashboard drawn in `area`.
+    fn split(area: Rect) -> (Rect, Rect, Rect) {
         let [title, tabs, body] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(3),
             Constraint::Min(0),
         ])
         .areas(area);
+        (title, tabs, body)
+    }
+}
+
+impl Widget for Dashboard<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        let (title, tabs, body) = Self::split(area);
         let width = usize::from(area.width);
         Paragraph::new(self.props.title_line(width)).render(title, buf);
         Paragraph::new(self.props.tab_lines(width).to_vec()).render(tabs, buf);

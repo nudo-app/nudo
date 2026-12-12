@@ -51,6 +51,13 @@ pub struct Canvas {
     pub text: Rgb,
 }
 
+impl Canvas {
+    /// Whether the background is a light one: the text drawn on it is black.
+    pub fn is_light(self) -> bool {
+        text_color(self.color) == Rgb::BLACK
+    }
+}
+
 impl Loaded {
     /// The styles for a light or a dark terminal.
     pub fn styles(&self, light: bool) -> &Styles {

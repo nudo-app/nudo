@@ -7,6 +7,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::tui::app::{App, Input, InputKind, Modal};
 use crate::tui::components::confirm::Confirm;
+use crate::tui::components::picker::{Destination, Picker, Purpose};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::settings::Setting;
 
@@ -21,6 +22,7 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
             return remove_server(app);
         }
         KeyCode::Enter if app.dashboard().setting().is_text() => return type_in(app),
+        KeyCode::Enter if app.dashboard().setting() == Setting::Theme => return pick_theme(app),
         KeyCode::Right | KeyCode::Char(' ') | KeyCode::Enter => {
             return change(app, 1);
         }
@@ -48,6 +50,28 @@ fn type_in(app: &mut App) -> Option<Effect> {
         _ => InputKind::ServerUrl,
     };
     app.open(Modal::Input(Input::new(kind, &value)));
+    None
+}
+
+/// Opens the list of themes on the one in use, which previews each as the selection moves
+/// (ADR 0134), or says why the theme can't be changed.
+fn pick_theme(app: &mut App) -> Option<Effect> {
+    if let Some(why) = blocked(app) {
+        app.set_status(why, true);
+        return None;
+    }
+    let snapshot = app.dashboard().settings();
+    let targets = (snapshot.themes.iter().enumerate())
+        .map(|(at, theme)| (Destination::Theme(at), theme.label()))
+        .collect();
+    let current = (snapshot.themes.iter())
+        .position(|theme| theme.name == snapshot.theme.value)
+        .map(Destination::Theme);
+    let mut picker = Picker::new(Purpose::Theme, targets).with_note(fl!("tui-picker-theme-note"));
+    if let Some(current) = current {
+        picker.select(current);
+    }
+    app.open(Modal::Pick(picker));
     None
 }
 

@@ -29,13 +29,12 @@ use std::time::Instant;
 
 use chrono::NaiveDate;
 use nudo_core::model::{
-    ProjectId, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount, TaskId, short_id,
+    ProjectId, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount, TaskId,
 };
 use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::KeyEvent;
 
 use super::components::confirm::Confirm;
-use super::components::picker::Destination;
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::theme::Theme;
@@ -246,19 +245,7 @@ impl App {
             open.is_some_and(|(id, _)| self.selected_task().is_some_and(|t| t.id == id));
         let stale = self.data.replace(projects, tasks, older);
         self.local_paths.clear();
-        if let Modal::Pick(picker) = &mut self.modal {
-            picker.rename(|target| match target {
-                Destination::Project(id) => self.data.project_name(id).into_owned(),
-                Destination::Parent(id) | Destination::Task(id) => self
-                    .data
-                    .task(id)
-                    .map_or_else(|| short_id(&id), |t| t.title.clone()),
-                Destination::TopLevel => fl!("tui-picker-no-parent"),
-                Destination::Stage(stage) => {
-                    stage_list::stage_name(&self.data, self.dashboard.project(), stage)
-                }
-            });
-        }
+        self.rename_picker();
         if let Some(home) = self.session.home_project()
             && !self.data.has_project(home)
         {

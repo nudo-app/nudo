@@ -5,6 +5,8 @@
 
 use nudo_core::config::{Background, Density, Source};
 
+use crate::theme::{Canvas, Loaded};
+
 /// A row of the settings tab, in the order they show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Setting {
@@ -184,8 +186,44 @@ pub struct Snapshot {
     pub author_default: String,
     /// Whether nudo starts a local nudod when it needs one: `true` or `false`.
     pub autostart: Entry,
-    /// The names of the themes that load.
-    pub themes: Vec<String>,
+    /// The themes that load, the one in use among them.
+    pub themes: Vec<ThemeChoice>,
+}
+
+/// A theme the Theme row can take: its name and what it looks like, to preview it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThemeChoice {
+    pub name: String,
+    /// `None` for a theme in use that no longer loads, which has nothing to preview.
+    pub loaded: Option<Loaded>,
+}
+
+impl ThemeChoice {
+    /// Whether it is drawn on a light or a dark background of its own; `None` when it has
+    /// none and follows the terminal.
+    pub fn is_light(&self) -> Option<bool> {
+        self.loaded.as_ref()?.background().map(Canvas::is_light)
+    }
+
+    /// The name with its mark in front: `◐` for a dark theme, `◑` for a light one and a
+    /// blank for the rest, so that the names line up.
+    pub fn label(&self) -> String {
+        let mark = match self.is_light() {
+            Some(false) => '◐',
+            Some(true) => '◑',
+            None => ' ',
+        };
+        format!("{mark} {}", self.name)
+    }
+}
+
+impl From<&str> for ThemeChoice {
+    fn from(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            loaded: None,
+        }
+    }
 }
 
 impl Snapshot {
@@ -211,7 +249,7 @@ impl Snapshot {
     /// The values the row can take, in order.
     pub fn choices(&self, setting: Setting) -> Vec<String> {
         match setting {
-            Setting::Theme => self.themes.clone(),
+            Setting::Theme => self.themes.iter().map(|t| t.name.clone()).collect(),
             Setting::Density => Density::ALL.map(|d| d.as_str().to_owned()).to_vec(),
             Setting::Background => Background::ALL.map(|b| b.as_str().to_owned()).to_vec(),
             Setting::Icons => vec![String::new(), "true".to_owned(), "false".to_owned()],

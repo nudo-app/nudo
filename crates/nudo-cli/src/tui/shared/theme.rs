@@ -127,7 +127,7 @@ impl Theme {
         let Some(own) = loaded.background() else {
             return terminal.unpainted_for(Unpainted::NoOwn);
         };
-        let light = text_color(own.color) == Rgb::BLACK;
+        let light = own.is_light();
         let color = |rgb: Rgb| {
             let [r, g, b] = rgb.channels();
             (r, g, b)

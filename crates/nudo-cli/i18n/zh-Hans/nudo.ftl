@@ -575,6 +575,9 @@ tui-editing-comment =
 tui-picker-no-match = 无匹配项
 tui-picker-move-title = 移动“{ $title }”
 tui-picker-move-hint = enter 移动 · esc 取消
+tui-picker-theme-title = 主题
+tui-picker-theme-hint = enter 设置 · esc 还原
+tui-picker-theme-note = ◐ 深色 · ◑ 浅色 · 无标记：跟随终端
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = 无父任务
 tui-picker-has-subtasks = 含有子任务，因此不能移到其他任务之下

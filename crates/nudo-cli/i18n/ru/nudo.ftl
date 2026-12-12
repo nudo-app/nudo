@@ -629,6 +629,9 @@ tui-editing-comment =
 tui-picker-no-match = Нет совпадений
 tui-picker-move-title = Переместить «{ $title }»
 tui-picker-move-hint = enter переместить · esc отмена
+tui-picker-theme-title = Тема
+tui-picker-theme-hint = enter выбрать · esc вернуть
+tui-picker-theme-note = ◐ тёмная · ◑ светлая · без значка: как терминал
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = Без родительской задачи
 tui-picker-has-subtasks = Есть подзадачи, поэтому её нельзя поместить в другую задачу

@@ -18,7 +18,7 @@ use super::server_keys;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::theme::{Loaded, Source};
-use crate::tui::shared::settings::{Entry, RemoteRow, Setting, Snapshot};
+use crate::tui::shared::settings::{Entry, RemoteRow, Setting, Snapshot, ThemeChoice};
 
 const POLL: Duration = Duration::from_millis(250);
 
@@ -79,16 +79,19 @@ pub fn snapshot(config: &Config) -> Snapshot {
     }
     let dir = nudo_core::config::themes_dir();
     let current = config.tui_theme();
-    let mut themes: Vec<String> = crate::theme::list(dir.as_deref())
+    let mut themes: Vec<ThemeChoice> = crate::theme::list(dir.as_deref())
         .unwrap_or_default()
         .into_iter()
-        .map(|t| t.name)
-        .filter(|name| {
-            name == current || crate::theme::load(dir.as_deref(), Source::Name(name)).is_ok()
+        .filter_map(|t| {
+            let loaded = crate::theme::load(dir.as_deref(), Source::Name(&t.name)).ok();
+            (t.name == current || loaded.is_some()).then_some(ThemeChoice {
+                name: t.name,
+                loaded,
+            })
         })
         .collect();
-    if !themes.iter().any(|name| name == current) {
-        themes.push(current.to_owned());
+    if !themes.iter().any(|t| t.name == current) {
+        themes.push(current.into());
     }
     let server = entry(Setting::Server);
     let server_local = crate::autostart::is_local(&server.value);

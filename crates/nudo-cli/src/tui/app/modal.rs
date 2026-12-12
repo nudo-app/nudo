@@ -357,6 +357,11 @@ impl Modal {
         )
     }
 
+    /// Whether the popup darkens what is behind it: not the one that previews a choice there.
+    pub fn dims_behind(&self) -> bool {
+        self.is_popup() && !matches!(self, Self::Pick(picker) if picker.previews())
+    }
+
     /// Whether it is a search typed where it shows, in the header or at the top of the
     /// sidebar, with the panels left to the mouse (ADR 0086, 0125).
     pub fn typed_in_place(&self) -> bool {

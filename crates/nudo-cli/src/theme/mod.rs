@@ -16,7 +16,7 @@ use ratatui::style::{Color, Style};
 
 use file::ThemeFile;
 pub use list::{Entry, list};
-pub use load::{Loaded, Source, load, user_dir};
+pub use load::{Canvas, Loaded, Source, load, user_dir};
 
 /// The embedded default theme.
 const DEFAULT: &str = include_str!("default.toml");

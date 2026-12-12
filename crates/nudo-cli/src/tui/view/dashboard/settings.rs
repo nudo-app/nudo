@@ -302,10 +302,34 @@ impl SettingsBody {
 impl SettingsBody {
     /// The rows, then, under them, the help of the focused row (wrapped, with its margin) and
     /// the glyph sample.
-    pub(in crate::tui) fn render(&self, area: Rect, buf: &mut Buffer) {
+    /// How the body is laid out in `area`: the rows the settings take, the help under
+    /// them, how many rows the help takes, and where the sample goes, if there is room.
+    fn layout(&self, area: Rect, help: &[Line<'_>]) -> (u16, Rect, Option<Rect>) {
         let lines = self.lines();
         let rows = to_u16(lines.len() + 1).min(area.height);
-        Paragraph::new(lines).render(area, buf);
+        let below = Rect {
+            x: area.x + 2,
+            y: area.y + rows,
+            width: area.width.saturating_sub(4),
+            height: area.height - rows,
+        };
+        let width = usize::from(below.width);
+        let used: usize = help
+            .iter()
+            .map(|line| wrap_count_hanging(&line.to_string(), width, width).0.max(1))
+            .sum();
+        let top = to_u16(used + 1).min(below.height);
+        let sample = Rect {
+            x: area.x,
+            y: below.y + top,
+            width: area.width,
+            height: below.height - top,
+        };
+        (rows, below, self.preview.is_some().then_some(sample))
+    }
+
+    /// The lines of the help of the row with the focus.
+    fn help_lines(&self) -> Vec<Line<'static>> {
         let theme = self.theme;
         let mut help = vec![Line::styled(self.help.clone(), theme.dim())];
         if self.sample {
@@ -318,31 +342,24 @@ impl SettingsBody {
                 Span::styled(sample, Style::new().fg(theme.accent())),
             ]));
         }
-        let below = Rect {
-            x: area.x + 2,
-            y: area.y + rows,
-            width: area.width.saturating_sub(4),
-            height: area.height - rows,
-        };
-        let width = usize::from(below.width);
-        let used: usize = help
-            .iter()
-            .map(|line| wrap_count_hanging(&line.to_string(), width, width).0.max(1))
-            .sum();
+        help
+    }
+
+    /// Where the sample of the theme is drawn when the body is drawn in `area`.
+    pub(in crate::tui) fn preview_area(&self, area: Rect) -> Option<Rect> {
+        self.layout(area, &self.help_lines()).2
+    }
+
+    pub(in crate::tui) fn render(&self, area: Rect, buf: &mut Buffer) {
+        let lines = self.lines();
+        Paragraph::new(lines).render(area, buf);
+        let help = self.help_lines();
+        let (_, below, sample) = self.layout(area, &help);
         Paragraph::new(help)
             .wrap(Wrap { trim: false })
             .render(below, buf);
-        if let Some(preview) = &self.preview {
-            let top = to_u16(used + 1).min(below.height);
-            preview.render(
-                Rect {
-                    x: area.x,
-                    y: below.y + top,
-                    width: area.width,
-                    height: below.height - top,
-                },
-                buf,
-            );
+        if let (Some(preview), Some(sample)) = (&self.preview, sample) {
+            preview.render(sample, buf);
         }
     }
 }

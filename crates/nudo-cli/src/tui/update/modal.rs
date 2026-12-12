@@ -143,35 +143,71 @@ fn confirm_key(app: &mut App, mut confirm: Confirm<Effect>, key: KeyEvent) -> Op
 /// Hands the key to the picker, then moves the task to the destination chosen or opens the
 /// project, as the picker is for.
 fn pick_key(app: &mut App, mut picker: Picker, key: KeyEvent) -> Option<Effect> {
-    match picker.handle_key(key) {
-        Outcome::Submit(target) => match picker.purpose() {
-            Purpose::Move { id, .. } => match target {
-                Destination::Project(project) => Some(Effect::move_to(app, *id, project)),
-                Destination::Parent(parent) => Some(Effect::reparent(app, *id, Some(parent))),
-                Destination::TopLevel => Some(Effect::reparent(app, *id, None)),
-                // Moving only offers places.
-                Destination::Task(_) | Destination::Stage(_) => None,
-            },
-            Purpose::DependOn { id, .. } => match target {
-                Destination::Task(depends_on) => Some(Effect::AddDependency {
-                    task: *id,
-                    depends_on,
-                }),
-                // Depending only offers tasks.
-                _ => None,
-            },
-            Purpose::StageTasks { project, stage, .. } => match target {
-                Destination::Stage(to) => factory::delete_to(app, *project, *stage, to),
-                // Deleting a stage only offers stages.
-                _ => None,
-            },
-        },
-        Outcome::Cancel => None,
+    let before = picker.selected();
+    let outcome = picker.handle_key(key);
+    if picker.previews() && picker.selected() != before {
+        app.preview_theme(match picker.selected() {
+            Some(Destination::Theme(at)) => Some(at),
+            _ => None,
+        });
+    }
+    match outcome {
+        Outcome::Submit(target) => chosen(app, picker.purpose(), target),
+        Outcome::Cancel => {
+            // Back to the theme in the config.
+            app.preview_theme(None);
+            None
+        }
         Outcome::Consumed | Outcome::Ignored => {
             app.open(Modal::Pick(picker));
             None
         }
     }
+}
+
+/// What choosing `target` does, as the picker is for.
+fn chosen(app: &mut App, purpose: &Purpose, target: Destination) -> Option<Effect> {
+    match purpose {
+        Purpose::Move { id, .. } => match target {
+            Destination::Project(project) => Some(Effect::move_to(app, *id, project)),
+            Destination::Parent(parent) => Some(Effect::reparent(app, *id, Some(parent))),
+            Destination::TopLevel => Some(Effect::reparent(app, *id, None)),
+            // Moving only offers places.
+            Destination::Task(_) | Destination::Stage(_) | Destination::Theme(_) => None,
+        },
+        Purpose::DependOn { id, .. } => match target {
+            Destination::Task(depends_on) => Some(Effect::AddDependency {
+                task: *id,
+                depends_on,
+            }),
+            // Depending only offers tasks.
+            _ => None,
+        },
+        Purpose::StageTasks { project, stage, .. } => match target {
+            Destination::Stage(to) => factory::delete_to(app, *project, *stage, to),
+            // Deleting a stage only offers stages.
+            _ => None,
+        },
+        Purpose::Theme => match target {
+            Destination::Theme(at) => choose_theme(app, at),
+            // Choosing a theme only offers themes.
+            _ => None,
+        },
+    }
+}
+
+/// Saves the theme at `at` of the Settings tab's themes, which stays drawn until the
+/// reload of the config file brings it (ADR 0134). The one in use is left as it is.
+fn choose_theme(app: &mut App, at: usize) -> Option<Effect> {
+    let name = app.dashboard().settings().themes.get(at)?.name.clone();
+    if name == app.dashboard().settings().theme.value {
+        app.preview_theme(None);
+        return None;
+    }
+    Some(Effect::SaveSetting {
+        key: Setting::Theme.key(),
+        value: name,
+    })
 }
 
 /// Pasted text only means something in an input.

@@ -575,6 +575,9 @@ tui-editing-comment =
 tui-picker-no-match = 一致なし
 tui-picker-move-title = 「{ $title }」を移動
 tui-picker-move-hint = enter で移動 · esc で取消
+tui-picker-theme-title = テーマ
+tui-picker-theme-hint = enter で設定 · esc で戻す
+tui-picker-theme-note = ◐ ダーク · ◑ ライト · 印なし: ターミナルに従う
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = 親タスクなし
 tui-picker-has-subtasks = サブタスクがあるため、他のタスクの下には移動できません

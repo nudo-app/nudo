@@ -458,7 +458,14 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             return;
         };
         self.terminal.detected = detected;
-        let theme = Theme::for_terminal(detected, &self.theme, self.terminal.ground);
+        self.retheme(app);
+    }
+
+    /// Makes the theme again, from the one being previewed if there is one, and redraws if
+    /// it changed.
+    fn retheme(&mut self, app: &mut App) {
+        let loaded = app.chrome().preview().unwrap_or(&self.theme);
+        let theme = Theme::for_terminal(self.terminal.detected, loaded, self.terminal.ground);
         if theme != app.chrome().theme() {
             app.set_theme(theme);
             self.redraw = true;
@@ -508,12 +515,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
                         app.set_settings(*settings.tab);
                         self.theme = *settings.theme;
                         self.terminal.ground = settings.background;
-                        let terminal = self.terminal;
-                        app.set_theme(Theme::for_terminal(
-                            terminal.detected,
-                            &self.theme,
-                            terminal.ground,
-                        ));
+                        self.retheme(app);
                     }
                     Err(error) => {
                         app.set_status(fl!("tui-settings-reload-failed", error = error), true);
@@ -531,6 +533,9 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             worker.reload();
         }
         Self::restart_server(app, worker);
+        if app.take_retheme() {
+            self.retheme(app);
+        }
         let quiet = self.input.elapsed();
         let refocused = self.refocused && quiet >= FOCUS_SETTLE;
         let idle = self.coloured.elapsed() >= self.colour_check && quiet >= COLOUR_CHECK;

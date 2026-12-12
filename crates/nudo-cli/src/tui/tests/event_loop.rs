@@ -314,6 +314,79 @@ fn the_themes_background_is_drawn_once_asked_for_and_the_terminals_comes_back() 
 }
 
 #[test]
+fn the_theme_under_the_selection_of_the_picker_is_drawn_and_kept_across_a_reload() {
+    use crate::tui::runtime::settings::Settings;
+    use crate::tui::shared::settings::{Entry, Snapshot, ThemeChoice};
+    use crate::tui::shared::theme::Theme;
+    use nudo_core::config::{Background, Density, Source};
+
+    let load = |name: &str| crate::theme::load(None, crate::theme::Source::Name(name)).unwrap();
+    let detected = Theme::new(true, true).with_background((250, 250, 250));
+    let selection =
+        |name| Theme::for_terminal(detected, &load(name), Background::Theme).selection_bg();
+    let (default, mocha) = (selection("default"), selection("catppuccin-mocha"));
+    assert_ne!(default, mocha);
+    let s = session(&["buy milk"]);
+    let (to_loop, reload) = (s.to_loop.clone(), s.to_loop.clone());
+    let settings = move || {
+        let choice = |name: &str| ThemeChoice {
+            name: name.into(),
+            loaded: Some(load(name)),
+        };
+        BgMsg::Settings(Ok(Settings {
+            density: Density::Compact,
+            background: Background::Theme,
+            theme: Box::new(load("default")),
+            icons: true,
+            key_hints: true,
+            lang: None,
+            author: String::new(),
+            tab: Box::new(Snapshot {
+                editable: true,
+                theme: Entry {
+                    value: "default".into(),
+                    source: Source::File,
+                },
+                themes: vec![choice("default"), choice("catppuccin-mocha")],
+                ..Snapshot::default()
+            }),
+        }))
+    };
+    let (first, again) = (settings(), settings());
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(move |io| {
+            io.terminal_theme = Some(detected);
+            io.then(vec![Event::FocusGained]);
+            to_loop.send(first).unwrap();
+        }),
+        press('p'),
+        press('1'),
+        press_key(KeyCode::Down),
+        until("the theme row", |io| {
+            io.screen.contains("The colors of the TUI.")
+        }),
+        press_key(KeyCode::Enter),
+        until("the selection of the list", move |io| {
+            io.has_background(default)
+        }),
+        press_key(KeyCode::Down),
+        until("the preview of the next theme", move |io| {
+            io.has_background(mocha)
+        }),
+        // A reload of the same settings while the list is open leaves the preview.
+        act(move |_| reload.send(again).unwrap()),
+        pause(Duration::from_millis(100)),
+        act(move |io| assert!(io.has_background(mocha), "kept across a reload")),
+        press_key(KeyCode::Esc),
+        until("the theme back", move |io| !io.has_background(mocha)),
+        press('q'),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
 fn a_late_answer_of_the_terminal_does_not_arrive_as_keys() {
     for bel in [false, true] {
         let s = session(&["buy milk"]);

@@ -4,11 +4,12 @@
 
 use std::time::{Duration, Instant};
 
-use nudo_core::model::{ProjectId, StageId};
+use nudo_core::model::{ProjectId, StageId, short_id};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-use super::{App, View};
-use crate::tui::shared::settings::{RemoteRow, Setting, Snapshot};
+use super::{App, Modal, View};
+use crate::tui::components::picker::Destination;
+use crate::tui::shared::settings::{RemoteRow, Setting, Snapshot, ThemeChoice};
 
 pub mod factory;
 pub use factory::FactoryStages;
@@ -217,11 +218,69 @@ impl App {
         self.dashboard.tab = tab;
     }
 
+    /// Names the targets of the picker that is open again, as the data says now, so that a
+    /// project or a task renamed or deleted shows as it is. The themes are named by the
+    /// settings, not by the data.
+    pub(super) fn rename_picker(&mut self) {
+        if let Modal::Pick(picker) = &mut self.modal
+            && !picker.previews()
+        {
+            picker.rename(|target| match target {
+                Destination::Project(id) => self.data.project_name(id).into_owned(),
+                Destination::Parent(id) | Destination::Task(id) => self
+                    .data
+                    .task(id)
+                    .map_or_else(|| short_id(&id), |t| t.title.clone()),
+                Destination::TopLevel => fl!("tui-picker-no-parent"),
+                Destination::Stage(stage) => {
+                    factory::stage_name(&self.data, self.dashboard.project(), stage)
+                }
+                Destination::Theme(_) => String::new(),
+            });
+        }
+    }
+
+    /// Draws with the theme at `place` among the themes of the Settings tab instead of the
+    /// one in the config, or with the config's again for `None` (ADR 0134).
+    pub fn preview_theme(&mut self, place: Option<usize>) {
+        let loaded = place
+            .and_then(|at| self.dashboard.settings().themes.get(at))
+            .and_then(|choice| choice.loaded.clone());
+        self.chrome.set_preview(loaded);
+    }
+
+    /// Whether the theme has to be made again because the preview changed, once.
+    pub fn take_retheme(&mut self) -> bool {
+        self.chrome.take_retheme()
+    }
+
     /// Takes in what the config says now, which the settings tab shows.
     /// The cursor of the Server row goes back to the server in use, unless it is on a remote
     /// that is still kept and is not in use: one that failed its check.
     pub(in crate::tui) fn set_settings(&mut self, settings: Snapshot) {
         self.dashboard.settings = settings;
+        // The themes may have changed under the picker, which names them as they are now and
+        // previews the one it has selected; once closed, the file has the last word.
+        let themes = &self.dashboard.settings.themes;
+        let selected = match &mut self.modal {
+            Modal::Pick(picker) if picker.previews() => {
+                picker.rename(|target| match target {
+                    Destination::Theme(at) => {
+                        themes.get(at).map(ThemeChoice::label).unwrap_or_default()
+                    }
+                    _ => String::new(),
+                });
+                Some(match picker.selected() {
+                    Some(Destination::Theme(at)) => Some(at),
+                    _ => None,
+                })
+            }
+            _ => None,
+        };
+        match selected {
+            Some(place) => self.preview_theme(place),
+            None => self.chrome.set_preview(None),
+        }
         let dashboard = &mut self.dashboard;
         let keep = dashboard.server_cursor.as_ref().is_some_and(|url| {
             let kept = dashboard
