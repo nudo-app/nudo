@@ -54,17 +54,24 @@ const fn pair(dark: (u8, u8, u8), light: (u8, u8, u8)) -> StageColors {
     }
 }
 
-/// The colours of the 12 ANSI tones ([`StageTone::ANSI`], in that order), in the order they
-/// are handed out to new stages: the six normal ones, then the bright ones. Every channel is
-/// a value of the xterm colour cube, so a terminal without truecolor shows them exactly. The
-/// dark colour has an APCA contrast of at least 50 on black, and the light one on white.
-pub const TONE_COLORS: [StageColors; 12] = [
+/// The colours of the 18 pickable tones ([`StageTone::PICKABLE`], in that order), in the
+/// order they are handed out to new stages: the six normal ones, the six mixed ones, then the
+/// bright ones. Every channel is a value of the xterm colour cube, so a terminal without
+/// truecolor shows them exactly. The dark colour has an APCA contrast of at least 50 on
+/// black, and the light one on white.
+pub const TONE_COLORS: [StageColors; 18] = [
     pair((0xff, 0x87, 0x87), (0xd7, 0x00, 0x00)),
     pair((0x00, 0xd7, 0x5f), (0x00, 0xaf, 0x00)),
     pair((0xff, 0xff, 0x00), (0xaf, 0x87, 0x00)),
     pair((0x5f, 0xaf, 0xff), (0x00, 0x5f, 0xd7)),
     pair((0xff, 0x87, 0xd7), (0xaf, 0x00, 0x87)),
     pair((0x5f, 0xff, 0xff), (0x00, 0x87, 0x87)),
+    pair((0xff, 0xaf, 0x5f), (0xaf, 0x5f, 0x00)),
+    pair((0x87, 0xd7, 0x5f), (0x5f, 0x87, 0x00)),
+    pair((0x5f, 0xd7, 0xaf), (0x00, 0x87, 0x5f)),
+    pair((0x5f, 0xd7, 0xff), (0x00, 0x5f, 0xaf)),
+    pair((0xd7, 0x87, 0xff), (0x5f, 0x5f, 0xaf)),
+    pair((0xff, 0x87, 0xaf), (0xaf, 0x00, 0x5f)),
     pair((0xff, 0xaf, 0xaf), (0xaf, 0x00, 0x00)),
     pair((0x87, 0xff, 0x87), (0x00, 0x87, 0x00)),
     pair((0xff, 0xff, 0x87), (0x87, 0x5f, 0x00)),
@@ -96,17 +103,23 @@ pub const fn tone_colors(tone: StageTone) -> StageColors {
         StageTone::Blue => 3,
         StageTone::Magenta => 4,
         StageTone::Cyan => 5,
-        StageTone::BrightRed => 6,
-        StageTone::BrightGreen => 7,
-        StageTone::BrightYellow => 8,
-        StageTone::BrightBlue => 9,
-        StageTone::BrightMagenta => 10,
+        StageTone::Orange => 6,
+        StageTone::Lime => 7,
+        StageTone::Teal => 8,
+        StageTone::Azure => 9,
+        StageTone::Violet => 10,
+        StageTone::Pink => 11,
+        StageTone::BrightRed => 12,
+        StageTone::BrightGreen => 13,
+        StageTone::BrightYellow => 14,
+        StageTone::BrightBlue => 15,
+        StageTone::BrightMagenta => 16,
         // The roles were replaced above.
         StageTone::BrightCyan
         | StageTone::Accent
         | StageTone::Success
         | StageTone::Warning
-        | StageTone::Danger => 11,
+        | StageTone::Danger => 17,
     };
     TONE_COLORS[index]
 }
@@ -179,7 +192,7 @@ pub fn pick_color(used: &[Rgb]) -> Rgb {
 }
 
 /// The ANSI tone a new stage in a project with the stages `used` gets: the first of
-/// [`StageTone::ANSI`] that none of them has, or else the one fewest have, the first on a
+/// [`StageTone::PICKABLE`] that none of them has, or else the one fewest have, the first on a
 /// tie. Never a role. A stage counts for the ANSI equivalent of its tone, or for the tone
 /// its dark colour is when it has none; a colour of its own counts for nothing.
 pub fn pick_stage_tone(used: &[StageDef]) -> StageTone {
@@ -187,14 +200,14 @@ pub fn pick_stage_tone(used: &[StageDef]) -> StageTone {
         .iter()
         .filter_map(|stage| match stage.tone {
             Some(tone) => Some(role_fallback(tone)),
-            None => StageTone::ANSI
+            None => StageTone::PICKABLE
                 .into_iter()
                 .zip(TONE_COLORS)
                 .find(|(_, pair)| pair.dark == stage.color)
                 .map(|(tone, _)| tone),
         })
         .collect();
-    StageTone::ANSI
+    StageTone::PICKABLE
         .into_iter()
         .min_by_key(|tone| taken.iter().filter(|t| *t == tone).count())
         .expect("there are tones")
@@ -362,7 +375,7 @@ mod tests {
 
     #[test]
     fn every_tone_has_the_pair_of_its_ansi_equivalent() {
-        for (tone, pair) in StageTone::ANSI.into_iter().zip(TONE_COLORS) {
+        for (tone, pair) in StageTone::PICKABLE.into_iter().zip(TONE_COLORS) {
             assert_eq!(tone_colors(tone), pair, "{tone}");
             assert_eq!(role_fallback(tone), tone);
         }
@@ -392,13 +405,13 @@ mod tests {
     #[test]
     fn new_stages_take_unused_tones_first_then_the_least_used_and_never_a_role() {
         assert_eq!(pick_stage_tone(&[]), StageTone::Red);
-        // The template in place: every normal tone is used, so the first bright one is next.
+        // The template in place: every normal tone is used, so the first mixed one is next.
         let template: Vec<StageDef> = StageDef::MANDATORY
             .iter()
             .chain(&StageDef::TEMPLATE)
             .cloned()
             .collect();
-        assert_eq!(pick_stage_tone(&template), StageTone::BrightRed);
+        assert_eq!(pick_stage_tone(&template), StageTone::Orange);
         // A colour of its own counts for nothing; a tone-less stage counts by its colour.
         assert_eq!(
             pick_stage_tone(&[tone_stage(None, Rgb::new(1, 2, 3))]),
@@ -409,11 +422,18 @@ mod tests {
             StageTone::Green
         );
         let mut used = Vec::new();
-        for expected in StageTone::ANSI {
+        for expected in StageTone::PICKABLE {
             let tone = pick_stage_tone(&used);
             assert_eq!(tone, expected);
             used.push(tone_stage(Some(tone), Rgb::BLACK));
         }
+        // The 13th is the first bright one, after the six normal and the six mixed.
+        assert_eq!(
+            StageTone::PICKABLE[12],
+            StageTone::BrightRed,
+            "mixed tones come before the bright ones"
+        );
+        assert_eq!(StageTone::PICKABLE[6], StageTone::Orange);
         // All used once: it starts over, then the least used wins.
         assert_eq!(pick_stage_tone(&used), StageTone::Red);
         used.push(tone_stage(Some(StageTone::Danger), Rgb::BLACK));

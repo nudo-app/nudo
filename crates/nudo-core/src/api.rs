@@ -78,7 +78,10 @@ pub struct Health {
 ///   server writes its `color` and `color_light` from it (ADR 0137).
 /// - 19: `PATCH /labels/{id}` renames and recolours a label, `DELETE /labels/{id}` removes
 ///   it, and `labels_changed` joins `/events` (ADR 0144).
-pub const API_VERSION: u32 = 19;
+/// - 20: the `tone` of a stage can also be a mixed one (`orange`, `lime`, `teal`, `azure`,
+///   `violet` or `pink`; ADR 0146). A server below it reads the tone as none and keeps the
+///   colours.
+pub const API_VERSION: u32 = 20;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -147,6 +150,10 @@ pub const API_VERSION_STAGE_TONE: u32 = 18;
 /// The API level that editing labels needs: a server below it has no `PATCH /labels/{id}`
 /// or `DELETE /labels/{id}` (ADR 0144).
 pub const API_VERSION_LABEL_EDIT: u32 = 19;
+
+/// The API level that the mixed stage tones need: a server below it reads them as no tone
+/// and keeps only the colours of the stage (ADR 0146). Level 19 belongs to the label edit.
+pub const API_VERSION_MIXED_TONES: u32 = 20;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

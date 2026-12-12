@@ -42,10 +42,10 @@ pub struct Styles {
     pub tones: Tones,
 }
 
-/// The colour of each tone a stage can have (ADR 0137): the 12 ANSI ones in the order of
-/// [`StageTone::ANSI`], then the roles `accent`, `success`, `warning` and `danger`.
+/// The colour of each tone a stage can have (ADR 0137, 0146): the 18 pickable ones in the
+/// order of [`StageTone::PICKABLE`], then the roles `accent`, `success`, `warning` and `danger`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Tones([Color; 16]);
+pub struct Tones([Color; 22]);
 
 impl Tones {
     /// The colour of `tone`.
@@ -57,16 +57,22 @@ impl Tones {
             StageTone::Blue => 3,
             StageTone::Magenta => 4,
             StageTone::Cyan => 5,
-            StageTone::BrightRed => 6,
-            StageTone::BrightGreen => 7,
-            StageTone::BrightYellow => 8,
-            StageTone::BrightBlue => 9,
-            StageTone::BrightMagenta => 10,
-            StageTone::BrightCyan => 11,
-            StageTone::Accent => 12,
-            StageTone::Success => 13,
-            StageTone::Warning => 14,
-            StageTone::Danger => 15,
+            StageTone::Orange => 6,
+            StageTone::Lime => 7,
+            StageTone::Teal => 8,
+            StageTone::Azure => 9,
+            StageTone::Violet => 10,
+            StageTone::Pink => 11,
+            StageTone::BrightRed => 12,
+            StageTone::BrightGreen => 13,
+            StageTone::BrightYellow => 14,
+            StageTone::BrightBlue => 15,
+            StageTone::BrightMagenta => 16,
+            StageTone::BrightCyan => 17,
+            StageTone::Accent => 18,
+            StageTone::Success => 19,
+            StageTone::Warning => 20,
+            StageTone::Danger => 21,
         };
         self.0[index]
     }
@@ -492,7 +498,7 @@ mod tests {
         }
     }
 
-    /// The 12 ANSI pairs of the core, then the four roles, which are the palette's own.
+    /// The 18 pairs of the core, then the four roles, which are the palette's own.
     fn expected_tones(light: bool) -> Tones {
         let colours = nudo_core::color::TONE_COLORS.map(|pair| {
             let [r, g, b] = if light { pair.light } else { pair.dark }.channels();
@@ -509,7 +515,7 @@ mod tests {
             Color::Red,
         ];
         Tones(std::array::from_fn(|i| {
-            if i < 12 { colours[i] } else { palette[i - 12] }
+            if i < 18 { colours[i] } else { palette[i - 18] }
         }))
     }
 
@@ -517,7 +523,7 @@ mod tests {
     fn default_tones_are_the_core_pairs() {
         for light in [false, true] {
             let tones = default_styles(light).tones;
-            for (tone, pair) in StageTone::ANSI
+            for (tone, pair) in StageTone::PICKABLE
                 .into_iter()
                 .zip(nudo_core::color::TONE_COLORS)
             {

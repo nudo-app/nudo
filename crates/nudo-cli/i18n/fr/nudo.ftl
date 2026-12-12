@@ -894,7 +894,7 @@ tui-settings-backup-restart-yourself = Réglages des sauvegardes enregistrés. L
 tui-settings-backup-not-applied = Les réglages des sauvegardes sont enregistrés dans le fichier de configuration, mais le nudod local ne les a pas pris en compte.
 
 cli-invalid-stage-id = identifiant d'étape invalide '{ $id }' : utilisez des minuscules, des chiffres et des tirets (32 caractères au plus)
-cli-invalid-stage-tone = teinte d'étape invalide '{ $tone }' : utilisez une couleur du terminal (red, bright-blue...) ou accent, success, warning ou danger
+cli-invalid-stage-tone = teinte d'étape invalide '{ $tone }' : utilisez une couleur du terminal (red, bright-blue...), une teinte mixte (orange, lime, teal, azure, violet, pink) ou accent, success, warning ou danger
 cli-hint-no-project-stage = lancez `nudo init` pour faire de ce répertoire un projet, ou utilisez `--project`
 cli-stage-col-id = id
 cli-stage-col-name = nom

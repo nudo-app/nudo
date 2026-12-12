@@ -1787,7 +1787,7 @@ cli-invalid-stage-id = invalid stage id '{ $id }': use lowercase letters, digits
 # Error of `nudo stage add --color`; `$tone` is what the user typed. `accent`, `success`,
 # `warning` and `danger` are the names of the theme's tones and stay, as do the terminal
 # colour names.
-cli-invalid-stage-tone = invalid stage tone '{ $tone }': use a colour of the terminal (red, bright-blue...) or accent, success, warning or danger
+cli-invalid-stage-tone = invalid stage tone '{ $tone }': use a colour of the terminal (red, bright-blue...), a mixed one (orange, lime, teal, azure, violet, pink) or accent, success, warning or danger
 # Hint after `nudo stage` fails outside a project. Names commands the user can type.
 cli-hint-no-project-stage = run `nudo init` to make this directory a project, or use `--project`
 # Column header of `nudo stage ls`: the stage's id.

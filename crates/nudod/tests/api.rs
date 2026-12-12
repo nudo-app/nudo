@@ -157,7 +157,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 19);
+    assert_eq!(body["api_version"], 20);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [

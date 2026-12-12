@@ -79,7 +79,10 @@ fallback_256 = { dark = 236, light = 253 }
 
 # The colour of each tone a stage can have (ADR 0137): the 12 ANSI ones, which a stage of the
 # template or one picked in the stage editor takes, and the 4 roles, which name the palette
-# colour so that a theme that sets its own palette paints those stages with it.
+# colour so that a theme that sets its own palette paints those stages with it. The six mixed
+# ones (orange, lime, teal, azure, violet, pink; ADR 0146) are not defined here: a theme that
+# does not set them gets the mix of its two neighbouring normal tones, and the catalogue themes
+# extend this file, so a key here would hand them its colour instead of the mix.
 [tones]
 red = { dark = "#ff8787", light = "#d70000" }
 green = { dark = "#00d75f", light = "#00af00" }

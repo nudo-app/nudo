@@ -458,6 +458,73 @@ mod tests {
     }
 
     #[test]
+    fn a_mixed_tone_is_the_pair_in_the_default_theme_and_a_mix_where_a_theme_changes_its_neighbours()
+     {
+        use nudo_core::model::{Rgb, StageTone};
+        let default = load(None, Source::Name("default")).unwrap();
+        for light in [false, true] {
+            for tone in StageTone::PICKABLE {
+                let pair = nudo_core::color::tone_colors(tone);
+                let [r, g, b] = if light { pair.light } else { pair.dark }.channels();
+                assert_eq!(
+                    if light { &default.light } else { &default.dark }
+                        .tones
+                        .get(tone),
+                    Color::Rgb(r, g, b),
+                    "{tone} light: {light}"
+                );
+            }
+        }
+        let dir = themes(&[
+            (
+                "warm",
+                "extends = \"default\"\n[tones]\nred = \"#ff0000\"\nyellow = \"#ffff00\"\n\
+                 blue = \"#0000ff\"\nmagenta = \"#ff00ff\"\npink = \"#123456\"\n",
+            ),
+            ("reset", "extends = \"default\"\n[tones]\nred = \"reset\"\n"),
+        ]);
+        let warm = load_name(&dir, "warm").unwrap();
+        for styles in [&warm.dark, &warm.light] {
+            // Red and yellow are written, so orange is halfway between them.
+            assert_eq!(styles.tones.get(StageTone::Orange), Color::Rgb(255, 128, 0));
+            // Blue and magenta too; the key a theme writes beats the mix.
+            assert_eq!(styles.tones.get(StageTone::Violet), Color::Rgb(128, 0, 255));
+            let pink = Rgb::new(0x12, 0x34, 0x56).channels();
+            assert_eq!(
+                styles.tones.get(StageTone::Pink),
+                Color::Rgb(pink[0], pink[1], pink[2])
+            );
+        }
+        // A neighbour with no RGB gives the fixed pair of the tone.
+        let reset = load_name(&dir, "reset").unwrap();
+        let pair = nudo_core::color::tone_colors(StageTone::Orange)
+            .dark
+            .channels();
+        assert_eq!(
+            reset.dark.tones.get(StageTone::Orange),
+            Color::Rgb(pair[0], pair[1], pair[2])
+        );
+    }
+
+    #[test]
+    fn every_embedded_theme_gives_at_least_twelve_distinct_tones_among_the_pickable_ones() {
+        use nudo_core::model::StageTone;
+        for (name, _) in embedded() {
+            let loaded = load(None, Source::Name(name)).unwrap();
+            for styles in [&loaded.dark, &loaded.light] {
+                let mut seen: Vec<Color> = Vec::new();
+                for tone in StageTone::PICKABLE {
+                    let color = styles.tones.get(tone);
+                    if !seen.contains(&color) {
+                        seen.push(color);
+                    }
+                }
+                assert!(seen.len() >= 12, "{name}: {} distinct", seen.len());
+            }
+        }
+    }
+
+    #[test]
     fn a_surface_amount_can_differ_with_the_mode() {
         let dir = themes(&[(
             "split",

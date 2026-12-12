@@ -291,6 +291,13 @@ fn requests() -> Vec<(&'static str, Value)> {
             })),
         ),
         (
+            "stage_def_mixed_tone",
+            exact::<StageDef>(json!({
+                "id": "qa", "name": null, "color": "ffaf5f", "color_light": "af5f00",
+                "blink": false, "tone": "orange",
+            })),
+        ),
+        (
             "set_stages",
             exact::<SetStages>(json!({
                 "stages": [

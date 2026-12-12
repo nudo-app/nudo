@@ -103,8 +103,8 @@ pub const MAX_STAGES: usize = 32;
 pub const MAX_STAGE_NAME_CHARS: usize = 32;
 
 /// How a stage is coloured when it follows the theme (ADR 0137): one of the 12 ANSI colours
-/// of the terminal or a role of the theme. The `color` of the stage stays as the fallback
-/// for whoever does not know the tone.
+/// of the terminal, one of 6 mixed between them (ADR 0146) or a role of the theme. The
+/// `color` of the stage stays as the fallback for whoever does not know the tone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "json-schema", schemars(extend("x-nudo-unknown" = "null")))]
@@ -122,6 +122,12 @@ pub enum StageTone {
     BrightBlue,
     BrightMagenta,
     BrightCyan,
+    Orange,
+    Lime,
+    Teal,
+    Azure,
+    Violet,
+    Pink,
     Accent,
     Success,
     Warning,
@@ -129,7 +135,7 @@ pub enum StageTone {
 }
 
 impl StageTone {
-    /// The 12 ANSI tones, in the order new stages are given them.
+    /// The 12 ANSI tones of the terminal: the six normal ones, then the six bright ones.
     pub const ANSI: [Self; 12] = [
         Self::Red,
         Self::Green,
@@ -144,6 +150,44 @@ impl StageTone {
         Self::BrightMagenta,
         Self::BrightCyan,
     ];
+
+    /// The 18 tones a stage can be given a swatch of, in the order new stages are given
+    /// them and the picker shows them: the six normal ANSI tones, the six mixed ones
+    /// between them and the six bright ones.
+    pub const PICKABLE: [Self; 18] = [
+        Self::Red,
+        Self::Green,
+        Self::Yellow,
+        Self::Blue,
+        Self::Magenta,
+        Self::Cyan,
+        Self::Orange,
+        Self::Lime,
+        Self::Teal,
+        Self::Azure,
+        Self::Violet,
+        Self::Pink,
+        Self::BrightRed,
+        Self::BrightGreen,
+        Self::BrightYellow,
+        Self::BrightBlue,
+        Self::BrightMagenta,
+        Self::BrightCyan,
+    ];
+
+    /// The two normal ANSI tones a mixed tone sits between, or `None` for any other tone.
+    /// A theme that does not define the tone mixes them 50/50.
+    pub const fn mixed_from(self) -> Option<(Self, Self)> {
+        match self {
+            Self::Orange => Some((Self::Red, Self::Yellow)),
+            Self::Lime => Some((Self::Yellow, Self::Green)),
+            Self::Teal => Some((Self::Green, Self::Cyan)),
+            Self::Azure => Some((Self::Cyan, Self::Blue)),
+            Self::Violet => Some((Self::Blue, Self::Magenta)),
+            Self::Pink => Some((Self::Magenta, Self::Red)),
+            _ => None,
+        }
+    }
 
     /// The id on the wire and on the command line.
     pub const fn as_str(self) -> &'static str {
@@ -160,6 +204,12 @@ impl StageTone {
             Self::BrightBlue => "bright-blue",
             Self::BrightMagenta => "bright-magenta",
             Self::BrightCyan => "bright-cyan",
+            Self::Orange => "orange",
+            Self::Lime => "lime",
+            Self::Teal => "teal",
+            Self::Azure => "azure",
+            Self::Violet => "violet",
+            Self::Pink => "pink",
             Self::Accent => "accent",
             Self::Success => "success",
             Self::Warning => "warning",
@@ -171,7 +221,7 @@ impl StageTone {
     pub fn parse(text: &str) -> Option<Self> {
         [Self::Accent, Self::Success, Self::Warning, Self::Danger]
             .into_iter()
-            .chain(Self::ANSI)
+            .chain(Self::PICKABLE)
             .find(|tone| tone.as_str() == text)
     }
 
@@ -472,6 +522,8 @@ mod tests {
         for (text, tone) in [
             ("accent", Some(StageTone::Accent)),
             ("bright-cyan", Some(StageTone::BrightCyan)),
+            ("orange", Some(StageTone::Orange)),
+            ("pink", Some(StageTone::Pink)),
             ("purple", None),
             ("", None),
         ] {
@@ -487,7 +539,7 @@ mod tests {
 
     #[test]
     fn a_tone_is_kebab_case_on_the_wire_and_absent_when_none() {
-        for tone in StageTone::ANSI.into_iter().chain([
+        for tone in StageTone::PICKABLE.into_iter().chain([
             StageTone::Accent,
             StageTone::Success,
             StageTone::Warning,

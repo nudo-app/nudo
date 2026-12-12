@@ -292,8 +292,8 @@ pub(super) struct SyntaxFile {
     pub punctuation: Option<Modal<StyleSpec>>,
 }
 
-/// `[tones]`: the colour of each tone a stage can have (ADR 0137), an ANSI one or a role of the
-/// theme. A key may name a `[palette]` colour (`accent = "accent"`), which then follows the
+/// `[tones]`: the colour of each tone a stage can have (ADR 0137), an ANSI one, a mixed one
+/// (ADR 0146) or a role of the theme. A key may name a `[palette]` colour (`accent = "accent"`), which then follows the
 /// theme's own.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -304,6 +304,12 @@ pub(super) struct TonesFile {
     pub blue: Option<Modal<Colour>>,
     pub magenta: Option<Modal<Colour>>,
     pub cyan: Option<Modal<Colour>>,
+    pub orange: Option<Modal<Colour>>,
+    pub lime: Option<Modal<Colour>>,
+    pub teal: Option<Modal<Colour>>,
+    pub azure: Option<Modal<Colour>>,
+    pub violet: Option<Modal<Colour>>,
+    pub pink: Option<Modal<Colour>>,
     pub bright_red: Option<Modal<Colour>>,
     pub bright_green: Option<Modal<Colour>>,
     pub bright_yellow: Option<Modal<Colour>>,
@@ -321,6 +327,40 @@ macro_rules! overlay {
     ($parent:ident, $child:ident, $table:ident { $($key:ident),* $(,)? }) => {
         $table { $($key: $child.$key.or($parent.$key)),* }
     };
+}
+
+impl TonesFile {
+    /// `parent`'s tones with every key `child` sets laid over them.
+    fn under(p: Self, c: Self) -> Self {
+        overlay!(
+            p,
+            c,
+            TonesFile {
+                red,
+                green,
+                yellow,
+                blue,
+                magenta,
+                cyan,
+                orange,
+                lime,
+                teal,
+                azure,
+                violet,
+                pink,
+                bright_red,
+                bright_green,
+                bright_yellow,
+                bright_blue,
+                bright_magenta,
+                bright_cyan,
+                accent,
+                success,
+                warning,
+                danger
+            }
+        )
+    }
 }
 
 impl ThemeFile {
@@ -378,29 +418,7 @@ impl ThemeFile {
                 punctuation
             }
         );
-        let (p, c) = (self.tones, child.tones);
-        let tones = overlay!(
-            p,
-            c,
-            TonesFile {
-                red,
-                green,
-                yellow,
-                blue,
-                magenta,
-                cyan,
-                bright_red,
-                bright_green,
-                bright_yellow,
-                bright_blue,
-                bright_magenta,
-                bright_cyan,
-                accent,
-                success,
-                warning,
-                danger
-            }
-        );
+        let tones = TonesFile::under(self.tones, child.tones);
         let (p, c) = (self.surfaces, child.surfaces);
         let surfaces = SurfacesFile {
             selection: SurfaceFile::under(p.selection, c.selection),

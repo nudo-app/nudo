@@ -4,8 +4,8 @@
 import 'package:json_annotation/json_annotation.dart';
 
 /// How a stage is coloured when it follows the theme (ADR 0137): one of the 12 ANSI colours
-/// of the terminal or a role of the theme. The `color` of the stage stays as the fallback
-/// for whoever does not know the tone.
+/// of the terminal, one of 6 mixed between them (ADR 0146) or a role of the theme. The
+/// `color` of the stage stays as the fallback for whoever does not know the tone.
 enum StageTone {
   @JsonValue('red')
   red('red'),
@@ -31,6 +31,18 @@ enum StageTone {
   brightMagenta('bright-magenta'),
   @JsonValue('bright-cyan')
   brightCyan('bright-cyan'),
+  @JsonValue('orange')
+  orange('orange'),
+  @JsonValue('lime')
+  lime('lime'),
+  @JsonValue('teal')
+  teal('teal'),
+  @JsonValue('azure')
+  azure('azure'),
+  @JsonValue('violet')
+  violet('violet'),
+  @JsonValue('pink')
+  pink('pink'),
   @JsonValue('accent')
   accent('accent'),
   @JsonValue('success')

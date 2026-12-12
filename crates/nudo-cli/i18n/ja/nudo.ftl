@@ -848,7 +848,7 @@ tui-settings-backup-restart-yourself = バックアップの設定を保存し�
 tui-settings-backup-not-applied = バックアップの設定は設定ファイルに保存しましたが、ローカルの nudod は読み込んでいません。
 
 cli-invalid-stage-id = ステージ ID '{ $id }' は無効です：小文字、数字、ハイフンを使ってください（32文字まで）
-cli-invalid-stage-tone = ステージのトーン '{ $tone }' は無効です：端末の色（red、bright-blue など）か accent、success、warning、danger を使ってください
+cli-invalid-stage-tone = ステージのトーン '{ $tone }' は無効です：端末の色（red、bright-blue など）、混合トーン（orange、lime、teal、azure、violet、pink）か accent、success、warning、danger を使ってください
 cli-hint-no-project-stage = `nudo init` でこのディレクトリをプロジェクトにするか、`--project` を使ってください
 cli-stage-col-id = ID
 cli-stage-col-name = 名前

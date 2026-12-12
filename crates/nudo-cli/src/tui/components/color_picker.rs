@@ -1,5 +1,6 @@
-//! The popup that chooses the colour of a stage or of a label. For a stage: the twelve ANSI tones of the theme as
-//! swatches in two rows, painted with the theme (ADR 0137), a `#` field for any other
+//! The popup that chooses the colour of a stage or of a label. For a stage: the 18 tones of
+//! the theme as swatches in three rows (the six normal ANSI tones, the six mixed ones between
+//! them and the six bright ones), painted with the theme (ADR 0137, 0146), a `#` field for any other
 //! colour, and a preview of the stage's mark with what would be saved. It knows nothing of
 //! `App`: it is handed the stage's name, its colour on this terminal's background, its tone
 //! and whether that background is light, and says what to save.
@@ -106,7 +107,7 @@ impl ColorPicker {
     /// other starts in the field, with the colour.
     pub fn new(name: String, color: Rgb, tone: Option<StageTone>, on_light: bool) -> Self {
         let ansi = |tone: StageTone| {
-            StageTone::ANSI
+            StageTone::PICKABLE
                 .iter()
                 .position(|t| *t == role_fallback(tone))
         };
@@ -119,7 +120,7 @@ impl ColorPicker {
         Self {
             name,
             mode: Mode::Stage,
-            swatches: StageTone::ANSI.map(Swatch::Tone).to_vec(),
+            swatches: StageTone::PICKABLE.map(Swatch::Tone).to_vec(),
             on_light,
             focus: if at.is_some() {
                 Focus::Swatches
@@ -475,13 +476,15 @@ mod tests {
         press(&mut picker, KeyCode::Down);
         assert_eq!(picker.swatch(), 8);
         press(&mut picker, KeyCode::Char('j'));
-        assert_eq!(picker.swatch(), 11);
+        assert_eq!(picker.swatch(), 14);
+        press(&mut picker, KeyCode::Char('j'));
+        assert_eq!(picker.swatch(), 17);
         press(&mut picker, KeyCode::Right);
-        assert_eq!(picker.swatch(), 11);
+        assert_eq!(picker.swatch(), 17);
         press(&mut picker, KeyCode::Char('k'));
-        assert_eq!(picker.swatch(), 5);
+        assert_eq!(picker.swatch(), 11);
         press(&mut picker, KeyCode::Char('h'));
-        assert_eq!(picker.swatch(), 4);
+        assert_eq!(picker.swatch(), 10);
     }
 
     #[test]
@@ -510,8 +513,16 @@ mod tests {
         picker.click(9);
         assert_eq!(
             press(&mut picker, KeyCode::Enter),
-            Outcome::Submit(Chosen::Tone(StageTone::BrightBlue))
+            Outcome::Submit(Chosen::Tone(StageTone::Azure))
         );
+        picker.click(17);
+        assert_eq!(
+            press(&mut picker, KeyCode::Enter),
+            Outcome::Submit(Chosen::Tone(StageTone::BrightCyan))
+        );
+        // There is no 19th swatch: a click on it does nothing.
+        picker.click(18);
+        assert_eq!(picker.swatch(), 17);
     }
 
     #[test]
@@ -548,7 +559,14 @@ mod tests {
             Some(StageTone::BrightMagenta),
             false,
         );
-        assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 10));
+        assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 16));
+        let picker = ColorPicker::new(
+            "x".into(),
+            Rgb::new(1, 2, 3),
+            Some(StageTone::Orange),
+            false,
+        );
+        assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 6));
     }
 
     #[test]

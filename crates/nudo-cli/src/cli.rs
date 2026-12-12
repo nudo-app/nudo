@@ -698,8 +698,9 @@ pub(crate) struct StageAddArgs {
     /// Its colour on a light terminal.
     #[arg(long, value_name = "HEX", conflicts_with = "tone")]
     pub(crate) color_light: Option<Rgb>,
-    /// Paint it with a tone of the theme: a colour of the terminal (red, bright-blue...) or
-    /// a role (accent, success, warning, danger).
+    /// Paint it with a tone of the theme: a colour of the terminal (red, bright-blue...), a
+    /// mixed one (orange, lime, teal, azure, violet, pink) or a role (accent, success,
+    /// warning, danger).
     #[arg(long, value_name = "TONE", value_parser = parse_stage_tone)]
     pub(crate) tone: Option<StageTone>,
     /// Make it blink (work in progress).
@@ -733,8 +734,9 @@ pub(crate) struct StageEditArgs {
     /// Its colour on a light terminal.
     #[arg(long, value_name = "HEX", conflicts_with_all = ["no_color_light", "tone"])]
     pub(crate) color_light: Option<Rgb>,
-    /// Paint it with a tone of the theme: a colour of the terminal (red, bright-blue...) or
-    /// a role (accent, success, warning, danger).
+    /// Paint it with a tone of the theme: a colour of the terminal (red, bright-blue...), a
+    /// mixed one (orange, lime, teal, azure, violet, pink) or a role (accent, success,
+    /// warning, danger).
     #[arg(long, value_name = "TONE", value_parser = parse_stage_tone, conflicts_with = "no_color_light")]
     pub(crate) tone: Option<StageTone>,
     /// Use the dark colour on a light terminal too.

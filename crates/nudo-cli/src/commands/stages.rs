@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 
 use nudo_core::Rejection;
-use nudo_core::api::{API_VERSION_STAGE_TONE, API_VERSION_STAGES_CONFIG, SetStages};
+use nudo_core::api::{
+    API_VERSION_MIXED_TONES, API_VERSION_STAGE_TONE, API_VERSION_STAGES_CONFIG, SetStages,
+};
 use nudo_core::color::{pick_stage_tone, tone_colors};
 use nudo_core::model::{Project, StageDef, StageId};
 use serde::Serialize;
@@ -166,11 +168,17 @@ impl Ctx<'_> {
     pub(crate) fn stage(&self, args: &StageArgs) -> Result<()> {
         // An older server would not know the route, or ignore the stages sent to it.
         self.client.require_api_version(API_VERSION_STAGES_CONFIG)?;
-        if matches!(&args.action, StageAction::Add(a) if a.tone.is_some())
-            || matches!(&args.action, StageAction::Edit(e) if e.tone.is_some())
-        {
+        let tone = match &args.action {
+            StageAction::Add(a) => a.tone,
+            StageAction::Edit(e) => e.tone,
+            _ => None,
+        };
+        if let Some(tone) = tone {
             // An older server would drop the tone and keep only the colours.
             self.client.require_api_version(API_VERSION_STAGE_TONE)?;
+            if tone.mixed_from().is_some() {
+                self.client.require_api_version(API_VERSION_MIXED_TONES)?;
+            }
         }
         let project = match &args.project {
             Some(wanted) => self.find_project(wanted)?,
@@ -404,9 +412,9 @@ mod tests {
 
     #[test]
     fn a_new_stage_takes_the_next_tone_unless_given_a_colour_or_a_tone() {
-        let next = tone_colors(StageTone::BrightRed);
+        let next = tone_colors(StageTone::Orange);
         let def = new_stage(&add_args("qa"), &all());
-        assert_eq!(def.tone, Some(StageTone::BrightRed));
+        assert_eq!(def.tone, Some(StageTone::Orange));
         assert_eq!((def.color, def.color_light), (next.dark, Some(next.light)));
         let mut args = add_args("qa");
         args.color = Some(Rgb::new(1, 2, 3));

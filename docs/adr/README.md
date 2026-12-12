@@ -188,3 +188,4 @@ What follows, good and bad, including what is not built yet.
 | [0143](0143-a-on-a-subtask-in-the-list-adds-a-sibling.md) | `a` on a subtask in the list adds a sibling | 2026-12-12 | Accepted; amends 0138 and 0140 |
 | [0144](0144-labels-are-renamed-recoloured-and-deleted-by-id.md) | Labels are renamed, recoloured and deleted by id | 2026-12-12 | Accepted; amends 0029 |
 | [0145](0145-the-draft-buttons-are-label-pills-that-blink-when-focused.md) | The new-task draft's buttons are label pills that blink when focused | 2026-12-12 | Accepted; amends 0043, 0044, 0138 and 0139 |
+| [0146](0146-six-mixed-stage-tones-between-the-ansi-ones.md) | Six mixed stage tones between the ANSI ones | 2026-12-12 | Accepted; amends 0137 |

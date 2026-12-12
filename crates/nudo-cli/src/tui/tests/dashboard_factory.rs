@@ -560,9 +560,9 @@ fn swatch_at(f: &Fixture, index: usize) -> (u16, u16) {
     (cell.x + 1, cell.y)
 }
 
-/// The stages with the first one given the ANSI tone of swatch `index`.
+/// The stages with the first one given the tone of swatch `index`.
 fn toned(index: usize) -> Vec<StageDef> {
-    let tone = StageTone::ANSI[index];
+    let tone = StageTone::PICKABLE[index];
     let pair = TONE_COLORS[index];
     let mut stages = all();
     stages[0].color = pair.dark;

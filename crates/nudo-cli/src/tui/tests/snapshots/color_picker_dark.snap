@@ -7,11 +7,11 @@ description: "80x24: the colour popup on a dark terminal with the second swatch 
 |   Settings    Stats    Labels  │ Factory │  About                              |
 |────────────────────────────────┘         └─────────────────────────────────────|
 |  ● open                                                                0 open  |
-|  ● needs input                                                         0 open  |
-|  ● planni                                                              0 open  |
-|  ● ready   Stage colour                                         esc    0 open  |
-|  ● in pro                                                              0 open  |
-|  ● in rev                                ✓                             0 open  |
+|  ● needs                                                               0 open  |
+|  ● planni  Stage colour                                         esc    0 open  |
+|  ● ready                                                               0 open  |
+|  ● in pro                                ✓                             0 open  |
+|  ● in rev                                                              0 open  |
 |                                                                                |
 |                                                                                |
 |            # 5fafff                                                            |

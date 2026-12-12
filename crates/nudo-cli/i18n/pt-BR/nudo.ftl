@@ -891,7 +891,7 @@ tui-settings-backup-restart-yourself = Configurações de backup salvas. A inici
 tui-settings-backup-not-applied = As configurações de backup estão salvas no arquivo de configuração, mas o nudod local não as carregou.
 
 cli-invalid-stage-id = id de etapa inválido '{ $id }': use minúsculas, dígitos e hífens (até 32 caracteres)
-cli-invalid-stage-tone = tom de etapa inválido '{ $tone }': use uma cor do terminal (red, bright-blue...) ou accent, success, warning ou danger
+cli-invalid-stage-tone = tom de etapa inválido '{ $tone }': use uma cor do terminal (red, bright-blue...), um tom misto (orange, lime, teal, azure, violet, pink) ou accent, success, warning ou danger
 cli-hint-no-project-stage = execute `nudo init` para transformar este diretório em um projeto, ou use `--project`
 cli-stage-col-id = id
 cli-stage-col-name = nome

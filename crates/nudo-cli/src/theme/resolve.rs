@@ -8,9 +8,10 @@ use super::file::{
     Colour, MarkdownFile, Modal, PaletteFile, PaletteKey, StyleSpec, SurfaceFile, SurfacesFile,
     SyntaxFile, ThemeFile, TonesFile,
 };
+use nudo_core::color::{StageColors, tone_colors};
 use nudo_core::model::StageTone;
 
-use super::{Markdown, Palette, Styles, Surface, Surfaces, Syntax, Tones};
+use super::{Markdown, Palette, Styles, Surface, Surfaces, Syntax, Tones, color_rgb, mix};
 
 pub(super) fn resolve(file: &ThemeFile, light: bool) -> Result<Styles, String> {
     let palette = palette(&file.palette, light)?;
@@ -48,9 +49,10 @@ fn palette(file: &PaletteFile, light: bool) -> Result<Palette, String> {
     })
 }
 
-/// The tones: an ANSI key the file leaves out is the default theme's and a role key the
-/// theme's own palette colour, which is what a theme that does not extend `default` and was
-/// written before `[tones]` relies on.
+/// The tones: an ANSI key the file leaves out is the default theme's, a role key the theme's
+/// own palette colour, which is what a theme that does not extend `default` and was written
+/// before `[tones]` relies on, and a mixed key (ADR 0146) the mix of its two normal ANSI
+/// neighbours.
 fn tones(file: &TonesFile, light: bool, palette: &Palette) -> Tones {
     let own = [
         &file.red,
@@ -59,6 +61,12 @@ fn tones(file: &TonesFile, light: bool, palette: &Palette) -> Tones {
         &file.blue,
         &file.magenta,
         &file.cyan,
+        &file.orange,
+        &file.lime,
+        &file.teal,
+        &file.azure,
+        &file.violet,
+        &file.pink,
         &file.bright_red,
         &file.bright_green,
         &file.bright_yellow,
@@ -70,7 +78,7 @@ fn tones(file: &TonesFile, light: bool, palette: &Palette) -> Tones {
         &file.warning,
         &file.danger,
     ];
-    let tones: Vec<StageTone> = StageTone::ANSI
+    let tones: Vec<StageTone> = StageTone::PICKABLE
         .into_iter()
         .chain([
             StageTone::Accent,
@@ -79,19 +87,62 @@ fn tones(file: &TonesFile, light: bool, palette: &Palette) -> Tones {
             StageTone::Danger,
         ])
         .collect();
-    Tones(std::array::from_fn(|i| match own[i] {
-        Some(value) => match value.pick(light) {
-            Colour::Direct(color) => *color,
-            Colour::Palette(key) => named(palette, *key),
-        },
-        None => match tones[i] {
-            StageTone::Accent => palette.accent,
-            StageTone::Success => palette.success,
-            StageTone::Warning => palette.warning,
-            StageTone::Danger => palette.danger,
-            ansi => super::default_styles(light).tones.get(ansi),
-        },
-    }))
+    // The normal tones come first in the order, so a mixed one finds its neighbours done.
+    let mut colors: Vec<Color> = Vec::with_capacity(tones.len());
+    for (tone, own) in tones.iter().zip(own) {
+        let color = match own {
+            Some(value) => match value.pick(light) {
+                Colour::Direct(color) => *color,
+                Colour::Palette(key) => named(palette, *key),
+            },
+            None => match tone {
+                StageTone::Accent => palette.accent,
+                StageTone::Success => palette.success,
+                StageTone::Warning => palette.warning,
+                StageTone::Danger => palette.danger,
+                mixed if mixed.mixed_from().is_some() => mix_neighbours(*mixed, &colors, light),
+                ansi => super::default_styles(light).tones.get(*ansi),
+            },
+        };
+        colors.push(color);
+    }
+    Tones(std::array::from_fn(|i| colors[i]))
+}
+
+/// The colour of the mixed `tone` when the theme does not define it: the 50/50 mix, per
+/// channel in sRGB, of its two normal ANSI neighbours, taken from `colors` (which holds the
+/// tones in [`StageTone::PICKABLE`] order up to the normal ones). The fixed pair of the tone
+/// is used instead when a neighbour has no known RGB (`reset`) or when both neighbours are
+/// the core's own pairs, as in the default theme, so that its colour matches the wire hex.
+fn mix_neighbours(tone: StageTone, colors: &[Color], light: bool) -> Color {
+    let pick = |pair: StageColors| {
+        let [r, g, b] = if light { pair.light } else { pair.dark }.channels();
+        Color::Rgb(r, g, b)
+    };
+    let fixed = pick(tone_colors(tone));
+    let Some((first, second)) = tone.mixed_from() else {
+        return fixed;
+    };
+    let index = |t: StageTone| {
+        StageTone::PICKABLE
+            .iter()
+            .position(|p| *p == t)
+            .expect("a neighbour is pickable")
+    };
+    let (a, b) = (colors[index(first)], colors[index(second)]);
+    if a == pick(tone_colors(first)) && b == pick(tone_colors(second)) {
+        return fixed;
+    }
+    let (Some(a), Some(b)) = (color_rgb(a), color_rgb(b)) else {
+        return fixed;
+    };
+    let [ar, ag, ab] = a.channels();
+    let [br, bg, bb] = b.channels();
+    Color::Rgb(
+        mix(ar, f32::from(br), 0.5),
+        mix(ag, f32::from(bg), 0.5),
+        mix(ab, f32::from(bb), 0.5),
+    )
 }
 
 fn surfaces(file: &SurfacesFile, light: bool) -> Result<Surfaces, String> {

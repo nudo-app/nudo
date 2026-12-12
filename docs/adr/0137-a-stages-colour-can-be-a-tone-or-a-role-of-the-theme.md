@@ -1,6 +1,6 @@
 # 0137. A stage's colour can be a tone or a role of the theme
 
-- Status: Accepted; amends [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md) §5 and §7, [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) §5 and [0081](0081-the-open-stage-hands-a-task-to-agents.md) §5
+- Status: Accepted, amended by [0146](0146-six-mixed-stage-tones-between-the-ansi-ones.md); amends [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md) §5 and §7, [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) §5 and [0081](0081-the-open-stage-hands-a-task-to-agents.md) §5
 - Date: 2026-12-12
 
 ## Context

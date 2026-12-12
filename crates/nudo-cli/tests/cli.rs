@@ -4490,6 +4490,49 @@ fn watch_comments_needs_a_server_that_announces_them() {
 }
 
 #[test]
+fn a_mixed_stage_tone_needs_a_server_of_the_next_api_level() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::sync::{Arc, Mutex};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&requests);
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            seen.lock().unwrap().push(first.trim().to_string());
+            // The level of the stage tones, one below the mixed ones.
+            let body = r#"{"status":"ok","version":"0.0.1","api_version":18}"#;
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let env = Env::new();
+    let dir = env.path("here");
+
+    let out = env
+        .cmd(&dir, &["--json", "stage", "add", "qa", "--tone", "orange"])
+        .env("NUDO_SERVER", &server)
+        .output()
+        .unwrap();
+
+    assert_eq!(out.status.code(), Some(1));
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "server_too_old");
+    let requests = requests.lock().unwrap();
+    assert!(
+        requests.iter().all(|r| r.contains("/health")),
+        "{requests:?}"
+    );
+}
+
+#[test]
 fn watch_fails_when_it_cannot_connect_and_refuses_flags_that_do_not_go_together() {
     let env = Env::new();
     let dir = env.path("here");
@@ -4654,6 +4697,10 @@ fn stage_add_with_tone() {
     let added = env.json(&repo, &["stage", "add", "late", "--tone", "bright-blue"]);
     assert_eq!(added[3]["tone"], "bright-blue");
     assert_eq!(added[3]["color"], "87afff");
+    let added = env.json(&repo, &["stage", "add", "mid", "--tone", "orange"]);
+    assert_eq!(added[4]["tone"], "orange");
+    assert_eq!(added[4]["color"], "ffaf5f");
+    assert_eq!(added[4]["color_light"], "af5f00");
     let edited = env.json(&repo, &["stage", "edit", "late", "--tone", "danger"]);
     assert_eq!(edited[3]["tone"], "danger");
     assert_eq!(edited[3]["color"], "ff8787");

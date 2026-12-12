@@ -848,7 +848,7 @@ tui-settings-backup-restart-yourself = 备份设置已保存。自动启动已�
 tui-settings-backup-not-applied = 备份设置已保存在配置文件中，但本地 nudod 尚未读取。
 
 cli-invalid-stage-id = 阶段 ID “{ $id }”无效：请使用小写字母、数字和连字符（最多 32 个字符）
-cli-invalid-stage-tone = 阶段色调“{ $tone }”无效：请使用终端颜色（red、bright-blue 等）或 accent、success、warning、danger
+cli-invalid-stage-tone = 阶段色调“{ $tone }”无效：请使用终端颜色（red、bright-blue 等）、混合色调（orange、lime、teal、azure、violet、pink）或 accent、success、warning、danger
 cli-hint-no-project-stage = 运行 `nudo init` 将此目录设为项目，或使用 `--project`
 cli-stage-col-id = ID
 cli-stage-col-name = 名称

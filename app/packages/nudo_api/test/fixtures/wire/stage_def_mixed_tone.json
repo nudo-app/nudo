@@ -1,0 +1,12 @@
+{
+  "json": {
+    "blink": false,
+    "color": "ffaf5f",
+    "color_light": "af5f00",
+    "id": "qa",
+    "name": null,
+    "tone": "orange"
+  },
+  "type": "StageDef",
+  "unknown": false
+}
