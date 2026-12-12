@@ -22,8 +22,7 @@ pub use self::sessions::{
 pub use self::stages::StagesSet;
 pub use self::tasks::Added;
 use crate::model::{
-    DueFilter, MAX_AUTHOR_CHARS, SearchHit, StageId, StatusFilter, Task, TaskFilter, TaskId,
-    is_id_fragment,
+    DueFilter, MAX_AUTHOR_CHARS, SearchHit, StageId, StatusFilter, Task, TaskFilter, is_id_fragment,
 };
 use crate::text::forbidden_in_line;
 use crate::{Entity, Error, Result, TextField};
@@ -246,7 +245,7 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
 
 /// `ids` as one JSON array of strings, for `json_each`: a listing reads what its tasks have
 /// with one query, whatever their number. UUIDs need no JSON escaping.
-fn json_ids(ids: impl Iterator<Item = TaskId>) -> String {
+fn json_ids<T: std::fmt::Display>(ids: impl Iterator<Item = T>) -> String {
     let mut json = String::from("[");
     for (i, id) in ids.enumerate() {
         let comma = if i == 0 { "" } else { "," };
@@ -255,6 +254,22 @@ fn json_ids(ids: impl Iterator<Item = TaskId>) -> String {
     json.push(']');
     json
 }
+
+/// The `SET` fragment that writes a stage: `stage_entered_at` goes with `stage`, holding
+/// `at` when there is a stage and nothing when there is none. `stage` and `at` are SQL
+/// expressions (each site binds its own parameters), and both are read with the row's old
+/// values.
+fn set_stage_sql(stage: &str, at: &str) -> String {
+    format!(
+        "stage = {stage}, stage_entered_at = CASE WHEN ({stage}) IS NULL THEN NULL ELSE {at} END"
+    )
+}
+
+/// The `SET` fragment that completes a task: where it was completed from is kept the first
+/// time, and the stage goes with its entry time. The caller sets `completed_at`.
+const COMPLETE_COLUMNS: &str =
+    "completed_from = CASE WHEN completed_at IS NULL THEN stage ELSE completed_from END,
+     stage = NULL, stage_entered_at = NULL";
 
 /// Fails with [`Error::ControlCharacter`] on the first character of `text` that
 /// `forbidden` refuses.

@@ -7,7 +7,7 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Transaction, params};
 
-use super::Store;
+use super::{COMPLETE_COLUMNS, Store};
 use crate::Result;
 use crate::model::{LinkId, LinkState, Task, TaskId};
 use crate::remote::RemoteItem;
@@ -126,9 +126,10 @@ fn complete(
     }
     let when = at.max(created_at).min(now);
     let done = tx.execute(
-        "UPDATE tasks SET completed_at = ?2, completed_from = stage, stage = NULL,
-                stage_entered_at = NULL, updated_at = ?3
-         WHERE id = ?1 AND completed_at IS NULL",
+        &format!(
+            "UPDATE tasks SET {COMPLETE_COLUMNS}, completed_at = ?2, updated_at = ?3
+             WHERE id = ?1 AND completed_at IS NULL"
+        ),
         params![task, when, now],
     )?;
     if done == 0 {

@@ -9,7 +9,7 @@
 use chrono::Utc;
 use rusqlite::params;
 
-use super::Store;
+use super::{Store, set_stage_sql};
 use crate::model::{Comment, CommentId, CommentKind, StageId, Task};
 use crate::{Error, Rejection, Result};
 
@@ -42,9 +42,15 @@ impl Store {
         {
             return Ok(());
         }
+        self.enter_stage(id, StageId::NEEDS_INPUT)
+    }
+
+    /// Puts the task in `stage` as of now, stamping `stage_entered_at` and `updated_at`.
+    fn enter_stage(&mut self, id: crate::model::TaskId, stage: StageId) -> Result<()> {
+        let set = set_stage_sql("?2", "?3");
         self.conn.execute(
-            "UPDATE tasks SET stage = ?2, stage_entered_at = ?3, updated_at = ?3 WHERE id = ?1",
-            params![id, StageId::NEEDS_INPUT, Utc::now()],
+            &format!("UPDATE tasks SET {set}, updated_at = ?3 WHERE id = ?1"),
+            params![id, stage, Utc::now()],
         )?;
         Ok(())
     }
@@ -66,11 +72,7 @@ impl Store {
         {
             return Ok(());
         }
-        self.conn.execute(
-            "UPDATE tasks SET stage = ?2, stage_entered_at = ?3, updated_at = ?3 WHERE id = ?1",
-            params![id, StageId::OPEN, Utc::now()],
-        )?;
-        Ok(())
+        self.enter_stage(id, StageId::OPEN)
     }
 
     /// Withdraws a question, given by its ID, so it no longer waits for an answer. It is

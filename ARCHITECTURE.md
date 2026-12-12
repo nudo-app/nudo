@@ -82,7 +82,7 @@ Each line comes from the module's own `//!` comment where it has one.
 - `config.rs`: the config file shared by `nudo` and `nudod`, the standard locations and the `KEYS` table that `nudo config` derives from.
 - `backup.rs`: snapshot types. `backup/snapshots.rs` (store feature) takes, verifies, lists and prunes them.
 - `store/` (store feature): database access for projects, tasks, labels, comments, remote links and sessions, used only by `nudod`. `Store` has one `impl` block per file:
-  - `mod.rs`: opening the database and applying the migrations (`open`), or only checking that it is at this version and never migrating it (`open_existing`, for `nudod device add`); the connection settings (every `.transaction()` begins `IMMEDIATE`); and what the other files share (`TASK_COLS`, `task_from_row`, `task_conditions`, `check_text`, `json_ids`).
+  - `mod.rs`: opening the database and applying the migrations (`open`), or only checking that it is at this version and never migrating it (`open_existing`, for `nudod device add`); the connection settings (every `.transaction()` begins `IMMEDIATE`); and what the other files share (`TASK_COLS`, `task_from_row`, `task_conditions`, `check_text`, `json_ids`, and the stage rule: `set_stage_sql` writes `stage_entered_at` with `stage`, `COMPLETE_COLUMNS` completes).
   - `resolve.rs`: project identity on the server side: which project a resolved directory belongs to, and the paths and keys that lead to each project.
   - `projects.rs`: projects: the inbox, listing, renaming and deleting them.
   - `tasks.rs`: tasks: adding, finding, listing, changing, completing, reordering, deleting and restoring them.

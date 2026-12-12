@@ -11,7 +11,7 @@ use chrono::Utc;
 use rusqlite::{Connection, Row, params};
 
 use super::questions::check_stage_leaves;
-use super::{Store, check_text};
+use super::{Store, check_text, set_stage_sql};
 use crate::api::SetStages;
 use crate::color::tone_colors;
 use crate::model::{
@@ -272,16 +272,19 @@ impl Store {
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             drop(stmt);
             moved.extend(ids);
+            let set = set_stage_sql("?3", "?4");
             tx.execute(
-                "UPDATE tasks SET stage = ?3, updated_at = ?4,
-                     stage_entered_at = CASE WHEN ?3 IS NULL THEN NULL ELSE ?4 END
-                 WHERE project_id = ?1 AND stage = ?2 AND deleted_at IS NULL",
+                &format!(
+                    "UPDATE tasks SET {set}, updated_at = ?4
+                     WHERE project_id = ?1 AND stage = ?2 AND deleted_at IS NULL"
+                ),
                 params![project, id, to, now],
             )?;
             tx.execute(
-                "UPDATE tasks SET stage = ?3,
-                     stage_entered_at = CASE WHEN ?3 IS NULL THEN NULL ELSE ?4 END
-                 WHERE project_id = ?1 AND stage = ?2 AND deleted_at IS NOT NULL",
+                &format!(
+                    "UPDATE tasks SET {set}
+                     WHERE project_id = ?1 AND stage = ?2 AND deleted_at IS NOT NULL"
+                ),
                 params![project, id, to, now],
             )?;
         }
@@ -934,5 +937,152 @@ mod tests {
             self.id = id;
             self
         }
+    }
+
+    #[test]
+    fn a_subtask_keeps_a_mandatory_stage_in_a_project_without_stage_rows() {
+        let (mut store, task) = store_with_task("a");
+        let source = project_of(&store, task);
+        let target = other_project(&mut store);
+        store.set_stages(source, &set(factory())).unwrap();
+        let sub = add(&mut store, source, "sub", Some(task));
+        patch_stage(&mut store, sub, Some(StageId::NEEDS_INPUT)).unwrap();
+        let other = add(&mut store, source, "other", Some(task));
+        patch_stage(&mut store, other, Some(StageId::READY)).unwrap();
+        store
+            .update_task(
+                task,
+                TaskPatch {
+                    project_id: Some(target),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let kept = store.task(sub).unwrap();
+        assert_eq!(kept.stage, Some(StageId::NEEDS_INPUT));
+        assert!(kept.stage_entered_at.is_some());
+        let lost = store.task(other).unwrap();
+        assert_eq!(lost.stage, None);
+        assert_eq!(lost.stage_entered_at, None);
+    }
+
+    /// How many tasks have a stage without its entry time, or the other way round.
+    fn broken_pairs(store: &Store) -> i64 {
+        store
+            .conn
+            .query_row(
+                "SELECT count(*) FROM tasks WHERE (stage IS NULL) <> (stage_entered_at IS NULL)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn the_stage_and_its_entry_go_together_after_every_write() {
+        use crate::model::{CommentKind, LinkState, NewComment};
+        use crate::remote::parse_item_url;
+
+        let (mut store, task) = store_with_task("a");
+        let source = project_of(&store, task);
+        let target = other_project(&mut store);
+        store.set_stages(source, &set(factory())).unwrap();
+        assert_eq!(broken_pairs(&store), 0);
+
+        // Create with a stage, and patch it.
+        let created = store
+            .add_task(&NewTask {
+                project_id: source,
+                title: "b".into(),
+                stage: Some(StageId::READY),
+                ..Default::default()
+            })
+            .unwrap()
+            .id;
+        patch_stage(&mut store, created, Some(StageId::IN_PROGRESS)).unwrap();
+        patch_stage(&mut store, created, None).unwrap();
+        assert_eq!(broken_pairs(&store), 0);
+
+        // Move with subtasks, some of which lose their stage.
+        patch_stage(&mut store, task, Some(StageId::READY)).unwrap();
+        let sub = add(&mut store, source, "sub", Some(task));
+        patch_stage(&mut store, sub, Some(StageId::READY)).unwrap();
+        store
+            .update_task(
+                task,
+                TaskPatch {
+                    project_id: Some(target),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(broken_pairs(&store), 0);
+
+        // Set stages with a move, and with a stage that disappears.
+        patch_stage(&mut store, created, Some(StageId::READY)).unwrap();
+        let moves = BTreeMap::from([(StageId::READY, Some(StageId::IN_PROGRESS))]);
+        store
+            .set_stages(
+                source,
+                &SetStages {
+                    stages: factory()
+                        .into_iter()
+                        .filter(|s| s.id != StageId::READY)
+                        .collect(),
+                    moves,
+                },
+            )
+            .unwrap();
+        let moves = BTreeMap::from([(StageId::IN_PROGRESS, None)]);
+        store
+            .set_stages(
+                source,
+                &SetStages {
+                    stages: StageDef::MANDATORY.to_vec(),
+                    moves,
+                },
+            )
+            .unwrap();
+        assert_eq!(broken_pairs(&store), 0);
+
+        // Hold and release by questions.
+        let asked = store
+            .add_comment(
+                created,
+                &NewComment {
+                    body_md: "one?".into(),
+                    kind: CommentKind::Question,
+                    ..NewComment::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(broken_pairs(&store), 0);
+        store
+            .add_comment(
+                created,
+                &NewComment {
+                    body_md: "yes".into(),
+                    reply_to: Some(asked.id),
+                    ..NewComment::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(store.task(created).unwrap().stage, Some(StageId::OPEN));
+        assert_eq!(broken_pairs(&store), 0);
+
+        // Forge close, then complete both ways.
+        let url = "https://forgejo/xleon/foo/issues/1";
+        store
+            .link_task(created, url, Some("forgejo"), false, None)
+            .unwrap();
+        let item = parse_item_url(url, Some("forgejo")).unwrap();
+        store
+            .apply_remote_state(&item, LinkState::Closed, Utc::now())
+            .unwrap();
+        assert!(store.task(created).unwrap().completed_at.is_some());
+        assert_eq!(broken_pairs(&store), 0);
+        store.complete_task(task).unwrap();
+        store.complete_task_at(sub, Utc::now()).unwrap();
+        assert_eq!(broken_pairs(&store), 0);
     }
 }

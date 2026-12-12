@@ -8,15 +8,15 @@ use super::labels::{carry_labels, clean_label_names, label_ids, labels_change, s
 use super::notes::{
     NotesEdit, check_notes_hash, clean_notes, edited_notes, patch_author, record_replaced_notes,
 };
-use super::stages::{check_stage, patch_stage};
+use super::stages::{check_stage, patch_stage, project_stages};
 use super::{
-    SqlArgs, Store, TASK_COLS, attach_details, check_text, is_id_fragment, single, task_conditions,
-    task_from_row,
+    COMPLETE_COLUMNS, SqlArgs, Store, TASK_COLS, attach_details, check_text, is_id_fragment,
+    json_ids, set_stage_sql, single, task_conditions, task_from_row,
 };
 use crate::api::Anchor;
 use crate::model::{
-    MAX_TITLE_CHARS, NewTask, ProjectId, StageId, StatusFilter, Task, TaskCount, TaskFilter,
-    TaskId, TaskPatch,
+    MAX_TITLE_CHARS, NewTask, ProjectId, StatusFilter, Task, TaskCount, TaskFilter, TaskId,
+    TaskPatch,
 };
 use crate::text::forbidden_in_line;
 use crate::{Entity, Error, Rejection, Result, TextField};
@@ -45,16 +45,15 @@ fn move_to_project(
     // Subtasks keep their positions, which only order them under their parent.
     // Deleted ones go too: a subtask is always in its parent's project.
     // A subtask keeps its stage if the project has it, as its parent does.
+    // The valid stages are the project's, with the mandatory ones (ADR 0112).
+    let valid = json_ids(project_stages(tx, project)?.iter().map(|s| s.id));
+    let keep = set_stage_sql(
+        "CASE WHEN stage IN (SELECT value FROM json_each(?4)) THEN stage END",
+        "stage_entered_at",
+    );
     tx.execute(
-        "UPDATE tasks SET project_id = ?2, updated_at = ?3,
-             stage_entered_at = CASE WHEN stage IN (?4, ?5)
-                            OR stage IN (SELECT id FROM project_stages WHERE project_id = ?2)
-                          THEN stage_entered_at END,
-             stage = CASE WHEN stage IN (?4, ?5)
-                            OR stage IN (SELECT id FROM project_stages WHERE project_id = ?2)
-                          THEN stage END
-         WHERE parent_id = ?1",
-        params![id, project, now, StageId::OPEN, StageId::NEEDS_INPUT],
+        &format!("UPDATE tasks SET project_id = ?2, updated_at = ?3, {keep} WHERE parent_id = ?1"),
+        params![id, project, now, valid],
     )?;
     tx.execute(
         "UPDATE tasks SET project_id = ?2, position = ?3 WHERE id = ?1",
@@ -383,10 +382,11 @@ impl Store {
         self.live_task(id)?;
         let now = Utc::now();
         self.conn.execute(
-            "UPDATE tasks SET completed_from = CASE WHEN completed_at IS NULL THEN stage ELSE completed_from END,
-                 completed_at = coalesce(completed_at, ?2), stage = NULL, stage_entered_at = NULL,
-                 updated_at = ?2
-             WHERE id = ?1",
+            &format!(
+                "UPDATE tasks SET {COMPLETE_COLUMNS}, completed_at = coalesce(completed_at, ?2),
+                     updated_at = ?2
+                 WHERE id = ?1"
+            ),
             params![id, now],
         )?;
         self.task(id)
@@ -399,9 +399,10 @@ impl Store {
         let now = Utc::now();
         let at = completion_time(at, now)?;
         self.conn.execute(
-            "UPDATE tasks SET completed_from = CASE WHEN completed_at IS NULL THEN stage ELSE completed_from END,
-                 completed_at = ?2, stage = NULL, stage_entered_at = NULL, updated_at = ?3
-             WHERE id = ?1",
+            &format!(
+                "UPDATE tasks SET {COMPLETE_COLUMNS}, completed_at = ?2, updated_at = ?3
+                 WHERE id = ?1"
+            ),
             params![id, at, now],
         )?;
         self.task(id)
@@ -656,20 +657,19 @@ fn write_changed_fields(
 ) -> Result<()> {
     let mut fields = Vec::new();
     if changed.title {
-        fields.push("title = ?2");
+        fields.push("title = ?2".to_owned());
     }
     if changed.notes {
-        fields.push("notes_md = ?3");
+        fields.push("notes_md = ?3".to_owned());
     }
     if changed.due_date {
-        fields.push("due_date = ?4");
-        fields.push("due_time = ?5");
+        fields.push("due_date = ?4".to_owned());
+        fields.push("due_time = ?5".to_owned());
     }
     if changed.stage {
-        fields.push("stage = ?6");
-        fields.push("stage_entered_at = CASE WHEN ?6 IS NULL THEN NULL ELSE ?7 END");
+        fields.push(set_stage_sql("?6", "?7"));
     }
-    fields.push("updated_at = ?7");
+    fields.push("updated_at = ?7".to_owned());
     tx.execute(
         &format!("UPDATE tasks SET {} WHERE id = ?1", fields.join(", ")),
         params![
@@ -717,7 +717,7 @@ mod tests {
 
     use super::super::testing::{store_with_factory, store_with_task};
     use super::*;
-    use crate::model::MAX_NOTES_CHARS;
+    use crate::model::{MAX_NOTES_CHARS, StageId, TaskId};
 
     #[test]
     fn position_between_takes_the_midpoint_or_one_past_an_end() {
