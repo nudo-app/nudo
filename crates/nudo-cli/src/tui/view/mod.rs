@@ -42,6 +42,7 @@ mod detail_comments;
 mod detail_deps;
 mod detail_fields;
 mod detail_labels;
+mod detail_laid;
 mod detail_links;
 mod detail_margin;
 mod detail_paint;
