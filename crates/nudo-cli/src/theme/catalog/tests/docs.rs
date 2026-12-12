@@ -77,7 +77,7 @@ fn section(repo: &[&Entry]) -> String {
     let notice = if first.spdx == "Apache-2.0" {
         format!(
             "{}\n\n{APACHE}\n\nThe colours of these sheets are mapped onto nudo's theme keys \
-             and some are mixed with the background for contrast: the generated themes are \
+             and some are lightened or darkened for contrast: the generated themes are \
              modified from the originals.\n\nThe full text of the licence is in \
              LICENSE-APACHE-2.0, at the root of the repository.",
             first.holder

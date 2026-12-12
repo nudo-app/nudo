@@ -60,8 +60,34 @@ pub(super) fn floor(sheet: &Sheet, min: f64) -> f64 {
 }
 
 /// `colour`, or, when its contrast on the theme's background falls short of [`floor`], the
-/// least mix of the text and the background (from half and a half up) that reaches it.
+/// least mix of the colour itself with white (on a dark background) or black (on a light one)
+/// that reaches it, so it keeps its hue.
 pub(super) fn legible(colour: Rgb, sheet: &Sheet, min: f64) -> Rgb {
+    let min = floor(sheet, min);
+    let reaches = |c: Rgb| apca_contrast(c, sheet.background).abs() >= min;
+    if reaches(colour) {
+        return colour;
+    }
+    let target = if is_light(sheet.background) {
+        Rgb::BLACK
+    } else {
+        Rgb::WHITE
+    };
+    (1u8..=20)
+        .map(|step| blend(colour, target, f32::from(step) / 20.0))
+        .find(|&c| reaches(c))
+        .unwrap_or(target)
+}
+
+/// Whether a background is light: the mean of its channels is past the middle.
+fn is_light(background: Rgb) -> bool {
+    let [r, g, b] = background.channels().map(u32::from);
+    r + g + b > 3 * 127
+}
+
+/// Like [`legible`] for `dim`, which is for what matters less and is allowed to be grey: the
+/// least mix of the text and the background (from half and a half up) that reaches the floor.
+pub(super) fn dim_legible(colour: Rgb, sheet: &Sheet, min: f64) -> Rgb {
     let min = floor(sheet, min);
     let reaches = |c: Rgb| apca_contrast(c, sheet.background).abs() >= min;
     if reaches(colour) {
@@ -84,7 +110,7 @@ fn header(entry: &Entry) -> String {
          # `{file}` of https://github.com/{repo} at commit {commit}.\n\
          # {holder}. Licensed under {spdx}; see THEMES-LICENSES.md.\n\
          # Modified from the original: its colours are mapped onto nudo's keys, and one with too\n\
-         # little contrast on the background is replaced by a mix of the text and the background.\n\
+         # little contrast on the background is lightened or darkened, keeping its hue.\n\
          # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.\n",
         name = entry.name,
         mode = if entry.mode == Mode::Light {
@@ -144,7 +170,7 @@ pub(super) fn theme_toml(entry: &Entry, sheet: &Sheet) -> String {
         sheet.background,
         sheet.foreground,
         text(6),
-        legible(sheet.palette[8], sheet, DIM_MIN),
+        dim_legible(sheet.palette[8], sheet, DIM_MIN),
         text(1),
         text(3),
         text(2),
@@ -169,19 +195,115 @@ pub(super) fn theme_toml(entry: &Entry, sheet: &Sheet) -> String {
 }
 
 #[test]
-fn a_colour_that_reaches_the_minimum_is_kept_and_one_that_does_not_is_mixed() {
-    let sheet = Sheet {
+fn a_colour_that_reaches_the_minimum_is_kept() {
+    let sheet = solarized_like();
+    let bright = Rgb::new(0xff, 0xff, 0xff);
+    assert_eq!(legible(bright, &sheet, TEXT_MIN), bright);
+    // Nothing is asked to be clearer than the text itself.
+    assert_eq!(legible(sheet.foreground, &sheet, 200.0), sheet.foreground);
+}
+
+fn solarized_like() -> Sheet {
+    Sheet {
         palette: [Rgb::BLACK; 16],
         background: Rgb::new(0, 0x2b, 0x36),
         foreground: Rgb::new(0xfd, 0xf6, 0xe3),
         selection: Rgb::new(0, 0x2b, 0x36),
+    }
+}
+
+/// The hue of a colour in degrees, or `None` when it is a grey.
+fn hue(colour: Rgb) -> Option<f64> {
+    let [red, green, blue] = colour.channels().map(i32::from);
+    let (max, min) = (red.max(green).max(blue), red.min(green).min(blue));
+    if max - min < 5 {
+        return None;
+    }
+    let span = f64::from(max - min);
+    let sector = if max == red {
+        (f64::from(green - blue) / span).rem_euclid(6.0)
+    } else if max == green {
+        f64::from(blue - red) / span + 2.0
+    } else {
+        f64::from(red - green) / span + 4.0
     };
-    let bright = Rgb::new(0xff, 0xff, 0xff);
-    assert_eq!(legible(bright, &sheet, TEXT_MIN), bright);
-    // The background itself has no contrast: it becomes a mix of the text and itself.
-    let mixed = legible(sheet.background, &sheet, TEXT_MIN);
-    assert_ne!(mixed, sheet.background);
-    assert!(apca_contrast(mixed, sheet.background).abs() >= TEXT_MIN);
-    // Nothing is asked to be clearer than the text itself.
-    assert_eq!(legible(sheet.foreground, &sheet, 200.0), sheet.foreground);
+    Some(sector * 60.0)
+}
+
+fn hue_distance(a: f64, b: f64) -> f64 {
+    let d = (a - b).abs();
+    d.min(360.0 - d)
+}
+
+#[test]
+fn a_short_colour_is_mixed_toward_white_or_black_keeping_its_hue() {
+    let dark = solarized_like();
+    let red = Rgb::new(0x80, 0x10, 0x10);
+    let lifted = legible(red, &dark, TEXT_MIN);
+    assert_ne!(lifted, red);
+    assert!(apca_contrast(lifted, dark.background).abs() >= floor(&dark, TEXT_MIN));
+    assert!(lifted.channels().iter().all(|&c| c >= 0x10));
+    assert!(hue_distance(hue(red).unwrap(), hue(lifted).unwrap()) < 5.0);
+
+    let light = Sheet {
+        background: Rgb::new(0xfd, 0xf6, 0xe3),
+        foreground: Rgb::new(0x20, 0x20, 0x20),
+        ..solarized_like()
+    };
+    let pale = Rgb::new(0xff, 0xe0, 0x90);
+    let darkened = legible(pale, &light, TEXT_MIN);
+    assert_ne!(darkened, pale);
+    assert!(apca_contrast(darkened, light.background).abs() >= floor(&light, TEXT_MIN));
+    assert!(
+        darkened
+            .channels()
+            .iter()
+            .zip(pale.channels())
+            .all(|(d, p)| *d <= p)
+    );
+    assert!(hue_distance(hue(pale).unwrap(), hue(darkened).unwrap()) < 5.0);
+}
+
+#[test]
+fn every_catalog_role_keeps_the_hue_of_its_sheet() {
+    for entry in super::manifest() {
+        let sheet = super::sheet_of(&entry);
+        // danger, warning, success, accent
+        for i in [1, 3, 2, 6] {
+            let (from, to) = (
+                sheet.palette[i],
+                legible(sheet.palette[i], &sheet, TEXT_MIN),
+            );
+            if let (Some(a), Some(b)) = (hue(from), hue(to)) {
+                assert!(
+                    hue_distance(a, b) < 8.0,
+                    "{}: colour {i} {from} became {to}",
+                    entry.name
+                );
+            }
+            assert_eq!(
+                hue(from).is_some(),
+                hue(to).is_some(),
+                "{}: {i}",
+                entry.name
+            );
+        }
+    }
+}
+
+#[test]
+fn the_stage_roles_and_tones_of_a_theme_are_distinct() {
+    for entry in super::manifest() {
+        let sheet = super::sheet_of(&entry);
+        // danger, warning, success, accent, then blue and magenta.
+        let colours: Vec<Rgb> = [1, 3, 2, 6, 4, 5]
+            .iter()
+            .map(|&i| legible(sheet.palette[i], &sheet, TEXT_MIN))
+            .collect();
+        for (i, a) in colours.iter().enumerate() {
+            for b in &colours[i + 1..] {
+                assert_ne!(a, b, "{}: {colours:?}", entry.name);
+            }
+        }
+    }
 }

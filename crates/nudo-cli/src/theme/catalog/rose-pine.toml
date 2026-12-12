@@ -2,7 +2,7 @@
 # `dist/rose-pine` of https://github.com/rose-pine/ghostty at commit 0ed1d24ea1baba810dd3381eeee4648b1edb3720.
 # Copyright (c) Rosé Pine. Licensed under MIT; see THEMES-LICENSES.md.
 # Modified from the original: its colours are mapped onto nudo's keys, and one with too
-# little contrast on the background is replaced by a mix of the text and the background.
+# little contrast on the background is lightened or darkened, keeping its hue.
 # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
 extends = "default"
 
@@ -15,7 +15,7 @@ accent = "#ebbcba"
 dim = "#7d7b8c"
 danger = "#eb6f92"
 warning = "#f6c177"
-success = "#9a98ab"
+success = "#6f9eb1"
 glow = [231, 195, 159, 123, 87]
 
 [surfaces.selection]
@@ -58,7 +58,7 @@ code = { fg = "#c4a7e7" }
 
 [syntax]
 keyword = { fg = "#9ccfd8" }
-string = { fg = "#9a98ab" }
+string = { fg = "#6f9eb1" }
 number = { fg = "#f6c177" }
 type = { fg = "#c4a7e7" }
 operator = { fg = "#eb6f92" }

@@ -2,7 +2,7 @@
 # `xresources/solarized` of https://github.com/altercation/solarized at commit 62f656a02f93c5190a8753159e34b385588d5ff3.
 # Copyright (c) 2011 Ethan Schoonover. Licensed under MIT; see THEMES-LICENSES.md.
 # Modified from the original: its colours are mapped onto nudo's keys, and one with too
-# little contrast on the background is replaced by a mix of the text and the background.
+# little contrast on the background is lightened or darkened, keeping its hue.
 # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
 extends = "default"
 
@@ -13,9 +13,9 @@ text = "#839496"
 [palette]
 accent = "#2aa198"
 dim = "#6f8488"
-danger = "#839496"
-warning = "#839496"
-success = "#839496"
+danger = "#e7706d"
+warning = "#b98f0d"
+success = "#8b9e0d"
 glow = [231, 195, 159, 123, 87]
 
 [surfaces.selection]
@@ -54,11 +54,11 @@ fallback_256 = 236
 url = { fg = "#839496", underlined = true }
 task_link = { fg = "#839496", underlined = true }
 link_text = { fg = "#839496" }
-code = { fg = "#839496" }
+code = { fg = "#898dd0" }
 
 [syntax]
-keyword = { fg = "#839496" }
-string = { fg = "#839496" }
-number = { fg = "#839496" }
-type = { fg = "#839496" }
-operator = { fg = "#839496" }
+keyword = { fg = "#3c97d7" }
+string = { fg = "#8b9e0d" }
+number = { fg = "#b98f0d" }
+type = { fg = "#de68a1" }
+operator = { fg = "#d87850" }

@@ -141,7 +141,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-The colours of these sheets are mapped onto nudo's theme keys and some are mixed with the background for contrast: the generated themes are modified from the originals.
+The colours of these sheets are mapped onto nudo's theme keys and some are lightened or darkened for contrast: the generated themes are modified from the originals.
 
 The full text of the licence is in LICENSE-APACHE-2.0, at the root of the repository.
 ```

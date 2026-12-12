@@ -2,7 +2,7 @@
 # `dracula` of https://github.com/dracula/ghostty at commit b0e64590232331d9837c82cc1c5138e11ea39f76.
 # Copyright (c) 2023 Dracula Theme. Licensed under MIT; see THEMES-LICENSES.md.
 # Modified from the original: its colours are mapped onto nudo's keys, and one with too
-# little contrast on the background is replaced by a mix of the text and the background.
+# little contrast on the background is lightened or darkened, keeping its hue.
 # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
 extends = "default"
 
@@ -13,7 +13,7 @@ text = "#f8f8f2"
 [palette]
 accent = "#8be9fd"
 dim = "#909194"
-danger = "#a5a6a7"
+danger = "#ff6f6f"
 warning = "#f1fa8c"
 success = "#50fa7b"
 glow = [231, 195, 159, 123, 87]

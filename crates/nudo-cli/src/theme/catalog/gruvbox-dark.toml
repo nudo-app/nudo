@@ -2,7 +2,7 @@
 # `colors/gruvbox.vim` of https://github.com/gruvbox-community/gruvbox at commit 180ad85971343df68be3422a5630fa84e45a9ab2.
 # Copyright (c) 2018 Pavel Pertsev. Licensed under MIT; see THEMES-LICENSES.md.
 # Modified from the original: its colours are mapped onto nudo's keys, and one with too
-# little contrast on the background is replaced by a mix of the text and the background.
+# little contrast on the background is lightened or darkened, keeping its hue.
 # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
 extends = "default"
 
@@ -11,11 +11,11 @@ color = "#282828"
 text = "#ebdbb2"
 
 [palette]
-accent = "#a79c82"
+accent = "#77a779"
 dim = "#928374"
-danger = "#a79c82"
+danger = "#e38783"
 warning = "#d79921"
-success = "#a79c82"
+success = "#a2a131"
 glow = [231, 195, 159, 123, 87]
 
 [surfaces.selection]
@@ -57,8 +57,8 @@ link_text = { fg = "#83a598" }
 code = { fg = "#d3869b" }
 
 [syntax]
-keyword = { fg = "#a79c82" }
-string = { fg = "#a79c82" }
+keyword = { fg = "#74a4a6" }
+string = { fg = "#a2a131" }
 number = { fg = "#d79921" }
-type = { fg = "#a79c82" }
-operator = { fg = "#a79c82" }
+type = { fg = "#c891aa" }
+operator = { fg = "#fc6d5d" }

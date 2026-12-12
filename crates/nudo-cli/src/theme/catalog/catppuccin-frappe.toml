@@ -2,7 +2,7 @@
 # `themes/catppuccin-frappe.conf` of https://github.com/catppuccin/ghostty at commit 92b40c1137b647bdc21f999c098d19d3f59a0227.
 # Copyright (c) 2021 Catppuccin. Licensed under MIT; see THEMES-LICENSES.md.
 # Modified from the original: its colours are mapped onto nudo's keys, and one with too
-# little contrast on the background is replaced by a mix of the text and the background.
+# little contrast on the background is lightened or darkened, keeping its hue.
 # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
 extends = "default"
 
@@ -13,7 +13,7 @@ text = "#c6d0f5"
 [palette]
 accent = "#81c8be"
 dim = "#838aa6"
-danger = "#99a1c1"
+danger = "#e8888a"
 warning = "#e5c890"
 success = "#a6d189"
 glow = [231, 195, 159, 123, 87]
@@ -51,9 +51,9 @@ fallback = "#3c4051"
 fallback_256 = 238
 
 [markdown]
-url = { fg = "#99a1c1", underlined = true }
-task_link = { fg = "#99a1c1", underlined = true }
-link_text = { fg = "#99a1c1" }
+url = { fg = "#82a3f1", underlined = true }
+task_link = { fg = "#82a3f1", underlined = true }
+link_text = { fg = "#82a3f1" }
 code = { fg = "#f2a4db" }
 
 [syntax]
@@ -61,4 +61,4 @@ keyword = { fg = "#8caaee" }
 string = { fg = "#a6d189" }
 number = { fg = "#e5c890" }
 type = { fg = "#f4b8e4" }
-operator = { fg = "#99a1c1" }
+operator = { fg = "#ea8687" }

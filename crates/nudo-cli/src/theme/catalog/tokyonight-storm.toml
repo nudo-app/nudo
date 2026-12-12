@@ -2,7 +2,7 @@
 # `extras/ghostty/tokyonight_storm` of https://github.com/folke/tokyonight.nvim at commit d8e9ca64c0b8e574051f14bf1486ecd12b81de89.
 # Copyright folke and the tokyonight.nvim contributors. Licensed under Apache-2.0; see THEMES-LICENSES.md.
 # Modified from the original: its colours are mapped onto nudo's keys, and one with too
-# little contrast on the background is replaced by a mix of the text and the background.
+# little contrast on the background is lightened or darkened, keeping its hue.
 # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
 extends = "default"
 

@@ -2,7 +2,7 @@
 # `extras/ghostty/onedark_dark` of https://github.com/navarasu/onedark.nvim at commit e13e96429419e10592b8b2d5fd47cde8321d0514.
 # Copyright (c) 2021 Navarasu. Licensed under MIT; see THEMES-LICENSES.md.
 # Modified from the original: its colours are mapped onto nudo's keys, and one with too
-# little contrast on the background is replaced by a mix of the text and the background.
+# little contrast on the background is lightened or darkened, keeping its hue.
 # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
 extends = "default"
 
@@ -13,7 +13,7 @@ text = "#abb2bf"
 [palette]
 accent = "#56b6c2"
 dim = "#7d838e"
-danger = "#979eaa"
+danger = "#eb7d86"
 warning = "#e5c07b"
 success = "#98c379"
 glow = [231, 195, 159, 123, 87]
@@ -54,11 +54,11 @@ fallback_256 = 237
 url = { fg = "#61afef", underlined = true }
 task_link = { fg = "#61afef", underlined = true }
 link_text = { fg = "#61afef" }
-code = { fg = "#979eaa" }
+code = { fg = "#cc86e0" }
 
 [syntax]
 keyword = { fg = "#61afef" }
 string = { fg = "#98c379" }
 number = { fg = "#e5c07b" }
-type = { fg = "#979eaa" }
-operator = { fg = "#979eaa" }
+type = { fg = "#cc86e0" }
+operator = { fg = "#eb7d86" }

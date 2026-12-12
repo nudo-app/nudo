@@ -2,7 +2,7 @@
 # `src/nord.yaml` of https://github.com/nordtheme/alacritty at commit 9949642f3903e8fcb62bfc03f09410e3d78440c2.
 # Copyright (c) 2016-present Sven Greb. Licensed under MIT; see THEMES-LICENSES.md.
 # Modified from the original: its colours are mapped onto nudo's keys, and one with too
-# little contrast on the background is replaced by a mix of the text and the background.
+# little contrast on the background is lightened or darkened, keeping its hue.
 # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
 extends = "default"
 
@@ -13,7 +13,7 @@ text = "#d8dee9"
 [palette]
 accent = "#88c0d0"
 dim = "#838995"
-danger = "#9da3ae"
+danger = "#d29097"
 warning = "#ebcb8b"
 success = "#a3be8c"
 glow = [231, 195, 159, 123, 87]
@@ -51,14 +51,14 @@ fallback = "#3b404b"
 fallback_256 = 238
 
 [markdown]
-url = { fg = "#9da3ae", underlined = true }
-task_link = { fg = "#9da3ae", underlined = true }
-link_text = { fg = "#9da3ae" }
-code = { fg = "#9da3ae" }
+url = { fg = "#87a6c4", underlined = true }
+task_link = { fg = "#87a6c4", underlined = true }
+link_text = { fg = "#87a6c4" }
+code = { fg = "#bc99b5" }
 
 [syntax]
-keyword = { fg = "#9da3ae" }
+keyword = { fg = "#87a6c4" }
 string = { fg = "#a3be8c" }
 number = { fg = "#ebcb8b" }
-type = { fg = "#9da3ae" }
-operator = { fg = "#9da3ae" }
+type = { fg = "#bc99b5" }
+operator = { fg = "#d29097" }

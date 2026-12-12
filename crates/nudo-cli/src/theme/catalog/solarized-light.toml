@@ -2,7 +2,7 @@
 # `xresources/solarized` of https://github.com/altercation/solarized at commit 62f656a02f93c5190a8753159e34b385588d5ff3.
 # Copyright (c) 2011 Ethan Schoonover. Licensed under MIT; see THEMES-LICENSES.md.
 # Modified from the original: its colours are mapped onto nudo's keys, and one with too
-# little contrast on the background is replaced by a mix of the text and the background.
+# little contrast on the background is lightened or darkened, keeping its hue.
 # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
 extends = "default"
 

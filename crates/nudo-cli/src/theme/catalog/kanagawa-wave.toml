@@ -2,7 +2,7 @@
 # `extras/ghostty/kanagawa-wave` of https://github.com/rebelot/kanagawa.nvim at commit bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3.
 # Copyright (c) 2021 Tommaso Laurenzi. Licensed under MIT; see THEMES-LICENSES.md.
 # Modified from the original: its colours are mapped onto nudo's keys, and one with too
-# little contrast on the background is replaced by a mix of the text and the background.
+# little contrast on the background is lightened or darkened, keeping its hue.
 # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
 extends = "default"
 
@@ -11,11 +11,11 @@ color = "#1f1f28"
 text = "#dcd7ba"
 
 [palette]
-accent = "#a3a08e"
+accent = "#80a59b"
 dim = "#7e7b71"
-danger = "#a3a08e"
+danger = "#d88385"
 warning = "#c0a36e"
-success = "#a3a08e"
+success = "#8ba480"
 glow = [231, 195, 159, 123, 87]
 
 [surfaces.selection]
@@ -54,11 +54,11 @@ fallback_256 = 236
 url = { fg = "#7fb4ca", underlined = true }
 task_link = { fg = "#7fb4ca", underlined = true }
 link_text = { fg = "#7fb4ca" }
-code = { fg = "#a3a08e" }
+code = { fg = "#9e96b2" }
 
 [syntax]
 keyword = { fg = "#7e9cd8" }
-string = { fg = "#a3a08e" }
+string = { fg = "#8ba480" }
 number = { fg = "#c0a36e" }
-type = { fg = "#a3a08e" }
-operator = { fg = "#a3a08e" }
+type = { fg = "#a592c3" }
+operator = { fg = "#f07171" }
