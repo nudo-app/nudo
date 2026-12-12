@@ -851,7 +851,7 @@ fn a_in_the_detail_drafts_after_the_last_subtask() {
     );
     assert_eq!(map.add_chips.len(), 4);
     // Its lines select no subtask when clicked.
-    let items = map.detail_items.as_ref().unwrap();
+    let items = map.detail_items().unwrap();
     let inner = items.inner;
     let at = usize::from(u16::try_from(draft).unwrap() - inner.y);
     assert_eq!(items.lines[at], None);

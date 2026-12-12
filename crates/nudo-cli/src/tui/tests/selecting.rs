@@ -126,7 +126,7 @@ fn the_title_and_the_fields_copy_without_their_layout() {
     let s = render(&mut f.app, W, H);
     let (col, row) = spot(&s, "○ due today");
     // Past the end of the row.
-    let right = f.app.frame_map().detail.unwrap().right() - 3;
+    let right = f.app.frame_map().detail.as_ref().unwrap().area.right() - 3;
     drag(&mut f.app, (col, row), &[(right, spot(&s, "project").1)]);
     let copied = f.app.take_clipboard().unwrap();
     let lines: Vec<&str> = copied.lines().collect();
@@ -144,7 +144,7 @@ fn the_waiting_label_copies_like_the_depends_one() {
     let s = render(&mut f.app, W, H);
     let (col, row) = spot(&s, "waiting   │");
     let tag = format!("[{}]", nudo_core::model::short_id(&f.late));
-    let right = f.app.frame_map().detail.unwrap().right() - 3;
+    let right = f.app.frame_map().detail.as_ref().unwrap().area.right() - 3;
     drag(&mut f.app, (col, row), &[(right, row)]);
     let copied = f.app.take_clipboard().unwrap();
     assert!(
@@ -217,7 +217,7 @@ fn dragging_over_a_subtask_whose_title_starts_after_its_id_copies_its_title() {
     // The width of a line of the detail: the panel's frame and its margins take four
     // columns of it.
     render(&mut f.app, 70, 40);
-    let area = f.app.frame_map().detail.expect("the detail");
+    let area = f.app.frame_map().detail.as_ref().expect("the detail").area;
     let line = usize::from(area.width) - 4;
     // A first word that fits a whole line of the detail, but not the room the id leaves
     // on the first one: the title then starts on the second row.
@@ -468,7 +468,7 @@ fn dragging_past_the_bottom_scrolls_the_detail_and_keeps_selecting() {
     open_with_notes(&mut f, &notes.join("\n"));
     let s = render(&mut f.app, W, H);
     assert!(!s.contains("line 30"));
-    let detail = f.app.frame_map().detail.unwrap();
+    let detail = f.app.frame_map().detail.as_ref().unwrap().area;
     let below = (spot(&s, "line 1").0, detail.bottom() + 1);
     press(
         &mut f.app,
@@ -493,7 +493,7 @@ fn dragging_past_the_top_scrolls_the_detail_back_and_keeps_selecting() {
     let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
     open_with_notes(&mut f, &notes.join("\n"));
     let s = render(&mut f.app, W, H);
-    let detail = f.app.frame_map().detail.unwrap();
+    let detail = f.app.frame_map().detail.as_ref().unwrap().area;
     let (x, _) = spot(&s, "line 1");
     let (below, above) = ((x, detail.bottom() + 1), (x, 0));
     press(
@@ -521,7 +521,7 @@ fn only_dragging_past_the_first_or_the_last_row_of_the_detail_scrolls_it() {
     let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
     open_with_notes(&mut f, &notes.join("\n"));
     let s = render(&mut f.app, W, H);
-    let inner = f.app.frame_map().detail_text.as_ref().unwrap().inner;
+    let inner = f.app.frame_map().detail_text().unwrap().inner;
     let x = spot(&s, "line 1").0;
     let drag_to = |f: &mut Fixture, y| {
         press(&mut f.app, MouseEventKind::Drag(MouseButton::Left), (x, y));
@@ -549,7 +549,7 @@ fn dragging_up_past_the_right_edge_starts_at_the_last_column_of_the_row() {
     let mut f = fixture();
     open_with_notes(&mut f, &"x".repeat(300));
     let s = render(&mut f.app, W, H);
-    let inner = f.app.frame_map().detail_text.as_ref().unwrap().inner;
+    let inner = f.app.frame_map().detail_text().unwrap().inner;
     let (col, first) = spot(&s, "xxx");
     let width = usize::from(inner.width);
     let second = s.lines().nth(usize::from(first) + 1).unwrap();
@@ -596,7 +596,7 @@ fn a_press_on_the_frame_of_the_detail_moves_the_focus_there_and_selects_nothing(
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus(), Focus::List);
     let s = render(&mut f.app, W, H);
-    let detail = f.app.frame_map().detail.unwrap();
+    let detail = f.app.frame_map().detail.as_ref().unwrap().area;
     drag(&mut f.app, (detail.x, detail.y), &[spot(&s, "charlie")]);
     assert_eq!(f.app.focus(), Focus::Detail);
     assert_eq!(f.app.take_clipboard(), None);
@@ -678,7 +678,7 @@ fn a_double_click_below_the_last_row_copies_nothing() {
     let mut f = fixture();
     open_with_notes(&mut f, "alpha");
     let s = render(&mut f.app, W, H);
-    let inner = f.app.frame_map().detail_text.as_ref().unwrap().inner;
+    let inner = f.app.frame_map().detail_text().unwrap().inner;
     let (col, row) = spot(&s, "alpha");
     assert!(row + 2 < inner.bottom(), "{s}");
     taps(&mut f.app, (col, inner.bottom() - 1), QUICK);
@@ -789,7 +789,7 @@ fn the_title_copies_without_the_labels_beside_it() {
     let s = render(&mut f.app, W, H);
     let (col, row) = spot(&s, "○ due today");
     assert!(s.lines().nth(row.into()).unwrap().contains("bug"), "{s}");
-    let right = f.app.frame_map().detail.unwrap().right() - 3;
+    let right = f.app.frame_map().detail.as_ref().unwrap().area.right() - 3;
     drag(&mut f.app, (col, row), &[(right, row)]);
     assert_eq!(f.app.take_clipboard().unwrap(), "○ due today");
 }

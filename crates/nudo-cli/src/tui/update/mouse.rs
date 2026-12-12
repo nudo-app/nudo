@@ -148,11 +148,12 @@ enum Under<'a> {
 fn under(map: &FrameMap, at: Position) -> Option<Under<'_>> {
     if let Some(sidebar) = map.sidebar.as_ref().filter(|s| s.area.contains(at)) {
         Some(Under::Sidebar(sidebar))
-    } else if let Some(list) = map.list.as_ref().filter(|l| l.area.contains(at)) {
-        Some(Under::List(list))
+    } else if let Some(list) = map.list.as_ref().filter(|l| l.rows.area.contains(at)) {
+        Some(Under::List(&list.rows))
     } else {
         map.detail
-            .is_some_and(|d| d.contains(at))
+            .as_ref()
+            .is_some_and(|d| d.area.contains(at))
             .then_some(Under::Detail)
     }
 }
@@ -246,10 +247,7 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
 /// A press anywhere but on the highlighted comment, dependency or subtask of the open task
 /// takes the highlight off it; one on another comment or subtask then highlights that.
 fn let_go_of_the_highlight(app: &mut App, map: &FrameMap, at: Position) {
-    let under = map
-        .detail_items
-        .as_ref()
-        .and_then(|items| items.line_at(at));
+    let under = (map.detail_items()).and_then(|items| items.line_at(at));
     match app.detail().item() {
         Some(
             item @ (DetailItem::Comment(_)
@@ -271,8 +269,7 @@ fn let_go_of_the_highlight(app: &mut App, map: &FrameMap, at: Position) {
 
 /// Whether `at` is on a link to a task in the open task's text.
 fn on_task_link(app: &App, map: &FrameMap, at: Position) -> bool {
-    map.detail_text
-        .as_deref()
+    map.detail_text()
         .and_then(|text| Some((text, text_point(app, text, at)?)))
         .is_some_and(|(text, point)| matches!(text.link_at(point), Some(LinkTo::Task(_))))
 }
@@ -287,8 +284,7 @@ fn let_go_of_the_subtask(app: &mut App) {
 /// A click on a label's pill in the open task takes that label off it, which `u` puts
 /// back. As any click on the open task, it moves the focus there.
 fn remove_label(app: &mut App, map: &FrameMap, at: Position) -> Option<Effect> {
-    let (_, name) = map
-        .detail_labels
+    let (_, name) = (map.detail.as_ref()?.labels)
         .iter()
         .find(|(area, _)| area.contains(at))?;
     let id = app.detail().task()?;
@@ -404,7 +400,7 @@ fn marker_at(
             && inner.y == at.y
             && inner.right().saturating_sub(at.x) <= MARKER_COLUMNS
     };
-    (subtasks != Subtasks::None && map.list_text.iter().any(|t| on_marker(&t))).then_some(id)
+    (subtasks != Subtasks::None && map.list_text().iter().any(|t| on_marker(&t))).then_some(id)
 }
 
 /// A click on the open task at `now`, `last` being the click before it, moves the focus
@@ -422,14 +418,11 @@ fn press_detail(
 ) -> Option<Effect> {
     let task = app.detail().task()?;
     app.enter_open_detail();
-    if let Some((_, button)) = map
-        .detail_buttons
-        .iter()
-        .find(|(area, _)| area.contains(at))
-    {
+    let buttons = map.detail.as_ref().map_or(&[][..], |d| &d.buttons);
+    if let Some((_, button)) = buttons.iter().find(|(area, _)| area.contains(at)) {
         return super::detail::press_button(app, task, *button);
     }
-    let item = map.detail_items.as_ref().and_then(|s| s.line_at(at));
+    let item = map.detail_items().and_then(|s| s.line_at(at));
     if let Some(item @ (DetailItem::Comment(_) | DetailItem::Dependency { .. })) = item {
         app.highlight_item(Some(item));
     }
@@ -446,7 +439,7 @@ fn press_detail(
         }
         app.remember_click(target, now);
     }
-    let text = map.detail_text.as_deref();
+    let text = map.detail_text();
     let text = text.filter(|text| text.inner.contains(at))?;
     let point = detail_point(app, text, at)?;
     if subtask.is_some() {
@@ -558,7 +551,7 @@ fn drag(app: &mut App, map: &FrameMap, at: Position) -> Option<Effect> {
     let Some(held) = app.dragging() else {
         match app.text_selection().map(|s| s.panel) {
             Some(TextPanel::List) => mouse_list::select_in_list(app, map, at),
-            _ => select_to(app, map.detail_text.as_deref(), at),
+            _ => select_to(app, map.detail_text(), at),
         }
         return None;
     };
@@ -615,10 +608,7 @@ fn release(app: &mut App, map: &FrameMap, at: Position, modifiers: KeyModifiers)
         mouse_list::release_in_list(app, map, selection);
         return None;
     }
-    let text = map
-        .detail_text
-        .as_deref()
-        .filter(|t| t.task == selection.task)?;
+    let text = map.detail_text().filter(|t| t.task == selection.task)?;
     // The press kept the highlighted subtask only because it was on a task link; unless
     // the release follows that link, the subtask lets go now.
     let anchored_on_task = matches!(text.link_at(selection.anchor), Some(LinkTo::Task(_)));

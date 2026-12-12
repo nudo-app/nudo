@@ -13,7 +13,7 @@ use crate::tui::app::select::{Selection, TextPanel};
 /// selecting. The press has already selected the task and done what a click does.
 pub(super) fn anchor_in_list(app: &mut App, map: &FrameMap, at: Position) {
     let Some((text, point)) = map
-        .list_text
+        .list_text()
         .iter()
         .find_map(|text| Some((text, text.text_at(at.x, at.y)?)))
     else {
@@ -37,7 +37,11 @@ pub(super) fn select_in_list(app: &mut App, map: &FrameMap, at: Position) {
     let Some(selection) = selected.filter(|s| s.held && s.panel == TextPanel::List) else {
         return;
     };
-    let Some(text) = map.list_text.iter().find(|t| t.text.task == selection.task) else {
+    let Some(text) = map
+        .list_text()
+        .iter()
+        .find(|t| t.text.task == selection.task)
+    else {
         return;
     };
     app.select_text(Selection {
@@ -53,7 +57,11 @@ pub(super) fn release_in_list(app: &mut App, map: &FrameMap, selection: Selectio
     if !selection.dragged {
         return;
     }
-    let Some(text) = map.list_text.iter().find(|t| t.text.task == selection.task) else {
+    let Some(text) = map
+        .list_text()
+        .iter()
+        .find(|t| t.text.task == selection.task)
+    else {
         return;
     };
     let (start, end) = selection.range();

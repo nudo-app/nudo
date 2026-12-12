@@ -140,7 +140,7 @@ fn an_answer_that_closes_the_last_question_of_a_needs_input_task_says_it_goes_ba
 
 /// Where the last frame drew the detail button `which`.
 fn button_at(f: &Fixture, which: impl Fn(&DetailButton) -> bool) -> Option<(u16, u16)> {
-    (f.app.frame_map().detail_buttons.iter())
+    (f.app.frame_map().detail.as_ref().unwrap().buttons.iter())
         .find(|(_, kind)| which(kind))
         .map(|(rect, _)| (rect.x, rect.y))
 }
@@ -150,7 +150,7 @@ fn a_click_on_an_option_picks_it_and_only_the_send_button_answers() {
     let mut f = asking(127, 64);
     f.screen();
     // The answered question's options are not buttons any more, nor the withdrawn one's.
-    let answers = (f.app.frame_map().detail_buttons.iter())
+    let answers = (f.app.frame_map().detail.as_ref().unwrap().buttons.iter())
         .filter(|(_, k)| matches!(k, DetailButton::Answer { .. }))
         .count();
     assert_eq!(answers, 2);

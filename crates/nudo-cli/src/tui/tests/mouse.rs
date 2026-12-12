@@ -319,7 +319,13 @@ fn clicking_the_detail_moves_the_focus_to_it() {
     let s = screen(&mut f.app, WIDE);
     click(&mut f.app, spot(&s, "due today"));
     screen(&mut f.app, WIDE);
-    let detail = f.app.frame_map().detail.expect("the detail is drawn");
+    let detail = f
+        .app
+        .frame_map()
+        .detail
+        .as_ref()
+        .expect("the detail is drawn")
+        .area;
     click(&mut f.app, (detail.x + 2, detail.y + 2));
     assert_eq!(f.app.focus(), Focus::Detail);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
@@ -382,7 +388,13 @@ fn a_click_outside_a_popup_closes_it_and_does_nothing_else() {
     f.app.handle_key(key(KeyCode::Char('?')));
     assert!(matches!(f.app.modal(), Modal::Help(_)));
     screen(&mut f.app, WIDE);
-    let popup = f.app.frame_map().popup.expect("the popup is drawn");
+    let popup = f
+        .app
+        .frame_map()
+        .popup
+        .as_ref()
+        .expect("the popup is drawn")
+        .area;
     let other = spot(&s, "other");
     assert!(!popup.contains(ratatui::layout::Position::new(other.0, other.1)));
     // As `esc` does: the popup closes, and the click goes no further.
@@ -393,7 +405,13 @@ fn a_click_outside_a_popup_closes_it_and_does_nothing_else() {
     // A click inside it leaves it open.
     f.app.handle_key(key(KeyCode::Char('?')));
     screen(&mut f.app, WIDE);
-    let popup = f.app.frame_map().popup.expect("the popup is drawn");
+    let popup = f
+        .app
+        .frame_map()
+        .popup
+        .as_ref()
+        .expect("the popup is drawn")
+        .area;
     assert_eq!(click(&mut f.app, (popup.x + 2, popup.y + 2)), None);
     assert!(matches!(f.app.modal(), Modal::Help(_)));
     f.app.handle_key(key(KeyCode::Esc));
@@ -404,22 +422,22 @@ fn the_wheel_moves_through_a_popup() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
     screen(&mut f.app, (127, 16));
-    let scroll = f.app.frame_map().help_scroll.expect("the help is drawn");
+    let scroll = f.app.frame_map().help_scroll().expect("the help is drawn");
     assert_eq!(scroll.offset, 0);
     assert!(scroll.last > 0, "the help does not fit");
-    let popup = f.app.frame_map().popup.unwrap();
+    let popup = f.app.frame_map().popup.as_ref().unwrap().area;
     let inside = (popup.x + 2, popup.y + 2);
     for _ in 0..3 {
         f.app
             .handle_mouse(mouse(MouseEventKind::ScrollDown, inside), Instant::now());
     }
     screen(&mut f.app, (127, 16));
-    let down = f.app.frame_map().help_scroll.unwrap().offset;
+    let down = f.app.frame_map().help_scroll().unwrap().offset;
     assert!(down > 0);
     f.app
         .handle_mouse(mouse(MouseEventKind::ScrollUp, inside), Instant::now());
     screen(&mut f.app, (127, 16));
-    assert!(f.app.frame_map().help_scroll.unwrap().offset < down);
+    assert!(f.app.frame_map().help_scroll().unwrap().offset < down);
     assert!(matches!(f.app.modal(), Modal::Help(_)));
 }
 
@@ -428,9 +446,9 @@ fn the_wheel_leaves_a_help_that_fits_open() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
     screen(&mut f.app, (120, 60));
-    let scroll = f.app.frame_map().help_scroll.expect("the help is drawn");
+    let scroll = f.app.frame_map().help_scroll().expect("the help is drawn");
     assert_eq!(scroll.last, 0, "the help fits");
-    let popup = f.app.frame_map().popup.unwrap();
+    let popup = f.app.frame_map().popup.as_ref().unwrap().area;
     let inside = (popup.x + 2, popup.y + 2);
     for kind in [MouseEventKind::ScrollDown, MouseEventKind::ScrollUp] {
         f.app.handle_mouse(mouse(kind, inside), Instant::now());
@@ -443,7 +461,7 @@ fn the_wheel_at_the_ends_of_the_help_keeps_it_open() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
     screen(&mut f.app, (127, 16));
-    let popup = f.app.frame_map().popup.unwrap();
+    let popup = f.app.frame_map().popup.as_ref().unwrap().area;
     let inside = (popup.x + 2, popup.y + 2);
     // At the top, one notch up.
     f.app
@@ -452,13 +470,13 @@ fn the_wheel_at_the_ends_of_the_help_keeps_it_open() {
     // At the bottom, one notch down.
     f.app.handle_key(key(KeyCode::End));
     screen(&mut f.app, (127, 16));
-    let last = f.app.frame_map().help_scroll.unwrap();
+    let last = f.app.frame_map().help_scroll().unwrap();
     assert_eq!(last.offset, last.last);
     f.app
         .handle_mouse(mouse(MouseEventKind::ScrollDown, inside), Instant::now());
     screen(&mut f.app, (127, 16));
     assert!(matches!(f.app.modal(), Modal::Help(_)));
-    assert_eq!(f.app.frame_map().help_scroll.unwrap().offset, last.last);
+    assert_eq!(f.app.frame_map().help_scroll().unwrap().offset, last.last);
 }
 
 #[test]
@@ -467,7 +485,14 @@ fn a_click_on_a_row_of_the_label_filter_checks_it() {
     super::labels::give_labels(&mut f.app, f.late, &[("bug", "d93f0b"), ("ui", "fbca04")]);
     f.app.handle_key(key(KeyCode::Char('l')));
     let s = screen(&mut f.app, WIDE);
-    let rows = f.app.frame_map().popup_rows.expect("the rows are drawn");
+    let rows = f
+        .app
+        .frame_map()
+        .popup
+        .as_ref()
+        .unwrap()
+        .rows
+        .expect("the rows are drawn");
     // The second row of the popup, the one of `ui`.
     let line = s.lines().nth(usize::from(rows.y + 1)).unwrap();
     assert!(line.contains(" ui "), "{s}");
@@ -478,7 +503,7 @@ fn a_click_on_a_row_of_the_label_filter_checks_it() {
     };
     assert_eq!(picker.shown(), ["[ ] bug", "[x] ui"]);
     // A click elsewhere in the popup checks nothing.
-    let popup = f.app.frame_map().popup.unwrap();
+    let popup = f.app.frame_map().popup.as_ref().unwrap().area;
     assert_eq!(click(&mut f.app, (popup.x + 1, popup.y)), None);
     let Modal::Labels(picker) = f.app.modal() else {
         panic!("{:?}", f.app.modal());
@@ -583,7 +608,14 @@ fn clicking_the_nav_button_over_a_lone_detail_beside_the_sidebar_goes_back_to_th
 /// Where the first `text` inside the detail is, as (column, row): the list may show the
 /// same text, as it does a subtask's title.
 fn in_detail(app: &App, screen: &str, text: &str) -> (u16, u16) {
-    let left = usize::from(app.frame_map().detail.expect("the detail is drawn").x);
+    let left = usize::from(
+        app.frame_map()
+            .detail
+            .as_ref()
+            .expect("the detail is drawn")
+            .area
+            .x,
+    );
     let wanted: Vec<char> = text.chars().collect();
     screen
         .lines()
@@ -614,7 +646,7 @@ fn clicking_a_subtask_in_the_detail_highlights_it() {
     assert_eq!(f.app.focus(), Focus::Detail);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
     let s = screen(&mut f.app, WIDE);
-    let left = usize::from(f.app.frame_map().detail.unwrap().x);
+    let left = usize::from(f.app.frame_map().detail.as_ref().unwrap().area.x);
     let line: String = s
         .lines()
         .nth(usize::from(at.1))

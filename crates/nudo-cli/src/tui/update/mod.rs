@@ -17,6 +17,7 @@ use nudo_core::model::Task;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
+use super::app::frame_map::PopupScroll;
 use super::app::{App, Focus, Modal, Row, is_interrupt};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::Action;
@@ -95,7 +96,13 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
         app.end_drag();
         let at = Position::new(event.column, event.row);
         let key = match event.kind {
-            MouseEventKind::Down(_) if app.frame_map().popup.is_some_and(|p| p.contains(at)) => {
+            MouseEventKind::Down(_)
+                if app
+                    .frame_map()
+                    .popup
+                    .as_ref()
+                    .is_some_and(|p| p.area.contains(at)) =>
+            {
                 click_popup(app, at);
                 return None;
             }
@@ -135,8 +142,8 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
 /// swatch of the colour popup it chooses it. Where they are comes from the last frame.
 fn click_popup(app: &mut App, at: Position) {
     if let Modal::Color { .. } = app.modal() {
-        let cells = &app.frame_map().popup_cells;
-        let swatch = cells.iter().position(|cell| cell.contains(at));
+        let cells = app.frame_map().popup.as_ref().map(|p| &p.cells[..]);
+        let swatch = cells.and_then(|cells| cells.iter().position(|cell| cell.contains(at)));
         if let Some(index) = swatch
             && let Modal::Color {
                 project,
@@ -153,10 +160,17 @@ fn click_popup(app: &mut App, at: Position) {
         }
         return;
     }
-    let Some(rows) = app.frame_map().popup_rows.filter(|r| r.contains(at)) else {
+    let Some(popup) = app.frame_map().popup.as_ref() else {
         return;
     };
-    let index = usize::from(at.y - rows.y) + app.frame_map().picker_scroll.unwrap_or(0);
+    let Some(rows) = popup.rows.filter(|r| r.contains(at)) else {
+        return;
+    };
+    let first = match popup.scroll {
+        Some(PopupScroll::Picker(first)) => first,
+        _ => 0,
+    };
+    let index = usize::from(at.y - rows.y) + first;
     match app.take_modal() {
         Modal::Labels(mut picker) => {
             picker.click(index);

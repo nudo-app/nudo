@@ -371,7 +371,7 @@ fn list_screen(app: &mut App) -> (String, Rect, Vec<u16>) {
     let (area, inner) = {
         let map = app.frame_map();
         let list = map.list.as_ref().expect("a list");
-        (list.area, list.inner)
+        (list.rows.area, list.rows.inner)
     };
     let buffer = terminal.backend().buffer();
     let thumb = (inner.top()..inner.bottom())
@@ -400,7 +400,7 @@ fn the_end_of_a_long_list_shows_the_last_task_and_the_thumb_at_the_bottom() {
     assert!(screen.contains(&title), "{title} at the end:\n{screen}");
     assert_eq!(thumb.last(), Some(&(inner.bottom() - 1)), "{screen}");
     // The mouse finds it on the last line drawn, above the blank one below the list.
-    let lines = app.frame_map().list.as_ref().unwrap().lines.clone();
+    let lines = app.frame_map().list.as_ref().unwrap().rows.lines.clone();
     assert_eq!(lines.len(), inner.height as usize - 1);
     assert_eq!(lines.last(), Some(&Some(last)), "{lines:?}");
 

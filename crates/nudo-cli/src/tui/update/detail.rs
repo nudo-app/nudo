@@ -103,8 +103,7 @@ impl Items {
     fn of(app: &App, open: &Task) -> Self {
         let lines = app
             .frame_map()
-            .detail_items
-            .as_ref()
+            .detail_items()
             .map_or(&[][..], |map| &map.lines);
         let depends_on = (open.depends_on.iter()).map(|d| (open.id, d.id));
         let blocks = (open.blocks.iter()).map(|b| (b.id, open.id));

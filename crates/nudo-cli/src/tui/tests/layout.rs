@@ -1888,7 +1888,15 @@ fn beside_the_list_the_title_sits_one_row_under_the_frames_top_edge() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     let screen = render(&mut f.app, 127, 24);
-    let x = usize::from(f.app.frame_map().detail.expect("the detail drawn").x);
+    let x = usize::from(
+        f.app
+            .frame_map()
+            .detail
+            .as_ref()
+            .expect("the detail drawn")
+            .area
+            .x,
+    );
     let rows: Vec<String> = screen
         .lines()
         .map(|l| l.chars().skip(x).collect())
@@ -2099,7 +2107,7 @@ fn a_task_that_does_not_fit_is_cut_at_the_bottom_of_the_list() {
     }
     for height in 14..22 {
         let s = render_text(&mut f.app, 30, height);
-        let inner = f.app.frame_map().list.as_ref().unwrap().inner;
+        let inner = f.app.frame_map().list.as_ref().unwrap().rows.inner;
         let last = s.lines().nth(usize::from(inner.bottom() - 1)).unwrap();
         assert!(!last.trim().is_empty(), "height {height}:\n{s}");
     }
@@ -2113,7 +2121,7 @@ fn a_list_scrolled_with_the_wheel_does_not_go_back_to_the_selection_on_the_next_
     set_tasks(&mut f.app, tasks);
     let first = render_text(&mut f.app, 60, 12);
     assert!(first.contains("late one"), "{first}");
-    let inner = f.app.frame_map().list.as_ref().unwrap().inner;
+    let inner = f.app.frame_map().list.as_ref().unwrap().rows.inner;
     let at = (inner.x + 4, inner.y + 1);
     for _ in 0..3 {
         let event = mouse(MouseEventKind::ScrollDown, at);

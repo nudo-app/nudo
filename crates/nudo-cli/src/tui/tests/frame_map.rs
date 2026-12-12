@@ -37,7 +37,7 @@ fn drawing_changes_nothing_until_the_frame_is_kept() {
         map.scroll.list > 0,
         "the frame scrolled the list to the selection"
     );
-    assert!(map.list.is_some() && map.help_scroll.is_some());
+    assert!(map.list.is_some() && map.help_scroll().is_some());
     assert_eq!(f.app.scroll(), scroll, "the app has not taken it in");
     assert!(f.app.frame_map().list.is_none(), "nothing to click yet");
     // Not kept, the help is as before any frame: a key that does not

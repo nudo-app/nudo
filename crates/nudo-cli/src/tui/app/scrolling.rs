@@ -131,7 +131,7 @@ impl App {
 
     /// The last row of the list the last frame showed, or 0.
     pub(super) fn last_row_shown(&self) -> usize {
-        let lines = self.frame_map.list.as_ref().map(|list| &list.lines);
+        let lines = self.frame_map.list.as_ref().map(|list| &list.rows.lines);
         lines
             .and_then(|lines| lines.iter().rev().find_map(|row| *row))
             .unwrap_or(0)

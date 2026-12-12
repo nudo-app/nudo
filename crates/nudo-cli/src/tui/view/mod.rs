@@ -8,7 +8,6 @@
 //! from the state, and puts what they drew together into the [`FrameMap`].
 
 use std::borrow::Cow;
-use std::sync::Arc;
 use std::time::Instant;
 
 use nudo_core::model::{ProjectId, StageDef, StageId, Task, TaskId};
@@ -21,7 +20,7 @@ use ratatui::widgets::Widget;
 use super::app::{
     App, CompletedFilter, DashboardScope, DashboardTab, Focus, InputKind, Modal, View,
 };
-use crate::tui::app::frame_map::{FrameMap, ScrollPanel};
+use crate::tui::app::frame_map::FrameMap;
 use crate::tui::shared::anim;
 use crate::tui::shared::settings::Setting;
 use crate::tui::shared::theme::Theme;
@@ -31,7 +30,7 @@ use footer::{Footer, FooterProps};
 use header::{Header, HeaderProps};
 use header_filter::FilterProps;
 use list::TaskList;
-use panel::{PanelProps, PanelScrollbar};
+use panel::PanelProps;
 use panels::Panels;
 use row_layout::{RowContext, TaskSource};
 use sidebar::{SidebarEntry, SidebarSearchProps, SidebarView};
@@ -70,6 +69,7 @@ mod markdown_table;
 pub(in crate::tui) mod panel;
 mod panels;
 mod pills;
+mod popup;
 mod project_title;
 pub(in crate::tui) mod row_layout;
 mod search_field;
@@ -152,39 +152,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     if app.modal().dims_behind() {
         dim_behind(frame.buffer_mut(), screen, theme);
     }
-    match app.modal() {
-        Modal::Help(help) => {
-            let drawn = help.render(screen, frame.buffer_mut(), theme);
-            let bar = PanelScrollbar {
-                panel: ScrollPanel::Help,
-                total: drawn.total,
-                top: drawn.scroll.offset,
-                thick: true,
-            };
-            map.scrollbars
-                .extend(bar.render(drawn.popup, drawn.text, frame.buffer_mut(), theme));
-            map.help_scroll = Some(drawn.scroll);
-            map.popup = Some(drawn.popup);
-        }
-        Modal::Pick(picker) => {
-            let room = picker.room(screen, preview);
-            let (first, popup) = picker.render(frame, room, theme);
-            map.picker_scroll = Some(first);
-            map.popup = Some(popup);
-        }
-        Modal::Labels(picker) | Modal::AddLabels { picker, .. } => {
-            let (first, popup, rows) = picker.render(frame, screen, theme, app.chrome().icons());
-            map.picker_scroll = Some(first);
-            map.popup = Some(popup);
-            map.popup_rows = Some(rows);
-        }
-        Modal::Color { picker, .. } => {
-            let (popup, cells) = picker.render(frame, screen, theme);
-            map.popup = Some(popup);
-            map.popup_cells = cells;
-        }
-        _ => {}
-    }
+    popup::draw_popup(frame, app, screen, preview, &mut map);
     map
 }
 
@@ -213,8 +181,7 @@ fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: 
         panel,
     };
     let drawn = list.render(area, buf, &mut map.scroll.list);
-    map.list = Some(drawn.rows);
-    map.list_text = Arc::new(drawn.texts);
+    map.list = Some(drawn.drawn);
     map.scrollbars.extend(drawn.scrollbar);
     map.take_draft(drawn.draft);
     if drawn.nav.is_some() {
@@ -260,13 +227,7 @@ pub(in crate::tui) fn draw_detail(
         panel,
     };
     let drawn = detail.render(area, buf);
-    map.detail = Some(drawn.area);
-    map.detail_scroll = Some(drawn.scroll);
-    map.detail_anchor = drawn.anchor;
-    map.detail_text = drawn.text.map(Arc::new);
-    map.detail_items = drawn.items;
-    map.detail_labels = drawn.labels;
-    map.detail_buttons = drawn.detail_buttons;
+    map.detail = Some(drawn.drawn);
     map.take_draft(drawn.draft);
     map.scrollbars.extend(drawn.scrollbar);
     if drawn.nav.is_some() {

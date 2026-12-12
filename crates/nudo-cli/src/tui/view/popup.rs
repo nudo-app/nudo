@@ -1,0 +1,65 @@
+//! The popup open over the panels: the help or a picker, drawn after the panels are dimmed.
+
+use ratatui::Frame;
+use ratatui::layout::Rect;
+
+use super::panel::PanelScrollbar;
+use crate::tui::app::frame_map::{FrameMap, PopupDrawn, PopupScroll, ScrollPanel};
+use crate::tui::app::{App, Modal};
+
+/// Draws the popup `app` has open over `screen`, if any, and returns where it drew it and
+/// how far it scrolled, into `map`. `preview` is the room a picker that previews its choice
+/// leaves.
+pub(super) fn draw_popup(
+    frame: &mut Frame,
+    app: &App,
+    screen: Rect,
+    preview: Option<Rect>,
+    map: &mut FrameMap,
+) {
+    let theme = app.chrome().theme();
+    let base = |area, first| PopupDrawn {
+        area,
+        rows: None,
+        cells: Vec::new(),
+        scroll: Some(PopupScroll::Picker(first)),
+    };
+    map.popup = match app.modal() {
+        Modal::Help(help) => {
+            let drawn = help.render(screen, frame.buffer_mut(), theme);
+            let bar = PanelScrollbar {
+                panel: ScrollPanel::Help,
+                total: drawn.total,
+                top: drawn.scroll.offset,
+                thick: true,
+            };
+            map.scrollbars
+                .extend(bar.render(drawn.popup, drawn.text, frame.buffer_mut(), theme));
+            Some(PopupDrawn {
+                scroll: Some(PopupScroll::Help(drawn.scroll)),
+                ..base(drawn.popup, 0)
+            })
+        }
+        Modal::Pick(pick) => {
+            let room = pick.room(screen, preview);
+            let (first, area) = pick.render(frame, room, theme);
+            Some(base(area, first))
+        }
+        Modal::Labels(labels) | Modal::AddLabels { picker: labels, .. } => {
+            let (first, area, rows) = labels.render(frame, screen, theme, app.chrome().icons());
+            Some(PopupDrawn {
+                rows: Some(rows),
+                ..base(area, first)
+            })
+        }
+        Modal::Color { picker: colors, .. } => {
+            let (area, cells) = colors.render(frame, screen, theme);
+            Some(PopupDrawn {
+                cells,
+                scroll: None,
+                ..base(area, 0)
+            })
+        }
+        _ => None,
+    };
+}

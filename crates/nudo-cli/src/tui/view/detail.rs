@@ -2,6 +2,7 @@
 //! with the text selected with the mouse and the chosen link shown reversed.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use chrono::NaiveDate;
 use nudo_core::config::Density;
@@ -28,7 +29,7 @@ use super::pills::stage_in;
 use super::task_row::{check_and_title, title_spans};
 use super::text_selection;
 use crate::tui::app::frame_map::{
-    DetailButton, DraftDrawn, Nav, PanelMap, PanelScroll, ScrollPanel,
+    DetailDrawn, DraftDrawn, Nav, PanelMap, PanelScroll, ScrollPanel,
 };
 use crate::tui::app::select::{DetailText, Link, Selection};
 use crate::tui::app::{CommentAnchor, DetailItem, Input};
@@ -91,25 +92,9 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub panel: PanelProps,
 }
 
-/// Where the detail drew the task, and how far it scrolled it.
+/// What the detail drew of the task, and what goes to the shared fields of the map.
 pub(in crate::tui) struct DetailMap {
-    /// The whole panel, its frame included.
-    pub area: Rect,
-    /// First visible line, capped at the last screenful.
-    pub scroll: usize,
-    /// The comment at the top of the screen, when it is in the comments, for the next frame
-    /// to keep it there.
-    pub anchor: Option<CommentAnchor>,
-    /// The text as laid out, to select it; `None` when it could not be laid out row for
-    /// row.
-    pub text: Option<DetailText>,
-    /// The subtask or the comment each visible line shows, to click it; `None` when the
-    /// text could not be laid out row for row.
-    pub items: Option<PanelMap<DetailItem>>,
-    /// Where each label's pill is, with its name, to click it off the task.
-    pub labels: Vec<(Rect, String)>,
-    /// Where the buttons of the comments are, those on screen.
-    pub detail_buttons: Vec<(Rect, DetailButton)>,
+    pub drawn: DetailDrawn,
     /// What the draft of a new subtask drew, if one is open and on screen.
     pub draft: Option<DraftDrawn>,
     pub nav: Option<(Rect, Nav)>,
@@ -143,9 +128,7 @@ impl DetailPane<'_> {
     /// Draws the task in `area`. Beside another panel it has a frame; alone, it needs none,
     /// and its text runs up to its scrollbar, or to the right edge while it fits. With a button, it crosses the frame's top edge.
     pub(in crate::tui) fn render(mut self, area: Rect, buf: &mut Buffer) -> DetailMap {
-        let PanelProps {
-            focused, framed, ..
-        } = self.panel;
+        let (focused, framed) = (self.panel.focused, self.panel.framed);
         let (nav, inner, laid) = if framed {
             let content = panel(area, buf, focused, self.theme);
             let nav = button_on_frame(area, self.panel.nav, self.icons, buf, self.theme);
@@ -230,22 +213,23 @@ impl DetailPane<'_> {
                 links,
             }
         });
-        let thick = focused || !framed;
         let scrollbar = PanelScrollbar {
             panel: ScrollPanel::Detail,
             total,
             top: scroll,
-            thick,
+            thick: focused || !framed,
         }
         .render(area, inner, buf, self.theme);
         DetailMap {
-            area,
-            scroll,
-            anchor: detail_comments::anchor_at(&ids, scroll).filter(|_| in_step),
-            text,
-            items,
-            labels,
-            detail_buttons,
+            drawn: DetailDrawn {
+                area,
+                scroll,
+                anchor: detail_comments::anchor_at(&ids, scroll).filter(|_| in_step),
+                text: text.map(Arc::new),
+                items,
+                labels,
+                buttons: detail_buttons,
+            },
             draft,
             nav,
             scrollbar,
@@ -674,7 +658,7 @@ mod tests {
         // It fits, so the text takes the scrollbar's column too.
         let rule = format!("  {}", "╌".repeat(37));
         assert_eq!(lines, ["", "  ○ a", &rule, "  ○ b", &rule, "  ○ c", ""]);
-        let items = map.items.unwrap().lines;
+        let items = map.drawn.items.unwrap().lines;
         let item = |i: usize| Some(DetailItem::Subtask(subs[i].id));
         // The map starts inside the margin, a row below the screen's top. A gap belongs to
         // the subtask below it, and the line under the last one to nobody.
@@ -686,7 +670,7 @@ mod tests {
         let (lines, map, header) = draw(Some(1));
         // Highlighted, the half line below it is its own and the next gap is the next one's.
         assert_eq!(
-            map.items.unwrap().lines[header + 1..header + 8],
+            map.drawn.items.unwrap().lines[header + 1..header + 8],
             [item(0), item(0), item(1), item(1), item(1), item(2), None]
         );
         // The bar sits in the margin, a blank column off the check, and the half lines
@@ -697,7 +681,7 @@ mod tests {
         assert_eq!(lines[4], half("▀"));
         let (lines, map, header) = draw(Some(2));
         assert_eq!(lines[6], half("▀"), "below the last one too");
-        assert_eq!(map.items.unwrap().lines[header + 7], item(2));
+        assert_eq!(map.drawn.items.unwrap().lines[header + 7], item(2));
     }
 
     #[test]
@@ -714,7 +698,7 @@ mod tests {
             detail.scroll = scroll;
             let mut buf = Buffer::empty(area);
             let map = detail.render(area, &mut buf);
-            (screen(&buf), map.scroll)
+            (screen(&buf), map.drawn.scroll)
         };
         let tall = Rect::new(0, 0, 40, 60);
         let notes = |highlighted| {
@@ -831,10 +815,10 @@ mod tests {
             rows[header + 2..header + 4],
             ["  ○ the first", "  ◉ the second"]
         );
-        assert_eq!(map.area, area);
-        assert_eq!(map.scroll, 0);
+        assert_eq!(map.drawn.area, area);
+        assert_eq!(map.drawn.scroll, 0);
         // Every line of the text, laid out row for row, can be selected.
-        let text = map.text.expect("the text as laid out");
+        let text = map.drawn.text.expect("the text as laid out");
         // It fits: the text runs up to the right edge, over the scrollbar's column.
         assert_eq!(text.inner, Rect::new(1, 1, 39, 38));
         assert_eq!(text.rows.len(), 26, "{rows:#?}");
@@ -844,13 +828,16 @@ mod tests {
         // before it.
         let mut buf = Buffer::empty(Rect::new(0, 0, 40, 12));
         let map = pane(&parent, vec![&open, &done]).render(buf.area, &mut buf);
-        assert_eq!(map.text.expect("the text").inner, Rect::new(1, 1, 37, 10));
+        assert_eq!(
+            map.drawn.text.expect("the text").inner,
+            Rect::new(1, 1, 37, 10)
+        );
         assert!(map.scrollbar.is_some());
     }
 
     /// The subtask the map gives each screen row of `buf`, by its title's first word.
     fn subtask_rows(map: &DetailMap, buf: &Buffer, subtasks: &[&Task]) -> Vec<(String, String)> {
-        let lines = &map.items.as_ref().expect("the items' lines").lines;
+        let lines = &map.drawn.items.as_ref().expect("the items' lines").lines;
         let rows = screen(buf);
         lines
             .iter()
@@ -879,7 +866,7 @@ mod tests {
         let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
         // It scrolls: a blank column before the scrollbar.
         let inner = Rect::new(1, 1, 37, 22);
-        let sub_map = map.items.as_ref().unwrap();
+        let sub_map = map.drawn.items.as_ref().unwrap();
         assert_eq!((sub_map.area, sub_map.inner), (area, inner));
         assert_eq!(sub_map.lines.len(), 22);
         let rows = subtask_rows(&map, &buf, &subtasks);
@@ -899,11 +886,17 @@ mod tests {
         let mut scrolled = pane(&parent, subtasks.to_vec());
         scrolled.scroll = 3;
         let map = scrolled.render(area, &mut buf);
-        assert_eq!(map.scroll, 3);
+        assert_eq!(map.drawn.scroll, 3);
         let rows = subtask_rows(&map, &buf, &subtasks);
         assert_eq!(rows.len(), 3);
         assert!(rows[0].0.starts_with("○ short"), "{rows:#?}");
-        let first_scrolled = map.items.unwrap().lines.iter().position(Option::is_some);
+        let first_scrolled = map
+            .drawn
+            .items
+            .unwrap()
+            .lines
+            .iter()
+            .position(Option::is_some);
         assert_eq!(first_scrolled, Some(first - 3));
     }
 
@@ -931,7 +924,7 @@ mod tests {
         // check), the pill starting a column before its name.
         assert!(screen(&buf)[at.unwrap()].starts_with("     waiting"));
         // A subtask's pill is not one to click off.
-        assert_eq!(map.labels, Vec::<(Rect, String)>::new());
+        assert_eq!(map.drawn.labels, Vec::<(Rect, String)>::new());
     }
 
     /// A subtask with notes, a comment and a remote.
@@ -1066,7 +1059,7 @@ mod tests {
             "{rows:#?}"
         );
         // The subtask is still the one the map gives its lines to.
-        let items = map.items.unwrap().lines;
+        let items = map.drawn.items.unwrap().lines;
         assert!(
             items.contains(&Some(DetailItem::Subtask(sub.id))),
             "{items:?}"
@@ -1080,8 +1073,8 @@ mod tests {
         let area = Rect::new(0, 0, 8, 30);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, vec![&sub]).render(area, &mut buf);
-        assert!(map.text.is_none());
-        assert!(map.items.is_none());
+        assert!(map.drawn.text.is_none());
+        assert!(map.drawn.items.is_none());
     }
 
     /// The detail of `child`, whose parent is `parent`, in an area `width` columns wide.
@@ -1119,7 +1112,7 @@ mod tests {
         let parent = task(0xab_c100, "parent title", None);
         let child = task(0xab_c101, "a subtask", None);
         let (map, _) = with_parent(&parent, &child, 40);
-        let text = map.text.expect("the text as laid out");
+        let text = map.drawn.text.expect("the text as laid out");
         let to: Vec<&LinkTo> = text.links.iter().map(|l| &l.to).collect();
         assert_eq!(
             to,
@@ -1150,7 +1143,7 @@ mod tests {
             !rows.iter().any(|r| r.contains("[ abc100")),
             "no space inside the brackets: {rows:#?}"
         );
-        let text = map.text.expect("the text as laid out");
+        let text = map.drawn.text.expect("the text as laid out");
         let to: Vec<&LinkTo> = text.links.iter().map(|l| &l.to).collect();
         assert_eq!(to, [&LinkTo::Task(parent.id)]);
     }

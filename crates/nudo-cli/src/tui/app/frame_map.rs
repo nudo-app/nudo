@@ -26,21 +26,10 @@ pub struct FrameMap {
     /// Where the text cursor is, while the sidebar's search or the draft of a new task in
     /// the list or the detail is open.
     pub text_cursor: Option<Position>,
-    /// The row each line of the list shows.
-    pub list: Option<PanelMap<usize>>,
-    /// The id and the title of each task of the list on screen, to select them. Shared like
-    /// `detail_text`.
-    pub list_text: Arc<Vec<ListText>>,
-    pub detail: Option<Rect>,
-    /// The detail's text as laid out, to select it. Shared, so that the copy each mouse
-    /// event takes of the map does not copy the text.
-    pub detail_text: Option<Arc<DetailText>>,
-    /// The subtask or the comment each visible line of the detail shows, to click it.
-    pub detail_items: Option<PanelMap<DetailItem>>,
-    /// Where each label's pill is in the detail, with its name, to click it off the task.
-    pub detail_labels: Vec<(Rect, String)>,
-    /// Where the buttons of the comments are in the detail, those on screen.
-    pub detail_buttons: Vec<(Rect, DetailButton)>,
+    /// What the list drew, when it was drawn.
+    pub list: Option<ListDrawn>,
+    /// What the detail drew, when the open task was drawn.
+    pub detail: Option<DetailDrawn>,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
     /// The button at the top right of the sidebar's column that hides it.
@@ -65,27 +54,14 @@ pub struct FrameMap {
     /// The offsets of the panels `App` keeps between frames. A panel that was not drawn
     /// keeps the state's.
     pub scroll: Scroll,
-    /// First visible line of the open task, when the detail was drawn.
-    pub detail_scroll: Option<usize>,
-    /// The comment at the top of the open task's screen, when it is in the comments.
-    pub detail_anchor: Option<CommentAnchor>,
     /// How the input in the footer, or the draft of a new task in the list or of a subtask
     /// in the detail, was laid out (its first visible row and its wrap), when one was drawn.
     pub input: Option<InputDrawn>,
     /// Where the rows of the text of the input in the footer, or of the draft in the list or
     /// the detail, are, when one was drawn: a click there moves its cursor.
     pub input_area: Option<Rect>,
-    /// First visible row of the project or the label picker, when it was drawn.
-    pub picker_scroll: Option<usize>,
-    /// How far the help popup is scrolled and can be, when it was drawn.
-    pub help_scroll: Option<HelpScroll>,
-    /// The popup open over the panels, when one is: a click outside it closes it.
-    pub popup: Option<Rect>,
-    /// Where the rows of the popup of labels are, when it is open.
-    pub popup_rows: Option<Rect>,
-    /// Where the swatches of the colour popup are, in the order of the palette, when it is
-    /// open.
-    pub popup_cells: Vec<Rect>,
+    /// The popup open over the panels, when one is.
+    pub popup: Option<PopupDrawn>,
     /// The scrollbars on screen, for the mouse to drag. A panel whose lines fit has none.
     pub scrollbars: Vec<PanelScroll>,
 }
@@ -96,19 +72,21 @@ impl App {
     /// after each frame, with nothing in between.
     pub fn drawn(&mut self, map: FrameMap) {
         self.scroll = map.scroll;
-        if let Some(line) = map.detail_scroll {
-            self.set_detail_scroll(line);
-            self.detail.set_anchor(map.detail_anchor);
+        if let Some(detail) = &map.detail {
+            self.set_detail_scroll(detail.scroll);
+            self.detail.set_anchor(detail.anchor);
         }
         // What is open scrolls on its own: it keeps what the frame settled for it.
-        let (input, picker, help) = (map.input, map.picker_scroll, map.help_scroll);
-        match (&mut self.modal, input, picker, help) {
-            (Modal::Input(input), Some(drawn), _, _) => input.field.drawn(drawn),
-            (Modal::Pick(picker), _, Some(first), _) => picker.drawn(first),
-            (Modal::Labels(picker) | Modal::AddLabels { picker, .. }, _, Some(first), _) => {
-                picker.drawn(first);
-            }
-            (Modal::Help(help), _, _, Some(scroll)) => help.drawn(scroll),
+        let scroll = map.popup.as_ref().and_then(|popup| popup.scroll);
+        match (&mut self.modal, map.input, scroll) {
+            (Modal::Input(input), Some(drawn), _) => input.field.drawn(drawn),
+            (Modal::Pick(picker), _, Some(PopupScroll::Picker(first))) => picker.drawn(first),
+            (
+                Modal::Labels(picker) | Modal::AddLabels { picker, .. },
+                _,
+                Some(PopupScroll::Picker(first)),
+            ) => picker.drawn(first),
+            (Modal::Help(help), _, Some(PopupScroll::Help(scroll))) => help.drawn(scroll),
             _ => {}
         }
         self.frame_map = map;
@@ -131,11 +109,68 @@ impl App {
             modal => modal.typed_in_place() && !self.dashboard.is_open(),
         };
         let map = &self.frame_map;
-        let on_pill = map.detail_labels.iter().any(|(area, _)| area.contains(at));
-        let on_send = (map.detail_buttons.iter())
-            .any(|(area, b)| matches!(b, DetailButton::SendAnswer(_)) && area.contains(at));
+        let detail = map.detail.as_ref();
+        let on_pill = detail.is_some_and(|d| d.labels.iter().any(|(area, _)| area.contains(at)));
+        let on_send = detail.is_some_and(|d| {
+            (d.buttons.iter())
+                .any(|(area, b)| matches!(b, DetailButton::SendAnswer(_)) && area.contains(at))
+        });
         event.kind == MouseEventKind::Down(MouseButton::Left) && open && (on_pill || on_send)
     }
+}
+
+/// What the detail drew of the open task, for the mouse and the scroll.
+#[derive(Debug, Clone)]
+pub struct DetailDrawn {
+    /// The whole panel, its frame included.
+    pub area: Rect,
+    /// First visible line, capped at the last screenful.
+    pub scroll: usize,
+    /// The comment at the top of the screen, when it is in the comments, for the next frame
+    /// to keep it there.
+    pub anchor: Option<CommentAnchor>,
+    /// The text as laid out, to select it; `None` when it could not be laid out row for
+    /// row. Shared, so that the copy each mouse event takes of the map does not copy it.
+    pub text: Option<Arc<DetailText>>,
+    /// The subtask or the comment each visible line shows, to click it; `None` when the
+    /// text could not be laid out row for row.
+    pub items: Option<PanelMap<DetailItem>>,
+    /// Where each label's pill is, with its name, to click it off the task.
+    pub labels: Vec<(Rect, String)>,
+    /// Where the buttons of the comments are, those on screen.
+    pub buttons: Vec<(Rect, DetailButton)>,
+}
+
+/// What the list drew, for the mouse and to select its text.
+#[derive(Debug, Clone, Default)]
+pub struct ListDrawn {
+    /// The row each line shows.
+    pub rows: PanelMap<usize>,
+    /// The id and the title of each task on screen, to select them. Shared like
+    /// [`DetailDrawn::text`].
+    pub text: Arc<Vec<ListText>>,
+}
+
+/// How far a popup is scrolled.
+#[derive(Debug, Clone, Copy)]
+pub enum PopupScroll {
+    /// First visible row of the project or the label picker.
+    Picker(usize),
+    /// How far the help is scrolled and can be.
+    Help(HelpScroll),
+}
+
+/// What the popup open over the panels drew.
+#[derive(Debug, Clone)]
+pub struct PopupDrawn {
+    /// The popup: a click outside it closes it.
+    pub area: Rect,
+    /// Where the rows of the popup of labels are.
+    pub rows: Option<Rect>,
+    /// Where the swatches of the colour popup are, in the order of the palette.
+    pub cells: Vec<Rect>,
+    /// How far it is scrolled, if it scrolls.
+    pub scroll: Option<PopupScroll>,
 }
 
 /// What the list drew of the draft row of a new task, for the mouse and the cursor.
@@ -168,6 +203,39 @@ impl FrameMap {
         Self {
             scroll,
             ..Self::default()
+        }
+    }
+
+    /// The detail's text as laid out, to select it, if the frame drew it.
+    pub fn detail_text(&self) -> Option<&DetailText> {
+        self.detail.as_ref()?.text.as_deref()
+    }
+
+    /// The subtask or comment each visible line of the detail shows, if the frame drew it.
+    pub fn detail_items(&self) -> Option<&PanelMap<DetailItem>> {
+        self.detail.as_ref()?.items.as_ref()
+    }
+
+    /// The id and the title of each task of the list on screen, to select them.
+    pub fn list_text(&self) -> &[ListText] {
+        self.list.as_ref().map_or(&[], |list| &list.text)
+    }
+
+    /// How far the help popup is scrolled, when it was drawn.
+    #[cfg(test)]
+    pub fn help_scroll(&self) -> Option<HelpScroll> {
+        match self.popup.as_ref()?.scroll? {
+            PopupScroll::Help(scroll) => Some(scroll),
+            PopupScroll::Picker(_) => None,
+        }
+    }
+
+    /// First visible row of the picker, when it was drawn.
+    #[cfg(test)]
+    pub fn picker_scroll(&self) -> Option<usize> {
+        match self.popup.as_ref()?.scroll? {
+            PopupScroll::Picker(first) => Some(first),
+            PopupScroll::Help(_) => None,
         }
     }
 

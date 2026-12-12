@@ -496,7 +496,7 @@ fn detail_with_task_links() {
     f.press(KeyCode::Right);
     assert!(f.app.detail_open());
     f.screen();
-    let links = &f.app.frame_map().detail_text.as_ref().unwrap().links;
+    let links = &f.app.frame_map().detail_text().unwrap().links;
     assert_eq!(links.len(), 2, "{links:?}");
     assert_eq!(links[0].to, crate::tui::app::select::LinkTo::Task(f.late));
     assert_screen(

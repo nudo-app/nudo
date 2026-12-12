@@ -316,7 +316,9 @@ fn the_wheel_over_the_open_task_scrolls_it_and_leaves_the_focus_in_the_list() {
         .app
         .frame_map()
         .detail
-        .expect("the open task, beside the list");
+        .as_ref()
+        .expect("the open task, beside the list")
+        .area;
     let at = (detail.x + 2, detail.y + 2);
     let now = Instant::now();
 
@@ -399,10 +401,15 @@ fn a_click_on_a_row_gone_since_the_last_frame_selects_nothing() {
     );
     // The first row past the end of the list as it is now.
     let len = f.app.rows().len();
-    let line = list.lines.iter().position(|l| *l == Some(len)).unwrap();
+    let line = list
+        .rows
+        .lines
+        .iter()
+        .position(|l| *l == Some(len))
+        .unwrap();
     let at = (
-        list.inner.x + 2,
-        list.inner.y + u16::try_from(line).unwrap(),
+        list.rows.inner.x + 2,
+        list.rows.inner.y + u16::try_from(line).unwrap(),
     );
     let selected = f.app.list().selected();
 
@@ -421,7 +428,9 @@ fn a_click_where_the_open_task_was_does_nothing_once_it_closed() {
         .app
         .frame_map()
         .detail
-        .expect("the open task, beside the list");
+        .as_ref()
+        .expect("the open task, beside the list")
+        .area;
     let at = (detail.x + 2, detail.y + 2);
     f.press(KeyCode::Esc);
     assert!(!f.app.detail_open());

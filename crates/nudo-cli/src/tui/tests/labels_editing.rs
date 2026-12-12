@@ -273,13 +273,24 @@ fn spot_in(screen: &str, text: &str, columns: Range<u16>) -> (u16, u16) {
 
 /// Where `text` is in the detail of the last frame.
 fn in_detail(app: &App, screen: &str, text: &str) -> (u16, u16) {
-    let detail = app.frame_map().detail.expect("the detail drawn");
+    let detail = app
+        .frame_map()
+        .detail
+        .as_ref()
+        .expect("the detail drawn")
+        .area;
     spot_in(screen, text, detail.x..detail.right())
 }
 
 /// Where `text` is in the list of the last frame.
 fn in_list(app: &App, screen: &str, text: &str) -> (u16, u16) {
-    let list = app.frame_map().list.as_ref().expect("the list drawn").area;
+    let list = app
+        .frame_map()
+        .list
+        .as_ref()
+        .expect("the list drawn")
+        .rows
+        .area;
     spot_in(screen, text, list.x..list.right())
 }
 
@@ -331,6 +342,7 @@ fn left_after_clicking_a_label_s_pill_back_in_a_subtask_goes_to_the_list() {
         .list
         .as_ref()
         .expect("the list drawn")
+        .rows
         .area;
     click(&mut f.app, (list.x + 2, list.bottom() - 2));
     assert_eq!(f.app.focus(), Focus::List);

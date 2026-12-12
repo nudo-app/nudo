@@ -2540,7 +2540,7 @@ fn labelled_session() -> (Session, TaskId, Vec<(u16, u16)>) {
     select(&mut s.app, id);
     s.press(KeyCode::Right);
     render(&mut s.app, 120, 24);
-    let pills = s.app.frame_map().detail_labels.iter();
+    let pills = s.app.frame_map().detail.as_ref().unwrap().labels.iter();
     let pills = pills.map(|(area, _)| (area.x, area.y)).collect();
     (s, id, pills)
 }

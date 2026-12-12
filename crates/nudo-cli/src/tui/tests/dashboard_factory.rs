@@ -556,7 +556,7 @@ fn colour_popup() -> Fixture {
 }
 
 fn swatch_at(f: &Fixture, index: usize) -> (u16, u16) {
-    let cell = f.app.frame_map().popup_cells[index];
+    let cell = f.app.frame_map().popup.as_ref().unwrap().cells[index];
     (cell.x + 1, cell.y)
 }
 
@@ -719,7 +719,7 @@ fn a_click_on_a_swatch_chooses_it_and_a_click_outside_cancels() {
 #[test]
 fn a_click_inside_the_popup_but_not_on_a_swatch_does_nothing() {
     let mut f = colour_popup();
-    let popup = f.app.frame_map().popup.unwrap();
+    let popup = f.app.frame_map().popup.as_ref().unwrap().area;
     assert_eq!(click(&mut f.app, (popup.x + 1, popup.y + 1)), None);
     assert!(matches!(f.app.modal(), Modal::Color { .. }));
 }
@@ -754,7 +754,7 @@ fn the_popup_is_drawn_with_the_swatches_the_field_and_the_preview() {
         &mut f,
     );
     f.app.set_theme(Theme::new(true, true));
-    let cells = f.app.frame_map().popup_cells.clone();
+    let cells = f.app.frame_map().popup.as_ref().unwrap().cells.clone();
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
     draw(&mut terminal, &mut f.app);
     let first = terminal.backend().buffer()[(cells[0].x, cells[0].y)].bg;

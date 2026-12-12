@@ -16,7 +16,7 @@ use super::row_layout::{ListItem, ListRows, RowContext};
 use super::task_row::row_text_and_title;
 use super::task_tree::Branch;
 use super::text_selection;
-use crate::tui::app::frame_map::{DraftDrawn, Nav, PanelMap, PanelScroll, ScrollPanel};
+use crate::tui::app::frame_map::{DraftDrawn, ListDrawn, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, ListText, Selection, TextRow};
 use crate::tui::app::{DraftRow, LoadState, Row};
 use crate::tui::shared::text::to_u16;
@@ -44,15 +44,12 @@ pub(in crate::tui) struct TaskList<'a> {
     pub panel: PanelProps,
 }
 
-/// Where the list drew its rows, and its button.
+/// What the list drew, and what goes to the shared fields of the map.
 pub(in crate::tui) struct ListMap {
-    /// The row each line shows.
-    pub rows: PanelMap<usize>,
+    pub drawn: ListDrawn,
     pub nav: Option<(Rect, Nav)>,
     /// Its scrollbar, when the rows do not fit.
     pub scrollbar: Option<PanelScroll>,
-    /// The id and the title of each task on screen, to select them.
-    pub texts: Vec<ListText>,
     /// Where it drew the draft of a new task, if there was one.
     pub draft: Option<DraftDrawn>,
 }
@@ -81,8 +78,9 @@ impl<'a> TaskList<'a> {
     /// Draws the list in `outer`, scrolled from `top`, which it settles for this frame, and
     /// returns where it drew each row. With a button, it crosses the frame's top edge.
     pub(in crate::tui) fn render(self, outer: Rect, buf: &mut Buffer, top: &mut usize) -> ListMap {
+        let (icons, theme) = (self.context.icons, self.context.theme);
         let area = if self.panel.framed {
-            panel(outer, buf, self.panel.focused, self.context.theme)
+            panel(outer, buf, self.panel.focused, theme)
         } else {
             // Without a frame, a column of margin on the left takes the selection bar, as
             // the frame's line does, so that it never touches the check.
@@ -92,31 +90,27 @@ impl<'a> TaskList<'a> {
                 ..outer
             }
         };
-        let nav = button_on_frame(
-            outer,
-            self.panel.nav,
-            self.context.icons,
-            buf,
-            self.context.theme,
-        );
+        let nav = button_on_frame(outer, self.panel.nav, icons, buf, theme);
         let rendered = if let Some((message, at)) = self.message(area) {
             message.render(at, buf);
             Rendered::default()
         } else if let Some(text) = self.empty_text() {
-            centered_text(area, text, self.context.theme.dim(), buf);
+            centered_text(area, text, theme.dim(), buf);
             Rendered::default()
         } else {
             self.render_rows(outer, area, buf, top)
         };
         ListMap {
-            rows: PanelMap {
-                area: outer,
-                inner: area,
-                lines: rendered.lines,
+            drawn: ListDrawn {
+                rows: PanelMap {
+                    area: outer,
+                    inner: area,
+                    lines: rendered.lines,
+                },
+                text: rendered.texts.into(),
             },
             nav,
             scrollbar: rendered.scrollbar,
-            texts: rendered.texts,
             draft: rendered.draft,
         }
     }
@@ -574,12 +568,12 @@ mod tests {
             ]
         );
         assert_eq!(
-            map.rows.lines,
+            map.drawn.rows.lines,
             [Some(0), Some(1), None, Some(2), Some(3)],
             "nothing below the last row"
         );
         // Its first column is the margin that takes the selection bar.
-        assert_eq!(map.rows.inner, Rect::new(1, 0, 19, 6));
+        assert_eq!(map.drawn.rows.inner, Rect::new(1, 0, 19, 6));
         assert!(map.nav.is_none());
         let theme = Theme::default();
         assert_eq!(buf[(5, 1)].bg, theme.highlight().bg.unwrap());
@@ -651,7 +645,7 @@ mod tests {
              under its last subtask"
         );
         assert_eq!(
-            map.rows.lines,
+            map.drawn.rows.lines,
             [
                 Some(0),
                 Some(1),
@@ -698,7 +692,7 @@ mod tests {
         let lines = screen(&buf);
         assert_eq!(lines[0], format!(" {}", "▄".repeat(19)), "{lines:?}");
         assert_eq!(lines[1], "▐  ○ milk");
-        assert_eq!(map.rows.lines[..2], [Some(0), Some(0)]);
+        assert_eq!(map.drawn.rows.lines[..2], [Some(0), Some(0)]);
     }
 
     #[test]
@@ -775,7 +769,7 @@ mod tests {
         assert_eq!(buf[(5, 7)].fg, theme.selection_bg());
         assert_eq!(buf[(5, 7)].bg, Color::Reset);
         assert_eq!(
-            map.rows.lines,
+            map.drawn.rows.lines,
             [
                 Some(0),
                 Some(1),
@@ -929,7 +923,7 @@ mod tests {
         let draw = |load: LoadState| {
             let mut buf = Buffer::empty(area);
             let map = list(&tasks, &[], &load).render(area, &mut buf, &mut 0);
-            assert_eq!(map.rows.lines, []);
+            assert_eq!(map.drawn.rows.lines, []);
             screen(&buf)
         };
         let loading = draw(LoadState::Loading);
@@ -957,7 +951,7 @@ mod tests {
             (free.selected, free.free) = (0, true);
             let mut top = top;
             let map = free.render(area, &mut Buffer::empty(area), &mut top);
-            (top, map.rows.lines.first().copied().flatten())
+            (top, map.drawn.rows.lines.first().copied().flatten())
         };
         // The selection is off screen, and the list stays where it was.
         assert_eq!(draw(2), (2, Some(2)));

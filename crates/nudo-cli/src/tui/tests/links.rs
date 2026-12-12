@@ -85,12 +85,7 @@ fn short_ids_of_loaded_tasks_are_underlined_in_notes_and_comments() {
     assert!(underlined(&buffer, &elsewhere, comment));
 
     // The frame keeps where each link is and the task it names, row for row with the text.
-    let text = f
-        .app
-        .frame_map()
-        .detail_text
-        .as_ref()
-        .expect("the detail's text");
+    let text = f.app.frame_map().detail_text().expect("the detail's text");
     let named: Vec<&LinkTo> = text.links.iter().map(|link| &link.to).collect();
     assert_eq!(named, [&LinkTo::Task(f.late), &LinkTo::Task(elsewhere_id)]);
     for link in &text.links {
@@ -116,7 +111,7 @@ fn a_short_id_as_the_address_of_a_markdown_link_is_not_a_task_link() {
     let late = short_id(&f.late);
     open_with(&mut f, &format!("See [the blocker]({late})."), "");
     f.screen();
-    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    let text = f.app.frame_map().detail_text().unwrap();
     assert_eq!(text.links.len(), 0, "{:?}", text.links);
 }
 
@@ -127,7 +122,7 @@ fn a_short_id_no_loaded_task_has_is_plain_text() {
     let buffer = drawn(&mut f.app);
     assert!(!underlined(&buffer, "0f0f0f", 0));
     assert!(!underlined(&buffer, "1e1e1e", 0));
-    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    let text = f.app.frame_map().detail_text().unwrap();
     assert_eq!(text.links.len(), 0, "{:?}", text.links);
 }
 
@@ -153,11 +148,7 @@ fn link_cell(app: &App, task: TaskId) -> (u16, u16) {
 
 /// Where the last frame drew the start of the link to `to`, on screen.
 pub(super) fn link_cell_to(app: &App, to: &LinkTo) -> (u16, u16) {
-    let text = app
-        .frame_map()
-        .detail_text
-        .as_ref()
-        .expect("the detail's text");
+    let text = app.frame_map().detail_text().expect("the detail's text");
     let link = text.links.iter().find(|l| &l.to == to);
     let link = link.unwrap_or_else(|| panic!("no link to {to:?} in {:?}", text.links));
     let piece = link.first();
@@ -486,7 +477,7 @@ fn a_short_id_that_is_the_text_of_a_web_link_is_not_followed() {
     let (_, row) = spot(&screen, "Web ");
     let line = screen.lines().nth(usize::from(row)).unwrap();
     let web = u16::try_from(line[..line.find(&late).unwrap()].chars().count()).unwrap();
-    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    let text = f.app.frame_map().detail_text().unwrap();
     let to: Vec<&LinkTo> = text.links.iter().map(|l| &l.to).collect();
     assert_eq!(
         to,

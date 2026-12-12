@@ -423,7 +423,13 @@ fn the_wheel_and_the_scrollbar_keep_the_comment_highlighted() {
     }
     assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(ids[0])));
 
-    let detail = f.app.frame_map().detail.expect("an open task");
+    let detail = f
+        .app
+        .frame_map()
+        .detail
+        .as_ref()
+        .expect("an open task")
+        .area;
     let inside = (detail.x + 2, detail.y + 2);
     f.app
         .handle_mouse(mouse(MouseEventKind::ScrollUp, inside), Instant::now());

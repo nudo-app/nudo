@@ -26,13 +26,13 @@ fn long_list(size: (u16, u16)) -> Fixture {
 
 /// A spot inside the list, as the last frame drew it.
 fn in_list(app: &App) -> (u16, u16) {
-    let inner = app.frame_map().list.as_ref().expect("a list").inner;
+    let inner = app.frame_map().list.as_ref().expect("a list").rows.inner;
     (inner.x + 4, inner.y + 1)
 }
 
 /// A spot inside the open task, as the last frame drew it.
 fn in_detail(app: &App) -> (u16, u16) {
-    let detail = app.frame_map().detail.expect("an open task");
+    let detail = app.frame_map().detail.as_ref().expect("an open task").area;
     (detail.x + 2, detail.y + 2)
 }
 
@@ -52,7 +52,7 @@ fn wheel(app: &mut App, at: (u16, u16), down: bool, notches: usize) -> Option<Ef
 
 /// The rows the list showed in the last frame, top to bottom.
 fn rows_shown(app: &App) -> Vec<usize> {
-    let lines = &app.frame_map().list.as_ref().expect("a list").lines;
+    let lines = &app.frame_map().list.as_ref().expect("a list").rows.lines;
     lines.iter().flatten().copied().collect()
 }
 
@@ -120,7 +120,7 @@ fn a_reload_leaves_a_scrolled_list_where_it_is() {
 #[test]
 fn a_click_on_the_first_line_shown_does_not_scroll_and_a_double_click_opens_it() {
     let mut f = scrolled(NARROW);
-    let inner = f.app.frame_map().list.as_ref().expect("a list").inner;
+    let inner = f.app.frame_map().list.as_ref().expect("a list").rows.inner;
     let at = (inner.x + 6, inner.y);
     let row = rows_shown(&f.app)[0];
     let Row::Task { id, .. } = f.app.rows()[row] else {
@@ -144,9 +144,9 @@ fn a_click_on_the_first_line_shown_does_not_scroll_and_a_double_click_opens_it()
 #[test]
 fn a_click_on_a_scrolled_list_selects_the_row_and_leaves_the_list_where_it_is() {
     let mut f = scrolled(WIDE);
-    let inner = f.app.frame_map().list.as_ref().expect("a list").inner;
+    let inner = f.app.frame_map().list.as_ref().expect("a list").rows.inner;
     let at = (inner.x + 6, inner.y + 3);
-    let row = f.app.frame_map().list.as_ref().unwrap().lines[3].expect("a row");
+    let row = f.app.frame_map().list.as_ref().unwrap().rows.lines[3].expect("a row");
     click(&mut f.app, at);
     f.screen();
     assert_eq!(f.app.list().selected(), row);
@@ -317,7 +317,7 @@ fn a_highlighted_subtask_scrolled_away_comes_back_into_sight_with_the_arrows() {
     wheel(&mut f.app, at, true, 20);
     f.screen();
     let shown = |app: &App| {
-        let lines = &app.frame_map().detail_items.as_ref().unwrap().lines;
+        let lines = &app.frame_map().detail_items().unwrap().lines;
         lines.iter().flatten().copied().collect::<Vec<_>>()
     };
     let next = DetailItem::Subtask(ids[0]);

@@ -113,7 +113,7 @@ fn a_task_that_is_not_loaded_shows_as_text_with_its_project() {
         .position(|r| r.contains(&format!("[{}] far, far away", short_id(&far.id))))
         .unwrap_or_else(|| panic!("{screen}"));
     assert!(rows[at + 1].contains("│           │ (other)"), "{screen}");
-    let links = &f.app.frame_map().detail_text.as_ref().unwrap().links;
+    let links = &f.app.frame_map().detail_text().unwrap().links;
     assert_eq!(links.len(), 0, "{links:?}");
 }
 
@@ -122,7 +122,7 @@ fn the_short_ids_of_loaded_dependencies_are_links_to_follow() {
     let mut f = fixture();
     open_with_dependencies(&mut f);
     f.screen();
-    let links = &f.app.frame_map().detail_text.as_ref().unwrap().links;
+    let links = &f.app.frame_map().detail_text().unwrap().links;
     let to: Vec<_> = links.iter().map(|l| l.to.clone()).collect();
     let blocked = id_of(&f.app, "other today");
     assert_eq!(
@@ -423,7 +423,7 @@ fn a_title_that_wraps_flows_under_its_id_and_is_one_dependency() {
         screen.contains(&format!("│ [{id}] A dependency")),
         "the title beside the id: {screen}"
     );
-    let links = &f.app.frame_map().detail_text.as_ref().unwrap().links;
+    let links = &f.app.frame_map().detail_text().unwrap().links;
     assert!(
         links.iter().any(|l| l.to == LinkTo::Task(f.late)),
         "the id is still a link: {links:?}"

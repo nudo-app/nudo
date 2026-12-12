@@ -253,7 +253,7 @@ fn f_goes_through_task_and_web_links_in_reading_order() {
     f.press(KeyCode::Right);
     f.resize(W, H);
     f.screen();
-    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    let text = f.app.frame_map().detail_text().unwrap();
     let to: Vec<&LinkTo> = text.links.iter().map(|l| &l.to).collect();
     assert_eq!(
         to,
@@ -299,7 +299,7 @@ fn a_wrapped_web_link_is_one_stop_reversed_on_every_row() {
         "[a link text long enough to wrap onto the next row of the detail panel for \
          sure](https://example.com/long)",
     );
-    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    let text = f.app.frame_map().detail_text().unwrap();
     assert_eq!(text.links.len(), 1);
     let pieces = text.links[0].pieces.clone();
     assert!(pieces.len() > 1, "it wraps: {pieces:?}");
@@ -307,7 +307,7 @@ fn a_wrapped_web_link_is_one_stop_reversed_on_every_row() {
     f.press(KeyCode::Char(']'));
     assert_eq!(f.app.detail().link(), Some(0), "one stop");
     let buffer = drawn(&mut f.app);
-    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    let text = f.app.frame_map().detail_text().unwrap();
     let scroll = f.app.detail_scroll().unwrap();
     for piece in pieces {
         let x = text.inner.x + u16::try_from(piece.from).unwrap();
@@ -334,7 +334,7 @@ fn a_remote_link_a_note_and_a_comment_are_chosen_in_reading_order_and_open_their
     set_tasks(&mut f.app, tasks);
     f.resize(W, H);
     f.screen();
-    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    let text = f.app.frame_map().detail_text().unwrap();
     let order: Vec<_> = text.links.iter().map(|l| l.to.clone()).collect();
     assert_eq!(
         order,

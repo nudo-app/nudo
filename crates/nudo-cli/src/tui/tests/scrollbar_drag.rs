@@ -52,7 +52,7 @@ fn up(app: &mut App, at: (u16, u16)) -> Option<Effect> {
 
 /// The rows the list showed in the last frame, top to bottom.
 fn rows_shown(app: &App) -> Vec<usize> {
-    let lines = &app.frame_map().list.as_ref().expect("a list").lines;
+    let lines = &app.frame_map().list.as_ref().expect("a list").rows.lines;
     lines.iter().flatten().copied().collect()
 }
 
@@ -194,7 +194,7 @@ fn letting_go_of_the_scrollbar_neither_copies_nor_selects() {
 #[test]
 fn a_drag_that_starts_off_the_track_still_selects_text() {
     let mut f = long_task();
-    let text = f.app.frame_map().detail_text.clone().expect("the text");
+    let text = f.app.frame_map().detail_text().expect("the text");
     let (x, y) = (text.inner.x + 1, text.inner.y);
     down(&mut f.app, (x, y));
     drag(&mut f.app, (x + 5, y));
@@ -257,7 +257,7 @@ fn the_drag_ends_when_the_scrollbar_goes_away() {
 fn a_press_on_the_track_does_not_count_for_a_double_click() {
     let mut f = long_list(NARROW);
     let list = bar(&f.app, ScrollPanel::List);
-    let inner = f.app.frame_map().list.as_ref().expect("a list").inner;
+    let inner = f.app.frame_map().list.as_ref().expect("a list").rows.inner;
     let row = (inner.x + 6, inner.y + 1);
     let now = Instant::now();
     click_at(&mut f.app, row, now);
@@ -281,7 +281,7 @@ fn without_a_scrollbar_the_last_column_still_moves_the_focus() {
     f.screen();
     assert!(f.app.frame_map().scrollbar(ScrollPanel::List).is_none());
     f.focus(Focus::Sidebar);
-    let area = f.app.frame_map().list.as_ref().expect("a list").area;
+    let area = f.app.frame_map().list.as_ref().expect("a list").rows.area;
     click(&mut f.app, (area.right() - 1, area.y + 2));
     assert_eq!(f.app.focus(), Focus::List);
 }
@@ -322,7 +322,7 @@ fn open_help(size: (u16, u16)) -> Fixture {
 
 fn help_offset(app: &App) -> usize {
     app.frame_map()
-        .help_scroll
+        .help_scroll()
         .expect("the help is drawn")
         .offset
 }
@@ -331,7 +331,7 @@ fn help_offset(app: &App) -> usize {
 fn dragging_the_help_scrollbar_scrolls_it_and_keeps_it_open() {
     let mut f = open_help((100, 16));
     let help = bar(&f.app, ScrollPanel::Help);
-    let popup = f.app.frame_map().popup.expect("a popup");
+    let popup = f.app.frame_map().popup.as_ref().expect("a popup").area;
     assert_eq!(help.track.x, popup.right() - 1, "the popup's last column");
     assert_eq!(help_offset(&f.app), 0);
     let grab = help.thumb_len() - 1;
@@ -362,7 +362,7 @@ fn a_press_on_the_help_track_off_the_thumb_jumps_there() {
     assert!(help_offset(&f.app) > 0);
     assert_eq!(
         help_offset(&f.app),
-        f.app.frame_map().help_scroll.unwrap().last,
+        f.app.frame_map().help_scroll().unwrap().last,
         "the bottom of the track is the end"
     );
     assert!(matches!(f.app.modal(), Modal::Help(_)));
@@ -377,7 +377,7 @@ fn a_help_that_fits_has_no_scrollbar() {
 #[test]
 fn a_press_in_the_help_that_is_not_on_the_track_still_does_nothing() {
     let mut f = open_help((100, 16));
-    let popup = f.app.frame_map().popup.expect("a popup");
+    let popup = f.app.frame_map().popup.as_ref().expect("a popup").area;
     down(&mut f.app, (popup.x + 2, popup.y + 2));
     assert_eq!(f.app.dragging(), None);
     assert!(matches!(f.app.modal(), Modal::Help(_)));
