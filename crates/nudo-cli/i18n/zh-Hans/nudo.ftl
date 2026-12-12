@@ -516,13 +516,13 @@ tui-project-deleted = 已删除 { $name }
 tui-delete-dropped = 未开始删除 { $name }：请再按一次删除
 tui-due-set = 截止 { $date }
 tui-due-cleared = 已清除截止日期
-tui-stage-open-set = 已交给代理 (open)
-tui-stage-open-set-issue = 已交给代理 (open)；其 issue { $issue } 在代码托管上仍未关闭
+tui-stage-open-set = 已交给代理 (开放)
+tui-stage-open-set-issue = 已交给代理 (开放)；其 issue { $issue } 在代码托管上仍未关闭
 tui-stage-open-cleared = 已从代理收回
-tui-stage-needs-input-set = 已回到 needs-input：仍有未解答的问题
+tui-stage-needs-input-set = 已回到需要回复：仍有未解答的问题
 tui-notes-saved = 备注已保存
 tui-comment-added = 评论已添加
-tui-comment-added-ready = 评论已添加。任务为 ready：按 o 可退回 open
+tui-comment-added-ready = 评论已添加。任务已就绪：按 o 可退回开放
 tui-comment-edited = 评论已编辑
 tui-comment-deleted = 评论已删除
 tui-dependency-added = 已添加依赖
@@ -537,7 +537,7 @@ tui-error-inbox-delete = 收件箱不能删除
 tui-error-no-move-target = 没有可移动到的位置
 tui-error-no-depend-target = 没有其他可依赖的未完成任务
 tui-error-open-completed = 已完成的任务不能交给代理
-tui-error-open-in-stage = 其阶段为“{ $stage }”：只有无阶段、needs-input、open 或 ready 的任务可切换
+tui-error-open-in-stage = 其阶段为“{ $stage }”：只有无阶段、需要回复、开放或就绪的任务可切换
 tui-error-parent-unsupported = 此 nudod 不支持更改父任务；请更新它
 tui-error-has-subtasks = 该任务有子任务，因此不能成为子任务
 tui-error-subtask-has-no-subtasks = 子任务不能再有子任务
@@ -699,7 +699,7 @@ cli-theme-valid = { $path }：主题有效
 
 ## Task stages
 
-stage-open = open
+stage-open = 开放
 stage-planning = 规划中
 stage-ready = 就绪
 stage-in-progress = 进行中
@@ -859,13 +859,12 @@ error-too-many-stages = 一个项目最多有 { $max } 个阶段
 ## TUI：仪表盘的 Factory 标签页
 
 tui-factory-none = 此项目还没有工厂。
-tui-factory-about = 工厂按阶段把任务交给智能体：任务在规划、处理和审核的过程中从一个阶段进入下一个阶段。每个项目都有 open 和 needs input；模板会添加其余阶段。
+tui-factory-about = 工厂按阶段把任务交给智能体：任务在规划、处理和审核的过程中从一个阶段进入下一个阶段。每个项目都有开放和需要回复；模板会添加其余阶段。
 tui-factory-apply = 套用此模板
 tui-factory-other-flows = 还可以用 a、del 和 j/k 搭建其他流程：
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = 服务器无法配置阶段；请更新 nudod
-tui-factory-open = { $count } 个未完成
 tui-factory-blink = 闪烁
 tui-factory-mandatory = “{ $name }”是必需的：每个项目都有它
 tui-confirm-delete-stage = 删除阶段 { $name }？y/n

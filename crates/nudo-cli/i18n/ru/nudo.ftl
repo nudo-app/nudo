@@ -570,13 +570,13 @@ tui-project-deleted = Удалён { $name }
 tui-delete-dropped = Удаление { $name } не начато: нажмите «Удалить» ещё раз
 tui-due-set = Срок { $date }
 tui-due-cleared = Срок сброшен
-tui-stage-open-set = Передано агентам (open)
-tui-stage-open-set-issue = Передано агентам (open); её issue { $issue } всё ещё открыта на форже
+tui-stage-open-set = Передано агентам (открыта)
+tui-stage-open-set-issue = Передано агентам (открыта); её issue { $issue } всё ещё открыта на форже
 tui-stage-open-cleared = Забрано у агентов
-tui-stage-needs-input-set = Снова в needs-input: у неё есть открытые вопросы
+tui-stage-needs-input-set = Снова нужен ответ: у неё есть открытые вопросы
 tui-notes-saved = Заметки сохранены
 tui-comment-added = Комментарий добавлен
-tui-comment-added-ready = Комментарий добавлен. Задача ready: нажмите o, чтобы вернуть её в open
+tui-comment-added-ready = Комментарий добавлен. Задача готова: нажмите o, чтобы вернуть её в «открыта»
 tui-comment-edited = Комментарий изменён
 tui-comment-deleted = Комментарий удалён
 tui-dependency-added = Зависимость добавлена
@@ -591,7 +591,7 @@ tui-error-inbox-delete = «Входящие» нельзя удалить
 tui-error-no-move-target = Некуда переместить
 tui-error-no-depend-target = Нет другой открытой задачи, от которой можно зависеть
 tui-error-open-completed = Завершённую задачу нельзя передать агентам
-tui-error-open-in-stage = Её стадия — «{ $stage }»: переключать можно только задачу без стадии, в needs-input, open или ready
+tui-error-open-in-stage = Её стадия — «{ $stage }»: переключать можно только задачу без стадии, в «нужен ответ», «открыта» или «готова»
 tui-error-parent-unsupported = Этот nudod не поддерживает смену родительской задачи; обновите его
 tui-error-has-subtasks = У этой задачи есть подзадачи, поэтому она не может стать подзадачей
 tui-error-subtask-has-no-subtasks = У подзадачи не может быть подзадач
@@ -753,7 +753,7 @@ cli-theme-valid = { $path }: тема корректна
 
 ## Task stages
 
-stage-open = open
+stage-open = открыта
 stage-planning = в планировании
 stage-ready = готова
 stage-in-progress = в работе
@@ -913,13 +913,12 @@ error-too-many-stages = в проекте не больше { $max } стади�
 ## TUI: вкладка Factory панели проекта
 
 tui-factory-none = В этом проекте ещё нет фабрики.
-tui-factory-about = Фабрика передаёт задачи агентам по этапам: задача переходит от этапа к этапу по мере планирования, работы и проверки. В каждом проекте есть open и needs input; шаблон добавляет остальное.
+tui-factory-about = Фабрика передаёт задачи агентам по этапам: задача переходит от этапа к этапу по мере планирования, работы и проверки. В каждом проекте есть «открыта» и «нужен ответ»; шаблон добавляет остальное.
 tui-factory-apply = применить этот шаблон
 tui-factory-other-flows = Другие потоки, которые можно собрать с помощью a, del и j/k:
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = Сервер не умеет настраивать этапы; обновите nudod
-tui-factory-open = { $count } открыто
 tui-factory-blink = мигает
 tui-factory-mandatory = «{ $name }» обязателен: он есть в каждом проекте
 tui-confirm-delete-stage = Удалить этап { $name }? y/n

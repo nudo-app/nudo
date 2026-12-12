@@ -202,6 +202,7 @@ mod tests {
         open.name = Some("Backlog".into());
         assert_eq!(stage_label(open.id, Some(&open)), "Backlog");
         for (id, text) in [
+            (StageId::OPEN, "open"),
             (StageId::NEEDS_INPUT, "needs input"),
             (StageId::IN_PROGRESS, "in progress"),
             (StageId::ON_REVIEW, "in review"),
@@ -404,6 +405,27 @@ mod tests {
         }
         assert!(checked > 0, "no language besides English was found");
         assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    /// The stage names are shown translated: only English keeps the ids' own words.
+    #[test]
+    fn every_catalog_but_english_translates_the_stage_names() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("i18n");
+        let mut checked = 0;
+        for dir in std::fs::read_dir(&root).unwrap() {
+            let dir = dir.unwrap().path();
+            if !dir.is_dir() || dir.file_name().is_some_and(|n| n == "en") {
+                continue;
+            }
+            let source = std::fs::read_to_string(dir.join("nudo.ftl")).unwrap();
+            let line = source
+                .lines()
+                .find(|line| line.starts_with("stage-open = "))
+                .unwrap_or_else(|| panic!("{}: no stage-open", dir.display()));
+            assert_ne!(line, "stage-open = open", "{}", dir.display());
+            checked += 1;
+        }
+        assert!(checked > 0, "no language besides English was found");
     }
 
     #[test]

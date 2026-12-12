@@ -516,13 +516,13 @@ tui-project-deleted = { $name } を削除しました
 tui-delete-dropped = { $name } の削除は開始されませんでした。もう一度削除を押してください
 tui-due-set = 期限 { $date }
 tui-due-cleared = 期限を解除しました
-tui-stage-open-set = エージェントに渡しました (open)
-tui-stage-open-set-issue = エージェントに渡しました (open)。issue { $issue } はフォージでまだ open です
+tui-stage-open-set = エージェントに渡しました (オープン)
+tui-stage-open-set-issue = エージェントに渡しました (オープン)。issue { $issue } はフォージでまだ open です
 tui-stage-open-cleared = エージェントから戻しました
-tui-stage-needs-input-set = needs-input に戻しました。未回答の質問があります
+tui-stage-needs-input-set = 返答待ちに戻しました。未回答の質問があります
 tui-notes-saved = メモを保存しました
 tui-comment-added = コメントを追加しました
-tui-comment-added-ready = コメントを追加しました。タスクは ready です。o で open に戻せます
+tui-comment-added-ready = コメントを追加しました。タスクは準備完了です。o でオープンに戻せます
 tui-comment-edited = コメントを編集しました
 tui-comment-deleted = コメントを削除しました
 tui-dependency-added = 依存を追加しました
@@ -537,7 +537,7 @@ tui-error-inbox-delete = 受信箱は削除できません
 tui-error-no-move-target = 移動先がありません
 tui-error-no-depend-target = 依存できる未完了のタスクがありません
 tui-error-open-completed = 完了したタスクはエージェントに渡せません
-tui-error-open-in-stage = 段階は「{ $stage }」です。段階なし、needs-input、open、ready のタスクだけ切り替えられます
+tui-error-open-in-stage = 段階は「{ $stage }」です。段階なし、返答待ち、オープン、準備完了のタスクだけ切り替えられます
 tui-error-parent-unsupported = この nudod は親タスクの変更に対応していません。更新してください
 tui-error-has-subtasks = このタスクにはサブタスクがあるため、サブタスクにはできません
 tui-error-subtask-has-no-subtasks = サブタスクにサブタスクは作れません
@@ -699,7 +699,7 @@ cli-theme-valid = { $path }：テーマは有効です
 
 ## Task stages
 
-stage-open = open
+stage-open = オープン
 stage-planning = 計画中
 stage-ready = 準備完了
 stage-in-progress = 作業中
@@ -859,13 +859,12 @@ error-too-many-stages = プロジェクトのステージは最大 { $max } 個�
 ## TUI：ダッシュボードの Factory タブ
 
 tui-factory-none = このプロジェクトにはまだファクトリーがありません。
-tui-factory-about = ファクトリーはタスクをステージごとにエージェントへ渡します。タスクは計画、作業、レビューの進行に合わせて次のステージへ進みます。どのプロジェクトにも open と needs input があり、テンプレートが残りを追加します。
+tui-factory-about = ファクトリーはタスクをステージごとにエージェントへ渡します。タスクは計画、作業、レビューの進行に合わせて次のステージへ進みます。どのプロジェクトにもオープンと返答待ちがあり、テンプレートが残りを追加します。
 tui-factory-apply = このテンプレートを適用
 tui-factory-other-flows = a、del、j/k で作れるほかのフロー：
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = サーバーはステージを設定できません。nudod を更新してください
-tui-factory-open = 未完了 { $count }
 tui-factory-blink = 点滅
 tui-factory-mandatory = 「{ $name }」は必須です。どのプロジェクトにもあります
 tui-confirm-delete-stage = ステージ { $name } を削除しますか？ y/n

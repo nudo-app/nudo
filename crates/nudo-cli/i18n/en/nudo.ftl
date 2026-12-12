@@ -1143,8 +1143,6 @@ tui-factory-other-flows = Other flows you could build with a, del and j/k:
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = The server cannot configure stages; update nudod
-# Open tasks a stage has, at the right of its row.
-tui-factory-open = { $count } open
 # Said after the name of a stage whose mark blinks.
 tui-factory-blink = blinks
 tui-factory-mandatory = “{ $name }” is mandatory: every project has it

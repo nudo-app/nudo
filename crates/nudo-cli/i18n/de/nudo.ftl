@@ -552,13 +552,13 @@ tui-project-deleted = Gelöscht { $name }
 tui-delete-dropped = Löschen von { $name } nicht gestartet: Löschen erneut drücken
 tui-due-set = Fällig { $date }
 tui-due-cleared = Fälligkeit gelöscht
-tui-stage-open-set = An Agenten übergeben (open)
-tui-stage-open-set-issue = An Agenten übergeben (open); ihr Issue { $issue } ist im Forge noch offen
+tui-stage-open-set = An Agenten übergeben (offen)
+tui-stage-open-set-issue = An Agenten übergeben (offen); ihr Issue { $issue } ist im Forge noch offen
 tui-stage-open-cleared = Von den Agenten zurückgenommen
-tui-stage-needs-input-set = Zurück in needs-input: sie hat offene Fragen
+tui-stage-needs-input-set = Wieder braucht sie eine Antwort: sie hat offene Fragen
 tui-notes-saved = Notizen gespeichert
 tui-comment-added = Kommentar hinzugefügt
-tui-comment-added-ready = Kommentar hinzugefügt. Die Aufgabe ist ready: o schickt sie zurück auf open
+tui-comment-added-ready = Kommentar hinzugefügt. Die Aufgabe ist bereit: o schickt sie zurück auf offen
 tui-comment-edited = Kommentar geändert
 tui-comment-deleted = Kommentar gelöscht
 tui-dependency-added = Abhängigkeit hinzugefügt
@@ -573,7 +573,7 @@ tui-error-inbox-delete = Der Eingang kann nicht gelöscht werden
 tui-error-no-move-target = Es gibt kein Ziel zum Verschieben
 tui-error-no-depend-target = Es gibt keine andere offene Aufgabe als Abhängigkeit
 tui-error-open-completed = Eine erledigte Aufgabe kann nicht an Agenten übergeben werden
-tui-error-open-in-stage = Ihre Stufe ist „{ $stage }“: nur eine Aufgabe ohne Stufe, eine in needs-input, eine offene oder eine ready lässt sich umschalten
+tui-error-open-in-stage = Ihre Stufe ist „{ $stage }“: nur eine Aufgabe ohne Stufe, eine, die eine Antwort braucht, eine offene oder eine bereite lässt sich umschalten
 tui-error-parent-unsupported = Dieses nudod unterstützt das Ändern der übergeordneten Aufgabe nicht; aktualisiere es
 tui-error-has-subtasks = Diese Aufgabe hat Teilaufgaben und kann keine werden
 tui-error-subtask-has-no-subtasks = Eine Teilaufgabe kann keine Teilaufgaben haben
@@ -735,7 +735,7 @@ cli-theme-valid = { $path }: das Theme ist gültig
 
 ## Task stages
 
-stage-open = open
+stage-open = offen
 stage-planning = in Planung
 stage-ready = bereit
 stage-in-progress = in Arbeit
@@ -895,13 +895,12 @@ error-too-many-stages = ein Projekt hat höchstens { $max } Phasen
 ## TUI: der Tab Factory des Dashboards
 
 tui-factory-none = Dieses Projekt hat noch keine Fabrik.
-tui-factory-about = Die Fabrik übergibt Aufgaben stufenweise an Agenten: Eine Aufgabe wandert von Stufe zu Stufe, während sie geplant, bearbeitet und geprüft wird. Jedes Projekt hat open und needs input; die Vorlage fügt den Rest hinzu.
+tui-factory-about = Die Fabrik übergibt Aufgaben stufenweise an Agenten: Eine Aufgabe wandert von Stufe zu Stufe, während sie geplant, bearbeitet und geprüft wird. Jedes Projekt hat offen und braucht Antwort; die Vorlage fügt den Rest hinzu.
 tui-factory-apply = diese Vorlage einrichten
 tui-factory-other-flows = Weitere Abläufe, die du mit a, del und j/k bauen kannst:
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = Der Server kann keine Stufen konfigurieren; aktualisiere nudod
-tui-factory-open = { $count } offen
 tui-factory-blink = blinkt
 tui-factory-mandatory = „{ $name }“ ist Pflicht: Jedes Projekt hat sie
 tui-confirm-delete-stage = Stufe { $name } löschen? y/n

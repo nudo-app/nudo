@@ -560,13 +560,13 @@ tui-project-deleted = Supprimé { $name }
 tui-delete-dropped = Suppression de { $name } non lancée : appuyez de nouveau sur Supprimer
 tui-due-set = Échéance { $date }
 tui-due-cleared = Échéance effacée
-tui-stage-open-set = Confiée aux agents (open)
-tui-stage-open-set-issue = Confiée aux agents (open) ; son ticket { $issue } est encore ouvert sur la forge
+tui-stage-open-set = Confiée aux agents (ouverte)
+tui-stage-open-set-issue = Confiée aux agents (ouverte) ; son ticket { $issue } est encore ouvert sur la forge
 tui-stage-open-cleared = Reprise aux agents
-tui-stage-needs-input-set = De retour en needs-input : elle a des questions ouvertes
+tui-stage-needs-input-set = De nouveau en attente de réponse : elle a des questions ouvertes
 tui-notes-saved = Notes enregistrées
 tui-comment-added = Commentaire ajouté
-tui-comment-added-ready = Commentaire ajouté. La tâche est ready : appuyez sur o pour la remettre en open
+tui-comment-added-ready = Commentaire ajouté. La tâche est prête : appuyez sur o pour la remettre en ouverte
 tui-comment-edited = Commentaire modifié
 tui-comment-deleted = Commentaire supprimé
 tui-dependency-added = Dépendance ajoutée
@@ -581,7 +581,7 @@ tui-error-inbox-delete = La boîte de réception ne peut pas être supprimée
 tui-error-no-move-target = Il n'y a nulle part où la déplacer
 tui-error-no-depend-target = Il n'y a pas d'autre tâche ouverte dont dépendre
 tui-error-open-completed = Une tâche terminée ne peut pas être confiée aux agents
-tui-error-open-in-stage = Son étape est « { $stage } » : seule une tâche sans étape, en needs-input, ouverte ou ready peut basculer
+tui-error-open-in-stage = Son étape est « { $stage } » : seule une tâche sans étape, en attente de réponse, ouverte ou prête peut basculer
 tui-error-parent-unsupported = Ce nudod ne permet pas de changer la tâche parente ; mettez-le à jour
 tui-error-has-subtasks = Cette tâche a des sous-tâches, elle ne peut pas en devenir une
 tui-error-subtask-has-no-subtasks = Une sous-tâche ne peut pas avoir de sous-tâches
@@ -743,7 +743,7 @@ cli-theme-valid = { $path } : le thème est valide
 
 ## Task stages
 
-stage-open = open
+stage-open = ouverte
 stage-planning = en planification
 stage-ready = prête
 stage-in-progress = en cours
@@ -903,13 +903,12 @@ error-too-many-stages = un projet a au plus { $max } étapes
 ## TUI : l’onglet Factory du tableau de bord
 
 tui-factory-none = Ce projet n’a pas encore d’usine.
-tui-factory-about = L’usine confie les tâches aux agents par étape : une tâche passe d’une étape à la suivante à mesure qu’elle est planifiée, travaillée et relue. Tout projet a open et needs input ; le modèle ajoute le reste.
+tui-factory-about = L’usine confie les tâches aux agents par étape : une tâche passe d’une étape à la suivante à mesure qu’elle est planifiée, travaillée et relue. Tout projet a ouverte et attend une réponse ; le modèle ajoute le reste.
 tui-factory-apply = appliquer ce modèle
 tui-factory-other-flows = Autres flux possibles avec a, del et j/k :
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = Le serveur ne peut pas configurer les étapes ; mettez nudod à jour
-tui-factory-open = { $count } ouvertes
 tui-factory-blink = clignote
 tui-factory-mandatory = « { $name } » est obligatoire : tout projet l’a
 tui-confirm-delete-stage = Supprimer l’étape { $name } ? y/n

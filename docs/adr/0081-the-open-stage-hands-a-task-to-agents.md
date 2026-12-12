@@ -1,6 +1,6 @@
 # 0081. The `open` stage hands a task to agents
 
-- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md) and [0073](0073-the-theme-says-which-stages-blink.md); amended by [0082](0082-the-grooming-stage-is-called-refinement.md) and [0083](0083-o-sends-a-ready-task-back-to-open.md)
+- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md) and [0073](0073-the-theme-says-which-stages-blink.md); amended by [0135](0135-the-open-stages-visible-name-is-translated.md), [0082](0082-the-grooming-stage-is-called-refinement.md) and [0083](0083-o-sends-a-ready-task-back-to-open.md)
 - Date: 2026-12-06
 
 ## Context
@@ -15,7 +15,7 @@
 4. **The sentence of 0072 point 5 about `groomed` no longer holds.** What a label means is not nudo's call; the stage says whether agents may take the task.
 5. **Colours.** The mark is cyan (87 dark, 30 light) and does not blink; in `mono` it is grey. This adds to the colours of point 6 of 0073.
 6. **A theme with no `extends` needs `stages.open`**, as every stage must have a style: one written before this record stops loading until it adds it.
-7. **The visible name is `open`** in the 8 catalogs, untranslated, as `CI` is.
+7. **The visible name is `open`** in the 8 catalogs, untranslated, as `CI` is. (Replaced by [0135](0135-the-open-stages-visible-name-is-translated.md): it is translated.)
 
 ## Consequences
 

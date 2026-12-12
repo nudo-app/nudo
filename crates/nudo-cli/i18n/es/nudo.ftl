@@ -562,13 +562,13 @@ tui-project-deleted = Borrado { $name }
 tui-delete-dropped = Borrado de { $name } no iniciado: pulsa Borrar otra vez
 tui-due-set = Vence { $date }
 tui-due-cleared = Fecha borrada
-tui-stage-open-set = Pasada a los agentes (open)
-tui-stage-open-set-issue = Pasada a los agentes (open); su issue { $issue } sigue abierta en la forja
+tui-stage-open-set = Pasada a los agentes (abierta)
+tui-stage-open-set-issue = Pasada a los agentes (abierta); su issue { $issue } sigue abierta en la forja
 tui-stage-open-cleared = Retirada de los agentes
-tui-stage-needs-input-set = De vuelta en needs-input: tiene preguntas abiertas
+tui-stage-needs-input-set = Necesita respuesta otra vez: tiene preguntas abiertas
 tui-notes-saved = Notas guardadas
 tui-comment-added = Comentario añadido
-tui-comment-added-ready = Comentario añadido. La tarea está lista: pulsa o para devolverla a open
+tui-comment-added-ready = Comentario añadido. La tarea está lista: pulsa o para devolverla a abierta
 tui-comment-edited = Comentario editado
 tui-comment-deleted = Comentario borrado
 tui-dependency-added = Dependencia añadida
@@ -583,7 +583,7 @@ tui-error-inbox-delete = La bandeja de entrada no se puede borrar
 tui-error-no-move-target = No hay a dónde moverla
 tui-error-no-depend-target = No hay otra tarea abierta de la que depender
 tui-error-open-completed = Una tarea completada no se puede abrir a los agentes
-tui-error-open-in-stage = Su etapa es «{ $stage }»: solo se alterna una tarea sin etapa, en needs-input, abierta o lista
+tui-error-open-in-stage = Su etapa es «{ $stage }»: solo se alterna una tarea sin etapa, que necesita respuesta, abierta o lista
 tui-error-parent-unsupported = Este nudod no admite cambiar la tarea principal; actualízalo
 tui-error-has-subtasks = Esa tarea tiene subtareas, así que no puede serlo
 tui-error-subtask-has-no-subtasks = Una subtarea no puede tener subtareas
@@ -745,7 +745,7 @@ cli-theme-valid = { $path }: el tema es válido
 
 ## Task stages
 
-stage-open = open
+stage-open = abierta
 stage-planning = planeando
 stage-ready = lista
 stage-in-progress = en curso
@@ -905,13 +905,12 @@ error-too-many-stages = un proyecto tiene como máximo { $max } etapas
 ## TUI: la pestaña Factory del panel
 
 tui-factory-none = Este proyecto aún no tiene fábrica.
-tui-factory-about = La fábrica reparte tareas a los agentes por etapas: una tarea pasa de una etapa a la siguiente a medida que se planifica, se trabaja y se revisa. Todo proyecto tiene open y needs input; la plantilla añade el resto.
+tui-factory-about = La fábrica reparte tareas a los agentes por etapas: una tarea pasa de una etapa a la siguiente a medida que se planifica, se trabaja y se revisa. Todo proyecto tiene abierta y necesita respuesta; la plantilla añade el resto.
 tui-factory-apply = aplicar esta plantilla
 tui-factory-other-flows = Otros flujos que puedes montar con a, del y j/k:
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = El servidor no puede configurar etapas; actualiza nudod
-tui-factory-open = { $count } abiertas
 tui-factory-blink = parpadea
 tui-factory-mandatory = «{ $name }» es obligatoria: todo proyecto la tiene
 tui-confirm-delete-stage = ¿Borrar la etapa { $name }? y/n

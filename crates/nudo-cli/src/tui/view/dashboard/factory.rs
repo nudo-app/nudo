@@ -124,7 +124,7 @@ impl Row {
     /// The row `width` columns wide: its mark and name, the id and the blink after them, and
     /// the open tasks at the right edge.
     fn line(&self, width: usize, theme: Theme, selected: bool) -> Line<'static> {
-        let count = fl!("tui-factory-open", count = self.open);
+        let count = fl!("tui-count-open", count = self.open);
         let room = width.saturating_sub(count.width() + GAP + 1);
         let mut left = vec![Span::styled(
             format!(
