@@ -211,7 +211,7 @@ fn bad_response(reason: &dyn std::fmt::Display) -> Error {
 /// A server that accepted the connection but answered late or badly is not unreachable.
 /// It does not decide retries: a reset may come after the request was sent, see
 /// [`failed_before_sending`].
-fn is_unreachable(err: &ureq::Error) -> bool {
+pub(crate) fn is_unreachable(err: &ureq::Error) -> bool {
     use std::io::ErrorKind;
     match err {
         ureq::Error::Io(e) => matches!(

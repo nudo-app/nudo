@@ -162,8 +162,8 @@ enum Step {
 }
 
 /// The error `nudo watch` ends with when the connection fails for good.
-fn connection_error(offline: Offline) -> Error {
-    let text = offline.label();
+fn connection_error(offline: &Offline) -> Error {
+    let text = offline.describe();
     match offline {
         Offline::Revoked => Error::Refused {
             code: "session_revoked",
@@ -234,10 +234,12 @@ impl Watcher {
         if !self.connected_before || offline.is_final() {
             return Step::Stop(offline);
         }
-        if self.offline.replace(offline) == Some(offline) || self.json {
+        let warning = fl!("watch-lost", reason = offline.describe());
+        let repeated = self.offline.replace(offline.clone()).as_ref() == Some(&offline);
+        if repeated || self.json {
             return Step::Skip;
         }
-        Step::Warn(fl!("watch-lost", reason = offline.label()))
+        Step::Warn(warning)
     }
 }
 
@@ -264,7 +266,7 @@ fn drain(
                 let _ = writeln!(err, "{text}");
                 Ok(())
             }
-            Step::Stop(offline) => return Err(connection_error(offline)),
+            Step::Stop(offline) => return Err(connection_error(&offline)),
         };
         match written {
             Ok(()) => {}
@@ -721,6 +723,9 @@ mod tests {
         assert_eq!(down(&mut w, Offline::Dropped), Step::Skip);
         assert!(matches!(down(&mut w, Offline::Unreachable), Step::Warn(_)));
         assert_eq!(down(&mut w, Offline::Unreachable), Step::Skip);
+        let bad = || Offline::Transport("bad certificate".into());
+        assert!(matches!(down(&mut w, bad()), Step::Warn(_)));
+        assert_eq!(down(&mut w, bad()), Step::Skip);
         // A later refusal of the token is retried, not the end.
         assert!(matches!(down(&mut w, Offline::Unauthorized), Step::Warn(_)));
         w.on(Feed::Connected);
@@ -742,7 +747,7 @@ mod tests {
             Offline::Status(502),
         ] {
             assert_eq!(
-                watcher(false).on(Feed::Disconnected(offline)),
+                watcher(false).on(Feed::Disconnected(offline.clone())),
                 Step::Stop(offline)
             );
         }
@@ -756,10 +761,13 @@ mod tests {
 
     #[test]
     fn the_failures_are_errors_with_their_own_code() {
-        let error = connection_error;
+        let error = |o: Offline| connection_error(&o);
         assert_eq!(error(Offline::Revoked).code(), "session_revoked");
         assert_eq!(error(Offline::Unreachable).code(), "transport");
         assert_eq!(error(Offline::Status(502)).code(), "transport");
+        let transport = error(Offline::Transport("bad certificate".into()));
+        assert_eq!(transport.code(), "transport");
+        assert!(transport.to_string().contains("bad certificate"));
         assert_eq!(error(Offline::Unreachable).exit_code(), 1);
         assert!(error(Offline::Status(502)).to_string().contains("502"));
     }

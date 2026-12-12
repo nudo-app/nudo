@@ -279,7 +279,7 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
             buttons: list,
             theme: app.chrome().theme(),
         },
-        live: app.chrome().live(),
+        live: app.chrome().live().clone(),
         server_is_local: app.chrome().server_is_local(),
         server_label: app.chrome().server_label(),
         server_api: app.chrome().server_api(),

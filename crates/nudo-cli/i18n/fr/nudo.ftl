@@ -379,6 +379,10 @@ tui-live-blocked = bloqué
 # The session was revoked: the TUI stops trying.
 tui-live-revoked = session révoquée : exécutez `nudo login`
 tui-live-unreachable = serveur injoignable
+# Header: the server answered something that is not valid HTTP.
+tui-live-transport = pas de réponse valide
+# `$reason` is why the connection failed, as the HTTP client words it.
+live-transport-reason = pas de réponse valide : { $reason }
 tui-live-offline-http = hors ligne (HTTP { $code })
 tui-live-offline = hors ligne
 tui-server-local = local

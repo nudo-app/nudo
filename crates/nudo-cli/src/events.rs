@@ -7,14 +7,16 @@
 
 use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader, Read};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use nudo_core::api;
 use ureq::Agent;
 
+use crate::client::is_unreachable;
+
 /// Why the live connection is down.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Offline {
     /// The server rejected the token (401).
     Unauthorized,
@@ -27,6 +29,8 @@ pub enum Offline {
     Blocked,
     /// No response at all: connection refused, DNS failure or timeout.
     Unreachable,
+    /// The server answered, but not with valid HTTP (TLS, a proxy in the way…): the reason.
+    Transport(Arc<str>),
     /// Any other non-success status.
     Status(u16),
     /// The stream was open and then closed or went silent.
@@ -34,27 +38,37 @@ pub enum Offline {
 }
 
 impl Offline {
-    pub fn label(self) -> String {
+    pub fn label(&self) -> String {
         match self {
             Self::Unauthorized => fl!("tui-live-unauthorized"),
             Self::Forbidden => fl!("tui-live-forbidden"),
             Self::Blocked => fl!("tui-live-blocked"),
             Self::Revoked => fl!("tui-live-revoked"),
             Self::Unreachable => fl!("tui-live-unreachable"),
+            Self::Transport(_) => fl!("tui-live-transport"),
             Self::Status(code) => fl!("tui-live-offline-http", code = code),
             Self::Dropped => fl!("tui-live-offline"),
         }
     }
 
+    /// The label, with the full reason when there is one: for `nudo watch`, which has the
+    /// room the header does not.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Transport(reason) => fl!("live-transport-reason", reason = reason.to_string()),
+            _ => self.label(),
+        }
+    }
+
     /// Whether retrying soon is pointless: the token only changes with the config.
-    pub(crate) fn is_auth(self) -> bool {
+    pub(crate) fn is_auth(&self) -> bool {
         matches!(self, Self::Unauthorized | Self::Forbidden | Self::Blocked)
     }
 
     /// Whether retrying is pointless until the user acts: a revoked session stays so, and
     /// only `nudo login` gives the device a new one.
-    pub(crate) fn is_final(self) -> bool {
-        self == Self::Revoked
+    pub(crate) fn is_final(&self) -> bool {
+        *self == Self::Revoked
     }
 }
 
@@ -175,7 +189,8 @@ fn connector(
             request = request.header("Authorization", format!("Bearer {token}"));
         }
         match request.call() {
-            Err(_) => Err(Offline::Unreachable),
+            Err(e) if is_unreachable(&e) => Err(Offline::Unreachable),
+            Err(e) => Err(Offline::Transport(e.to_string().into())),
             Ok(response) if !response.status().is_success() => {
                 let status = response.status().as_u16();
                 if status == 401 && says_revoked(response) {
@@ -197,7 +212,7 @@ struct Backoff {
 }
 
 impl Backoff {
-    fn next(&mut self, reason: Offline) -> Duration {
+    fn next(&mut self, reason: &Offline) -> Duration {
         if reason.is_auth() {
             return AUTH_RETRY;
         }
@@ -260,10 +275,12 @@ fn follow(
                 }
             }
         };
-        if !emit(Feed::Disconnected(reason)) || reason.is_final() {
+        let is_final = reason.is_final();
+        let wait = backoff.next(&reason);
+        if !emit(Feed::Disconnected(reason)) || is_final {
             return;
         }
-        pause(backoff.next(reason));
+        pause(wait);
     }
 }
 
@@ -449,13 +466,14 @@ mod tests {
             Offline::Blocked,
             Offline::Revoked,
             Offline::Unreachable,
+            Offline::Transport("bad certificate".into()),
             Offline::Status(502),
             Offline::Dropped,
         ]
-        .into_iter()
+        .iter()
         .map(Offline::label)
         .collect();
-        assert_eq!(labels.len(), 7, "{labels:?}");
+        assert_eq!(labels.len(), 8, "{labels:?}");
         assert!(
             labels.iter().any(|label| label.contains("502")),
             "{labels:?}"
@@ -576,12 +594,17 @@ mod tests {
     fn rejected_tokens_are_retried_slowly() {
         let mut backoff = Backoff::default();
         for reason in [Offline::Unauthorized, Offline::Forbidden, Offline::Blocked] {
-            assert_eq!(backoff.next(reason), AUTH_RETRY, "{reason:?}");
+            assert_eq!(backoff.next(&reason), AUTH_RETRY, "{reason:?}");
         }
         assert!(Offline::Revoked.is_final());
         assert!(!Offline::Unauthorized.is_final());
-        for reason in [Offline::Unreachable, Offline::Status(502), Offline::Dropped] {
-            assert_eq!(Backoff::default().next(reason), RETRY, "{reason:?}");
+        for reason in [
+            Offline::Unreachable,
+            Offline::Transport("x".into()),
+            Offline::Status(502),
+            Offline::Dropped,
+        ] {
+            assert_eq!(Backoff::default().next(&reason), RETRY, "{reason:?}");
         }
     }
 
@@ -703,12 +726,15 @@ mod tests {
             Offline::Unreachable,
             Offline::Status(502),
         ];
-        let f = following(reasons.iter().map(|&reason| Err(reason)).collect(), WAIT);
+        let f = following(
+            reasons.iter().map(|reason| Err(reason.clone())).collect(),
+            WAIT,
+        );
         for (reason, pause) in reasons
             .into_iter()
             .zip([AUTH_RETRY, AUTH_RETRY, RETRY, 2 * RETRY])
         {
-            assert_eq!(f.next(1), [Disconnected(reason)]);
+            assert_eq!(f.next(1), [Disconnected(reason.clone())]);
             assert_eq!(f.pause(), pause, "{reason:?}");
         }
         f.stop();
@@ -957,6 +983,21 @@ mod tests {
             connector(server, None, STREAM_MAX_AGE)().err(),
             Some(Offline::Unreachable)
         );
+    }
+
+    #[test]
+    fn the_connector_tells_why_a_server_gave_no_valid_answer() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            use std::io::Write;
+            let (mut conn, _) = listener.accept().unwrap();
+            conn.write_all(b"not http\r\n\r\n").unwrap();
+        });
+        match connector(server, None, STREAM_MAX_AGE)().err() {
+            Some(Offline::Transport(reason)) => assert!(!reason.is_empty()),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

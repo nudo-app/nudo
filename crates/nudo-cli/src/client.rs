@@ -32,6 +32,8 @@ use crate::error::{Error, Result};
 
 mod transport;
 
+pub(crate) use transport::is_unreachable;
+
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// `POST /backup` runs `VACUUM INTO` and an integrity check, which on a large database

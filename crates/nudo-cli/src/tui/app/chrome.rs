@@ -33,7 +33,7 @@ impl Status {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Live {
     Connecting,
     Connected,
@@ -215,8 +215,8 @@ impl Chrome {
         self.server.api
     }
 
-    pub fn live(&self) -> Live {
-        self.server.live
+    pub fn live(&self) -> &Live {
+        &self.server.live
     }
 
     /// Whether the sidebar is wanted, when the terminal is wide enough for it.
@@ -345,8 +345,9 @@ impl Chrome {
     /// The live connection changed. Going offline forgets the server API level: it may
     /// be another server when it comes back.
     pub(super) fn connection_changed(&mut self, live: Live) {
+        let offline = matches!(live, Live::Offline(_));
         self.server.live = live;
-        if matches!(live, Live::Offline(_)) {
+        if offline {
             self.server.api = None;
         }
     }
@@ -595,6 +596,6 @@ mod tests {
         assert_eq!(chrome.server_api(), Some(1));
         chrome.connection_changed(Live::Offline(Offline::Unreachable));
         assert_eq!(chrome.server_api(), None);
-        assert_eq!(chrome.live(), Live::Offline(Offline::Unreachable));
+        assert_eq!(chrome.live().clone(), Live::Offline(Offline::Unreachable));
     }
 }

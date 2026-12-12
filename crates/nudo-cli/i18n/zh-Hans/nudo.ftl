@@ -367,6 +367,10 @@ tui-live-blocked = 已被封锁
 # The session was revoked: the TUI stops trying.
 tui-live-revoked = 会话已撤销：请运行 `nudo login`
 tui-live-unreachable = 无法连接服务器
+# Header: the server answered something that is not valid HTTP.
+tui-live-transport = 无有效响应
+# `$reason` is why the connection failed, as the HTTP client words it.
+live-transport-reason = 无有效响应：{ $reason }
 tui-live-offline-http = 离线（HTTP { $code }）
 tui-live-offline = 离线
 tui-server-local = 本地

@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::events::{self, Feed};
 use crate::tui::shared::live::{ChangeKind, Offline, TaskChange};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveEvent {
     Connected,
     Disconnected(Offline),
@@ -269,6 +269,6 @@ mod tests {
         let got: Vec<_> = (0..4).map(|_| events.recv_timeout(wait).unwrap()).collect();
         let dropped = LiveEvent::Disconnected(Offline::Dropped);
         let (connected, changed) = (LiveEvent::Connected, LiveEvent::Changed);
-        assert_eq!(got, [connected, changed, changed, dropped]);
+        assert_eq!(got, [connected, changed.clone(), changed, dropped]);
     }
 }

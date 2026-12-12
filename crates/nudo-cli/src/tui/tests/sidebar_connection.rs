@@ -85,7 +85,7 @@ fn the_connection_takes_the_color_of_its_state() {
         (Live::Connecting, theme.warning()),
         (Live::Offline(Offline::Dropped), theme.danger()),
     ] {
-        f.app.set_live(live);
+        f.app.set_live(live.clone());
         let mut terminal = Terminal::new(TestBackend::new(100, HEIGHT)).unwrap();
         draw(&mut terminal, &mut f.app);
         let buffer = terminal.backend().buffer();

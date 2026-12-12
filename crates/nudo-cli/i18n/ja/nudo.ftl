@@ -367,6 +367,10 @@ tui-live-blocked = ブロック中
 # The session was revoked: the TUI stops trying.
 tui-live-revoked = セッションが取り消されました：`nudo login` を実行してください
 tui-live-unreachable = サーバーに接続不可
+# Header: the server answered something that is not valid HTTP.
+tui-live-transport = 有効な応答なし
+# `$reason` is why the connection failed, as the HTTP client words it.
+live-transport-reason = 有効な応答なし：{ $reason }
 tui-live-offline-http = オフライン（HTTP { $code }）
 tui-live-offline = オフライン
 tui-server-local = ローカル

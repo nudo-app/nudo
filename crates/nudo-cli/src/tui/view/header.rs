@@ -345,7 +345,7 @@ fn connection_line(props: &HeaderProps) -> Line<'static> {
         ("○", "○")
     };
     let mut spans = Vec::new();
-    match props.live {
+    match &props.live {
         Live::Connected => {}
         Live::Connecting => spans.push(Span::styled(
             format!("{connecting} {} ", fl!("tui-live-connecting")),
@@ -379,14 +379,14 @@ pub(super) fn sidebar_connection(props: &HeaderProps) -> Line<'static> {
     let connected = matches!(props.live, Live::Connected);
     // A cloud for a remote server, crossed out while offline; a laptop for one on this
     // machine, which only the color says the state of.
-    let mark = match (props.icons, props.live) {
+    let mark = match (props.icons, &props.live) {
         (true, _) if props.server_is_local => icons::LOCAL,
         (true, Live::Offline(_)) => icons::OFFLINE,
         (true, _) => icons::CLOUD,
         (false, _) if connected => "●",
         (false, _) => "○",
     };
-    let color = match props.live {
+    let color = match &props.live {
         Live::Connected => theme.success(),
         Live::Connecting => theme.warning(),
         Live::Offline(_) => theme.danger(),
@@ -502,7 +502,7 @@ mod tests {
             for server_api in [None, Some(0)] {
                 for width in 15..120 {
                     let idle = HeaderProps {
-                        live,
+                        live: live.clone(),
                         server_api,
                         path: Some(long),
                         search: Some("abc"),

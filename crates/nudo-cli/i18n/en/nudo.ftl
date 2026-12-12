@@ -738,6 +738,10 @@ tui-live-blocked = blocked
 tui-live-revoked = session revoked: run `nudo login`
 # Header: the server cannot be reached.
 tui-live-unreachable = server unreachable
+# Header: the server answered something that is not valid HTTP.
+tui-live-transport = no valid answer
+# `$reason` is why the connection failed, as the HTTP client words it.
+live-transport-reason = no valid answer: { $reason }
 # `$code` is the HTTP status code.
 tui-live-offline-http = offline (HTTP { $code })
 # Header: the live connection dropped for no known reason.
