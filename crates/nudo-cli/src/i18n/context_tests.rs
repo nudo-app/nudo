@@ -27,9 +27,6 @@ const OVER_THEIR_WIDTH: &[(&str, &str)] = &[
     ("fr", "tui-stats-card-active-days"),
     ("fr", "tui-stats-card-today"),
     ("fr", "tui-stats-card-week"),
-    ("pt-BR", "tui-dashboard-tab-stats"),
-    ("pt-BR", "tui-stats-card-active-days"),
-    ("pt-BR", "tui-stats-card-week"),
 ];
 
 fn root() -> PathBuf {

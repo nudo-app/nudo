@@ -55,7 +55,7 @@ The tabs of the dashboard are, in order:
 | English | es | de | fr | pt-BR | ru | ja | zh-Hans |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Settings | Ajustes | Optionen | Réglages | Ajustes | Настройки | 設定 | 设置 |
-| Stats | Estadísticas | Statistik | Statistiques | Estatísticas | Статистика | 統計 | 统计 |
+| Stats | Estadísticas | Statistik | Statistiques | Métricas | Статистика | 統計 | 统计 |
 | Labels | Etiquetas | Labels | Étiquettes | Etiquetas | Метки | ラベル | 标签 |
 | Factory | Fábrica | Fabrik | Usine | Fábrica | Фабрика | ファクトリ | 工厂 |
 | About | Acerca de | Info | À propos | Sobre | О программе | 情報 | 关于 |

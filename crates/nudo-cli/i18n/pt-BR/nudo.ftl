@@ -1,7 +1,6 @@
-# Texto visível do `nudo` em português do Brasil (tradução automática, ainda não
-# revisada por falantes nativos). Uma mensagem que falte aqui aparece em inglês.
-# Termos fixos: tarefa, subtarefa, projeto, caixa de entrada (inbox), concluída /
-# pendente, vencimento, atrasada, backup, notas.
+# Texto visível do `nudo` em português do Brasil, revisado mensagem a mensagem contra o
+# inglês e o glossário (i18n/GLOSSARY.md). Uma mensagem que falte aqui aparece em inglês.
+# Tratamento formal (você, imperativo); aspas “ ” nos textos.
 # Os textos das dicas do rodapé são curtos: disputam a largura do terminal.
 
 ## Shared
@@ -37,12 +36,12 @@ cli-comment-deleted = Comentário { $id } excluído
 cli-comment-edited = Comentário { $id } editado
 # Under a reply's header in `nudo comment ls` and `nudo show`: the comment it answers.
 # `$id` is its short ID, `$author` who wrote it, `$excerpt` the start of its text.
-cli-reply-to = ↳ para #{ $id }: «{ $excerpt }»
-cli-reply-to-author = ↳ para #{ $id } · { $author }: «{ $excerpt }»
+cli-reply-to = ↳ para #{ $id }: “{ $excerpt }”
+cli-reply-to-author = ↳ para #{ $id } · { $author }: “{ $excerpt }”
 cli-reply-to-missing = ↳ para #{ $id }
 # Last line of a question: whether it still waits. `$answer` is the start of the reply.
 cli-question-open = pergunta · sem resposta
-cli-question-answered = pergunta · respondida com «{ $answer }»
+cli-question-answered = pergunta · respondida com “{ $answer }”
 cli-question-withdrawn = pergunta · retirada
 # Notice in `nudo show`: `$count` questions of the task have no answer.
 cli-open-questions =
@@ -56,9 +55,9 @@ cli-comment-withdrawn = Pergunta { $id } retirada
 error-open-questions = a tarefa { $task } tem perguntas abertas ({ $questions })
 cli-hint-open-questions = responda com `nudo comment add <tarefa> --reply-to <pergunta>` ou retire a pergunta com `nudo comment withdraw <pergunta>`
 cli-nothing-to-change = nada a alterar: use --title, --due, --no-due, --notes, --append-notes, --prepend-notes, --parent, --no-parent, --project, --stage, --no-stage, --label ou --unlabel
-cli-parent-unsupported = o servidor é antigo demais para mudar a tarefa-pai; atualize o nudod
-cli-subtask-moves-with-parent = uma subtarefa muda de projeto com a tarefa-pai
-cli-hint-move-parent = mova a tarefa-pai: `nudo edit { $parent } --project <projeto>`
+cli-parent-unsupported = o servidor é antigo demais para mudar a tarefa pai; atualize o nudod
+cli-subtask-moves-with-parent = uma subtarefa muda de projeto com a tarefa pai
+cli-hint-move-parent = mova a tarefa pai: `nudo edit { $parent } --project <projeto>`
 cli-task-moved = movida para { $project }
 cli-labels-unsupported = o servidor é antigo demais para etiquetas; atualize o nudod
 cli-standup-yesterday = Ontem
@@ -217,7 +216,7 @@ error-subtask-too-deep = só há suporte a um nível de subtarefas
 error-own-parent = uma tarefa não pode ser a própria tarefa pai
 error-parent-has-subtasks = uma tarefa com subtarefas não pode virar subtarefa
 error-comment-empty = um comentário não pode estar vazio
-error-label-added-and-removed = um rótulo não pode ser adicionado e removido ao mesmo tempo
+error-label-added-and-removed = uma etiqueta não pode ser adicionada e removida ao mesmo tempo
 error-unrecognized-date = data não reconhecida: '{ $input }'
 error-unrecognized-time = hora não reconhecida: '{ $input }'
 error-ambiguous-comment = o prefixo '{ $prefix }' corresponde a mais de um comentário
@@ -368,7 +367,7 @@ tui-done-shown = Tarefas concluídas exibidas: { $what }
 tui-factory-on = Visão de fábrica: tarefas por etapa
 tui-factory-off = Visão habitual
 tui-factory-hint = Este projeto ainda não tem fábrica. Configure-a com p › 4 Fábrica.
-tui-factory-hint-all = Nenhum projeto tem fábrica ainda. Configure uma no dashboard de um projeto, p › 4 Fábrica.
+tui-factory-hint-all = Nenhum projeto tem fábrica ainda. Configure uma no painel de um projeto, p › 4 Fábrica.
 
 ## TUI: connection and header
 
@@ -543,7 +542,7 @@ tui-undone-more = Desfeito: { $what }, u para desfazer mais
 tui-undo-done = conclusão
 tui-undo-delete = exclusão
 tui-undo-move = movimento
-tui-undo-reparent = mudança de tarefa principal
+tui-undo-reparent = mudança de tarefa pai
 tui-undo-due = vencimento
 tui-undo-labels = etiquetas
 tui-nothing-to-undo = Nada para desfazer
@@ -557,7 +556,7 @@ tui-task-unnested = Agora é uma tarefa de nível superior
 tui-task-deleted = Excluída
 tui-project-renamed = Renomeado para { $name }
 tui-project-deleted = Excluído { $name }
-tui-delete-dropped = Exclusão de { $name } não iniciada: pressione Excluir de novo
+tui-delete-dropped = A exclusão de { $name } não foi iniciada: pressione del de novo
 tui-due-set = Vence { $date }
 tui-due-cleared = Vencimento removido
 tui-stage-open-set = Passada aos agentes (aberta)
@@ -582,8 +581,8 @@ tui-error-inbox-delete = A caixa de entrada não pode ser excluída
 tui-error-no-move-target = Não há para onde movê-la
 tui-error-no-depend-target = Não há outra tarefa aberta da qual depender
 tui-error-open-completed = Uma tarefa concluída não pode ser aberta aos agentes
-tui-error-open-in-stage = Sua etapa é “{ $stage }”: só se alterna uma tarefa sem etapa, que precisa de resposta, aberta ou pronta
-tui-error-parent-unsupported = Este nudod não permite mudar a tarefa principal; atualize-o
+tui-error-open-in-stage = A tarefa está na etapa “{ $stage }”: só dá para alternar uma tarefa sem etapa, que precisa de resposta, aberta ou pronta
+tui-error-parent-unsupported = Este nudod não permite mudar a tarefa pai; atualize-o
 tui-error-has-subtasks = Essa tarefa tem subtarefas, então não pode virar uma
 tui-error-subtask-has-no-subtasks = Uma subtarefa não pode ter subtarefas
 tui-add-parent-gone = A tarefa não está mais aberta: a subtarefa foi descartada
@@ -595,8 +594,8 @@ tui-error-order-by-stage = As tarefas de uma etapa são ordenadas por quando ent
 tui-error-order-in-search = Os resultados seguem a relevância; limpe a busca primeiro
 tui-error-task-not-found = tarefa não encontrada
 tui-error-comment-not-found = comentário não encontrado
-tui-error-add-failed = Não foi possível adicionar "{ $title }": { $error }
-tui-error-unsent-text = Não salvo: "{ $text }"
+tui-error-add-failed = Não foi possível adicionar “{ $title }”: { $error }
+tui-error-unsent-text = Não salvo: “{ $text }”
 tui-error-unsent = O que você fez depois do salvamento que falhou não foi salvo
 tui-error-worker = o processo em segundo plano parou; reinicie o nudo
 # Printed after leaving with a second ctrl+c while a save had not ended.
@@ -624,7 +623,7 @@ tui-picker-theme-title = Tema
 tui-picker-theme-hint = enter definir · esc restaurar
 tui-picker-theme-note = ◐ escuro · ◑ claro · sem marca: segue o terminal
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
-tui-picker-no-parent = Sem tarefa principal
+tui-picker-no-parent = Sem tarefa pai
 tui-picker-has-subtasks = Tem subtarefas, então não pode ficar dentro de outra tarefa
 tui-picker-parent = Sob: { $title }
 tui-picker-project = Projeto: { $name }
@@ -698,9 +697,9 @@ tui-help-go-back = Voltar após seguir um link
 tui-help-done = Concluir / reabrir
 tui-help-open = Passar aos agentes / retirar
 tui-help-fold = Recolher subtarefas ou seção (⏵ ⏷ ⏶)
-tui-help-add = Nova tarefa/subtarefa (@sex: prazo)
+tui-help-add = Nova tarefa/subtarefa (@sex: vencimento)
 tui-help-edit = Editar título (detalhe: comentário; lateral: nome)
-tui-help-due = Prazo: hoje, sex, +3d…
+tui-help-due = Vencimento: hoje, sex, +3d…
 tui-help-due-today = Vence hoje
 tui-help-postpone = Adiar um dia
 tui-help-notes = Notas rápidas (multilinha: $EDITOR)
@@ -758,7 +757,7 @@ stage-unknown = desconhecida
 
 tui-help-dashboard = Painel de controle (⚙)
 tui-dashboard-tab-labels = Etiquetas
-tui-dashboard-tab-stats = Estatísticas
+tui-dashboard-tab-stats = Métricas
 tui-dashboard-tab-factory = Fábrica
 tui-dashboard-tab-settings = Ajustes
 tui-dashboard-tab-about = Sobre
@@ -779,7 +778,7 @@ tui-settings-theme = Tema
 tui-settings-density = Densidade
 tui-settings-icons = Ícones
 tui-settings-icons-auto = Automático ({ $value })
-tui-settings-key-hints = Atalhos
+tui-settings-key-hints = Dicas de teclas
 tui-settings-density-compact = compacta
 tui-settings-density-comfortable = confortável
 tui-settings-on = sim
@@ -809,9 +808,9 @@ tui-preview-pill = pílula
 
 tui-stats-card-today = Hoje
 tui-stats-card-open = Abertas
-tui-stats-card-week = Esta semana
-tui-stats-card-month = Este mês
-tui-stats-card-active-days = Dias ativos
+tui-stats-card-week = Semana
+tui-stats-card-month = Mês
+tui-stats-card-active-days = Ativos
 tui-stats-card-streak = Sequência
 tui-stats-overdue = { $count } atrasadas
 tui-stats-loading = Carregando…
@@ -839,7 +838,7 @@ tui-stats-chart-months = Por mês
 tui-prompt-backup-dir = Pasta de backups
 tui-prompt-backup-dir-hint = caminho absoluto; vazio para o padrão
 tui-settings-backup-dir = Pasta de backups
-tui-settings-help-backup-dir = A pasta onde o nudod guarda seus snapshots. Vazia volta para backups/ ao lado do banco de dados. A pasta é verificada antes de salvar, e o nudod local reinicia para usá-la. Enter para digitar.
+tui-settings-help-backup-dir = A pasta onde o nudod guarda seus backups. Vazia volta para backups/ ao lado do banco de dados. A pasta é verificada antes de salvar, e o nudod local reinicia para usá-la. Enter para digitar.
 tui-settings-backup-dir-default = backups/ ao lado do banco de dados
 tui-settings-backup-dir-not-utf8 = { $dir } não é UTF-8 válido.
 tui-settings-backup-dir-relative = { $dir } não é um caminho absoluto.
@@ -862,7 +861,7 @@ tui-settings-help-autostart = Se o nudo inicia um nudod local quando precisa de 
 # Dashboard settings: the backup settings
 tui-settings-backup-enabled = Backups automáticos
 tui-settings-backup-keep = Backups a manter
-tui-settings-backup-days = Backups diários por (dias)
+tui-settings-backup-days = Backups diários durante (dias)
 tui-settings-backup-delay = Espera antes de um backup (s)
 tui-prompt-backup-keep = Backups a manter
 tui-prompt-backup-days = Dias de backups diários
@@ -906,7 +905,7 @@ error-mandatory-stage = a etapa '{ $stage }' é obrigatória: todo projeto a tem
 error-invalid-stage-id = id de etapa inválido: '{ $id }'
 error-too-many-stages = um projeto tem no máximo { $max } etapas
 
-## TUI: a aba Factory do painel
+## TUI: the dashboard's Factory tab
 
 tui-factory-none = Este projeto ainda não tem fábrica.
 tui-factory-about = A fábrica entrega tarefas aos agentes por etapa: uma tarefa passa de uma etapa à seguinte conforme é planejada, trabalhada e revisada. Todo projeto tem aberta e precisa de resposta; o modelo acrescenta o resto.
