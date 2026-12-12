@@ -47,7 +47,7 @@ fn the_detail_is_in_spanish() {
     assert!(screen.contains("vence"), "{screen}");
     assert!(screen.contains("SUBTAREAS"), "{screen}");
     assert!(
-        screen.contains("Aún no hay. Pulsa n para escribir."),
+        screen.contains("Aún no hay notas. Pulsa n para escribir."),
         "{screen}"
     );
 }
@@ -74,7 +74,7 @@ fn the_help_and_pickers_are_in_spanish() {
     f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Char('m')));
     let screen = render(&mut f.app, 60, 16);
-    assert!(screen.contains("Mover “"), "{screen}");
+    assert!(screen.contains("Mover «"), "{screen}");
     assert!(screen.contains("enter mover   esc cancelar"), "{screen}");
 }
 

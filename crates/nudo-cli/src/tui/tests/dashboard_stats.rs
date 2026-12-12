@@ -320,3 +320,29 @@ fn every_projects_stats_show_the_cards() {
         &mut f,
     );
 }
+
+mod es {
+    use super::super::language::{run_in_child, speak};
+    use super::*;
+
+    #[test]
+    fn screens_hold() {
+        run_in_child(module_path!(), "es");
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn es_dashboard_stats() {
+        speak("es");
+        let mut f = on_stats(80, 24);
+        ready(
+            &mut f,
+            vec![slot(0, 2), slot(1, 1), slot(2, 1), slot(40, 3)],
+        );
+        assert_screen(
+            "es_dashboard_stats",
+            "the stats tab with its cards in Spanish",
+            &mut f,
+        );
+    }
+}

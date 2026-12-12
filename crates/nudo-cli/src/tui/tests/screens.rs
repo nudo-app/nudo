@@ -1131,6 +1131,55 @@ mod de {
     }
 }
 
+mod es {
+    use super::super::language::{run_in_child, speak};
+    use super::*;
+
+    #[test]
+    fn screens_hold() {
+        run_in_child(module_path!(), "es");
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn es_list_wide() {
+        speak("es");
+        let mut f = standard(100, 16);
+        assert_screen(
+            "es_list_wide",
+            "the list beside the sidebar in Spanish",
+            &mut f,
+        );
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn es_list_narrow() {
+        speak("es");
+        let mut f = standard(40, 16);
+        assert_screen(
+            "es_list_narrow",
+            "the narrow list in Spanish, with the footer hints that fit",
+            &mut f,
+        );
+    }
+
+    #[test]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
+    fn es_dashboard_settings() {
+        speak("es");
+        let mut f = standard(80, 30);
+        f.press(KeyCode::Char('p'));
+        f.app
+            .set_settings(super::super::dashboard_settings::snapshot());
+        assert_screen(
+            "es_dashboard_settings",
+            "the Settings tab in Spanish",
+            &mut f,
+        );
+    }
+}
+
 mod ja {
     use super::super::language::{run_in_child, speak};
     use super::*;

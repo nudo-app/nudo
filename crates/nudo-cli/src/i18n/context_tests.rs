@@ -18,12 +18,7 @@ const NUMBERS: [&str; 2] = ["count", "total"];
 /// The messages that are over their `# Fits:` width today, as `(language, id)`: the
 /// translations that the language pieces of the translation review shorten. A message
 /// that fits again must leave this list, so a later change that breaks it fails the test.
-const OVER_THEIR_WIDTH: &[(&str, &str)] = &[
-    ("en", "tui-stats-card-active-days"),
-    ("es", "tui-dashboard-tab-stats"),
-    ("es", "tui-stats-card-active-days"),
-    ("es", "tui-stats-card-week"),
-];
+const OVER_THEIR_WIDTH: &[(&str, &str)] = &[("en", "tui-stats-card-active-days")];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("i18n")

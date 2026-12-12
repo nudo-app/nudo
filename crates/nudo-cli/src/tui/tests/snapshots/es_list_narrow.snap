@@ -1,0 +1,20 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "40x16: the narrow list in Spanish, with the footer hints that fit"
+---
+| ⚙ nudo [git] (/srv/code/nudo)          |
+| completadas: hoy ✕                     |
+|                                        |
+| «  ────────  f   c   l   s  ───────────|
+|  ⏷ Vencidas  1                        █|
+|▐  ○ late one                          █|
+|▐    ◷ 15 oct                          █|
+|                                       █|
+|  ⏷ Hoy  2                              |
+|   ○ due today                       ⏶  |
+|   ╰──○ a subtask                       |
+|                                        |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navegar  a añadir  x completar  |
+|  d fecha  e editar  n notas  ? ayuda   |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

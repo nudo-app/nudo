@@ -31,7 +31,7 @@ cli-notes-chars = { $count ->
 # `nudo notes history`: `$task` es lo que escribió el usuario, `$seq` el número de versión.
 cli-notes-no-version = la tarea { $task } no tiene la versión { $seq } de sus notas
 # `nudo notes restore`: `$seq` es la versión recuperada.
-cli-notes-restored = Notas de la versión { $seq } restauradas; las notas que reemplazan son también una versión
+cli-notes-restored = Restauradas las notas de la versión { $seq }; las notas reemplazadas también quedan como una versión
 cli-hint-notes-restore-changed = las notas cambiaron mientras se restauraban: mira `nudo notes history <tarea>` y vuelve a intentarlo
 cli-invalid-notes-version = versión no válida '{ $version }': usa su número, como `3` o `v3`
 cli-commented = Comentario { $id } añadido a { $task } { $title }
@@ -58,9 +58,9 @@ cli-comment-withdrawn = Retirada la pregunta { $id }
 error-open-questions = la tarea { $task } tiene preguntas abiertas ({ $questions })
 cli-hint-open-questions = responde con `nudo comment add <tarea> --reply-to <pregunta>` o retírala con `nudo comment withdraw <pregunta>`
 cli-nothing-to-change = nada que cambiar: usa --title, --due, --no-due, --notes, --append-notes, --prepend-notes, --parent, --no-parent, --project, --stage, --no-stage, --label o --unlabel
-cli-parent-unsupported = el servidor es demasiado antiguo para cambiar la tarea padre; actualiza nudod
-cli-subtask-moves-with-parent = una subtarea se mueve con su tarea padre
-cli-hint-move-parent = mueve la tarea padre: `nudo edit { $parent } --project <proyecto>`
+cli-parent-unsupported = el servidor es demasiado antiguo para cambiar la tarea madre; actualiza nudod
+cli-subtask-moves-with-parent = una subtarea se mueve con su tarea madre
+cli-hint-move-parent = mueve la tarea madre en su lugar: `nudo edit { $parent } --project <proyecto>`
 cli-task-moved = movida a { $project }
 cli-labels-unsupported = el servidor es demasiado antiguo para las etiquetas; actualiza nudod
 cli-standup-yesterday = Ayer
@@ -167,7 +167,7 @@ cli-device-revoked = Dispositivo { $name } revocado ({ $id })
 cli-device-revoked-as-named = Dispositivo { $id } revocado
 cli-device-revoked-current = Era el dispositivo que estás usando. Para recuperar el acceso, crea un código en el servidor con `nudod device add` y empareja este dispositivo.
 # `nudo device add`: `$name` is the device name and `$when` the local date and time the code stops working.
-cli-pairing-code = Código de emparejamiento para { $name }, válido una vez hasta { $when }:
+cli-pairing-code = Código de emparejamiento para { $name }, de un solo uso y válido hasta { $when }:
 cli-pairing-login = En el dispositivo nuevo, ejecuta:
 cli-pairing-scan = O escanea este código QR con la app de nudo:
 # `$server` is the URL this client uses for the server.
@@ -181,7 +181,7 @@ cli-login-done = Sesión iniciada en { $server } como { $device }
 # `$variable` is the name of an environment variable.
 cli-login-env-overrides = aviso: { $variable } está definida en el entorno y tiene prioridad sobre lo que se acaba de guardar en el archivo de configuración
 cli-hint-login-invalid-code = el código es incorrecto, ha caducado o ya se usó; crea uno nuevo con `nudo device add` o `nudod device add`
-cli-hint-login-unsaved = el código ya se gastó y no se guardó nada; crea uno nuevo e inténtalo de nuevo
+cli-hint-login-unsaved = el código ya se usó y no se guardó nada; crea uno nuevo y vuelve a intentarlo
 # `$name` is what the user typed.
 cli-device-ambiguous = varios dispositivos coinciden con '{ $name }'
 # Hint: `$devices` is a list of devices, one per line, already indented.
@@ -214,9 +214,9 @@ error-id-too-short = el ID '{ $id }' es demasiado corto: usa al menos { $min } c
 error-invalid-id = ID no válido: '{ $id }'
 error-title-empty = una tarea necesita un título
 error-title-too-long = el título de una tarea puede tener como máximo { $max } caracteres (este tiene { $chars }); pon los detalles en las notas
-error-parent-other-project = una subtarea debe estar en el mismo proyecto que su tarea padre
+error-parent-other-project = una subtarea debe estar en el mismo proyecto que su tarea madre
 error-subtask-too-deep = solo se admite un nivel de subtareas
-error-own-parent = una tarea no puede ser su propia tarea padre
+error-own-parent = una tarea no puede ser su propia tarea madre
 error-parent-has-subtasks = una tarea con subtareas no puede pasar a ser subtarea
 error-comment-empty = un comentario no puede estar vacío
 error-label-added-and-removed = una etiqueta no puede añadirse y quitarse a la vez
@@ -245,7 +245,7 @@ cli-err-open = no se puede abrir { $path }: { $reason }
 cli-err-current-dir-gone = el directorio actual ya no existe; muévete a otro o usa --dir
 cli-err-current-dir = no se puede leer el directorio actual: { $reason }
 cli-err-write-output = no se puede escribir la salida: { $reason }
-cli-err-read-code = no se puede leer el código de acceso: { $reason }
+cli-err-read-code = no se puede leer el código de emparejamiento: { $reason }
 cli-err-notes-create = no se puede crear el archivo de notas: { $reason }
 cli-err-notes-read = no se puede leer el archivo de notas { $path }: { $reason }
 cli-err-themes-dir = no se puede leer la carpeta de temas { $path }: { $reason }
@@ -299,12 +299,12 @@ cli-config-from-env = { $value } (de { $env })
 cli-config-default = { $value } (por defecto)
 cli-config-saved = Guardada { $key }.
 cli-config-restarted = Reiniciado el nudod local para aplicarla.
-cli-config-note-restart-yourself = Nota: nudod lee { $key } y el autoinicio está desactivado: reinicia tú el nudod local para aplicarla.
-cli-config-saved-not-applied = { $key } está guardada en el fichero de configuración, pero el nudod local no la ha recogido.
+cli-config-note-restart-yourself = Nota: nudod lee { $key } y el autoarranque está desactivado: reinicia tú el nudod local para aplicarla.
+cli-config-saved-not-applied = { $key } está guardada en el archivo de configuración, pero el nudod local no la ha recogido.
 cli-config-unknown-keys-ignored = { $keys }: claves desconocidas, ignoradas (¿escritas por otra versión de nudo?)
 cli-config-note-remote = Nota: { $key } la lee nudod, que se ejecuta en { $server }; defínela allí.
 cli-config-no-location = no se encuentra la ubicación del archivo de configuración; define HOME o NUDO_CONFIG
-cli-config-remote-is-a-list = Los servidores remotos son una lista: `nudo login <url>` añade uno, la pestaña Ajustes del panel cambia entre ellos y los quita, o edita el fichero
+cli-config-remote-is-a-list = Los servidores remotos son una lista: `nudo login <url>` añade uno, la pestaña Ajustes del panel cambia entre ellos y los quita, o edita el archivo
 cli-config-unknown-key =
     clave desconocida '{ $key }'. Claves conocidas:
     { $keys }
@@ -370,7 +370,7 @@ tui-done-shown = Tareas completadas: { $what }
 tui-factory-on = Vista de fábrica: tareas por etapa
 tui-factory-off = Vista habitual
 tui-factory-hint = Este proyecto aún no tiene fábrica. Configúrala con p › 4 Fábrica.
-tui-factory-hint-all = Ningún proyecto tiene fábrica aún. Configúrala en el dashboard de un proyecto, p › 4 Fábrica.
+tui-factory-hint-all = Ningún proyecto tiene fábrica aún. Configúrala en el panel de un proyecto, p › 4 Fábrica.
 
 ## TUI: connection and header
 
@@ -437,7 +437,7 @@ tui-days-ago =
 
 tui-field-id = id
 tui-field-project = proyecto
-tui-field-parent = padre
+tui-field-parent = madre
 tui-field-due = vence
 tui-field-created = creada
 tui-field-done = hecha
@@ -453,7 +453,7 @@ tui-link-state-merged = fusionado
 tui-link-state-deleted = eliminado
 tui-subtasks = Subtareas
 tui-notes = Notas
-tui-notes-empty = Aún no hay. Pulsa n para escribir.
+tui-notes-empty = Aún no hay notas. Pulsa n para escribir.
 tui-comments = Comentarios
 tui-comment-button = + comentario
 
@@ -498,7 +498,7 @@ tui-prompt-add-dates-hint = enter añade, tab fechas, esc cancela
 tui-prompt-add-subtask-dates-hint = enter añade otra, tab fechas, esc cierra
 tui-prompt-add-labels-hint = enter añade, tab fechas y etiquetas, esc cancela
 tui-prompt-add-subtask-labels-hint = enter añade otra, tab fechas y etiquetas, esc cierra
-tui-prompt-add-row-hint = espacio aplica, enter añade, esc texto
+tui-prompt-add-row-hint = space aplica, enter añade, esc texto
 tui-add-date-today = hoy
 tui-add-date-tomorrow = mañana
 tui-add-date-plus2d = +2d
@@ -534,7 +534,7 @@ tui-undoable = { $message }, u para deshacer
 tui-undone = Deshecho: { $what }
 tui-copied = Copiado
 tui-link-gone = Esa tarea ya no está
-tui-history-empty = No hay enlace del que volver
+tui-history-empty = No hay a dónde volver
 tui-no-links = Aquí no hay enlaces
 tui-link-copied-ssh = Enlace copiado: por SSH, nudo no puede abrirlo en tu máquina
 tui-link-open-failed = No se pudo abrir el enlace: { $error }
@@ -542,12 +542,12 @@ tui-settings-reload-failed = No se pudieron recargar los ajustes, se mantienen l
 tui-link-search-cleared = Búsqueda quitada para mostrar la tarea
 tui-link-labels-cleared = Filtro de etiquetas quitado para mostrar la tarea
 tui-undone-more = Deshecho: { $what }, u para deshacer más
-tui-undo-done = completada
+tui-undo-done = completado
 tui-undo-delete = borrado
 tui-undo-move = movimiento
-tui-undo-reparent = cambio de tarea principal
-tui-undo-due = fecha
-tui-undo-labels = etiquetas
+tui-undo-reparent = cambio de tarea madre
+tui-undo-due = cambio de fecha
+tui-undo-labels = cambio de etiquetas
 tui-nothing-to-undo = Nada que deshacer
 
 tui-task-done = Completada: { $title }
@@ -559,11 +559,11 @@ tui-task-unnested = Ahora es una tarea de primer nivel
 tui-task-deleted = Borrada
 tui-project-renamed = Renombrado a { $name }
 tui-project-deleted = Borrado { $name }
-tui-delete-dropped = Borrado de { $name } no iniciado: pulsa Borrar otra vez
+tui-delete-dropped = No se inició el borrado de { $name }: pulsa del otra vez
 tui-due-set = Vence { $date }
 tui-due-cleared = Fecha borrada
 tui-stage-open-set = Pasada a los agentes (abierta)
-tui-stage-open-set-issue = Pasada a los agentes (abierta); su issue { $issue } sigue abierta en la forja
+tui-stage-open-set-issue = Pasada a los agentes (abierta); su incidencia { $issue } sigue abierta en la forja
 tui-stage-open-cleared = Retirada de los agentes
 tui-stage-needs-input-set = Necesita respuesta otra vez: tiene preguntas abiertas
 tui-notes-saved = Notas guardadas
@@ -584,8 +584,8 @@ tui-error-inbox-delete = La bandeja de entrada no se puede borrar
 tui-error-no-move-target = No hay a dónde moverla
 tui-error-no-depend-target = No hay otra tarea abierta de la que depender
 tui-error-open-completed = Una tarea completada no se puede abrir a los agentes
-tui-error-open-in-stage = Su etapa es «{ $stage }»: solo se alterna una tarea sin etapa, que necesita respuesta, abierta o lista
-tui-error-parent-unsupported = Este nudod no admite cambiar la tarea principal; actualízalo
+tui-error-open-in-stage = Su etapa es «{ $stage }»: solo se puede alternar una tarea sin etapa o en una etapa «necesita respuesta», «abierta» o «lista»
+tui-error-parent-unsupported = Este nudod no admite cambiar la tarea madre; actualízalo
 tui-error-has-subtasks = Esa tarea tiene subtareas, así que no puede serlo
 tui-error-subtask-has-no-subtasks = Una subtarea no puede tener subtareas
 tui-add-parent-gone = La tarea ya no está abierta: se ha descartado la subtarea
@@ -610,37 +610,37 @@ tui-error-editor-exited = { $program } ha terminado con { $status }; nada guarda
 tui-error-editor-run = no se puede ejecutar { $program }: { $error }
 
 tui-editing-notes =
-    Editando las notas de “{ $title }” en { $editor }.
+    Editando las notas de «{ $title }» en { $editor }.
     Guarda y cierra el archivo para volver a nudo.
 
 tui-editing-comment =
-    Editando un comentario de “{ $title }” en { $editor }.
+    Editando un comentario de «{ $title }» en { $editor }.
     Guarda y cierra el archivo para volver a nudo.
 
 ## TUI: pickers and help
 
 tui-picker-no-match = Sin coincidencias
-tui-picker-move-title = Mover “{ $title }”
+tui-picker-move-title = Mover «{ $title }»
 tui-picker-move-hint = enter mover · esc cancelar
 tui-picker-theme-title = Tema
 tui-picker-theme-hint = enter fijar · esc restaurar
 tui-picker-theme-note = ◐ oscuro · ◑ claro · sin marca: sigue al terminal
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
-tui-picker-no-parent = Sin tarea principal
+tui-picker-no-parent = Sin tarea madre
 tui-picker-has-subtasks = Tiene subtareas: no puede ir dentro de otra tarea
-tui-picker-parent = Bajo: { $title }
+tui-picker-parent = Dentro de: { $title }
 tui-picker-project = Proyecto: { $name }
-tui-picker-depend-title = Hacer que “{ $title }” dependa de
+tui-picker-depend-title = Hacer que «{ $title }» dependa de
 tui-picker-depend-hint = enter añadir · esc cancelar
 tui-labels-heading = Etiquetas
-tui-labels-hint = espacio marcar · enter guardar · esc cancelar
+tui-labels-hint = space marcar · enter guardar · esc cancelar
 tui-labels-hint-typed = ↓ elegir · enter guardar · esc cancelar
-tui-labels-draft-hint = espacio marcar · enter listo · esc cancelar
+tui-labels-draft-hint = space marcar · enter listo · esc cancelar
 tui-labels-draft-hint-typed = ↓ elegir · enter listo · esc cancelar
-tui-labels-create = Crear “{ $name }”
+tui-labels-create = Crear «{ $name }»
 tui-labels-none = Este proyecto aún no tiene etiquetas: escribe una
 tui-label-filter-title = Filtrar por etiquetas
-tui-label-filter-hint = espacio marcar · enter filtrar · esc cancelar
+tui-label-filter-hint = space marcar · enter filtrar · esc cancelar
 tui-label-filter-hint-typed = ↓ elegir · enter filtrar · esc cancelar
 tui-label-filter-none = No hay etiquetas por las que filtrar
 
@@ -701,11 +701,11 @@ tui-help-done = Completar / reabrir
 tui-help-open = Pasar a los agentes / retirar
 tui-help-fold = Plegar subtareas o sección (⏵ ⏷ ⏶)
 tui-help-add = Añadir tarea/subtarea (@vie: fecha)
-tui-help-edit = Editar título (detalle: comentario; lateral: nombre)
+tui-help-edit = Editar título (detalle: comentario; barra lateral: nombre)
 tui-help-due = Fecha: hoy, vie, +3d…
 tui-help-due-today = Vence hoy
 tui-help-postpone = Aplazar un día
-tui-help-notes = Notas (varias líneas: $EDITOR)
+tui-help-notes = Notas rápidas (varias líneas: $EDITOR)
 tui-help-notes-editor = Notas en $EDITOR
 tui-help-comment = Añadir un comentario
 tui-help-reply = Responder a un comentario
@@ -760,7 +760,7 @@ stage-unknown = desconocida
 
 tui-help-dashboard = Panel de control (⚙)
 tui-dashboard-tab-labels = Etiquetas
-tui-dashboard-tab-stats = Estadísticas
+tui-dashboard-tab-stats = Cifras
 tui-dashboard-tab-factory = Fábrica
 tui-dashboard-tab-settings = Ajustes
 tui-dashboard-tab-about = Acerca de
@@ -792,7 +792,7 @@ tui-settings-no-config = No hay ruta del archivo de configuración, así que aqu
 tui-settings-help-theme = Los colores de la TUI.
 tui-settings-help-density = Cuánto espacio deja la lista entre filas.
 tui-settings-help-icons = Iconos Nerd Font. Si ves cuadros debajo, instala una Nerd Font y elígela en tu terminal, o desactiva los iconos. En automático, nudo los apaga en Terminal.app si su fuente no es una Nerd Font.
-tui-settings-help-key-hints = Muestra abajo las teclas de la lista de tareas; desactivado, su fila pasa a los paneles y ? sigue abriendo la ayuda. El panel del proyecto, la búsqueda y los popups conservan las suyas.
+tui-settings-help-key-hints = Muestra abajo las teclas de la lista de tareas; desactivado, su fila pasa a los paneles y ? sigue abriendo la ayuda. El panel del proyecto, la búsqueda y las ventanas emergentes conservan las suyas.
 tui-settings-icons-sample = Muestra:
 
 tui-preview-task-normal = Una tarea normal
@@ -811,9 +811,9 @@ tui-preview-pill = pastilla
 
 tui-stats-card-today = Hoy
 tui-stats-card-open = Abiertas
-tui-stats-card-week = Esta semana
-tui-stats-card-month = Este mes
-tui-stats-card-active-days = Días activos
+tui-stats-card-week = Semana
+tui-stats-card-month = Mes
+tui-stats-card-active-days = Actividad
 tui-stats-card-streak = Racha
 tui-stats-overdue = { $count } vencidas
 tui-stats-loading = Cargando…
@@ -824,12 +824,12 @@ tui-prompt-server-url-hint = dirección del servidor de nudo
 tui-settings-server = Servidor
 tui-settings-server-local = Local
 tui-settings-server-no-remote = No hay un servidor remoto guardado: enter para escribirlo.
-tui-settings-help-server = Dónde están las tareas de nudo: Local, un nudod en este equipo que nudo arranca cuando lo necesita, o un servidor remoto. ← → recorren Local y cada servidor remoto; enter añade uno, que se comprueba antes de guardarlo; d quita de este equipo el elegido. nudo lo usa desde el próximo arranque.
+tui-settings-help-server = Dónde están las tareas de nudo: Local, un nudod en esta máquina que nudo arranca cuando lo necesita, o un servidor remoto. ← → recorren Local y cada servidor remoto; enter añade uno, que se comprueba antes de guardarlo; d quita de este dispositivo el elegido. nudo lo usa desde el próximo arranque.
 tui-settings-server-saved = Servidor guardado. Se aplica al reiniciar nudo.
 tui-settings-server-not-nudo = { $url } responde, pero no es un servidor de nudo.
 tui-settings-server-needs-pairing = Este servidor pide emparejar: nudo login { $url } <código>
-tui-settings-server-remove-question = ¿Quitar de este equipo el servidor remoto { $url } y su token?
-tui-settings-server-removed = { $url } quitado de este equipo. Sigue emparejado en el servidor.
+tui-settings-server-remove-question = ¿Quitar de este dispositivo el servidor remoto { $url } y su token?
+tui-settings-server-removed = { $url } quitado de este dispositivo. Sigue emparejado en el servidor.
 tui-settings-server-local-not-removable = Local no se puede quitar.
 tui-settings-server-not-in-use = sin usar
 tui-settings-server-not-paired = sin emparejar
@@ -887,7 +887,7 @@ tui-settings-backup-restart-yourself = Ajustes de copias guardados. El autoarran
 tui-settings-backup-not-applied = Los ajustes de copias están guardados en el archivo de configuración, pero el nudod local no los ha recogido.
 
 cli-invalid-stage-id = id de etapa no válido '{ $id }': usa minúsculas, dígitos y guiones (hasta 32 caracteres)
-cli-invalid-stage-tone = tono de etapa no válido '{ $tone }': usa un color de la terminal (red, bright-blue...) o accent, success, warning o danger
+cli-invalid-stage-tone = tono de etapa no válido '{ $tone }': usa un color del terminal (red, bright-blue...) o accent, success, warning o danger
 cli-hint-no-project-stage = ejecuta `nudo init` para convertir este directorio en un proyecto, o usa `--project`
 cli-stage-col-id = id
 cli-stage-col-name = nombre
@@ -911,7 +911,7 @@ error-too-many-stages = un proyecto tiene como máximo { $max } etapas
 ## TUI: la pestaña Factory del panel
 
 tui-factory-none = Este proyecto aún no tiene fábrica.
-tui-factory-about = La fábrica reparte tareas a los agentes por etapas: una tarea pasa de una etapa a la siguiente a medida que se planifica, se trabaja y se revisa. Todo proyecto tiene abierta y necesita respuesta; la plantilla añade el resto.
+tui-factory-about = La fábrica reparte tareas a los agentes por etapas: una tarea pasa de una etapa a la siguiente a medida que se planifica, se trabaja y se revisa. Todo proyecto tiene «abierta» y «necesita respuesta»; la plantilla añade el resto.
 tui-factory-apply = aplicar esta plantilla
 tui-factory-other-flows = Otros flujos que puedes montar con a, del y j/k:
 tui-factory-flow-short = Open › Planning › In progress › On review

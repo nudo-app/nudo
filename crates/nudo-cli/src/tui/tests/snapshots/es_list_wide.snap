@@ -1,0 +1,20 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "100x16: the list beside the sidebar in Spanish"
+---
+| ⚙ nudo [git] (/srv/code/nudo)                                                 completadas: hoy ✕   |
+|                                                                                                    |
+|╭────────────────────────── « ─╮╭──────────  fábrica   completadas   etiquetas   buscar  ──────────╮|
+|│  ● host:7878                 ││ ⏷ Vencidas  1                                                    █|
+|│───────────────────────────── │▐  ○ late one                                                      █|
+|│  Hoy                       3 │▐    ◷ 15 oct                                                      █|
+|│  Próximas                  2 ││                                                                  █|
+|│  Todas                     7 ││ ⏷ Hoy  2                                                         █|
+|│───────────────────────────── ││  ○ due today                                                   ⏶ │|
+|│  Bandeja de entrada          ││  ╰──○ a subtask                                                  │|
+|│───────────────────────────── ││                                                                  │|
+|│▌ nudo                      5 ││ ⏷ Próximas  1                                                    │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navegar  a añadir  x completar  d fecha  e editar  n notas  del borrar  ? ayuda             |
+|▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀|

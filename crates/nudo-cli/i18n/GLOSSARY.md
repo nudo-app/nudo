@@ -16,6 +16,7 @@ every message that uses it.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | task | tarea | Aufgabe | tâche | tarefa | задача | タスク | 任务 |
 | subtask | subtarea | Teilaufgabe | sous-tâche | subtarefa | подзадача | サブタスク | 子任务 |
+| parent task | tarea madre | übergeordnete Aufgabe | tâche parente | tarefa pai | родительская задача | 親タスク | 父任务 |
 | project | proyecto | Projekt | projet | projeto | проект | プロジェクト | 项目 |
 | inbox | Bandeja de entrada | Eingang | Boîte de réception | Caixa de entrada | Входящие | 受信箱 | 收件箱 |
 | stage | etapa | Phase | étape | etapa | этап | ステージ | 阶段 |
@@ -55,7 +56,7 @@ The tabs of the dashboard are, in order:
 | English | es | de | fr | pt-BR | ru | ja | zh-Hans |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Settings | Ajustes | Optionen | Réglages | Ajustes | Настройки | 設定 | 设置 |
-| Stats | Estadísticas | Statistik | Stats | Métricas | Статистика | 統計 | 统计 |
+| Stats | Cifras | Statistik | Stats | Métricas | Статистика | 統計 | 统计 |
 | Labels | Etiquetas | Labels | Étiquettes | Etiquetas | Метки | ラベル | 标签 |
 | Factory | Fábrica | Fabrik | Usine | Fábrica | Фабрика | ファクトリ | 工厂 |
 | About | Acerca de | Info | À propos | Sobre | О программе | 情報 | 关于 |
@@ -91,6 +92,14 @@ something is. Use the form of address only in the messages that speak to the use
   languages that use one. A notice in the footer, a hint or a label has no full stop.
 - Keys are written as the keyboard names them and are never translated or capitalised:
   `a`, `esc`, `enter`, `tab`, `del`, `space`, `alt+enter`, `ctrl+j`.
+
+## Quotation marks
+
+A title, a name or an excerpt quoted inside a message uses the quotation marks of its language,
+the same in every message of the catalog:
+
+- es: « » (`Mover «{ $title }»`), the first-level quotes the RAE recommends; never “ ”. Straight quotes " " stay only
+  inside a command, as in `nudo config set backup.dir "<carpeta>/nudo"`.
 
 ## What is not translated
 
