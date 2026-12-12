@@ -19,12 +19,23 @@ use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::settings::Setting;
 
+/// Which panel draws the draft of a new task (ADR 0138, 0139, 0143).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddPlace {
+    /// The list: a new top-level task, or a sibling of the selected subtask.
+    List,
+    /// The detail: a new subtask of the open task.
+    Detail,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputKind {
     Add {
         project: Option<ProjectId>,
         parent: Option<TaskId>,
         due_today: bool,
+        /// The panel that draws the draft.
+        place: AddPlace,
         /// Where the keys are: in the text or in the row of buttons below it.
         draft: AddDraft,
     },

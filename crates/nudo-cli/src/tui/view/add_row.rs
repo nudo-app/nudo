@@ -1,12 +1,12 @@
-//! The draft row of a new task (ADR 0138, 0139): the row the task will have once it is
+//! The draft row of a new task (ADR 0138, 0139, 0143): the row the task will have once it is
 //! saved, being typed where it will appear, with the buttons of its date and its labels
 //! under it. A task's is not one of the list's rows: the list puts it among its items at the
-//! place `ListView::draft_slot` gives, every frame. A subtask's goes at the end of the open
-//! task's subtasks in the detail ([`subtask`]).
+//! place `ListView::draft_slot` gives, every frame, and a sibling of a subtask's at
+//! `ListView::sibling_draft_slot`, indented under its parent with the tree's elbow. A
+//! subtask's in the detail goes at the end of the open task's subtasks ([`subtask`]).
 
 use nudo_core::config::Density;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 
 use super::footer_chips::{Placed, chip_line, chip_rows, label_rows, more_after_dates};
@@ -14,6 +14,7 @@ use super::pills::Pill;
 use super::row_layout::{
     ListItem, ListRows, PROJECT_SEPARATOR, RowContext, ids_width, left_width, pill_room, title_left,
 };
+use super::task_tree::Branch;
 use crate::tui::app::frame_map::DraftDrawn;
 use crate::tui::app::{Chip, DraftRow, Input, Row};
 use crate::tui::components::text_input::InputDrawn;
@@ -24,6 +25,8 @@ use crate::tui::shared::theme::Theme;
 /// Columns after the bar's before the text of a continuation line, and before the buttons,
 /// in the list: the indent and the check of a task row, which the title hangs from.
 const INDENT: usize = 3;
+/// The same for a sibling of a subtask, which the tree indents one more level.
+const SIBLING_INDENT: usize = INDENT + 3;
 /// The same in the detail, where a subtask has no indent before its check.
 const SUBTASK_INDENT: usize = 2;
 /// Most rows the buttons may take, as under the footer's input.
@@ -96,8 +99,13 @@ pub(super) fn insert(
     items: &mut Vec<ListItem>,
     height: usize,
 ) -> (DraftLayout, usize) {
-    let layout = layout(draft, rows, height);
     let slot = draft.slot;
+    let branch = match (draft.depth, task_rows.get(slot)) {
+        (0, _) => Branch::None,
+        (_, Some(Row::Task { depth: 1, .. })) => Branch::Fork,
+        _ => Branch::Last,
+    };
+    let layout = layout(draft, rows, (branch, height));
     let mut at = (items.iter())
         .position(|item| item.row.is_some_and(|row| row >= slot))
         .unwrap_or(items.len());
@@ -105,21 +113,23 @@ pub(super) fn insert(
     if blank_before {
         at -= 1;
     }
+    let trunk = draft.depth > 0;
     let blank = |rule| ListItem {
         row: None,
         section: None,
         height: 1,
         rule,
-        trunk: false,
+        trunk,
         draft: false,
     };
     let comfortable = rows.context.density == Density::Comfortable;
-    let sibling = left_width(0) - 2;
-    let top_level = |row: Option<&Row>| matches!(row, Some(Row::Task { depth: 0, .. }));
+    let sibling = left_width(draft.depth) - 2;
+    let sibling_row =
+        |row: Option<&Row>| matches!(row, Some(Row::Task { depth, .. }) if *depth == draft.depth);
     let mut put = Vec::with_capacity(3);
     if comfortable {
         // The rule between siblings, as between two tasks.
-        let rule = (slot > 0 && top_level(task_rows.get(slot - 1))).then_some(sibling);
+        let rule = (slot > 0 && sibling_row(task_rows.get(slot - 1))).then_some(sibling);
         put.push(blank(rule));
     }
     let draft_item = ListItem {
@@ -129,7 +139,7 @@ pub(super) fn insert(
     };
     put.push(draft_item);
     let before_header = matches!(task_rows.get(slot), Some(Row::Section { .. }));
-    if blank_before && top_level(task_rows.get(slot)) {
+    if blank_before && sibling_row(task_rows.get(slot)) {
         items[at].rule = Some(sibling);
     }
     if before_header && !blank_before {
@@ -141,7 +151,7 @@ pub(super) fn insert(
 }
 
 /// The draft laid out in rows `rows.width` wide, in a list `height` lines tall.
-fn layout(draft: &DraftRow, rows: &ListRows, height: usize) -> DraftLayout {
+fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) -> DraftLayout {
     let RowContext {
         theme,
         icons,
@@ -163,7 +173,12 @@ fn layout(draft: &DraftRow, rows: &ListRows, height: usize) -> DraftLayout {
     prompt.push(Span::raw(" ".repeat(ids_width(ids))));
     let shape = Shape {
         theme,
-        indent: INDENT,
+        indent: if draft.depth == 0 {
+            INDENT
+        } else {
+            SIBLING_INDENT
+        },
+        branch,
         bar: true,
         width: rows.width,
         height,
@@ -183,6 +198,7 @@ pub(super) fn subtask(
     let shape = Shape {
         theme,
         indent: SUBTASK_INDENT,
+        branch: Branch::None,
         bar: false,
         width,
         height,
@@ -198,6 +214,9 @@ struct Shape {
     theme: Theme,
     /// The columns after the first that the text hangs from.
     indent: usize,
+    /// Where the row sits in the tree of its parent's subtasks: its elbow before the check
+    /// and the line down its other lines.
+    branch: Branch,
     /// Whether the first column has the selection bar.
     bar: bool,
     width: usize,
@@ -209,6 +228,7 @@ fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape)
     let Shape {
         theme,
         indent,
+        branch,
         bar,
         width,
         height,
@@ -238,15 +258,29 @@ fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape)
     // Each line gets what a task row has before its title: the indent and the check on the
     // first, the room of them on the others.
     let first = shown.drawn.first;
-    let check = Span::styled(format!("{}○ ", " ".repeat(indent - 2)), Style::new());
+    let dim = theme.dim();
+    let lead = match branch.elbow() {
+        Some(elbow) => Span::styled(format!(" {elbow}"), dim),
+        None => Span::raw(" ".repeat(indent - 2)),
+    };
+    let check = Span::raw("○ ");
+    let hang = if branch.continues() {
+        vec![
+            Span::raw(" "),
+            Span::styled("│", dim),
+            Span::raw(" ".repeat(indent - 2)),
+        ]
+    } else {
+        vec![Span::raw(" ".repeat(indent))]
+    };
     let mut lines: Vec<Line<'static>> = (shown.lines.into_iter().enumerate())
         .map(|(n, mut line)| {
             let before = if first + n == 0 {
-                check.clone()
+                vec![lead.clone(), check.clone()]
             } else {
-                Span::raw(" ".repeat(indent))
+                hang.clone()
             };
-            line.spans.insert(1, before);
+            line.spans.splice(1..1, before);
             line
         })
         .collect();
@@ -292,15 +326,17 @@ mod tests {
             project: None,
             parent: None,
             due_today: false,
+            place: crate::tui::app::AddPlace::List,
             draft: AddDraft::default(),
         };
         let input = Input::new(kind, text);
         let draft = DraftRow {
             slot: 0,
+            depth: 0,
             input: &input,
             project: Some(Cow::Borrowed("nudo")),
         };
-        let layout = layout(&draft, &rows, height);
+        let layout = layout(&draft, &rows, (Branch::None, height));
         let lines = layout.text.lines.iter().map(ToString::to_string).collect();
         (layout, lines)
     }

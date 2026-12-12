@@ -459,6 +459,7 @@ mod tests {
                 project: None,
                 parent,
                 due_today: false,
+                place: crate::tui::app::AddPlace::Detail,
                 draft: AddDraft::default(),
             };
             let modal = Modal::Input(Input::new(kind, "a long title typed in the draft"));

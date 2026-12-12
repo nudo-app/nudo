@@ -365,6 +365,15 @@ impl<'a> TaskList<'a> {
         }
     }
 
+    /// The branch of row `i`, which is a fork and not the last when a sibling's draft comes
+    /// right after it.
+    fn branch(&self, i: usize) -> Branch {
+        match (Branch::of(self.rows, i), &self.draft) {
+            (Branch::Last, Some(draft)) if draft.depth == 1 && draft.slot == i + 1 => Branch::Fork,
+            (branch, _) => branch,
+        }
+    }
+
     /// The text of an item on screen and its style.
     /// A blank item between rows next to a coloured task takes half of it (`list_gaps`).
     fn item_text(
@@ -402,12 +411,7 @@ impl<'a> TaskList<'a> {
         };
         let row = &self.rows[i];
         let selected = self.show_selection && self.selected == i;
-        let (text, title) = row_text_and_title(
-            rows,
-            row,
-            item.section,
-            (selected, Branch::of(self.rows, i)),
-        );
+        let (text, title) = row_text_and_title(rows, row, item.section, (selected, self.branch(i)));
         debug_assert_eq!(text.height(), item.height, "row {i} was measured wrong");
         // The selection has its own background, which wins. Both are the item's style,
         // under the spans, so a pill keeps its own.

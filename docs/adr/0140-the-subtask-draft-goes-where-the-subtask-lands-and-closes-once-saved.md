@@ -1,6 +1,6 @@
 # 0140. The subtask draft goes where the subtask lands and closes once saved
 
-- Status: Accepted; amends [0139](0139-the-new-subtask-is-typed-in-a-draft-row-of-the-detail.md) §1 and §4
+- Status: Accepted, amended by [0143](0143-a-on-a-subtask-in-the-list-adds-a-sibling.md); amends [0139](0139-the-new-subtask-is-typed-in-a-draft-row-of-the-detail.md) §1 and §4
 - Date: 2026-12-12
 
 ## Context

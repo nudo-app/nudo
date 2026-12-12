@@ -11,7 +11,7 @@ use super::Selected;
 use crate::i18n::stage_label;
 use crate::tui::app::drafts::DraftKey;
 use crate::tui::app::{
-    AddDraft, App, CompletedFilter, Focus, Input, InputKind, Modal, Row, SectionKey, View,
+    AddDraft, AddPlace, App, CompletedFilter, Focus, Input, InputKind, Modal, Row, SectionKey, View,
 };
 use crate::tui::components::help::Help;
 use crate::tui::components::picker::{Destination, Picker, Purpose};
@@ -220,14 +220,24 @@ fn add(app: &mut App, task: Option<Task>) -> Option<Effect> {
         app.set_status(fl!("tui-error-subtask-has-no-subtasks"), true);
         return None;
     }
-    let (project, parent, due_today) = match task.filter(|_| app.focus() == Focus::Detail) {
-        Some(task) => (Some(task.project_id), Some(task.id), false),
-        None => (app.target_project(), None, app.list().view() == View::Today),
+    let today = app.list().view() == View::Today;
+    let ((project, parent, due_today), place) = match task {
+        Some(task) if app.focus() == Focus::Detail => (
+            (Some(task.project_id), Some(task.id), false),
+            AddPlace::Detail,
+        ),
+        // On a subtask of the list, a sibling of it (ADR 0143).
+        Some(task) if task.parent_id.is_some() => (
+            (Some(task.project_id), task.parent_id, today),
+            AddPlace::List,
+        ),
+        _ => ((app.target_project(), None, today), AddPlace::List),
     };
     let kind = InputKind::Add {
         project,
         parent,
         due_today,
+        place,
         draft: AddDraft::default(),
     };
     app.open(Modal::Input(Input::new(kind, "")));

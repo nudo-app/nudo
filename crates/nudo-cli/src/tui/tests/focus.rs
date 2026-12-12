@@ -234,10 +234,10 @@ fn a_adds_a_task_or_a_subtask_depending_on_the_focus() {
     assert_eq!(add_parent(&f.app), None);
     press(&mut f, KeyCode::Esc);
 
-    // A subtask's row in the list is still the list.
+    // A subtask's row in the list adds a sibling, with its parent (ADR 0143).
     select(&mut f.app, f.child);
     press(&mut f, KeyCode::Char('a'));
-    assert_eq!(add_parent(&f.app), None);
+    assert_eq!(add_parent(&f.app), Some(f.today));
 }
 
 #[test]

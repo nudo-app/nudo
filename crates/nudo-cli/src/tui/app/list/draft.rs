@@ -1,45 +1,56 @@
-//! Where the draft of a new task goes in the list (ADR 0138): the position the task will
-//! take once it is saved, worked out from the rows, never kept.
+//! Where the draft of a new task goes in the list (ADR 0138, 0143): the position the task
+//! will take once it is saved, worked out from the rows, never kept.
 
 use std::borrow::Cow;
 
-use nudo_core::model::ProjectId;
+use nudo_core::model::{ProjectId, TaskId};
 
-use super::{Data, ListView, Row, SectionKey};
-use crate::tui::app::{App, Input, InputKind, Modal, View};
+use super::{Data, ListView, Row, SectionKey, Subtasks};
+use crate::tui::app::{AddPlace, App, Input, InputKind, Modal, View};
 
 /// The draft row of a new task: where it goes in the list and what it holds.
 pub struct DraftRow<'a> {
     /// The index in the rows before which it is drawn.
     pub slot: usize,
+    /// How deep it is: 0 for a task, 1 for a sibling of a subtask, under its parent.
+    pub depth: u8,
     /// The new-task input, whose text and buttons the row shows.
     pub input: &'a Input,
-    /// The name of the project the task goes to.
+    /// The name of the project the task goes to; none at depth 1, where a row shows none.
     pub project: Option<Cow<'a, str>>,
 }
 
 impl App {
-    /// The draft row of the new top-level task being typed, if there is one: with the
-    /// input open, or under the labels popup. Its place is worked out from the rows at every
-    /// call, so a reload that moves them moves it.
+    /// The draft row of the new task being typed in the list, if there is one: with the
+    /// input open, or under the labels popup. A task goes where it will appear, a sibling of
+    /// a subtask under its parent. Its place is worked out from the rows at every call, so a
+    /// reload that moves them moves it.
     pub(in crate::tui) fn add_draft(&self) -> Option<DraftRow<'_>> {
         let (Modal::Input(input) | Modal::AddLabels { input, .. }) = &self.modal else {
             return None;
         };
         let InputKind::Add {
             project,
-            parent: None,
+            parent,
             due_today,
+            place: AddPlace::List,
             ..
         } = &input.kind
         else {
             return None;
         };
         let target = project.or(self.inbox());
+        let (slot, depth) = match parent {
+            Some(parent) => self
+                .list
+                .sibling_draft_slot(&self.data, *parent, target, *due_today),
+            None => (self.list.draft_slot(&self.data, target, *due_today), 0),
+        };
         Some(DraftRow {
-            slot: self.list.draft_slot(&self.data, target, *due_today),
+            slot,
+            depth,
             input,
-            project: self.add_target_name(input),
+            project: self.add_target_name(input).filter(|_| depth == 0),
         })
     }
 }
@@ -58,11 +69,7 @@ impl ListView {
         project: Option<ProjectId>,
         due_today: bool,
     ) -> usize {
-        let shows = self.view != View::Upcoming
-            && !self.factory()
-            && self.shown_results(data).is_none()
-            && self.labels.is_empty();
-        if !shows {
+        if !self.shows_new_tasks(data) {
             return self.end_of_open();
         }
         let section = if due_today {
@@ -99,6 +106,59 @@ impl ListView {
             .position(|r| is_header(r, None))
             .map_or(rows.len(), |n| header + 1 + n);
         self.in_section(data, header + 1..end, section, project)
+    }
+
+    /// Whether the view will show a task as it is saved: not the upcoming one, the factory,
+    /// a search or a label filter.
+    fn shows_new_tasks(&self, data: &Data) -> bool {
+        self.view != View::Upcoming
+            && !self.factory()
+            && self.shown_results(data).is_none()
+            && self.labels.is_empty()
+    }
+
+    /// The index in the rows before which the draft of a new subtask of `parent` goes, and
+    /// its depth: under its parent, after the last open subtask and before the completed
+    /// ones, as the server's order and `Grouped` put it; right below a folded parent. If the
+    /// view will not show the task, or the parent is not among its rows (so the subtask is
+    /// drawn apart from it), the draft goes where a top-level task of `project` would, at
+    /// depth 0.
+    pub(in crate::tui) fn sibling_draft_slot(
+        &self,
+        data: &Data,
+        parent: TaskId,
+        project: Option<ProjectId>,
+        due_today: bool,
+    ) -> (usize, u8) {
+        let rows = &self.rows;
+        let at = rows
+            .iter()
+            .position(|r| matches!(r, Row::Task { id, depth: 0, .. } if *id == parent));
+        let Some(at) = at.filter(|_| self.shows_new_tasks(data)) else {
+            return (self.draft_slot(data, project, due_today), 0);
+        };
+        if matches!(
+            rows[at],
+            Row::Task {
+                subtasks: Subtasks::Folded,
+                ..
+            }
+        ) {
+            return (at + 1, 1);
+        }
+        let children = rows[at + 1..]
+            .iter()
+            .take_while(|r| matches!(r, Row::Task { depth: 1, .. }));
+        let mut end = at + 1;
+        for row in children {
+            let done = matches!(row, Row::Task { id, .. }
+                if data.task(*id).is_some_and(|t| t.completed_at.is_some()));
+            if done {
+                break;
+            }
+            end += 1;
+        }
+        (end, 1)
     }
 
     /// The index in `range`, the rows of `section`, where a new task of `project` goes
@@ -322,5 +382,74 @@ mod tests {
             ]
         });
         assert_eq!(l.slot(l.p, false), l.list.rows().len());
+    }
+
+    /// A parent "dad" of project `p` with the `open` and the `done` subtasks, in `view`.
+    fn family(view: Option<View>, done: &[&str], open: &[&str]) -> (Lists, TaskId) {
+        let mut dad = None;
+        let l = lists(view, |p, _| {
+            let parent = task("dad", p, Some(TODAY), None);
+            dad = Some(parent.id);
+            let mut tasks = vec![parent.clone()];
+            for title in open {
+                tasks.push(task(title, p, Some(TODAY), Some(parent.id)));
+            }
+            for title in done {
+                let mut t = task(title, p, Some(TODAY), Some(parent.id));
+                t.completed_at = Some(local_noon(TODAY));
+                tasks.push(t);
+            }
+            tasks
+        });
+        (l, dad.unwrap())
+    }
+
+    impl Lists {
+        fn sibling(&self, dad: TaskId, due_today: bool) -> (usize, u8) {
+            self.list
+                .sibling_draft_slot(&self.data, dad, Some(self.p), due_today)
+        }
+    }
+
+    #[test]
+    fn a_sibling_goes_after_the_last_open_one() {
+        let (l, dad) = family(Some(View::Today), &[], &["a", "b"]);
+        assert_eq!(l.sibling(dad, true), (l.at("b") + 1, 1));
+    }
+
+    #[test]
+    fn a_sibling_goes_before_the_completed_ones() {
+        let (l, dad) = family(Some(View::Today), &["z"], &["a", "b"]);
+        assert_eq!(l.sibling(dad, true), (l.at("z"), 1));
+        assert_eq!(l.at("z"), l.at("b") + 1);
+    }
+
+    #[test]
+    fn a_sibling_goes_first_when_all_are_completed() {
+        let (l, dad) = family(Some(View::Today), &["z"], &[]);
+        assert_eq!(l.sibling(dad, true), (l.at("dad") + 1, 1));
+    }
+
+    #[test]
+    fn a_sibling_of_a_folded_parent_goes_right_below_it() {
+        let (mut l, dad) = family(Some(View::Today), &[], &["a", "b"]);
+        drop(l.list.toggle_subtasks(dad, &l.data));
+        assert_eq!(l.sibling(dad, true), (l.at("dad") + 1, 1));
+    }
+
+    #[test]
+    fn a_sibling_of_a_parent_out_of_the_view_goes_where_a_parent_would() {
+        let (l, _) = family(Some(View::Today), &[], &["a"]);
+        let stranger = TaskId::now_v7();
+        assert_eq!(
+            l.sibling(stranger, true),
+            (l.list.draft_slot(&l.data, Some(l.p), true), 0)
+        );
+        // A view that will not show it, either.
+        let (l, dad2) = family(Some(View::Upcoming), &[], &["a"]);
+        assert_eq!(
+            l.sibling(dad2, false),
+            (l.list.draft_slot(&l.data, Some(l.p), false), 0)
+        );
     }
 }

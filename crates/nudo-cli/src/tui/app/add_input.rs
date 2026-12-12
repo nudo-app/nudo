@@ -6,7 +6,7 @@ use nudo_core::model::{ProjectId, Rgb};
 
 use crate::tui::components::label_picker::LabelPicker;
 
-use super::{App, Input, InputKind, Modal, Viewpoint};
+use super::{AddPlace, App, Input, InputKind, Modal, Viewpoint};
 
 impl App {
     /// The input of a new subtask of the open task, which the detail draws where the new
@@ -17,6 +17,7 @@ impl App {
         };
         let InputKind::Add {
             parent: Some(parent),
+            place: AddPlace::Detail,
             ..
         } = input.kind
         else {
@@ -31,8 +32,11 @@ impl App {
         let (Modal::Input(input) | Modal::AddLabels { input, .. }) = &self.modal else {
             return;
         };
+        // A sibling typed in the list stays: if its parent is gone the server rejects it and
+        // the text comes back, as with any failure (ADR 0143).
         let InputKind::Add {
             parent: Some(parent),
+            place: AddPlace::Detail,
             ..
         } = input.kind
         else {

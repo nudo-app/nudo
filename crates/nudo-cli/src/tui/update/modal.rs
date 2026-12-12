@@ -451,6 +451,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
             parent,
             due_today,
             ref draft,
+            ..
         } => {
             // Kept open here: it closes once the effect goes out (`take_added`),
             // and a failure brings the text back (`restore_added`).

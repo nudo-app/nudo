@@ -256,3 +256,105 @@ fn a_saving_message_leaves_the_draft_in_the_list() {
     assert!(shown.contains("○ milk"), "{shown}");
     assert!(shown.contains(&fl!("tui-saving")), "{shown}");
 }
+
+/// The fixture on the All view, with `a sibling` and `done sibling` next to its subtask of
+/// `due today`, the second completed.
+fn all_with_siblings() -> (Fixture, Vec<Task>) {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let mut tasks = f.app.data().tasks().to_vec();
+    let mut done = task("done sibling", f.nudo, None, Some(f.today));
+    done.completed_at = Some(crate::tui::tests::fixture::local_noon(TODAY));
+    tasks.push(done);
+    tasks.push(task("open sibling", f.nudo, None, Some(f.today)));
+    set_tasks(&mut f.app, tasks.clone());
+    (f, tasks)
+}
+
+#[test]
+fn a_on_a_subtask_draws_a_sibling_after_the_open_ones_with_the_elbow() {
+    let (mut f, _) = all_with_siblings();
+    select(&mut f.app, f.child);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let screen = render(&mut f.app, 100, 40);
+    let draft = line_of(&screen, "brand new");
+    assert!(line_of(&screen, "open sibling") < draft, "{screen}");
+    assert!(draft < line_of(&screen, "done sibling"), "{screen}");
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(lines[draft].contains("├──○ brand new"), "{screen}");
+    // The open sibling above it is no longer the last one.
+    assert!(
+        lines[line_of(&screen, "open sibling")].contains("├──"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn enter_on_a_sibling_draft_adds_a_subtask_of_the_same_parent_and_project() {
+    let (mut f, _) = all_with_siblings();
+    select(&mut f.app, f.child);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    match f.app.handle_key(key(KeyCode::Enter)) {
+        Some(Effect::Add {
+            project,
+            parent,
+            title,
+            due,
+            ..
+        }) => {
+            assert_eq!(project, Some(f.nudo));
+            assert_eq!(parent, Some(f.today));
+            assert_eq!(title, "brand new");
+            assert_eq!(due, None);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn in_today_a_sibling_is_dated_today() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('1')));
+    let kid = task("today kid", f.nudo, Some(TODAY), Some(f.today));
+    let kid_id = kid.id;
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.push(kid);
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, kid_id);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let screen = render(&mut f.app, 100, 40);
+    assert!(screen.contains("╰──○ brand new"), "{screen}");
+    match f.app.handle_key(key(KeyCode::Enter)) {
+        Some(Effect::Add { parent, due, .. }) => {
+            assert_eq!(parent, Some(f.today));
+            assert_eq!(due, Some(day(TODAY)));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_on_a_parent_still_adds_a_top_level_task() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert!(matches!(
+        f.app.modal(),
+        Modal::Input(i) if matches!(i.kind, InputKind::Add { parent: None, .. })
+    ));
+}
+
+#[test]
+fn a_reload_does_not_close_a_sibling_draft() {
+    let (mut f, tasks) = all_with_siblings();
+    select(&mut f.app, f.child);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    set_tasks(&mut f.app, tasks);
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "brand new"));
+    let screen = render(&mut f.app, 100, 40);
+    assert!(screen.contains("brand new"), "{screen}");
+}
