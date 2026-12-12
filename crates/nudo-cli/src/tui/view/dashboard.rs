@@ -15,6 +15,7 @@ use crate::tui::view::panel::centered_text;
 use crate::tui::view::{icons, project_title};
 
 mod settings;
+mod theme_preview;
 pub(in crate::tui) use settings::{SettingsBody, body as settings_body};
 mod bars;
 mod factory;

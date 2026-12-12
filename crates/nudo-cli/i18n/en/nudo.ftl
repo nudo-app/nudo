@@ -1019,6 +1019,20 @@ tui-settings-help-icons = Nerd Font icons. If you see boxes below, install a Ner
 tui-settings-help-key-hints = Shows at the bottom the keys of the task list; off, their row goes to the panels and ? still opens the help. The dashboard, the search and the popups keep theirs.
 tui-settings-icons-sample = Sample:
 
+tui-preview-task-normal = A normal task
+tui-preview-task-selected = The selected task
+tui-preview-task-done = A done task
+tui-preview-task-overdue = An overdue task
+tui-preview-task-today = A task due today
+tui-preview-task-label = A task in progress
+tui-preview-label = design
+tui-preview-markdown-text = **Bold**, *italic* and `code`
+tui-preview-markdown-item = A list item
+tui-preview-markdown-quote = A quote
+tui-preview-comment = A comment on the selected task
+tui-preview-band = A popup band
+tui-preview-pill = pill
+
 tui-stats-card-today = Today
 tui-stats-card-open = Open
 tui-stats-card-week = This week

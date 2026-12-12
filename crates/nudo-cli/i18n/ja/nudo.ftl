@@ -743,6 +743,20 @@ tui-settings-help-icons = Nerd Font のアイコン。下に四角が見える�
 tui-settings-help-key-hints = タスク一覧のキーを下部に表示します。オフでもその行はパネルに回り、? でヘルプを開けます。ダッシュボード、検索、ポップアップのヒントは表示されたままです。
 tui-settings-icons-sample = サンプル:
 
+tui-preview-task-normal = 通常のタスク
+tui-preview-task-selected = 選択中のタスク
+tui-preview-task-done = 完了したタスク
+tui-preview-task-overdue = 期限切れのタスク
+tui-preview-task-today = 今日が期限のタスク
+tui-preview-task-label = 進行中のタスク
+tui-preview-label = デザイン
+tui-preview-markdown-text = **太字**、*斜体*、`コード`
+tui-preview-markdown-item = リストの項目
+tui-preview-markdown-quote = 引用
+tui-preview-comment = 選択中のタスクのコメント
+tui-preview-band = ポップアップの帯
+tui-preview-pill = ピル
+
 tui-stats-card-today = 今日
 tui-stats-card-open = 未完了
 tui-stats-card-week = 今週

@@ -743,6 +743,20 @@ tui-settings-help-icons = 图标使用 Nerd Font。如果下面显示为方框�
 tui-settings-help-key-hints = 在底部显示任务列表的按键；关闭后，其所在行让给面板，? 仍可打开帮助。仪表盘、搜索和弹窗仍显示各自的提示。
 tui-settings-icons-sample = 示例：
 
+tui-preview-task-normal = 普通任务
+tui-preview-task-selected = 选中的任务
+tui-preview-task-done = 已完成的任务
+tui-preview-task-overdue = 已逾期的任务
+tui-preview-task-today = 今天到期的任务
+tui-preview-task-label = 进行中的任务
+tui-preview-label = 设计
+tui-preview-markdown-text = **粗体**、*斜体*和`代码`
+tui-preview-markdown-item = 列表项
+tui-preview-markdown-quote = 引用
+tui-preview-comment = 选中任务的评论
+tui-preview-band = 弹窗条
+tui-preview-pill = 标签
+
 tui-stats-card-today = 今天
 tui-stats-card-open = 未完成
 tui-stats-card-week = 本周

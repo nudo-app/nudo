@@ -779,6 +779,20 @@ tui-settings-help-icons = Nerd-Font-Symbole. Siehst du unten Kästchen, installi
 tui-settings-help-key-hints = Zeigt unten die Tasten der Aufgabenliste; aus, geht ihre Zeile an die Bereiche und ? öffnet weiterhin die Hilfe. Das Dashboard, die Suche und die Popups behalten ihre.
 tui-settings-icons-sample = Beispiel:
 
+tui-preview-task-normal = Eine normale Aufgabe
+tui-preview-task-selected = Die ausgewählte Aufgabe
+tui-preview-task-done = Eine erledigte Aufgabe
+tui-preview-task-overdue = Eine überfällige Aufgabe
+tui-preview-task-today = Eine Aufgabe für heute
+tui-preview-task-label = Eine laufende Aufgabe
+tui-preview-label = Design
+tui-preview-markdown-text = **Fett**, *kursiv* und `Code`
+tui-preview-markdown-item = Ein Listenpunkt
+tui-preview-markdown-quote = Ein Zitat
+tui-preview-comment = Ein Kommentar zur ausgewählten Aufgabe
+tui-preview-band = Ein Popup-Band
+tui-preview-pill = Pille
+
 tui-stats-card-today = Heute
 tui-stats-card-open = Offen
 tui-stats-card-week = Diese Woche

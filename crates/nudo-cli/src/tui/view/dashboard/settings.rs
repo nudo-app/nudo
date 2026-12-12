@@ -11,8 +11,9 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::App;
 use crate::tui::shared::settings::{Setting, Snapshot};
-use crate::tui::shared::text::to_u16;
+use crate::tui::shared::text::{to_u16, wrap_count_hanging};
 use crate::tui::shared::theme::Theme;
+use crate::tui::view::dashboard::theme_preview::{self, Look, ThemePreview};
 use crate::tui::view::icons;
 
 /// One row of the tab.
@@ -48,6 +49,8 @@ pub(in crate::tui) struct SettingsBody {
     /// The icons row has the focus: the help shows a sample of the glyphs.
     sample: bool,
     theme: Theme,
+    /// The theme row has the focus: a sample of the theme shows under the help.
+    preview: Option<ThemePreview>,
 }
 
 /// The tab's body, from the app.
@@ -81,6 +84,14 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         help,
         sample: focus == Setting::Icons && snapshot.editable,
         theme: app.chrome().theme(),
+        preview: (focus == Setting::Theme && snapshot.editable).then(|| {
+            theme_preview::preview(Look {
+                today: app.today(),
+                theme: app.chrome().theme(),
+                icons: app.chrome().icons(),
+                density: app.chrome().density(),
+            })
+        }),
     }
 }
 
@@ -295,8 +306,25 @@ impl SettingsBody {
             width: area.width.saturating_sub(4),
             height: area.height - rows,
         };
+        let width = usize::from(below.width);
+        let used: usize = help
+            .iter()
+            .map(|line| wrap_count_hanging(&line.to_string(), width, width).0.max(1))
+            .sum();
         Paragraph::new(help)
             .wrap(Wrap { trim: false })
             .render(below, buf);
+        if let Some(preview) = &self.preview {
+            let top = to_u16(used + 1).min(below.height);
+            preview.render(
+                Rect {
+                    x: area.x,
+                    y: below.y + top,
+                    width: area.width,
+                    height: below.height - top,
+                },
+                buf,
+            );
+        }
     }
 }

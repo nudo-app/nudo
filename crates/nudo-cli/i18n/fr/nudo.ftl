@@ -787,6 +787,20 @@ tui-settings-help-icons = Icônes Nerd Font. Si vous voyez des carrés ci-dessou
 tui-settings-help-key-hints = Affiche en bas les touches de la liste des tâches ; désactivé, leur ligne passe aux panneaux et ? ouvre toujours l'aide. Le tableau de bord, la recherche et les popups gardent les leurs.
 tui-settings-icons-sample = Exemple :
 
+tui-preview-task-normal = Une tâche normale
+tui-preview-task-selected = La tâche sélectionnée
+tui-preview-task-done = Une tâche terminée
+tui-preview-task-overdue = Une tâche en retard
+tui-preview-task-today = Une tâche pour aujourd'hui
+tui-preview-task-label = Une tâche en cours
+tui-preview-label = design
+tui-preview-markdown-text = **Gras**, *italique* et `code`
+tui-preview-markdown-item = Un élément de liste
+tui-preview-markdown-quote = Une citation
+tui-preview-comment = Un commentaire de la tâche sélectionnée
+tui-preview-band = Une bande de popup
+tui-preview-pill = pastille
+
 tui-stats-card-today = Aujourd’hui
 tui-stats-card-open = Ouvertes
 tui-stats-card-week = Cette semaine

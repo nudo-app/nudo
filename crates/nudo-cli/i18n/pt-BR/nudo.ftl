@@ -787,6 +787,20 @@ tui-settings-help-icons = Ícones Nerd Font. Se você vir quadrados abaixo, inst
 tui-settings-help-key-hints = Mostra embaixo as teclas da lista de tarefas; desligado, a linha delas vai para os painéis e ? ainda abre a ajuda. O painel do projeto, a busca e os popups mantêm as suas.
 tui-settings-icons-sample = Amostra:
 
+tui-preview-task-normal = Uma tarefa normal
+tui-preview-task-selected = A tarefa selecionada
+tui-preview-task-done = Uma tarefa concluída
+tui-preview-task-overdue = Uma tarefa atrasada
+tui-preview-task-today = Uma tarefa para hoje
+tui-preview-task-label = Uma tarefa em andamento
+tui-preview-label = design
+tui-preview-markdown-text = **Negrito**, *itálico* e `código`
+tui-preview-markdown-item = Um item de lista
+tui-preview-markdown-quote = Uma citação
+tui-preview-comment = Um comentário da tarefa selecionada
+tui-preview-band = Uma faixa de popup
+tui-preview-pill = pílula
+
 tui-stats-card-today = Hoje
 tui-stats-card-open = Abertas
 tui-stats-card-week = Esta semana

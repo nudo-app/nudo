@@ -68,6 +68,42 @@ fn the_tab_shows_the_rows_with_their_values_and_sources() {
 }
 
 #[test]
+fn the_theme_row_shows_a_preview_of_the_theme() {
+    let mut f = standard(80, 40);
+    f.press(KeyCode::Char('p'));
+    f.press(KeyCode::Char('1'));
+    f.app.set_settings(snapshot());
+    focus(&mut f, Setting::Theme);
+    assert_screen(
+        "dashboard_settings_theme_preview",
+        "the settings tab at 80x40 with the theme row focused: its help and the preview",
+        &mut f,
+    );
+}
+
+#[test]
+fn the_preview_shows_only_with_room_and_only_for_the_theme_row() {
+    let sample = "A task due today";
+    let mut f = standard(80, 40);
+    f.press(KeyCode::Char('p'));
+    f.press(KeyCode::Char('1'));
+    f.app.set_settings(snapshot());
+    focus(&mut f, Setting::Theme);
+    assert!(f.screen().contains(sample));
+    f.press(KeyCode::Down);
+    assert_eq!(f.app.dashboard().setting(), Setting::Density);
+    assert!(!f.screen().contains(sample));
+    // With the help in place, the 28 rows of the terminal leave the preview 3.
+    let mut small = standard(80, 28);
+    small.press(KeyCode::Char('p'));
+    small.press(KeyCode::Char('1'));
+    small.app.set_settings(snapshot());
+    focus(&mut small, Setting::Theme);
+    assert!(small.screen().contains("The colors of the TUI."));
+    assert!(!small.screen().contains("A normal task"));
+}
+
+#[test]
 fn the_icons_row_shows_a_sample_of_the_glyphs() {
     let mut f = opened(snapshot());
     assert_eq!(f.app.dashboard().setting(), Setting::Icons);

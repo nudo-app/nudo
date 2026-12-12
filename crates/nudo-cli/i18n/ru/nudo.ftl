@@ -797,6 +797,20 @@ tui-settings-help-icons = Значки Nerd Font. Если ниже вы вид�
 tui-settings-help-key-hints = Показывает внизу клавиши списка задач; выключено — их строка отдаётся панелям, а ? по-прежнему открывает справку. Панель проекта, поиск и всплывающие окна сохраняют свои.
 tui-settings-icons-sample = Пример:
 
+tui-preview-task-normal = Обычная задача
+tui-preview-task-selected = Выбранная задача
+tui-preview-task-done = Выполненная задача
+tui-preview-task-overdue = Просроченная задача
+tui-preview-task-today = Задача на сегодня
+tui-preview-task-label = Задача в работе
+tui-preview-label = дизайн
+tui-preview-markdown-text = **Жирный**, *курсив* и `код`
+tui-preview-markdown-item = Элемент списка
+tui-preview-markdown-quote = Цитата
+tui-preview-comment = Комментарий к выбранной задаче
+tui-preview-band = Полоса всплывающего окна
+tui-preview-pill = метка
+
 tui-stats-card-today = Сегодня
 tui-stats-card-open = Открыто
 tui-stats-card-week = На этой неделе
