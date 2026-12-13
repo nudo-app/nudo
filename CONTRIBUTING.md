@@ -17,7 +17,7 @@ Thanks for helping. For anything that is not a small fix, open an issue first so
 
 ## Licence and CLA
 
-nudo's Rust code is under the AGPL-3.0-or-later and `app/` under the MPL-2.0 (see the README). Before your first pull request is merged you sign the [CLA](CLA.md), once, with the bot that comments on that pull request. It lets the Maintainer distribute your contribution under the project's licence or any other, including a commercial one.
+nudo's Rust code is under the AGPL-3.0-or-later and `app/` under the MPL-2.0 (see the README). Before your first pull request is merged you sign the [CLA](CLA.md), once, with the bot that comments on that pull request, or ahead of time at [cla-assistant.io/nudo-app/nudo](https://cla-assistant.io/nudo-app/nudo). It lets the Maintainer distribute your contribution under the project's licence or any other, including a commercial one.
 
 ## Texts the user sees
 
