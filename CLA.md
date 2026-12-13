@@ -26,4 +26,4 @@ Thank you for your interest in nudo. This agreement clarifies the intellectual p
 
 ---
 
-Adapted from the Apache Software Foundation Individual Contributor License Agreement V2.2, licensed under the Apache License 2.0.
+Adapted from the Apache Software Foundation Individual Contributor License Agreement V2.2.
