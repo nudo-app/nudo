@@ -1,0 +1,20 @@
+# Contributing to nudo
+
+Thanks for helping. For anything that is not a small fix, open an issue first so we can agree on the approach before you write code.
+
+## Where things are written down
+
+- Environment, build and the checks to run: [docs/development.md](docs/development.md).
+- Conventions: [AGENTS.md](AGENTS.md). Architecture, code map and budgets: [ARCHITECTURE.md](ARCHITECTURE.md).
+- Decisions: [docs/adr/README.md](docs/adr/README.md). Changing an architecture decision starts with a new ADR.
+
+## Pull requests
+
+- One pull request per change.
+- The title is in English and imperative, and says only what the change does. It becomes the squash commit, "Title (#N)".
+- The body has three sections: `## Summary`, `## Decisions` and `## Testing` (the [pull request template](.github/pull_request_template.md) has them).
+- The CI jobs `check` and `deny` must be green, with line coverage of at least 90 %.
+
+## Texts the user sees
+
+Every new CLI or TUI message goes in all the catalogs of [crates/nudo-cli/i18n/](crates/nudo-cli/i18n/), following [its glossary](crates/nudo-cli/i18n/GLOSSARY.md). Two tests check it: `every_language_matches_the_english_ids_and_variables` and `every_language_fits_the_cells_its_english_comment_gives`.
