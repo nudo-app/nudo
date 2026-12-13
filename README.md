@@ -127,4 +127,10 @@ How to restore is in [docs/backups.md](docs/backups.md).
 
 ## License
 
-<!-- license: pending -->
+- The Rust code (`nudod`, `nudo` and the TUI) is under the [GNU AGPL-3.0-or-later](LICENSE).
+- The mobile app in `app/`, with `app/packages/nudo_api`, is under the [Mozilla Public License 2.0](app/LICENSE).
+- The bundled themes keep the licences of their authors: [THEMES-LICENSES.md](THEMES-LICENSES.md).
+- The name and logo "nudo" are covered by the [trademark policy](TRADEMARKS.md).
+- Contributions need a signed [CLA](CLA.md).
+
+Copyright 2026 Diego Ponce de León

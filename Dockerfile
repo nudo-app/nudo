@@ -28,8 +28,10 @@ RUN mkdir -p /rootfs/data /rootfs/backups /rootfs/tmp \
  && chmod 1777 /rootfs/data /rootfs/backups /rootfs/tmp
 
 FROM scratch
+LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later"
 COPY --from=build /rootfs /
 COPY --from=build /usr/local/bin/nudod /nudod
+COPY --from=build /src/LICENSE /LICENSE
 
 USER 10001:10001
 ENV HOME=/data \

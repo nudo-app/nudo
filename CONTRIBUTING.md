@@ -15,6 +15,10 @@ Thanks for helping. For anything that is not a small fix, open an issue first so
 - The body has three sections: `## Summary`, `## Decisions` and `## Testing` (the [pull request template](.github/pull_request_template.md) has them).
 - The CI jobs `check` and `deny` must be green, with line coverage of at least 90 %.
 
+## Licence and CLA
+
+nudo's Rust code is under the AGPL-3.0-or-later and `app/` under the MPL-2.0 (see the README). Before your first pull request is merged you sign the [CLA](CLA.md), once, with the bot that comments on that pull request. It lets the Maintainer distribute your contribution under the project's licence or any other, including a commercial one.
+
 ## Texts the user sees
 
 Every new CLI or TUI message goes in all the catalogs of [crates/nudo-cli/i18n/](crates/nudo-cli/i18n/), following [its glossary](crates/nudo-cli/i18n/GLOSSARY.md). Two tests check it: `every_language_matches_the_english_ids_and_variables` and `every_language_fits_the_cells_its_english_comment_gives`.

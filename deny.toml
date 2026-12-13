@@ -37,6 +37,11 @@ allow = [
     "Zlib",
 ]
 
+# The workspace crates are `publish = false` and AGPL-3.0-or-later: they are not
+# checked against the allow list, which stays for third-party crates.
+[licenses.private]
+ignore = true
+
 [bans]
 # Two versions of one crate are reported but do not fail the check.
 multiple-versions = "warn"
