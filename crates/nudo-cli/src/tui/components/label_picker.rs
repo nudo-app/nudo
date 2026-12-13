@@ -904,7 +904,10 @@ mod tests {
         let screen = draw(&mut p, 60, 16, false);
         let text = screen.join("\n");
         // The heading, with `esc` at its right, and the task under it.
-        let heading = screen.iter().find(|l| l.contains("Labels")).expect(&text);
+        let heading = screen
+            .iter()
+            .find(|l| l.contains(&fl!("tui-labels-heading")))
+            .expect(&text);
         assert!(heading.trim_end().ends_with("esc"), "{text}");
         assert!(text.contains("  write docs"), "{text}");
         // Nothing typed: a faint word says what to type.

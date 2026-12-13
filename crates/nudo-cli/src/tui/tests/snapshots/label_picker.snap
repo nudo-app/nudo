@@ -8,7 +8,7 @@ description: "100x20: the label picker filtered by what is typed, with a label c
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
 |│  ╵╵ ╰╯ └╯ ╰╯                 │▐  ○ late one                                                      █|
 |│  vx.y.z                                                                                          █|
-|│  ● host:7878        Labels                                               esc                     █|
+|│  ● host:7878        Assign labels                                        esc                     █|
 |│───────────────────  due today                                                                    █|
 |│  Today                                                                                         ⏶ █|
 |│  Upcoming           xty                                                                          █|

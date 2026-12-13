@@ -1237,8 +1237,8 @@ tui-picker-project = Project: { $name }
 tui-picker-depend-title = Make “{ $title }” depend on
 # Foot of the dependency picker; same format as `tui-picker-move-hint`.
 tui-picker-depend-hint = enter add · esc cancel
-# Heading of the label picker, above the task's title.
-tui-labels-heading = Labels
+# Heading of the label picker, above the task's title, or the new task's.
+tui-labels-heading = Assign labels
 # Format of the label picker's hints (this one and those below): items are split on " · ", and each into its key and what it does on its first space, so keep both.
 # Label picker once an arrow chose a row: `space` (or `tab`) checks it, `enter` saves.
 tui-labels-hint = space check · enter save · esc cancel

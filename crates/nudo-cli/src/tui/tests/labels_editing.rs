@@ -160,7 +160,7 @@ fn the_picker_opens_with_the_task_s_labels_checked_and_saves_the_change() {
     open_picker(&mut f.app, &[("bug", "d93f0b"), ("type/ui", "fbca04")]);
     assert_eq!(picker_rows(&f.app), ["[x] bug", "[ ] type/ui"]);
     let screen = f.screen();
-    assert!(screen.contains("Labels"), "{screen}");
+    assert!(screen.contains(&fl!("tui-labels-heading")), "{screen}");
     assert!(screen.contains("due today"), "{screen}");
     assert!(screen.contains("✓  bug"), "{screen}");
 
