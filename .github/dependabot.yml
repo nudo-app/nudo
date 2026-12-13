@@ -1,0 +1,31 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      cargo:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+  - package-ecosystem: pub
+    directories:
+      - /app
+      - /app/packages/nudo_api
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      pub:
+        patterns: ["*"]

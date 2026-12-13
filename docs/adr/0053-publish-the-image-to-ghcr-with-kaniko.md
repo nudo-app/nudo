@@ -1,6 +1,6 @@
 # 0053. The nudod image is published to ghcr.io on a version tag, built with kaniko
 
-- Status: Accepted
+- Status: Accepted, amended by [0152](0152-ci-and-the-image-are-built-on-github-actions.md)
 - Date: 2026-11-17
 
 ## Context

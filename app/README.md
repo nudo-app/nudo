@@ -21,4 +21,4 @@ flutter analyze --fatal-infos
 flutter test
 ```
 
-CI runs the same (see `.forgejo/workflows/ci.yml`); it builds no iOS or Android binary.
+CI runs the same (see `.github/workflows/ci.yml`); it builds no iOS or Android binary.

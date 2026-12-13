@@ -1,0 +1,173 @@
+name: publish
+
+# Publishes the nudod image to ghcr.io on a v* tag, for linux/amd64 and
+# linux/arm64 (ADR 0053 and 0152). A manual run dispatched on a branch builds
+# and tests the image on both architectures without pushing it (dispatched on a
+# tag ref it pushes, like the tag push itself).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # Checks the tag against the workspace version and works out the image tags.
+  tags:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      image: ${{ steps.tags.outputs.image }}
+      tags: ${{ steps.tags.outputs.tags }}
+      commit: ${{ steps.tags.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: tags
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          image="ghcr.io/$(printf %s "$OWNER" | tr '[:upper:]' '[:lower:]')/nudod"
+          if [ "$REF_TYPE" = tag ]; then
+            tags=$(scripts/release-tags.sh "$REF_NAME" "$SHA" "$image")
+          else
+            tags=
+          fi
+          printf '%s\n' "$tags"
+          {
+            echo "image=$image"
+            echo "commit=$(printf %s "$SHA" | cut -c1-7)"
+            echo "tags<<EOF_TAGS"
+            printf '%s\n' "$tags"
+            echo "EOF_TAGS"
+          } >> "$GITHUB_OUTPUT"
+
+  # One build per architecture, each on a native runner. On a tag the image is
+  # pushed by digest only, with no tag: the manifest job joins the two digests
+  # into the tagged index. Everywhere the image is built and started first, so a
+  # binary that does not start on an architecture stops both pushes.
+  image:
+    needs: tags
+    name: image (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux/amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Registry login
+        if: github.ref_type == 'tag'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and load
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: nudod:test
+          build-args: NUDO_COMMIT=${{ needs.tags.outputs.commit }}
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+          provenance: false
+      - name: The binary starts
+        run: docker run --rm nudod:test --version
+      # Reuses the layers of the build above, from the same builder.
+      - name: Push by digest
+        id: build
+        if: github.ref_type == 'tag'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          build-args: NUDO_COMMIT=${{ needs.tags.outputs.commit }}
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+          provenance: false
+          outputs: type=image,name=${{ needs.tags.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+      - name: Export the digest
+        if: github.ref_type == 'tag'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+      - name: Upload the digest
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.runner }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # Joins the two digests into one index under the release tags and attests its
+  # provenance. The only job with id-token and attestations.
+  manifest:
+    needs: [tags, image]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ${{ needs.tags.outputs.image }}
+      TAGS: ${{ needs.tags.outputs.tags }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the index
+        id: index
+        env:
+          DIGESTS_DIR: ${{ runner.temp }}/digests
+        run: |
+          set -eu
+          args=()
+          for t in $TAGS; do args+=(-t "$t"); done
+          for f in "$DIGESTS_DIR"/*; do args+=("$IMAGE@sha256:$(basename "$f")"); done
+          docker buildx imagetools create "${args[@]}"
+          first=$(printf '%s\n' "$TAGS" | head -n 1)
+          docker buildx imagetools inspect "$first"
+          digest=$(docker buildx imagetools inspect "$first" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Attest the provenance of the index
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ needs.tags.outputs.image }}
+          subject-digest: ${{ steps.index.outputs.digest }}
+          push-to-registry: true

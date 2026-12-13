@@ -1,6 +1,6 @@
 # Supply-chain checks for the workspace (cargo-deny). Run locally with:
 #   cargo deny --locked check advisories licenses bans sources
-# CI runs the same command (job `deny` in .forgejo/workflows/ci.yml).
+# CI runs the same command (job `deny` in .github/workflows/ci.yml).
 
 [graph]
 # Same feature set as clippy and the tests in CI (`--all-features`).

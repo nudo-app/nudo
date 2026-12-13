@@ -1,0 +1,353 @@
+name: ci
+
+on:
+  pull_request:
+  merge_group:
+  # Pushes to main only fill the caches: a cache saved on a pull request or
+  # merge queue ref is not shared with other pull requests, one saved on main is.
+  push:
+    branches: [main]
+  # Weekly, only the deny job: a new RustSec advisory turns it red with no code
+  # change. Mondays at 06:17 UTC.
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Which of the two stacks a pull request touches. Everything Flutter lives
+  # under app/, so the rule is "is it under app/ or not". Rust runs unless the
+  # change is entirely under app/, with one exception: the generated Dart wire
+  # types and their fixtures (ADR 0067) are checked by a Rust test, so a hand
+  # edit of them still runs Rust. Flutter runs if app/ or this file changes (a
+  # change of a type in crates/ regenerates files under app/, so it runs too).
+  # Anything that is not a pull request (a merge queue run, a push to main, a
+  # manual run) runs both. `tui` is the exception: only a pull request that
+  # touches crates/nudo-cli/src/tui/ sets it (the frame benchmarks), and
+  # `both()` leaves it false, so the other events do not run them; the bench
+  # job also runs by hand.
+  changes:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      flutter: ${{ steps.filter.outputs.flutter }}
+      tui: ${{ steps.filter.outputs.tui }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Changed paths
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          both() {
+            {
+              echo "rust=true"
+              echo "flutter=true"
+              echo "tui=false"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          [ "$EVENT" = pull_request ] || both
+          # If the diff can't be computed, run everything.
+          files=$(git diff --name-only --no-renames "$BASE_SHA...HEAD") || both
+          echo "Changed files:"
+          echo "$files"
+          rust=false
+          flutter=false
+          tui=false
+          for f in $files; do
+            case $f in
+              app/packages/nudo_api/lib/src/wire/* | app/packages/nudo_api/test/fixtures/wire/*)
+                rust=true
+                flutter=true
+                ;;
+              app/*) flutter=true ;;
+              .github/workflows/ci.yml)
+                rust=true
+                flutter=true
+                ;;
+              crates/nudo-cli/src/tui/*)
+                rust=true
+                tui=true
+                ;;
+              *) rust=true ;;
+            esac
+          done
+          {
+            echo "rust=$rust"
+            echo "flutter=$flutter"
+            echo "tui=$tui"
+          } >> "$GITHUB_OUTPUT"
+
+  rust:
+    needs: changes
+    if: github.event_name != 'schedule' && needs.changes.outputs.rust == 'true'
+    # GitHub-hosted runner: x86_64, not root, with rustup, tzdata and the
+    # `docker compose` plugin already installed.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+      # Less disk and link time. Failing tests still print file:line, and
+      # coverage does not need full debug info.
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_LLVM_COV_VERSION: 0.9.1
+      CARGO_LLVM_COV_SHA256: b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a
+      RUST_CODE_ANALYSIS_VERSION: 0.0.25
+      RUST_CODE_ANALYSIS_SHA256: 9ec2a217b8ff191e02dab5d5f2eee6158b63fd975c532b2c5d67c2e6c7249894
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain developers use: rust-toolchain.toml (stable, rustfmt,
+      # clippy), plus llvm-tools for coverage, which only CI needs.
+      - name: Rust toolchain from rust-toolchain.toml
+        run: |
+          set -eu
+          rustup toolchain install --profile minimal
+          rustup component add llvm-tools-preview
+          rustc -Vv
+      # The downloaded crates and the compiled dependencies, for clippy and for
+      # the instrumented build of cargo llvm-cov (its own target directory). The
+      # workspace crates are left out, so the cache only changes with Cargo.lock
+      # or the toolchain. It goes after the toolchain because the key includes
+      # the rustc version. Only a push to main saves it, so that every pull
+      # request restores it.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: |
+            . -> target
+            . -> target/llvm-cov-target
+      # The CLI tests run with TZ=Etc/GMT-14 and TZ=Etc/GMT+12.
+      - name: Time zone data for the tests
+        run: test -e /usr/share/zoneinfo/Etc/GMT-14
+      # Prebuilt and checksum-verified: `cargo install` would compile it on
+      # every run. It stays in the checkout: outside it, rust-toolchain.toml
+      # does not apply and rustup has no default toolchain.
+      - name: Install cargo-llvm-cov
+        run: |
+          set -eu
+          archive="$RUNNER_TEMP/cargo-llvm-cov.tar.gz"
+          curl -fsSLo "$archive" "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v${CARGO_LLVM_COV_VERSION}/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${CARGO_LLVM_COV_SHA256}  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$HOME/.cargo/bin"
+          cargo llvm-cov --version
+      # The architecture test tests/architecture/complexity.rs runs it to hold
+      # the cognitive complexity budget of 15. Prebuilt and checksum-verified,
+      # like cargo-llvm-cov.
+      - name: Install rust-code-analysis-cli
+        run: |
+          set -eu
+          archive="$RUNNER_TEMP/rust-code-analysis.tar.gz"
+          curl -fsSLo "$archive" "https://github.com/mozilla/rust-code-analysis/releases/download/v${RUST_CODE_ANALYSIS_VERSION}/rust-code-analysis-linux-cli-x86_64.tar.gz"
+          echo "${RUST_CODE_ANALYSIS_SHA256}  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$HOME/.cargo/bin"
+          rust-code-analysis-cli --version
+      # Cheapest first: a formatting slip fails in seconds.
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Release tag script
+        run: sh scripts/release-tags-test.sh
+      # A step of this job, not a job of its own: main's protection only
+      # requires `check` and `deny`. The environment wins over --env-file, so
+      # NUDO_TOKEN=ci fills the secret the examples leave empty while the
+      # example files still have to bring every other mandatory variable.
+      - name: Compose files
+        run: |
+          set -eu
+          NUDO_TOKEN=ci docker compose --env-file deploy/vps/.env.example -f deploy/vps/compose.yaml config --quiet
+          NUDO_TOKEN=ci docker compose --env-file .env.example -f compose.yaml config --quiet
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      # Runs the same tests as `cargo test --workspace --all-features` but the
+      # doctests, which the next step runs, and fails on a failing test or on
+      # line coverage below 90 %. The figure includes the inline `#[cfg(test)]`
+      # modules (cargo-llvm-cov only leaves out `tests/` directories and
+      # `*_tests.rs` files), so it is about 80 % of the production code.
+      - name: Tests with coverage (at least 90 % of lines)
+        run: cargo llvm-cov --workspace --all-features --locked --summary-only --fail-under-lines 90
+      # `cargo llvm-cov` leaves the doctests out. Those of `TaskId` and
+      # `ProjectId` check that one id can't be passed for the other.
+      - name: Doctests
+        run: cargo test --workspace --all-features --locked --doc
+
+  # The Flutter app (ADR 0069): format, generated code up to date, analysis and
+  # tests, for the app and for the nudo_api package. iOS and Android are not
+  # built here. Flutter is cloned at the tag of app/flutter_version.txt and the
+  # commit is checked against FLUTTER_COMMIT, so a moved tag fails; the SDK,
+  # with the engine artifacts it downloads on first use, is cached by version.
+  # Bumping Flutter means changing both the file and the commit.
+  flutter:
+    needs: changes
+    if: github.event_name != 'schedule' && needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FLUTTER_COMMIT: ae9b586f34a8443573f82ef57c3bf914a908cbf7
+      CI: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Flutter version
+        run: echo "FLUTTER_VERSION=$(cat app/flutter_version.txt)" >> "$GITHUB_ENV"
+      - name: Cache Flutter SDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/flutter
+          key: flutter-${{ hashFiles('app/flutter_version.txt') }}-${{ runner.arch }}-${{ env.FLUTTER_COMMIT }}
+      - name: Install Flutter
+        run: |
+          set -eu
+          if [ ! -d "$HOME/flutter/.git" ]; then
+            rm -rf "$HOME/flutter"
+            git clone --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter "$HOME/flutter"
+          fi
+          actual=$(git -C "$HOME/flutter" rev-parse HEAD)
+          if [ "$actual" != "$FLUTTER_COMMIT" ]; then
+            echo "error: Flutter $FLUTTER_VERSION is $actual, expected $FLUTTER_COMMIT" >&2
+            exit 1
+          fi
+          # A cached SDK must also have no modified tracked files.
+          if ! git -C "$HOME/flutter" diff --quiet HEAD; then
+            echo "error: the cached Flutter SDK has modified files" >&2
+            exit 1
+          fi
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          "$HOME/flutter/bin/flutter" --version
+      - name: Cache pub packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.arch }}-${{ hashFiles('app/pubspec.lock', 'app/packages/nudo_api/pubspec.lock') }}
+          restore-keys: pub-${{ runner.arch }}-
+      - name: Dependencies
+        run: |
+          set -eu
+          cd app/packages/nudo_api && flutter pub get --enforce-lockfile
+          cd ../.. && flutter pub get --enforce-lockfile
+      # Cheapest first. The generated files are committed already formatted.
+      - name: Format
+        run: |
+          set -eu
+          dart format --set-exit-if-changed app/packages/nudo_api app/lib app/test
+      # build_runner writes unformatted output, so it is formatted again before
+      # comparing with what is committed.
+      - name: Generated code is up to date
+        run: |
+          set -eu
+          for dir in app/packages/nudo_api app; do
+            (cd "$dir" && dart run build_runner build --delete-conflicting-outputs)
+          done
+          (cd app && dart run slang)
+          dart format app/packages/nudo_api app/lib app/test
+          git status --short
+          test -z "$(git status --porcelain)"
+      # Missing or extra keys in a language, against the English base.
+      - name: Translations are complete
+        run: |
+          set -eu
+          (cd app && dart run slang analyze --exit-if-changed)
+      - name: Analyze
+        run: |
+          set -eu
+          (cd app/packages/nudo_api && dart analyze --fatal-infos)
+          (cd app && flutter analyze --fatal-infos)
+      - name: Tests
+        run: |
+          set -eu
+          (cd app/packages/nudo_api && dart test)
+          (cd app && flutter test)
+
+  # The frame benchmarks of the TUI (`frame_time` in crates/nudo-cli/src/tui/tests/):
+  # ignored tests that time a frame in a release build against the budgets in the
+  # code. On pull requests that touch tui/ and by hand. Not in check's needs and
+  # continue-on-error, so a slow runner never blocks a merge; the table stays in
+  # the log. One test thread, so that no two are measured at the same time.
+  bench:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.tui == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain from rust-toolchain.toml
+        run: |
+          set -eu
+          rustup toolchain install --profile minimal
+          rustc -Vv
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: |
+            . -> target
+      - name: Frame benchmarks
+        continue-on-error: true
+        run: cargo test -p nudo-cli --release --all-features --locked --bin nudo -- --ignored frame_time --nocapture --test-threads=1
+
+  # The gate. Main's protection requires the status `check`, and a job that is
+  # skipped reports no status, so this one always runs and decides: skipped is
+  # fine (that stack did not change), failed or cancelled is not.
+  check:
+    needs: [changes, rust, flutter]
+    if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job that ran passed
+        env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.rust.result }} ${{ needs.flutter.result }}
+        run: |
+          set -eu
+          echo "changes rust flutter: $RESULTS"
+          for r in $RESULTS; do
+            case $r in failure | cancelled) exit 1 ;; esac
+          done
+
+  # Supply chain (deny.toml): advisories, licences, bans and sources. A job of
+  # its own: a new RustSec advisory can turn it red with no code change, and it
+  # must not hide the result of the checks above, or the other way round. It
+  # builds nothing, so it takes well under a minute.
+  deny:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_DENY_VERSION: 0.20.2
+      CARGO_DENY_SHA256: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # cargo-deny only calls `cargo metadata`, but cargo is still the
+      # rust-toolchain.toml one, as in the rust job.
+      - name: Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install --profile minimal
+      # Prebuilt and checksum-verified, like cargo-llvm-cov above.
+      - name: Install cargo-deny
+        run: |
+          set -eu
+          name="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+          archive="$RUNNER_TEMP/cargo-deny.tar.gz"
+          curl -fsSLo "$archive" "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/${name}.tar.gz"
+          echo "${CARGO_DENY_SHA256}  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          install -m 0755 "$RUNNER_TEMP/${name}/cargo-deny" "$HOME/.cargo/bin/cargo-deny"
+          cargo deny --version
+      # --locked: a stale Cargo.lock fails instead of being re-resolved.
+      - name: cargo deny
+        run: cargo deny --locked check advisories licenses bans sources

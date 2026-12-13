@@ -96,7 +96,7 @@ What follows, good and bad, including what is not built yet.
 | [0050](0050-nudod-names-the-client-by-its-trusted-proxies.md) | nudod names the client by its trusted proxies | 2026-11-17 | Accepted; refines 0049, amended by 0057 and 0066 |
 | [0051](0051-nudod-publishes-an-api-version.md) | nudod publishes an API version | 2026-11-17 | Accepted |
 | [0052](0052-m-moves-a-task-under-another-task-or-to-another-project.md) | `m` moves a task under another task, to the top level or to another project | 2026-11-17 | Accepted; amended by 0125 |
-| [0053](0053-publish-the-image-to-ghcr-with-kaniko.md) | The nudod image is published to ghcr.io on a version tag, built with kaniko | 2026-11-17 | Accepted |
+| [0053](0053-publish-the-image-to-ghcr-with-kaniko.md) | The nudod image is published to ghcr.io on a version tag, built with kaniko | 2026-11-17 | Accepted, amended by 0152 |
 | [0054](0054-a-due-date-with-a-time-is-a-local-wall-clock-time.md) | A due date with a time is a local wall-clock time | 2026-11-17 | Accepted |
 | [0055](0055-the-code-of-the-notes-has-a-colour-of-its-own.md) | The code of the notes has a colour of its own, with no background | 2026-11-18 | Accepted; amends 0045; amended by 0056 and 0078 |
 | [0056](0056-code-blocks-are-highlighted-by-the-language-of-their-fence.md) | Code blocks are highlighted by the language of their fence | 2026-11-19 | Accepted; amends 0045, 0055; amended by 0058 |
@@ -195,3 +195,4 @@ What follows, good and bad, including what is not built yet.
 | [0149](0149-a-link-opens-the-linked-task-itself.md) | A link opens the linked task itself | 2026-12-13 | Accepted; amends 0097 |
 | [0150](0150-the-tui-sets-the-terminals-background-to-the-themes.md) | The TUI sets the terminal's background to the theme's | 2026-12-13 | Accepted; amends 0133 and 0110 |
 | [0151](0151-a-task-is-edited-in-its-own-row-of-the-list.md) | A task is edited in its own row of the list, as the draft of a new task | 2026-12-13 | Accepted; amends 0138, 0145 and 0130 |
+| [0152](0152-ci-and-the-image-are-built-on-github-actions.md) | CI and the image are built on GitHub Actions, for amd64 and arm64, with signed provenance | 2026-12-13 | Accepted; amends 0053 |
