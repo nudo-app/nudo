@@ -361,7 +361,7 @@ tui-empty-search = Keine Aufgabe passt zur Suche.
 tui-loading = Wird geladen…
 tui-start-retry = Drücke r für einen neuen Versuch oder q zum Beenden.
 tui-start-quit = Drücke q zum Beenden.
-tui-saving = Wird gespeichert… Tasten, die etwas ändern, warten darauf.
+tui-saving = Wird gespeichert… weitere Änderungen warten.
 
 tui-header-labels-button = Labels
 tui-header-factory-button = Fabrik

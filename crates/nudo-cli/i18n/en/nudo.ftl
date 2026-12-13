@@ -706,7 +706,7 @@ tui-start-retry = Press r to try again, or q to quit.
 # stays.
 tui-start-quit = Press q to quit.
 # Footer notice after a key that writes, while the write has not been answered.
-tui-saving = Saving… keys that change something wait for it.
+tui-saving = Saving… other changes will wait.
 
 # List's top edge, without `tui.icons`: the button that opens the label filter, and the
 # one that switches the factory view (tasks grouped by stage). Each is drawn in a box.

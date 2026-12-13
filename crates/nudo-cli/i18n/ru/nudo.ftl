@@ -367,7 +367,7 @@ tui-empty-search = Нет задач, соответствующих поиск�
 tui-loading = Загрузка…
 tui-start-retry = Нажмите r, чтобы повторить, или q, чтобы выйти.
 tui-start-quit = Нажмите q, чтобы выйти.
-tui-saving = Сохранение… клавиши, которые что-то меняют, ждут завершения.
+tui-saving = Сохранение… другие изменения подождут.
 
 tui-header-labels-button = метки
 tui-header-factory-button = фабрика

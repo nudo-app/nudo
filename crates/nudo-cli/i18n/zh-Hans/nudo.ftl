@@ -349,7 +349,7 @@ tui-empty-search = 没有任务符合搜索条件。
 tui-loading = 正在加载…
 tui-start-retry = 按 r 重试，或按 q 退出。
 tui-start-quit = 按 q 退出。
-tui-saving = 正在保存…会更改内容的按键需等待完成。
+tui-saving = 正在保存…其他更改将排队等待。
 
 tui-header-labels-button = 标签
 tui-header-factory-button = 工厂

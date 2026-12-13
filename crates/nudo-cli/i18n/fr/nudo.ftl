@@ -361,7 +361,7 @@ tui-empty-search = Aucune tâche ne correspond à la recherche.
 tui-loading = Chargement…
 tui-start-retry = Appuyez sur r pour réessayer ou sur q pour quitter.
 tui-start-quit = Appuyez sur q pour quitter.
-tui-saving = Enregistrement… les touches qui modifient quelque chose attendent la fin.
+tui-saving = Enregistrement… les autres modifications sont en attente.
 
 tui-header-labels-button = étiquettes
 tui-header-factory-button = usine

@@ -349,7 +349,7 @@ tui-empty-search = 検索に一致するタスクはありません。
 tui-loading = 読み込み中…
 tui-start-retry = r で再試行、q で終了します。
 tui-start-quit = q で終了します。
-tui-saving = 保存中… 変更を行うキーは完了を待ちます。
+tui-saving = 保存中… 他の変更は完了を待ちます。
 
 tui-header-labels-button = ラベル
 tui-header-factory-button = ファクトリー

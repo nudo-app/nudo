@@ -360,7 +360,7 @@ tui-empty-search = Nenhuma tarefa corresponde à busca.
 tui-loading = Carregando…
 tui-start-retry = Pressione r para tentar de novo ou q para sair.
 tui-start-quit = Pressione q para sair.
-tui-saving = Salvando… as teclas que alteram algo aguardam o término.
+tui-saving = Salvando… outras alterações ficarão em espera.
 
 tui-header-labels-button = etiquetas
 tui-header-factory-button = fábrica
