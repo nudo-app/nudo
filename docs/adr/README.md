@@ -173,7 +173,7 @@ What follows, good and bad, including what is not built yet.
 | [0127](0127-the-icons-row-can-go-back-to-automatic.md) | The icons row can go back to automatic | 2026-12-11 | Accepted; amends 0087 and 0109 |
 | [0128](0128-the-factory-view-shows-only-where-there-is-a-factory.md) | The factory view shows only where there is a factory | 2026-12-11 | Accepted; amends 0097 |
 | [0129](0129-a-surface-amount-can-differ-with-the-mode.md) | A surface's amount can differ with the mode | 2026-12-11 | Accepted; amends 0045 |
-| [0130](0130-every-footer-input-takes-the-mouse.md) | Every input in the footer takes the mouse | 2026-12-12 | Accepted, amended by 0138; amends 0042 and 0086 |
+| [0130](0130-every-footer-input-takes-the-mouse.md) | Every input in the footer takes the mouse | 2026-12-12 | Accepted, amended by 0138 and 0151; amends 0042 and 0086 |
 | [0131](0131-the-factory-views-completed-section-follows-c.md) | The factory view's completed section follows `c` | 2026-12-12 | Accepted; amends 0097 and 0099 |
 | [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) | The embedded themes include a catalog of twenty, generated from their sources | 2026-12-12 | Accepted; amends 0045; §6 amended in place |
 | [0133](0133-the-tui-can-be-drawn-on-the-themes-background.md) | The TUI can be drawn on the theme's background | 2026-12-12 | Accepted; amends 0045 and 0110; amended by 0150 |
@@ -181,16 +181,17 @@ What follows, good and bad, including what is not built yet.
 | [0135](0135-the-open-stages-visible-name-is-translated.md) | The `open` stage's visible name is translated | 2026-12-12 | Accepted; amends 0081 |
 | [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md) | Closing the last open question sends the task to `open` | 2026-12-12 | Accepted; amends 0103 and 0114 |
 | [0137](0137-a-stages-colour-can-be-a-tone-or-a-role-of-the-theme.md) | A stage's colour can be a tone or a role of the theme | 2026-12-12 | Accepted; amends 0112, 0132 and 0081 |
-| [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md) | The new task is typed in a draft row of the list where it will appear | 2026-12-12 | Accepted, amended by 0139, 0143 and 0145; amends 0042, 0043, 0044 and 0130 |
+| [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md) | The new task is typed in a draft row of the list where it will appear | 2026-12-12 | Accepted, amended by 0139, 0143, 0145 and 0151; amends 0042, 0043, 0044 and 0130 |
 | [0139](0139-the-new-subtask-is-typed-in-a-draft-row-of-the-detail.md) | The new subtask is typed in a draft row of the detail | 2026-12-12 | Accepted; amends 0138; amended by 0140 and 0145 |
 | [0140](0140-the-subtask-draft-goes-where-the-subtask-lands-and-closes-once-saved.md) | The subtask draft goes where the subtask lands and closes once saved | 2026-12-12 | Accepted, amended by 0143; amends 0139 |
 | [0141](0141-what-the-tui-state-may-ask-the-system.md) | What the TUI's state may ask the system | 2026-12-12 | Accepted; amends 0035 and 0080 |
 | [0142](0142-waiting-is-dimmed-and-never-a-stage-colour.md) | Waiting is dimmed and never a stage colour | 2026-12-12 | Accepted; amends 0076 |
 | [0143](0143-a-on-a-subtask-in-the-list-adds-a-sibling.md) | `a` on a subtask in the list adds a sibling | 2026-12-12 | Accepted; amends 0138 and 0140 |
 | [0144](0144-labels-are-renamed-recoloured-and-deleted-by-id.md) | Labels are renamed, recoloured and deleted by id | 2026-12-12 | Accepted; amends 0029 |
-| [0145](0145-the-draft-buttons-are-label-pills-that-blink-when-focused.md) | The new-task draft's buttons are label pills that blink when focused | 2026-12-12 | Accepted; amends 0043, 0044, 0138 and 0139 |
+| [0145](0145-the-draft-buttons-are-label-pills-that-blink-when-focused.md) | The new-task draft's buttons are label pills that blink when focused | 2026-12-12 | Accepted, amended by 0151; amends 0043, 0044, 0138 and 0139 |
 | [0146](0146-six-mixed-stage-tones-between-the-ansi-ones.md) | Six mixed stage tones between the ANSI ones | 2026-12-12 | Accepted; amends 0137 |
 | [0147](0147-the-detail-table-marks-its-selected-row-with-the-background-only.md) | The detail table marks its selected row with the background only | 2026-12-12 | Accepted; amends 0111 |
 | [0148](0148-the-cli-tells-a-themes-background.md) | The CLI tells a theme's background | 2026-12-12 | Accepted; builds on 0133 |
 | [0149](0149-a-link-opens-the-linked-task-itself.md) | A link opens the linked task itself | 2026-12-13 | Accepted; amends 0097 |
 | [0150](0150-the-tui-sets-the-terminals-background-to-the-themes.md) | The TUI sets the terminal's background to the theme's | 2026-12-13 | Accepted; amends 0133 and 0110 |
+| [0151](0151-a-task-is-edited-in-its-own-row-of-the-list.md) | A task is edited in its own row of the list, as the draft of a new task | 2026-12-13 | Accepted; amends 0138, 0145 and 0130 |

@@ -297,6 +297,7 @@ mod detail;
 mod detail_alone;
 mod detail_clicks;
 mod drafts;
+mod edit_row;
 mod effects;
 mod event_loop;
 mod factory;

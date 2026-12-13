@@ -1,6 +1,6 @@
 # 0145. The new-task draft's buttons are label pills that blink when focused
 
-- Status: Accepted; amends [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) §3, [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) §2, [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md) §5 and [0139](0139-the-new-subtask-is-typed-in-a-draft-row-of-the-detail.md) §5
+- Status: Accepted, amended by [0151](0151-a-task-is-edited-in-its-own-row-of-the-list.md); amends [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) §3, [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) §2, [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md) §5 and [0139](0139-the-new-subtask-is-typed-in-a-draft-row-of-the-detail.md) §5
 - Date: 2026-12-12
 
 ## Context

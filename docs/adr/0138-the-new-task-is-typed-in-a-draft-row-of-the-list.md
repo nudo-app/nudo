@@ -1,6 +1,6 @@
 # 0138. The new task is typed in a draft row of the list where it will appear
 
-- Status: Accepted, amended by [0139](0139-the-new-subtask-is-typed-in-a-draft-row-of-the-detail.md), [0143](0143-a-on-a-subtask-in-the-list-adds-a-sibling.md) and [0145](0145-the-draft-buttons-are-label-pills-that-blink-when-focused.md) §5; amends [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) §2 and §4, [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) §4, [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) §3 and [0130](0130-every-footer-input-takes-the-mouse.md) §1, §2 and §4
+- Status: Accepted, amended by [0139](0139-the-new-subtask-is-typed-in-a-draft-row-of-the-detail.md), [0143](0143-a-on-a-subtask-in-the-list-adds-a-sibling.md) and [0145](0145-the-draft-buttons-are-label-pills-that-blink-when-focused.md) §5 and [0151](0151-a-task-is-edited-in-its-own-row-of-the-list.md); amends [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) §2 and §4, [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) §4, [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) §3 and [0130](0130-every-footer-input-takes-the-mouse.md) §1, §2 and §4
 - Date: 2026-12-12
 
 ## Context

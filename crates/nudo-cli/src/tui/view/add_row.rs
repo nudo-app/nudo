@@ -3,7 +3,9 @@
 //! under it. A task's is not one of the list's rows: the list puts it among its items at the
 //! place `ListView::draft_slot` gives, every frame, and a sibling of a subtask's at
 //! `ListView::sibling_draft_slot`, indented under its parent with the tree's elbow. A
-//! subtask's in the detail goes at the end of the open task's subtasks ([`subtask`]).
+//! subtask's in the detail goes at the end of the open task's subtasks ([`subtask`]). The
+//! same row also edits a task in place (ADR 0151): it takes the task's own place, with its
+//! check and id, instead of going among the rows ([`replace`]).
 
 use nudo_core::config::Density;
 use ratatui::layout::{Position, Rect};
@@ -14,6 +16,7 @@ use super::pills::Pill;
 use super::row_layout::{
     ListItem, ListRows, PROJECT_SEPARATOR, RowContext, ids_width, left_width, pill_room, title_left,
 };
+use super::task_row::check_and_title;
 use super::task_tree::Branch;
 use crate::tui::app::frame_map::DraftDrawn;
 use crate::tui::app::{Chip, DraftRow, Input, Row};
@@ -151,6 +154,23 @@ pub(super) fn insert(
     (layout, index)
 }
 
+/// Lays out the draft of an edit (ADR 0151) and makes it the item of the task's own row,
+/// which it replaces, with the `branch` the row has in its parent's subtasks. Returns the
+/// layout and the index of its item.
+pub(super) fn replace(
+    draft: &DraftRow,
+    (rows, task_rows): (&ListRows, &[Row]),
+    items: &mut [ListItem],
+    (branch, height): (Branch, usize),
+) -> Option<(DraftLayout, usize)> {
+    debug_assert!(matches!(task_rows.get(draft.slot), Some(Row::Task { .. })));
+    let index = items.iter().position(|item| item.row == Some(draft.slot))?;
+    let layout = layout(draft, rows, (branch, height));
+    items[index].height = layout.height;
+    items[index].draft = true;
+    Some((layout, index))
+}
+
 /// The draft laid out in rows `rows.width` wide, in a list `height` lines tall.
 fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) -> DraftLayout {
     let RowContext {
@@ -172,8 +192,23 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
         prompt.extend(pill.spans(icons));
         prompt.push(Span::raw(" "));
     }
-    prompt.push(Span::raw(" ".repeat(ids_width(ids))));
+    // An edit keeps the task's own check and id; a new task has the check of an open one
+    // and the room of an id.
+    let task = draft.editing.and_then(|id| rows.task(id));
+    let check = match task {
+        Some(task) => {
+            let def = (task.stage)
+                .and_then(|stage| rows.context.source.stage_def(task.project_id, stage));
+            check_and_title(task, def, theme, blink).0
+        }
+        None => Span::raw("○ "),
+    };
+    match task.filter(|_| ids) {
+        Some(task) => prompt.push(Span::styled(format!("[{}] ", task.short_id()), theme.dim())),
+        None => prompt.push(Span::raw(" ".repeat(ids_width(ids)))),
+    }
     let shape = Shape {
+        check,
         theme,
         look: Look { icons, blink },
         indent: if draft.depth == 0 {
@@ -200,6 +235,7 @@ pub(super) fn subtask(
     height: usize,
 ) -> DraftLayout {
     let shape = Shape {
+        check: Span::raw("○ "),
         theme,
         look,
         indent: SUBTASK_INDENT,
@@ -212,10 +248,12 @@ pub(super) fn subtask(
     build(input, vec![Span::raw(" ".repeat(room))], room, &shape)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 /// How a draft is laid out: in what look, from which column the text starts, with the
 /// selection bar or not, in how much room.
 struct Shape {
+    /// The mark before the title: an open task's, or the task's own when editing it.
+    check: Span<'static>,
     theme: Theme,
     /// How the buttons are drawn.
     look: Look,
@@ -233,6 +271,7 @@ struct Shape {
 /// The lines of `input`, after `prompt` (which takes `start` columns), and its buttons.
 fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape) -> DraftLayout {
     let Shape {
+        check,
         theme,
         look,
         indent,
@@ -240,7 +279,7 @@ fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape)
         bar,
         width,
         height,
-    } = *shape;
+    } = shape.clone();
     // The buttons take the rows they need, up to a few, and the text the rest. If the dates
     // do not all fit, there are none.
     let room = height.saturating_sub(1).min(CHIP_ROWS_MAX);
@@ -271,7 +310,6 @@ fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape)
         Some(elbow) => Span::styled(format!(" {elbow}"), dim),
         None => Span::raw(" ".repeat(indent - 2)),
     };
-    let check = Span::raw("○ ");
     let hang = if branch.continues() {
         vec![
             Span::raw(" "),
@@ -349,6 +387,7 @@ mod tests {
             depth: 0,
             input: &input,
             project: Some(Cow::Borrowed("nudo")),
+            editing: None,
         };
         let layout = layout(&draft, &rows, (Branch::None, height));
         let lines = layout.text.lines.iter().map(ToString::to_string).collect();

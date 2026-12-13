@@ -2537,7 +2537,7 @@ fn a_question_or_an_input_in_the_footer_darkens_what_is_above_it_but_the_search_
     let buffer = drawn_buffer(&mut f.app, 80, 24);
     let (plain, plain_side) = (buffer[at].clone(), buffer[side].clone());
     // An input in the footer holds the keys: the panels darken.
-    f.app.handle_key(key(KeyCode::Char('e')));
+    f.app.handle_key(key(KeyCode::Char('d')));
     let buffer = drawn_buffer(&mut f.app, 80, 24);
     assert_ne!(buffer[at], plain);
     // The band of the footer keeps its surface.
@@ -2550,9 +2550,13 @@ fn a_question_or_an_input_in_the_footer_darkens_what_is_above_it_but_the_search_
     let buffer = drawn_buffer(&mut f.app, 80, 24);
     assert_ne!(buffer[side], plain_side);
     f.app.handle_key(key(KeyCode::Esc));
-    f.app.handle_key(key(KeyCode::Char('e')));
+    f.app.handle_key(key(KeyCode::Char('d')));
     let held = drawn_buffer(&mut f.app, 80, 24)[side].clone();
     assert_ne!(buffer[side].fg, held.fg);
+    f.app.handle_key(key(KeyCode::Esc));
+    // So is a task being edited in its own row (ADR 0151).
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert_eq!(drawn_buffer(&mut f.app, 80, 24)[side].fg, buffer[side].fg);
     f.app.handle_key(key(KeyCode::Esc));
     // The search narrows the list, which stays as it is.
     f.app.handle_key(key(KeyCode::Char('s')));

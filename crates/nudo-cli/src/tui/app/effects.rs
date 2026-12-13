@@ -5,7 +5,7 @@ use chrono::{NaiveDate, NaiveTime};
 use nudo_core::model::{CommentId, ProjectId, TaskId, short_id};
 
 use super::App;
-use crate::tui::shared::effect::{DueTime, Effect};
+use crate::tui::shared::effect::{DueChange, DueTime, Effect};
 
 impl App {
     /// The edit of the comment `id` of the open task to `body`; none when the body is blank
@@ -72,6 +72,24 @@ impl Effect {
             id,
             add,
             remove,
+            before: app.task(id).cloned(),
+        }
+    }
+
+    /// Writes what the row of the task `id` changed when it was edited in place.
+    pub fn edit_task(
+        app: &App,
+        id: TaskId,
+        title: Option<String>,
+        due: Option<DueChange>,
+        (add_labels, remove_labels): (Vec<String>, Vec<String>),
+    ) -> Self {
+        Self::EditTask {
+            id,
+            title,
+            due,
+            add_labels,
+            remove_labels,
             before: app.task(id).cloned(),
         }
     }

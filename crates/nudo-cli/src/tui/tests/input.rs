@@ -50,6 +50,7 @@ fn adding_a_task_and_a_subtask() {
 fn input_editing_and_cancel() {
     let mut f = fixture();
     select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('e')));
     // Prefilled with the title; ctrl-u clears it.
     f.app.handle_key(ctrl('u'));
@@ -72,6 +73,7 @@ fn input_editing_and_cancel() {
 fn input_readline_bindings() {
     let mut f = fixture();
     select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('e')));
     f.app.handle_key(ctrl('u'));
     type_text(&mut f.app, "uno ñandú  tres");
@@ -170,6 +172,8 @@ fn cursor(app: &mut App, width: u16, height: u16) -> (u16, u16) {
 /// Opens the input of the title of a task, emptied: a footer input to type long text in.
 fn open_title_input(f: &mut Fixture) {
     select(&mut f.app, f.late);
+    // From the detail, `e` types the title in the footer; from the list, in the row.
+    f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('e')));
     f.app.handle_key(ctrl('u'));
 }
@@ -222,7 +226,10 @@ fn up_and_down_move_by_the_rows_of_a_wrapped_title() {
 #[test]
 fn the_list_gives_up_rows_to_a_long_input() {
     let mut f = fixture();
-    open_title_input(&mut f);
+    // The due date is typed in the footer from the list too.
+    select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Char('d')));
+    f.app.handle_key(ctrl('u'));
     type_text(&mut f.app, &"word ".repeat(30));
     let screen = render(&mut f.app, 30, 12);
     // The tallest footer for this screen: a third of it.
@@ -367,6 +374,7 @@ fn title_inputs_count_as_you_type() {
     f.app.handle_key(key(KeyCode::Esc));
 
     select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('e')));
     assert!(render(&mut f.app, 60, 12).contains(&format!("Title (8/{MAX_TITLE_CHARS}): late one")));
     f.app.handle_key(key(KeyCode::Esc));
@@ -470,6 +478,7 @@ fn an_older_title_cannot_grow_and_must_get_under_the_limit() {
     tasks.iter_mut().find(|t| t.id == f.late).unwrap().title = old.clone();
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Right));
 
     // Unchanged, it is fine.
     f.app.handle_key(key(KeyCode::Char('e')));
@@ -804,6 +813,7 @@ fn up_and_down_move_by_the_rows_of_a_wrapped_note() {
 fn a_title_ignores_new_line_keys_and_up_does_not_change_it() {
     let mut f = fixture();
     select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('e')));
     f.app.handle_key(key(KeyCode::Up));
     f.app.handle_key(ctrl('j'));
@@ -1098,6 +1108,7 @@ fn the_at_date_can_be_pasted_after_a_title_at_the_limit() {
 fn the_title_edit_counts_an_at_word() {
     let mut f = fixture();
     select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('e')));
     type_text(&mut f.app, " @fri");
     assert!(

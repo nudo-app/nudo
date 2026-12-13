@@ -82,6 +82,7 @@ impl App {
     pub fn add_target_name(&self, input: &Input) -> Option<Cow<'_, str>> {
         match input.kind {
             InputKind::Add { project, .. } => Some(self.project_name(project.or(self.inbox())?)),
+            InputKind::Edit { project, .. } => Some(self.project_name(project)),
             _ => None,
         }
     }

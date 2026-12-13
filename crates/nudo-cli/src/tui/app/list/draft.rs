@@ -18,17 +18,31 @@ pub struct DraftRow<'a> {
     pub input: &'a Input,
     /// The name of the project the task goes to; none at depth 1, where a row shows none.
     pub project: Option<Cow<'a, str>>,
+    /// The task whose row this one replaces, when the input edits it (ADR 0151); `None`
+    /// when it is a new task, which is inserted among the rows.
+    pub editing: Option<TaskId>,
 }
 
 impl App {
-    /// The draft row of the new task being typed in the list, if there is one: with the
+    /// The draft row of the new task being typed in the list, or of the task being edited
+    /// in place, if there is one: with the
     /// input open, or under the labels popup. A task goes where it will appear, a sibling of
     /// a subtask under its parent. Its place is worked out from the rows at every call, so a
     /// reload that moves them moves it.
-    pub(in crate::tui) fn add_draft(&self) -> Option<DraftRow<'_>> {
+    pub(in crate::tui) fn list_draft(&self) -> Option<DraftRow<'_>> {
         let (Modal::Input(input) | Modal::AddLabels { input, .. }) = &self.modal else {
             return None;
         };
+        if let InputKind::Edit { id, .. } = &input.kind {
+            let (slot, depth) = self.list.row_of(*id)?;
+            return Some(DraftRow {
+                slot,
+                depth,
+                input,
+                project: self.add_target_name(input).filter(|_| depth == 0),
+                editing: Some(*id),
+            });
+        }
         let InputKind::Add {
             project,
             parent,
@@ -51,11 +65,23 @@ impl App {
             depth,
             input,
             project: self.add_target_name(input).filter(|_| depth == 0),
+            editing: None,
         })
     }
 }
 
 impl ListView {
+    /// The index and depth of the row of a task, if the view lists it.
+    fn row_of(&self, id: TaskId) -> Option<(usize, u8)> {
+        self.rows
+            .iter()
+            .enumerate()
+            .find_map(|(at, row)| match row {
+                Row::Task { id: t, depth, .. } if *t == id => Some((at, *depth)),
+                _ => None,
+            })
+    }
+
     /// The index in the rows before which the draft of a new top-level task of `project`
     /// goes: where the task will appear. A task with no date (or due today, if `due_today`)
     /// goes where `Grouped::sort` and the server's order put it; if its section is folded,

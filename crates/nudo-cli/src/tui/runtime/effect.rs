@@ -18,7 +18,7 @@ use super::dependencies::{add_dependency, remove_dependency};
 use super::label_choices::{ask_labels, ask_project_labels};
 use crate::client::Client;
 use crate::error::{Error, Result};
-use crate::tui::shared::effect::{DueTime, Effect};
+use crate::tui::shared::effect::{DueChange, DueTime, Effect};
 use crate::tui::shared::undo::{Field, Undo};
 
 /// A task to select once the data is reloaded.
@@ -229,6 +229,20 @@ impl Effect {
                 remove,
                 before,
             } => set_labels(client, id, add, remove, before),
+            Self::EditTask {
+                id,
+                title,
+                due,
+                add_labels,
+                remove_labels,
+                before,
+            } => edit_task(
+                client,
+                id,
+                (title, due),
+                (add_labels, remove_labels),
+                before,
+            ),
             Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title),
             Self::Delete(id) => delete(client, id),
             Self::AddComment {
@@ -434,6 +448,52 @@ fn set_labels(
     let said = removed_one.map_or(Feedback::LabelsSaved, Feedback::LabelRemoved);
     Ok(EffectResult {
         feedback: undo.is_some().then_some(said),
+        undo,
+        ..Default::default()
+    })
+}
+
+/// What a task edited in its row changed, in one `PATCH`. A change of the date alone is
+/// told and undone as `SetDue` does, and one of the labels alone as `SetLabels` does; a
+/// title has no undo, and `u` reverts one field.
+fn edit_task(
+    client: &Client,
+    id: TaskId,
+    (title, due): (Option<String>, Option<DueChange>),
+    (add, remove): (Vec<String>, Vec<String>),
+    before: Option<Task>,
+) -> Result<EffectResult> {
+    let labels_changed = !add.is_empty() || !remove.is_empty();
+    let asked: Vec<String> = add.iter().chain(&remove).cloned().collect();
+    let removed_one = match (add.as_slice(), remove.as_slice()) {
+        ([], [name]) => Some(name.clone()),
+        _ => None,
+    };
+    let task = edit(client, id, |patch| {
+        patch.title = title;
+        patch.due_date = due.map(DueChange::date);
+        patch.add_labels = add;
+        patch.remove_labels = remove;
+    })?;
+    let (undo, said) = match (due.is_some(), labels_changed) {
+        (true, false) => (
+            undo(Field::Due, before, &task),
+            Some(
+                task.due_date
+                    .map_or(Feedback::DueCleared, |date| Feedback::DueSet {
+                        date,
+                        time: task.due_time,
+                    }),
+            ),
+        ),
+        (false, true) => (
+            before.and_then(|before| Undo::labels(&before, &task, &asked)),
+            Some(removed_one.map_or(Feedback::LabelsSaved, Feedback::LabelRemoved)),
+        ),
+        _ => (None, None),
+    };
+    Ok(EffectResult {
+        feedback: undo.is_some().then_some(said).flatten(),
         undo,
         ..Default::default()
     })

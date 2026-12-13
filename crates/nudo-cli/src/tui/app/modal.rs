@@ -40,6 +40,13 @@ pub enum InputKind {
         draft: AddDraft,
     },
     Title(TaskId),
+    /// A task edited in its own row of the list, as the draft of a new task (ADR 0151).
+    Edit {
+        id: TaskId,
+        /// The task's project on open, for the labels the row offers.
+        project: ProjectId,
+        draft: AddDraft,
+    },
     Due(TaskId),
     /// The notes of a task, which span several lines.
     Notes(TaskId),
@@ -68,7 +75,7 @@ pub enum InputKind {
     Search,
 }
 
-/// What the new-task input keeps besides its text: which button of the rows below it has
+/// The state of a draft row, to add a task or edit one (ADR 0151). Besides its text it keeps which button of the rows below it has
 /// the focus, and the labels it offers and those chosen.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AddDraft {
@@ -172,7 +179,9 @@ impl Input {
     pub(in crate::tui) fn new(kind: InputKind, text: &str) -> Self {
         let field = TextInput::new(text);
         let field = match kind {
-            InputKind::Add { .. } => field.limited(MAX_TITLE_CHARS, Count::BeforeAtDate),
+            InputKind::Add { .. } | InputKind::Edit { .. } => {
+                field.limited(MAX_TITLE_CHARS, Count::BeforeAtDate)
+            }
             InputKind::Title(_) => field.limited(MAX_TITLE_CHARS, Count::All),
             InputKind::ProjectName(_) => field.limited(MAX_PROJECT_NAME_CHARS, Count::All),
             InputKind::StageName(..) => field.limited(MAX_STAGE_NAME_CHARS, Count::All),
@@ -195,13 +204,13 @@ impl Input {
     /// Whether it is the draft of a new task, which is typed in the list or, for a subtask,
     /// in the detail (ADR 0138, 0139), and not in the footer.
     pub fn is_draft(&self) -> bool {
-        matches!(self.kind, InputKind::Add { .. })
+        matches!(self.kind, InputKind::Add { .. } | InputKind::Edit { .. })
     }
 
     /// The button of the row below a new-task input that has the focus.
     pub fn chip_focus(&self) -> Option<&Chip> {
         match &self.kind {
-            InputKind::Add { draft, .. } => draft.focus.as_ref(),
+            InputKind::Add { draft, .. } | InputKind::Edit { draft, .. } => draft.focus.as_ref(),
             _ => None,
         }
     }
@@ -209,7 +218,7 @@ impl Input {
     /// The new-task input's draft: the buttons' state, if it is one.
     pub fn draft(&self) -> Option<&AddDraft> {
         match &self.kind {
-            InputKind::Add { draft, .. } => Some(draft),
+            InputKind::Add { draft, .. } | InputKind::Edit { draft, .. } => Some(draft),
             _ => None,
         }
     }
@@ -217,7 +226,7 @@ impl Input {
     /// Mutable [`Self::draft`].
     pub(in crate::tui) fn draft_mut(&mut self) -> Option<&mut AddDraft> {
         match &mut self.kind {
-            InputKind::Add { draft, .. } => Some(draft),
+            InputKind::Add { draft, .. } | InputKind::Edit { draft, .. } => Some(draft),
             _ => None,
         }
     }
@@ -225,7 +234,7 @@ impl Input {
     /// Moves the focus to `chip`, or back to the text with `None`. Only a new-task input
     /// has a row.
     pub(in crate::tui) fn focus_chip(&mut self, chip: Option<Chip>) {
-        if let InputKind::Add { draft, .. } = &mut self.kind {
+        if let Some(draft) = self.draft_mut() {
             draft.focus = chip;
         }
     }
@@ -241,6 +250,7 @@ impl Input {
             ),
             InputKind::Add { .. } => (fl!("tui-prompt-add"), Some(fl!("tui-prompt-add-hint"))),
             InputKind::Title(_) => (fl!("tui-prompt-title"), None),
+            InputKind::Edit { .. } => (fl!("tui-prompt-title"), Some(fl!("tui-prompt-edit-hint"))),
             InputKind::Due(_) => (fl!("tui-prompt-due"), Some(fl!("tui-prompt-due-hint"))),
             InputKind::Notes(_) => (fl!("tui-prompt-notes"), Some(fl!("tui-prompt-notes-hint"))),
             InputKind::Comment(_) => (
@@ -296,6 +306,11 @@ impl Input {
             InputKind::Add { draft, .. } if draft.focus.is_some() => fl!("tui-prompt-add-row-hint"),
             InputKind::Add { .. } if labels => fl!("tui-prompt-add-labels-hint"),
             InputKind::Add { .. } => fl!("tui-prompt-add-dates-hint"),
+            InputKind::Edit { draft, .. } if draft.focus.is_some() => {
+                fl!("tui-prompt-edit-row-hint")
+            }
+            InputKind::Edit { .. } if labels => fl!("tui-prompt-edit-labels-hint"),
+            InputKind::Edit { .. } => fl!("tui-prompt-edit-dates-hint"),
             _ => return (name, hint),
         };
         (name, Some(hint))
@@ -307,6 +322,7 @@ impl Input {
         matches!(
             self.kind,
             InputKind::Add { .. }
+                | InputKind::Edit { .. }
                 | InputKind::Title(_)
                 | InputKind::ProjectName(_)
                 | InputKind::NewStage(..)

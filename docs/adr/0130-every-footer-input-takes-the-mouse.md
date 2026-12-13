@@ -1,6 +1,6 @@
 # 0130. Every input in the footer takes the mouse
 
-- Status: Accepted, amended by [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md); amends [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) and [0086](0086-popups-and-the-search-take-the-mouse.md)
+- Status: Accepted, amended by [0138](0138-the-new-task-is-typed-in-a-draft-row-of-the-list.md) and [0151](0151-a-task-is-edited-in-its-own-row-of-the-list.md); amends [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) and [0086](0086-popups-and-the-search-take-the-mouse.md)
 - Date: 2026-12-12
 
 ## Context

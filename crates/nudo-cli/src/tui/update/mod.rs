@@ -27,6 +27,7 @@ mod answer;
 mod dashboard;
 pub(in crate::tui) mod delete_question;
 mod detail;
+mod edit_row;
 mod list;
 mod modal;
 mod mouse;

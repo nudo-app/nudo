@@ -968,6 +968,14 @@ tui-prompt-add-labels-hint = enter adds, tab dates and labels, esc cancels
 # Hint after the prompt of a new task while a button below the input has the focus: `space`
 # toggles it, `esc` goes back to the text.
 tui-prompt-add-row-hint = space applies, enter adds, esc text
+# Hint after the title prompt of a task edited in its own row of the list (ADR 0151).
+tui-prompt-edit-hint = enter saves, esc cancels
+# Hint of the edited task's row while the date buttons show below it; `tab` reaches them.
+tui-prompt-edit-dates-hint = enter saves, tab dates, esc cancels
+# Hint of the edited task's row while the date and label buttons show below it.
+tui-prompt-edit-labels-hint = enter saves, tab dates and labels, esc cancels
+# Hint of the edited task's row while a button has the focus: `space` toggles it, `esc` goes back to the text.
+tui-prompt-edit-row-hint = space applies, enter saves, esc text
 # Date button under the new-task input, written after `@` in the text (`@today`). The parser
 # reads it in every language: use the same word as the date words of the language.
 # Fits: 15 cells.
@@ -1155,6 +1163,8 @@ tui-error-has-subtasks = That task has subtasks, so it cannot become one
 tui-error-subtask-has-no-subtasks = A subtask can't have subtasks
 # Footer notice when the task a draft subtask was typed under is no longer the open task.
 tui-add-parent-gone = The task is no longer open: the subtask was discarded
+# Footer notice when the task being edited in its row leaves the list.
+tui-edit-row-gone = The task left the list: the edit was discarded
 # Footer error when a title is saved empty.
 tui-error-title-empty = the title is empty
 # Footer error when `j`/`k` reorders a completed task.

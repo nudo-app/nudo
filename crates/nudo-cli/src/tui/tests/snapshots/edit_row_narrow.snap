@@ -1,0 +1,20 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "40x16: a task edited in 40 columns, its text wrapping under its title"
+---
+| ⚙ nudo [git] (/srv/code/nudo)          |
+| done: today ✕                          |
+|                                        |
+| «  ────────  f   c   l   s  ───────────|
+|   ╰──○ a subtask                       |
+|                                        |
+|  ⏷ Upcoming  1                         |
+|▐  ○ next week @2026-10-24 with a long █|
+|▐    title that wraps over rows        █|
+|▐     @today   @tomorrow   @+2d        █|
+|▐     @monday                          █|
+|▐     bug   ui   more…                 █|
+|                                        |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+| 60/230  enter saves, tab dates and labe|
+|                                        |

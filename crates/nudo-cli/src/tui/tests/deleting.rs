@@ -415,7 +415,9 @@ fn e_still_edits_the_task_outside_the_sidebar() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Char('e')));
-    assert!(matches!(f.app.modal(), Modal::Input(i) if i.kind == InputKind::Title(f.today)));
+    assert!(
+        matches!(f.app.modal(), Modal::Input(i) if matches!(i.kind, InputKind::Edit { id, .. } if id == f.today))
+    );
 }
 
 #[test]

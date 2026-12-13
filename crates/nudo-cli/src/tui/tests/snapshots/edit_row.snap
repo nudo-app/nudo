@@ -1,0 +1,20 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "100x16: a task with a date and a label edited in its own row: its text, its check and the date and label buttons"
+---
+| ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
+|                                                                                                    |
+|╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
+|│  ● host:7878                 ││  ○ late one                                                      │|
+|│───────────────────────────── ││    ◷ 15 Oct  bug   priority: high                                █|
+|│  Today                     3 ││                                                                  █|
+|│  Upcoming                  2 ││ ⏷ Today  2                                                       █|
+|│  All                       7 │▐  ○ due today @today                                              █|
+|│───────────────────────────── │▐     @today   @tomorrow   @+2d   @monday                          █|
+|│  Inbox                       │▐     bug   ✓ ui   ✓ type/feature   more…                          │|
+|│───────────────────────────── ││  ╰──○ a subtask                                                  │|
+|│▌ nudo                      5 ││        waiting                                                   │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+| 9/230  enter saves, tab dates and labels, esc cancels                                              |
+|                                                                                                    |

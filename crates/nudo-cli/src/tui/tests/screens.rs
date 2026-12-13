@@ -1369,3 +1369,59 @@ fn subtasks_hang_from_their_parent_in_comfortable() {
         &mut f,
     );
 }
+
+/// The edit of a task in its own row (ADR 0151), typed and drawn at `width`×`height`.
+fn editing_row(mut f: Fixture, id: impl FnOnce(&Fixture) -> TaskId) -> Fixture {
+    let id = id(&f);
+    select(&mut f.app, id);
+    f.press(KeyCode::Char('e'));
+    super::label_toggles::offer(&mut f.app, Some(f.nudo), &[("bug", 3), ("ui", 2)]);
+    f
+}
+
+#[test]
+fn edit_row() {
+    let f = with_labels(100, 16);
+    let mut f = editing_row(f, |f| f.today);
+    assert_screen(
+        "edit_row",
+        "a task with a date and a label edited in its own row: its text, its check and the date and label buttons",
+        &mut f,
+    );
+}
+
+#[test]
+fn edit_row_narrow() {
+    let mut f = editing_row(standard(40, 16), |f| f.later);
+    f.app
+        .handle_paste(" with a long title that wraps over rows");
+    assert_screen(
+        "edit_row_narrow",
+        "a task edited in 40 columns, its text wrapping under its title",
+        &mut f,
+    );
+}
+
+#[test]
+fn edit_row_subtask_comfortable() {
+    let f = parent_with_subtasks(nudo_core::config::Density::Comfortable);
+    let mut f = editing_row(f, |f| f.child);
+    assert_screen(
+        "edit_row_subtask_comfortable",
+        "a subtask edited in its row, with its elbow, in the comfortable density",
+        &mut f,
+    );
+}
+
+#[test]
+fn edit_row_all_ids() {
+    let mut f = standard(100, 16);
+    f.press(KeyCode::Char('3'));
+    f.press(KeyCode::Char('i'));
+    let mut f = editing_row(f, |f| f.today);
+    assert_screen(
+        "edit_row_all_ids",
+        "the All view with ids: a task edited in its row keeps its project and its id",
+        &mut f,
+    );
+}

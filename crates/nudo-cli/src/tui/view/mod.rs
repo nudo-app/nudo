@@ -172,7 +172,7 @@ fn draw_sidebar(app: &App, framed: bool, map: &mut FrameMap, area: Rect, buf: &m
 
 /// The list in `area`, and where it drew its rows, its button and its scrollbar.
 fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: &mut Buffer) {
-    let draft = app.add_draft();
+    let draft = app.list_draft();
     let list = TaskList {
         load: app.session().load_state(),
         rows: app.rows(),

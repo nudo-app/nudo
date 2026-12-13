@@ -28,6 +28,24 @@ pub enum DueTime {
     Set(Option<NaiveTime>),
 }
 
+/// A change of the due date of a task edited in its row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DueChange {
+    Set(NaiveDate),
+    /// Clears the date, and the time with it.
+    Clear,
+}
+
+impl DueChange {
+    /// The date to write: `None` clears it.
+    pub fn date(self) -> Option<NaiveDate> {
+        match self {
+            Self::Set(date) => Some(date),
+            Self::Clear => None,
+        }
+    }
+}
+
 /// Work the TUI asks of the outside world, with everything it needs read from the app
 /// when it was made. The input queue carries out `Reload` and `EditInEditor` itself;
 /// every other variant goes to the worker, which runs it through `client.rs`.
@@ -115,6 +133,19 @@ pub enum Effect {
         id: TaskId,
         add: Vec<String>,
         remove: Vec<String>,
+        /// The task as the app had it, as for `SetDone`.
+        before: Option<Task>,
+    },
+    /// What a task edited in its own row of the list changed (ADR 0151), in one write:
+    /// only what differs from the task is set.
+    EditTask {
+        id: TaskId,
+        title: Option<String>,
+        /// The new date, or `None` for the date to stay as it is. The time is kept when
+        /// the date changes, and cleared with the date.
+        due: Option<DueChange>,
+        add_labels: Vec<String>,
+        remove_labels: Vec<String>,
         /// The task as the app had it, as for `SetDone`.
         before: Option<Task>,
     },
@@ -253,6 +284,7 @@ impl Effect {
             | Self::RestartLocalServer => false,
             Self::SetDone { .. }
             | Self::SetLabels { .. }
+            | Self::EditTask { .. }
             | Self::Add { .. }
             | Self::SetTitle(..)
             | Self::SetStage { .. }

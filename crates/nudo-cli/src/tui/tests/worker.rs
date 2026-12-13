@@ -1930,6 +1930,14 @@ fn all_effects() -> Vec<Effect> {
             remove: Vec::new(),
             before: None,
         },
+        Effect::EditTask {
+            id,
+            title: Some("x".into()),
+            due: None,
+            add_labels: Vec::new(),
+            remove_labels: Vec::new(),
+            before: None,
+        },
         Effect::AskDeleteTask {
             id,
             title: "x".into(),
@@ -2018,6 +2026,7 @@ fn all_effects() -> Vec<Effect> {
             | Effect::AskLabels { .. }
             | Effect::AskProjectLabels { .. }
             | Effect::SetLabels { .. }
+            | Effect::EditTask { .. }
             | Effect::AskDeleteTask { .. }
             | Effect::Delete(_)
             | Effect::AddComment { .. }

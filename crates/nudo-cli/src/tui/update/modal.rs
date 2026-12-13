@@ -91,7 +91,11 @@ fn open_labels(app: &mut App, input: Input) {
         .and_then(|draft| draft.labels.clone())
         .unwrap_or_default();
     let chosen = input.draft().map(|d| d.chosen.clone()).unwrap_or_default();
-    let picker = LabelPicker::draft(input.prompt().0, labels, &chosen);
+    let title = match &input.kind {
+        InputKind::Edit { id, .. } => app.task(*id).map(|task| task.title.clone()),
+        _ => None,
+    };
+    let picker = LabelPicker::draft(title.unwrap_or_else(|| input.prompt().0), labels, &chosen);
     app.open(Modal::AddLabels { input, picker });
 }
 
@@ -240,7 +244,7 @@ fn input_key(app: &mut App, mut input: Input, key: KeyEvent) -> Option<Effect> {
         open_labels(app, input);
         return None;
     }
-    if matches!(input.kind, InputKind::Add { .. }) && row_key(app, &mut input, key) {
+    if input.draft().is_some() && row_key(app, &mut input, key) {
         app.open(Modal::Input(input));
         return None;
     }
@@ -351,7 +355,7 @@ fn row_key(app: &App, input: &mut Input, key: KeyEvent) -> bool {
 /// Whether `key` is `space` on the focused «more…» button, which the last frame drew: it
 /// opens the labels popup instead of changing the input.
 fn more_pressed(app: &App, input: &Input, key: KeyEvent) -> bool {
-    matches!(input.kind, InputKind::Add { .. })
+    input.draft().is_some()
         && input.chip_focus() == Some(&Chip::More)
         && key.code == KeyCode::Char(' ')
         && !key
@@ -471,6 +475,16 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
             let effect = add(app, project, parent, due_today, labels, &text);
             app.open(Modal::Input(input));
             effect
+        }
+        InputKind::Edit { id, ref draft, .. } => {
+            // Closed unless it cannot be saved, when the footer says why.
+            match super::edit_row::submit(app, id, draft, &text) {
+                Ok(effect) => effect,
+                Err(()) => {
+                    app.open(Modal::Input(input));
+                    None
+                }
+            }
         }
         InputKind::Title(id) => Some(Effect::SetTitle(id, text)),
         InputKind::Due(id) => set_due(app, id, &text),

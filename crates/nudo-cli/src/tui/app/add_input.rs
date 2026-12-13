@@ -59,10 +59,12 @@ impl App {
         let Modal::Input(input) = &mut self.modal else {
             return;
         };
-        let InputKind::Add { project, draft, .. } = &mut input.kind else {
-            return;
+        let (project, draft) = match &mut input.kind {
+            InputKind::Add { project, draft, .. } => (*project, draft),
+            InputKind::Edit { project, draft, .. } => (Some(*project), draft),
+            _ => return,
         };
-        if *project != asked {
+        if project != asked {
             return;
         }
         let mut labels = labels;
@@ -75,6 +77,21 @@ impl App {
                 .map(|(name, color, _)| (name, color))
                 .collect(),
         );
+    }
+
+    /// Closes the edit of a task whose row is no longer in the list (deleted, done and
+    /// hidden, moved, out of the filter): the row it is typed in is gone (ADR 0151).
+    pub(super) fn drop_orphan_edit(&mut self) {
+        let (Modal::Input(input) | Modal::AddLabels { input, .. }) = &self.modal else {
+            return;
+        };
+        let InputKind::Edit { id, .. } = input.kind else {
+            return;
+        };
+        if !self.list.shows(id) {
+            self.modal = Modal::None;
+            self.set_status(fl!("tui-edit-row-gone"), true);
+        }
     }
 
     /// The add input as its task goes to the server. Both the New task and the New subtask

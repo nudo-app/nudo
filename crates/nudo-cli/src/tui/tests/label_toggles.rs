@@ -18,7 +18,7 @@ fn color() -> Rgb {
 }
 
 /// Hands the app the labels of `project`, as the worker answers the effect that asks for them.
-fn offer(app: &mut App, project: Option<ProjectId>, labels: &[(&str, u64)]) {
+pub(super) fn offer(app: &mut App, project: Option<ProjectId>, labels: &[(&str, u64)]) {
     let effect = Effect::AskProjectLabels { project };
     assert!(!effect.writes());
     let pending = write::begin(app, &effect);

@@ -442,6 +442,7 @@ impl App {
     fn rows_changed(&mut self, _rows: RowsChanged) {
         self.sync_detail_and_end_factory_search();
         self.drop_orphan_subtask_draft();
+        self.drop_orphan_edit();
     }
 
     /// Whether the list shows a selected row.

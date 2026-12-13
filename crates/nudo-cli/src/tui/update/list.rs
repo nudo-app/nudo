@@ -15,6 +15,7 @@ use crate::tui::app::{
 };
 use crate::tui::components::help::Help;
 use crate::tui::components::picker::{Destination, Picker, Purpose};
+use crate::tui::shared::at_date::edit_text;
 use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::keymap::{Action, PAGE};
 use crate::tui::update::delete_question;
@@ -248,6 +249,26 @@ fn add(app: &mut App, task: Option<Task>) -> Option<Effect> {
 /// Opens the input for the title, the due date or the notes, or the editor for the notes.
 fn edit(app: &mut App, action: Action, task: &Task) -> Option<Effect> {
     let input = match action {
+        // In the list the title is typed in the task's own row, like a new task (ADR 0151).
+        Action::EditTitle if app.focus() != Focus::Detail => {
+            let draft = AddDraft {
+                chosen: task.labels.iter().map(|l| l.name.clone()).collect(),
+                pinned: task.labels.iter().map(|l| l.name.clone()).collect(),
+                ..AddDraft::default()
+            };
+            let kind = InputKind::Edit {
+                id: task.id,
+                project: task.project_id,
+                draft,
+            };
+            app.open(Modal::Input(Input::new(
+                kind,
+                &edit_text(task, app.today()),
+            )));
+            return Some(Effect::AskProjectLabels {
+                project: Some(task.project_id),
+            });
+        }
         Action::EditTitle => Input::new(InputKind::Title(task.id), &task.title),
         Action::EditDue => {
             let current = task

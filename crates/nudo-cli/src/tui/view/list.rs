@@ -166,11 +166,23 @@ impl<'a> TaskList<'a> {
         let lay = |area: Rect| {
             let mut rows = ListRows::new(self.context, area.width as usize);
             let (mut items, mut selected) = rows.items(self.rows, self.selected);
-            let draft = self.draft.as_ref().map(|draft| {
-                let (layout, at) =
-                    add_row::insert(draft, (&rows, self.rows), &mut items, area.height as usize);
-                selected = at;
-                layout
+            let draft = self.draft.as_ref().and_then(|draft| {
+                let height = area.height as usize;
+                let placed = if draft.editing.is_some() {
+                    let branch = self.branch(draft.slot);
+                    add_row::replace(draft, (&rows, self.rows), &mut items, (branch, height))
+                } else {
+                    Some(add_row::insert(
+                        draft,
+                        (&rows, self.rows),
+                        &mut items,
+                        height,
+                    ))
+                };
+                placed.map(|(layout, at)| {
+                    selected = at;
+                    layout
+                })
             });
             Laid {
                 area,

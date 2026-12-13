@@ -415,7 +415,8 @@ fn input_cases() -> Vec<(&'static str, Fixture)> {
     };
     vec![
         ("add", open(&[KeyCode::Char('a')])),
-        ("title", open(&[KeyCode::Char('e')])),
+        ("edit", open(&[KeyCode::Char('e')])),
+        ("title", open(&[KeyCode::Right, KeyCode::Char('e')])),
         ("due", open(&[KeyCode::Char('d')])),
         ("notes", open(&[KeyCode::Char('n')])),
         ("rename", open(&[KeyCode::Left, KeyCode::Char('e')])),
@@ -482,9 +483,11 @@ pub(super) fn date_buttons_parse() {
 /// shown, and past the narrowest sizes the typed text is on the screen, which means the
 /// prompt left room for it.
 fn assert_input_footer_fits(name: &str, app: &mut App, typed: &str) {
-    // The draft of a new task is typed in the list, and a subtask's in the detail: wherever
-    // it is on the screen.
-    let draft = name.starts_with("add") || name.starts_with("subtask");
+    // The draft of a new task, or the row of one being edited, is typed in the list, and a
+    // subtask's in the detail: wherever it is on the screen.
+    let draft = ["add", "edit", "subtask"]
+        .iter()
+        .any(|kind| name.starts_with(kind));
     // The detail has no room for the draft on a screen that is not tall: the footer keeps its
     // keys.
     let room = if name.starts_with("subtask") { 16 } else { 0 };

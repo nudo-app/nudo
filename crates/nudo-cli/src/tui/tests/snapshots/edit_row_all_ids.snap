@@ -1,0 +1,20 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "100x16: the All view with ids: a task edited in its row keeps its project and its id"
+---
+| ⚙ All                                                                              done: today ✕   |
+|                                                                                                    |
+|╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
+|│  ╵╵ ╰╯ └╯ ╰╯                 ││  ○ nudo › [abc100] late one                                      █|
+|│  vx.y.z                      ││    ◷ 15 Oct                                                      █|
+|│  ● host:7878                 ││                                                                  █|
+|│───────────────────────────── ││ ⏷ Today  3                                                       │|
+|│  Today                     3 │▐  ○ nudo › [abc101] due today @today                              │|
+|│  Upcoming                  2 │▐     @today   @tomorrow   @+2d   @monday                          │|
+|│▌ All                       7 │▐     bug   ui   more…                                             │|
+|│───────────────────────────── ││  ╰──○ [abc102] a subtask                                         │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+| 9/230  enter saves, tab dates and labels, esc cancels                                              |
+|                                                                                                    |
