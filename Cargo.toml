@@ -20,7 +20,7 @@ nudo-core = { path = "crates/nudo-core" }
 nudod = { path = "crates/nudod" }
 percent-encoding = "2.3.2"
 # Without its default features it pulls no image crate: only the unicode rendering is used.
-qrcode = { version = "0.14.1", default-features = false }
+qrcode = { version = "0.15.0", default-features = false }
 # refinery-core caps the rusqlite it accepts (`<= 0.41` in 0.10.1), and two
 # rusqlite versions cannot coexist (libsqlite3-sys `links = "sqlite3"`): a bump
 # past that cap needs a refinery-core release that allows it.
