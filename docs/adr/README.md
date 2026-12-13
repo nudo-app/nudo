@@ -196,3 +196,4 @@ What follows, good and bad, including what is not built yet.
 | [0150](0150-the-tui-sets-the-terminals-background-to-the-themes.md) | The TUI sets the terminal's background to the theme's | 2026-12-13 | Accepted; amends 0133 and 0110 |
 | [0151](0151-a-task-is-edited-in-its-own-row-of-the-list.md) | A task is edited in its own row of the list, as the draft of a new task | 2026-12-13 | Accepted; amends 0138, 0145 and 0130 |
 | [0152](0152-ci-and-the-image-are-built-on-github-actions.md) | CI and the image are built on GitHub Actions, for amd64 and arm64, with signed provenance | 2026-12-13 | Accepted; amends 0053 |
+| [0153](0153-the-schema-restarts-at-v1-before-the-first-release.md) | The schema restarts at V1 before the first release | 2026-12-13 | Accepted; a one-time exception to never editing an applied migration |

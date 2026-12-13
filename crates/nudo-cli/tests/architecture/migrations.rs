@@ -9,31 +9,7 @@ const MIGRATIONS_DIR: &str = "crates/nudo-core/migrations";
 
 /// Every applied migration and the [`fnv1a`] hash of its bytes. A new migration adds its
 /// line (the test prints it); a line never changes and is never removed.
-const MIGRATIONS: &[(&str, &str)] = &[
-    ("V1__init.sql", "d32ee5ea420ee1cf"),
-    ("V2__project_keys.sql", "189ded91f7669600"),
-    ("V3__labels.sql", "2d8c8cadfb85f3bf"),
-    ("V4__comments.sql", "9d5a097766759310"),
-    ("V5__remote_links.sql", "8abd486cc0fb2ea7"),
-    ("V6__comment_author.sql", "d1bc33957d328704"),
-    ("V7__users_and_sessions.sql", "854cfe14304c7a16"),
-    ("V8__pairings.sql", "6169cc9ad29817ed"),
-    ("V9__due_time.sql", "6ec6ef008547f32b"),
-    ("V10__task_dependencies.sql", "d5bb515f2bb9f93d"),
-    ("V11__task_stage.sql", "b01ef9745208f569"),
-    ("V12__stage_refinement.sql", "ce5d7d818f2e65e9"),
-    ("V13__links_shared_by_tasks.sql", "0fa65118a25547b1"),
-    ("V14__completed_from.sql", "2cd949bcb20f2a5c"),
-    ("V15__link_names.sql", "38a20ec06c83832f"),
-    ("V16__comment_questions.sql", "c11d4ba19dcb876c"),
-    ("V17__rename_stages.sql", "f5923fba55b6db2e"),
-    ("V18__project_stages.sql", "48b9bb20c4e13fce"),
-    ("V19__task_notes_history.sql", "18d880ed40457327"),
-    ("V20__stage_entered_at.sql", "c27e74c72308c944"),
-    ("V21__rename_preparing_to_planning.sql", "24ad79d1329a669c"),
-    ("V22__stage_tone.sql", "bb1bfa6fbf4cd70d"),
-    ("V23__project_activity_indexes.sql", "17462e1a161ba791"),
-];
+const MIGRATIONS: &[(&str, &str)] = &[("V1__init.sql", "c7db424a03d0d16b")];
 
 /// FNV-1a, 64 bits, in hex, of `bytes` without `\r`, so that a checkout with CRLF line
 /// endings hashes the same. Not cryptographic: it catches edits, not attacks.
