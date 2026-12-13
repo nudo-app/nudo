@@ -23,7 +23,7 @@ Dispatch the `publish` workflow by hand (`workflow_dispatch`) on a branch, never
 
 ## One-time setup
 
-After the first tag push, on GitHub go to Packages, `nudod`, Package settings, and make the package **public**. ghcr.io creates new packages as private, and a VPS must pull without logging in. The workflow needs no token or variable of its own: it uses the job's `GITHUB_TOKEN`.
+After the first tag push, on GitHub go to Packages, `nudod`, Package settings, and make the package **public**. ghcr.io creates new packages as private, and a VPS must pull without logging in. In an organization the option is disabled until the organization allows public packages: organization Settings, Packages, Package creation, **Public**. The workflow needs no token or variable of its own: it uses the job's `GITHUB_TOKEN`.
 
 ## Checking a release
 

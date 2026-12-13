@@ -125,7 +125,9 @@ jobs:
           retention-days: 1
 
   # Joins the two digests into one index under the release tags and attests its
-  # provenance. The only job with id-token and attestations.
+  # provenance. The only job with id-token, attestations and artifact-metadata:
+  # the attest action also records where the image is stored (a storage record,
+  # only for organization-owned repositories) and needs artifact-metadata for it.
   manifest:
     needs: [tags, image]
     if: github.ref_type == 'tag'
@@ -136,6 +138,7 @@ jobs:
       packages: write
       id-token: write
       attestations: write
+      artifact-metadata: write
     env:
       IMAGE: ${{ needs.tags.outputs.image }}
       TAGS: ${{ needs.tags.outputs.tags }}
