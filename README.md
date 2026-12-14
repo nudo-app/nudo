@@ -41,6 +41,14 @@ You can start local and move to a server later: see [Use a remote server](#use-a
 
 Install both binaries: `nudo` looks for `nudod` next to itself or on your `PATH`, and starts it when nothing answers. Prebuilt binaries exist for macOS and Linux, on arm64 and x86_64. Pick one way.
 
+**Homebrew.** On macOS and Linux, from the [nudo tap](https://github.com/nudo-app/homebrew-tap):
+
+```sh
+brew install nudo-app/tap/nudo nudo-app/tap/nudod
+```
+
+Update with `brew upgrade`.
+
 **Installer scripts.** From the [latest Release](https://github.com/nudo-app/nudo/releases/latest), one script per binary. They install into `~/.cargo/bin` (or `$CARGO_HOME/bin`) and add it to your `PATH` if needed:
 
 ```sh
