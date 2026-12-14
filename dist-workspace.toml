@@ -16,7 +16,7 @@ targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-unknown-linux
 # LICENSE and LICENSE-APACHE-2.0 are picked up automatically; this one is not
 include = ["THEMES-LICENSES.md"]
 # "plan" only plans on pull requests; use "upload" in a PR that changes the build, to build the five targets, and set it back before merging
-pr-run-mode = "upload"
+pr-run-mode = "plan"
 # After the Release is out, release.yml calls .github/workflows/publish-crates.yml, which
 # publishes to crates.io with trusted publishing (ADR 0155). The trusted publisher on
 # crates.io is workflow `release.yml`, the caller. Pre-releases do not publish. A called
