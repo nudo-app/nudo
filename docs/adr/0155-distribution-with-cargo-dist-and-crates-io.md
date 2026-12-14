@@ -1,6 +1,6 @@
 # 0155. nudo is distributed with cargo-dist on GitHub Releases and as crates on crates.io
 
-- Status: Accepted (not implemented); amends [0154](0154-nudos-licence.md) §1 and §7 and [0152](0152-ci-and-the-image-are-built-on-github-actions.md) §1
+- Status: Accepted (not implemented); amends [0154](0154-nudos-licence.md) §1 and §7 and [0152](0152-ci-and-the-image-are-built-on-github-actions.md) §1; §1 amended by [0158](0158-a-homebrew-tap.md)
 - Date: 2026-12-14
 
 ## Context
@@ -29,7 +29,7 @@ Two things block publishing. `Cargo.toml` has `publish = false`, and `nudo-core`
 - `cargo deny` no longer skips the workspace: a new licence in a workspace dependency shows up there.
 - The release workflow can write to the repository's contents, so its pinned actions are the surface to watch.
 - Not built yet. `Cargo.toml` still has `publish = false` and path-only internal dependencies, `deny.toml` still has `[licenses.private]`, and there is no dist configuration or `release.yml`. What remains: the crate metadata, pins and `cargo deny` exceptions, the dist setup and its workflow, and the first release sequence.
-- A Homebrew tap and musl builds are for later. Windows is ADR 0156. The mobile app is outside this record.
+- A Homebrew tap is ADR 0158; musl builds are for later. Windows is ADR 0156. The mobile app is outside this record.
 
 ## Alternatives considered
 
