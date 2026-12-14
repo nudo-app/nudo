@@ -40,10 +40,11 @@ Once the GitHub Release exists, `release.yml` calls `.github/workflows/publish-c
 
 Trusted publishing can only be configured on a crate that exists, so the first publication is manual and CI publishes from the next version on. The first version on crates.io and GitHub Releases is the next one cut after `v0.1.0`.
 
-1. Open a PR that bumps `[workspace.package] version`, the `=X.Y.Z` in `Cargo.toml:19-20` and `Cargo.lock`, and merge it.
+1. Open a PR that bumps `[workspace.package] version`, the `=X.Y.Z` pins of `nudo-core` and `nudod` in `Cargo.toml` and `Cargo.lock`. In the same PR, restore the install channels in the README: revert the commit that removed them (`git log --oneline -S nudo-installer.sh -- README.md` finds it), and change the `Status` of ADRs 0155 and 0158 (line 3 of each, and their entries in `docs/adr/README.md`) from "Accepted (not implemented)" to "Accepted". Merge it.
 2. From the merged commit, locally and with your own crates.io account: `cargo publish --workspace --locked`.
 3. On GitHub, create the `crates-io` environment (Settings, Environments); restricting it to `v*` tags is optional. On crates.io, for each of `nudo-core`, `nudod` and `nudo`, add a trusted publisher: repository `nudo-app/nudo`, workflow `release.yml`, environment `crates-io`. The workflow is `release.yml`, not `publish-crates.yml`: crates.io checks the `workflow_ref` of the caller.
 4. Push the tag: `publish.yml` pushes the image, `release.yml` creates the Release and the crates job finds every version published and does nothing.
+5. After the release, test each install channel of the README on a clean machine: Homebrew, the installer scripts, the Windows PowerShell script and zips, `cargo binstall` and `cargo install`.
 
 ## Homebrew tap
 
