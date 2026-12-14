@@ -15,6 +15,7 @@
 │▌ nudo               5 ││                                                 │
 ╰───────────────────────╯╰─────────────────────────────────────────────────╯
  ↑↓ ←→ navigate a add x done d due e edit n notes del delete ? help
+```
 
 > Early development: the core, the server, the CLI and the terminal UI work, locally or against a server. Roadmap: [ROADMAP.md](ROADMAP.md).
 
