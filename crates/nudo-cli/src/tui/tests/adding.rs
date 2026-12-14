@@ -250,6 +250,33 @@ fn a_click_on_the_draft_moves_its_cursor() {
 }
 
 #[test]
+fn a_click_on_the_draft_moves_its_cursor_with_ids_visible() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('i')));
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "brand new");
+    let screen = render(&mut f.app, 100, 40);
+    let (y, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains("brand new"))
+        .unwrap();
+    assert!(line.contains("○ brand new"), "{screen}");
+    let x = line
+        .find("brand")
+        .map(|b| line[..b].chars().count())
+        .unwrap();
+    click(
+        &mut f.app,
+        (u16::try_from(x + 2).unwrap(), u16::try_from(y).unwrap()),
+    );
+    match f.app.modal() {
+        Modal::Input(input) => assert_eq!(input.field.cursor(), 2),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
 fn a_saving_message_leaves_the_draft_in_the_list() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));

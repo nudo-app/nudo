@@ -1,0 +1,20 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "100x16: the draft of a sibling subtask with ids visible: its title starts right after the check"
+---
+| ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
+|                                                                                                    |
+|╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
+|│  ● host:7878                 ││  ○ [abc100] late one                                             │|
+|│───────────────────────────── ││    ◷ 15 Oct                                                      █|
+|│  Today                     3 ││                                                                  █|
+|│  Upcoming                  2 ││ ⏷ Today  2                                                       █|
+|│  All                       7 ││  ○ [abc101] due today                                          ⏶ █|
+|│───────────────────────────── ││  ├──○ [abc102] a subtask                                         █|
+|│  Inbox                       │▐  ╰──○ Call the bank                                              │|
+|│───────────────────────────── │▐        @today   @tomorrow   @+2d   @monday                       │|
+|│▌ nudo                      5 ││                                                                  │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+| 13/230  enter adds, tab dates, esc cancels                                                         |
+|                                                                                                    |

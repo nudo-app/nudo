@@ -877,6 +877,50 @@ fn new_task_input() {
 }
 
 #[test]
+fn add_row_with_ids() {
+    let mut f = standard(100, 16);
+    f.press(KeyCode::Char('i'));
+    f.press(KeyCode::Char('a'));
+    type_text(&mut f.app, "Call the bank");
+    assert_screen(
+        "add_row_with_ids",
+        "the draft of a new task with ids visible: its title starts right after the check",
+        &mut f,
+    );
+}
+
+#[test]
+fn sibling_draft_with_ids() {
+    let mut f = standard(100, 16);
+    f.press(KeyCode::Char('i'));
+    let child = f.child;
+    select(&mut f.app, child);
+    f.press(KeyCode::Char('a'));
+    type_text(&mut f.app, "Call the bank");
+    assert_screen(
+        "sibling_draft_with_ids",
+        "the draft of a sibling subtask with ids visible: its title starts right after the check",
+        &mut f,
+    );
+}
+
+#[test]
+fn detail_subtask_draft_with_ids() {
+    let mut f = standard(100, 30);
+    f.press(KeyCode::Char('i'));
+    let today = f.today;
+    select(&mut f.app, today);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Char('a'));
+    type_text(&mut f.app, "Call the bank");
+    assert_screen(
+        "detail_subtask_draft_with_ids",
+        "the draft of a new subtask in the detail with ids visible: its title starts right after the check",
+        &mut f,
+    );
+}
+
+#[test]
 fn new_task_input_narrow() {
     let mut f = standard(40, 16);
     let title = "Read https://example.com/releases/2026/notes-for-the-next-one";
