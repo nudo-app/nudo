@@ -114,3 +114,8 @@ print_stderr = "warn" # rust:S106: same for `eprintln!`
 # redundant_pub_crate, option_if_let_else, derive_partial_eq_without_eq,
 # or_fun_call, redundant_clone and the rest of the group.
 use_self = "warn" # `Self` inside an impl instead of repeating its type's name
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"
