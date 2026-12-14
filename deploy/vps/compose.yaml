@@ -5,9 +5,9 @@
 #   cp .env.example .env     # set NUDO_DOMAIN and NUDO_TOKEN
 #   docker compose up -d
 #
-# Which image: the published one, `ghcr.io/<owner>/nudod`, set in .env as NUDO_IMAGE. If that
-# package does not exist yet (before the first `v*` tag, see docs/release.md), build it from
-# the repo instead: comment out `image:` below, uncomment `build:` and run
+# Which image: the published one, `ghcr.io/nudo-app/nudod`, set in .env as NUDO_IMAGE (a fork
+# publishes its own, see docs/release.md). To run code that is not in a release yet, build it
+# from the repo instead: comment out `image:` below, uncomment `build:` and run
 # `docker compose up -d --build` from this folder inside a checkout.
 
 services:
