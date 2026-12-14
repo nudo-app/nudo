@@ -26,6 +26,14 @@ Windows binaries come from the distribution channel of 0155, which this record a
 7. **Targets.** `x86_64-pc-windows-msvc` only, built on a native runner and added to the cargo-dist targets of 0155 §2 (the archive is a `.zip` with `nudo.exe` and `nudod.exe`, and cargo-dist supplies a PowerShell installer). This is the maintainer's decision of 2026-12-14. ARM64 is for later. This ADR does not name a cargo-dist version.
 8. **Permissions.** The config file's mode `0600` and the directory fsync are Unix only. Under `%APPDATA%` the profile's ACL already limits access to the user, so nudo sets nothing on Windows.
 
+## Consequences
+
+- One person has one database on Windows, from any shell.
+- A link click on Windows opens the default browser through `explorer.exe`; as with `xdg-open`, how the opener ends is not watched.
+- The Windows job is an extra required check, and its cache and run time add to every pull request.
+- Not built yet. Paths, the opener, autostart, shutdown, `.gitattributes`, the Windows CI job and the dist target do not exist. Also pending: reading a local remote like `C:/repos/x` as a path, not as scp with host `C`, in project identity; the `\\?\` prefix `canonicalize()` returns; the editor's fallback, which is `vi`; and the tests that assume a Unix (`sh`, `kill`, `HOME`).
+- Out of scope: winget and scoop, an MSI, a Windows service, ARM64, the author's name from the system, and detecting cloud folders on Windows.
+
 ## Alternatives considered
 
 - **Keep `HOME` as a fallback on Windows.** Rejected: Git Bash sets it and PowerShell does not, so the database would depend on the shell.
@@ -34,11 +42,3 @@ Windows binaries come from the distribution channel of 0155, which this record a
 - **Fix the CRLF only in CI, with `git config core.autocrlf false`.** Rejected: every contributor on Windows and every source build would still hit it. A `.gitattributes` fixes it for all of them.
 - **Normalize the SQL before the checksum.** Rejected: it would change how every existing database is checksummed. 0153 shows how costly a migration change is.
 - **A Windows service for `nudod`.** Rejected for now: autostart from `nudo` is how it starts on the other systems.
-
-## Consequences
-
-- One person has one database on Windows, from any shell.
-- A link click on Windows opens the default browser through `explorer.exe`; as with `xdg-open`, how the opener ends is not watched.
-- The Windows job is an extra required check, and its cache and run time add to every pull request.
-- Not built yet. Paths, the opener, autostart, shutdown, `.gitattributes`, the Windows CI job and the dist target do not exist. Also pending: reading a local remote like `C:/repos/x` as a path, not as scp with host `C`, in project identity; the `\\?\` prefix `canonicalize()` returns; the editor's fallback, which is `vi`; and the tests that assume a Unix (`sh`, `kill`, `HOME`).
-- Out of scope: winget and scoop, an MSI, a Windows service, ARM64, the author's name from the system, and detecting cloud folders on Windows.
