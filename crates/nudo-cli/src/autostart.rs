@@ -129,7 +129,7 @@ impl Starter {
             CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW,
         );
 
-        let mut child = command.spawn().map_err(|e| {
+        let mut child = without_inherited_stdio(|| command.spawn()).map_err(|e| {
             Error::Io(if e.kind() == std::io::ErrorKind::NotFound {
                 fl!(
                     "cli-err-start-not-found",
@@ -169,6 +169,57 @@ impl Starter {
             std::thread::sleep(POLL_INTERVAL);
         }
     }
+}
+
+/// Runs `spawn` with this process's standard handles not inheritable.
+///
+/// A Windows child inherits every inheritable handle of its parent, not only the ones
+/// given to it as stdio. The server would then keep the pipe `nudo` writes its output to
+/// open for as long as it runs, and whoever reads that pipe (a script, `nudo ls | more`, a
+/// test) would wait for the server to exit before it saw the end of the output. Best
+/// effort: a handle that cannot be changed is left as it is.
+#[cfg(windows)]
+fn without_inherited_stdio<T>(spawn: impl FnOnce() -> T) -> T {
+    use windows_sys::Win32::Foundation::{
+        GetHandleInformation, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation,
+    };
+    use windows_sys::Win32::System::Console::{
+        GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    };
+
+    let mut changed = Vec::new();
+    for id in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: `GetStdHandle`, `GetHandleInformation` and `SetHandleInformation` only
+        // read or flip a flag of a handle this process owns; an invalid one makes them
+        // fail, which is checked.
+        unsafe {
+            let handle = GetStdHandle(id);
+            let mut flags = 0;
+            if handle.is_null()
+                || handle == INVALID_HANDLE_VALUE
+                || GetHandleInformation(handle, &raw mut flags) == 0
+                || flags & HANDLE_FLAG_INHERIT == 0
+            {
+                continue;
+            }
+            if SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) != 0 {
+                changed.push(handle);
+            }
+        }
+    }
+    let spawned = spawn();
+    for handle in changed {
+        // SAFETY: as above; the handle was valid a moment ago.
+        unsafe {
+            SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+        }
+    }
+    spawned
+}
+
+#[cfg(not(windows))]
+fn without_inherited_stdio<T>(spawn: impl FnOnce() -> T) -> T {
+    spawn()
 }
 
 /// What [`restart_local`] did to make the local nudod read the config again.

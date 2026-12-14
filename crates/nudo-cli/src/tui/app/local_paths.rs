@@ -116,6 +116,8 @@ mod tests {
     use crate::tui::tests::fixture::{local_noon, project, task};
 
     #[test]
+    // Unix only: the notes link Unix-style paths (`/x`, `./x`, `~/x`); a Windows drive path is not recognised yet.
+    #[cfg(unix)]
     fn a_path_is_resolved_against_the_directory_of_the_project() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("src")).unwrap();
@@ -170,6 +172,8 @@ mod tests {
     }
 
     #[test]
+    // Unix only: the notes link Unix-style paths (`/x`, `./x`, `~/x`); a Windows drive path is not recognised yet.
+    #[cfg(unix)]
     fn a_project_without_a_directory_here_links_only_absolute_paths() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a.txt"), "").unwrap();

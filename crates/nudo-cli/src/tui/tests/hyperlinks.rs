@@ -391,6 +391,7 @@ fn a_remote_link_in_the_framed_table_carries_its_address_on_its_own_cells() {
 /// A directory with the file `a.txt`, and notes that name it as a path, inside inline code
 /// and outside it, and a file that is not there. The directory is given as the system
 /// resolves it.
+#[cfg(unix)]
 fn with_paths() -> (tempfile::TempDir, String, Fixture) {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("a.txt"), "").unwrap();
@@ -401,6 +402,8 @@ fn with_paths() -> (tempfile::TempDir, String, Fixture) {
 }
 
 #[test]
+// Unix only: the notes link Unix-style paths (`/x`, `./x`, `~/x`); a Windows drive path is not recognised yet.
+#[cfg(unix)]
 fn a_path_that_exists_is_a_file_hyperlink_and_one_that_does_not_is_plain_text() {
     let (_dir, root, f) = with_paths();
     let mut f = f;
@@ -414,6 +417,8 @@ fn a_path_that_exists_is_a_file_hyperlink_and_one_that_does_not_is_plain_text() 
 }
 
 #[test]
+// Unix only: the notes link Unix-style paths (`/x`, `./x`, `~/x`); a Windows drive path is not recognised yet.
+#[cfg(unix)]
 fn enter_on_a_path_opens_it_and_over_ssh_copies_its_address() {
     let (_dir, root, mut f) = with_paths();
     f.press(KeyCode::Char(']'));

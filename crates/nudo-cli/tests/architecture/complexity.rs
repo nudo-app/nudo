@@ -83,6 +83,10 @@ fn measure() -> String {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "needs rust-code-analysis-cli, which only the Linux job installs; the check does not depend on the platform"
+)]
 fn functions_stay_within_the_cognitive_complexity_budget() {
     assert_no_violations(
         "cognitive complexity above 15 (rust-code-analysis)",

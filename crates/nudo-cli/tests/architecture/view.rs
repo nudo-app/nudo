@@ -100,7 +100,7 @@ fn tui_dirs() -> Vec<String> {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 let relative = path.strip_prefix(&root).unwrap();
-                found.push(relative.display().to_string());
+                found.push(relative.display().to_string().replace('\\', "/"));
                 pending.push(path);
             }
         }

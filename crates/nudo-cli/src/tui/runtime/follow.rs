@@ -86,7 +86,13 @@ mod tests {
         let BgMsg::Follow(identity) = place else {
             panic!("{place:?}");
         };
-        assert_eq!(identity.root, dir.canonicalize().unwrap());
+        // Project identity strips the `\\?\` prefix Windows' `canonicalize` adds.
+        let expected = if cfg!(windows) {
+            dir.clone()
+        } else {
+            dir.canonicalize().unwrap()
+        };
+        assert_eq!(identity.root, expected);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
