@@ -33,7 +33,7 @@ pub enum Channel {
 /// The channel of the running executable.
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn detect() -> Channel {
-    let exe = std::env::current_exe().ok();
+    let exe = std::env::current_exe().ok().map(|path| resolved(&path));
     let receipt = receipt_path(
         Os::current(),
         &|name| std::env::var_os(name),
@@ -41,6 +41,13 @@ pub fn detect() -> Channel {
     )
     .is_some_and(|path| path.is_file());
     classify(nudo_core::VERSION, exe.as_deref(), receipt)
+}
+
+/// The path with its symlinks followed, or as it is when that fails. `current_exe` does
+/// not follow them on macOS, and Homebrew links `bin/nudo` into the Cellar.
+#[cfg_attr(not(test), allow(dead_code))]
+fn resolved(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// The channel for a version, the executable's path and whether the receipt exists.
@@ -58,8 +65,7 @@ fn classify(version: &str, exe: Option<&Path>, receipt_exists: bool) -> Channel 
 }
 
 /// Whether a path has a `Cellar` directory in it, where Homebrew keeps its kegs. The
-/// path is not resolved: the `bin` symlink of a keg points into the Cellar, and
-/// `current_exe` already follows it on macOS and Linux.
+/// caller resolves symlinks first (`resolved`): `bin/nudo` links into the Cellar.
 #[cfg_attr(not(test), allow(dead_code))]
 fn is_under_cellar(path: &Path) -> bool {
     path.components()
@@ -246,6 +252,30 @@ mod tests {
             receipt_path(Os::Windows, &env(&[]), Some("/h".into())),
             None
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_into_the_cellar_resolves_to_homebrew() {
+        let dir = std::env::temp_dir().join(format!("nudo-channel-{}", std::process::id()));
+        let keg = dir.join("Cellar/nudo/0.2.0/bin");
+        std::fs::create_dir_all(&keg).unwrap();
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::write(keg.join("nudo"), "").unwrap();
+        let link = dir.join("bin/nudo");
+        std::os::unix::fs::symlink(keg.join("nudo"), &link).unwrap();
+        assert!(!is_under_cellar(&link));
+        assert_eq!(
+            classify(RELEASE, Some(&resolved(&link)), false),
+            Channel::Homebrew
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_path_that_cannot_be_resolved_is_kept() {
+        let path = Path::new("/no/such/place/nudo");
+        assert_eq!(resolved(path), path);
     }
 
     #[test]
