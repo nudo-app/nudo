@@ -4,7 +4,7 @@
 
 Install both binaries side by side and just use `nudo`. When the configured server is on this machine (the default, `http://127.0.0.1:7878`) and is not running, `nudo` starts `nudod` in the background and waits for it. The database lives in `~/.local/share/nudo/nudo.db` and the server log in `~/.local/state/nudo/nudod.log` (both follow `XDG_DATA_HOME` / `XDG_STATE_HOME`).
 
-`nudo stop` stops it (it starts again with the next command). To turn auto-start off, set `NUDO_AUTOSTART=0` or `autostart = false` in the config file. Moving to a server later is a matter of copying `nudo.db` there and pointing `NUDO_SERVER` at it.
+`nudo stop` stops it (it starts again with the next command). To turn auto-start off, set `NUDO_AUTOSTART=0` or `autostart = false` in the config file. To move to a server later, see [Move from local mode](#move-from-local-mode).
 
 ## Run the server
 
@@ -59,7 +59,7 @@ cp .env.example .env      # set NUDO_TOKEN (openssl rand -hex 24) and the rest
 docker compose up -d
 ```
 
-Released images are published on `ghcr.io/<owner>/nudod` (`:X.Y.Z` and `:latest`, amd64 only); see [docs/release.md](release.md).
+Released images are published on `ghcr.io/<owner>/nudod` (`:X.Y.Z` and `:latest`, amd64 and arm64); see [docs/release.md](release.md).
 
 The image has no `.git`, so the server's version has no commit unless the build gets it: `NUDO_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build`.
 
@@ -73,11 +73,42 @@ To publish it on the internet, with Tailscale Serve, Caddy or nginx in front and
 
 `scripts/docker-smoke.sh` builds the image and checks these permissions against a real Docker daemon (default user, `1000:1000`, `0:0`, an existing volume before and after the `chown`, and a named `/backups` volume). It removes everything it creates.
 
-Then point clients at it, for example in `~/.config/nudo/config.toml`:
+Then pair each device, as in [docs/deploy.md](deploy.md#pairing-devices): the server prints a single-use code and the admin token never leaves it.
+
+```sh
+docker compose exec nudod /nudod device add laptop --url http://my-server.tailnet.ts.net:7878
+nudo login http://my-server.tailnet.ts.net:7878 ABCD-EFGH     # on the new machine
+```
+
+Alternatively, for a script or a single machine, point the client at it with the admin token in `~/.config/nudo/config.toml`:
 
 ```toml
 server = "http://my-server.tailnet.ts.net:7878"
 token = "<the NUDO_TOKEN from .env>"
 ```
+
+### Move from local mode
+
+Do this before pairing any device: it replaces the server's database, and sessions and pairing codes live in it. Install `nudo` and the server from the same version.
+
+```sh
+# On the machine you used locally:
+nudo backup                     # prints "Saved <path>"; make no changes after this
+nudo stop
+scp <path> <server>:<repo>/backups/local.db   # or cp, on the same machine
+
+# On the server, in the repo:
+docker compose stop nudod
+docker run --rm --volumes-from "$(docker compose ps -aq nudod)" alpine sh -c \
+  'rm -f /data/nudo.db /data/nudo.db-wal /data/nudo.db-shm \
+   && cp /backups/local.db /data/nudo.db && chown 10001:10001 /data/nudo.db \
+   && rm /backups/local.db'
+docker compose start nudod
+```
+
+- `nudo backup` makes a self-contained, verified copy; copying the live `nudo.db` would miss what is still in its `-wal` file. `docker compose cp` does not work here: it creates files as root, and the image has no shell to `chown` them.
+- `chown` takes the `NUDO_USER` from `.env` (`10001:10001` is the default). `./backups` is `NUDO_BACKUP_PATH`; if you changed it, put the copy in that folder.
+- The local database stays in `~/.local/share/nudo/`, and `nudo` stops starting a local server once `nudo login` points at another one.
+- On the same machine, run `nudo stop` first: the local server and Docker both default to `127.0.0.1:7878`.
 
 `nudo stop` cannot stop a server in a container; use `docker compose stop`.
