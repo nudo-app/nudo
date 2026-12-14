@@ -2,7 +2,7 @@
 
 ## Local mode (one machine, no server)
 
-Install both binaries side by side and just use `nudo`. When the configured server is on this machine (the default, `http://127.0.0.1:7878`) and is not running, `nudo` starts `nudod` in the background and waits for it. The database lives in `~/.local/share/nudo/nudo.db` and the server log in `~/.local/state/nudo/nudod.log` (both follow `XDG_DATA_HOME` / `XDG_STATE_HOME`).
+Install both binaries side by side and just use `nudo`. When the configured server is on this machine (the default, `http://127.0.0.1:7878`) and is not running, `nudo` starts `nudod` in the background and waits for it. The database lives in `~/.local/share/nudo/nudo.db` and the server log in `~/.local/state/nudo/nudod.log` (both follow `XDG_DATA_HOME` / `XDG_STATE_HOME`; on Windows they are in `%LOCALAPPDATA%\nudo`, see [configuration](configuration.md)).
 
 `nudo stop` stops it (it starts again with the next command). To turn auto-start off, set `NUDO_AUTOSTART=0` or `autostart = false` in the config file. Moving to a server later is a matter of copying `nudo.db` there and pointing `NUDO_SERVER` at it.
 
@@ -15,7 +15,7 @@ nudod --listen tailscale:7878 --token <secret>    # reachable over Tailscale
 
 | Option | Env var | Default | Meaning |
 |---|---|---|---|
-| `--db` | `NUDO_DB` | `$XDG_DATA_HOME/nudo/nudo.db` (usually `~/.local/share/nudo/nudo.db`) | SQLite file; created and migrated on start. The full path is logged at startup |
+| `--db` | `NUDO_DB` | `$XDG_DATA_HOME/nudo/nudo.db` (usually `~/.local/share/nudo/nudo.db`; on Windows `%LOCALAPPDATA%\nudo\nudo.db`) | SQLite file; created and migrated on start. The full path is logged at startup |
 | `--listen` | `NUDO_LISTEN` | `127.0.0.1:7878` | Address to bind. `tailscale:<port>` binds only to this machine's Tailscale IP |
 | `--token` | `NUDO_TOKEN` | none | If set (at least 32 characters, e.g. `openssl rand -hex 24`), every existing route except `/health` requires `Authorization: Bearer <token>`. Unknown paths and wrong methods answer 404/405 without it. Without a token, requests a web page could make are refused (see below) |
 | `--backup-enabled` | `NUDO_BACKUP_ENABLED` | `true` | Take automatic backups |
