@@ -6,7 +6,8 @@
 #
 #   NUDO_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build
 #
-# Point clients at it with NUDO_SERVER=http://<host>:7878 and the same NUDO_TOKEN.
+# Pair clients with `docker compose exec nudod /nudod device add <name> --url ...`
+# (see docs/deploy.md); the admin token stays on the server.
 
 services:
   nudod:

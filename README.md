@@ -35,7 +35,7 @@
 | Setup | Install the two binaries | Install them, run the server, pair each machine |
 | Data | `~/.local/share/nudo/nudo.db` | The server's database |
 
-You can start local and move to a server later: copy `nudo.db` there and point `nudo` at it.
+You can start local and move to a server later: see [Use a remote server](#use-a-remote-server).
 
 ## Install
 
@@ -70,28 +70,40 @@ More in [docs/cli.md](docs/cli.md), [docs/tui.md](docs/tui.md) and [docs/configu
 
 ## Use a remote server
 
-Run the server with Docker Compose:
+A server lets several machines, and the agents on them, share the same tasks. `nudod` runs in Docker on a machine that stays on, and every other machine pairs with it.
+
+**1. Start it**, from a clone of this repo (the first start builds the image, which takes a few minutes):
 
 ```sh
-cp .env.example .env      # set NUDO_TOKEN (openssl rand -hex 24) and the rest
+git clone https://github.com/nudo-app/nudo && cd nudo
+cp .env.example .env
+```
+
+In `.env`, set `NUDO_TOKEN` to the output of `openssl rand -hex 24`, and `NUDO_BIND` to the server's Tailscale IP (`tailscale ip -4`) so your other machines reach it. The other settings are optional ([docs/server.md](docs/server.md#run-with-docker)).
+
+```sh
 docker compose up -d
+curl http://<tailscale-ip>:7878/health     # {"status":"ok",...}
 ```
 
-Then point each client at it, in `~/.config/nudo/config.toml`:
+Without Tailscale, keep `NUDO_BIND=127.0.0.1` and put HTTPS in front, with Caddy or nginx: [docs/deploy.md](docs/deploy.md). Never publish the plain HTTP port on a public address.
 
-```toml
-server = "https://nudo.example.com"
-token = "<the NUDO_TOKEN from .env>"
-```
+**2. Bring your local tasks**, if you used nudo locally: follow [docs/server.md](docs/server.md#move-from-local-mode). Do it before pairing, because it replaces the server's database.
 
-Or pair a new machine with a single-use code, which keeps the admin token off it:
+**3. Pair each machine.** The server gives the code for the first one:
 
 ```sh
-nudo device add laptop                        # on a machine that already has access
-nudo login https://nudo.example.com ABCD-EFGH   # on the new machine
+docker compose exec nudod /nudod device add laptop --url http://<tailscale-ip>:7878
 ```
 
-[docs/server.md](docs/server.md) lists the server options and the Docker details. [docs/deploy.md](docs/deploy.md) shows how to publish it with Tailscale Serve, Caddy or nginx in front.
+On that machine, with `nudo` [installed](#install), run the line it prints. The code works once, for 10 minutes:
+
+```sh
+nudo login http://<tailscale-ip>:7878 ABCD-EFGH
+nudo ls --all
+```
+
+From then on, any paired machine adds the next one with `nudo device add <name>`, and the admin token never leaves the server. [docs/deploy.md](docs/deploy.md#pairing-devices) covers revoking devices and recovery.
 
 ## AI agents
 
