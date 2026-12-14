@@ -79,7 +79,7 @@ What follows, good and bad, including what is not built yet.
 | [0033](0033-tui-opens-web-links-on-a-plain-click.md) | The TUI opens web, mail and file links on a plain click | 2026-11-13 | Accepted; amends 0032; amended by 0108 and 0156 |
 | [0034](0034-remote-links-to-items-of-several-remotes.md) | Remote links: a task can be linked to items of several remotes | 2026-11-14 | Superseded by 0038 |
 | [0035](0035-tui-role-folders-are-layers.md) | The TUI's role folders are layers | 2026-11-15 | Accepted |
-| [0036](0036-tui-wheel-scrolls-and-click-selects.md) | The mouse is not the keyboard: the wheel scrolls and the click selects | 2026-11-15 | Accepted; amended by 0120 |
+| [0036](0036-tui-wheel-scrolls-and-click-selects.md) | The mouse is not the keyboard: the wheel scrolls and the click selects | 2026-11-15 | Accepted; amended by 0120 and 0159 |
 | [0037](0037-tui-scrollbars-drag-the-panel-they-scroll.md) | The TUI's scrollbars drag the panel they scroll | 2026-11-15 | Accepted; amended by 0113 |
 | [0038](0038-remote-links-named-by-the-forge.md) | Remote links: the forge names the repo, and a link keeps the remote's state | 2026-11-14 | Accepted, amended by 0039, 0046, 0072 and 0094 |
 | [0039](0039-remote-links-registration-idempotence-and-wrapping.md) | Remote links: when a source is registered, linking twice is a no-op, and one entry per link | 2026-11-15 | Accepted, amended by 0046 and 0094; amends 0038 |
@@ -202,3 +202,4 @@ What follows, good and bad, including what is not built yet.
 | [0156](0156-nudo-on-windows.md) | nudo runs on Windows: native paths, `explorer.exe`, a detached daemon and a Windows CI job | 2026-12-14 | Accepted (not implemented); amends 0033 and 0152 |
 | [0157](0157-the-factory-view-adds-no-tasks.md) | The factory view adds no tasks | 2026-12-14 | Accepted; amends 0097 |
 | [0158](0158-a-homebrew-tap.md) | A Homebrew tap: `nudo-app/homebrew-tap`, updated by the Release workflow with a fine-grained token | 2026-12-14 | Accepted; amends 0155 |
+| [0159](0159-a-click-in-the-detail-does-not-scroll-it.md) | A click in the detail does not scroll it | 2026-12-14 | Accepted; amends 0036 |

@@ -197,6 +197,39 @@ fn a_comment_highlighted_below_the_screen_comes_into_sight() {
 }
 
 #[test]
+fn a_click_on_the_body_of_a_tall_comment_does_not_move_the_detail() {
+    let mut f = fixture();
+    let long: Vec<String> = (1..=40).map(|i| format!("row {i}")).collect();
+    let ids = open_with_comments(&mut f, &[&long.join("\n\n")]);
+    render(&mut f.app, W, 20);
+    for _ in 0..4 {
+        press_drawn_at(&mut f.app, KeyCode::PageDown, 20);
+    }
+    let before = render(&mut f.app, W, 20);
+    let scroll = f.app.detail_scroll();
+    assert!(scroll > Some(0), "{before}");
+    let at = spots(&before, "row ")
+        .last()
+        .copied()
+        .expect("a row in sight");
+    click(&mut f.app, at);
+    render(&mut f.app, W, 20);
+    let after = render(&mut f.app, W, 20);
+    assert_eq!(
+        f.app.detail_comment().map(|c| c.id),
+        Some(ids[0]),
+        "{after}"
+    );
+    assert_eq!(f.app.detail_scroll(), scroll, "{after}");
+}
+
+fn press_drawn_at(app: &mut App, code: KeyCode, height: u16) {
+    render(app, W, height);
+    app.handle_key(key(code));
+    render(app, W, height);
+}
+
+#[test]
 fn a_click_on_a_comment_highlights_it_and_del_deletes_it_after_asking() {
     let mut f = fixture();
     let ids = open_with_comments(&mut f, &["first comment", "second comment"]);
@@ -644,7 +677,7 @@ fn a_comment_edited_in_the_editor_goes_to_the_server() {
     let mut app = session(&s);
     app.handle_key(key(KeyCode::Char('3')));
     app.handle_key(key(KeyCode::Right));
-    app.highlight_comment(Some(comment.id));
+    app.highlight_item(Some(DetailItem::Comment(comment.id)));
     let effect = app.handle_key(key(KeyCode::Char('e')));
     assert_eq!(
         effect,

@@ -238,6 +238,16 @@ impl Detail {
             open.reveal = item.is_some();
         }
     }
+
+    /// Highlights a comment or a link the reader clicked, which is already in sight: the
+    /// scroll stays where it is, so a comment taller than the panel is not placed from its
+    /// header (ADR 0159).
+    pub(super) fn highlight_in_sight(&mut self, item: DetailItem) {
+        if let Some(open) = &mut self.open {
+            open.item = Some(item);
+            open.reveal = false;
+        }
+    }
 }
 
 impl App {
@@ -292,9 +302,9 @@ impl App {
         self.detail.highlight(item);
     }
 
-    /// Highlights a comment of the open task, or nothing.
-    pub(in crate::tui) fn highlight_comment(&mut self, id: Option<CommentId>) {
-        self.detail.highlight(id.map(DetailItem::Comment));
+    /// Highlights an item of the open task that a click reached, without scrolling to it.
+    pub(in crate::tui) fn highlight_clicked(&mut self, item: DetailItem) {
+        self.detail.highlight_in_sight(item);
     }
 
     /// Picks `option` of the open question `question`, or takes the pick off when it was
@@ -435,6 +445,18 @@ mod tests {
         detail.highlight(None);
         assert!(!detail.reveal());
         assert_eq!(detail.comment(), None);
+    }
+
+    #[test]
+    fn a_clicked_comment_is_highlighted_without_a_reveal() {
+        let mut detail = Detail::default();
+        let comment = CommentId::now_v7();
+        detail.open(Some(TaskId::now_v7()));
+        detail.set_scroll(7);
+        detail.highlight_in_sight(DetailItem::Comment(comment));
+        assert_eq!(detail.item(), Some(DetailItem::Comment(comment)));
+        assert!(!detail.reveal());
+        assert_eq!(detail.scroll(), Some(7));
     }
 
     #[test]

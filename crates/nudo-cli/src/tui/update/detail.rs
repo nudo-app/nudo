@@ -331,36 +331,36 @@ pub(super) fn press_button(app: &mut App, task: TaskId, button: DetailButton) ->
             None
         }
         DetailButton::Edit(id) => {
-            app.highlight_comment(Some(id));
+            app.highlight_clicked(DetailItem::Comment(id));
             edit_comment(app, id)
         }
         DetailButton::Delete(id) => {
-            app.highlight_comment(Some(id));
+            app.highlight_clicked(DetailItem::Comment(id));
             ask_delete_comment(app, id);
             None
         }
         DetailButton::Reply(id) => {
-            app.highlight_comment(Some(id));
+            app.highlight_clicked(DetailItem::Comment(id));
             open_reply_input(app, id);
             None
         }
         DetailButton::Answer { question, option } => {
-            app.highlight_comment(Some(question));
+            app.highlight_clicked(DetailItem::Comment(question));
             app.pick_answer(question, usize::from(option));
             None
         }
         DetailButton::SendAnswer(question) => {
-            app.highlight_comment(Some(question));
+            app.highlight_clicked(DetailItem::Comment(question));
             super::answer::send(app, question)
         }
         DetailButton::DeleteDependency {
             task: waits,
             depends_on,
         } => {
-            app.highlight_item(Some(DetailItem::Dependency {
+            app.highlight_clicked(DetailItem::Dependency {
                 task: waits,
                 depends_on,
-            }));
+            });
             if let Some(open) = app.task(task).cloned() {
                 ask_delete_dependency(app, &open, waits, depends_on);
             }
