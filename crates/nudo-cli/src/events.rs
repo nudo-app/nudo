@@ -990,8 +990,15 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let server = format!("http://{}", listener.local_addr().unwrap());
         std::thread::spawn(move || {
-            use std::io::Write;
+            use std::io::{BufRead, BufReader, Write};
             let (mut conn, _) = listener.accept().unwrap();
+            // Read the request first: closing a socket with unread data resets the
+            // connection on Windows, which would look like an unreachable server.
+            let mut request = BufReader::new(conn.try_clone().unwrap());
+            let mut line = String::new();
+            while request.read_line(&mut line).unwrap() > 0 && line.trim_end() != "" {
+                line.clear();
+            }
             conn.write_all(b"not http\r\n\r\n").unwrap();
         });
         match connector(server, None, STREAM_MAX_AGE)().err() {

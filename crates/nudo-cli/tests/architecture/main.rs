@@ -58,7 +58,8 @@ fn rust_files(dir: &str) -> Vec<(String, String)> {
             if path.extension().is_some_and(|ext| ext == "rs") {
                 let src = fs::read_to_string(&path).unwrap();
                 let relative = path.strip_prefix(workspace_root()).unwrap_or(&path);
-                found.push((relative.display().to_string(), src));
+                // `/` on every platform: the checks and their allowlists spell paths with it.
+                found.push((relative.display().to_string().replace('\\', "/"), src));
             }
         }
     }

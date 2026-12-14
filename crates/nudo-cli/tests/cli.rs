@@ -5,7 +5,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
-use common::Env;
+use common::{Env, real};
 use nudo_core::api::CLIENT_HEADER;
 use nudo_core::model::{
     Comment, InitOutcome, LabelSummary, Project, ProjectSummary, SearchHit, Task, TaskLink,
@@ -329,7 +329,7 @@ fn projects_lists_paths_only_when_asked_and_always_in_json() {
     let env = Env::new();
     let dir = env.path("notes");
     env.ok(&dir, &["init"]);
-    let path = dir.canonicalize().unwrap().to_string_lossy().into_owned();
+    let path = real(&dir).to_string_lossy().into_owned();
 
     let line = format!("  {path}");
     assert!(!env.ok(&dir, &["projects"]).lines().any(|l| l == line));
@@ -369,7 +369,8 @@ fn init_in_a_repo_tells_which_projects_it_took_over() {
     let out = env.ok(&docs, &["init"]);
     assert!(out.contains("is a git repo"), "{out}");
     assert!(out.contains("global views"), "{out}");
-    assert!(out.contains("docs/notes"), "{out}");
+    let nested = Path::new("docs").join("notes");
+    assert!(out.contains(nested.to_str().unwrap()), "{out}");
 }
 
 #[test]
@@ -399,7 +400,7 @@ fn a_moved_directory_is_pointed_to_its_project_again() {
     assert!(env.ok(&new, &["projects"]).contains("(path missing"));
 
     let moved = env.json(&new, &["link", "NOTES"]);
-    assert_eq!(moved["key"], new.canonicalize().unwrap().to_str().unwrap());
+    assert_eq!(moved["key"], real(&new).to_str().unwrap());
 
     assert_eq!(titles(&env.json(&new, &["ls"])), ["idea"]);
     assert_eq!(env.json(&new, &["projects"])[0]["missing_path"], false);
@@ -638,7 +639,7 @@ fn link_asks_which_path_when_several_are_gone() {
     let err = env.fails(&here, &["link", "foo"]);
     assert!(err.contains("--from"), "{err}");
 
-    let gone = env.tmp.path().canonicalize().unwrap().join("first/foo");
+    let gone = real(env.tmp.path()).join("first").join("foo");
     env.ok(
         &here,
         &["link", "foo", "--from", &format!("{}/", gone.display())],
@@ -648,7 +649,7 @@ fn link_asks_which_path_when_several_are_gone() {
     // The name followed the directory.
     let err = env.fails(&here, &["link", "here", "--from", "/not/one/of/its/paths"]);
     assert!(err.contains("is not a path of"), "{err}");
-    let live = here.canonicalize().unwrap();
+    let live = real(&here);
     let err = env.fails(&here, &["link", "here", "--from", live.to_str().unwrap()]);
     assert!(err.contains("still exists"), "{err}");
 }
@@ -851,11 +852,11 @@ fn link_from_a_repo_with_a_remote_needs_a_server_that_knows_rekey() {
 
 /// Makes a plain-directory project as another machine would: it has a path there only.
 fn init_on_other_machine(env: &Env, root: &Path) -> Value {
-    let root = root.canonicalize().unwrap();
+    let root = real(root);
     let root = root.to_str().unwrap();
     let identity = serde_json::json!({
         "key": root,
-        "name": root.rsplit('/').next().unwrap(),
+        "name": root.rsplit(['/', '\\']).next().unwrap(),
         "kind": "dir",
         "root": root,
         "machine": "other-machine",
@@ -3044,6 +3045,7 @@ fn ok_in_tz(env: &Env, tz: &str, dir: &Path, args: &[&str]) -> String {
 /// (a Monday shows Friday and the weekend).
 const TUESDAY: &str = "2026-11-10";
 
+#[cfg(unix)]
 fn standup_in_tz(env: &Env, tz: &str, dir: &Path) -> Value {
     let args = ["standup", "--date", TUESDAY, "--json"];
     serde_json::from_str(&ok_in_tz(env, tz, dir, &args)).unwrap()
@@ -3062,6 +3064,8 @@ fn done_at_in_tz(env: &Env, tz: &str, dir: &Path, title: &str, at: &str) {
 }
 
 #[test]
+// Unix only: the test sets the time zone with `TZ`, which Windows does not read.
+#[cfg(unix)]
 fn standup_splits_tasks_by_the_client_s_dates_east_of_utc() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
@@ -3202,6 +3206,8 @@ fn standup_date_accepts_a_negative_relative_date_without_an_equals_sign() {
 }
 
 #[test]
+// Unix only: the test sets the time zone with `TZ`, which Windows does not read.
+#[cfg(unix)]
 fn standup_splits_tasks_by_the_client_s_dates_west_of_utc() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
@@ -3352,14 +3358,18 @@ fn control_characters_are_refused_with_their_own_code() {
     }
     assert_eq!(titles(&env.json(&repo, &["ls"])), ["fine"]);
 
-    // A directory with control characters in its name cannot become a project.
-    let dir = env.path("no\u{1b}[2Jtes");
-    let out = env.run(&dir, &["init", "--json"]);
-    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
-    assert_eq!(err["code"], "control_character");
-    let stderr = env.fails(&dir, &["init"]);
-    assert!(stderr.contains("a project name can't"), "{stderr}");
-    assert!(!stderr.contains('\u{1b}'), "{stderr:?}");
+    // A directory with control characters in its name cannot become a project. Unix
+    // only: Windows does not allow such a name, so there is no directory to try.
+    #[cfg(unix)]
+    {
+        let dir = env.path("no\u{1b}[2Jtes");
+        let out = env.run(&dir, &["init", "--json"]);
+        let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(err["code"], "control_character");
+        let stderr = env.fails(&dir, &["init"]);
+        assert!(stderr.contains("a project name can't"), "{stderr}");
+        assert!(!stderr.contains('\u{1b}'), "{stderr:?}");
+    }
 
     let spanish = run_in(&env, "es", &repo, &["add", hostile]);
     let stderr = String::from_utf8(spanish.stderr).unwrap();
@@ -3434,7 +3444,7 @@ fn text_stored_before_the_rule_prints_escaped_and_can_still_be_edited() {
 
 /// Runs `args` with a config file whose `themes` folder holds `files` (name, text).
 fn theme_cmd(env: &Env, files: &[(&str, &str)], args: &[&str]) -> std::process::Output {
-    let themes = env.tmp.path().join("conf/themes");
+    let themes = env.tmp.path().join("conf").join("themes");
     std::fs::create_dir_all(&themes).unwrap();
     for (name, text) in files {
         std::fs::write(themes.join(format!("{name}.toml")), text).unwrap();
@@ -3453,7 +3463,7 @@ fn theme_list_shows_the_embedded_and_the_user_themes() {
     let out = theme_cmd(&env, &files, &["theme", "list"]);
     assert!(out.status.success());
     let text = String::from_utf8(out.stdout).unwrap();
-    let themes = env.tmp.path().join("conf/themes");
+    let themes = env.tmp.path().join("conf").join("themes");
     let lines: Vec<&str> = text.lines().collect();
     // `default` and `mono`, the catalog's twenty and the user's two.
     assert_eq!(lines.len(), 22 + 1);
@@ -3554,7 +3564,7 @@ fn theme_show_tells_the_background_of_a_theme() {
     let out = show(&[("mono", mine)], &["mono"]);
     let json: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(json["source"], "user");
-    let path = env.tmp.path().join("conf/themes/mono.toml");
+    let path = env.tmp.path().join("conf").join("themes").join("mono.toml");
     assert_eq!(json["path"], path.to_str().unwrap());
     assert_eq!(json["background"], "fafafa");
     assert_eq!(json["light"], true);
@@ -4448,6 +4458,8 @@ fn stages_need_a_server_that_knows_them() {
 }
 
 #[test]
+// Unix only: it interrupts `nudo watch` with `kill -INT`, and Windows has no such signal.
+#[cfg(unix)]
 fn watch_comments_prints_a_line_for_each_new_comment_and_ends_with_success_on_ctrl_c() {
     use std::io::{BufRead, BufReader};
     use std::process::Stdio;

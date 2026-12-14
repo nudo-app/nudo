@@ -244,6 +244,10 @@ fn backup_suggests_cloud_folders_and_config_restarts_the_server() {
         let out = server
             .apply(&mut env.cmd(&repo, args))
             .env("HOME", &home)
+            // The same places on Windows, where the paths come from these instead.
+            .env("USERPROFILE", &home)
+            .env("APPDATA", home.join(".config"))
+            .env("LOCALAPPDATA", home.join(".local/share"))
             .env_remove("NUDO_CONFIG")
             .env_remove("XDG_DATA_HOME")
             .env_remove("XDG_STATE_HOME")
@@ -254,7 +258,8 @@ fn backup_suggests_cloud_folders_and_config_restarts_the_server() {
             "{args:?}: {}",
             String::from_utf8_lossy(&out.stderr)
         );
-        String::from_utf8(out.stdout).unwrap()
+        // Paths are shown with `\\` on Windows; the checks below spell them with `/`.
+        String::from_utf8(out.stdout).unwrap().replace('\\', "/")
     };
 
     nudo(&["add", "keep me safe"]);

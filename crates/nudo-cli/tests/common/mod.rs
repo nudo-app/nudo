@@ -150,6 +150,9 @@ impl Env {
             .env_remove("LC_MESSAGES")
             .env_remove("LANG")
             .env_remove("XDG_CONFIG_HOME")
+            // A home that contains no test path, so none is shown as `~/...`.
+            .env("HOME", self.tmp.path().join("no-home"))
+            .env("USERPROFILE", self.tmp.path().join("no-home"))
             .env("XDG_DATA_HOME", self.tmp.path().join("data"))
             .env("XDG_STATE_HOME", self.tmp.path().join("state"));
         match &self.token {
@@ -207,4 +210,13 @@ async fn fail_project_paths(
         return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
     next.run(request).await
+}
+
+/// The canonical path, without the `\\?\` prefix Windows adds (project identity strips it).
+pub fn real(path: &Path) -> PathBuf {
+    let canonical = path.canonicalize().unwrap();
+    match canonical.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+        Some(plain) => plain.into(),
+        None => canonical,
+    }
 }

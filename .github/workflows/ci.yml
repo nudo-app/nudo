@@ -186,11 +186,10 @@ jobs:
       - name: Doctests
         run: cargo test --workspace --all-features --locked --doc
 
-  # Windows (ADR 0156): informational for now. It is not in check's needs, so a
-  # red run does not block a merge; it joins the gate once the tests pass there.
-  # Same shape as the rust job, without the format, compose, coverage and
-  # doctest steps (they do not depend on the platform). `bash` as the shell so
-  # that the steps read like the Linux ones.
+  # Windows (ADR 0156): required, it is in check's needs. Same shape as the rust
+  # job, without the format, compose, coverage and doctest steps (they do not
+  # depend on the platform). `bash` as the shell so that the steps read like the
+  # Linux ones.
   windows:
     needs: changes
     if: github.event_name != 'schedule' && needs.changes.outputs.rust == 'true'
@@ -223,7 +222,7 @@ jobs:
       # Runs even when clippy is red, so that one run reports both.
       - name: Tests
         if: ${{ !cancelled() }}
-        # A hanging test (see #19) must not hold the job for the whole timeout.
+        # A hanging test must not hold the job for the whole timeout.
         timeout-minutes: 15
         run: cargo test --workspace --all-features --locked --no-fail-fast
 
@@ -379,17 +378,17 @@ jobs:
   # skipped reports no status, so this one always runs and decides: skipped is
   # fine (that stack did not change), failed or cancelled is not.
   check:
-    needs: [changes, rust, flutter, pr-text]
+    needs: [changes, rust, windows, flutter, pr-text]
     if: always() && github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every job that ran passed
         env:
-          RESULTS: ${{ needs.changes.result }} ${{ needs.rust.result }} ${{ needs.flutter.result }} ${{ needs.pr-text.result }}
+          RESULTS: ${{ needs.changes.result }} ${{ needs.rust.result }} ${{ needs.windows.result }} ${{ needs.flutter.result }} ${{ needs.pr-text.result }}
         run: |
           set -eu
-          echo "changes rust flutter pr-text: $RESULTS"
+          echo "changes rust windows flutter pr-text: $RESULTS"
           for r in $RESULTS; do
             case $r in failure | cancelled) exit 1 ;; esac
           done

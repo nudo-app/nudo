@@ -5,6 +5,7 @@
 use std::io::Write;
 use std::path::Path;
 use std::process::Command as Process;
+#[cfg(unix)]
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -220,6 +221,8 @@ pub(in crate::tui) fn edit_in_editor(
     let _ = writeln!(std::io::stdout().lock(), "{}", target.notice);
     let status = editor_command(&editor, &path).status();
     let _ = enable_raw_mode();
+    // Only has a `Drop` on unix; the guard is empty elsewhere.
+    #[cfg_attr(not(unix), allow(clippy::drop_non_drop))]
     drop(quiet);
     let _ = execute!(
         std::io::stdout(),
@@ -291,8 +294,8 @@ mod notes_file_tests {
     use std::path::Path;
 
     #[cfg(unix)]
-    use super::editor_command;
-    use super::{editor_from, notes_builder, notes_file};
+    use super::{editor_command, notes_builder};
+    use super::{editor_from, notes_file};
 
     fn name(path: &Path) -> &str {
         path.file_name().unwrap().to_str().unwrap()

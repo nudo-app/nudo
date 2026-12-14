@@ -464,11 +464,7 @@ fn paths_below(
     kind: Option<ProjectKind>,
 ) -> Result<Vec<String>> {
     let path = root.to_string_lossy();
-    let prefix = if path.ends_with('/') {
-        path.to_string()
-    } else {
-        format!("{path}/")
-    };
+    let prefix = below_prefix(&path);
     let paths = conn
         .prepare(
             "SELECT pp.path FROM project_paths pp
@@ -483,6 +479,22 @@ fn paths_below(
         )?
         .collect::<rusqlite::Result<Vec<String>>>()?;
     Ok(paths)
+}
+
+/// What a path below `path` starts with: `path` and a separator, the one the stored paths
+/// use. A Windows path has `\\` and no `/`; anything else is a Unix path, whose last
+/// component may end in a literal backslash.
+fn below_prefix(path: &str) -> String {
+    let separator = if path.contains('\\') && !path.contains('/') {
+        '\\'
+    } else {
+        '/'
+    };
+    if path.ends_with(separator) {
+        path.to_string()
+    } else {
+        format!("{path}{separator}")
+    }
 }
 
 /// Fails if a git repo project contains `path`, however far up.
@@ -560,13 +572,20 @@ fn record_path_and_aliases(
 /// Before a repo project's key is replaced: a remote key stays as an alias, so clones that
 /// still have it find the project. A path key is only where the repo was, not what it is.
 fn keep_old_key_as_alias(conn: &Connection, project: &Project) -> Result<()> {
-    if project.kind == ProjectKind::Git && !Path::new(&project.key).is_absolute() {
+    if project.kind == ProjectKind::Git && !is_path_key(&project.key) {
         conn.execute(
             "INSERT OR IGNORE INTO project_keys (key, project_id) VALUES (?1, ?2)",
             params![project.key, project.id],
         )?;
     }
     Ok(())
+}
+
+/// Whether `key` is a directory path (Unix, Windows drive or UNC) and not a remote key.
+/// Whatever this server's own platform: the key comes from the client's machine.
+fn is_path_key(key: &str) -> bool {
+    let drive = matches!(key.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
+    key.starts_with(['/', '\\']) || drive || Path::new(key).is_absolute()
 }
 
 /// Every key of an identity, the main one first.
@@ -585,7 +604,27 @@ pub(super) fn project_by_any_key(conn: &Connection, key: &str) -> Result<Option<
 
 #[cfg(test)]
 mod tests {
-    use super::followed_name;
+    use super::{below_prefix, followed_name, is_path_key};
+
+    #[test]
+    fn path_keys_are_told_from_remote_keys_on_any_platform() {
+        for path in ["/src/foo", r"C:\x", "c:/x", r"\\host\share", r"\x"] {
+            assert!(is_path_key(path), "{path}");
+        }
+        for remote in ["forgejo.example.com/xleon/foo", ""] {
+            assert!(!is_path_key(remote), "{remote:?}");
+        }
+    }
+
+    #[test]
+    fn what_is_below_a_path_starts_with_its_own_separator() {
+        assert_eq!(below_prefix("/x"), "/x/");
+        assert_eq!(below_prefix("/x/"), "/x/");
+        assert_eq!(below_prefix(r"C:\repos\a"), r"C:\repos\a\");
+        assert_eq!(below_prefix(r"C:\repos\a\"), r"C:\repos\a\");
+        // A Unix path whose last component ends in a backslash gets a `/` as before.
+        assert_eq!(below_prefix(r"/w\"), r"/w\/");
+    }
 
     #[test]
     fn a_derived_name_follows_and_one_set_by_hand_stays() {
