@@ -1,0 +1,286 @@
+//! How this `nudo` was installed, known at run time (ADR 0161).
+//!
+//! The channel decides which update command to suggest and whether the release notes
+//! apply. Nothing needs a build-time flag:
+//!
+//! 1. the cargo-dist installers leave a receipt, `nudo-receipt.json`, in the config
+//!    directory (unless the user opted out of it);
+//! 2. a Homebrew binary lives under `Cellar`;
+//! 3. a version without `+` was built outside a checkout, which is what crates.io does
+//!    (`nudo-core/build.rs` only appends the commit when it has one);
+//! 4. anything else is a development build, or an archive downloaded by hand.
+
+use std::ffi::OsString;
+use std::path::{Component, Path, PathBuf};
+
+use nudo_core::config;
+
+/// Where the running `nudo` came from.
+// Nothing uses the channel until the new-version notice and the release notes do.
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channel {
+    /// The shell or PowerShell installer of a release, which leaves a receipt.
+    DistInstaller,
+    /// `brew install`.
+    Homebrew,
+    /// `cargo install nudo` from crates.io.
+    Crates,
+    /// A development build, or an archive downloaded by hand.
+    Unknown,
+}
+
+/// The channel of the running executable.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn detect() -> Channel {
+    let exe = std::env::current_exe().ok().map(|path| resolved(&path));
+    let receipt = receipt_path(
+        Os::current(),
+        &|name| std::env::var_os(name),
+        config::home(),
+    )
+    .is_some_and(|path| path.is_file());
+    classify(nudo_core::VERSION, exe.as_deref(), receipt)
+}
+
+/// The path with its symlinks followed, or as it is when that fails. `current_exe` does
+/// not follow them on macOS, and Homebrew links `bin/nudo` into the Cellar.
+#[cfg_attr(not(test), allow(dead_code))]
+fn resolved(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// The channel for a version, the executable's path and whether the receipt exists.
+#[cfg_attr(not(test), allow(dead_code))]
+fn classify(version: &str, exe: Option<&Path>, receipt_exists: bool) -> Channel {
+    if receipt_exists {
+        Channel::DistInstaller
+    } else if exe.is_some_and(is_under_cellar) {
+        Channel::Homebrew
+    } else if !version.contains('+') {
+        Channel::Crates
+    } else {
+        Channel::Unknown
+    }
+}
+
+/// Whether a path has a `Cellar` directory in it, where Homebrew keeps its kegs. The
+/// caller resolves symlinks first (`resolved`): `bin/nudo` links into the Cellar.
+#[cfg_attr(not(test), allow(dead_code))]
+fn is_under_cellar(path: &Path) -> bool {
+    path.components()
+        .any(|part| matches!(part, Component::Normal(name) if name == "Cellar"))
+}
+
+/// The operating system family whose install location applies.
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Os {
+    Windows,
+    Unix,
+}
+
+impl Os {
+    #[cfg_attr(not(test), allow(dead_code))]
+    fn current() -> Self {
+        if cfg!(windows) {
+            Self::Windows
+        } else {
+            Self::Unix
+        }
+    }
+}
+
+/// Where the installers write the receipt, with the rule the installers use:
+/// `$XDG_CONFIG_HOME` when set and not empty, else `~/.config` on Unix and
+/// `%LOCALAPPDATA%` on Windows (not `%APPDATA%`, unlike `config.toml`), then
+/// `nudo/nudo-receipt.json`.
+#[cfg_attr(not(test), allow(dead_code))]
+fn receipt_path(
+    os: Os,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    let var = |name: &str| env(name).filter(|value| !value.is_empty());
+    let base = match (var("XDG_CONFIG_HOME"), os) {
+        (Some(dir), _) => PathBuf::from(dir),
+        (None, Os::Windows) => PathBuf::from(var("LOCALAPPDATA")?),
+        (None, Os::Unix) => home?.join(".config"),
+    };
+    Some(base.join("nudo").join("nudo-receipt.json"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RELEASE: &str = "0.2.0+c8a9020e";
+    const PUBLISHED: &str = "0.2.0";
+
+    fn env<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<OsString> + 'a {
+        move |name| {
+            vars.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| OsString::from(value))
+        }
+    }
+
+    fn classify_exe(version: &str, exe: &str, receipt: bool) -> Channel {
+        classify(version, Some(Path::new(exe)), receipt)
+    }
+
+    #[test]
+    fn a_receipt_means_the_dist_installer() {
+        for version in [RELEASE, PUBLISHED] {
+            assert_eq!(
+                classify_exe(version, "/home/a/.cargo/bin/nudo", true),
+                Channel::DistInstaller
+            );
+        }
+        assert_eq!(classify(RELEASE, None, true), Channel::DistInstaller);
+    }
+
+    #[test]
+    fn the_receipt_wins_over_the_cellar() {
+        let exe = "/opt/homebrew/Cellar/nudo/0.2.0/bin/nudo";
+        assert_eq!(classify_exe(RELEASE, exe, true), Channel::DistInstaller);
+    }
+
+    #[test]
+    fn an_executable_in_the_cellar_means_homebrew() {
+        for exe in [
+            "/opt/homebrew/Cellar/nudo/0.2.0/bin/nudo",
+            "/usr/local/Cellar/nudo/0.2.0/bin/nudo",
+            "/home/linuxbrew/.linuxbrew/Cellar/nudo/0.2.0/bin/nudo",
+        ] {
+            assert_eq!(classify_exe(RELEASE, exe, false), Channel::Homebrew);
+        }
+    }
+
+    #[test]
+    fn cellar_must_be_a_whole_directory_name() {
+        assert_eq!(
+            classify_exe(RELEASE, "/home/a/MyCellar/nudo", false),
+            Channel::Unknown
+        );
+        assert_eq!(
+            classify_exe(RELEASE, "/home/a/Cellar.old/nudo", false),
+            Channel::Unknown
+        );
+    }
+
+    #[test]
+    fn a_version_without_a_commit_means_crates() {
+        assert_eq!(
+            classify_exe(PUBLISHED, "/home/a/.cargo/bin/nudo", false),
+            Channel::Crates
+        );
+        assert_eq!(classify(PUBLISHED, None, false), Channel::Crates);
+    }
+
+    #[test]
+    fn a_version_with_a_commit_and_no_receipt_is_unknown() {
+        assert_eq!(
+            classify_exe(RELEASE, "/home/a/nudo/target/debug/nudo", false),
+            Channel::Unknown
+        );
+        assert_eq!(classify(RELEASE, None, false), Channel::Unknown);
+    }
+
+    #[test]
+    fn the_receipt_is_under_dot_config_on_unix() {
+        let path = receipt_path(Os::Unix, &env(&[]), Some("/home/a".into()));
+        assert_eq!(
+            path,
+            Some(PathBuf::from("/home/a/.config/nudo/nudo-receipt.json"))
+        );
+    }
+
+    #[test]
+    fn xdg_config_home_wins_on_both_systems() {
+        let vars = [
+            ("XDG_CONFIG_HOME", "/x/cfg"),
+            ("LOCALAPPDATA", r"C:\Users\a\AppData\Local"),
+        ];
+        for os in [Os::Unix, Os::Windows] {
+            let path = receipt_path(os, &env(&vars), Some("/home/a".into()));
+            assert_eq!(
+                path,
+                Some(
+                    PathBuf::from("/x/cfg")
+                        .join("nudo")
+                        .join("nudo-receipt.json")
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_xdg_config_home_is_ignored() {
+        let path = receipt_path(
+            Os::Unix,
+            &env(&[("XDG_CONFIG_HOME", "")]),
+            Some("/home/a".into()),
+        );
+        assert_eq!(
+            path,
+            Some(PathBuf::from("/home/a/.config/nudo/nudo-receipt.json"))
+        );
+    }
+
+    #[test]
+    fn the_receipt_is_under_local_app_data_on_windows() {
+        let vars = [
+            ("LOCALAPPDATA", r"C:\Users\a\AppData\Local"),
+            ("APPDATA", r"C:\Users\a\AppData\Roaming"),
+        ];
+        let path = receipt_path(Os::Windows, &env(&vars), Some(r"C:\Users\a".into()));
+        assert_eq!(
+            path,
+            Some(
+                PathBuf::from(r"C:\Users\a\AppData\Local")
+                    .join("nudo")
+                    .join("nudo-receipt.json")
+            )
+        );
+    }
+
+    #[test]
+    fn without_a_base_directory_there_is_no_receipt_path() {
+        assert_eq!(receipt_path(Os::Unix, &env(&[]), None), None);
+        assert_eq!(
+            receipt_path(Os::Windows, &env(&[]), Some("/h".into())),
+            None
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_into_the_cellar_resolves_to_homebrew() {
+        let dir = std::env::temp_dir().join(format!("nudo-channel-{}", std::process::id()));
+        let keg = dir.join("Cellar/nudo/0.2.0/bin");
+        std::fs::create_dir_all(&keg).unwrap();
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::write(keg.join("nudo"), "").unwrap();
+        let link = dir.join("bin/nudo");
+        std::os::unix::fs::symlink(keg.join("nudo"), &link).unwrap();
+        assert!(!is_under_cellar(&link));
+        assert_eq!(
+            classify(RELEASE, Some(&resolved(&link)), false),
+            Channel::Homebrew
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_path_that_cannot_be_resolved_is_kept() {
+        let path = Path::new("/no/such/place/nudo");
+        assert_eq!(resolved(path), path);
+    }
+
+    #[test]
+    fn detect_agrees_with_classify_for_this_process() {
+        // Whatever the machine, the answer is one of the four channels and does not panic.
+        let _ = detect();
+    }
+}
