@@ -625,6 +625,16 @@ tui-help-group-general = 全般
 tui-help-hint = esc で閉じる
 # Keys at the foot of the help popup when it scrolls.
 tui-help-hint-scroll = ↑↓ でスクロール · esc で閉じる
+# Heading of the release notes popup after an update. $version is the version, such as 0.3.0.
+tui-news-heading = v{ $version } の新機能
+# Heading of the release notes popup when it tells about several versions, each under its own number.
+tui-news-heading-many = 新機能
+# Keys at the foot of the release notes popup when everything fits.
+tui-news-hint = enter OK
+# Keys at the foot of the release notes popup when it scrolls.
+tui-news-hint-scroll = ↑↓ でスクロール · enter OK
+# Release notes popup, opened with `w`, when no version has notes yet.
+tui-news-empty = 表示できる内容はまだありません。
 
 ## TUI: key hints in the footer
 
@@ -686,6 +696,8 @@ tui-help-cycle-done = 完了済み：今日/昨日、すべて、なし…
 tui-help-factory = ファクトリービュー：ステージ別にタスクをグループ化
 tui-help-search = 検索（サイドバー：プロジェクト、esc で解除）
 tui-help-help = ヘルプ
+# Help popup: `w` shows what changed in the latest version.
+tui-help-news = 新機能
 tui-help-sidebar = サイドバーの表示 / 非表示
 tui-help-maximize = パネルを全画面表示 / 戻す
 tui-help-ids = タスク ID の表示 / 非表示

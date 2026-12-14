@@ -7,7 +7,7 @@ A `v*` tag launches two independent workflows:
 
 ## Cut a release
 
-1. Open a PR that bumps `[workspace.package] version` in `Cargo.toml` (and `Cargo.lock`), and merge it.
+1. Open a PR that bumps `[workspace.package] version` in `Cargo.toml` (and `Cargo.lock`) and writes the release notes, and merge it. The notes are what a user notices in the TUI, a few entries at most: for each, the messages `news-<x>-<y>-<z>-<n>-title` and `-body` in **every** catalog of `crates/nudo-cli/i18n/` (a title and one or two lines), and the version's row in `RELEASES` in `crates/nudo-cli/src/tui/shared/news.rs`, newest first ([ADR 0162](adr/0162-release-notes-live-in-the-catalogs-and-show-once-in-the-tui.md)). A test fails when a catalog lacks a key. A version with nothing to say has no row.
 2. Tag the merge commit and push the tag:
 
    ```sh

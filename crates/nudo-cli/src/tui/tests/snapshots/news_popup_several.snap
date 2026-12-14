@@ -1,0 +1,34 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "100x30: the notes of two skipped versions, newest first, each under its number"
+---
+| ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
+|                                                                                                    |
+|╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     │|
+|│  ╵╵ ╰╯ └╯ ╰╯                 │▐  ○ late one                                                      │|
+|│  vx.y.z                                                                                          │|
+|│  ● host:7878        What's new                                           esc                     │|
+|│───────────────────                                                                               │|
+|│  Today              v0.4.0                                                                     ⏶ │|
+|│  Upcoming                                                                                        │|
+|│  All                Search finds tasks as you type                                               │|
+|│───────────────────  The list narrows down on every key, without waiting for                      │|
+|│  Inbox              the server.                                                                  │|
+|│───────────────────                                                                               │|
+|│▌ nudo               Dependencies show in the list                                                │|
+|│  other              A task that waits for another shows it beside its title.                     │|
+|│                                                                                                  │|
+|│                     v0.3.0                                                                       │|
+|│                                                                                                  │|
+|│                     Colours for labels                                                           │|
+|│                     Pick one with `c` in the Labels tab of the dashboard.                        │|
+|│                                                                                                  │|
+|│                     enter ok                                                                     │|
+|│                                                                                                  │|
+|│                              ││                                                                  │|
+|│                              ││                                                                  │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes  del delete  ? help                         |
+|                                                                                                    |

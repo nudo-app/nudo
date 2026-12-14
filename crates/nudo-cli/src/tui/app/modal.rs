@@ -13,6 +13,7 @@ use crate::tui::components::color_picker::ColorPicker;
 use crate::tui::components::confirm::{self, Confirm};
 use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::LabelPicker;
+use crate::tui::components::news::News;
 use crate::tui::components::picker::Picker;
 use crate::tui::components::text_input::{Count, TextInput};
 use crate::tui::shared::effect::Effect;
@@ -365,6 +366,8 @@ pub enum Modal {
     Confirm(Confirm<Effect>),
     /// The keys, scrolled while they do not fit.
     Help(Help),
+    /// What changed in the versions installed since the last run.
+    News(News),
     /// Choosing a project by typing part of its name.
     Pick(Picker),
     /// Choosing the labels of a task.
@@ -385,11 +388,12 @@ pub enum Modal {
 }
 
 impl Modal {
-    /// Whether it is a popup over the panels: the help or a picker.
+    /// Whether it is a popup over the panels: the help, the release notes or a picker.
     pub fn is_popup(&self) -> bool {
         matches!(
             self,
             Self::Help(_)
+                | Self::News(_)
                 | Self::Pick(_)
                 | Self::Labels(_)
                 | Self::AddLabels { .. }
@@ -475,7 +479,7 @@ impl App {
             Modal::None => {
                 self.key_action(key).is_some_and(Action::may_write) || self.enter_sends_answer(key)
             }
-            Modal::Help(_) | Modal::SidebarSearch(_) => false,
+            Modal::Help(_) | Modal::News(_) | Modal::SidebarSearch(_) => false,
             Modal::Input(input) => input.may_write(key),
             Modal::Pick(_) => key.code == KeyCode::Enter,
             Modal::Labels(picker) | Modal::AddLabels { picker, .. } => picker.may_write(key),

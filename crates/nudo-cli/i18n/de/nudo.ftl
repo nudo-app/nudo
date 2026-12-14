@@ -661,6 +661,16 @@ tui-help-group-general = Allgemein
 tui-help-hint = esc schließen
 # Keys at the foot of the help popup when it scrolls.
 tui-help-hint-scroll = ↑↓ scrollen · esc schließen
+# Heading of the release notes popup after an update. $version is the version, such as 0.3.0.
+tui-news-heading = Neu in v{ $version }
+# Heading of the release notes popup when it tells about several versions, each under its own number.
+tui-news-heading-many = Was ist neu
+# Keys at the foot of the release notes popup when everything fits.
+tui-news-hint = enter ok
+# Keys at the foot of the release notes popup when it scrolls.
+tui-news-hint-scroll = ↑↓ scrollen · enter ok
+# Release notes popup, opened with `w`, when no version has notes yet.
+tui-news-empty = Noch nichts anzuzeigen.
 
 ## TUI: key hints in the footer
 
@@ -722,6 +732,8 @@ tui-help-cycle-done = Erledigt: heute/gestern, alle, keine…
 tui-help-factory = Fabrikansicht: Aufgaben nach Phase gruppiert
 tui-help-search = Suchen (Seitenleiste: Projekte; esc leert)
 tui-help-help = Hilfe
+# Help popup: `w` shows what changed in the latest version.
+tui-help-news = Neuigkeiten
 tui-help-sidebar = Seitenleiste ein- / ausblenden
 tui-help-maximize = Panel im Vollbild / zurück
 tui-help-ids = Aufgaben-IDs anzeigen / ausblenden

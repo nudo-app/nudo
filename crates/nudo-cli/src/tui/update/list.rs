@@ -98,8 +98,8 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             .load_state()
             .is_failed()
             .then_some(Effect::Reload),
-        Quit | Back | ToggleSidebar | Maximize | ToggleIds | Help | FocusLeft | FocusRight
-        | FollowLink => {
+        Quit | Back | ToggleSidebar | Maximize | ToggleIds | Help | WhatsNew | FocusLeft
+        | FocusRight | FollowLink => {
             panel_key(app, action);
             None
         }
@@ -358,6 +358,7 @@ fn panel_key(app: &mut App, action: Action) {
         Action::Maximize => app.toggle_maximized(),
         Action::ToggleIds => app.toggle_ids(),
         Action::Help => app.open(Modal::Help(Help::default())),
+        Action::WhatsNew => app.open_news(),
         Action::FocusLeft => {
             // Too narrow for its column, it takes the whole width, which leaves the
             // saved choice as it is.

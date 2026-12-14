@@ -40,6 +40,13 @@ pub(super) fn draw_popup(
                 ..base(drawn.popup, 0)
             })
         }
+        Modal::News(news) => {
+            let drawn = news.render(screen, frame.buffer_mut(), theme);
+            Some(PopupDrawn {
+                scroll: Some(PopupScroll::News(drawn.scroll)),
+                ..base(drawn.popup, 0)
+            })
+        }
         Modal::Pick(pick) => {
             let room = pick.room(screen, preview);
             let (first, area) = pick.render(frame, room, theme);

@@ -625,6 +625,16 @@ tui-help-group-general = 通用
 tui-help-hint = esc 关闭
 # Keys at the foot of the help popup when it scrolls.
 tui-help-hint-scroll = ↑↓ 滚动 · esc 关闭
+# Heading of the release notes popup after an update. $version is the version, such as 0.3.0.
+tui-news-heading = v{ $version } 的新功能
+# Heading of the release notes popup when it tells about several versions, each under its own number.
+tui-news-heading-many = 新功能
+# Keys at the foot of the release notes popup when everything fits.
+tui-news-hint = enter 确定
+# Keys at the foot of the release notes popup when it scrolls.
+tui-news-hint-scroll = ↑↓ 滚动 · enter 确定
+# Release notes popup, opened with `w`, when no version has notes yet.
+tui-news-empty = 暂无可显示的内容。
 
 ## TUI: key hints in the footer
 
@@ -686,6 +696,8 @@ tui-help-cycle-done = 已完成：今天/昨天、全部、无…
 tui-help-factory = 工厂视图：按阶段分组任务
 tui-help-search = 搜索（侧栏：项目；esc 清除）
 tui-help-help = 帮助
+# Help popup: `w` shows what changed in the latest version.
+tui-help-news = 新功能
 tui-help-sidebar = 显示 / 隐藏侧栏
 tui-help-maximize = 面板全屏 / 还原
 tui-help-ids = 显示 / 隐藏任务 ID

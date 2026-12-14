@@ -108,6 +108,8 @@ actions! {
     /// Opens the project dashboard over the whole screen.
     Dashboard,
     Help,
+    /// Shows what changed in the latest version.
+    WhatsNew,
 }
 
 /// Every action has exactly one row in [`BINDINGS`], and the rows are the only place where
@@ -305,6 +307,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('?'), Char('h')], Help, Writes::No)
         .help("? | h", || fl!("tui-help-help"))
         .hint("?", || fl!("tui-hint-help")),
+    bind(&[Char('w')], WhatsNew, Writes::No).help("w", || fl!("tui-help-news")),
 ];
 
 /// The footer hints, left to right; a narrow footer drops them from the right.
@@ -391,7 +394,7 @@ pub const HELP: &[HelpGroup] = &[
     },
     HelpGroup {
         title: || fl!("tui-help-group-general"),
-        actions: &[Help, Quit],
+        actions: &[Help, WhatsNew, Quit],
     },
 ];
 
