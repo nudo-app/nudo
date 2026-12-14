@@ -10,3 +10,6 @@ services:
     # Replaces the image of compose.yaml, so the local build never takes the name of the
     # published one.
     image: nudod:local
+    # Always build, never pull: without it, `up` without `--build` first tries to pull
+    # nudod:local from Docker Hub and prints "pull access denied" before building.
+    pull_policy: build
