@@ -15,6 +15,12 @@ targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-unknown-linux
 include = ["THEMES-LICENSES.md"]
 # "plan" only plans on pull requests; use "upload" in a PR that changes the build, to build the four targets, and set it back before merging
 pr-run-mode = "plan"
+# After the Release is out, release.yml calls .github/workflows/publish-crates.yml, which
+# publishes to crates.io with trusted publishing (ADR 0155). The trusted publisher on
+# crates.io is workflow `release.yml`, the caller. Pre-releases do not publish. A called
+# workflow cannot hold more permissions than its caller, hence `contents`.
+publish-jobs = ["./publish-crates"]
+github-custom-job-permissions = { "publish-crates" = { id-token = "write", contents = "read" } }
 
 [dist.github-custom-runners]
 global = "ubuntu-24.04"

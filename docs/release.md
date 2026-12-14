@@ -22,11 +22,28 @@ The `tags` job fails unless the tag is `v` plus the workspace version. The `imag
 
 ## The Release workflow
 
-`release.yml` is generated: change `dist-workspace.toml` and run `dist generate` (dist is pinned there by `cargo-dist-version`; install it with `cargo install cargo-dist --locked`), never edit the workflow by hand. Every action in it is pinned by commit SHA through the `[dist.github-action-commits]` table; to bump one, look up the SHA of its new tag with `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`, put it in the table and regenerate.
+`release.yml` is generated: change `dist-workspace.toml` and run `dist generate` (dist is pinned there by `cargo-dist-version`; install it with `cargo install cargo-dist --version 0.34.0 --locked`, or the version in `cargo-dist-version`), never edit the workflow by hand. Every action in it is pinned by commit SHA through the `[dist.github-action-commits]` table; to bump one, look up the SHA of its new tag with `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`, put it in the table and regenerate.
 
 Test it locally with `dist plan` (and `dist generate --check`, which fails if `release.yml` is out of date). On pull requests `pr-run-mode` is `plan`: the workflow only plans the release. Set it to `"upload"` in a PR that changes the build to make CI build the four targets, and set it back before merging.
 
 Do not push pre-release test tags such as `v0.1.0-rc.1`: the `tags` job of `publish.yml` requires the tag to be `v` plus the workspace version, and the image would be pushed.
+
+## Publishing to crates.io
+
+Once the GitHub Release exists, `release.yml` calls `.github/workflows/publish-crates.yml` (the `custom-publish-crates` job). It publishes `nudo-core`, `nudod` and `nudo`, in that order (the CLI package is called `nudo`; its directory is `crates/nudo-cli`). For each crate it asks `GET https://crates.io/api/v1/crates/<crate>/<version>` and publishes only if the version is missing, so a version already published by hand is skipped. `cargo publish --workspace` would fail instead.
+
+- Auth is crates.io trusted publishing: no token is stored. The job runs in the `crates-io` environment and gets the OIDC token from `id-token: write`, which `dist-workspace.toml` grants through `github-custom-job-permissions` (with `contents: read`: a called workflow cannot hold more permissions than its caller).
+- Pre-releases and pull requests do not publish. The generated job has `if: !announcement_is_prerelease || publish_prereleases`, and `publish-prereleases` is false by default. It also needs `host`, which is skipped on pull requests.
+- `uses: $/.github/workflows/publish-crates.yml` in `release.yml` is GitHub's self-repository syntax, which dist 0.34.0 generates on purpose. It is not a bug; do not "fix" it by hand.
+
+### First crates.io release
+
+Trusted publishing can only be configured on a crate that exists, so the first publication is manual and CI publishes from the next version on. The first version on crates.io and GitHub Releases is the next one cut after `v0.1.0`.
+
+1. Open a PR that bumps `[workspace.package] version`, the `=X.Y.Z` in `Cargo.toml:19-20` and `Cargo.lock`, and merge it.
+2. From the merged commit, locally and with your own crates.io account: `cargo publish --workspace --locked`.
+3. On GitHub, create the `crates-io` environment (Settings, Environments); restricting it to `v*` tags is optional. On crates.io, for each of `nudo-core`, `nudod` and `nudo`, add a trusted publisher: repository `nudo-app/nudo`, workflow `release.yml`, environment `crates-io`. The workflow is `release.yml`, not `publish-crates.yml`: crates.io checks the `workflow_ref` of the caller.
+4. Push the tag: `publish.yml` pushes the image, `release.yml` creates the Release and the crates job finds every version published and does nothing.
 
 ## Dry run
 

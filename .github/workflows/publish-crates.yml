@@ -1,0 +1,69 @@
+name: publish-crates
+
+# Publishes the crates to crates.io. Reusable: dist's release.yml calls it as
+# a publish job once the GitHub Release is out (ADR 0155). It never runs on its
+# own, so the workflow crates.io sees is the caller, release.yml.
+#
+# Auth is crates.io trusted publishing: no token is stored. The OIDC token
+# comes from `id-token: write`, which dist-workspace.toml grants to this job.
+on:
+  workflow_call:
+    inputs:
+      plan:
+        description: The dist plan (JSON), passed by release.yml
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain developers use: rust-toolchain.toml.
+      - name: Rust toolchain from rust-toolchain.toml
+        run: |
+          set -eu
+          rustup toolchain install --profile minimal
+          rustc -Vv
+      - id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish the crates that are not on crates.io yet
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          set -eu
+          # Dependency order: nudod and nudo depend on nudo-core. `cargo publish`
+          # waits until the index has the crate, so the next one finds it.
+          for crate in nudo-core nudod nudo; do
+            version=$(cargo metadata --no-deps --format-version 1 --locked |
+              jq -r --arg crate "$crate" '.packages[] | select(.name == $crate) | .version')
+            if [ -z "$version" ]; then
+              echo "::error::$crate is not in the workspace"
+              exit 1
+            fi
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              --user-agent "nudo-release (https://github.com/${GITHUB_REPOSITORY})" \
+              "https://crates.io/api/v1/crates/$crate/$version")
+            case "$status" in
+              200)
+                echo "$crate $version is already on crates.io, skipping"
+                ;;
+              404)
+                echo "Publishing $crate $version"
+                cargo publish --package "$crate" --locked
+                ;;
+              *)
+                echo "::error::Unexpected HTTP $status checking $crate $version"
+                exit 1
+                ;;
+            esac
+          done
