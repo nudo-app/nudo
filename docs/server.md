@@ -55,13 +55,16 @@ An older `nudo` gets 403 `cross_site` on writes to a newer `nudod` without a tok
 The image holds a single static `nudod` (about 12 MB, nothing else inside). With Docker Compose:
 
 ```sh
+mkdir nudo-server && cd nudo-server
+curl -fsSLO https://raw.githubusercontent.com/nudo-app/nudo/main/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/nudo-app/nudo/main/.env.example
 cp .env.example .env      # set NUDO_TOKEN (openssl rand -hex 24) and the rest
 docker compose up -d
 ```
 
-Released images are published on `ghcr.io/<owner>/nudod` (`:X.Y.Z` and `:latest`, amd64 and arm64); see [docs/release.md](release.md).
+It runs the published image, `ghcr.io/nudo-app/nudod` (`:X.Y.Z` and `:latest`, amd64 and arm64; see [docs/release.md](release.md)). Set `NUDO_TAG` in `.env` to the version of your clients' `nudo` (see above); `latest` follows each release. To upgrade, run `docker compose pull && docker compose up -d` (or change `NUDO_TAG` and run the same).
 
-The image has no `.git`, so the server's version has no commit unless the build gets it: `NUDO_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build`.
+**Build it yourself.** From a checkout: `NUDO_COMMIT=$(git rev-parse --short HEAD) docker compose -f compose.yaml -f compose.build.yaml up -d --build`. The image has no `.git`, so without `NUDO_COMMIT` the server's version has no commit.
 
 - **Health**: the image has a `HEALTHCHECK` (`nudod --health-check`), so `docker ps` and monitoring tools show it as healthy or unhealthy.
 - **Data** lives in the `nudo-data` volume (`/data/nudo.db` inside the container).
@@ -95,9 +98,9 @@ Do this before pairing any device: it replaces the server's database, and sessio
 # On the machine you used locally:
 nudo backup                     # prints "Saved <path>"; make no changes after this
 nudo stop
-scp <path> <server>:<repo>/backups/local.db   # or cp, on the same machine
+scp <path> <server>:<folder>/backups/local.db   # or cp, on the same machine
 
-# On the server, in the repo:
+# On the server, in the folder with `compose.yaml`:
 docker compose stop nudod
 docker run --rm --volumes-from "$(docker compose ps -aq nudod)" alpine sh -c \
   'rm -f /data/nudo.db /data/nudo.db-wal /data/nudo.db-shm \

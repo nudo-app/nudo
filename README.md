@@ -96,10 +96,12 @@ More in [docs/cli.md](docs/cli.md), [docs/tui.md](docs/tui.md) and [docs/configu
 
 A server lets several machines, and the agents on them, share the same tasks. `nudod` runs in Docker on a machine that stays on, and every other machine pairs with it.
 
-**1. Start it**, from a clone of this repo (the first start builds the image, which takes a few minutes):
+**1. Start it.** In an empty folder on the server, get the two files and make your `.env`:
 
 ```sh
-git clone https://github.com/nudo-app/nudo && cd nudo
+mkdir nudo-server && cd nudo-server
+curl -fsSLO https://raw.githubusercontent.com/nudo-app/nudo/main/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/nudo-app/nudo/main/.env.example
 cp .env.example .env
 ```
 
