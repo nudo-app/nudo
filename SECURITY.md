@@ -6,7 +6,7 @@ Only the latest released version gets security fixes.
 
 ## Reporting a vulnerability
 
-Please do not open a public issue. Report it privately through the **Security** tab of this repository, then **Report a vulnerability** (GitHub private vulnerability reporting).
+Please do not open a public issue. Report it privately through [GitHub private vulnerability reporting](https://github.com/nudo-app/nudo/security/advisories/new).
 
 ## What to expect
 
