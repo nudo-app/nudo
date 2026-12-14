@@ -40,6 +40,9 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             fold(app, row, task);
             None
         }
+        // The factory view has no place for a new task, and one would have no stage: it would
+        // vanish on saving. A subtask is added from the open detail (ADR 0157).
+        Add if app.list().factory() && app.focus() == Focus::List => None,
         Add => add(app, task),
         EditTitle | EditDue | EditNotes | EditNotesExternal => edit(app, action, &task?),
         Comment => {

@@ -329,6 +329,45 @@ fn the_factory_has_no_search_and_ends_the_one_under_way() {
 }
 
 #[test]
+fn the_factory_adds_no_tasks_but_still_adds_subtasks_from_the_detail() {
+    let mut f = fixture();
+    stage_tasks(&mut f.app, &[(f.today, StageId::IN_PROGRESS)]);
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.press(KeyCode::Char('a')), None);
+    assert_eq!(*f.app.modal(), Modal::None);
+    let hints = view::hints::footer_hints(f.app.hint_context());
+    assert!(hints.iter().all(|(key, _)| *key != "a"), "{hints:?}");
+    // From the open detail the draft goes in the detail, as a subtask.
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    assert_eq!(f.app.focus(), Focus::Detail);
+    f.press(KeyCode::Char('a'));
+    assert!(
+        matches!(
+            f.app.modal(),
+            Modal::Input(input) if matches!(
+                input.kind,
+                InputKind::Add { parent: Some(p), .. } if p == f.today
+            )
+        ),
+        "{:?}",
+        f.app.modal()
+    );
+    // Off again, the list adds tasks.
+    f.press(KeyCode::Esc);
+    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Left);
+    assert_eq!(f.app.focus(), Focus::List);
+    let hints = view::hints::footer_hints(f.app.hint_context());
+    assert!(hints.iter().any(|(key, _)| *key == "a"), "{hints:?}");
+    f.press(KeyCode::Char('a'));
+    assert!(matches!(
+        f.app.modal(),
+        Modal::Input(input) if matches!(input.kind, InputKind::Add { parent: None, .. })
+    ));
+}
+
+#[test]
 fn the_factory_loads_older_completed_tasks_with_all() {
     let mut f = fixture();
     set_older(&mut f.app, older(500, &[(f.nudo, 500)]));

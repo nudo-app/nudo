@@ -200,3 +200,4 @@ What follows, good and bad, including what is not built yet.
 | [0154](0154-nudos-licence.md) | nudo's licence: AGPL-3.0-or-later, MPL-2.0 for the app, a CLA and a trademark policy | 2026-12-13 | Accepted, amended by 0155 |
 | [0155](0155-distribution-with-cargo-dist-and-crates-io.md) | nudo is distributed with cargo-dist on GitHub Releases and as crates on crates.io | 2026-12-14 | Accepted (not implemented); amends 0154 and 0152 |
 | [0156](0156-nudo-on-windows.md) | nudo runs on Windows: native paths, `explorer.exe`, a detached daemon and a Windows CI job | 2026-12-14 | Accepted (not implemented); amends 0033 and 0152 |
+| [0157](0157-the-factory-view-adds-no-tasks.md) | The factory view adds no tasks | 2026-12-14 | Accepted; amends 0097 |
