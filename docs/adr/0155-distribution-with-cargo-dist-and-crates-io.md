@@ -1,6 +1,6 @@
 # 0155. nudo is distributed with cargo-dist on GitHub Releases and as crates on crates.io
 
-- Status: Accepted; amends [0154](0154-nudos-licence.md) §1 and §7 and [0152](0152-ci-and-the-image-are-built-on-github-actions.md) §1
+- Status: Accepted (not implemented); amends [0154](0154-nudos-licence.md) §1 and §7 and [0152](0152-ci-and-the-image-are-built-on-github-actions.md) §1
 - Date: 2026-12-14
 
 ## Context
@@ -28,6 +28,8 @@ Two things block publishing. `Cargo.toml` has `publish = false`, and `nudo-core`
 - A crates.io version cannot be replaced, only yanked: a bad publish costs a version number.
 - `cargo deny` no longer skips the workspace: a new licence in a workspace dependency shows up there.
 - The release workflow can write to the repository's contents, so its pinned actions are the surface to watch.
+- Not built yet. `Cargo.toml` still has `publish = false` and path-only internal dependencies, `deny.toml` still has `[licenses.private]`, and there is no dist configuration or `release.yml`. What remains: the crate metadata, pins and `cargo deny` exceptions, the dist setup and its workflow, and the first release sequence.
+- A Homebrew tap and musl builds are for later. Windows is ADR 0156. The mobile app is outside this record.
 
 ## Alternatives considered
 
@@ -35,7 +37,3 @@ Two things block publishing. `Cargo.toml` has `publish = false`, and `nudo-core`
 - **A `nudo-cli` package name.** Rejected: the user types `nudo`, and the package name is what `cargo install` takes.
 - **Cross-compile Linux arm64 with `cross`.** Rejected: native ARM runners exist and the C dependencies make cross builds fragile.
 - **A token in a secret for crates.io.** Rejected after the first publication: trusted publishing needs none.
-
-## Not decided here
-
-A Homebrew tap and musl builds are for later. Windows is ADR 0156. The mobile app is outside this record.
