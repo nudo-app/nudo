@@ -28,6 +28,8 @@ pub struct Update {
     latest: String,
     checked_at: i64,
     channel: Option<Channel>,
+    /// Whether a `nudod` is installed beside this `nudo`, which Homebrew updates with it.
+    nudod: bool,
 }
 
 impl Update {
@@ -38,7 +40,15 @@ impl Update {
             latest,
             checked_at,
             channel: channel.filter(|c| *c != Channel::Unknown),
+            nudod: false,
         }
+    }
+
+    /// Says whether a `nudod` is installed beside this `nudo`: the Homebrew command then
+    /// names it too, as both are linked into the same `bin`.
+    pub fn with_nudod(mut self, nudod: bool) -> Self {
+        self.nudod = nudod;
+        self
     }
 
     /// The latest version heard of, as written; empty when none.
@@ -54,7 +64,8 @@ impl Update {
     /// Whether to ask GitHub now: checking is on and the last answer is a day old, or
     /// from the future (the clock was set back).
     pub fn is_due(&self, now: i64) -> bool {
-        self.channel.is_some() && (now < self.checked_at || now - self.checked_at >= EVERY_SECS)
+        self.channel.is_some()
+            && (now < self.checked_at || now.saturating_sub(self.checked_at) >= EVERY_SECS)
     }
 
     /// Keeps what a check found: the new latest version, or, when it failed, the old one
@@ -75,7 +86,7 @@ impl Update {
         }
         Some(Notice {
             version: clean(&self.latest)?.to_string(),
-            command: command(channel, cfg!(windows)),
+            command: command(channel, cfg!(windows), self.nudod),
         })
     }
 }
@@ -90,8 +101,9 @@ pub struct Notice {
 }
 
 /// The command that updates a `nudo` installed through `channel`.
-pub fn command(channel: Channel, windows: bool) -> String {
+pub fn command(channel: Channel, windows: bool, nudod: bool) -> String {
     match channel {
+        Channel::Homebrew if nudod => "brew upgrade nudo nudod".to_owned(),
         Channel::Homebrew => "brew upgrade nudo".to_owned(),
         Channel::Crates => "cargo install nudo --locked".to_owned(),
         Channel::DistInstaller | Channel::Unknown => fl!(
@@ -191,13 +203,32 @@ mod tests {
     }
 
     #[test]
+    fn homebrew_updates_nudod_too_when_it_is_installed() {
+        assert_eq!(
+            command(Channel::Homebrew, false, true),
+            "brew upgrade nudo nudod"
+        );
+        assert_eq!(
+            command(Channel::Homebrew, false, false),
+            "brew upgrade nudo"
+        );
+        let notice = update("0.3.0", 1).with_nudod(true).notice("0.2.0").unwrap();
+        assert_eq!(notice.command, "brew upgrade nudo nudod");
+    }
+
+    #[test]
+    fn a_hugely_negative_last_check_does_not_overflow() {
+        assert!(update("", i64::MIN).is_due(i64::MAX));
+    }
+
+    #[test]
     fn each_channel_has_its_command() {
         assert_eq!(
-            command(Channel::Crates, false),
+            command(Channel::Crates, false, false),
             "cargo install nudo --locked"
         );
-        assert!(command(Channel::DistInstaller, false).contains("nudo-installer.sh"));
-        assert!(command(Channel::DistInstaller, true).contains("nudo-installer.ps1"));
+        assert!(command(Channel::DistInstaller, false, false).contains("nudo-installer.sh"));
+        assert!(command(Channel::DistInstaller, true, false).contains("nudo-installer.ps1"));
     }
 
     #[test]

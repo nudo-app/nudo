@@ -177,11 +177,17 @@ fn remember(app: &mut App, remembered: state::State, config: &Config) {
         config.update_check(),
         std::env::var_os(update_check::OPT_OUT).as_deref(),
     );
-    app.set_update(Update::new(
-        remembered.latest_version,
-        remembered.last_update_check,
-        checking.then_some(channel),
-    ));
+    app.set_update(
+        Update::new(
+            remembered.latest_version,
+            remembered.last_update_check,
+            checking.then_some(channel),
+        )
+        .with_nudod(
+            channel == crate::install_channel::Channel::Homebrew
+                && crate::install_channel::nudod_installed(),
+        ),
+    );
 }
 
 type PanicHook = Arc<dyn Fn(&PanicHookInfo<'_>) + Send + Sync>;
