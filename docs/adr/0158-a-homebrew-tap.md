@@ -1,6 +1,6 @@
 # 0158. A Homebrew tap
 
-- Status: Accepted (not implemented); amends [0155](0155-distribution-with-cargo-dist-and-crates-io.md) §1
+- Status: Accepted; amends [0155](0155-distribution-with-cargo-dist-and-crates-io.md) §1
 - Date: 2026-12-14
 
 ## Context

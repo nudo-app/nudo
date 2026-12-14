@@ -1,6 +1,6 @@
 # 0155. nudo is distributed with cargo-dist on GitHub Releases and as crates on crates.io
 
-- Status: Accepted (not implemented); amends [0154](0154-nudos-licence.md) §1 and §7 and [0152](0152-ci-and-the-image-are-built-on-github-actions.md) §1; §1 amended by [0158](0158-a-homebrew-tap.md)
+- Status: Accepted; amends [0154](0154-nudos-licence.md) §1 and §7 and [0152](0152-ci-and-the-image-are-built-on-github-actions.md) §1; §1 amended by [0158](0158-a-homebrew-tap.md)
 - Date: 2026-12-14
 
 ## Context
