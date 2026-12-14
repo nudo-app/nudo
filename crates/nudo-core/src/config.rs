@@ -1,7 +1,7 @@
 //! The config file shared by `nudo` and `nudod`, and the standard locations.
 //!
 //! File: `$NUDO_CONFIG`, else `$XDG_CONFIG_HOME/nudo/config.toml`, else
-//! `~/.config/nudo/config.toml`. Each program reads its own keys; environment
+//! `~/.config/nudo/config.toml` (on Windows, `%APPDATA%\nudo\config.toml`). Each program reads its own keys; environment
 //! variables and command-line flags take precedence over the file.
 //!
 //! Keys this version does not know are ignored, so a file written by a newer `nudo` still
@@ -10,6 +10,7 @@
 //! [`KEYS`] describes every key once; `nudo config` and the precedence helpers
 //! below derive from it.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -414,10 +415,7 @@ pub struct BackupSection {
 
 /// Path of the config file (it may not exist).
 pub fn path() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("NUDO_CONFIG").filter(|p| !p.is_empty()) {
-        return Some(path.into());
-    }
-    Some(xdg_dir("XDG_CONFIG_HOME", ".config")?.join("nudo/config.toml"))
+    resolve_location(Os::current(), Location::Config, &process_env, home())
 }
 
 /// The folder user themes live in: `themes` next to the config file.
@@ -511,21 +509,23 @@ pub fn unknown_keys(text: &str) -> Vec<String> {
     unknown
 }
 
-/// `$XDG_DATA_HOME/nudo`, usually `~/.local/share/nudo`.
+/// `$XDG_DATA_HOME/nudo`, usually `~/.local/share/nudo` (on Windows, `%LOCALAPPDATA%\nudo`).
 pub fn data_dir() -> Option<PathBuf> {
-    Some(xdg_dir("XDG_DATA_HOME", ".local/share")?.join("nudo"))
+    resolve_location(Os::current(), Location::Data, &process_env, home())
 }
 
-/// `$XDG_STATE_HOME/nudo`, usually `~/.local/state/nudo`.
+/// `$XDG_STATE_HOME/nudo`, usually `~/.local/state/nudo` (on Windows, `%LOCALAPPDATA%\nudo`).
 pub fn state_dir() -> Option<PathBuf> {
-    Some(xdg_dir("XDG_STATE_HOME", ".local/state")?.join("nudo"))
+    resolve_location(Os::current(), Location::State, &process_env, home())
 }
 
 /// Expands a leading `~` to the home directory.
 pub fn expand_tilde(path: &str) -> PathBuf {
     match (path.strip_prefix('~'), home()) {
         (Some(""), Some(home)) => home,
-        (Some(rest), Some(home)) if rest.starts_with('/') => home.join(&rest[1..]),
+        (Some(rest), Some(home)) if rest.starts_with('/') || rest.starts_with('\\') => {
+            home.join(&rest[1..])
+        }
         _ => PathBuf::from(path),
     }
 }
@@ -542,24 +542,98 @@ pub fn tilde(path: &Path) -> String {
             return if rest.as_os_str().is_empty() {
                 "~".into()
             } else {
-                format!("~/{}", rest.display())
+                format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display())
             };
         }
     }
     path.display().to_string()
 }
 
-fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .filter(|h| !h.is_empty())
-        .map(PathBuf::from)
+/// The home directory (`HOME` on Unix, the profile folder on Windows).
+pub fn home() -> Option<PathBuf> {
+    std::env::home_dir().filter(|h| !h.as_os_str().is_empty())
 }
 
-fn xdg_dir(var: &str, fallback: &str) -> Option<PathBuf> {
-    std::env::var_os(var)
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| Some(home()?.join(fallback)))
+fn process_env(name: &str) -> Option<OsString> {
+    std::env::var_os(name)
+}
+
+/// The operating system family the standard locations follow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Os {
+    Windows,
+    Unix,
+}
+
+impl Os {
+    fn current() -> Self {
+        if cfg!(windows) {
+            Self::Windows
+        } else {
+            Self::Unix
+        }
+    }
+}
+
+/// Which standard location to resolve.
+#[derive(Clone, Copy)]
+enum Location {
+    Config,
+    Data,
+    State,
+}
+
+/// Resolves a standard location from an injected environment, so both families are
+/// testable on any system. `NUDO_CONFIG` (config only) wins, then the `XDG_*_HOME`
+/// variable if set and not empty, then the platform folder. `HOME` is never read here:
+/// `home` is the caller's home directory, used only for the fallbacks.
+fn resolve_location(
+    os: Os,
+    location: Location,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    let var = |name: &str| env(name).filter(|v| !v.is_empty());
+    if matches!(location, Location::Config)
+        && let Some(path) = var("NUDO_CONFIG")
+    {
+        return Some(path.into());
+    }
+    let (xdg, win_var, win_home, unix_home): (_, _, &[&str], &[&str]) = match location {
+        Location::Config => (
+            "XDG_CONFIG_HOME",
+            "APPDATA",
+            &["AppData", "Roaming"],
+            &[".config"],
+        ),
+        Location::Data => (
+            "XDG_DATA_HOME",
+            "LOCALAPPDATA",
+            &["AppData", "Local"],
+            &[".local", "share"],
+        ),
+        Location::State => (
+            "XDG_STATE_HOME",
+            "LOCALAPPDATA",
+            &["AppData", "Local"],
+            &[".local", "state"],
+        ),
+    };
+    let base = match var(xdg) {
+        Some(dir) => PathBuf::from(dir),
+        None => match os {
+            Os::Windows => match var(win_var) {
+                Some(dir) => PathBuf::from(dir),
+                None => win_home.iter().fold(home?, |p, part| p.join(part)),
+            },
+            Os::Unix => unix_home.iter().fold(home?, |p, part| p.join(part)),
+        },
+    };
+    let dir = base.join("nudo");
+    Some(match location {
+        Location::Config => dir.join("config.toml"),
+        _ => dir,
+    })
 }
 
 #[cfg(test)]
@@ -800,6 +874,114 @@ mod tests {
         assert_eq!(
             resolve_opt::<u8>(None, None),
             setting(None, Source::Default)
+        );
+    }
+
+    fn env_of<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<OsString> + 'a {
+        move |name| {
+            pairs
+                .iter()
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| OsString::from(v))
+        }
+    }
+
+    fn at(
+        os: Os,
+        location: Location,
+        pairs: &[(&str, &str)],
+        home: Option<&str>,
+    ) -> Option<PathBuf> {
+        resolve_location(os, location, &env_of(pairs), home.map(PathBuf::from))
+    }
+
+    #[allow(clippy::unnecessary_wraps)]
+    fn p(parts: &[&str]) -> Option<PathBuf> {
+        Some(parts.iter().collect())
+    }
+
+    #[test]
+    fn unix_resolution_follows_xdg_then_home() {
+        let u = Os::Unix;
+        assert_eq!(
+            at(u, Location::Config, &[], Some("/h")),
+            p(&["/h", ".config", "nudo", "config.toml"])
+        );
+        assert_eq!(
+            at(u, Location::Data, &[], Some("/h")),
+            p(&["/h", ".local", "share", "nudo"])
+        );
+        assert_eq!(
+            at(u, Location::State, &[], Some("/h")),
+            p(&["/h", ".local", "state", "nudo"])
+        );
+        assert_eq!(
+            at(u, Location::Data, &[("XDG_DATA_HOME", "/x")], Some("/h")),
+            p(&["/x", "nudo"])
+        );
+        assert_eq!(
+            at(u, Location::State, &[("XDG_STATE_HOME", "")], Some("/h")),
+            p(&["/h", ".local", "state", "nudo"])
+        );
+        assert_eq!(at(u, Location::Data, &[], None), None);
+        // Windows variables mean nothing on Unix.
+        assert_eq!(
+            at(u, Location::Config, &[("APPDATA", "/a")], Some("/h")),
+            p(&["/h", ".config", "nudo", "config.toml"])
+        );
+    }
+
+    #[test]
+    fn nudo_config_wins_on_both_families() {
+        for os in [Os::Unix, Os::Windows] {
+            let env = [("NUDO_CONFIG", "/c/my.toml"), ("XDG_CONFIG_HOME", "/x")];
+            assert_eq!(at(os, Location::Config, &env, None), p(&["/c/my.toml"]));
+            let empty = [("NUDO_CONFIG", "")];
+            assert_ne!(at(os, Location::Config, &empty, Some("/h")), p(&[""]));
+            // It only names the config file.
+            assert_eq!(
+                at(os, Location::Data, &[("NUDO_CONFIG", "/c")], Some("/h")),
+                at(os, Location::Data, &[], Some("/h"))
+            );
+        }
+    }
+
+    #[test]
+    fn windows_uses_appdata_folders_and_never_home() {
+        let w = Os::Windows;
+        let env = [
+            ("APPDATA", r"C:\Users\a\AppData\Roaming"),
+            ("LOCALAPPDATA", r"C:\Users\a\AppData\Local"),
+            ("HOME", "/git-bash/home"),
+        ];
+        assert_eq!(
+            at(w, Location::Config, &env, None),
+            p(&[r"C:\Users\a\AppData\Roaming", "nudo", "config.toml"])
+        );
+        assert_eq!(
+            at(w, Location::Data, &env, None),
+            p(&[r"C:\Users\a\AppData\Local", "nudo"])
+        );
+        assert_eq!(
+            at(w, Location::State, &env, None),
+            p(&[r"C:\Users\a\AppData\Local", "nudo"])
+        );
+        assert_eq!(at(w, Location::Data, &[("HOME", "/h")], None), None);
+    }
+
+    #[test]
+    fn windows_xdg_overrides_appdata_and_home_is_the_fallback() {
+        let w = Os::Windows;
+        let env = [("XDG_DATA_HOME", r"D:\data"), ("LOCALAPPDATA", r"C:\L")];
+        assert_eq!(at(w, Location::Data, &env, None), p(&[r"D:\data", "nudo"]));
+        let empty = [("LOCALAPPDATA", ""), ("APPDATA", "")];
+        assert_eq!(
+            at(w, Location::State, &empty, Some(r"C:\Users\a")),
+            p(&[r"C:\Users\a", "AppData", "Local", "nudo"])
+        );
+        assert_eq!(
+            at(w, Location::Config, &empty, Some(r"C:\Users\a")),
+            p(&[r"C:\Users\a", "AppData", "Roaming", "nudo", "config.toml"])
         );
     }
 }

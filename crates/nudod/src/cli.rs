@@ -21,7 +21,8 @@ use crate::{AppState, BackupSettings, Cidr, router};
 #[command(version = nudo_core::VERSION)]
 struct Args {
     /// SQLite database file, created if missing.
-    /// Default: `$XDG_DATA_HOME/nudo/nudo.db` (usually `~/.local/share/nudo/nudo.db`).
+    /// Default: `$XDG_DATA_HOME/nudo/nudo.db` (usually `~/.local/share/nudo/nudo.db`);
+    /// on Windows, `%LOCALAPPDATA%\nudo\nudo.db`.
     #[arg(long, env = "NUDO_DB")]
     db: Option<PathBuf>,
 
