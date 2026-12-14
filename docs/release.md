@@ -47,14 +47,14 @@ Trusted publishing can only be configured on a crate that exists, so the first p
 
 ## Homebrew tap
 
-Once the GitHub Release exists, the `publish-homebrew-formula` job of `release.yml` pushes `nudo.rb` and `nudod.rb` to `nudo-app/homebrew-tap` (ADR 0158). Users run `brew install nudo-app/tap/nudo nudo-app/tap/nudod`. The job does not run for pre-releases or on pull requests. If the token expires or the push fails, only this job fails: the Release and the installers are already out, the crates job runs in parallel and is not affected, and the job can be re-run once the cause is fixed.
+Once the GitHub Release exists, the `publish-homebrew-formula` job of `release.yml` pushes `nudo.rb` and `nudod.rb` to `nudo-app/homebrew-tap` (ADR 0158). Users run `brew trust nudo-app/tap` and `brew install nudo-app/tap/nudo nudo-app/tap/nudod`. The job does not run for pre-releases or on pull requests. If the token expires or the push fails, only this job fails: the Release and the installers are already out, the crates job runs in parallel and is not affected, and the job can be re-run once the cause is fixed.
 
 One-time setup, by the maintainer:
 
 1. Create `nudo-app/homebrew-tap`, public and with a README: the job checks it out and pushes, and cannot work on an empty repository.
 2. Create a fine-grained personal access token: owner `nudo-app`, only that repository, permission `Contents: read and write`, expiry one year at most (approve it in the organization if it requires that). Put a reminder to renew it before it expires.
 3. Store it: `gh secret set HOMEBREW_TAP_TOKEN -R nudo-app/nudo`.
-4. After the first Release, check it: `brew install nudo-app/tap/nudo nudo-app/tap/nudod && nudo --version`.
+4. After the first Release, check it: `brew trust nudo-app/tap && brew install nudo-app/tap/nudo nudo-app/tap/nudod && nudo --version`.
 
 ## Dry run
 

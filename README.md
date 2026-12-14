@@ -41,9 +41,10 @@ You can start local and move to a server later: see [Use a remote server](#use-a
 
 Install both binaries: `nudo` looks for `nudod` next to itself or on your `PATH`, and starts it when nothing answers. Prebuilt binaries exist for macOS and Linux, on arm64 and x86_64, and for Windows on x86_64 (ARM64 is not built yet). Pick one way.
 
-**Homebrew.** On macOS and Linux, from the [nudo tap](https://github.com/nudo-app/homebrew-tap):
+**Homebrew.** On macOS and Linux, from the [nudo tap](https://github.com/nudo-app/homebrew-tap). Homebrew 7 loads formulae only from taps you trust, so trust it first (skip that line if your Homebrew has no `brew trust`):
 
 ```sh
+brew trust nudo-app/tap
 brew install nudo-app/tap/nudo nudo-app/tap/nudod
 ```
 
