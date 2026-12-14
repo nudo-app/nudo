@@ -39,53 +39,17 @@ You can start local and move to a server later: see [Use a remote server](#use-a
 
 ## Install
 
-Install both binaries: `nudo` looks for `nudod` next to itself or on your `PATH`, and starts it when nothing answers. Prebuilt binaries exist for macOS and Linux, on arm64 and x86_64, and for Windows on x86_64 (ARM64 is not built yet). Pick one way.
+Install both binaries: `nudo` looks for `nudod` next to itself or on your `PATH`, and starts it when nothing answers. No release is published yet: build both binaries from the repo.
 
-**Homebrew.** On macOS and Linux, from the [nudo tap](https://github.com/nudo-app/homebrew-tap):
-
-```sh
-brew install nudo-app/tap/nudo nudo-app/tap/nudod
-```
-
-Update with `brew upgrade`.
-
-**Installer scripts.** From the [latest Release](https://github.com/nudo-app/nudo/releases/latest), one script per binary. They install into `~/.cargo/bin` (or `$CARGO_HOME/bin`) and add it to your `PATH` if needed:
-
-```sh
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/nudo-app/nudo/releases/latest/download/nudo-installer.sh | sh
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/nudo-app/nudo/releases/latest/download/nudod-installer.sh | sh
-```
-
-**Windows.** In PowerShell, from the [latest Release](https://github.com/nudo-app/nudo/releases/latest), one script per binary. They install into `%USERPROFILE%\.cargo\bin` (or `%CARGO_HOME%\bin`) and add it to your `PATH` if needed; open a new terminal afterwards:
-
-```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/nudo-app/nudo/releases/latest/download/nudo-installer.ps1 | iex"
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/nudo-app/nudo/releases/latest/download/nudod-installer.ps1 | iex"
-```
-
-You can also unzip `nudo-x86_64-pc-windows-msvc.zip` and `nudod-x86_64-pc-windows-msvc.zip` from the Release into one folder on your `PATH`. `cargo binstall nudo nudod` and `cargo install nudo nudod` work too, but `cargo install` works on Windows only from the first published version that includes Windows support.
-
-**cargo binstall.** Downloads the same prebuilt binaries, with [cargo-binstall](https://github.com/cargo-bins/cargo-binstall):
-
-```sh
-cargo binstall nudo nudod
-```
-
-**cargo install.** Builds from [crates.io](https://crates.io/crates/nudo). You need Rust, which you can install with [rustup](https://rustup.rs) (per user, no sudo):
+**From the repo.** You need Rust, which you can install with [rustup](https://rustup.rs) (per user, no sudo). Clone the repo, then:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-cargo install nudo nudod
-```
-
-**From the repo.** Clone it, then, with Rust installed as above:
-
-```sh
 cargo install --path crates/nudo-cli
 cargo install --path crates/nudod
 ```
 
-The binaries go to `~/.cargo/bin`, which rustup and the installer scripts add to your `PATH`. Open a new terminal, or run `source ~/.cargo/env`, and `nudo` works from any directory. To update, run the same commands again (`cargo binstall` and `cargo install` also take `--force`).
+The binaries go to `~/.cargo/bin`, which rustup adds to your `PATH`. Open a new terminal, or run `source ~/.cargo/env`, and `nudo` works from any directory. To update, pull and run the same commands again.
 
 ## Use it locally
 
