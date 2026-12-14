@@ -181,9 +181,9 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
         blink,
         ..
     } = rows.context;
-    // After the check go the project, in the views that mix them, and the room of the id.
+    // After the check go the project, in the views that mix them, and the id of an edit.
     let mut prompt = Vec::new();
-    let mut start = ids_width(ids);
+    let mut start = 0;
     if let Some(name) = draft.project.as_ref().filter(|_| global) {
         let half = pill_room(rows.task_width(), title_left(0, ids)) / 2;
         let name = truncate(name, half.saturating_sub(2).max(1));
@@ -193,7 +193,7 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
         prompt.push(Span::raw(" "));
     }
     // An edit keeps the task's own check and id; a new task has the check of an open one
-    // and the room of an id.
+    // and no room for an id, so its text starts right after the check.
     let task = draft.editing.and_then(|id| rows.task(id));
     let check = match task {
         Some(task) => {
@@ -203,9 +203,9 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
         }
         None => Span::raw("○ "),
     };
-    match task.filter(|_| ids) {
-        Some(task) => prompt.push(Span::styled(format!("[{}] ", task.short_id()), theme.dim())),
-        None => prompt.push(Span::raw(" ".repeat(ids_width(ids)))),
+    if let Some(task) = task.filter(|_| ids) {
+        prompt.push(Span::styled(format!("[{}] ", task.short_id()), theme.dim()));
+        start += ids_width(ids);
     }
     let shape = Shape {
         check,
@@ -229,7 +229,7 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
 /// highlighted while typing.
 pub(super) fn subtask(
     input: &Input,
-    (theme, ids): (Theme, bool),
+    theme: Theme,
     look: Look,
     width: usize,
     height: usize,
@@ -244,8 +244,7 @@ pub(super) fn subtask(
         width,
         height,
     };
-    let room = ids_width(ids);
-    build(input, vec![Span::raw(" ".repeat(room))], room, &shape)
+    build(input, Vec::new(), 0, &shape)
 }
 
 #[derive(Clone)]
@@ -366,7 +365,7 @@ fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape)
 mod tests {
     use std::borrow::Cow;
 
-    use super::super::row_layout::testing::Tasks;
+    use super::super::row_layout::testing::{Tasks, task};
     use super::*;
     use crate::tui::app::{AddDraft, Input, InputKind};
 
@@ -392,6 +391,59 @@ mod tests {
         let layout = layout(&draft, &rows, (Branch::None, height));
         let lines = layout.text.lines.iter().map(ToString::to_string).collect();
         (layout, lines)
+    }
+
+    /// Like [`laid`], with ids visible, for a new task or an edit of `editing`.
+    fn laid_with_ids(text: &str, editing: bool) -> (DraftLayout, Vec<String>) {
+        let tasks = Tasks {
+            tasks: vec![task(0xabc, "saved", None)],
+            highlighted: Vec::new(),
+        };
+        let rows = ListRows::new(
+            RowContext {
+                ids: true,
+                ..tasks.context(false)
+            },
+            40,
+        );
+        let kind = InputKind::Add {
+            project: None,
+            parent: None,
+            due_today: false,
+            place: crate::tui::app::AddPlace::List,
+            draft: AddDraft::default(),
+        };
+        let input = Input::new(kind, text);
+        let draft = DraftRow {
+            slot: 0,
+            depth: 0,
+            input: &input,
+            project: None,
+            editing: editing.then(|| tasks.tasks[0].id),
+        };
+        let layout = layout(&draft, &rows, (Branch::None, 6));
+        let lines = layout.text.lines.iter().map(ToString::to_string).collect();
+        (layout, lines)
+    }
+
+    #[test]
+    fn a_new_task_with_ids_starts_its_text_right_after_the_check() {
+        let (layout, lines) = laid_with_ids("text", false);
+        assert_eq!(lines[0], "▌ ○ text");
+        assert_eq!(layout.cursor, Some((8, 0)));
+        assert_eq!(layout.drawn.prompt_width, 0);
+    }
+
+    #[test]
+    fn an_edit_with_ids_keeps_showing_the_id_of_its_task() {
+        let (layout, lines) = laid_with_ids("text", true);
+        let id = tasks_short_id();
+        assert_eq!(lines[0], format!("▌ ○ [{id}] text"));
+        assert_eq!(layout.drawn.prompt_width, 9);
+    }
+
+    fn tasks_short_id() -> String {
+        task(0xabc, "saved", None).short_id()
     }
 
     #[test]

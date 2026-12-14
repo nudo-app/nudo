@@ -176,7 +176,7 @@ impl DetailPane<'_> {
         }
         let layout = add_row::subtask(
             input,
-            (self.theme, self.ids),
+            self.theme,
             Look {
                 icons: self.icons,
                 blink: self.blink,
