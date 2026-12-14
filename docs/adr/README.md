@@ -76,7 +76,7 @@ What follows, good and bad, including what is not built yet.
 | [0030](0030-task-comments.md) | Comments travel inside their task and are deleted for good | 2026-11-13 | Accepted, amended by 0031, 0040, 0041, 0077, 0096 and 0100 |
 | [0031](0031-look-up-one-comment.md) | One comment can be looked up by a fragment of its ID | 2026-11-13 | Accepted, amended by 0065 |
 | [0032](0032-tui-links-as-osc-8-hyperlinks.md) | Links in the TUI are OSC 8 hyperlinks | 2026-11-13 | Accepted; amends 0028, amended by 0033 |
-| [0033](0033-tui-opens-web-links-on-a-plain-click.md) | The TUI opens web, mail and file links on a plain click | 2026-11-13 | Accepted; amends 0032; amended by 0108 |
+| [0033](0033-tui-opens-web-links-on-a-plain-click.md) | The TUI opens web, mail and file links on a plain click | 2026-11-13 | Accepted; amends 0032; amended by 0108 and 0156 |
 | [0034](0034-remote-links-to-items-of-several-remotes.md) | Remote links: a task can be linked to items of several remotes | 2026-11-14 | Superseded by 0038 |
 | [0035](0035-tui-role-folders-are-layers.md) | The TUI's role folders are layers | 2026-11-15 | Accepted |
 | [0036](0036-tui-wheel-scrolls-and-click-selects.md) | The mouse is not the keyboard: the wheel scrolls and the click selects | 2026-11-15 | Accepted; amended by 0120 |
@@ -195,7 +195,8 @@ What follows, good and bad, including what is not built yet.
 | [0149](0149-a-link-opens-the-linked-task-itself.md) | A link opens the linked task itself | 2026-12-13 | Accepted; amends 0097 |
 | [0150](0150-the-tui-sets-the-terminals-background-to-the-themes.md) | The TUI sets the terminal's background to the theme's | 2026-12-13 | Accepted; amends 0133 and 0110 |
 | [0151](0151-a-task-is-edited-in-its-own-row-of-the-list.md) | A task is edited in its own row of the list, as the draft of a new task | 2026-12-13 | Accepted; amends 0138, 0145 and 0130 |
-| [0152](0152-ci-and-the-image-are-built-on-github-actions.md) | CI and the image are built on GitHub Actions, for amd64 and arm64, with signed provenance | 2026-12-13 | Accepted, amended by 0155; amends 0053 |
+| [0152](0152-ci-and-the-image-are-built-on-github-actions.md) | CI and the image are built on GitHub Actions, for amd64 and arm64, with signed provenance | 2026-12-13 | Accepted, amended by 0155 and 0156; amends 0053 |
 | [0153](0153-the-schema-restarts-at-v1-before-the-first-release.md) | The schema restarts at V1 before the first release | 2026-12-13 | Accepted; a one-time exception to never editing an applied migration |
 | [0154](0154-nudos-licence.md) | nudo's licence: AGPL-3.0-or-later, MPL-2.0 for the app, a CLA and a trademark policy | 2026-12-13 | Accepted, amended by 0155 |
 | [0155](0155-distribution-with-cargo-dist-and-crates-io.md) | nudo is distributed with cargo-dist on GitHub Releases and as crates on crates.io | 2026-12-14 | Accepted (not implemented); amends 0154 and 0152 |
+| [0156](0156-nudo-on-windows.md) | nudo runs on Windows: native paths, `explorer.exe`, a detached daemon and a Windows CI job | 2026-12-14 | Accepted (not implemented); amends 0033 and 0152 |

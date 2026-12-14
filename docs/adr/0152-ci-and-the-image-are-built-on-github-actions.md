@@ -1,6 +1,6 @@
 # 0152. CI and the image are built on GitHub Actions, for amd64 and arm64, with signed provenance
 
-- Status: Accepted, amended by [0155](0155-distribution-with-cargo-dist-and-crates-io.md) (§1 permissions); amends [0053](0053-publish-the-image-to-ghcr-with-kaniko.md) §1, §5 and §6, in force from the move of the repository to GitHub
+- Status: Accepted, amended by [0155](0155-distribution-with-cargo-dist-and-crates-io.md) (§1 permissions) and [0156](0156-nudo-on-windows.md) (§1 a Windows job); amends [0053](0053-publish-the-image-to-ghcr-with-kaniko.md) §1, §5 and §6, in force from the move of the repository to GitHub
 - Date: 2026-12-13
 
 ## Context
