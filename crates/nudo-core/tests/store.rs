@@ -724,6 +724,30 @@ fn a_repo_that_is_gone_turns_back_into_a_directory() {
     assert_eq!(foo.project.kind, ProjectKind::Git);
 }
 
+/// The directory projects left inside a repo at `root`, with a directory project at each of `dirs`.
+fn nested_in_repo(root: &str, dirs: &[&str]) -> Vec<String> {
+    let mut store = Store::open_in_memory().unwrap();
+    for dir in dirs {
+        store.init_project(&dir_identity(dir), MACHINE).unwrap();
+    }
+    let key = format!("forgejo/xleon/{}", root.len());
+    let repo = store
+        .init_project(&git_identity(&key, root), MACHINE)
+        .unwrap();
+    repo.nested_paths
+}
+
+#[test]
+fn nested_paths_are_found_below_a_windows_path_and_a_unix_one() {
+    assert_eq!(
+        nested_in_repo(r"C:\repos\a", &[r"C:\repos\a\b", r"C:\repos\ab"]),
+        [r"C:\repos\a\b"]
+    );
+    assert_eq!(nested_in_repo("/x", &["/x/y", "/xy"]), ["/x/y"]);
+    // A Unix directory whose name ends in a backslash: its children sit below `/w\/`.
+    assert_eq!(nested_in_repo(r"/w\", &[r"/w\/n"]), [r"/w\/n"]);
+}
+
 #[test]
 fn init_in_a_repo_lists_the_directory_projects_left_inside() {
     let mut store = Store::open_in_memory().unwrap();
