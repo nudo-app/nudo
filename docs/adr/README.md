@@ -195,6 +195,7 @@ What follows, good and bad, including what is not built yet.
 | [0149](0149-a-link-opens-the-linked-task-itself.md) | A link opens the linked task itself | 2026-12-13 | Accepted; amends 0097 |
 | [0150](0150-the-tui-sets-the-terminals-background-to-the-themes.md) | The TUI sets the terminal's background to the theme's | 2026-12-13 | Accepted; amends 0133 and 0110 |
 | [0151](0151-a-task-is-edited-in-its-own-row-of-the-list.md) | A task is edited in its own row of the list, as the draft of a new task | 2026-12-13 | Accepted; amends 0138, 0145 and 0130 |
-| [0152](0152-ci-and-the-image-are-built-on-github-actions.md) | CI and the image are built on GitHub Actions, for amd64 and arm64, with signed provenance | 2026-12-13 | Accepted; amends 0053 |
+| [0152](0152-ci-and-the-image-are-built-on-github-actions.md) | CI and the image are built on GitHub Actions, for amd64 and arm64, with signed provenance | 2026-12-13 | Accepted, amended by 0155; amends 0053 |
 | [0153](0153-the-schema-restarts-at-v1-before-the-first-release.md) | The schema restarts at V1 before the first release | 2026-12-13 | Accepted; a one-time exception to never editing an applied migration |
-| [0154](0154-nudos-licence.md) | nudo's licence: AGPL-3.0-or-later, MPL-2.0 for the app, a CLA and a trademark policy | 2026-12-13 | Accepted |
+| [0154](0154-nudos-licence.md) | nudo's licence: AGPL-3.0-or-later, MPL-2.0 for the app, a CLA and a trademark policy | 2026-12-13 | Accepted, amended by 0155 |
+| [0155](0155-distribution-with-cargo-dist-and-crates-io.md) | nudo is distributed with cargo-dist on GitHub Releases and as crates on crates.io | 2026-12-14 | Accepted; amends 0154 and 0152 |

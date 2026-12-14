@@ -1,6 +1,6 @@
 # 0154. nudo's licence: AGPL-3.0-or-later, MPL-2.0 for the app, a CLA and a trademark policy
 
-- Status: Accepted
+- Status: Accepted, amended by [0155](0155-distribution-with-cargo-dist-and-crates-io.md) (§1 `publish = false` and §7)
 - Date: 2026-12-13
 
 ## Context
