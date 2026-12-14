@@ -39,20 +39,36 @@ You can start local and move to a server later: copy `nudo.db` there and point `
 
 ## Install
 
-You need Rust. Install it with [rustup](https://rustup.rs) (per user, no sudo):
+Install both binaries: `nudo` looks for `nudod` next to itself or on your `PATH`, and starts it when nothing answers. Prebuilt binaries exist for macOS and Linux, on arm64 and x86_64. Pick one way.
+
+**Installer scripts.** From the [latest Release](https://github.com/nudo-app/nudo/releases/latest), one script per binary. They install into `~/.cargo/bin` (or `$CARGO_HOME/bin`) and add it to your `PATH` if needed:
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/nudo-app/nudo/releases/latest/download/nudo-installer.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/nudo-app/nudo/releases/latest/download/nudod-installer.sh | sh
+```
+
+**cargo binstall.** Downloads the same prebuilt binaries, with [cargo-binstall](https://github.com/cargo-bins/cargo-binstall):
+
+```sh
+cargo binstall nudo nudod
+```
+
+**cargo install.** Builds from [crates.io](https://crates.io/crates/nudo). You need Rust, which you can install with [rustup](https://rustup.rs) (per user, no sudo):
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+cargo install nudo nudod
 ```
 
-Then, from this repo, install both binaries:
+**From the repo.** Clone it, then, with Rust installed as above:
 
 ```sh
 cargo install --path crates/nudo-cli
 cargo install --path crates/nudod
 ```
 
-They go to `~/.cargo/bin`, which rustup adds to your `PATH`. Open a new terminal, or run `source ~/.cargo/env`, and `nudo` works from any directory. Run the same commands again to update.
+The binaries go to `~/.cargo/bin`, which rustup and the installer scripts add to your `PATH`. Open a new terminal, or run `source ~/.cargo/env`, and `nudo` works from any directory. To update, run the same commands again (`cargo binstall` and `cargo install` also take `--force`).
 
 ## Use it locally
 
