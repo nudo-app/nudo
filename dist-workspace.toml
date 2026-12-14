@@ -7,15 +7,15 @@ members = ["cargo:."]
 cargo-dist-version = "0.34.0"
 # CI backends to support
 ci = "github"
-# The installers to generate for each package (`nudo-installer.sh` and `nudod-installer.sh`, and one Homebrew formula each)
-installers = ["shell", "homebrew"]
+# The installers to generate for each package (`nudo-installer.sh`, `nudo-installer.ps1` and the same for `nudod`, and one Homebrew formula each)
+installers = ["shell", "powershell", "homebrew"]
 # The Homebrew tap that receives the formulas `nudo.rb` and `nudod.rb` (ADR 0158); its token is the secret HOMEBREW_TAP_TOKEN
 tap = "nudo-app/homebrew-tap"
-# Native runners only: rusqlite (bundled) and aws-lc-rs compile C, so no cross-compilation
-targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
+# Native runners only (the Windows image is pinned like the Linux ones; x86_64 only, ARM64 is out of scope): rusqlite (bundled) and aws-lc-rs compile C, so no cross-compilation
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 # LICENSE and LICENSE-APACHE-2.0 are picked up automatically; this one is not
 include = ["THEMES-LICENSES.md"]
-# "plan" only plans on pull requests; use "upload" in a PR that changes the build, to build the four targets, and set it back before merging
+# "plan" only plans on pull requests; use "upload" in a PR that changes the build, to build the five targets, and set it back before merging
 pr-run-mode = "plan"
 # After the Release is out, release.yml calls .github/workflows/publish-crates.yml, which
 # publishes to crates.io with trusted publishing (ADR 0155). The trusted publisher on
@@ -29,6 +29,7 @@ github-custom-job-permissions = { "publish-crates" = { id-token = "write", conte
 global = "ubuntu-24.04"
 aarch64-unknown-linux-gnu = "ubuntu-24.04-arm"
 x86_64-unknown-linux-gnu = "ubuntu-24.04"
+x86_64-pc-windows-msvc = "windows-2025"
 
 # Every action of release.yml is pinned by commit SHA (ADR 0152 and 0155); the
 # tag each SHA was taken from is in the comment. Regenerate with `dist generate`.
