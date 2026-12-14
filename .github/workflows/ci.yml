@@ -171,6 +171,7 @@ jobs:
           set -eu
           NUDO_TOKEN=ci docker compose --env-file deploy/vps/.env.example -f deploy/vps/compose.yaml config --quiet
           NUDO_TOKEN=ci docker compose --env-file .env.example -f compose.yaml config --quiet
+          NUDO_TOKEN=ci docker compose --env-file .env.example -f compose.yaml -f compose.build.yaml config --quiet
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       # Runs the same tests as `cargo test --workspace --all-features` but the
