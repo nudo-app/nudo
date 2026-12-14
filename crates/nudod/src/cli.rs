@@ -544,7 +544,28 @@ async fn terminate_or_never() {
     }
 }
 
-#[cfg(not(unix))]
+/// On Windows the console's break, close and shutdown events stand in for SIGTERM.
+#[cfg(windows)]
+async fn terminate_or_never() {
+    use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_shutdown};
+    let (Ok(mut brk), Ok(mut close), Ok(mut shutdown)) =
+        (ctrl_break(), ctrl_close(), ctrl_shutdown())
+    else {
+        never_if_failed::<()>(
+            "console events",
+            Err(std::io::Error::other("cannot register the handlers")),
+        )
+        .await;
+        return;
+    };
+    tokio::select! {
+        _ = brk.recv() => {},
+        _ = close.recv() => {},
+        _ = shutdown.recv() => {},
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
 async fn terminate_or_never() {
     std::future::pending::<()>().await;
 }

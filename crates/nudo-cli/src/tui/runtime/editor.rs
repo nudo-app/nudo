@@ -143,13 +143,19 @@ impl Drop for QuietInterrupts {
 }
 
 /// The editor to run: `$VISUAL`, else `$EDITOR`, skipping one that is empty or only
-/// spaces, else `vi`.
-fn editor_from(visual: Option<String>, editor: Option<String>) -> String {
+/// spaces, else the default of the operating system `os` (`std::env::consts::OS`):
+/// `notepad` on Windows, `vi` elsewhere.
+fn editor_from(visual: Option<String>, editor: Option<String>, os: &str) -> String {
     [visual, editor]
         .into_iter()
         .flatten()
         .find(|e| !e.trim().is_empty())
-        .unwrap_or_else(|| "vi".into())
+        .unwrap_or_else(|| default_editor(os).into())
+}
+
+/// The editor to run when neither `$VISUAL` nor `$EDITOR` names one.
+fn default_editor(os: &str) -> &'static str {
+    if os == "windows" { "notepad" } else { "vi" }
 }
 
 /// The command that opens `path` in `editor`. On unix the editor goes through a shell, as
@@ -171,7 +177,7 @@ fn editor_command(editor: &str, path: &Path) -> Process {
 #[cfg(not(unix))]
 fn editor_command(editor: &str, path: &Path) -> Process {
     let mut words = editor.split_whitespace();
-    let mut command = Process::new(words.next().unwrap_or("vi"));
+    let mut command = Process::new(words.next().unwrap_or(default_editor(std::env::consts::OS)));
     command.args(words).arg(path);
     command
 }
@@ -184,7 +190,11 @@ pub(in crate::tui) fn edit_in_editor(
     app: &App,
     what: InEditor,
 ) -> Result<Option<String>> {
-    let editor = editor_from(std::env::var("VISUAL").ok(), std::env::var("EDITOR").ok());
+    let editor = editor_from(
+        std::env::var("VISUAL").ok(),
+        std::env::var("EDITOR").ok(),
+        std::env::consts::OS,
+    );
     let target = EditorTarget::of(app, what, &editor)?;
     let path = notes_file(&target.prefix, &target.text)?;
 
@@ -353,10 +363,17 @@ mod notes_file_tests {
     #[test]
     fn the_editor_falls_back_to_vi_when_unset_or_blank() {
         let some = |s: &str| Some(s.to_string());
-        assert_eq!(editor_from(None, None), "vi");
-        assert_eq!(editor_from(some(""), some("  ")), "vi");
-        assert_eq!(editor_from(some(""), some("nano")), "nano");
-        assert_eq!(editor_from(some("code -w"), some("nano")), "code -w");
+        assert_eq!(editor_from(None, None, "linux"), "vi");
+        assert_eq!(editor_from(None, None, "macos"), "vi");
+        assert_eq!(editor_from(None, None, "windows"), "notepad");
+        assert_eq!(editor_from(some(""), None, "windows"), "notepad");
+        assert_eq!(editor_from(some("code -w"), None, "windows"), "code -w");
+        assert_eq!(editor_from(some(""), some("  "), "linux"), "vi");
+        assert_eq!(editor_from(some(""), some("nano"), "linux"), "nano");
+        assert_eq!(
+            editor_from(some("code -w"), some("nano"), "linux"),
+            "code -w"
+        );
     }
 
     /// Runs the editor on the file as `edit_in_editor` does. This one saves the way vim and
