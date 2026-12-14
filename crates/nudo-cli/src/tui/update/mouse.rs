@@ -436,7 +436,7 @@ fn press_detail(app: &mut App, map: &FrameMap, click: Click) -> Option<Effect> {
     }
     let item = map.detail_items().and_then(|s| s.line_at(at));
     if let Some(item @ (DetailItem::Comment(_) | DetailItem::Dependency { .. })) = item {
-        app.highlight_item(Some(item));
+        app.highlight_clicked(item);
     }
     let subtask = match item {
         Some(DetailItem::Subtask(id)) => Some(id),

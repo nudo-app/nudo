@@ -174,6 +174,70 @@ fn a_click_on_an_option_picks_it_and_only_the_send_button_answers() {
     assert_eq!(f.app.detail().picked(), None, "sent, the pick goes");
 }
 
+/// `due today` open with one question of many lines and two options, in a short panel.
+fn asking_at_length() -> Fixture {
+    let mut f = standard(127, 20);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let today = f.today;
+    let body: Vec<String> = (1..=40).map(|i| format!("line {i}")).collect();
+    let task = tasks.iter_mut().find(|t| t.id == today).unwrap();
+    task.comments = vec![question(today, SHIP, &body.join("\n\n"), &["Yes", "No"])];
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, today);
+    f.press(KeyCode::Right);
+    f.screen();
+    for _ in 0..40 {
+        if button_at(&f, |k| matches!(k, DetailButton::Answer { .. })).is_some() {
+            break;
+        }
+        f.press(KeyCode::PageDown);
+        f.screen();
+    }
+    f
+}
+
+#[test]
+fn a_click_on_an_option_of_a_question_taller_than_the_detail_keeps_the_scroll() {
+    let mut f = asking_at_length();
+    let scroll = f.app.detail_scroll();
+    assert!(scroll > Some(0), "scrolled down to the options");
+    let second = |k: &DetailButton| matches!(k, DetailButton::Answer { option: 1, .. });
+    let at = button_at(&f, second).expect("the button of the second option");
+    click(&mut f.app, at);
+    let screen = f.screen();
+    assert_eq!(f.app.detail_scroll(), scroll, "{screen}");
+    assert!(screen.contains("[X] 2 No"), "{screen}");
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(id(SHIP))));
+}
+
+#[test]
+fn a_click_on_the_send_button_of_a_tall_question_keeps_the_scroll() {
+    let mut f = asking_at_length();
+    let first = |k: &DetailButton| matches!(k, DetailButton::Answer { option: 0, .. });
+    let at = button_at(&f, first).expect("the first option");
+    click(&mut f.app, at);
+    f.screen();
+    let is_send = |k: &DetailButton| *k == DetailButton::SendAnswer(id(SHIP));
+    for _ in 0..5 {
+        if button_at(&f, is_send).is_some() {
+            break;
+        }
+        f.press(KeyCode::PageDown);
+        f.screen();
+    }
+    let scroll = f.app.detail_scroll();
+    let send = button_at(&f, is_send).expect("send");
+    click(&mut f.app, send);
+    let screen = f.screen();
+    // The send button goes with the pick and the detail ends a line or two sooner, so the
+    // scroll may settle there, but it does not go back to the header of the question.
+    let after = f.app.detail_scroll().unwrap();
+    assert!(
+        (scroll.unwrap() - 3..=scroll.unwrap()).contains(&after),
+        "{screen}"
+    );
+}
+
 #[test]
 fn a_second_click_on_the_picked_option_takes_the_pick_off() {
     let mut f = asking(127, 64);

@@ -4,6 +4,7 @@ use nudo_core::model::CommentId;
 
 use super::undo::{Server, run, server, session, status};
 use super::*;
+use crate::tui::app::DetailItem;
 
 fn input_kind(app: &App) -> Option<&InputKind> {
     match app.modal() {
@@ -101,7 +102,7 @@ fn a_comment_edit_draft_is_keyed_by_the_comment() {
     f.app.handle_key(key(KeyCode::Right));
     render(&mut f.app, 127, 50);
 
-    f.app.highlight_comment(Some(ids[0]));
+    f.app.highlight_item(Some(DetailItem::Comment(ids[0])));
     press(&mut f.app, 'e');
     let first = match input_kind(&f.app) {
         Some(InputKind::EditComment(id)) => *id,
@@ -113,7 +114,7 @@ fn a_comment_edit_draft_is_keyed_by_the_comment() {
     let other = ids.iter().find(|id| **id != first).unwrap();
     assert!(!f.app.has_draft(DraftKey::EditComment(*other)));
 
-    f.app.highlight_comment(Some(first));
+    f.app.highlight_item(Some(DetailItem::Comment(first)));
     press(&mut f.app, 'e');
     assert!(
         input_text(&f.app).ends_with("edited"),
