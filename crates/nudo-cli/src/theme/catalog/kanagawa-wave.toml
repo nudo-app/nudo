@@ -3,7 +3,7 @@
 # Copyright (c) 2021 Tommaso Laurenzi. Licensed under MIT; see THEMES-LICENSES.md.
 # Modified from the original: its colours are mapped onto nudo's keys, and one with too
 # little contrast on the background is lightened or darkened, keeping its hue.
-# Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.
+# Generated: `UPDATE_THEMES=1 cargo test -p nudo catalog` rewrites it.
 extends = "default"
 
 [background]

@@ -1,7 +1,7 @@
 # The themes of the catalog and where each one comes from. `nudo`'s generator (the test in
 # `theme/catalog/tests`) reads this file and the sheets in `src/`, which are in Ghostty
 # format: a literal copy of the file of `repo` at `commit`, or, when `transcribed` is true, a
-# transcription of it. Run `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` after changing
+# transcription of it. Run `UPDATE_THEMES=1 cargo test -p nudo catalog` after changing
 # either to rewrite `<name>.toml`, `table.rs` and `THEMES-LICENSES.md`.
 
 [[theme]]

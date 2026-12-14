@@ -3,7 +3,12 @@ name = "nudo-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+description = "Shared types and storage of nudo. Internal to nudo and nudod: it has no stable API and no semver promise."
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 rust-version.workspace = true
 
 [lints]

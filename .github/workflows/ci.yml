@@ -297,7 +297,7 @@ jobs:
             . -> target
       - name: Frame benchmarks
         continue-on-error: true
-        run: cargo test -p nudo-cli --release --all-features --locked --bin nudo -- --ignored frame_time --nocapture --test-threads=1
+        run: cargo test -p nudo --release --all-features --locked --bin nudo -- --ignored frame_time --nocapture --test-threads=1
 
   # The gate. Main's protection requires the status `check`, and a job that is
   # skipped reports no status, so this one always runs and decides: skipped is

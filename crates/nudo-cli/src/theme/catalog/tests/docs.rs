@@ -95,7 +95,7 @@ pub(super) fn licences(entries: &[Entry]) -> String {
         "# Theme licences\n\n\
          The themes embedded in nudo (`crates/nudo-cli/src/theme/catalog/`, ADR 0132) take their \
          colours from the sheets of the repositories below, each under its own licence, which \
-         this file keeps. Generated with the themes: `UPDATE_THEMES=1 cargo test -p nudo-cli \
+         this file keeps. Generated with the themes: `UPDATE_THEMES=1 cargo test -p nudo \
          catalog` rewrites it.\n",
     );
     let mut repos: Vec<&str> = Vec::new();

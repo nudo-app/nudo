@@ -10,7 +10,7 @@ use crate::{assert_no_violations, workspace_root};
 
 const CORE: &str = "nudo-core";
 const SERVER: &str = "nudod";
-const CLI: &str = "nudo-cli";
+const CLI: &str = "nudo";
 
 /// The part of `cargo metadata --format-version 1` that the rules read.
 #[derive(Deserialize)]
@@ -216,7 +216,7 @@ fn good_metadata() -> Value {
     ]})
 }
 
-/// A change to [`good_metadata`]. Its packages are 0: nudo-core, 1: nudod, 2: nudo-cli.
+/// A change to [`good_metadata`]. Its packages are 0: nudo-core, 1: nudod, 2: nudo.
 type Change = Box<dyn FnOnce(&mut Value)>;
 
 /// Appends `value` to the array at the JSON `pointer`.

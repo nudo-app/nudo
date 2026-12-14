@@ -7,7 +7,7 @@ Install Rust and the two binaries as the [README](../README.md#install) says. To
 ```sh
 cargo build               # binaries in target/debug/{nudo,nudod}
 cargo test                # run the test suite
-cargo run -p nudo-cli -- ls   # run the working copy without installing it
+cargo run -p nudo -- ls   # run the working copy without installing it
 ```
 
 These checks run on every pull request (`cargo deny` also runs once a week); run them before pushing to get the same result:
