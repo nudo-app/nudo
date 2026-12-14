@@ -183,6 +183,43 @@ jobs:
       - name: Doctests
         run: cargo test --workspace --all-features --locked --doc
 
+  # Windows (ADR 0156): informational for now. It is not in check's needs, so a
+  # red run does not block a merge; it joins the gate once the tests pass there.
+  # Same shape as the rust job, without the format, compose, coverage and
+  # doctest steps (they do not depend on the platform). `bash` as the shell so
+  # that the steps read like the Linux ones.
+  windows:
+    needs: changes
+    if: github.event_name != 'schedule' && needs.changes.outputs.rust == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain from rust-toolchain.toml
+        run: |
+          set -eu
+          rustup toolchain install --profile minimal
+          rustc -Vv
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: |
+            . -> target
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --all-features --locked
+
   # The Flutter app (ADR 0069): format, generated code up to date, analysis and
   # tests, for the app and for the nudo_api package. iOS and Android are not
   # built here. Flutter is cloned at the tag of app/flutter_version.txt and the
