@@ -7,8 +7,10 @@ members = ["cargo:."]
 cargo-dist-version = "0.34.0"
 # CI backends to support
 ci = "github"
-# The installers to generate for each package (`nudo-installer.sh` and `nudod-installer.sh`)
-installers = ["shell"]
+# The installers to generate for each package (`nudo-installer.sh` and `nudod-installer.sh`, and one Homebrew formula each)
+installers = ["shell", "homebrew"]
+# The Homebrew tap that receives the formulas `nudo.rb` and `nudod.rb` (ADR 0158); its token is the secret HOMEBREW_TAP_TOKEN
+tap = "nudo-app/homebrew-tap"
 # Native runners only: rusqlite (bundled) and aws-lc-rs compile C, so no cross-compilation
 targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
 # LICENSE and LICENSE-APACHE-2.0 are picked up automatically; this one is not
@@ -19,7 +21,8 @@ pr-run-mode = "plan"
 # publishes to crates.io with trusted publishing (ADR 0155). The trusted publisher on
 # crates.io is workflow `release.yml`, the caller. Pre-releases do not publish. A called
 # workflow cannot hold more permissions than its caller, hence `contents`.
-publish-jobs = ["./publish-crates"]
+# The `homebrew` job pushes the formulas to the tap with HOMEBREW_TAP_TOKEN (ADR 0158).
+publish-jobs = ["homebrew", "./publish-crates"]
 github-custom-job-permissions = { "publish-crates" = { id-token = "write", contents = "read" } }
 
 [dist.github-custom-runners]
