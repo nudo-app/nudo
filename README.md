@@ -143,13 +143,19 @@ From then on, any paired machine adds the next one with `nudo device add <name>`
 
 ## AI agents
 
-The nudo skill teaches an agent to manage your tasks through the CLI ("add a task: ...", "what's pending here?"). The `nudo` binary carries it and writes it to its data folder every time it runs, so it is always the version of your binary. `nudo skill path` prints where it is; link that folder once into your agent's skills. For Claude Code:
+The nudo skill teaches an agent to manage your tasks through the CLI ("add a task: ...", "what's pending here?"). The `nudo` binary carries it and writes it to its data folder every time it runs, so it is always the version of your binary. `nudo skill path` prints where it is; link that folder once into your agent's skills. For Claude Code on macOS and Linux:
 
 ```sh
 ln -s "$(nudo skill path)" ~/.claude/skills/nudo
 ```
 
-On Windows, use a junction: `New-Item -ItemType Junction -Path "$HOME\.claude\skills\nudo" -Target (nudo skill path)`. After you update nudo, its first run leaves the new skill there and the link is up to date by itself.
+On Windows, a junction (no admin rights needed):
+
+```powershell
+New-Item -ItemType Junction -Path "$HOME\.claude\skills\nudo" -Target (nudo skill path)
+```
+
+After you update nudo, its first run leaves the new skill there and the link is up to date by itself.
 
 As an alternative, [`npx skills`](https://github.com/vercel-labs/skills) installs it from this repository into every agent it detects (add `-a claude-code` for just one):
 
