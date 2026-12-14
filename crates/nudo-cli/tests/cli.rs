@@ -3463,7 +3463,7 @@ fn theme_list_shows_the_embedded_and_the_user_themes() {
     let out = theme_cmd(&env, &files, &["theme", "list"]);
     assert!(out.status.success());
     let text = String::from_utf8(out.stdout).unwrap();
-    let themes = env.tmp.path().join("conf/themes");
+    let themes = env.tmp.path().join("conf").join("themes");
     let lines: Vec<&str> = text.lines().collect();
     // `default` and `mono`, the catalog's twenty and the user's two.
     assert_eq!(lines.len(), 22 + 1);
