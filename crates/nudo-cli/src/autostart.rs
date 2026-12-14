@@ -20,6 +20,12 @@ const START_TIMEOUT: Duration = Duration::from_secs(30);
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
+/// Windows process creation flags (`CREATE_NEW_PROCESS_GROUP`, `CREATE_NO_WINDOW`).
+#[cfg(windows)]
+const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Makes sure a server is reachable, starting a local one if needed.
 /// Does nothing for remote servers or when autostart is disabled.
 pub fn ensure_server(config: &Config, client: &Client) -> Result<()> {
@@ -116,6 +122,12 @@ impl Starter {
         // Own process group, so Ctrl-C in this terminal does not stop the server.
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        // On Windows, a group of its own and no console window, for the same reason.
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(
+            &mut command,
+            CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW,
+        );
 
         let mut child = command.spawn().map_err(|e| {
             Error::Io(if e.kind() == std::io::ErrorKind::NotFound {

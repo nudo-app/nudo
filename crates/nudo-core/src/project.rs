@@ -37,7 +37,7 @@ pub fn resolve_with(
     dir: &Path,
     ssh_host: impl Fn(&str) -> Option<String>,
 ) -> Result<ProjectIdentity> {
-    let dir = dir.canonicalize().map_err(crate::Error::io(dir))?;
+    let dir = canonicalize(dir).map_err(crate::Error::io(dir))?;
     // The key and `root` travel as JSON, which cannot hold anything else.
     crate::utf8_path(&dir)?;
 
@@ -130,7 +130,36 @@ fn git_main_root(dir: &Path) -> Option<PathBuf> {
         Some(name) if name == ".git" => common_dir.parent()?.to_path_buf(),
         _ => toplevel,
     };
-    root.canonicalize().ok()
+    canonicalize(&root).ok()
+}
+
+/// `Path::canonicalize` without the `\\\\?\\` prefix Windows adds, which would make the
+/// same directory a different project key than the path the user types or git prints.
+fn canonicalize(path: &Path) -> std::io::Result<PathBuf> {
+    let canonical = path.canonicalize()?;
+    Ok(strip_verbatim_prefix(&canonical).unwrap_or(canonical))
+}
+
+/// The path without its Windows verbatim prefix: `\\?\C:\x` becomes `C:\x` and
+/// `\\?\UNC\host\share` becomes `\\host\share`. `None` when there is no prefix to
+/// strip, or when the rest is not a plain drive or UNC path (a verbatim path may hold
+/// names the plain form cannot).
+fn strip_verbatim_prefix(path: &Path) -> Option<PathBuf> {
+    let text = path.to_str()?;
+    let rest = text.strip_prefix(r"\\?\")?;
+    if let Some(unc) = rest.strip_prefix(r"UNC\") {
+        return Some(PathBuf::from(format!(r"\\{unc}")));
+    }
+    starts_with_drive(rest).then(|| PathBuf::from(rest))
+}
+
+/// Whether `text` starts with a drive letter and a separator: `C:/…` or `C:\…`.
+fn starts_with_drive(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'/' | b'\\')
 }
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
@@ -197,6 +226,10 @@ fn parse_remote(url: &str) -> Option<Remote> {
         let host = host.split_once(':').map_or(host, |(h, _)| h);
         (ssh, host, path)
     } else {
+        // A drive letter (`C:/repos/x`) is a local Windows path, not scp with host `C`.
+        if starts_with_drive(url) {
+            return None;
+        }
         // scp-like syntax: [user@]host:path. No ':' before the first '/' means a local path.
         let (authority, path) = url.split_once(':')?;
         if authority.contains('/') {
@@ -240,6 +273,29 @@ mod tests {
         std::fs::create_dir(&dir).unwrap();
         let err = resolve_with(&dir, |_| None).unwrap_err();
         assert!(matches!(err, crate::Error::Io { .. }), "{err}");
+    }
+
+    #[test]
+    fn drive_letter_remotes_are_local() {
+        assert_eq!(remote("C:/repos/x"), None);
+        assert_eq!(remote(r"C:\repos\x"), None);
+        assert_eq!(remote("d:/x.git"), None);
+        // Longer hosts and non-separator paths stay scp.
+        assert!(remote("cc:o/r").is_some());
+        assert!(remote("c:o/r").is_some());
+    }
+
+    #[test]
+    fn verbatim_prefix_is_stripped_from_drive_and_unc_paths() {
+        let strip = |s: &str| strip_verbatim_prefix(Path::new(s));
+        assert_eq!(strip(r"\\?\C:\repos\x"), Some(PathBuf::from(r"C:\repos\x")));
+        assert_eq!(
+            strip(r"\\?\UNC\host\share\x"),
+            Some(PathBuf::from(r"\\host\share\x"))
+        );
+        assert_eq!(strip(r"C:\repos\x"), None);
+        assert_eq!(strip("/usr/bin"), None);
+        assert_eq!(strip(r"\\?\Volume{1234}\x"), None);
     }
 
     #[test]

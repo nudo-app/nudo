@@ -1,5 +1,5 @@
 //! The system's opener, for the web, mail and file links the TUI opens on a plain click
-//! (ADR 0033): `open` on macOS, `xdg-open` elsewhere. The address goes to it as an
+//! (ADR 0033): `open` on macOS, `explorer.exe` on Windows, `xdg-open` elsewhere. The address goes to it as an
 //! argument, never through a shell, and only as an [`OpenUrl`], which always starts with
 //! its scheme and so can never be read as an option.
 
@@ -10,10 +10,16 @@ use crate::error::{Error, Result};
 use crate::tui::shared::links::OpenUrl;
 
 /// The program that opens an address with the application the user chose for it.
-#[cfg(target_os = "macos")]
-pub(in crate::tui) const PROGRAM: &str = "open";
-#[cfg(not(target_os = "macos"))]
-pub(in crate::tui) const PROGRAM: &str = "xdg-open";
+pub(in crate::tui) const PROGRAM: &str = program_for(std::env::consts::OS);
+
+/// The opener of an operating system, by its `std::env::consts::OS` name.
+const fn program_for(os: &str) -> &'static str {
+    match os.as_bytes() {
+        b"macos" => "open",
+        b"windows" => "explorer.exe",
+        _ => "xdg-open",
+    }
+}
 
 /// The variables SSH sets in the sessions it opens.
 const SSH_VARS: [&str; 3] = ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"];
@@ -53,6 +59,14 @@ mod tests {
             .map(|(k, v)| ((*k).to_owned(), OsString::from(v)))
             .collect();
         move |key| vars.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
+    }
+
+    #[test]
+    fn the_opener_depends_on_the_os_family() {
+        assert_eq!(program_for("macos"), "open");
+        assert_eq!(program_for("windows"), "explorer.exe");
+        assert_eq!(program_for("linux"), "xdg-open");
+        assert_eq!(program_for("freebsd"), "xdg-open");
     }
 
     #[test]
