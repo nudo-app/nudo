@@ -27,6 +27,7 @@ nudo device ls                                   # the devices with access to th
 nudo search docker                               # every project, open and completed
 nudo search docker --here --open                 # this project's open tasks; also --done
 nudo search ca73                                 # a task id or short-id prefix finds that task first
+nudo skill path                                  # where the nudo skill for AI agents is on disk (nudo writes it on every run); link it: ln -s "$(nudo skill path)" ~/.claude/skills/nudo
 nudo projects                                    # --paths: also their paths on this machine
 nudo export > backup.json
 nudo backup                                      # back up the database now

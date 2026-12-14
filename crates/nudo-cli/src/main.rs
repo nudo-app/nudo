@@ -17,6 +17,7 @@ mod marks;
 mod output;
 mod qr;
 mod report;
+mod skill;
 mod terminal_font;
 mod theme;
 mod tui;
@@ -37,6 +38,8 @@ use output::Style;
 use report::Report;
 
 fn main() -> ExitCode {
+    // Leaves this build's skill on disk for the agents; it never reports a failure.
+    let _ = skill::ensure_installed();
     let cli = Cli::parse();
     let json = cli.json;
     match run(&cli) {
@@ -105,7 +108,7 @@ fn current_dir() -> Result<std::path::PathBuf> {
 }
 
 /// Runs the command `cli` names, or the one nudo runs without any. `stop` and `config`
-/// get `client`, which never starts a server, and `theme` needs none; `login` builds its
+/// get `client`, which never starts a server, and `theme` and `skill` need none; `login` builds its
 /// own, without a token; the others go through `ctx`.
 fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()> {
     // `nudo -a` and `nudo --follow FILE` are for the TUI too.
@@ -122,6 +125,7 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Stop) => commands::stop(config, client, cli.json),
         Some(Command::Config(args)) => commands::config::run(args, config, client, cli.json),
         Some(Command::Theme(args)) => commands::theme::run(args, config, cli.json),
+        Some(Command::Skill(args)) => commands::skill::run(args, cli.json),
         Some(Command::Login(args)) => commands::login::run(args, config, cli.json),
         // In a terminal, no command opens the TUI; otherwise (pipes, scripts, --json) list.
         None if !cli.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() => {

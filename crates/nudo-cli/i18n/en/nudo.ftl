@@ -491,6 +491,11 @@ cli-err-notes-read = cannot read the notes file { $path }: { $reason }
 # Error of `nudo theme list`: `$path` is the themes folder and `$reason` the system's
 # explanation.
 cli-err-themes-dir = cannot read the themes folder { $path }: { $reason }
+# Error of `nudo skill path`: the system has no data folder to write the skill to.
+cli-err-skill-no-dir = cannot find a data folder to write the skill to
+# Error of `nudo skill path`: `$path` is the skill's folder and `$reason` the system's
+# explanation.
+cli-err-skill-write = cannot write the skill to { $path }: { $reason }
 # Error of the autostart: `$server` is the address nudo wanted nudod at and `$path` the
 # program it looked for; `PATH` is an environment variable.
 cli-err-start-not-found = nudod is not running at { $server } and could not be started: `{ $path }` not found next to nudo or on PATH

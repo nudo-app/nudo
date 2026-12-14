@@ -77,6 +77,8 @@ pub(crate) enum Command {
     Config(ConfigArgs),
     /// List the themes of the TUI or check a theme file.
     Theme(ThemeArgs),
+    /// Where the nudo skill for AI agents is on disk, to link into their skills folder.
+    Skill(SkillArgs),
     /// Add, list, edit or delete the comments of a task.
     Comment(CommentArgs),
     /// The history of a task's notes: list the versions, show one, or put one back.
@@ -381,6 +383,19 @@ pub(crate) enum ConfigAction {
     Set { key: String, value: String },
     /// Remove a key, going back to its default.
     Unset { key: String },
+}
+
+#[derive(Args)]
+pub(crate) struct SkillArgs {
+    #[command(subcommand)]
+    pub(crate) action: SkillAction,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum SkillAction {
+    /// Print the folder of the skill, writing it first if it is not there: link it with
+    /// `ln -s "$(nudo skill path)" ~/.claude/skills/nudo`.
+    Path,
 }
 
 #[derive(Args)]

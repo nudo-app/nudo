@@ -4904,3 +4904,46 @@ fn a_stage_that_is_not_the_projects_says_how_to_get_it() {
         "{err}"
     );
 }
+
+#[test]
+fn skill_path_writes_the_skill_and_prints_where_it_is() {
+    let env = Env::new();
+    let json = env.json(env.tmp.path(), &["skill", "path"]);
+    let dir = env
+        .tmp
+        .path()
+        .join("data")
+        .join("nudo")
+        .join("skill")
+        .join("nudo");
+    assert_eq!(json, json!({ "path": dir.display().to_string() }));
+    let skill = std::fs::read_to_string(dir.join("SKILL.md")).unwrap();
+    assert!(skill.starts_with("---"), "{skill}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("default-theme.toml")).unwrap(),
+        include_str!("../src/theme/default.toml")
+    );
+    let text = env.ok(env.tmp.path(), &["skill", "path"]);
+    assert_eq!(text.trim(), dir.display().to_string());
+}
+
+#[test]
+fn any_command_leaves_the_skill_on_disk_and_a_failure_to_write_it_is_silent() {
+    let env = Env::new();
+    env.ok(env.tmp.path(), &["theme", "list"]);
+    let skill = env.tmp.path().join("data/nudo/skill/nudo/SKILL.md");
+    assert!(skill.is_file());
+
+    // A data folder that is a file: the write fails, the command does not.
+    let blocked = Env::new();
+    std::fs::write(blocked.tmp.path().join("data"), "x").unwrap();
+    let out = blocked.run(blocked.tmp.path(), &["theme", "list"]);
+    assert!(out.status.success());
+    assert!(
+        out.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let out = blocked.run(blocked.tmp.path(), &["skill", "path"]);
+    assert!(!out.status.success());
+}
