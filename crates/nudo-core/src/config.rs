@@ -19,6 +19,7 @@ use crate::{Error, Result};
 
 pub const DEFAULT_SERVER: &str = "http://127.0.0.1:7878";
 pub const DEFAULT_AUTOSTART: bool = true;
+pub const DEFAULT_UPDATE_CHECK: bool = true;
 pub const DEFAULT_TUI_ICONS: bool = true;
 /// Whether the footer shows the keys that do something now when none is chosen.
 pub const DEFAULT_TUI_KEY_HINTS: bool = true;
@@ -96,6 +97,14 @@ pub const KEYS: &[Key] = &[
         env: "NUDO_AUTOSTART",
         default: Some("true"),
         help: "start a local nudod on demand",
+    },
+    Key {
+        name: "update_check",
+        kind: Kind::Bool,
+        owner: Owner::Client,
+        env: "NUDO_UPDATE_CHECK",
+        default: Some("true"),
+        help: "let the TUI ask GitHub, at most once a day, whether there is a newer version",
     },
     Key {
         name: "lang",
@@ -263,6 +272,7 @@ pub struct ConfigFile {
     pub remote: Vec<RemoteEntry>,
     /// Client: start a local server on demand.
     pub autostart: Option<bool>,
+    pub update_check: Option<bool>,
     /// Client: language of the text.
     pub lang: Option<String>,
     /// Client: the name comments are written under (ADR 0040).
@@ -700,6 +710,7 @@ mod tests {
             "remote_server" => file.remote_server.is_some(),
             "token" => file.token.is_some(),
             "autostart" => file.autostart.is_some(),
+            "update_check" => file.update_check.is_some(),
             "lang" => file.lang.is_some(),
             "author" => file.author.is_some(),
             "tui.icons" => file.tui.icons.is_some(),
@@ -810,6 +821,7 @@ mod tests {
             // The list of `[[remote]]` entries is not a key of `nudo config`.
             remote: _,
             autostart: _,
+            update_check: _,
             lang: _,
             author: _,
             tui:
@@ -829,7 +841,7 @@ mod tests {
                     delay: _,
                 },
         } = ConfigFile::default();
-        assert_eq!(KEYS.len(), 16);
+        assert_eq!(KEYS.len(), 17);
     }
 
     #[test]
@@ -851,6 +863,10 @@ mod tests {
         assert_eq!(default("tui.density"), Some("compact".to_string()));
         assert_eq!(default("tui.background"), Some("terminal".to_string()));
         assert_eq!(default("autostart"), Some(DEFAULT_AUTOSTART.to_string()));
+        assert_eq!(
+            default("update_check"),
+            Some(DEFAULT_UPDATE_CHECK.to_string())
+        );
         let enabled = DEFAULT_BACKUP_ENABLED.to_string();
         assert_eq!(default("backup.enabled"), Some(enabled));
         assert_eq!(default("backup.dir"), None);

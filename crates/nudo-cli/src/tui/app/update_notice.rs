@@ -1,0 +1,27 @@
+//! What the TUI knows of newer versions of nudo: the latest one heard of and when it was
+//! last asked about, which `tui.json` keeps, and the notice built from them (ADR 0161).
+
+use super::App;
+use crate::tui::shared::update::{Notice, Update};
+
+impl App {
+    /// What is known of newer versions.
+    pub fn update(&self) -> &Update {
+        &self.update
+    }
+
+    /// Sets what `tui.json` had, with the check on or off for this run.
+    pub fn set_update(&mut self, update: Update) {
+        self.update = update;
+    }
+
+    /// Keeps what a check found; see [`Update::record`].
+    pub fn record_update(&mut self, found: Option<String>, at: i64) {
+        self.update.record(found, at);
+    }
+
+    /// The notice for the header, when a newer version is known.
+    pub fn update_notice(&self) -> Option<Notice> {
+        self.update.notice(nudo_core::VERSION)
+    }
+}

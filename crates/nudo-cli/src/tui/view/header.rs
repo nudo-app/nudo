@@ -15,9 +15,11 @@ use crate::tui::app::frame_map::HeaderButton;
 use crate::tui::shared::anim;
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
+use crate::tui::shared::update::Notice;
 use crate::tui::view::header_filter::{self, FilterProps};
 use crate::tui::view::icons;
 use crate::tui::view::project_title;
+use crate::tui::view::update_notice;
 
 /// What the header shows.
 #[derive(Debug, Clone)]
@@ -49,6 +51,8 @@ pub(in crate::tui) struct HeaderProps<'a> {
     pub server_label: &'a str,
     /// The server's API level, while the live connection is up.
     pub server_api: Option<u32>,
+    /// A newer version of nudo, when one is known (ADR 0161).
+    pub update: Option<Notice>,
     /// The frame of the spinner, while something is on its way.
     pub spinner: Option<usize>,
     pub icons: bool,
@@ -79,13 +83,17 @@ impl Header {
         let (mut left, path_at) = view_line(props);
         let full = left.width();
         let mut right = connection_line(props);
-        let mut warning = version_warning(props.server_api, props.icons, props.filter.theme);
-        // Connected and idle, the warning alone is what the right side says, so it decides
+        let theme = props.filter.theme;
+        let mut news = update_notice::News::new(
+            version_warning(props.server_api, props.icons, theme),
+            props.update.as_ref(),
+            props.icons,
+            theme,
+        );
+        // Connected and idle, the news alone are what the right side says, so they decide
         // the layout as the state would.
         if right.width() == 0 {
-            right
-                .spans
-                .extend(warning.take().filter(|w| w.width() < width));
+            right.spans.extend(news.take_fitting(1, width));
         }
         // A path takes its own " ()", then a gap before the right side and the last column.
         let path_cells = |path: &str| path.width() + " ()".len() + 2;
@@ -101,9 +109,7 @@ impl Header {
                 (false, _) => 1,
             }
             + SPINNER_COLS;
-        if let Some(warning) = warning.filter(|w| taken + w.width() <= width) {
-            right.spans.insert(0, warning);
-        }
+        right.spans.splice(0..0, news.take_fitting(taken, width));
         // The spinner is laid out last, in what the rest leaves: it never decides between one
         // line and two, so that the header keeps its height while requests come and go.
         let spinner = spinner(props);
@@ -438,6 +444,7 @@ mod tests {
             server_is_local: false,
             server_label: "host:7878",
             server_api: None,
+            update: None,
             spinner: None,
             icons: false,
         }

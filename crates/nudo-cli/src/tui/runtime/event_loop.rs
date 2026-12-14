@@ -340,6 +340,8 @@ fn remembered(app: &App) -> State {
         factory: app.list().factory_wanted(),
         folded,
         last_news_seen: app.news_seen().to_owned(),
+        last_update_check: app.update().checked_at(),
+        latest_version: app.update().latest().to_owned(),
     }
 }
 
@@ -351,6 +353,8 @@ fn unchanged(saved: &State, app: &App) -> bool {
         && saved.ids == app.chrome().ids()
         && saved.factory == app.list().factory_wanted()
         && saved.last_news_seen == app.news_seen()
+        && saved.last_update_check == app.update().checked_at()
+        && saved.latest_version == app.update().latest()
         && saved.folded.len() == folded.len()
         && saved.folded.iter().all(|id| folded.contains(id))
 }
@@ -517,6 +521,10 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             }
             // Opened by `after_background`, once nothing holds it back.
             BgMsg::Follow(identity) => app.follow(identity),
+            BgMsg::Update(checked) => {
+                self.redraw = true;
+                app.record_update(checked.latest, checked.at);
+            }
             BgMsg::Settings(settings) => {
                 self.redraw = true;
                 match settings {
@@ -644,5 +652,14 @@ mod unchanged_tests {
         app.set_sidebar(saved.sidebar);
         app.set_news_seen("0.3.0".into());
         assert!(!unchanged(&saved, &app), "news");
+        app.set_news_seen(saved.last_news_seen.clone());
+        app.record_update(Some("0.4.0".into()), 9);
+        assert!(!unchanged(&saved, &app), "update check");
+        let saved = remembered(&app);
+        assert_eq!(
+            (saved.last_update_check, saved.latest_version.as_str()),
+            (9, "0.4.0")
+        );
+        assert!(unchanged(&saved, &app));
     }
 }

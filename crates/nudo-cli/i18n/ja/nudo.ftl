@@ -386,6 +386,9 @@ tui-server-local = ローカル
 tui-server-older = サーバーが古い
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = サーバーが新しい
+tui-update-available = v{ $version } が利用可能
+tui-update-available-command = v{ $version } が利用可能: { $command }
+tui-update-installer = インストーラーをもう一度実行: { $url }
 tui-project-git = git
 
 ## TUI: dates

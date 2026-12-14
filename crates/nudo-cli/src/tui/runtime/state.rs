@@ -19,6 +19,11 @@ pub struct State {
     pub folded: Vec<TaskId>,
     /// The last version whose release notes were shown; empty before the first run.
     pub last_news_seen: String,
+    /// When the TUI last asked GitHub for the latest release, in seconds since the epoch;
+    /// 0 before the first time.
+    pub last_update_check: i64,
+    /// The latest release that answer named, as `X.Y.Z`; empty when none (ADR 0161).
+    pub latest_version: String,
 }
 
 impl Default for State {
@@ -29,6 +34,8 @@ impl Default for State {
             factory: false,
             folded: Vec::new(),
             last_news_seen: String::new(),
+            last_update_check: 0,
+            latest_version: String::new(),
         }
     }
 }
@@ -82,7 +89,9 @@ mod tests {
                 ids: false,
                 factory: false,
                 folded: Vec::new(),
-                last_news_seen: String::new()
+                last_news_seen: String::new(),
+                last_update_check: 0,
+                latest_version: String::new(),
             }
         );
     }
@@ -121,6 +130,21 @@ mod tests {
     }
 
     #[test]
+    fn a_file_without_the_update_check_loads_as_never_asked() {
+        let dir = std::env::temp_dir().join(format!("nudo-no-update-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("tui.json");
+        std::fs::write(&file, r#"{"sidebar": true, "last_news_seen": "0.2.0"}"#).unwrap();
+        let state = load_from(&file);
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(
+            (state.last_update_check, state.latest_version.as_str()),
+            (0, "")
+        );
+        assert_eq!(state.last_news_seen, "0.2.0");
+    }
+
+    #[test]
     fn the_state_round_trips_through_its_file() {
         let dir = std::env::temp_dir().join(format!("nudo-state-{}", std::process::id()));
         let file = dir.join("nested").join("tui.json");
@@ -131,6 +155,8 @@ mod tests {
             factory: true,
             folded: vec![TaskId::default()],
             last_news_seen: "0.3.0".into(),
+            last_update_check: 1_800_000_000,
+            latest_version: "0.4.0".into(),
         };
         save_to(&file, &state);
         assert_eq!(load_from(&file), state);

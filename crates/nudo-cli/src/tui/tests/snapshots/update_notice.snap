@@ -1,0 +1,12 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "100x8: the notice of a newer version, with the command, in a wide header"
+---
+| ⚙ nudo [git] (/srv/code/nudo)             done: today ✕     ↑ v99.0.0 available: brew upgrade nudo |
+|                                                                                                    |
+|╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
+|│▌ nudo                      5 │▐  ○ late one                                                      █|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes  del delete  ? help                         |
+|                                                                                                    |

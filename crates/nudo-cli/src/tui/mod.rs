@@ -39,12 +39,13 @@ use runtime::msg::Background;
 use runtime::terminal_ground::{self, TerminalGround};
 pub use runtime::worker::FindHome;
 use runtime::worker::Worker;
-use runtime::{follow, live, opener, settings, state, terminal_colours};
+use runtime::{follow, live, opener, settings, state, terminal_colours, update_check};
 #[cfg(test)]
 use shared::effect::Effect;
 use shared::effect::InEditor;
 use shared::links::OpenUrl;
 use shared::theme::{TerminalAnswer, Theme};
+use shared::update::Update;
 
 /// `follow`: a file where another program writes the directory the user is at; see
 /// [`follow`].
@@ -77,15 +78,7 @@ pub fn run(
     app.set_author(crate::author::resolve(None, config.author()));
     app.set_server_is_local(crate::autostart::is_local(config.server()));
     app.set_over_ssh(opener::over_ssh(|var| std::env::var_os(var)));
-    let remembered = state::load();
-    app.set_sidebar(remembered.sidebar);
-    app.set_ids(remembered.ids);
-    app.set_folded(remembered.folded);
-    app.set_factory(remembered.factory);
-    app.set_news_seen(remembered.last_news_seen);
-    // A development build, or an archive downloaded by hand, has no release notes of its own.
-    let opens = crate::install_channel::detect() != crate::install_channel::Channel::Unknown;
-    app.start_news(shared::news::RELEASES, nudo_core::VERSION, opens);
+    remember(&mut app, state::load(), config);
 
     // Before `try_init`, which chains its own restoring hook onto this one.
     let original = forward_panic_hook();
@@ -107,6 +100,13 @@ pub fn run(
     let background = Background::channel();
     let mut worker = Worker::spawn(client.clone(), background.sender());
     worker.start(find_home);
+    if app.update().is_due(update_check::unix_now()) {
+        update_check::spawn(
+            update_check::fetch_latest,
+            update_check::unix_now,
+            background.sender(),
+        );
+    }
     if let Some(file) = follow {
         follow::spawn(file, background.sender());
     }
@@ -158,6 +158,30 @@ pub fn run(
     }
     put_back(original);
     result
+}
+
+/// Puts in `app` what the last run left in `tui.json`, and decides by how this `nudo` was
+/// installed whether to show the release notes (ADR 0162) and to look for a newer version
+/// (ADR 0161).
+fn remember(app: &mut App, remembered: state::State, config: &Config) {
+    app.set_sidebar(remembered.sidebar);
+    app.set_ids(remembered.ids);
+    app.set_folded(remembered.folded);
+    app.set_factory(remembered.factory);
+    app.set_news_seen(remembered.last_news_seen);
+    let channel = crate::install_channel::detect();
+    // A development build, or an archive downloaded by hand, has no release notes of its own.
+    let opens = channel != crate::install_channel::Channel::Unknown;
+    app.start_news(shared::news::RELEASES, nudo_core::VERSION, opens);
+    let checking = update_check::enabled(
+        config.update_check(),
+        std::env::var_os(update_check::OPT_OUT).as_deref(),
+    );
+    app.set_update(Update::new(
+        remembered.latest_version,
+        remembered.last_update_check,
+        checking.then_some(channel),
+    ));
 }
 
 type PanicHook = Arc<dyn Fn(&PanicHookInfo<'_>) + Send + Sync>;

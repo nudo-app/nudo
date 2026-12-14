@@ -13,6 +13,7 @@ use nudo_core::project::ProjectIdentity;
 
 use super::live::LiveEvent;
 use super::settings::Settings;
+use super::update_check::Checked;
 use super::worker::Response;
 
 /// Something a thread in the background sent the event loop.
@@ -27,6 +28,8 @@ pub(in crate::tui) enum BgMsg {
     /// What the config file and the themes folder say after a change, or why they could
     /// not be read (ADR 0047).
     Settings(Result<Settings, String>),
+    /// What the check for a newer version found (ADR 0161).
+    Update(Checked),
 }
 
 impl From<Response> for BgMsg {
@@ -50,6 +53,12 @@ impl From<ProjectIdentity> for BgMsg {
 impl From<Result<Settings, String>> for BgMsg {
     fn from(settings: Result<Settings, String>) -> Self {
         Self::Settings(settings)
+    }
+}
+
+impl From<Checked> for BgMsg {
+    fn from(checked: Checked) -> Self {
+        Self::Update(checked)
     }
 }
 

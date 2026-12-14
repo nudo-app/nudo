@@ -80,6 +80,7 @@ pub(in crate::tui) mod task_row;
 mod task_tree;
 pub(in crate::tui) mod terminal_app;
 mod text_selection;
+mod update_notice;
 
 pub use crate::tui::shared::layout::SIDEBAR_WIDTH;
 
@@ -268,6 +269,7 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
         server_is_local: app.chrome().server_is_local(),
         server_label: app.chrome().server_label(),
         server_api: app.chrome().server_api(),
+        update: app.update_notice(),
         spinner: app.chrome().spinner(),
         icons: app.chrome().icons(),
     }

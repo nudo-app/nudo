@@ -400,6 +400,9 @@ tui-server-local = local
 tui-server-older = servidor antiguo
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = servidor más nuevo
+tui-update-available = v{ $version } disponible
+tui-update-available-command = v{ $version } disponible: { $command }
+tui-update-installer = vuelve a ejecutar el instalador: { $url }
 tui-project-git = git
 
 ## TUI: dates
