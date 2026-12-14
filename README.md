@@ -151,6 +151,14 @@ ln -s "$(nudo skill path)" ~/.claude/skills/nudo
 
 On Windows, use a junction: `New-Item -ItemType Junction -Path "$HOME\.claude\skills\nudo" -Target (nudo skill path)`. After you update nudo, its first run leaves the new skill there and the link is up to date by itself.
 
+As an alternative, [`npx skills`](https://github.com/vercel-labs/skills) installs it from this repository into every agent it detects (add `-a claude-code` for just one):
+
+```sh
+npx skills add nudo-app/nudo --skill nudo -g
+```
+
+This follows `main`, not your installed version; for the skill that matches your nudo, use `nudo skill path`.
+
 To work on the skill itself, link the checkout instead: `ln -s "$PWD/skills/nudo" ~/.claude/skills/nudo` ([`skills/nudo/SKILL.md`](skills/nudo/SKILL.md) is a copy of `crates/nudo-cli/skill/SKILL.md`; a test keeps them equal).
 
 Any agent can follow the same rules: use `nudo ... --json` from the project directory and never touch the database directly.
