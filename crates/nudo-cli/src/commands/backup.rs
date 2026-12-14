@@ -43,8 +43,8 @@ impl Ctx<'_> {
         // The server's paths are paths on this machine only if it runs here and not in a
         // container (where the folder would be e.g. `/backups`, missing on this machine).
         let local_paths = self.server_is_local && status.dir.as_ref().is_some_and(|d| d.exists());
-        let folders = match (&status.dir, std::env::var_os("HOME")) {
-            (Some(_), Some(home)) if local_paths => cloud::detect(std::path::Path::new(&home)),
+        let folders = match (&status.dir, nudo_core::config::home()) {
+            (Some(_), Some(home)) if local_paths => cloud::detect(&home),
             _ => Vec::new(),
         };
         let synced = match &status.dir {

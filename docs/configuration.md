@@ -26,6 +26,18 @@ days = 30                                         # env: NUDO_BACKUP_DAYS
 delay = 300                                       # env: NUDO_BACKUP_DELAY (seconds after the last change)
 ```
 
+### Where files live
+
+The same precedence applies on every system: `NUDO_CONFIG` (config file only), then `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME` if set and not empty, then the platform's folders:
+
+| | Linux and macOS | Windows |
+|---|---|---|
+| Config file | `~/.config/nudo/config.toml` | `%APPDATA%\nudo\config.toml` |
+| Database | `~/.local/share/nudo/nudo.db` | `%LOCALAPPDATA%\nudo\nudo.db` |
+| Server log | `~/.local/state/nudo/nudod.log` | `%LOCALAPPDATA%\nudo\nudod.log` |
+
+On Windows `HOME` is never read, so PowerShell and Git Bash use the same files; if `%APPDATA%` or `%LOCALAPPDATA%` is missing, `<home>\AppData\Roaming` and `<home>\AppData\Local` are used. In a path setting, `~` (or `~/`, `~\`) means the home directory. The config file's `0600` mode is Unix only: under `%APPDATA%` the profile's access rules already limit it to you.
+
 You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). For `server`, `token`, `autostart`, `lang`, `author`, `tui.icons`, `tui.key_hints`, `tui.theme`, `tui.background` and `tui.density`, `get` prints the value in use and says when it comes from the environment or a default: `nudo config get server` tells you which server you are talking to. For `backup.*` keys it prints the file value or nudod's default, which nudod's own flags or environment may still override. Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
 
 `tui.icons` is on by default (but see Terminal.app below): the TUI shows [Nerd Font](https://www.nerdfonts.com) icons for git projects (instead of `[git]`), the fixed views, the server's location and state, tasks with notes, comments or remotes, the Overdue, Today and Upcoming sections, and round caps on the label pills. A task's due date shows as text with no box, after an alarm clock (⏰, or `◷` with icons off): red when overdue, yellow for today, and a soft grey otherwise. Ghostty, WezTerm and kitty include those symbols whatever font you use, but the ones Ghostty includes take one cell and look small: for full-size icons there, set a Nerd Font that is not a Mono variant (such as Hack Nerd Font) as the terminal font; other terminals (Terminal.app, iTerm2, Alacritty, VS Code…) need a Nerd Font set as the terminal font. A terminal app cannot ask whether the font has a glyph, so if you see empty boxes or question marks instead of icons, turn them off. The one exception is Terminal.app: when nothing sets `tui.icons`, nudo reads the font of its default and startup profiles from its preferences and leaves the icons off if either is not a Nerd Font (by its PostScript name, such as `HackNFM-Regular`); a patched font with an odd name is fixed with `nudo config set tui.icons true`. Inside tmux or over ssh this is not detected. The Settings tab's Icons row goes through Automatic, on and off: Automatic deletes `tui.icons` and shows what was detected, like `Automatic (off)`.
