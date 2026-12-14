@@ -133,7 +133,7 @@ fn git_main_root(dir: &Path) -> Option<PathBuf> {
     canonicalize(&root).ok()
 }
 
-/// `Path::canonicalize` without the `\\\\?\\` prefix Windows adds, which would make the
+/// `Path::canonicalize` without the `\\?\` prefix Windows adds, which would make the
 /// same directory a different project key than the path the user types or git prints.
 fn canonicalize(path: &Path) -> std::io::Result<PathBuf> {
     let canonical = path.canonicalize()?;

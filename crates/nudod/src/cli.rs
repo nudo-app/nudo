@@ -549,20 +549,21 @@ async fn terminate_or_never() {
 #[cfg(windows)]
 async fn terminate_or_never() {
     use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_shutdown};
-    let (Ok(mut brk), Ok(mut close), Ok(mut shutdown)) =
-        (ctrl_break(), ctrl_close(), ctrl_shutdown())
-    else {
-        never_if_failed::<()>(
-            "console events",
-            Err(std::io::Error::other("cannot register the handlers")),
-        )
-        .await;
-        return;
-    };
-    tokio::select! {
-        _ = brk.recv() => {},
-        _ = close.recv() => {},
-        _ = shutdown.recv() => {},
+    let registered =
+        (|| -> std::io::Result<_> { Ok((ctrl_break()?, ctrl_close()?, ctrl_shutdown()?)) })();
+    match registered {
+        Ok((mut brk, mut close, mut shutdown)) => {
+            let received = tokio::select! {
+                r = brk.recv() => r,
+                r = close.recv() => r,
+                r = shutdown.recv() => r,
+            }
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::BrokenPipe, "the signal stream closed")
+            });
+            never_if_failed("the console events", received).await;
+        }
+        Err(err) => never_if_failed::<()>("the console events", Err(err)).await,
     }
 }
 

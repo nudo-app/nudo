@@ -4448,6 +4448,8 @@ fn stages_need_a_server_that_knows_them() {
 }
 
 #[test]
+// Unix only: it interrupts `nudo watch` with `kill -INT`, and Windows has no such signal.
+#[cfg(unix)]
 fn watch_comments_prints_a_line_for_each_new_comment_and_ends_with_success_on_ctrl_c() {
     use std::io::{BufRead, BufReader};
     use std::process::Stdio;
