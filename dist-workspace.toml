@@ -13,8 +13,8 @@ installers = ["shell"]
 targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
 # LICENSE and LICENSE-APACHE-2.0 are picked up automatically; this one is not
 include = ["THEMES-LICENSES.md"]
-# Build the four targets on pull requests that touch the release setup
-pr-run-mode = "upload"
+# "plan" only plans on pull requests; use "upload" in a PR that changes the build, to build the four targets, and set it back before merging
+pr-run-mode = "plan"
 
 [dist.github-custom-runners]
 global = "ubuntu-24.04"
