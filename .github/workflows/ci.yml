@@ -217,8 +217,10 @@ jobs:
             . -> target
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      # Runs even when clippy is red, so that one run reports both.
       - name: Tests
-        run: cargo test --workspace --all-features --locked
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --all-features --locked --no-fail-fast
 
   # The Flutter app (ADR 0069): format, generated code up to date, analysis and
   # tests, for the app and for the nudo_api package. iOS and Android are not
