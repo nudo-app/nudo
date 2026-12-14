@@ -16,6 +16,7 @@ use crate::tui::components::color_picker::ColorPicker;
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::{LabelChange, LabelPicker, LabelPurpose};
+use crate::tui::components::news::News;
 use crate::tui::components::picker::{Destination, Picker, Purpose};
 use crate::tui::shared::at_date::{split_due, with_date_word};
 use crate::tui::shared::effect::Effect;
@@ -28,6 +29,10 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         Modal::None => None,
         Modal::Help(help) => {
             help_key(app, help, key);
+            None
+        }
+        Modal::News(news) => {
+            news_key(app, news, key);
             None
         }
         Modal::Confirm(confirm) => confirm_key(app, confirm, key),
@@ -125,6 +130,18 @@ fn add_labels_key(
 fn help_key(app: &mut App, mut help: Help, key: KeyEvent) {
     if help.handle_key(key) == Outcome::Consumed {
         app.open(Modal::Help(help));
+    }
+}
+
+/// The release notes scroll with the keys that scroll them, and `esc` and `enter` close them,
+/// remembering the version they told about.
+fn news_key(app: &mut App, mut news: News, key: KeyEvent) {
+    if news.handle_key(key) == Outcome::Cancel {
+        if let Some(version) = news.remember() {
+            app.set_news_seen(version.to_owned());
+        }
+    } else {
+        app.open(Modal::News(news));
     }
 }
 

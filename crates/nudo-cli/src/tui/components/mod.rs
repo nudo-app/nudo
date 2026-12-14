@@ -15,6 +15,7 @@ pub mod color_picker;
 pub mod confirm;
 pub mod help;
 pub mod label_picker;
+pub mod news;
 pub mod panel;
 pub mod picker;
 pub mod text_input;

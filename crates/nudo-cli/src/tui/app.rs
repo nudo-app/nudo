@@ -53,6 +53,7 @@ mod list;
 mod local_paths;
 mod maximize;
 mod modal;
+mod news;
 mod outbox;
 mod reorders;
 mod scrolling;
@@ -131,6 +132,8 @@ pub struct App {
     history: links::History,
     /// Which of the paths written in tasks exist here.
     local_paths: local_paths::LocalPaths,
+    /// The last version whose release notes were shown: empty on the first run.
+    news_seen: String,
 }
 
 impl App {
@@ -154,6 +157,7 @@ impl App {
             session: Session::new(home_project),
             history: links::History::default(),
             local_paths: local_paths::LocalPaths::default(),
+            news_seen: String::new(),
         }
     }
 

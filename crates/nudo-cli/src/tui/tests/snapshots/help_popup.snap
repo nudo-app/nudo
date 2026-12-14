@@ -55,10 +55,10 @@ description: "100x60: the help popup over the list"
 |│                                                                                                  │|
 |│           General                                                                                │|
 |│           • Help                                                                ? | h            │|
+|│           • What's new                                                              w            │|
 |│           • Quit                                                                    q            │|
 |│                                                                                                  │|
-|│           esc close                                                                              │|
-|╰─────────                                                                                ─────────╯|
-|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|╰─────────  esc close                                                                     ─────────╯|
+|▄▄▄▄▄▄▄▄▄▄                                                                                ▄▄▄▄▄▄▄▄▄▄|
 |  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes  del delete  ? help                         |
 |                                                                                                    |

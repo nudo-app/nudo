@@ -1,0 +1,28 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "50x24: the notes of one version over the list, on a screen narrower than the popup"
+---
+| ⚙ nudo [git] (/srv/code/nudo)    done: today ✕   |
+|                                                  |
+| «  ─────────────  f   c   l   s  ────────────────|
+|  ⏷ Overdue  1                                    |
+|▐  ○ late one                                     |
+|                                                  |
+|  What's new in v0.4.0                       esc  |
+|                                                  |
+|  Search finds tasks as you type                  |
+|  The list narrows down on every key, without     |
+|  waiting for the server.                         |
+|                                                  |
+|  Dependencies show in the list                   |
+|  A task that waits for another shows it beside   |
+|  its title.                                      |
+|                                                  |
+|  enter ok                                        |
+|                                                  |
+|                                                  |
+|                                                  |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navigate  a add  x done  d due  e edit    |
+|  n notes  del delete  ? help                     |
+|                                                  |

@@ -17,6 +17,8 @@ pub struct State {
     pub factory: bool,
     /// The tasks whose subtasks are folded, sorted so that the file is stable.
     pub folded: Vec<TaskId>,
+    /// The last version whose release notes were shown; empty before the first run.
+    pub last_news_seen: String,
 }
 
 impl Default for State {
@@ -26,6 +28,7 @@ impl Default for State {
             ids: false,
             factory: false,
             folded: Vec::new(),
+            last_news_seen: String::new(),
         }
     }
 }
@@ -78,7 +81,8 @@ mod tests {
                 sidebar: false,
                 ids: false,
                 factory: false,
-                folded: Vec::new()
+                folded: Vec::new(),
+                last_news_seen: String::new()
             }
         );
     }
@@ -106,6 +110,17 @@ mod tests {
     }
 
     #[test]
+    fn a_file_without_the_news_loads_as_a_first_run() {
+        let dir = std::env::temp_dir().join(format!("nudo-no-news-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("tui.json");
+        std::fs::write(&file, r#"{"sidebar": true, "ids": true, "folded": []}"#).unwrap();
+        let state = load_from(&file);
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(state.last_news_seen, "");
+    }
+
+    #[test]
     fn the_state_round_trips_through_its_file() {
         let dir = std::env::temp_dir().join(format!("nudo-state-{}", std::process::id()));
         let file = dir.join("nested").join("tui.json");
@@ -115,6 +130,7 @@ mod tests {
             ids: true,
             factory: true,
             folded: vec![TaskId::default()],
+            last_news_seen: "0.3.0".into(),
         };
         save_to(&file, &state);
         assert_eq!(load_from(&file), state);

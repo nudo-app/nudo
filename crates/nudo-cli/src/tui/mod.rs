@@ -82,6 +82,10 @@ pub fn run(
     app.set_ids(remembered.ids);
     app.set_folded(remembered.folded);
     app.set_factory(remembered.factory);
+    app.set_news_seen(remembered.last_news_seen);
+    // A development build, or an archive downloaded by hand, has no release notes of its own.
+    let opens = crate::install_channel::detect() != crate::install_channel::Channel::Unknown;
+    app.start_news(shared::news::RELEASES, nudo_core::VERSION, opens);
 
     // Before `try_init`, which chains its own restoring hook onto this one.
     let original = forward_panic_hook();

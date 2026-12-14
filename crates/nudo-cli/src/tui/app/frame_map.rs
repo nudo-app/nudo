@@ -90,6 +90,7 @@ impl App {
                 Some(PopupScroll::Picker(first)),
             ) => picker.drawn(first),
             (Modal::Help(help), _, Some(PopupScroll::Help(scroll))) => help.drawn(scroll),
+            (Modal::News(news), _, Some(PopupScroll::News(scroll))) => news.drawn(scroll),
             _ => {}
         }
         self.frame_map = map;
@@ -161,6 +162,8 @@ pub enum PopupScroll {
     Picker(usize),
     /// How far the help is scrolled and can be.
     Help(HelpScroll),
+    /// How far the release notes are scrolled and can be.
+    News(HelpScroll),
 }
 
 /// What the popup open over the panels drew.
@@ -232,7 +235,7 @@ impl FrameMap {
     pub fn help_scroll(&self) -> Option<HelpScroll> {
         match self.popup.as_ref()?.scroll? {
             PopupScroll::Help(scroll) => Some(scroll),
-            PopupScroll::Picker(_) => None,
+            PopupScroll::Picker(_) | PopupScroll::News(_) => None,
         }
     }
 
@@ -241,7 +244,7 @@ impl FrameMap {
     pub fn picker_scroll(&self) -> Option<usize> {
         match self.popup.as_ref()?.scroll? {
             PopupScroll::Picker(first) => Some(first),
-            PopupScroll::Help(_) => None,
+            PopupScroll::Help(_) | PopupScroll::News(_) => None,
         }
     }
 

@@ -339,6 +339,7 @@ fn remembered(app: &App) -> State {
         ids: app.chrome().ids(),
         factory: app.list().factory_wanted(),
         folded,
+        last_news_seen: app.news_seen().to_owned(),
     }
 }
 
@@ -349,6 +350,7 @@ fn unchanged(saved: &State, app: &App) -> bool {
     saved.sidebar == app.chrome().sidebar()
         && saved.ids == app.chrome().ids()
         && saved.factory == app.list().factory_wanted()
+        && saved.last_news_seen == app.news_seen()
         && saved.folded.len() == folded.len()
         && saved.folded.iter().all(|id| folded.contains(id))
 }
@@ -639,5 +641,8 @@ mod unchanged_tests {
         app.set_ids(saved.ids);
         app.set_sidebar(!saved.sidebar);
         assert!(!unchanged(&saved, &app), "sidebar");
+        app.set_sidebar(saved.sidebar);
+        app.set_news_seen("0.3.0".into());
+        assert!(!unchanged(&saved, &app), "news");
     }
 }

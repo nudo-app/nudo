@@ -322,6 +322,7 @@ mod list_clicks;
 mod loop_decisions;
 mod mouse;
 mod moving;
+mod news;
 mod opening;
 mod ordering;
 mod postponing;

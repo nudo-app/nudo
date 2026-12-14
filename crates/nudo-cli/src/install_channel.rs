@@ -16,8 +16,6 @@ use std::path::{Component, Path, PathBuf};
 use nudo_core::config;
 
 /// Where the running `nudo` came from.
-// Nothing uses the channel until the new-version notice and the release notes do.
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channel {
     /// The shell or PowerShell installer of a release, which leaves a receipt.
@@ -31,7 +29,6 @@ pub enum Channel {
 }
 
 /// The channel of the running executable.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn detect() -> Channel {
     let exe = std::env::current_exe().ok().map(|path| resolved(&path));
     let receipt = receipt_path(
@@ -45,13 +42,11 @@ pub fn detect() -> Channel {
 
 /// The path with its symlinks followed, or as it is when that fails. `current_exe` does
 /// not follow them on macOS, and Homebrew links `bin/nudo` into the Cellar.
-#[cfg_attr(not(test), allow(dead_code))]
 fn resolved(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// The channel for a version, the executable's path and whether the receipt exists.
-#[cfg_attr(not(test), allow(dead_code))]
 fn classify(version: &str, exe: Option<&Path>, receipt_exists: bool) -> Channel {
     if receipt_exists {
         Channel::DistInstaller
@@ -66,14 +61,12 @@ fn classify(version: &str, exe: Option<&Path>, receipt_exists: bool) -> Channel 
 
 /// Whether a path has a `Cellar` directory in it, where Homebrew keeps its kegs. The
 /// caller resolves symlinks first (`resolved`): `bin/nudo` links into the Cellar.
-#[cfg_attr(not(test), allow(dead_code))]
 fn is_under_cellar(path: &Path) -> bool {
     path.components()
         .any(|part| matches!(part, Component::Normal(name) if name == "Cellar"))
 }
 
 /// The operating system family whose install location applies.
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Os {
     Windows,
@@ -81,7 +74,6 @@ enum Os {
 }
 
 impl Os {
-    #[cfg_attr(not(test), allow(dead_code))]
     fn current() -> Self {
         if cfg!(windows) {
             Self::Windows
@@ -95,7 +87,6 @@ impl Os {
 /// `$XDG_CONFIG_HOME` when set and not empty, else `~/.config` on Unix and
 /// `%LOCALAPPDATA%` on Windows (not `%APPDATA%`, unlike `config.toml`), then
 /// `nudo/nudo-receipt.json`.
-#[cfg_attr(not(test), allow(dead_code))]
 fn receipt_path(
     os: Os,
     env: &dyn Fn(&str) -> Option<OsString>,
