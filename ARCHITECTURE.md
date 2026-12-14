@@ -132,6 +132,7 @@ Each line comes from the module's own `//!` comment where it has one.
 - `autostart.rs`: local mode.
 - `client_settings.rs`: client settings (server, the remote servers with the token of each, token, auto-start, language, icons, theme, author) and their precedence; the server URL's normalization and `is_loopback`.
 - `skill.rs`: the nudo skill embedded from `crates/nudo-cli/skill/SKILL.md` (with the default theme) and written to `<data dir>/skill/nudo` at every start, only the files whose content differs ([0160](docs/adr/0160-the-cli-writes-its-skill-to-disk.md)); `skills/nudo/SKILL.md` is a copy a test keeps equal.
+- `install_channel.rs`: how this `nudo` was installed (`DistInstaller`, `Homebrew`, `Crates` or `Unknown`), from the dist receipt, a `Cellar` in the executable's path and a version without a commit.
 - `qr.rs`: a QR code drawn with block characters, for `nudo device add` (`nudod device add --url` has its own helper, because the two binaries share no rendering code).
 - `author.rs`: who a comment is written as, resolved on the client: `--author`, `NUDO_AUTHOR`, the `author` setting, the system user's full name, nothing ([0040](docs/adr/0040-a-comment-carries-the-name-of-whoever-writes-it.md)).
 - `config_file.rs`: `nudo config`, which edits the config file and keeps its comments; `config_file/remotes.rs` keeps the `[[remote]]` list: adding or updating a remote with its token, removing one, and going local ([0124](docs/adr/0124-several-remote-servers-are-kept-each-with-its-own-token.md)).

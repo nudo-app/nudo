@@ -11,6 +11,7 @@ mod commands;
 mod config_file;
 mod error;
 mod events;
+mod install_channel;
 #[cfg(test)]
 mod json_compat;
 mod marks;
