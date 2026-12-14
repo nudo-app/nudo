@@ -1,0 +1,12 @@
+# LF everywhere, on every platform. A CRLF checkout would put `\r` in the
+# embedded migrations (V1__init.sql) and refinery would checksum them
+# differently from a Linux or macOS build.
+* text=auto eol=lf
+
+# Binary files, so that no conversion ever touches them.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.nsfont binary
