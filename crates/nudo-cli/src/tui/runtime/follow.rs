@@ -87,10 +87,10 @@ mod tests {
             panic!("{place:?}");
         };
         // Project identity strips the `\\?\` prefix Windows' `canonicalize` adds.
-        let expected = if cfg!(windows) {
-            dir.clone()
-        } else {
-            dir.canonicalize().unwrap()
+        let canonical = dir.canonicalize().unwrap();
+        let expected = match canonical.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+            Some(plain) => plain.into(),
+            None => canonical,
         };
         assert_eq!(identity.root, expected);
         std::fs::remove_dir_all(&dir).unwrap();

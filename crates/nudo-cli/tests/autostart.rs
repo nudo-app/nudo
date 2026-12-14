@@ -258,7 +258,8 @@ fn backup_suggests_cloud_folders_and_config_restarts_the_server() {
             "{args:?}: {}",
             String::from_utf8_lossy(&out.stderr)
         );
-        String::from_utf8(out.stdout).unwrap()
+        // Paths are shown with `\\` on Windows; the checks below spell them with `/`.
+        String::from_utf8(out.stdout).unwrap().replace('\\', "/")
     };
 
     nudo(&["add", "keep me safe"]);

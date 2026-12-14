@@ -464,10 +464,16 @@ fn paths_below(
     kind: Option<ProjectKind>,
 ) -> Result<Vec<String>> {
     let path = root.to_string_lossy();
-    let prefix = if path.ends_with('/') {
+    // The separator the stored paths use: a Windows path has `\\` and no `/`.
+    let separator = if path.contains('\\') && !path.contains('/') {
+        '\\'
+    } else {
+        '/'
+    };
+    let prefix = if path.ends_with(['/', '\\']) {
         path.to_string()
     } else {
-        format!("{path}/")
+        format!("{path}{separator}")
     };
     let paths = conn
         .prepare(
@@ -560,13 +566,20 @@ fn record_path_and_aliases(
 /// Before a repo project's key is replaced: a remote key stays as an alias, so clones that
 /// still have it find the project. A path key is only where the repo was, not what it is.
 fn keep_old_key_as_alias(conn: &Connection, project: &Project) -> Result<()> {
-    if project.kind == ProjectKind::Git && !Path::new(&project.key).is_absolute() {
+    if project.kind == ProjectKind::Git && !is_path_key(&project.key) {
         conn.execute(
             "INSERT OR IGNORE INTO project_keys (key, project_id) VALUES (?1, ?2)",
             params![project.key, project.id],
         )?;
     }
     Ok(())
+}
+
+/// Whether `key` is a directory path (Unix, Windows drive or UNC) and not a remote key.
+/// Whatever this server's own platform: the key comes from the client's machine.
+fn is_path_key(key: &str) -> bool {
+    let drive = matches!(key.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
+    key.starts_with(['/', '\\']) || drive || Path::new(key).is_absolute()
 }
 
 /// Every key of an identity, the main one first.

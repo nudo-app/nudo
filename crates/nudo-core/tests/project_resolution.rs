@@ -36,8 +36,13 @@ fn resolve(dir: &Path) -> ProjectIdentity {
     resolve_with(dir, |_| None).unwrap()
 }
 
+/// The canonical path, without the `\\?\` prefix Windows adds (project identity strips it).
 fn real(path: &Path) -> std::path::PathBuf {
-    path.canonicalize().unwrap()
+    let canonical = path.canonicalize().unwrap();
+    match canonical.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+        Some(plain) => plain.into(),
+        None => canonical,
+    }
 }
 
 #[test]
