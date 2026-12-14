@@ -2,6 +2,8 @@ name: ci
 
 on:
   pull_request:
+    # edited: the title and body are checked by pr-text, so an edit reruns the CI.
+    types: [opened, synchronize, reopened, edited]
   merge_group:
   # Pushes to main only fill the caches: a cache saved on a pull request or
   # merge queue ref is not shared with other pull requests, one saved on main is.
@@ -299,21 +301,53 @@ jobs:
         continue-on-error: true
         run: cargo test -p nudo --release --all-features --locked --bin nudo -- --ignored frame_time --nocapture --test-threads=1
 
+  # Title and body of a pull request become the squash commit on main
+  # (PR_TITLE / PR_BODY), so agent attribution must not reach them. In the
+  # merge queue the commit that lands is the one under test: check its message.
+  # Not filtered by github.event.action: a run of only this job would publish a
+  # green `check` on a SHA whose Rust job is red.
+  pr-text:
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Script tests
+        run: sh scripts/pr-text-test.sh
+      - name: Title and body of the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          PR_TEXT_EXTRA_PATTERNS: ${{ secrets.PR_TEXT_EXTRA_PATTERNS }}
+        run: printf '%s\n%s\n' "$TITLE" "$BODY" | sh scripts/pr-text.sh
+      - name: Message of the queued commit
+        if: github.event_name == 'merge_group'
+        env:
+          PR_TEXT_EXTRA_PATTERNS: ${{ secrets.PR_TEXT_EXTRA_PATTERNS }}
+        run: |
+          if [ -z "$PR_TEXT_EXTRA_PATTERNS" ]; then
+            echo "::warning::extra patterns not set"
+          fi
+          git log -1 --format=%B HEAD | sh scripts/pr-text.sh
+
   # The gate. Main's protection requires the status `check`, and a job that is
   # skipped reports no status, so this one always runs and decides: skipped is
   # fine (that stack did not change), failed or cancelled is not.
   check:
-    needs: [changes, rust, flutter]
+    needs: [changes, rust, flutter, pr-text]
     if: always() && github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every job that ran passed
         env:
-          RESULTS: ${{ needs.changes.result }} ${{ needs.rust.result }} ${{ needs.flutter.result }}
+          RESULTS: ${{ needs.changes.result }} ${{ needs.rust.result }} ${{ needs.flutter.result }} ${{ needs.pr-text.result }}
         run: |
           set -eu
-          echo "changes rust flutter: $RESULTS"
+          echo "changes rust flutter pr-text: $RESULTS"
           for r in $RESULTS; do
             case $r in failure | cancelled) exit 1 ;; esac
           done

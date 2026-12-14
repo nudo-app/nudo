@@ -13,6 +13,7 @@ Thanks for helping. For anything that is not a small fix, open an issue first so
 - One pull request per change.
 - The title is in English and imperative, and says only what the change does. It becomes the squash commit, "Title (#N)".
 - The body has three sections: `## Summary`, `## Decisions` and `## Testing` (the [pull request template](.github/pull_request_template.md) has them).
+- The title and body carry no agent attribution (session links, AI co-author trailers): they land in the history on `main`, and the `pr-text` job rejects them. Editing the pull request is enough for it to run again.
 - The CI jobs `check` and `deny` must be green, with line coverage of at least 90 %.
 
 ## Licence and CLA
