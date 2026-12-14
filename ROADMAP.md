@@ -17,6 +17,8 @@ Where nudo is going. How it is built today is in [ARCHITECTURE.md](ARCHITECTURE.
 - **A desktop app** with the same views as the terminal UI, opened with `nudo app`.
 - **MCP.** `nudo mcp` could expose the same operations as typed tools for agents.
 - **Polish.** A global shortcut for quick capture, and import and export.
+- **Homebrew.** A tap, so `brew install` gets the prebuilt `nudo` and `nudod` without Rust, and `brew upgrade` updates them.
+- **Windows.** `nudo` and `nudod` run on Windows (its own data and config folders, and a background server that a Ctrl-C in the terminal does not stop), are tested in CI, and ship as prebuilt binaries with an installer.
 
 ## Not planned
 
