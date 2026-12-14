@@ -425,7 +425,7 @@ mod tests {
         (parent, subtasks)
     }
 
-    /// Measures a frame of the detail while scrolling it: `cargo test -p nudo-cli --release
+    /// Measures a frame of the detail while scrolling it: `cargo test -p nudo --release
     /// --all-features --locked --bin nudo -- --ignored frame_time --nocapture
     /// --test-threads=1`. The `bench` job of the CI runs it on pull requests that touch
     /// `tui/` and by hand, without blocking.

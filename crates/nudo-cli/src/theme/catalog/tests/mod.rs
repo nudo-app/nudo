@@ -78,7 +78,7 @@ fn the_committed_catalog_is_what_the_generator_writes() {
         .collect();
     assert!(
         differ.is_empty(),
-        "run `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` to rewrite: {differ:#?}"
+        "run `UPDATE_THEMES=1 cargo test -p nudo catalog` to rewrite: {differ:#?}"
     );
     assert_eq!(stray_themes(&files), Vec::<PathBuf>::new());
 }

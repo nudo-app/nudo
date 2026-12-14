@@ -1664,7 +1664,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "nudo-cli"
+name = "nudo"
 version = "0.1.0"
 dependencies = [
  "axum",

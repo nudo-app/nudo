@@ -111,7 +111,7 @@ fn header(entry: &Entry) -> String {
          # {holder}. Licensed under {spdx}; see THEMES-LICENSES.md.\n\
          # Modified from the original: its colours are mapped onto nudo's keys, and one with too\n\
          # little contrast on the background is lightened or darkened, keeping its hue.\n\
-         # Generated: `UPDATE_THEMES=1 cargo test -p nudo-cli catalog` rewrites it.\n",
+         # Generated: `UPDATE_THEMES=1 cargo test -p nudo catalog` rewrites it.\n",
         name = entry.name,
         mode = if entry.mode == Mode::Light {
             "light"

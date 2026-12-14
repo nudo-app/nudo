@@ -20,9 +20,9 @@
 //!
 //! A `.snap` diff is reviewed like code. When a change to the layout is meant:
 //!
-//! - with `cargo install cargo-insta`: `cargo insta test -p nudo-cli --all-features`, then
+//! - with `cargo install cargo-insta`: `cargo insta test -p nudo --all-features`, then
 //!   `cargo insta review` to accept or reject each change;
-//! - without it: `INSTA_UPDATE=always cargo test -p nudo-cli --all-features --
+//! - without it: `INSTA_UPDATE=always cargo test -p nudo --all-features --
 //!   tui::tests::screens`, then `git diff` on the `.snap` files.
 //!
 //! Check the framed rows and the description of each snapshot (its size and what it

@@ -3,7 +3,12 @@ name = "nudod"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+description = "nudod, the server of nudo: the one process that writes the SQLite database and serves the HTTP API."
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 rust-version.workspace = true
 
 [lints]

@@ -6,8 +6,11 @@ members = ["crates/nudo-core", "crates/nudod", "crates/nudo-cli"]
 version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
-# Nothing here is published to crates.io; `cargo deny` also skips these crates.
-publish = false
+repository = "https://github.com/nudo-app/nudo"
+homepage = "https://github.com/nudo-app/nudo"
+readme = "README.md"
+keywords = ["todo", "tasks", "cli", "tui", "agents"]
+categories = ["command-line-utilities", "development-tools"]
 # MSRV: raise it only when the code needs a newer compiler. The Dockerfile's
 # `RUST_VERSION` must stay >= it.
 rust-version = "1.95"
@@ -16,8 +19,9 @@ rust-version = "1.95"
 axum = "0.8.9"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
 clap = { version = "4.6.7", features = ["derive", "env"] }
-nudo-core = { path = "crates/nudo-core" }
-nudod = { path = "crates/nudod" }
+# Exact versions: nudo-core has no stable API, so the crates that use it move together.
+nudo-core = { path = "crates/nudo-core", version = "=0.1.0" }
+nudod = { path = "crates/nudod", version = "=0.1.0" }
 percent-encoding = "2.3.2"
 # Without its default features it pulls no image crate: only the unicode rendering is used.
 qrcode = { version = "0.15.0", default-features = false }
@@ -93,7 +97,7 @@ enum_glob_use = "allow" # the key tables import `Action::*` so their rows fit a 
 format_collect = "allow" # same as format_push_string
 format_push_string = "allow" # write! into a String must handle an fmt::Result that cannot fail; the extra allocation does not matter here (SQL building)
 match_same_arms = "allow" # equal arms spell out distinct cases on purpose (due-date styles, Fluent expressions)
-missing_errors_doc = "allow" # binary-first workspace: no published library API to document
+missing_errors_doc = "allow" # binary-first workspace: nudo-core is published but has no stable API to document
 missing_panics_doc = "allow" # same as missing_errors_doc
 must_use_candidate = "allow" # would tag nearly every getter; return_self_not_must_use stays on for builders
 similar_names = "allow" # flags pairs such as changes/changed or paused/pauses that read fine

@@ -5,7 +5,7 @@
 //! build only, one at a time so that they are not measured together:
 //!
 //! ```text
-//! cargo test -p nudo-cli --release --all-features --locked --bin nudo -- --ignored frame_time --nocapture --test-threads=1
+//! cargo test -p nudo --release --all-features --locked --bin nudo -- --ignored frame_time --nocapture --test-threads=1
 //! ```
 //!
 //! The `bench` job of the CI runs that command on pull requests that touch `tui/` and by
