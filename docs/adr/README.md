@@ -203,3 +203,4 @@ What follows, good and bad, including what is not built yet.
 | [0157](0157-the-factory-view-adds-no-tasks.md) | The factory view adds no tasks | 2026-12-14 | Accepted; amends 0097 |
 | [0158](0158-a-homebrew-tap.md) | A Homebrew tap: `nudo-app/homebrew-tap`, updated by the Release workflow with a fine-grained token | 2026-12-14 | Accepted; amends 0155 |
 | [0159](0159-a-click-in-the-detail-does-not-scroll-it.md) | A click in the detail does not scroll it | 2026-12-14 | Accepted; amends 0036 |
+| [0160](0160-the-cli-writes-its-skill-to-disk.md) | The CLI writes its skill to disk on startup | 2026-12-14 | Accepted |

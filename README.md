@@ -143,11 +143,15 @@ From then on, any paired machine adds the next one with `nudo device add <name>`
 
 ## AI agents
 
-[`skills/nudo/SKILL.md`](skills/nudo/SKILL.md) teaches an agent to manage your tasks through the CLI ("add a task: ...", "what's pending here?"). For Claude Code, link it into your skills:
+The nudo skill teaches an agent to manage your tasks through the CLI ("add a task: ...", "what's pending here?"). The `nudo` binary carries it and writes it to its data folder every time it runs, so it is always the version of your binary. `nudo skill path` prints where it is; link that folder once into your agent's skills. For Claude Code:
 
 ```sh
-ln -s "$PWD/skills/nudo" ~/.claude/skills/nudo
+ln -s "$(nudo skill path)" ~/.claude/skills/nudo
 ```
+
+On Windows, use a junction: `New-Item -ItemType Junction -Path "$HOME\.claude\skills\nudo" -Target (nudo skill path)`. After you update nudo, its first run leaves the new skill there and the link is up to date by itself.
+
+To work on the skill itself, link the checkout instead: `ln -s "$PWD/skills/nudo" ~/.claude/skills/nudo` ([`skills/nudo/SKILL.md`](skills/nudo/SKILL.md) is a copy of `crates/nudo-cli/skill/SKILL.md`; a test keeps them equal).
 
 Any agent can follow the same rules: use `nudo ... --json` from the project directory and never touch the database directly.
 

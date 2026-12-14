@@ -9,6 +9,7 @@ pub(crate) mod notes;
 pub(crate) mod projects;
 pub(crate) mod remote;
 pub(crate) mod reorder;
+pub(crate) mod skill;
 pub(crate) mod stages;
 pub(crate) mod standup;
 pub(crate) mod tasks;
