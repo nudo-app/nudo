@@ -56,13 +56,13 @@ nudo is a to-do list per repo or directory. One server process, `nudod`, owns a 
 ```text
 nudo-core ◄── nudod      (features = ["store"])
     ▲
-    └──────── nudo-cli   (no store; dev-dependencies: nudod, nudo-core/store)
+    └──────── nudo       (no store; dev-dependencies: nudod, nudo-core/store)
 ```
 
 - **`nudo-core`** depends on no other crate of the workspace. Without features it holds the model, the API types, project identity, due-date parsing, the config file and the backup types. The `store` feature adds `rusqlite` (bundled SQLite), `refinery`, `serde_json` (the options of a question) and `tracing`, and with them `store/`, the migrations and `backup/snapshots.rs`. The `json-schema` feature adds `schemars` and `schema.rs` (the JSON Schema of the types that serialize by hand: `Rgb`, `Task`, `Comment`, `TaskLink` and `TaskRef`); only the generator of the Dart types turns it on ([0067](docs/adr/0067-the-dart-wire-types-are-generated-from-nudo-core.md)).
 - **`nudod`** depends on `nudo-core` with `store`, plus `axum` and `tokio`. It is the only crate that enables `store` in its normal dependencies, so clients never link SQLite.
-- **`nudo-cli`** (binary `nudo`) depends on `nudo-core` without `store`. It talks HTTP through blocking `ureq` and has no `tokio` outside dev-dependencies ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md)). `nudod` and `nudo-core/store` are only dev-dependencies: the tests run a real server in the test process and inspect its database. The `autostart` test doubles as the `nudod` that `nudo` starts.
-- Nothing depends on `nudo-cli`, and `nudod` never depends on `nudo-cli`.
+- **`nudo`** (in `crates/nudo-cli`) depends on `nudo-core` without `store`. It talks HTTP through blocking `ureq` and has no `tokio` outside dev-dependencies ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md)). `nudod` and `nudo-core/store` are only dev-dependencies: the tests run a real server in the test process and inspect its database. The `autostart` test doubles as the `nudod` that `nudo` starts.
+- Nothing depends on `nudo`, and `nudod` never depends on `nudo`.
 
 `crate_dependencies_point_inward` in `crates/nudo-cli/tests/architecture/` checks these rules.
 
