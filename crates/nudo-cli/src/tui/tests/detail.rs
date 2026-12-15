@@ -56,6 +56,43 @@ fn a_wrapped_subtask_continues_under_its_id() {
     );
 }
 
+/// The foreground of the cell that holds `needle`'s first character, on the painted frame.
+fn fg_of(app: &mut App, needle: &str) -> ratatui::style::Color {
+    let mut terminal = Terminal::new(TestBackend::new(127, 30)).unwrap();
+    draw(&mut terminal, app);
+    let buffer = terminal.backend().buffer();
+    let text = buffer_text(buffer);
+    let (row, line) = text
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains(needle))
+        .unwrap_or_else(|| panic!("no {needle:?} in:\n{text}"));
+    let col = line[..line.find(needle).unwrap()].chars().count();
+    buffer[(u16::try_from(col).unwrap(), u16::try_from(row).unwrap())].fg
+}
+
+#[test]
+fn the_highlighted_subtask_keeps_the_color_of_its_code_unless_it_is_completed() {
+    let code = crate::tui::shared::theme::Theme::default().code_style().fg;
+    let code = code.expect("a code color");
+    for completed in [false, true] {
+        let mut f = fixture();
+        let mut tasks = f.app.data().tasks().to_vec();
+        let sub = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+        sub.title = "run `zzcode` now".into();
+        if completed {
+            sub.completed_at = Some(sub.created_at);
+        }
+        set_tasks(&mut f.app, tasks);
+        select(&mut f.app, f.today);
+        f.app.handle_key(key(KeyCode::Right));
+        f.app.handle_key(key(KeyCode::Down));
+        assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+        let fg = fg_of(&mut f.app, "zzcode");
+        assert_eq!(fg == code, !completed, "completed: {completed}, fg: {fg:?}");
+    }
+}
+
 #[test]
 fn moving_in_an_open_task_scrolls_it_and_keeps_the_selection() {
     let mut f = fixture();
