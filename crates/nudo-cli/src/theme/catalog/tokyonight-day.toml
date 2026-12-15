@@ -33,8 +33,8 @@ bright_magenta = "#a463ff"
 bright_cyan = "#007ea8"
 
 [surfaces.selection]
-fallback = "#b7c1e3"
-fallback_256 = 146
+fallback = "#c2c2c7"
+fallback_256 = 251
 
 [surfaces.highlight]
 fallback = "#b4b5b9"
@@ -68,7 +68,7 @@ fallback_256 = 251
 url = { fg = "#3283f2", underlined = true }
 task_link = { fg = "#3283f2", underlined = true }
 link_text = { fg = "#3283f2" }
-code = { fg = "#a463ff" }
+code = { fg = "#9c5ef2" }
 
 [syntax]
 keyword = { fg = "#2e7de9" }

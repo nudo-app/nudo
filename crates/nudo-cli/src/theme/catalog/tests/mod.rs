@@ -163,6 +163,26 @@ fn every_text_colour_of_a_theme_reaches_its_minimum_contrast_on_its_background()
 }
 
 #[test]
+fn the_code_of_a_theme_is_readable_on_the_selected_row_too() {
+    for entry in manifest() {
+        let loaded = load(None, Source::Name(&entry.name)).unwrap();
+        let styles = loaded.styles(entry.mode == Mode::Light);
+        let sheet = sheet_of(&entry);
+        let selection = styles.surfaces.selection.fallback.unwrap();
+        let selection = rgb_of(selection, &entry.name);
+        assert_ne!(selection, sheet.background, "{}", entry.name);
+        let code = rgb_of(styles.markdown.code.fg.unwrap(), &entry.name);
+        let min = floor(&sheet, DIM_MIN);
+        let lc = apca_contrast(code, selection).abs();
+        assert!(
+            lc >= min,
+            "{}: code has Lc {lc:.1} on the selection, under {min}",
+            entry.name
+        );
+    }
+}
+
+#[test]
 fn a_theme_of_the_catalog_has_its_background_and_the_hand_written_ones_do_not() {
     for (name, text) in embedded() {
         let background = parse(text).unwrap().background;

@@ -1,5 +1,5 @@
-//! A colour sheet in Ghostty format: `palette = N=#rrggbb`, `background`, `foreground` and
-//! `selection-background`, with the `#` optional and anything else ignored.
+//! A colour sheet in Ghostty format: `palette = N=#rrggbb`, `background` and
+//! `foreground`, with the `#` optional and anything else ignored.
 
 use std::str::FromStr;
 
@@ -12,7 +12,6 @@ pub(super) struct Sheet {
     pub palette: [Rgb; 16],
     pub background: Rgb,
     pub foreground: Rgb,
-    pub selection: Rgb,
 }
 
 fn colour(text: &str) -> Result<Rgb, String> {
@@ -33,7 +32,7 @@ fn palette_entry(value: &str) -> Result<(usize, Rgb), String> {
 
 pub(super) fn parse(text: &str) -> Result<Sheet, String> {
     let mut palette = [None; 16];
-    let (mut background, mut foreground, mut selection) = (None, None, None);
+    let (mut background, mut foreground) = (None, None);
     for line in text.lines().map(str::trim) {
         let Some((key, value)) = line.split_once('=').filter(|_| !line.starts_with('#')) else {
             continue;
@@ -47,7 +46,6 @@ pub(super) fn parse(text: &str) -> Result<Sheet, String> {
             }
             "background" => background = Some(colour(value)?),
             "foreground" => foreground = Some(colour(value)?),
-            "selection-background" => selection = Some(colour(value)?),
             _ => {}
         }
     }
@@ -60,7 +58,6 @@ pub(super) fn parse(text: &str) -> Result<Sheet, String> {
         palette: full,
         background: need(background, "background")?,
         foreground: need(foreground, "foreground")?,
-        selection: need(selection, "selection-background")?,
     })
 }
 
@@ -70,13 +67,12 @@ fn a_sheet_is_read_with_or_without_the_hash_and_comments_are_skipped() {
     for i in 0..16 {
         text.push_str(&format!("palette = {i}=#0000{i:02x}\n"));
     }
-    text.push_str("background = 1e1e2e\nforeground = #cdd6f4\nselection-background = 353749\n");
+    text.push_str("background = 1e1e2e\nforeground = #cdd6f4\n");
     text.push_str("cursor-color = f5e0dc\n");
     let sheet = parse(&text).unwrap();
     assert_eq!(sheet.palette[15], Rgb::new(0, 0, 15));
     assert_eq!(sheet.background, Rgb::new(0x1e, 0x1e, 0x2e));
     assert_eq!(sheet.foreground, Rgb::new(0xcd, 0xd6, 0xf4));
-    assert_eq!(sheet.selection, Rgb::new(0x35, 0x37, 0x49));
 }
 
 #[test]

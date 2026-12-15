@@ -63,8 +63,28 @@ pub(super) fn floor(sheet: &Sheet, min: f64) -> f64 {
 /// least mix of the colour itself with white (on a dark background) or black (on a light one)
 /// that reaches it, so it keeps its hue.
 pub(super) fn legible(colour: Rgb, sheet: &Sheet, min: f64) -> Rgb {
+    legible_on(colour, sheet, min, &[sheet.background])
+}
+
+/// The selection of a theme: its background moved by the default theme's amount for the mode.
+pub(super) fn selection(sheet: &Sheet) -> Rgb {
+    let light = is_light(sheet.background);
+    let amount = default_styles(light).surfaces.selection.amount;
+    blend(
+        sheet.background,
+        if light { Rgb::BLACK } else { Rgb::WHITE },
+        amount,
+    )
+}
+
+/// Like [`legible`], but the contrast must be reached on every one of `backgrounds`.
+fn legible_on(colour: Rgb, sheet: &Sheet, min: f64, backgrounds: &[Rgb]) -> Rgb {
     let min = floor(sheet, min);
-    let reaches = |c: Rgb| apca_contrast(c, sheet.background).abs() >= min;
+    let reaches = |c: Rgb| {
+        backgrounds
+            .iter()
+            .all(|&background| apca_contrast(c, background).abs() >= min)
+    };
     if reaches(colour) {
         return colour;
     }
@@ -77,6 +97,18 @@ pub(super) fn legible(colour: Rgb, sheet: &Sheet, min: f64) -> Rgb {
         .map(|step| blend(colour, target, f32::from(step) / 20.0))
         .find(|&c| reaches(c))
         .unwrap_or(target)
+}
+
+/// `code`, the colour of inline code: legible on the background and on the selection (the row
+/// the cursor is on), by the least mix with white or black that reaches [`DIM_MIN`] there.
+pub(super) fn code_legible(colour: Rgb, sheet: &Sheet) -> Rgb {
+    let on_text = legible(colour, sheet, TEXT_MIN);
+    legible_on(
+        on_text,
+        sheet,
+        DIM_MIN,
+        &[sheet.background, selection(sheet)],
+    )
 }
 
 /// Whether a background is light: the mean of its channels is past the middle.
@@ -126,18 +158,13 @@ fn header(entry: &Entry) -> String {
     )
 }
 
-/// The `[surfaces.*]` tables: the selection is the sheet's, the others are the background
-/// moved by the default theme's amount for the mode.
+/// The `[surfaces.*]` tables: the background moved by the default theme's amount for the mode.
 fn surfaces(light: bool, sheet: &Sheet) -> String {
     let s = default_styles(light).surfaces;
     let target = if light { Rgb::BLACK } else { Rgb::WHITE };
     let mut out = String::new();
     for (name, surface) in s.named() {
-        let fallback = if name == "selection" {
-            sheet.selection
-        } else {
-            blend(sheet.background, target, surface.amount)
-        };
+        let fallback = blend(sheet.background, target, surface.amount);
         let _ = write!(
             out,
             "\n[surfaces.{name}]\nfallback = \"#{fallback}\"\nfallback_256 = {}\n",
@@ -199,7 +226,7 @@ pub(super) fn theme_toml(entry: &Entry, sheet: &Sheet) -> String {
          code = {{ fg = \"#{}\" }}\n\n[syntax]\nkeyword = {{ fg = \"#{}\" }}\n\
          string = {{ fg = \"#{}\" }}\nnumber = {{ fg = \"#{}\" }}\ntype = {{ fg = \"#{}\" }}\n\
          operator = {{ fg = \"#{}\" }}\n",
-        text(13),
+        code_legible(sheet.palette[13], sheet),
         text(4),
         text(2),
         text(3),
@@ -224,7 +251,6 @@ fn solarized_like() -> Sheet {
         palette: [Rgb::BLACK; 16],
         background: Rgb::new(0, 0x2b, 0x36),
         foreground: Rgb::new(0xfd, 0xf6, 0xe3),
-        selection: Rgb::new(0, 0x2b, 0x36),
     }
 }
 

@@ -392,13 +392,13 @@ mod tests {
         let idx = |d, l| Some(Color::Indexed(pick(light, d, l)));
         Surfaces {
             selection: surface(
-                0.14,
+                pick(light, 0.10, 0.14),
                 Some(pick(
                     light,
-                    Color::Rgb(58, 63, 74),
+                    Color::Rgb(52, 54, 60),
                     Color::Rgb(218, 222, 230),
                 )),
-                idx(238, 252),
+                idx(237, 252),
                 None,
             ),
             highlight: surface(
@@ -413,7 +413,7 @@ mod tests {
             ),
             pill: surface(0.34, None, Some(Color::Gray), None),
             pill_faint: surface(0.26, None, Some(Color::DarkGray), None),
-            pill_done: surface(0.08, None, idx(236, 254), idx(244, 245)),
+            pill_done: surface(pick(light, 0.06, 0.08), None, idx(236, 254), idx(244, 245)),
             separator: surface(0.18, None, idx(238, 252), None),
             comment_selected: surface(
                 0.04,

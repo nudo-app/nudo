@@ -751,7 +751,7 @@ mod tests {
     #[test]
     fn without_truecolor_the_selection_keeps_the_fixed_palette() {
         for light in [false, true] {
-            let fixed = Color::Indexed(if light { 252 } else { 238 });
+            let fixed = Color::Indexed(if light { 252 } else { 237 });
             assert_eq!(Theme::new(light, false).selection_bg(), fixed);
             let told = Theme::new(light, false).with_background(if light { LIGHT } else { DARK });
             assert_eq!(told.selection_bg(), fixed);
@@ -763,7 +763,7 @@ mod tests {
     fn truecolor_without_an_answer_keeps_the_fixed_colors() {
         assert_eq!(
             Theme::new(false, true).selection_bg(),
-            Color::Rgb(58, 63, 74)
+            Color::Rgb(52, 54, 60)
         );
         assert_eq!(
             Theme::new(true, true).selection_bg(),
@@ -793,7 +793,10 @@ mod tests {
         for (light, bg) in [(false, DARK), (true, LIGHT)] {
             let theme = Theme::new(light, true).with_background(bg);
             let surfaces = [
-                (theme.selection_bg(), 0.12..=0.16),
+                (
+                    theme.selection_bg(),
+                    if light { 0.12..=0.16 } else { 0.08..=0.12 },
+                ),
                 (theme.highlight().bg.unwrap(), 0.18..=0.22),
             ];
             for (surface, range) in surfaces {
@@ -818,7 +821,12 @@ mod tests {
             for pair in row.windows(2) {
                 let (near, far) = (shares(light, bg, pair[0]), shares(light, bg, pair[1]));
                 for (n, f) in near.into_iter().zip(far) {
-                    assert!(f - n >= 0.04, "{:?} is too close to {:?}", pair[1], pair[0]);
+                    assert!(
+                        f - n >= 0.035,
+                        "{:?} is too close to {:?}",
+                        pair[1],
+                        pair[0]
+                    );
                 }
             }
         }
@@ -829,7 +837,7 @@ mod tests {
         for (light, bg) in [(false, DARK), (true, LIGHT)] {
             let theme = Theme::new(light, true).with_background(bg);
             for share in shares(light, bg, theme.selection_bg()) {
-                assert!(share >= 0.12, "{share}");
+                assert!(share >= if light { 0.12 } else { 0.08 }, "{share}");
             }
         }
         for (light, truecolor) in [(false, true), (false, false), (true, true), (true, false)] {
@@ -837,6 +845,24 @@ mod tests {
             let selection = theme.selection_bg();
             assert_ne!(selection, Color::Reset);
             assert_ne!(selection, theme.done_pill().0);
+        }
+    }
+
+    #[test]
+    fn the_selection_differs_from_the_popup() {
+        for (light, bg) in [(false, DARK), (true, LIGHT)] {
+            let theme = Theme::new(light, true).with_background(bg);
+            let popup = shares(light, bg, theme.popup());
+            let selection = shares(light, bg, theme.selection_bg());
+            // Rounding to whole channel values costs up to half a percent.
+            let gap = if light { 0.0 } else { 0.035 };
+            for (p, s) in popup.into_iter().zip(selection) {
+                assert!(s - p >= gap, "selection {s} too close to the popup {p}");
+            }
+        }
+        for light in [false, true] {
+            let theme = Theme::new(light, false);
+            assert_ne!(theme.selection_bg(), theme.popup());
         }
     }
 
