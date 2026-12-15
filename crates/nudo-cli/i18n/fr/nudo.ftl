@@ -399,8 +399,7 @@ tui-server-local = local
 tui-server-older = serveur obsolète
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = serveur plus récent
-tui-update-available = v{ $version } disponible
-tui-update-available-command = v{ $version } disponible : { $command }
+tui-update-available = v{ $version }
 tui-update-installer = relance l'installateur : { $url }
 tui-update-installers = relance les installateurs de nudo et nudod : { $url }
 tui-project-git = git
@@ -687,6 +686,22 @@ tui-news-hint-scroll = ↑↓ défiler · enter ok
 # Release notes popup, opened with `w`, when no version has notes yet.
 tui-news-empty = Rien à afficher pour l'instant.
 
+tui-versions-heading = Versions
+tui-versions-hint = esc fermer
+tui-versions-hint-scroll = ↑↓ défiler · esc fermer
+tui-versions-hint-copy = y copier · esc fermer
+tui-versions-hint-copy-scroll = ↑↓ défiler · y copier · esc fermer
+tui-versions-command = Pour mettre à jour, lancez :
+tui-versions-then-stop = Lancez ensuite `nudo stop` : le nouveau serveur démarre à la commande suivante. Si le démarrage automatique est désactivé, relancez-le à la main.
+tui-versions-not-connected = non connecté
+tui-versions-copied = Commande de mise à jour copiée
+tui-versions-copied-part = Sélection copiée
+tui-versions-differs = Le serveur et ce nudo ont des versions différentes mais parlent le même niveau d'API : ils fonctionnent ensemble.
+tui-versions-older-local = Le serveur de cette machine est plus ancien que ce nudo et parle un niveau d'API antérieur. Mettez-le à jour avec la commande ci-dessous.
+tui-versions-older-remote = Le serveur tourne sur une autre machine et parle un niveau d'API antérieur à celui de ce nudo. Il se met à jour là où il tourne ; nudo ne peut pas le faire d'ici.
+tui-versions-newer = Le serveur parle un niveau d'API plus récent que ce nudo. Mettez nudo à jour avec la commande ci-dessous.
+tui-versions-unknown = Pas de connexion au serveur : sa version est inconnue.
+
 ## TUI: key hints in the footer
 
 tui-hint-navigate = naviguer
@@ -749,6 +764,7 @@ tui-help-search = Chercher (barre latérale : projets ; esc efface)
 tui-help-help = Aide
 # Help popup: `w` shows what changed in the latest version.
 tui-help-news = Nouveautés
+tui-help-versions = Versions et comment les mettre à jour
 tui-help-sidebar = Afficher / masquer la barre latérale
 tui-help-maximize = Panneau en plein écran / revenir
 tui-help-ids = Afficher / masquer les ID des tâches

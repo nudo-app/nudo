@@ -342,6 +342,7 @@ mod tick;
 mod undo;
 mod update;
 mod update_notice;
+mod versions;
 mod waiting;
 mod wheel;
 mod worker;

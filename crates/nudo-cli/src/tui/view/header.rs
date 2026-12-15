@@ -92,8 +92,11 @@ impl Header {
         );
         // Connected and idle, the news alone are what the right side says, so they decide
         // the layout as the state would.
+        let mut news_widths: Vec<usize> = Vec::new();
         if right.width() == 0 {
-            right.spans.extend(news.take_fitting(1, width));
+            let fitting = news.take_fitting(1, width);
+            news_widths.extend(fitting.iter().map(Span::width));
+            right.spans.extend(fitting);
         }
         // A path takes its own " ()", then a gap before the right side and the last column.
         let path_cells = |path: &str| path.width() + " ()".len() + 2;
@@ -109,7 +112,9 @@ impl Header {
                 (false, _) => 1,
             }
             + SPINNER_COLS;
-        right.spans.splice(0..0, news.take_fitting(taken, width));
+        let fitting = news.take_fitting(taken, width);
+        news_widths.extend(fitting.iter().map(Span::width));
+        right.spans.splice(0..0, fitting);
         // The spinner is laid out last, in what the rest leaves: it never decides between one
         // line and two, so that the header keeps its height while requests come and go.
         let spinner = spinner(props);
@@ -133,7 +138,16 @@ impl Header {
         }
         let (below, mut cursor) =
             place_filters(props, (&mut left, &right), &mut buttons, one_line, width);
+        let before_spinner = right.width();
         place_spinner(&left, &mut right, spinner, one_line, width);
+        let news_at = news_column(
+            &left,
+            &right,
+            right.width() - before_spinner,
+            one_line,
+            width,
+        );
+        put_news_buttons(&mut buttons, news_at, &news_widths);
         let mut lines = join(left, right, one_line, width);
         if let Some(laid) = below {
             cursor = put_below(&mut lines, &mut buttons, laid);
@@ -199,6 +213,28 @@ fn place_filters(
     let pieces = header_filter::pieces(props, Some(room));
     let laid = header_filter::lay_out(pieces, 1, width.saturating_sub(1));
     (Some(laid), None)
+}
+
+/// The column where the notices start in the line they are on: after `lead` columns of
+/// the spinner on the one line, where the right side is flush with the edge, and at the
+/// second column above the view.
+fn news_column(left: &Line, right: &Line, lead: usize, one_line: bool, width: usize) -> u16 {
+    if one_line {
+        let pad = width.saturating_sub(left.width() + right.width());
+        to_u16(left.width() + pad + lead)
+    } else {
+        1
+    }
+}
+
+/// Adds the buttons of the notices, each as wide as its span, starting at column `at` of the
+/// first row, where the right side is in both layouts. They open the versions dialog.
+fn put_news_buttons(buttons: &mut Vec<(u16, u16, u16, HeaderButton)>, at: u16, widths: &[usize]) {
+    let mut x = at;
+    for &w in widths {
+        buttons.push((0, x, to_u16(w), HeaderButton::Versions));
+        x += to_u16(w);
+    }
 }
 
 /// Puts the filters' `pieces` at the end of `left`, from column `offset`, which leaves the

@@ -88,31 +88,8 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
         };
         return dispatch_key(app, KeyEvent::from(key));
     }
-    // A popup takes the mouse: a press outside it closes it, as `esc` does, and the wheel
-    // moves through it, as the arrows do.
     if app.modal().is_popup() {
-        if mouse::help_bar(app, event) {
-            return None;
-        }
-        app.end_drag();
-        let at = Position::new(event.column, event.row);
-        let key = match event.kind {
-            MouseEventKind::Down(_)
-                if app
-                    .frame_map()
-                    .popup
-                    .as_ref()
-                    .is_some_and(|p| p.area.contains(at)) =>
-            {
-                click_popup(app, at);
-                return None;
-            }
-            MouseEventKind::Down(_) => KeyCode::Esc,
-            MouseEventKind::ScrollDown => KeyCode::Down,
-            MouseEventKind::ScrollUp => KeyCode::Up,
-            _ => return None,
-        };
-        return dispatch_key(app, KeyEvent::from(key));
+        return popup_mouse(app, event);
     }
     // The search is typed in the header or at the top of the sidebar, and leaves the panels
     // to the mouse: a press leaves the input, keeping what is searched for in the header, and
@@ -139,6 +116,86 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     effect
 }
 
+/// The mouse with a popup open: a press outside it closes it, as `esc` does, and the wheel
+/// moves through it, as the arrows do.
+fn popup_mouse(app: &mut App, event: MouseEvent) -> Option<Effect> {
+    if mouse::help_bar(app, event) {
+        return None;
+    }
+    app.end_drag();
+    if versions_mouse(app, event) {
+        return None;
+    }
+    let at = Position::new(event.column, event.row);
+    let key = match event.kind {
+        MouseEventKind::Down(_)
+            if app
+                .frame_map()
+                .popup
+                .as_ref()
+                .is_some_and(|p| p.area.contains(at)) =>
+        {
+            click_popup(app, at);
+            return None;
+        }
+        MouseEventKind::Down(_) => KeyCode::Esc,
+        MouseEventKind::ScrollDown => KeyCode::Down,
+        MouseEventKind::ScrollUp => KeyCode::Up,
+        _ => return None,
+    };
+    dispatch_key(app, KeyEvent::from(key))
+}
+
+/// The mouse over the command of the versions dialog: a press on it starts a selection, a
+/// drag extends it and letting go copies what it went over, or the whole command after a
+/// click (ADR 0163). Whether the event was one of those.
+fn versions_mouse(app: &mut App, event: MouseEvent) -> bool {
+    let Modal::Versions(_) = app.modal() else {
+        return false;
+    };
+    let Some(popup) = app.frame_map().popup.as_ref() else {
+        return false;
+    };
+    let hidden = match popup.scroll {
+        Some(PopupScroll::Versions(_, hidden)) => hidden,
+        _ => 0,
+    };
+    let Some(rows) = popup.rows else {
+        return false;
+    };
+    // Where in the command's rows the pointer is, kept inside them while dragging.
+    let y = event.row.clamp(rows.y, rows.bottom().saturating_sub(1));
+    let (row, column) = (
+        usize::from(y - rows.y) + hidden,
+        usize::from(event.column.saturating_sub(rows.x)),
+    );
+    let on_it = rows.contains(Position::new(event.column, event.row));
+    let Modal::Versions(mut versions) = app.take_modal() else {
+        return false;
+    };
+    let mut copied = None;
+    let handled = match event.kind {
+        MouseEventKind::Down(_) if on_it => {
+            versions.press(row, column);
+            true
+        }
+        MouseEventKind::Drag(_) if versions.is_picking() => {
+            versions.drag(row, column);
+            true
+        }
+        MouseEventKind::Up(_) if versions.is_picking() => {
+            copied = versions.release(usize::from(rows.width));
+            true
+        }
+        _ => false,
+    };
+    if let Some(copied) = copied {
+        modal::copy_picked(app, copied);
+    }
+    app.open(Modal::Versions(versions));
+    handled
+}
+
 /// A press inside a popup: on a row of the popup of labels it checks or unchecks it, and on a
 /// swatch of the colour popup it chooses it. Where they are comes from the last frame.
 fn click_popup(app: &mut App, at: Position) {
@@ -151,6 +208,9 @@ fn click_popup(app: &mut App, at: Position) {
             picker.click(index);
             app.open(Modal::Color { target, picker });
         }
+        return;
+    }
+    if let Modal::Versions(_) = app.modal() {
         return;
     }
     let Some(popup) = app.frame_map().popup.as_ref() else {

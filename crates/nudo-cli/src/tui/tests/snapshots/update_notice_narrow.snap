@@ -1,11 +1,11 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "44x8: the notice of a newer version, without the command, in a narrow header"
+description: "44x8: the notice of a newer version in a narrow header"
 ---
-| ↑ v99.0.0 available                        |
-| ⚙ nudo [git] (/srv/code/nudo)              |
+| ⚙ nudo [git] (/srv/code/nudo)    ↑ v99.0.0 |
 | done: today ✕                              |
 |                                            |
+|▐  ○ late one                              █|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  ↑↓ ←→ navigate  a add  x done  d due      |
 |  e edit  n notes  del delete  ? help       |

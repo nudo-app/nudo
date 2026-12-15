@@ -1,0 +1,32 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "80x28: the versions dialog with an older server on this machine"
+---
+| ⚙ nudo [git] (/srv/code/nudo)              done: today ✕     ⚠ server outdated |
+|                                                                                |
+| «  ────────────────  factory   completed   labels   search  ───────────────────|
+|  ⏷ Overdue  1                                                                  |
+|▐  ○ late                                                                       |
+|▐    ◷ 15   Versions                                             esc            |
+|                                                                                |
+|  ⏷ Today   nudo   vx.y.z                                                       |
+|   ○ due t  nudod  v0.1.0  → v0.1.5                                           ⏶ |
+|   ╰──○ a                                                                       |
+|            The server on this machine is older than this nudo and              |
+|  ⏷ Upcomi  speaks an older API level. Update it with the command               |
+|   ○ next   below.                                                              |
+|     ◷ Sat                                                                      |
+|            To update, run:                                                     |
+|  ⏷ No dat  brew upgrade nudo nudod                                             |
+|   ○ somed                                                                      |
+|            Then run `nudo stop`: the new server starts with the                |
+|            next command. If autostart is off, start it again by                |
+|            hand.                                                               |
+|                                                                                |
+|            y copy   esc close                                                  |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes  del delete  ? help     |
+|                                                                                |

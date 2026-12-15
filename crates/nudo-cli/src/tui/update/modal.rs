@@ -18,6 +18,7 @@ use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::{LabelChange, LabelPicker, LabelPurpose};
 use crate::tui::components::news::News;
 use crate::tui::components::picker::{Destination, Picker, Purpose};
+use crate::tui::components::versions::{Copied, Versions};
 use crate::tui::shared::at_date::{split_due, with_date_word};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::PAGE;
@@ -33,6 +34,10 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         }
         Modal::News(news) => {
             news_key(app, news, key);
+            None
+        }
+        Modal::Versions(versions) => {
+            versions_key(app, versions, key);
             None
         }
         Modal::Confirm(confirm) => confirm_key(app, confirm, key),
@@ -143,6 +148,37 @@ fn news_key(app: &mut App, mut news: News, key: KeyEvent) {
     } else {
         app.open(Modal::News(news));
     }
+}
+
+/// The versions scroll with the keys that scroll them, `y` copies the command that updates
+/// them, and `esc` and `enter` close them.
+fn versions_key(app: &mut App, mut versions: Versions, key: KeyEvent) {
+    match versions.handle_key(key) {
+        Outcome::Cancel => {}
+        Outcome::Submit(()) => {
+            copy_command(app, &versions);
+            app.open(Modal::Versions(versions));
+        }
+        Outcome::Consumed | Outcome::Ignored => app.open(Modal::Versions(versions)),
+    }
+}
+
+/// Puts the command that updates on the clipboard, and says so.
+pub(super) fn copy_command(app: &mut App, versions: &Versions) {
+    if let Some(command) = versions.command() {
+        app.copy_to_clipboard(command.to_owned());
+        app.set_status(fl!("tui-versions-copied"), false);
+    }
+}
+
+/// Puts what the mouse picked from the versions dialog on the clipboard, and says so.
+pub(super) fn copy_picked(app: &mut App, copied: Copied) {
+    let (text, notice) = match copied {
+        Copied::Command(text) => (text, fl!("tui-versions-copied")),
+        Copied::Part(text) => (text, fl!("tui-versions-copied-part")),
+    };
+    app.copy_to_clipboard(text);
+    app.set_status(notice, false);
 }
 
 /// A yes sends the question's effect, and a no or `Esc` closes it.

@@ -4,21 +4,20 @@ description: "100x60: the help popup over the list"
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
-|╭─────────                                                                                ─────────╮|
-|│  ╭╮ ╷╷ ┌  Keys                                                                     esc           │|
-|│  ╵╵ ╰╯ └                                                                                         │|
-|│  vx.y.z   Navigation                                                                             │|
-|│  ● host:  • Move between tasks and panels                             ↑ ↓ ← → | enter            │|
-|│─────────  • Top / bottom                                                   home / end            │|
-|│  Today    • Next / previous link; enter follows it                              ] / [          ⏶ │|
-|│  Upcomin  • Back after following a link                                             -            │|
-|│  All                                                                                             │|
-|│─────────  Views                                                                                  │|
-|│  Inbox    • Next / prev view                                               tab / ⇧tab            │|
-|│─────────  • Today, Upcoming, All, Inbox                                       1 2 3 4            │|
-|│▌ nudo     • Starting project                                                        0            │|
-|│  other    • Factory view: tasks grouped by stage                                    f            │|
-|│           • Done: today/yesterday, all, none…                                       c            │|
+|╭─────────  Keys                                                                     esc  ─────────╮|
+|│  ╭╮ ╷╷ ┌                                                                                         │|
+|│  ╵╵ ╰╯ └  Navigation                                                                             │|
+|│  vx.y.z   • Move between tasks and panels                             ↑ ↓ ← → | enter            │|
+|│  ● host:  • Top / bottom                                                   home / end            │|
+|│─────────  • Next / previous link; enter follows it                              ] / [            │|
+|│  Today    • Back after following a link                                             -          ⏶ │|
+|│  Upcomin                                                                                         │|
+|│  All      Views                                                                                  │|
+|│─────────  • Next / prev view                                               tab / ⇧tab            │|
+|│  Inbox    • Today, Upcoming, All, Inbox                                       1 2 3 4            │|
+|│─────────  • Starting project                                                        0            │|
+|│▌ nudo     • Factory view: tasks grouped by stage                                    f            │|
+|│  other    • Done: today/yesterday, all, none…                                       c            │|
 |│           • Fold subtasks or section (click ⏵ ⏷ ⏶)                              space            │|
 |│           • Close task, clear search                                              esc            │|
 |│                                                                                                  │|
@@ -56,6 +55,7 @@ description: "100x60: the help popup over the list"
 |│           General                                                                                │|
 |│           • Help                                                                ? | h            │|
 |│           • What's new                                                              w            │|
+|│           • Versions and how to update                                              v            │|
 |│           • Quit                                                                    q            │|
 |│                                                                                                  │|
 |╰─────────  esc close                                                                     ─────────╯|

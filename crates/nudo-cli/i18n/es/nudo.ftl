@@ -401,8 +401,7 @@ tui-server-local = local
 tui-server-older = servidor antiguo
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = servidor más nuevo
-tui-update-available = v{ $version } disponible
-tui-update-available-command = v{ $version } disponible: { $command }
+tui-update-available = v{ $version }
 tui-update-installer = vuelve a ejecutar el instalador: { $url }
 tui-update-installers = vuelve a ejecutar los instaladores de nudo y nudod: { $url }
 tui-project-git = git
@@ -687,6 +686,22 @@ tui-news-hint-scroll = ↑↓ desplazar · enter ok
 # Release notes popup, opened with `w`, when no version has notes yet.
 tui-news-empty = Aún no hay nada que mostrar.
 
+tui-versions-heading = Versiones
+tui-versions-hint = esc cerrar
+tui-versions-hint-scroll = ↑↓ desplazar · esc cerrar
+tui-versions-hint-copy = y copiar · esc cerrar
+tui-versions-hint-copy-scroll = ↑↓ desplazar · y copiar · esc cerrar
+tui-versions-command = Para actualizar, ejecuta:
+tui-versions-then-stop = Después ejecuta `nudo stop`: el servidor nuevo arranca con el siguiente comando. Si el arranque automático está desactivado, arráncalo a mano.
+tui-versions-not-connected = sin conexión
+tui-versions-copied = Comando de actualización copiado
+tui-versions-copied-part = Selección copiada
+tui-versions-differs = El servidor y este nudo son de versiones distintas pero hablan el mismo nivel de API, así que funcionan juntos.
+tui-versions-older-local = El servidor de esta máquina es más antiguo que este nudo y habla un nivel de API anterior. Actualízalo con el comando de abajo.
+tui-versions-older-remote = El servidor corre en otra máquina y habla un nivel de API anterior al de este nudo. Se actualiza donde corre; nudo no puede hacerlo desde aquí.
+tui-versions-newer = El servidor habla un nivel de API más nuevo que este nudo. Actualiza nudo con el comando de abajo.
+tui-versions-unknown = Sin conexión con el servidor, así que no se conoce su versión.
+
 ## TUI: key hints in the footer
 
 tui-hint-navigate = navegar
@@ -749,6 +764,7 @@ tui-help-search = Buscar (barra lateral: proyectos; esc limpia)
 tui-help-help = Ayuda
 # Help popup: `w` shows what changed in the latest version.
 tui-help-news = Novedades
+tui-help-versions = Versiones y cómo actualizarlas
 tui-help-sidebar = Mostrar / ocultar barra lateral
 tui-help-maximize = Panel a pantalla completa / volver
 tui-help-ids = Mostrar / ocultar IDs de tarea

@@ -13,6 +13,11 @@ pub(super) fn dim_behind(buf: &mut Buffer, area: Rect, theme: Theme) {
     dim(buf, area, None, |color, fg| theme.darkened(color, fg));
 }
 
+/// [`dim_behind`] but for the cells of `keep`, if any.
+pub(super) fn dim_behind_except(buf: &mut Buffer, area: Rect, keep: Option<Rect>, theme: Theme) {
+    dim(buf, area, keep, |color, fg| theme.darkened(color, fg));
+}
+
 /// Darkens every cell of `area` but those of `keep` by the lighter share of the draft of a
 /// new task (see [`Theme::draft_dimmed`]): the draft stays as it is, and the rest of the
 /// screen is still in sight.

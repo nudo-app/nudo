@@ -22,6 +22,11 @@ impl App {
         self.chrome.set_server_api(api);
     }
 
+    /// The version the server reported, like [`Self::set_server_api`].
+    pub(in crate::tui) fn set_server_version(&mut self, version: Option<&str>) {
+        self.chrome.set_server_version(version.map(str::to_owned));
+    }
+
     /// What `tick` sets once a write has taken `SLOW_WRITE`. Going there through
     /// `set_work` and `tick` would also start the spinner and the logo.
     pub(in crate::tui) fn set_slow_write(&mut self, slow: bool) {

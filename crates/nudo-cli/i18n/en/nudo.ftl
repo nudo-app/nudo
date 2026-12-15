@@ -772,10 +772,8 @@ tui-server-local = local
 tui-server-older = server outdated
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = server newer
-# Header: a newer version of nudo exists, short form. $version is the version, such as 0.3.0.
-tui-update-available = v{ $version } available
-# Header: a newer version of nudo exists, with the command that updates it. $version is the version, such as 0.3.0; $command is a shell command, such as `brew upgrade nudo`.
-tui-update-available-command = v{ $version } available: { $command }
+# Header: a newer version of nudo exists, after an arrow; it opens the versions dialog. Also beside the version in that dialog. $version is the version, such as 0.3.0.
+tui-update-available = v{ $version }
 # The update command of a nudo installed with the installer script: $url is the address of the installer script.
 tui-update-installer = run the installer again: { $url }
 # The update command of nudo and nudod installed with the installer scripts: $url is the address of the two scripts, as a shell pattern.
@@ -1320,6 +1318,37 @@ tui-news-hint-scroll = ↑↓ scroll · enter ok
 # Release notes popup, opened with `w`, when no version has notes yet.
 tui-news-empty = Nothing to show yet.
 
+# Heading of the versions dialog, opened with `v` or from the header.
+tui-versions-heading = Versions
+# Keys at the foot of the versions dialog when everything fits and there is no command.
+tui-versions-hint = esc close
+# Keys at the foot of the versions dialog when it scrolls and there is no command.
+tui-versions-hint-scroll = ↑↓ scroll · esc close
+# Keys at the foot of the versions dialog when everything fits and it has a command to copy.
+tui-versions-hint-copy = y copy · esc close
+# Keys at the foot of the versions dialog when it scrolls and it has a command to copy.
+tui-versions-hint-copy-scroll = ↑↓ scroll · y copy · esc close
+# Versions dialog: title above the command that updates nudo.
+tui-versions-command = To update, run:
+# Versions dialog: what to do after updating a server on this machine. `nudo stop` is a command and stays as it is.
+tui-versions-then-stop = Then run `nudo stop`: the new server starts with the next command. If autostart is off, start it again by hand.
+# Versions dialog: the version of the server when nudo is not connected to it.
+tui-versions-not-connected = not connected
+# Footer message after the update command of the versions dialog was copied.
+tui-versions-copied = Copied the update command
+# Footer message after text selected in the versions dialog was copied.
+tui-versions-copied-part = Copied the selection
+# Versions dialog: the server and nudo have different versions but the same API level.
+tui-versions-differs = The server and this nudo are different versions but speak the same API level, so they work together.
+# Versions dialog: the server on this machine speaks an older API level than nudo.
+tui-versions-older-local = The server on this machine is older than this nudo and speaks an older API level. Update it with the command below.
+# Versions dialog: a server on another machine speaks an older API level than nudo.
+tui-versions-older-remote = The server runs on another machine and speaks an older API level than this nudo. It is updated where it runs; nudo cannot do it from here.
+# Versions dialog: the server speaks a newer API level than nudo.
+tui-versions-newer = The server speaks a newer API level than this nudo. Update nudo with the command below.
+# Versions dialog: nudo is not connected to the server.
+tui-versions-unknown = Not connected to the server, so its version is not known.
+
 ## TUI: key hints in the footer
 
 # Each hint is a short label next to its key. The key names are not translated.
@@ -1459,6 +1488,8 @@ tui-help-search = Search (sidebar: projects; esc clears)
 tui-help-help = Help
 # Help popup: `w` shows what changed in the latest version.
 tui-help-news = What's new
+# Help popup: `v` shows the versions of nudo and nudod and how to update them.
+tui-help-versions = Versions and how to update
 # Help popup: `b` shows or hides the sidebar.
 tui-help-sidebar = Show / hide sidebar
 # Help popup: `z` makes a panel take the whole screen, and back.

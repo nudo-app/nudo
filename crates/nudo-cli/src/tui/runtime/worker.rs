@@ -56,6 +56,7 @@ use crate::client::Client;
 use crate::error::{Error, Result};
 use crate::tui::app::{App, LoadState};
 use crate::tui::shared::effect::{Effect, Search};
+use crate::tui::shared::versions::ServerInfo;
 
 /// The project to start on, if any, or why it could not be found, in words.
 pub type Home = std::result::Result<Option<ProjectId>, String>;
@@ -88,8 +89,8 @@ pub(in crate::tui) enum Response {
     Done(Box<Result<EffectResult>>),
     Found(Search, Box<Result<Vec<Task>>>),
     Subtasks(TaskId, Box<Result<Vec<Task>>>),
-    /// The API level of the server, if it answered.
-    Health(Option<u32>),
+    /// The API level and the version of the server, if it answered.
+    Health(Option<ServerInfo>),
     /// The thread ended. Sent as it ends, a panic included, so after everything else it
     /// sent.
     Gone,
@@ -507,7 +508,7 @@ impl Worker {
                 self.fetching = false;
                 app.subtasks_ended(id, *result);
             }
-            Response::Health(api) => app.server_answered(api),
+            Response::Health(info) => app.server_answered(info),
             Response::Gone => return self.thread_gone(app),
         }
         true
@@ -660,9 +661,10 @@ pub(in crate::tui) fn serve<T: From<Response>>(
                 Response::Found(search, Box::new(result))
             }
             Request::Subtasks(id) => Response::Subtasks(id, Box::new(load::subtasks(client, id))),
-            Request::Health => {
-                Response::Health(client.health().ok().map(|health| health.api_version))
-            }
+            Request::Health => Response::Health(client.health().ok().map(|health| ServerInfo {
+                api: health.api_version,
+                version: health.version,
+            })),
         };
         if responses.send(response.into()).is_err() {
             return;
