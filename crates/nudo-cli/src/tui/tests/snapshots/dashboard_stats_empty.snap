@@ -4,7 +4,7 @@ description: "80x24: the stats tab of a project with no history"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 |             ╭───────╮                                                          |
-|   Settings  │ Stats │  Labels    Factory    About                              |
+|   Settings  │ Stats │  Labels    Factory                                       |
 |─────────────┘       └──────────────────────────────────────────────────────────|
 |╭ Today ───────╮╭ Open ────────╮╭ This week ───╮╭ This month ──╮╭ Active days ─╮|
 |│       0      ││       5      ││       0      ││       0      ││     0/19     │|

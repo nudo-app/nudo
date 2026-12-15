@@ -6,13 +6,12 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::tui::app::{App, DashboardTab};
 use crate::tui::shared::effect::Effect;
 
-mod about;
 pub(super) mod factory;
 pub(super) mod labels;
 mod settings;
 mod stats;
 
-/// A key for the dashboard. `esc`, `p` and `q` close it, `tab`, `⇧tab` and `1`-`5` switch
+/// A key for the dashboard. `esc`, `p` and `q` close it, `tab`, `⇧tab` and `1`-`4` switch
 /// among its tabs, and any other goes to the tab shown. Showing the Stats tab with nothing to
 /// show yet reloads.
 pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
@@ -27,7 +26,7 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         }
         KeyCode::Tab => app.set_dashboard_tab(tab.next(app.dashboard().tabs())),
         KeyCode::BackTab => app.set_dashboard_tab(tab.prev(app.dashboard().tabs())),
-        KeyCode::Char(c @ '1'..='5') => {
+        KeyCode::Char(c @ '1'..='4') => {
             let place = usize::from(c as u8 - b'0');
             if let Some(tab) = DashboardTab::nth(app.dashboard().tabs(), place) {
                 app.set_dashboard_tab(tab);
@@ -44,6 +43,5 @@ fn in_tab(app: &mut App, tab: DashboardTab, key: KeyEvent) -> Option<Effect> {
         DashboardTab::Stats => stats::key(app, key),
         DashboardTab::Factory => factory::key(app, key),
         DashboardTab::Settings => settings::key(app, key),
-        DashboardTab::About => about::key(app, key),
     }
 }

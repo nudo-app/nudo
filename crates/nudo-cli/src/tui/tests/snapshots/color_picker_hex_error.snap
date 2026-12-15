@@ -4,7 +4,7 @@ description: "80x24: the colour popup after an enter on a hex that is not a colo
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 |                                ╭─────────╮                                     |
-|   Settings    Stats    Labels  │ Factory │  About                              |
+|   Settings    Stats    Labels  │ Factory │                                     |
 |────────────────────────────────┘         └─────────────────────────────────────|
 |  ● open                                                                0 open  |
 |  ● needs   Stage colour                                         esc    0 open  |

@@ -572,11 +572,11 @@ fn dashboard_on(digit: char) -> Fixture {
     f
 }
 
-/// Every tab of the dashboard (Settings, Stats, Labels, Factory and About) draws nothing
+/// Every tab of the dashboard (Settings, Stats, Labels and Factory) draws nothing
 /// wider than the terminal at every size, and from 40 columns on the tab bar names the tab
 /// shown.
 pub(super) fn dashboard_fits() {
-    for digit in ['1', '2', '3', '4', '5'] {
+    for digit in ['1', '2', '3', '4'] {
         let mut f = dashboard_on(digit);
         let tab = f.app.dashboard().tab().title();
         each_size(&mut f.app, |width, _, screen| {

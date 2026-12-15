@@ -1,6 +1,6 @@
 # 0119. Today, Upcoming and All open every project's dashboard
 
-- Status: Accepted; amended by [0123](0123-every-projects-dashboard-shows-the-stats-of-every-project.md); amends [0118](0118-the-dashboard-gear-shows-in-every-view.md)
+- Status: Accepted; amended by [0123](0123-every-projects-dashboard-shows-the-stats-of-every-project.md) and [0168](0168-the-dashboard-has-no-about-tab.md); amends [0118](0118-the-dashboard-gear-shows-in-every-view.md)
 - Date: 2026-12-11
 
 ## Context

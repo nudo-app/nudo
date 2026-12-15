@@ -26,21 +26,14 @@ pub enum DashboardTab {
     Stats,
     Labels,
     Factory,
-    About,
 }
 
 impl DashboardTab {
     /// Every tab, in order: those of a project's dashboard.
-    pub const ALL: [Self; 5] = [
-        Self::Settings,
-        Self::Stats,
-        Self::Labels,
-        Self::Factory,
-        Self::About,
-    ];
+    pub const ALL: [Self; 4] = [Self::Settings, Self::Stats, Self::Labels, Self::Factory];
 
     /// The tabs of the dashboard of every project: those that are not of one project.
-    pub const GLOBAL: [Self; 3] = [Self::Settings, Self::Stats, Self::About];
+    pub const GLOBAL: [Self; 2] = [Self::Settings, Self::Stats];
 
     /// The tabs a dashboard of `scope` shows, in order.
     pub fn of(scope: DashboardScope) -> &'static [Self] {
@@ -57,7 +50,6 @@ impl DashboardTab {
             Self::Stats => fl!("tui-dashboard-tab-stats"),
             Self::Factory => fl!("tui-dashboard-tab-factory"),
             Self::Settings => fl!("tui-dashboard-tab-settings"),
-            Self::About => fl!("tui-dashboard-tab-about"),
         }
     }
 
@@ -452,25 +444,23 @@ mod tests {
     #[test]
     fn tabs_cycle_and_wrap() {
         assert_eq!(DashboardTab::Settings.next(ALL), DashboardTab::Stats);
-        assert_eq!(DashboardTab::About.next(ALL), DashboardTab::Settings);
-        assert_eq!(DashboardTab::Settings.prev(ALL), DashboardTab::About);
+        assert_eq!(DashboardTab::Factory.next(ALL), DashboardTab::Settings);
+        assert_eq!(DashboardTab::Settings.prev(ALL), DashboardTab::Factory);
         assert_eq!(DashboardTab::Labels.prev(ALL), DashboardTab::Stats);
         // Every project's dashboard skips the tabs of a project.
         assert_eq!(DashboardTab::Settings.next(GLOBAL), DashboardTab::Stats);
-        assert_eq!(DashboardTab::Stats.next(GLOBAL), DashboardTab::About);
-        assert_eq!(DashboardTab::About.next(GLOBAL), DashboardTab::Settings);
-        assert_eq!(DashboardTab::Settings.prev(GLOBAL), DashboardTab::About);
+        assert_eq!(DashboardTab::Stats.next(GLOBAL), DashboardTab::Settings);
+        assert_eq!(DashboardTab::Settings.prev(GLOBAL), DashboardTab::Stats);
     }
 
     #[test]
     fn tabs_are_numbered_from_one() {
         assert_eq!(DashboardTab::nth(ALL, 1), Some(DashboardTab::Settings));
         assert_eq!(DashboardTab::nth(ALL, 3), Some(DashboardTab::Labels));
-        assert_eq!(DashboardTab::nth(ALL, 5), Some(DashboardTab::About));
+        assert_eq!(DashboardTab::nth(ALL, 4), Some(DashboardTab::Factory));
         assert_eq!(DashboardTab::nth(ALL, 0), None);
-        assert_eq!(DashboardTab::nth(ALL, 6), None);
+        assert_eq!(DashboardTab::nth(ALL, 5), None);
         assert_eq!(DashboardTab::nth(GLOBAL, 2), Some(DashboardTab::Stats));
-        assert_eq!(DashboardTab::nth(GLOBAL, 3), Some(DashboardTab::About));
-        assert_eq!(DashboardTab::nth(GLOBAL, 4), None);
+        assert_eq!(DashboardTab::nth(GLOBAL, 3), None);
     }
 }

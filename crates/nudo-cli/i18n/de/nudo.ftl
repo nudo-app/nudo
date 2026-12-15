@@ -863,8 +863,6 @@ tui-dashboard-tab-labels = Labels
 tui-dashboard-tab-stats = Statistik
 tui-dashboard-tab-factory = Fabrik
 tui-dashboard-tab-settings = Optionen
-tui-dashboard-tab-about = Info
-tui-dashboard-empty = Ausstehend
 tui-dashboard-hint-tabs = Tabs
 tui-dashboard-hint-close = schließen
 

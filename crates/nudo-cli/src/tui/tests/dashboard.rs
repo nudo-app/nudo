@@ -56,20 +56,20 @@ fn ctrl_c_still_quits_with_it_open() {
 fn tab_and_shift_tab_cycle_through_the_tabs_and_wrap() {
     let mut f = opened();
     let mut seen = vec![f.app.dashboard().tab()];
-    for _ in 0..5 {
+    for _ in 0..4 {
         f.press(KeyCode::Tab);
         seen.push(f.app.dashboard().tab());
     }
-    assert_eq!(seen[..5], DashboardTab::ALL);
-    assert_eq!(seen[5], DashboardTab::Settings, "it wraps around");
+    assert_eq!(seen[..4], DashboardTab::ALL);
+    assert_eq!(seen[4], DashboardTab::Settings, "it wraps around");
     f.press(KeyCode::BackTab);
-    assert_eq!(f.app.dashboard().tab(), DashboardTab::About);
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Factory);
 }
 
 #[test]
 fn the_digits_pick_a_tab() {
     let mut f = opened();
-    for (c, tab) in ['1', '2', '3', '4', '5'].into_iter().zip(DashboardTab::ALL) {
+    for (c, tab) in ['1', '2', '3', '4'].into_iter().zip(DashboardTab::ALL) {
         char_key(&mut f, c);
         assert_eq!(f.app.dashboard().tab(), tab, "{c}");
     }
@@ -190,30 +190,22 @@ fn every_projects_dashboard_is_titled_all_and_has_only_the_tabs_that_are_not_of_
     let top: String = screen.lines().take(6).collect::<Vec<_>>().join("\n");
     assert!(top.contains("All"), "{screen}");
     assert!(!top.contains("nudo"), "{screen}");
-    for tab in ["Settings", "Stats", "About"] {
+    for tab in ["Settings", "Stats"] {
         assert!(top.contains(tab), "{tab}: {screen}");
     }
     for tab in ["Labels", "Factory"] {
         assert!(!top.contains(tab), "{tab}: {screen}");
     }
-    // The keys and tab go through those three only.
+    // The keys and tab go through those two only.
     assert_eq!(f.app.dashboard().tab(), DashboardTab::Settings);
     f.app.handle_key(key(KeyCode::Tab));
     assert_eq!(f.app.dashboard().tab(), DashboardTab::Stats);
-    f.app.handle_key(key(KeyCode::Tab));
-    assert_eq!(f.app.dashboard().tab(), DashboardTab::About);
     f.app.handle_key(key(KeyCode::Tab));
     assert_eq!(f.app.dashboard().tab(), DashboardTab::Settings);
     char_key(&mut f, '2');
     assert_eq!(f.app.dashboard().tab(), DashboardTab::Stats);
     char_key(&mut f, '3');
-    assert_eq!(f.app.dashboard().tab(), DashboardTab::About);
-    char_key(&mut f, '4');
-    assert_eq!(
-        f.app.dashboard().tab(),
-        DashboardTab::About,
-        "no fourth tab"
-    );
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Stats, "no third tab");
 }
 
 #[test]
@@ -247,7 +239,7 @@ fn the_back_button_before_the_title_closes_it() {
 fn a_click_on_a_tab_shows_it_on_any_of_its_three_lines() {
     let mut f = opened();
     f.screen();
-    for (row, tab) in [(0, 2), (1, 4), (2, 0)] {
+    for (row, tab) in [(0, 2), (1, 3), (2, 0)] {
         let (x, y) = tab_at(&f, tab).expect("the tab");
         click(&mut f.app, (x, y + row));
         assert_eq!(f.app.dashboard().tab(), DashboardTab::ALL[tab]);
@@ -263,14 +255,14 @@ fn narrow_the_arrows_go_to_the_first_tab_left_out_on_their_side() {
     f.screen();
     let tabs = f.app.frame_map().dashboard_tabs.clone();
     let (right, tab) = *tabs.last().unwrap();
-    assert_eq!(tab, 3, "the › goes to Settings");
+    assert_eq!(tab, 3, "the › goes to Factory");
     click(&mut f.app, (right.x, right.y));
     assert_eq!(f.app.dashboard().tab(), DashboardTab::ALL[3]);
     f.screen();
     let (left, tab) = f.app.frame_map().dashboard_tabs[0];
-    assert_eq!(tab, 2, "the ‹ goes to Factory");
+    assert_eq!(tab, 1, "the ‹ goes to Stats");
     click(&mut f.app, (left.x, left.y));
-    assert_eq!(f.app.dashboard().tab(), DashboardTab::ALL[2]);
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::ALL[1]);
 }
 
 #[test]
@@ -406,16 +398,13 @@ fn snapshot_narrow_shows_the_tabs_that_fit() {
 
 #[test]
 fn narrow_on_the_last_tab_it_fills_to_the_left_with_no_arrow_on_the_right() {
-    let mut f = standard(32, 12);
+    let mut f = standard(24, 12);
     char_key(&mut f, 'p');
-    char_key(&mut f, '5');
+    char_key(&mut f, '4');
     let screen = f.screen();
     let tabs = screen.lines().nth(2).unwrap_or_default();
-    assert!(
-        tabs.contains("‹") && tabs.contains("Factory") && tabs.contains("About"),
-        "{screen}"
-    );
-    assert!(tabs.contains("5/5") && !tabs.contains("›"), "{screen}");
+    assert!(tabs.contains("‹") && tabs.contains("Factory"), "{screen}");
+    assert!(tabs.contains("4/4") && !tabs.contains("›"), "{screen}");
     assert!(!tabs.contains("Labels"), "{screen}");
 }
 
@@ -426,10 +415,10 @@ fn wide_every_tab_shows_with_no_arrows_or_counter() {
     let screen = f.screen();
     let tabs = screen.lines().nth(2).unwrap_or_default();
     assert!(
-        tabs.contains("Labels") && tabs.contains("About"),
+        tabs.contains("Labels") && tabs.contains("Factory"),
         "{screen}"
     );
-    assert!(!tabs.contains("‹") && !tabs.contains("1/5"), "{screen}");
+    assert!(!tabs.contains("‹") && !tabs.contains("1/4"), "{screen}");
 }
 
 #[test]

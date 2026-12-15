@@ -4,7 +4,7 @@ description: "80x30: the Settings tab in German, the longest language"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 | ╭──────────╮                                                                   |
-| │ Optionen │  Statistik    Labels    Fabrik    Info                            |
+| │ Optionen │  Statistik    Labels    Fabrik                                    |
 |─┘          └───────────────────────────────────────────────────────────────────|
 |  Diese Einstellungen gelten für alle Projekte.                                 |
 |                                                                                |

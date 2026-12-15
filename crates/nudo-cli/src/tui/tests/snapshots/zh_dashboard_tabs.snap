@@ -3,9 +3,9 @@ source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "40x8: the dashboard's tab bar in Simplified Chinese at 40 columns"
 ---
 | « nudo [git] (/srv/code/nudo)          |
-|   ╭──────╮                             |
-| ‹ │ 统计 │  标签    工厂    关于   2/5 |
-|───┘      └─────────────────────────────|
+|         ╭──────╮                       |
+|   设置  │ 统计 │  标签    工厂         |
+|─────────┘      └───────────────────────|
 |                 加载中…                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  tab 标签页  esc 关闭                  |

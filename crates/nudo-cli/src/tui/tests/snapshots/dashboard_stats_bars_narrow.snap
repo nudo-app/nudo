@@ -3,9 +3,9 @@ source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "44x30: the stats tab with only the weekly bars"
 ---
 | « nudo [git] (/srv/code/nudo)              |
-|   ╭───────╮                                |
-| ‹ │ Stats │  Labels    Factory   2/5 ›     |
-|───┘       └────────────────────────────────|
+|             ╭───────╮                      |
+|   Settings  │ Stats │  Labels    Factory   |
+|─────────────┘       └──────────────────────|
 |╭ Today ──────╮╭ Open ──────╮╭ This week ──╮|
 |│      2      ││      5     ││      2      │|
 |╰─────────────╯╰────────────╯╰─────────────╯|

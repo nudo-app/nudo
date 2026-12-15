@@ -4,7 +4,7 @@ description: "80x24: the labels tab with three labels"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 |                      ╭────────╮                                                |
-|   Settings    Stats  │ Labels │  Factory    About                              |
+|   Settings    Stats  │ Labels │  Factory                                       |
 |──────────────────────┘        └────────────────────────────────────────────────|
 |   bug                                                                  2 open  |
 |   ops                                                                  0 open  |

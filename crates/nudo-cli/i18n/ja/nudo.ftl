@@ -825,8 +825,6 @@ tui-dashboard-tab-labels = ラベル
 tui-dashboard-tab-stats = 統計
 tui-dashboard-tab-factory = ファクトリ
 tui-dashboard-tab-settings = 設定
-tui-dashboard-tab-about = 情報
-tui-dashboard-empty = 準備中
 tui-dashboard-hint-tabs = タブ
 tui-dashboard-hint-close = 閉じる
 

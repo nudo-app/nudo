@@ -870,8 +870,6 @@ tui-dashboard-tab-labels = Etiquetas
 tui-dashboard-tab-stats = Métricas
 tui-dashboard-tab-factory = Fábrica
 tui-dashboard-tab-settings = Ajustes
-tui-dashboard-tab-about = Sobre
-tui-dashboard-empty = Pendente
 tui-dashboard-hint-tabs = abas
 tui-dashboard-hint-close = fechar
 

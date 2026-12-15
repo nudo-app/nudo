@@ -4,7 +4,7 @@ description: "80x24: the stats tab with an old nudod"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 |             ╭───────╮                                                          |
-|   Settings  │ Stats │  Labels    Factory    About                              |
+|   Settings  │ Stats │  Labels    Factory                                       |
 |─────────────┘       └──────────────────────────────────────────────────────────|
 |                                                                                |
 |                                                                                |
