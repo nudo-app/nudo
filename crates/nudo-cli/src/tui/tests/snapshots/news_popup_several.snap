@@ -10,7 +10,7 @@ description: "100x30: the notes of two skipped versions, newest first, each unde
 |│  vx.y.z                                                                                          │|
 |│  ● host:7878        What's new                                           esc                     │|
 |│───────────────────                                                                               │|
-|│  Today              v0.4.0                                                                     ⏶ │|
+|│  Today              v0.9.0                                                                     ⏶ │|
 |│  Upcoming                                                                                        │|
 |│  All                Search finds tasks as you type                                               │|
 |│───────────────────  The list narrows down on every key, without waiting for                      │|
@@ -19,7 +19,7 @@ description: "100x30: the notes of two skipped versions, newest first, each unde
 |│▌ nudo               Dependencies show in the list                                                │|
 |│  other              A task that waits for another shows it beside its title.                     │|
 |│                                                                                                  │|
-|│                     v0.3.0                                                                       │|
+|│                     v0.8.0                                                                       │|
 |│                                                                                                  │|
 |│                     Colours for labels                                                           │|
 |│                     Pick one with `c` in the Labels tab of the dashboard.                        │|

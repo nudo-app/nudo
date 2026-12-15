@@ -12,7 +12,7 @@ description: "100x30: the notes of one version over the list"
 |│───────────────────────────── ││ ⏷ Today  2                                                       │|
 |│  Today                     3 ││  ○ due today                                                   ⏶ │|
 |│  Upcoming                                                                                        │|
-|│  All                What's new in v0.4.0                                 esc                     │|
+|│  All                What's new in v0.9.0                                 esc                     │|
 |│───────────────────                                                                               │|
 |│  Inbox              Search finds tasks as you type                                               │|
 |│───────────────────  The list narrows down on every key, without waiting for                      │|

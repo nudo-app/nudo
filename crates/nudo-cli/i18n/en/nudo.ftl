@@ -1379,6 +1379,18 @@ tui-news-hint = enter ok
 tui-news-hint-scroll = ↑↓ scroll · enter ok
 # Release notes popup, opened with `w`, when no version has notes yet.
 tui-news-empty = Nothing to show yet.
+# Release notes popup, version 0.3.0, note 1: the bold title of the change.
+news-0-3-0-1-title = `nudo upgrade` updates nudo
+# Release notes popup, version 0.3.0, note 1: the line or two under its title.
+news-0-3-0-1-body = It updates nudo and nudod through the channel they were installed with (Homebrew, cargo or the installer) and restarts the local server. `u` in the versions dialog (`v`) does it from the TUI and relaunches it in the same place. Getting to this version is still manual: run your channel's command, such as `brew upgrade nudo`, `cargo install nudo --locked` or the installer script.
+# Release notes popup, version 0.3.0, note 2: the bold title of the change.
+news-0-3-0-2-title = A running nudo notices updates
+# Release notes popup, version 0.3.0, note 2: the line or two under its title.
+news-0-3-0-2-body = When its binary is updated underneath an open TUI, the header shows ↻ and the new version. Press `r` in the versions dialog (`v`) to relaunch it.
+# Release notes popup, version 0.3.0, note 3: the bold title of the change.
+news-0-3-0-3-title = More stage colours, tidier factory
+# Release notes popup, version 0.3.0, note 3: the line or two under its title.
+news-0-3-0-3-body = The stage colour picker offers 18 more fixed colours, and the factory view hides the stages that have no tasks.
 
 # Heading of the versions dialog, opened with `v` or from the header.
 tui-versions-heading = Versions

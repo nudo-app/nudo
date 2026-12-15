@@ -28,15 +28,15 @@ const LABELS: Note = Note {
 
 const TABLE: &[Release] = &[
     Release {
-        version: "0.4.0",
+        version: "0.9.0",
         notes: &[FASTER, DEPS],
     },
     Release {
-        version: "0.3.1",
+        version: "0.8.1",
         notes: &[],
     },
     Release {
-        version: "0.3.0",
+        version: "0.8.0",
         notes: &[LABELS],
     },
 ];
@@ -48,27 +48,27 @@ fn is_news(f: &Fixture) -> bool {
 #[test]
 fn the_first_start_of_a_new_version_opens_its_notes_and_esc_remembers_it() {
     let mut f = Fixture::standard().build();
-    f.app.set_news_seen("0.3.0".into());
-    f.app.start_news(TABLE, "0.4.0+abc1234", true);
+    f.app.set_news_seen("0.8.0".into());
+    f.app.start_news(TABLE, "0.9.0+abc1234", true);
     assert!(is_news(&f));
     let screen = f.screen();
-    assert!(screen.contains("What's new in v0.4.0"), "{screen}");
+    assert!(screen.contains("What's new in v0.9.0"), "{screen}");
     assert!(
         screen.contains("Search finds tasks as you type"),
         "{screen}"
     );
-    assert_eq!(f.app.news_seen(), "0.3.0", "not before it is read");
+    assert_eq!(f.app.news_seen(), "0.8.0", "not before it is read");
 
     f.press(KeyCode::Esc);
     assert_eq!(*f.app.modal(), Modal::None);
-    assert_eq!(f.app.news_seen(), "0.4.0");
+    assert_eq!(f.app.news_seen(), "0.9.0");
 }
 
 #[test]
 fn enter_closes_it_too_and_other_keys_leave_it_open() {
     let mut f = Fixture::standard().build();
-    f.app.set_news_seen("0.3.0".into());
-    f.app.start_news(TABLE, "0.4.0", true);
+    f.app.set_news_seen("0.8.0".into());
+    f.app.start_news(TABLE, "0.9.0", true);
     f.press(KeyCode::Char('x'));
     f.press(KeyCode::Char('a'));
     assert!(
@@ -77,24 +77,24 @@ fn enter_closes_it_too_and_other_keys_leave_it_open() {
     );
     f.press(KeyCode::Enter);
     assert_eq!(*f.app.modal(), Modal::None);
-    assert_eq!(f.app.news_seen(), "0.4.0");
+    assert_eq!(f.app.news_seen(), "0.9.0");
 }
 
 #[test]
 fn skipped_versions_are_joined_newest_first() {
     let mut f = Fixture::standard().build();
-    f.app.set_news_seen("0.2.0".into());
-    f.app.start_news(TABLE, "0.4.0", true);
+    f.app.set_news_seen("0.7.0".into());
+    f.app.start_news(TABLE, "0.9.0", true);
     let screen = f.screen();
     assert!(screen.contains("What's new"), "{screen}");
     assert!(!screen.contains("What's new in"), "{screen}");
     let (newest, older) = (
-        screen.find("v0.4.0").unwrap(),
-        screen.find("v0.3.0").unwrap(),
+        screen.find("v0.9.0").unwrap(),
+        screen.find("v0.8.0").unwrap(),
     );
     assert!(newest < older, "{screen}");
     assert!(
-        !screen.contains("v0.3.1"),
+        !screen.contains("v0.8.1"),
         "a version without notes has no heading"
     );
 }
@@ -102,43 +102,43 @@ fn skipped_versions_are_joined_newest_first() {
 #[test]
 fn a_first_run_shows_nothing_and_remembers_the_version() {
     let mut f = Fixture::standard().build();
-    f.app.start_news(TABLE, "0.4.0+abc1234", true);
+    f.app.start_news(TABLE, "0.9.0+abc1234", true);
     assert_eq!(*f.app.modal(), Modal::None);
-    assert_eq!(f.app.news_seen(), "0.4.0");
+    assert_eq!(f.app.news_seen(), "0.9.0");
 }
 
 #[test]
 fn a_build_of_an_unknown_channel_opens_nothing_and_remembers_nothing() {
     let mut f = Fixture::standard().build();
-    f.app.set_news_seen("0.3.0".into());
-    f.app.start_news(TABLE, "0.4.0+abc1234", false);
+    f.app.set_news_seen("0.8.0".into());
+    f.app.start_news(TABLE, "0.9.0+abc1234", false);
     assert_eq!(*f.app.modal(), Modal::None);
-    assert_eq!(f.app.news_seen(), "0.3.0");
+    assert_eq!(f.app.news_seen(), "0.8.0");
 }
 
 #[test]
 fn an_update_without_notes_only_remembers_the_version() {
     let mut f = Fixture::standard().build();
-    f.app.set_news_seen("0.3.0".into());
-    f.app.start_news(TABLE, "0.3.1", true);
+    f.app.set_news_seen("0.8.0".into());
+    f.app.start_news(TABLE, "0.8.1", true);
     assert_eq!(*f.app.modal(), Modal::None);
-    assert_eq!(f.app.news_seen(), "0.3.1");
+    assert_eq!(f.app.news_seen(), "0.8.1");
 }
 
 #[test]
 fn w_shows_the_notes_again_and_closing_them_remembers_nothing() {
     let mut f = Fixture::standard().build();
-    f.app.set_news_seen("0.4.0".into());
-    f.app.open_news_of(TABLE, "0.4.0");
+    f.app.set_news_seen("0.9.0".into());
+    f.app.open_news_of(TABLE, "0.9.0");
     let screen = f.screen();
-    assert!(screen.contains("What's new in v0.4.0"), "{screen}");
+    assert!(screen.contains("What's new in v0.9.0"), "{screen}");
     f.press(KeyCode::Esc);
-    assert_eq!(f.app.news_seen(), "0.4.0");
+    assert_eq!(f.app.news_seen(), "0.9.0");
 
-    // The table of the build has no notes yet.
+    // The table of the build has the notes of its own version.
     f.press(KeyCode::Char('w'));
     assert!(is_news(&f));
-    assert!(f.screen().contains("Nothing to show yet."));
+    assert!(f.screen().contains("What's new in v"));
     f.press(KeyCode::Esc);
     assert_eq!(*f.app.modal(), Modal::None);
 }
@@ -156,8 +156,8 @@ fn the_help_lists_the_key() {
 #[test]
 fn the_wheel_scrolls_it_and_a_click_outside_closes_it() {
     let mut f = Fixture::standard().with_size(70, 14).build();
-    f.app.set_news_seen("0.2.0".into());
-    f.app.start_news(TABLE, "0.4.0", true);
+    f.app.set_news_seen("0.7.0".into());
+    f.app.start_news(TABLE, "0.9.0", true);
     let before = f.screen();
     assert!(before.contains("↑↓ scroll"), "{before}");
     let scroll = |f: &mut Fixture, kind| {
@@ -175,24 +175,24 @@ fn the_wheel_scrolls_it_and_a_click_outside_closes_it() {
 
     click(&mut f.app, (0, 0));
     assert_eq!(*f.app.modal(), Modal::None);
-    assert_eq!(f.app.news_seen(), "0.4.0");
+    assert_eq!(f.app.news_seen(), "0.9.0");
 }
 
 #[test]
 fn ctrl_c_with_the_notes_open_does_not_remember_them() {
     let mut f = Fixture::standard().build();
-    f.app.set_news_seen("0.3.0".into());
-    f.app.start_news(TABLE, "0.4.0", true);
+    f.app.set_news_seen("0.8.0".into());
+    f.app.start_news(TABLE, "0.9.0", true);
     f.app
         .handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
-    assert_eq!(f.app.news_seen(), "0.3.0", "they show again next time");
+    assert_eq!(f.app.news_seen(), "0.8.0", "they show again next time");
 }
 
 #[test]
 fn the_notes_of_one_version() {
     let mut f = standard(100, 30);
-    f.app.set_news_seen("0.3.1".into());
-    f.app.start_news(TABLE, "0.4.0", true);
+    f.app.set_news_seen("0.8.1".into());
+    f.app.start_news(TABLE, "0.9.0", true);
     assert!(is_news(&f));
     assert_screen(
         "news_popup",
@@ -204,8 +204,8 @@ fn the_notes_of_one_version() {
 #[test]
 fn the_notes_of_one_version_on_a_narrow_screen() {
     let mut f = standard(50, 24);
-    f.app.set_news_seen("0.3.1".into());
-    f.app.start_news(TABLE, "0.4.0", true);
+    f.app.set_news_seen("0.8.1".into());
+    f.app.start_news(TABLE, "0.9.0", true);
     assert!(is_news(&f));
     assert_screen(
         "news_popup_narrow",
@@ -217,8 +217,8 @@ fn the_notes_of_one_version_on_a_narrow_screen() {
 #[test]
 fn the_notes_of_several_versions() {
     let mut f = standard(100, 30);
-    f.app.set_news_seen("0.2.0".into());
-    f.app.start_news(TABLE, "0.4.0", true);
+    f.app.set_news_seen("0.7.0".into());
+    f.app.start_news(TABLE, "0.9.0", true);
     assert!(is_news(&f));
     assert_screen(
         "news_popup_several",
