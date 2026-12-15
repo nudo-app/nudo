@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 590" width="1200" height="590" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8fa3a8"/>
+    </marker>
+  </defs>
+  <style>
+    .title { fill: #bbdd3a; font-size: 26px; font-weight: 700; }
+    .sub { fill: #8fa3a8; font-size: 16px; }
+    .frame { fill: none; stroke: #2f4650; stroke-width: 2; stroke-dasharray: 8 6; }
+    .frame-label { fill: #8fa3a8; font-size: 14px; }
+    .box { fill: #1d2d35; stroke: #2f4650; stroke-width: 2; }
+    .box-soon { fill: none; stroke: #4a6470; stroke-width: 2; stroke-dasharray: 6 5; }
+    .core { fill: #1d2d35; stroke: #bbdd3a; stroke-width: 2; }
+    .name { fill: #e8efe0; font-size: 17px; font-weight: 600; }
+    .name-core { fill: #bbdd3a; font-size: 18px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .detail { fill: #8fa3a8; font-size: 13px; }
+    .mono { fill: #c9d6cc; font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .line { stroke: #8fa3a8; stroke-width: 2; fill: none; }
+    .line-soon { stroke: #8fa3a8; stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
+    .db { fill: #1d2d35; stroke: #bbdd3a; stroke-width: 2; }
+  </style>
+
+  <rect width="1200" height="590" rx="24" fill="#152026"/>
+
+  <!-- Local -->
+  <text class="title" x="60" y="70">Local</text>
+  <text class="sub" x="60" y="98">One machine, nothing to set up</text>
+  <rect class="frame" x="60" y="125" width="500" height="430" rx="16"/>
+  <text class="frame-label" x="80" y="152">your laptop</text>
+
+  <rect class="box" x="95" y="172" width="200" height="64" rx="10"/>
+  <text class="name" x="195" y="199" text-anchor="middle">You</text>
+  <text class="detail" x="195" y="221" text-anchor="middle">terminal UI · CLI</text>
+  <rect class="box" x="325" y="172" width="200" height="64" rx="10"/>
+  <text class="name" x="425" y="199" text-anchor="middle">AI agents</text>
+  <text class="detail" x="425" y="221" text-anchor="middle">nudo CLI</text>
+
+  <path class="line" d="M195,236 L282,298" marker-end="url(#arrow)"/>
+  <path class="line" d="M425,236 L338,298" marker-end="url(#arrow)"/>
+  <text class="mono" x="310" y="268" text-anchor="middle">127.0.0.1</text>
+
+  <rect class="core" x="195" y="300" width="230" height="64" rx="10"/>
+  <text class="name-core" x="310" y="328" text-anchor="middle">nudod</text>
+  <text class="detail" x="310" y="350" text-anchor="middle">the server · starts by itself</text>
+
+  <path class="line" d="M310,364 L310,388" marker-end="url(#arrow)"/>
+  <path class="db" d="M250,400 a60,10 0 0,1 120,0 v58 a60,10 0 0,1 -120,0 z"/>
+  <path class="db" d="M250,400 a60,10 0 0,0 120,0" fill="none"/>
+  <text class="name" x="310" y="436" text-anchor="middle">nudo.db</text>
+  <text class="detail" x="310" y="456" text-anchor="middle">SQLite</text>
+
+  <path class="line" d="M372,430 L412,430" marker-end="url(#arrow)"/>
+  <rect class="box" x="415" y="400" width="125" height="60" rx="10"/>
+  <text class="name" x="477" y="425" text-anchor="middle">backups</text>
+  <text class="detail" x="477" y="446" text-anchor="middle">local or synced</text>
+
+  <!-- Remote server -->
+  <text class="title" x="640" y="70">Remote server</text>
+  <text class="sub" x="640" y="98">Several machines, agents and soon your phone</text>
+
+  <rect class="box" x="640" y="125" width="160" height="70" rx="10"/>
+  <text class="name" x="720" y="154" text-anchor="middle">Laptop</text>
+  <text class="detail" x="720" y="176" text-anchor="middle">nudo · agents</text>
+  <rect class="box" x="820" y="125" width="160" height="70" rx="10"/>
+  <text class="name" x="900" y="154" text-anchor="middle">Desktop</text>
+  <text class="detail" x="900" y="176" text-anchor="middle">nudo · agents</text>
+  <rect class="box-soon" x="1000" y="125" width="160" height="70" rx="10"/>
+  <text class="name" x="1080" y="154" text-anchor="middle">Phone</text>
+  <text class="detail" x="1080" y="176" text-anchor="middle">mobile app · soon</text>
+
+  <path class="line" d="M720,195 L720,240 L900,240"/>
+  <path class="line" d="M900,195 L900,240"/>
+  <path class="line-soon" d="M1080,195 L1080,240 L900,240"/>
+  <path class="line" d="M900,240 L900,328" marker-end="url(#arrow)"/>
+  <text class="mono" x="912" y="275">Tailscale or HTTPS</text>
+
+  <rect class="frame" x="700" y="295" width="400" height="260" rx="16"/>
+  <text class="frame-label" x="720" y="536">your server · Docker or VPS</text>
+
+  <rect class="core" x="805" y="330" width="190" height="64" rx="10"/>
+  <text class="name-core" x="900" y="358" text-anchor="middle">nudod</text>
+  <text class="detail" x="900" y="380" text-anchor="middle">the server · always on</text>
+
+  <path class="line" d="M900,394 L900,418" marker-end="url(#arrow)"/>
+  <path class="db" d="M840,430 a60,10 0 0,1 120,0 v58 a60,10 0 0,1 -120,0 z"/>
+  <path class="db" d="M840,430 a60,10 0 0,0 120,0" fill="none"/>
+  <text class="name" x="900" y="466" text-anchor="middle">nudo.db</text>
+  <text class="detail" x="900" y="486" text-anchor="middle">SQLite</text>
+
+  <path class="line" d="M962,460 L980,460" marker-end="url(#arrow)"/>
+  <rect class="box" x="983" y="430" width="110" height="60" rx="10"/>
+  <text class="name" x="1038" y="455" text-anchor="middle">backups</text>
+  <text class="detail" x="1038" y="476" text-anchor="middle">local or synced</text>
+</svg>
