@@ -5,7 +5,7 @@ use ratatui::style::Style;
 use ratatui::text::Span;
 
 use crate::tui::shared::theme::Theme;
-use crate::tui::shared::update::Notice;
+use crate::tui::shared::update::{Notice, NoticeKind};
 use crate::tui::view::icons;
 
 /// The notices of the header, each a span that opens the versions dialog.
@@ -43,10 +43,20 @@ impl News {
 }
 
 /// The notice of a newer version: the arrow and the version alone. What to run is in the
-/// versions dialog it opens (ADR 0163).
+/// versions dialog it opens (ADR 0163). When that version is already installed, the arrow
+/// goes round: all that is left is to start nudo again (ADR 0167).
 fn notice_span(notice: &Notice, icons: bool, theme: Theme) -> Span<'static> {
-    let mark = if icons { icons::UPDATE } else { "↑" };
-    let text = fl!("tui-update-available", version = notice.version.as_str());
+    let version = notice.version.as_str();
+    let (mark, text) = match notice.kind {
+        NoticeKind::Newer => (
+            if icons { icons::UPDATE } else { "↑" },
+            fl!("tui-update-available", version = version),
+        ),
+        NoticeKind::Installed => (
+            if icons { icons::RELAUNCH } else { "↻" },
+            fl!("tui-update-installed", version = version),
+        ),
+    };
     Span::styled(format!("{mark} {text} "), Style::new().fg(theme.accent()))
 }
 
@@ -57,6 +67,7 @@ mod tests {
     fn notice() -> Notice {
         Notice {
             version: "0.3.0".into(),
+            kind: NoticeKind::Newer,
         }
     }
 
@@ -97,6 +108,22 @@ mod tests {
         let mut news = news(None);
         assert_eq!(texts(&news.take_fitting(0, 200)).len(), 1);
         assert_eq!(texts(&news.take_fitting(0, 200)), no_text());
+    }
+
+    #[test]
+    fn an_installed_version_has_an_arrow_that_goes_round() {
+        let installed = Notice {
+            kind: NoticeKind::Installed,
+            ..notice()
+        };
+        let mut plain = News::new(None, Some(&installed), false, Theme::default());
+        assert_eq!(texts(&plain.take_fitting(0, 200)), ["↻ v0.3.0 "]);
+        let mut icons = News::new(None, Some(&installed), true, Theme::default());
+        assert!(
+            icons.take_fitting(0, 200)[0]
+                .content
+                .starts_with(icons::RELAUNCH)
+        );
     }
 
     #[test]

@@ -53,6 +53,9 @@ pub struct Report {
     pub mismatch: Mismatch,
     /// What to run to update, when there is something to update and it is known how.
     pub command: Option<String>,
+    /// The version already installed on disk, when this nudo was updated by someone else
+    /// while it ran: there is nothing to run, only to start nudo again (ADR 0167).
+    pub installed: Option<String>,
 }
 
 impl Report {
@@ -78,7 +81,19 @@ impl Report {
                 .command()
                 .filter(|_| wanted)
                 .map(|_| UPGRADE_COMMAND.to_owned()),
+            installed: None,
         }
+    }
+
+    /// Says that `version` is already installed on disk. What `nudo upgrade` would fetch is
+    /// there already, so the dialog stops offering the command.
+    pub fn with_installed(mut self, version: Option<String>) -> Self {
+        if version.is_some() {
+            self.command = None;
+            self.nudo.newer = None;
+        }
+        self.installed = version;
+        self
     }
 }
 

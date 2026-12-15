@@ -422,6 +422,7 @@ tui-server-older = 服务端过旧
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = 服务端较新
 tui-update-available = v{ $version }
+tui-update-installed = v{ $version }
 tui-update-installer = 重新运行安装程序：{ $url }
 tui-update-installers = 重新运行 nudo 和 nudod 的安装程序：{ $url }
 tui-project-git = git
@@ -617,6 +618,11 @@ tui-confirm-upgrade-drafts =
     现在更新 nudo 和 nudod 吗？{ $count ->
        *[other] { $count } 个未保存的草稿将丢失
     }。y/n
+tui-confirm-relaunch = 现在重新启动 nudo 吗？y/n
+tui-confirm-relaunch-drafts =
+    现在重新启动 nudo 吗？{ $count ->
+       *[other] { $count } 个未保存的草稿将丢失
+    }。y/n
 tui-upgrade-press-key = 更新失败。按任意键返回 nudo。
 tui-error-upgrade-exited = 更新退出，状态为 { $status }
 tui-error-upgrade-run = 无法运行 { $program }：{ $error }
@@ -689,6 +695,9 @@ tui-versions-hint = esc 关闭
 tui-versions-hint-scroll = ↑↓ 滚动 · esc 关闭
 tui-versions-hint-copy = u 更新 · y 复制 · esc 关闭
 tui-versions-hint-copy-scroll = ↑↓ 滚动 · u 更新 · y 复制 · esc 关闭
+tui-versions-hint-relaunch = r 重新启动 · esc 关闭
+tui-versions-hint-relaunch-scroll = ↑↓ 滚动 · r 重新启动 · esc 关闭
+tui-versions-installed = nudo v{ $version } 已安装在磁盘上。当前运行的仍是旧版本：重新启动即可使用新版本。
 tui-versions-command = 要更新，请运行：
 tui-versions-not-connected = 未连接
 tui-versions-copied = 已复制更新命令

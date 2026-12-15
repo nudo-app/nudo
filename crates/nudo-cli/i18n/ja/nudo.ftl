@@ -422,6 +422,7 @@ tui-server-older = サーバーが古い
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = サーバーが新しい
 tui-update-available = v{ $version }
+tui-update-installed = v{ $version }
 tui-update-installer = インストーラーをもう一度実行: { $url }
 tui-update-installers = nudo と nudod のインストーラーをもう一度実行: { $url }
 tui-project-git = git
@@ -617,6 +618,11 @@ tui-confirm-upgrade-drafts =
     nudo と nudod を今すぐ更新しますか？{ $count ->
        *[other] 未保存の下書き { $count } 件は失われます
     }。y/n
+tui-confirm-relaunch = 今すぐ nudo を再起動しますか？ y/n
+tui-confirm-relaunch-drafts =
+    今すぐ nudo を再起動しますか？{ $count ->
+       *[other] 未保存の下書き { $count } 件は失われます
+    }。y/n
 tui-upgrade-press-key = 更新に失敗しました。任意のキーを押すと nudo に戻ります。
 tui-error-upgrade-exited = 更新はステータス { $status } で終了しました
 tui-error-upgrade-run = { $program } を実行できません：{ $error }
@@ -689,6 +695,9 @@ tui-versions-hint = esc 閉じる
 tui-versions-hint-scroll = ↑↓ スクロール · esc 閉じる
 tui-versions-hint-copy = u 更新 · y コピー · esc 閉じる
 tui-versions-hint-copy-scroll = ↑↓ スクロール · u 更新 · y コピー · esc 閉じる
+tui-versions-hint-relaunch = r 再起動 · esc 閉じる
+tui-versions-hint-relaunch-scroll = ↑↓ スクロール · r 再起動 · esc 閉じる
+tui-versions-installed = nudo v{ $version } はすでにディスクにインストールされています。実行中のものはまだ古いバージョンです。再起動して新しいバージョンを使ってください。
 tui-versions-command = 更新するには次を実行します:
 tui-versions-not-connected = 未接続
 tui-versions-copied = 更新コマンドをコピーしました

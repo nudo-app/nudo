@@ -139,6 +139,9 @@ pub struct App {
     news_seen: String,
     /// What is known of newer versions (ADR 0161).
     update: Update,
+    /// The version the binary on disk says it is, when it is not the one running: nudo was
+    /// updated while this TUI was open (ADR 0167).
+    installed: Option<String>,
 }
 
 impl App {
@@ -164,6 +167,7 @@ impl App {
             local_paths: local_paths::LocalPaths::default(),
             news_seen: String::new(),
             update: Update::new(String::new(), 0, None),
+            installed: None,
         }
     }
 

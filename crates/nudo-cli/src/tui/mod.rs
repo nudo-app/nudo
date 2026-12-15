@@ -33,6 +33,7 @@ use app::frame_map::FrameMap;
 use app::{App, LoadState, View};
 use runtime::editor::{edit_in_editor, pop_keyboard, push_keyboard};
 use runtime::event_loop::{Io, Startup, Terminal, event_loop};
+use runtime::exe_watch::ExeWatch;
 #[cfg(test)]
 use runtime::load::Load;
 use runtime::msg::Background;
@@ -146,6 +147,7 @@ pub fn run(
                 start_live,
                 theme: loaded,
                 terminal: Terminal { detected, ground },
+                exe_watch: ExeWatch::of_this_nudo(),
             },
         )
     };
@@ -424,6 +426,10 @@ impl Io for Tty<'_> {
 
     fn upgrade(&mut self, at: &Resume) -> Result<()> {
         runtime::upgrade::upgrade_and_relaunch(self.terminal, at)
+    }
+
+    fn relaunch(&mut self, at: &Resume) -> Result<()> {
+        runtime::upgrade::relaunch_only(self.terminal, at)
     }
 
     fn save_state(&mut self, state: &state::State) {

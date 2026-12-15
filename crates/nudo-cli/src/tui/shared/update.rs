@@ -101,7 +101,10 @@ impl Update {
     /// The notice to show while the version running is `current`: only when the latest
     /// version is newer and checking is on.
     pub fn notice(&self, current: &str) -> Option<Notice> {
-        self.newer_than(current).map(|version| Notice { version })
+        self.newer_than(current).map(|version| Notice {
+            version,
+            kind: NoticeKind::Newer,
+        })
     }
 
     /// The command that updates this `nudo`, and the `nudod` beside it if there is one, by
@@ -111,11 +114,21 @@ impl Update {
     }
 }
 
-/// A newer version.
+/// A version to tell about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
     /// The semver, as `X.Y.Z`.
     pub version: String,
+    pub kind: NoticeKind,
+}
+
+/// What the version of a notice is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeKind {
+    /// A release newer than the one running, to install.
+    Newer,
+    /// Already installed, on disk: this TUI only has to be started again.
+    Installed,
 }
 
 /// The command that updates a `nudo` installed through `channel`.

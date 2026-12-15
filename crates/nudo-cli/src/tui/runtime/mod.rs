@@ -8,6 +8,7 @@ pub(in crate::tui) mod dependencies;
 pub(in crate::tui) mod editor;
 pub(in crate::tui) mod effect;
 pub(in crate::tui) mod event_loop;
+pub(in crate::tui) mod exe_watch;
 pub(in crate::tui) mod follow;
 pub(in crate::tui) mod input_queue;
 pub(in crate::tui) mod label_choices;

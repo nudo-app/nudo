@@ -48,7 +48,7 @@ impl DueChange {
 
 /// Work the TUI asks of the outside world, with everything it needs read from the app
 /// when it was made. The input queue carries out `Reload` and `EditInEditor` itself, and
-/// the event loop `Upgrade`; every other variant goes to the worker, which runs it through
+/// the event loop `Upgrade` and `Relaunch`; every other variant goes to the worker, which runs it through
 /// `client.rs`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
@@ -59,6 +59,9 @@ pub enum Effect {
     /// Updates nudo and nudod with `nudo upgrade` and starts nudo again (ADR 0167). It needs
     /// the terminal, so the event loop carries it out, once every write before it is safe.
     Upgrade,
+    /// Starts nudo again, without updating it, for the binary on disk is already the new one
+    /// (ADR 0167). Carried out like [`Effect::Upgrade`].
+    Relaunch,
     SetDone {
         id: TaskId,
         done: bool,
@@ -276,6 +279,7 @@ impl Effect {
             Self::Reload
             | Self::EditInEditor(_)
             | Self::Upgrade
+            | Self::Relaunch
             | Self::AskDeleteProject { .. }
             | Self::AskDeleteTask { .. }
             | Self::AskLabels { .. }

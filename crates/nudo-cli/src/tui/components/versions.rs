@@ -1,6 +1,7 @@
 //! The popup of the versions (ADR 0163): the versions of `nudo` and `nudod`, the command that
 //! updates them, and what to do when the server speaks another API level than this client.
-//! It scrolls while it does not fit, `u` asks to update from here (ADR 0167), `y` copies the
+//! It scrolls while it does not fit, `u` asks to update from here and `r`, once the binary was
+//! updated by someone else, to start nudo again (ADR 0167), `y` copies the
 //! command, a click on it copies it too and a drag over it selects part of it, which letting
 //! go copies; only `esc` and `enter` close it. It knows nothing of `App`.
 
@@ -64,6 +65,8 @@ pub enum VersionsAction {
     Copy,
     /// Ask whether to update now.
     Update,
+    /// Ask whether to start nudo again, as it was updated by someone else.
+    Relaunch,
 }
 
 /// What letting go of the button copies.
@@ -157,19 +160,24 @@ impl Versions {
     }
 
     /// The keys that scroll it are consumed even when it fits; `y` asks to copy the command
-    /// and `u` to update, both only when there is something to update, `esc` and `enter`
-    /// close it, and any other key, typed before it was read, is left alone.
+    /// and `u` to update, both only when there is something to update, `r` to start nudo
+    /// again, only when it was updated on disk, `esc` and `enter` close it, and any other key, typed before it was read, is left alone.
     pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<VersionsAction> {
         self.pick = None;
         let action = match key.code {
             KeyCode::Char('y') => Some(VersionsAction::Copy),
             KeyCode::Char('u') => Some(VersionsAction::Update),
+            KeyCode::Char('r') => Some(VersionsAction::Relaunch),
             _ => None,
         };
         if let Some(action) = action
             && !key.modifiers.contains(KeyModifiers::CONTROL)
         {
-            return if self.report.command.is_some() {
+            let offered = match action {
+                VersionsAction::Relaunch => self.report.installed.is_some(),
+                VersionsAction::Copy | VersionsAction::Update => self.report.command.is_some(),
+            };
+            return if offered {
                 Outcome::Submit(action)
             } else {
                 Outcome::Consumed
@@ -202,7 +210,12 @@ impl Versions {
         let Rows { lines, command } = self.rows(room, theme);
         let heading = fl!("tui-versions-heading");
         let copy = self.report.command.is_some();
-        let (close, scroll) = if copy {
+        let (close, scroll) = if self.report.installed.is_some() {
+            (
+                fl!("tui-versions-hint-relaunch"),
+                fl!("tui-versions-hint-relaunch-scroll"),
+            )
+        } else if copy {
             (
                 fl!("tui-versions-hint-copy"),
                 fl!("tui-versions-hint-copy-scroll"),
@@ -256,11 +269,21 @@ impl Versions {
     fn rows(&self, room: usize, theme: Theme) -> Rows {
         let bold = theme.text().add_modifier(Modifier::BOLD);
         let mut lines = vec![
-            program("nudo", &self.report.nudo, theme),
-            program("nudod", &self.report.nudod, theme),
+            program(
+                "nudo",
+                &self.report.nudo,
+                self.report.installed.as_deref(),
+                theme,
+            ),
+            program("nudod", &self.report.nudod, None, theme),
         ];
         if let Some(text) = advice(self.report.mismatch) {
             lines.push(Line::raw(""));
+            lines.extend(wrap(&text, room).into_iter().map(Line::raw));
+        }
+        if let Some(version) = &self.report.installed {
+            lines.push(Line::raw(""));
+            let text = fl!("tui-versions-installed", version = version.as_str());
             lines.extend(wrap(&text, room).into_iter().map(Line::raw));
         }
         let mut command = None;
@@ -316,22 +339,25 @@ fn split(row: &str, from: usize, to: usize) -> (String, String, String) {
 }
 
 /// A program's row: its name, the version running, or that it is not known, and the newer
-/// one, if any.
-fn program(name: &str, row: &Row, theme: Theme) -> Line<'static> {
+/// one, if any, or the one already `installed` on disk, which is the one that matters.
+fn program(name: &str, row: &Row, installed: Option<&str>, theme: Theme) -> Line<'static> {
     let running = match &row.running {
         Some(version) => Span::raw(format!("v{version}")),
         None => Span::styled(fl!("tui-versions-not-connected"), theme.dim()),
     };
     let mut spans = vec![Span::styled(format!("{name:<7}"), theme.dim()), running];
-    if let Some(newer) = &row.newer {
-        spans.push(Span::styled(
-            format!(
-                "  → {}",
-                fl!("tui-update-available", version = newer.as_str())
-            ),
-            Style::new().fg(theme.accent()),
-        ));
-    }
+    let news = match (installed, &row.newer) {
+        (Some(version), _) => Some(format!(
+            "  ↻ {}",
+            fl!("tui-update-installed", version = version)
+        )),
+        (None, Some(newer)) => Some(format!(
+            "  → {}",
+            fl!("tui-update-available", version = newer.as_str())
+        )),
+        (None, None) => None,
+    };
+    spans.extend(news.map(|text| Span::styled(text, Style::new().fg(theme.accent()))));
     Line::from(spans)
 }
 
@@ -364,6 +390,7 @@ mod tests {
             },
             mismatch,
             command: command.map(str::to_owned),
+            installed: None,
         }
     }
 

@@ -202,3 +202,121 @@ fn a_failed_update_leaves_the_session_as_it_was_and_says_so() {
     assert_eq!(ran.app.session().drafts().count(), 1, "drafts kept");
     assert_eq!(ran.app.list().view(), View::Today);
 }
+
+/// Tells the app that the binary on disk is already `version`, as the watch of the binary
+/// does once it was replaced.
+fn replaced(f: &mut Fixture, version: &str) {
+    f.app.set_update(knowing("99.0.0"));
+    f.app.set_installed(Some(version.into()));
+}
+
+#[test]
+fn an_installed_version_shows_in_the_header_with_the_arrow_that_goes_round() {
+    let mut f = standard(100, 30);
+    f.app.set_update(knowing("99.0.0"));
+    assert!(f.screen().contains("↑ v99.0.0"), "{}", f.screen());
+    replaced(&mut f, "0.9.0");
+    let screen = f.screen();
+    assert!(screen.contains("↻ v0.9.0"), "{screen}");
+    assert!(!screen.contains("↑ v99.0.0"), "{screen}");
+    f.app.set_installed(None);
+    assert!(f.screen().contains("↑ v99.0.0"), "back to the release");
+}
+
+#[test]
+fn the_dialog_of_an_installed_version_offers_r_and_no_update() {
+    let mut f = standard(100, 30);
+    replaced(&mut f, "0.9.0");
+    f.press(KeyCode::Char('v'));
+    let screen = f.screen();
+    assert!(screen.contains("↻ v0.9.0"), "{screen}");
+    assert!(screen.contains("already installed on disk"), "{screen}");
+    assert!(screen.contains("r relaunch   esc close"), "{screen}");
+    assert!(!screen.contains("To update, run"), "{screen}");
+    assert!(!screen.contains("u update"), "{screen}");
+    f.press(KeyCode::Char('u'));
+    assert!(
+        matches!(f.app.modal(), Modal::Versions(_)),
+        "no update to ask"
+    );
+}
+
+#[test]
+fn r_asks_and_y_relaunches_without_updating() {
+    let mut f = standard(100, 30);
+    replaced(&mut f, "0.9.0");
+    f.press(KeyCode::Char('v'));
+    f.press(KeyCode::Char('r'));
+    let screen = f.screen();
+    assert!(screen.contains("Relaunch nudo now? y/n"), "{screen}");
+    assert!(!screen.contains("unsaved"), "{screen}");
+    f.press(KeyCode::Char('n'));
+    assert_eq!(*f.app.modal(), Modal::None);
+
+    f.press(KeyCode::Char('v'));
+    f.press(KeyCode::Char('r'));
+    assert_eq!(f.press(KeyCode::Char('y')), Some(Effect::Relaunch));
+}
+
+#[test]
+fn the_relaunch_counts_the_drafts_that_will_be_lost() {
+    let mut f = standard(100, 30);
+    f.app.store_draft(DraftKey::Notes(f.later), "one".into());
+    replaced(&mut f, "0.9.0");
+    f.press(KeyCode::Char('v'));
+    f.press(KeyCode::Char('r'));
+    let screen = f.screen();
+    assert!(
+        screen.contains("1 unsaved draft will be lost. y/n"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn r_does_nothing_when_the_binary_was_not_replaced() {
+    let mut f = standard(100, 30);
+    f.app.set_update(knowing("99.0.0"));
+    f.press(KeyCode::Char('v'));
+    f.press(KeyCode::Char('r'));
+    assert!(matches!(f.app.modal(), Modal::Versions(_)));
+}
+
+#[test]
+fn a_confirmed_relaunch_hands_over_the_place_without_running_the_update() {
+    let mut s = updating();
+    s.app.set_installed(Some("0.9.0".into()));
+    let inbox = s.inbox;
+    let ran = s.run(vec![
+        shows("buy milk"),
+        press('v'),
+        press('r'),
+        shows("Relaunch nudo now?"),
+        press('y'),
+        until("the relaunch", |io| !io.relaunched.is_empty()),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.relaunched.len(), 1);
+    assert_eq!(ran.io.relaunched[0].view, ResumeView::Project { id: inbox });
+    assert!(ran.io.upgraded.is_empty(), "nothing was updated");
+}
+
+#[test]
+fn a_relaunch_that_does_not_start_leaves_the_session_as_it_was() {
+    let mut s = updating();
+    s.app.set_installed(Some("0.9.0".into()));
+    let task = TaskId::from_uuid(uuid::Uuid::from_u128(5));
+    s.app.store_draft(DraftKey::Comment(task), "kept".into());
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(|io| io.upgrade_error = Some("cannot start nudo".into())),
+        press('v'),
+        press('r'),
+        press('y'),
+        shows("cannot start nudo"),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.relaunched.len(), 1);
+    assert_eq!(ran.app.session().drafts().count(), 1, "drafts kept");
+}

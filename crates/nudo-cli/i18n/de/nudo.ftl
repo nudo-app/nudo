@@ -434,6 +434,7 @@ tui-server-older = Server veraltet
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = Server zu neu
 tui-update-available = v{ $version }
+tui-update-installed = v{ $version }
 tui-update-installer = führe den Installer erneut aus: { $url }
 tui-update-installers = führe die Installer von nudo und nudod erneut aus: { $url }
 tui-project-git = git
@@ -654,6 +655,12 @@ tui-confirm-upgrade-drafts =
         [one] 1 ungespeicherter Entwurf geht verloren
        *[other] { $count } ungespeicherte Entwürfe gehen verloren
     }. y/n
+tui-confirm-relaunch = nudo jetzt neu starten? y/n
+tui-confirm-relaunch-drafts =
+    nudo jetzt neu starten? { $count ->
+        [one] 1 ungespeicherter Entwurf geht verloren
+       *[other] { $count } ungespeicherte Entwürfe gehen verloren
+    }. y/n
 tui-upgrade-press-key = Die Aktualisierung hat nicht funktioniert. Drücke eine Taste, um zu nudo zurückzukehren.
 tui-error-upgrade-exited = die Aktualisierung endete mit { $status }
 tui-error-upgrade-run = { $program } kann nicht ausgeführt werden: { $error }
@@ -726,6 +733,9 @@ tui-versions-hint = esc schließen
 tui-versions-hint-scroll = ↑↓ scrollen · esc schließen
 tui-versions-hint-copy = u aktualisieren · y kopieren · esc schließen
 tui-versions-hint-copy-scroll = ↑↓ scrollen · u aktualisieren · y kopieren · esc schließen
+tui-versions-hint-relaunch = r neu starten · esc schließen
+tui-versions-hint-relaunch-scroll = ↑↓ scrollen · r neu starten · esc schließen
+tui-versions-installed = nudo v{ $version } ist bereits auf der Festplatte installiert. Dieses läuft noch in der alten Version: starte es neu, um die neue zu verwenden.
 tui-versions-command = Zum Aktualisieren ausführen:
 tui-versions-not-connected = nicht verbunden
 tui-versions-copied = Update-Befehl kopiert

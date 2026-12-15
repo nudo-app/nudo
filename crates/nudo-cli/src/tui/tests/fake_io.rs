@@ -203,7 +203,9 @@ pub(super) struct FakeIo {
     pub(super) typed_in_the_editor: Vec<Event>,
     /// Where the TUI was each time it was asked to update and relaunch.
     pub(super) upgraded: Vec<crate::tui::shared::resume::Resume>,
-    /// Why the update that is asked for fails, while set.
+    /// Where the TUI was each time it was asked to start again without updating.
+    pub(super) relaunched: Vec<crate::tui::shared::resume::Resume>,
+    /// Why the update or the relaunch that is asked for fails, while set.
     pub(super) upgrade_error: Option<String>,
 }
 
@@ -242,6 +244,7 @@ impl FakeIo {
             edited: Vec::new(),
             typed_in_the_editor: Vec::new(),
             upgraded: Vec::new(),
+            relaunched: Vec::new(),
             upgrade_error: None,
         }
     }
@@ -356,6 +359,14 @@ impl Io for FakeIo {
 
     fn upgrade(&mut self, at: &crate::tui::shared::resume::Resume) -> Result<()> {
         self.upgraded.push(at.clone());
+        match &self.upgrade_error {
+            Some(why) => Err(Error::Io(why.clone())),
+            None => Ok(()),
+        }
+    }
+
+    fn relaunch(&mut self, at: &crate::tui::shared::resume::Resume) -> Result<()> {
+        self.relaunched.push(at.clone());
         match &self.upgrade_error {
             Some(why) => Err(Error::Io(why.clone())),
             None => Ok(()),
@@ -492,6 +503,7 @@ impl Session {
                     detected: crate::tui::shared::theme::Theme::default(),
                     ground: nudo_core::config::Background::Terminal,
                 },
+                exe_watch: None,
             },
         );
         assert_eq!(io.script.len(), 1, "the loop ended before its script");
