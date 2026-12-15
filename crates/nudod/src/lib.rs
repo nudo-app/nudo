@@ -39,6 +39,10 @@
 //! A write that sends a `Nudo-Session-Id` header with a UUID has it echoed as `session_id`
 //! in the data of its event ([`EventEnvelope`]), so that a client can tell its own writes
 //! from the others' (ADR 0026). A missing or malformed header is ignored.
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/nudo-app/nudo/main/art/nudo-256.png",
+    html_favicon_url = "https://raw.githubusercontent.com/nudo-app/nudo/main/art/nudo-256.png"
+)]
 
 mod attempts;
 mod auth;

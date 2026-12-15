@@ -1,3 +1,5 @@
+<p align="center"><img src="art/nudo-256.png" width="128" height="128" alt="nudo logo"></p>
+
 # nudo
 
 **A to-do list that lives where you work.** Every repo or directory has its own. You manage it from the terminal, and your AI agents manage it through the CLI, always on the same data, with automatic backups.
