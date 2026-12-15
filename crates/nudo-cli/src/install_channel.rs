@@ -40,11 +40,14 @@ pub fn detect() -> Channel {
     classify(nudo_core::VERSION, exe.as_deref(), receipt)
 }
 
+/// The file name of the daemon.
+const NUDOD: &str = if cfg!(windows) { "nudod.exe" } else { "nudod" };
+
 /// Whether a `nudod` is installed beside the `nudo` at `exe`: in its own folder or, for a
 /// Homebrew keg (`<prefix>/Cellar/nudo/<version>/bin/nudo`), in the `bin` of the prefix,
 /// where Homebrew links both. `is_file` says whether a path is a file.
 fn nudod_beside(exe: &Path, is_file: &dyn Fn(&Path) -> bool) -> bool {
-    let name = if cfg!(windows) { "nudod.exe" } else { "nudod" };
+    let name = NUDOD;
     let own = exe.parent().map(|dir| dir.join(name));
     let linked = exe
         .ancestors()
@@ -151,10 +154,12 @@ mod tests {
             move |path: &Path| present.iter().any(|file| path == Path::new(file))
         };
         let exe = Path::new("/home/a/.cargo/bin/nudo");
-        assert!(nudod_beside(exe, &files(&["/home/a/.cargo/bin/nudod"])));
+        let own = Path::new("/home/a/.cargo/bin").join(NUDOD);
+        assert!(nudod_beside(exe, &|path| path == own));
         assert!(!nudod_beside(exe, &files(&[])));
         let keg = Path::new("/opt/homebrew/Cellar/nudo/0.2.0/bin/nudo");
-        assert!(nudod_beside(keg, &files(&["/opt/homebrew/bin/nudod"])));
+        let linked = Path::new("/opt/homebrew/bin").join(NUDOD);
+        assert!(nudod_beside(keg, &|path| path == linked));
         assert!(!nudod_beside(keg, &files(&["/opt/homebrew/bin/other"])));
     }
 

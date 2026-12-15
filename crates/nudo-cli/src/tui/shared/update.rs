@@ -20,11 +20,12 @@ const INSTALLER_SH: &str =
     "https://github.com/nudo-app/nudo/releases/latest/download/nudo-installer.sh";
 const INSTALLER_PS1: &str =
     "https://github.com/nudo-app/nudo/releases/latest/download/nudo-installer.ps1";
-/// The same with both binaries, as a shell brace pattern, to keep the line short.
+/// The same with both binaries, as a shell brace pattern, to keep the line short. There is
+/// none for PowerShell, which does not expand it: it gets the page of the release, where
+/// both scripts are.
+const RELEASES_PAGE: &str = "https://github.com/nudo-app/nudo/releases/latest";
 const INSTALLERS_SH: &str =
     "https://github.com/nudo-app/nudo/releases/latest/download/{nudo,nudod}-installer.sh";
-const INSTALLERS_PS1: &str =
-    "https://github.com/nudo-app/nudo/releases/latest/download/{nudo,nudod}-installer.ps1";
 
 /// What the TUI knows about newer versions: the latest it heard of and when it last asked,
 /// both kept in `tui.json`. `channel` is `None` when checking is off.
@@ -115,7 +116,7 @@ pub fn command(channel: Channel, windows: bool, nudod: bool) -> String {
         Channel::DistInstaller | Channel::Unknown if nudod => fl!(
             "tui-update-installers",
             url = if windows {
-                INSTALLERS_PS1
+                RELEASES_PAGE
             } else {
                 INSTALLERS_SH
             }
@@ -239,7 +240,8 @@ mod tests {
         let both = command(Channel::DistInstaller, false, true);
         assert!(both.contains("{nudo,nudod}-installer.sh"), "{both}");
         let both = command(Channel::DistInstaller, true, true);
-        assert!(both.contains("{nudo,nudod}-installer.ps1"), "{both}");
+        assert!(both.contains(RELEASES_PAGE), "{both}");
+        assert!(!both.contains('{'), "{both}");
         assert_ne!(both, command(Channel::DistInstaller, true, false));
         for channel in [Channel::Crates, Channel::DistInstaller] {
             let with = update("0.3.0", 1).with_nudod(true);
