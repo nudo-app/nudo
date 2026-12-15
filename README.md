@@ -1,6 +1,17 @@
 ![nudo: task management for people, agents and software factories. CLI, terminal UI, AI agents, self-hosted, mobile app soon.](art/banner.svg)
 
+<p align="center">
+  <a href="https://github.com/nudo-app/nudo/actions/workflows/ci.yml"><img src="https://github.com/nudo-app/nudo/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://crates.io/crates/nudo"><img src="https://img.shields.io/crates/v/nudo" alt="crates.io"></a>
+  <a href="https://github.com/nudo-app/nudo/releases/latest"><img src="https://img.shields.io/github/v/release/nudo-app/nudo" alt="Latest release"></a>
+  <a href="https://github.com/orgs/nudo-app/packages/container/package/nudod"><img src="https://img.shields.io/badge/ghcr.io-nudo--app%2Fnudod-blue?logo=docker&amp;logoColor=white" alt="Docker image on ghcr.io"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-informational" alt="Platforms: macOS, Linux, Windows"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
+</p>
+
 ![The nudo terminal UI: the factory view, a task with notes and comments, and the layout narrowing to one panel](docs/demo.gif)
+
+## Why nudo
 
 ### Where you work
 
@@ -8,7 +19,7 @@ Every repo or directory has its own tasks. You manage them from the terminal, an
 
 ### Your data stays yours
 
-nudo never sends your tasks anywhere. They live in one SQLite file that you own.
+nudo never sends your tasks anywhere but your own server. They live in one SQLite file that you own.
 
 ### Safe in the cloud you trust
 
@@ -37,7 +48,7 @@ Start on your laptop, no setup. Add your own server to share tasks across machin
 - `nudod` (nudo daemon) is the server. It owns a single SQLite database and exposes an HTTP API.
 - `nudo` is the client: the CLI, and a terminal UI (`nudo` with no arguments, or `nudo tui`). It figures out which project you are in and talks to `nudod`.
 
-## Your data stays yours
+## Privacy and no lock-in
 
 - Your tasks live in one SQLite file, on your machine or on a server you run. No account, no cloud service in between.
 - Local mode listens only on `127.0.0.1`. A remote server is yours, reached over your tailnet or behind your own HTTPS proxy.
