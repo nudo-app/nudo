@@ -821,11 +821,14 @@ mod tests {
             silence: WAIT,
             max_age: Duration::from_millis(20),
         };
-        let f = following_within(vec![Ok(old), Ok(text(""))], limits);
-        // No `Connected` the second time, and no `Disconnected` or pause in between.
+        // The second stream stays open, so it never ages by ending late.
+        let (line, live) = piped();
+        let f = following_within(vec![Ok(old), Ok(live)], limits);
+        // No `Connected` the second time, and no `Disconnected` in between.
         assert_eq!(f.next(3), [Connected, Opened, Opened]);
-        assert_eq!(f.next(1), [Disconnected(Offline::Dropped)]);
-        assert_eq!(f.pause(), RETRY);
+        // A pause would have been sent before the second `Opened`.
+        assert!(matches!(f.pauses.try_recv(), Err(TryRecvError::Empty)));
+        drop(line);
         f.stop();
     }
 
