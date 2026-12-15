@@ -183,26 +183,18 @@ fn editor_command(editor: &str, path: &Path) -> Process {
     command
 }
 
-/// Opens the notes or the comment in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI
-/// suspended. Returns the text if it changed. It goes through a private temporary file (see
-/// [`notes_file`]) that is removed afterwards, whatever happens.
-pub(in crate::tui) fn edit_in_editor(
+/// Runs `run` with the terminal given back to the shell: keyboard flags popped, raw mode,
+/// bracketed paste, focus reports and the alternate screen off, interrupts kept from killing
+/// nudo. Afterwards the TUI is back as it was and the next frame redraws everything. This is
+/// for what needs the terminal itself: the editor, and the update.
+pub(in crate::tui) fn with_terminal_released<T>(
     terminal: &mut DefaultTerminal,
-    app: &App,
-    what: InEditor,
-) -> Result<Option<String>> {
-    let editor = editor_from(
-        std::env::var("VISUAL").ok(),
-        std::env::var("EDITOR").ok(),
-        std::env::consts::OS,
-    );
-    let target = EditorTarget::of(app, what, &editor)?;
-    let path = notes_file(&target.prefix, &target.text)?;
-
+    run: impl FnOnce() -> T,
+) -> T {
     // Popped while still on the alternate screen, and pushed again once back on it.
     let enhanced = KEYBOARD_PUSHED.load(Ordering::SeqCst);
     pop_keyboard();
-    // The editor is on the terminal's own background; the next draw sets nudo's again.
+    // The program is on the terminal's own background; the next draw sets nudo's again.
     super::terminal_ground::reset();
     let quiet = QuietInterrupts::new();
     let _ = disable_raw_mode();
@@ -214,12 +206,7 @@ pub(in crate::tui) fn edit_in_editor(
         Clear(ClearType::All),
         MoveTo(0, 0)
     );
-    // A terminal editor covers this; a graphical one (e.g. `code --wait`) leaves the
-    // terminal waiting, so say why and how to get back. This goes to the plain terminal,
-    // not through ratatui, so the title's control characters are escaped here.
-    // Only a notice: one that cannot be printed must not keep the editor from opening.
-    let _ = writeln!(std::io::stdout().lock(), "{}", target.notice);
-    let status = editor_command(&editor, &path).status();
+    let result = run();
     let _ = enable_raw_mode();
     // Only has a `Drop` on unix; the guard is empty elsewhere.
     #[cfg_attr(not(unix), allow(clippy::drop_non_drop))]
@@ -239,6 +226,33 @@ pub(in crate::tui) fn edit_in_editor(
     if let Ok(size) = terminal.size() {
         let _ = terminal.resize(Rect::new(0, 0, size.width, size.height));
     }
+    result
+}
+
+/// Opens the notes or the comment in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI
+/// suspended. Returns the text if it changed. It goes through a private temporary file (see
+/// [`notes_file`]) that is removed afterwards, whatever happens.
+pub(in crate::tui) fn edit_in_editor(
+    terminal: &mut DefaultTerminal,
+    app: &App,
+    what: InEditor,
+) -> Result<Option<String>> {
+    let editor = editor_from(
+        std::env::var("VISUAL").ok(),
+        std::env::var("EDITOR").ok(),
+        std::env::consts::OS,
+    );
+    let target = EditorTarget::of(app, what, &editor)?;
+    let path = notes_file(&target.prefix, &target.text)?;
+
+    // A terminal editor covers this; a graphical one (e.g. `code --wait`) leaves the
+    // terminal waiting, so say why and how to get back. This goes to the plain terminal,
+    // not through ratatui, so the title's control characters are escaped here.
+    // Only a notice: one that cannot be printed must not keep the editor from opening.
+    let status = with_terminal_released(terminal, || {
+        let _ = writeln!(std::io::stdout().lock(), "{}", target.notice);
+        editor_command(&editor, &path).status()
+    });
 
     // By path, not through a handle: many editors save by writing a new file and renaming
     // it over this one.
