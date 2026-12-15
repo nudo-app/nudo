@@ -201,6 +201,10 @@ pub(super) struct FakeIo {
     pub(super) edited: Vec<InEditor>,
     /// The events typed and not read yet when the editor last opened, which go to it.
     pub(super) typed_in_the_editor: Vec<Event>,
+    /// Where the TUI was each time it was asked to update and relaunch.
+    pub(super) upgraded: Vec<crate::tui::shared::resume::Resume>,
+    /// Why the update that is asked for fails, while set.
+    pub(super) upgrade_error: Option<String>,
 }
 
 impl FakeIo {
@@ -237,6 +241,8 @@ impl FakeIo {
             notes: None,
             edited: Vec::new(),
             typed_in_the_editor: Vec::new(),
+            upgraded: Vec::new(),
+            upgrade_error: None,
         }
     }
 
@@ -348,6 +354,14 @@ impl Io for FakeIo {
         Ok(self.notes.take())
     }
 
+    fn upgrade(&mut self, at: &crate::tui::shared::resume::Resume) -> Result<()> {
+        self.upgraded.push(at.clone());
+        match &self.upgrade_error {
+            Some(why) => Err(Error::Io(why.clone())),
+            None => Ok(()),
+        }
+    }
+
     fn save_state(&mut self, state: &State) {
         self.states.push(state.clone());
     }
@@ -437,6 +451,8 @@ pub(super) struct Ran {
     pub(super) result: Result<()>,
     pub(super) io: FakeIo,
     pub(super) log: Log,
+    /// The app as the loop left it.
+    pub(super) app: App,
 }
 
 impl Session {
@@ -479,7 +495,12 @@ impl Session {
             },
         );
         assert_eq!(io.script.len(), 1, "the loop ended before its script");
-        Ran { result, io, log }
+        Ran {
+            result,
+            io,
+            log,
+            app,
+        }
     }
 }
 

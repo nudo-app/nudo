@@ -612,6 +612,16 @@ tui-error-terminal = ターミナル画面を起動できません：{ $error }
 tui-background-panic = nudo のバックグラウンドスレッドが失敗しました：{ $message }
 tui-error-editor-exited = { $program } がステータス { $status } で終了しました。何も保存されていません
 tui-error-editor-run = { $program } を実行できません：{ $error }
+tui-confirm-upgrade = nudo と nudod を今すぐ更新しますか？ y/n
+tui-confirm-upgrade-drafts =
+    nudo と nudod を今すぐ更新しますか？{ $count ->
+       *[other] 未保存の下書き { $count } 件は失われます
+    }。y/n
+tui-upgrade-press-key = 更新に失敗しました。任意のキーを押すと nudo に戻ります。
+tui-error-upgrade-exited = 更新はステータス { $status } で終了しました
+tui-error-upgrade-run = { $program } を実行できません：{ $error }
+tui-error-upgrade-exe = 更新する nudo のプログラムが見つかりません
+tui-error-relaunch = nudo は更新されましたが、{ $program } を再起動できませんでした：{ $error }
 
 tui-editing-notes =
     「{ $title }」のメモを { $editor } で編集中です。
@@ -677,10 +687,9 @@ tui-news-empty = 表示できる内容はまだありません。
 tui-versions-heading = バージョン
 tui-versions-hint = esc 閉じる
 tui-versions-hint-scroll = ↑↓ スクロール · esc 閉じる
-tui-versions-hint-copy = y コピー · esc 閉じる
-tui-versions-hint-copy-scroll = ↑↓ スクロール · y コピー · esc 閉じる
+tui-versions-hint-copy = u 更新 · y コピー · esc 閉じる
+tui-versions-hint-copy-scroll = ↑↓ スクロール · u 更新 · y コピー · esc 閉じる
 tui-versions-command = 更新するには次を実行します:
-tui-versions-then-stop = その後 `nudo stop` を実行します。新しいサーバーは次のコマンドで起動します。自動起動がオフの場合は手動で起動してください。
 tui-versions-not-connected = 未接続
 tui-versions-copied = 更新コマンドをコピーしました
 tui-versions-copied-part = 選択範囲をコピーしました

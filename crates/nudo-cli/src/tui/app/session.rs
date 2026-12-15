@@ -6,6 +6,7 @@ use nudo_core::project::ProjectIdentity;
 
 use super::App;
 use super::drafts::Drafts;
+use crate::tui::shared::resume::Resume;
 use crate::tui::shared::undo::{self, Undo};
 
 /// Of the first load. Nothing else on screen means anything until it is `Ready`.
@@ -39,6 +40,8 @@ pub struct Session {
     followed: Option<ProjectIdentity>,
     /// The text of the notes and comment inputs closed with `esc` or whose write failed.
     drafts: Drafts,
+    /// Where the TUI that updated itself was, waiting for the data to open it again.
+    resume: Option<Resume>,
 }
 
 impl Session {
@@ -50,6 +53,7 @@ impl Session {
             home_project,
             followed: None,
             drafts: Drafts::default(),
+            resume: None,
         }
     }
 
@@ -123,6 +127,16 @@ impl Session {
     /// The user moved to another place.
     pub(super) fn follow(&mut self, identity: ProjectIdentity) {
         self.followed = Some(identity);
+    }
+
+    /// Where to go back to once the data is in.
+    pub(super) fn set_resume(&mut self, resume: Resume) {
+        self.resume = Some(resume);
+    }
+
+    /// The place to go back to, which is opened once.
+    pub(super) fn take_resume(&mut self) -> Option<Resume> {
+        self.resume.take()
     }
 
     /// The place followed last, which is opened once.

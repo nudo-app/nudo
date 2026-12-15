@@ -18,7 +18,7 @@ use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::{LabelChange, LabelPicker, LabelPurpose};
 use crate::tui::components::news::News;
 use crate::tui::components::picker::{Destination, Picker, Purpose};
-use crate::tui::components::versions::{Copied, Versions};
+use crate::tui::components::versions::{Copied, Versions, VersionsAction};
 use crate::tui::shared::at_date::{split_due, with_date_word};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::PAGE;
@@ -151,14 +151,15 @@ fn news_key(app: &mut App, mut news: News, key: KeyEvent) {
 }
 
 /// The versions scroll with the keys that scroll them, `y` copies the command that updates
-/// them, and `esc` and `enter` close them.
+/// them, `u` asks whether to update now, and `esc` and `enter` close them.
 fn versions_key(app: &mut App, mut versions: Versions, key: KeyEvent) {
     match versions.handle_key(key) {
         Outcome::Cancel => {}
-        Outcome::Submit(()) => {
+        Outcome::Submit(VersionsAction::Copy) => {
             copy_command(app, &versions);
             app.open(Modal::Versions(versions));
         }
+        Outcome::Submit(VersionsAction::Update) => app.ask_upgrade(),
         Outcome::Consumed | Outcome::Ignored => app.open(Modal::Versions(versions)),
     }
 }

@@ -42,6 +42,16 @@ impl<A: Clone> Confirm<A> {
         }
     }
 
+    /// Asks `message`, which is about nothing in particular, so it has no subject.
+    pub fn plain(message: String, on_yes: A) -> Self {
+        Self {
+            subject: String::new(),
+            before: message,
+            after: String::new(),
+            on_yes,
+        }
+    }
+
     /// The action the question does on yes.
     #[cfg(test)]
     pub fn on_yes(&self) -> &A {
@@ -66,11 +76,15 @@ impl<A: Clone> Confirm<A> {
     pub fn lines(&self, width: usize, max_rows: usize, theme: Theme) -> Vec<Line<'static>> {
         let red = Style::new().fg(theme.danger());
         let question = |subject: String| {
-            let spans = vec![
-                Span::styled(self.before.clone(), red),
-                Span::styled(format!("“{subject}”"), Style::new().bold()),
-                Span::styled(self.after.clone(), red),
-            ];
+            let spans = if self.subject.is_empty() {
+                vec![Span::styled(self.before.clone(), red)]
+            } else {
+                vec![
+                    Span::styled(self.before.clone(), red),
+                    Span::styled(format!("“{subject}”"), Style::new().bold()),
+                    Span::styled(self.after.clone(), red),
+                ]
+            };
             wrap_spans(spans, width)
         };
         let mut rows = question(self.subject.clone());

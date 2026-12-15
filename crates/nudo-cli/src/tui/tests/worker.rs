@@ -2019,6 +2019,7 @@ fn all_effects() -> Vec<Effect> {
         match effect {
             Effect::Reload
             | Effect::EditInEditor(_)
+            | Effect::Upgrade
             | Effect::SetDone { .. }
             | Effect::Add { .. }
             | Effect::SetTitle(..)

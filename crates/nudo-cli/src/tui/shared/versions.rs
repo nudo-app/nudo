@@ -1,11 +1,14 @@
 //! What the versions dialog says (ADR 0163): the versions of `nudo` and `nudod`, the command
-//! that updates them and what to do when the server speaks another API level than this
+//! that updates them (`nudo upgrade`, ADR 0167) and what to do when the server speaks another API level than this
 //! client. A pure function of what the TUI knows; the dialog only draws it.
 
 use std::cmp::Ordering;
 
 use super::update::Update;
 use crate::latest_release::clean;
+
+/// What updates nudo and nudod, whichever way they were installed.
+pub const UPGRADE_COMMAND: &str = "nudo upgrade";
 
 /// What the server said of itself in `/health`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,7 +74,10 @@ impl Report {
                 newer: nudod_newer,
             },
             mismatch,
-            command: update.command().filter(|_| wanted),
+            command: update
+                .command()
+                .filter(|_| wanted)
+                .map(|_| UPGRADE_COMMAND.to_owned()),
         }
     }
 }
@@ -155,7 +161,7 @@ mod tests {
         let report = report(Some(&info), true, "99.0.0");
         assert_eq!(report.nudo.newer.as_deref(), Some("99.0.0"));
         assert_eq!(report.nudod.newer.as_deref(), Some("99.0.0"));
-        assert_eq!(report.command.as_deref(), Some("brew upgrade nudo nudod"));
+        assert_eq!(report.command.as_deref(), Some("nudo upgrade"));
     }
 
     #[test]
@@ -170,7 +176,7 @@ mod tests {
     fn a_server_that_needs_nudo_updated_brings_the_command_without_news() {
         let info = server(API + 1, "9.0.0");
         let report = report(Some(&info), false, "");
-        assert_eq!(report.command.as_deref(), Some("brew upgrade nudo nudod"));
+        assert_eq!(report.command.as_deref(), Some("nudo upgrade"));
         let info = server(API - 1, "0.1.0");
         assert!(
             super::Report::new("0.2.0", Some(&info), true, &update(""))

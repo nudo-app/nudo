@@ -658,6 +658,17 @@ tui-error-terminal = no se puede iniciar la interfaz de terminal: { $error }
 tui-background-panic = un hilo en segundo plano de nudo ha fallado: { $message }
 tui-error-editor-exited = { $program } ha terminado con { $status }; nada guardado
 tui-error-editor-run = no se puede ejecutar { $program }: { $error }
+tui-confirm-upgrade = ¿Actualizar nudo y nudod ahora? y/n
+tui-confirm-upgrade-drafts =
+    ¿Actualizar nudo y nudod ahora? { $count ->
+        [one] Se perderá 1 borrador sin guardar
+       *[other] Se perderán { $count } borradores sin guardar
+    }. y/n
+tui-upgrade-press-key = La actualización no ha funcionado. Pulsa una tecla para volver a nudo.
+tui-error-upgrade-exited = la actualización ha terminado con { $status }
+tui-error-upgrade-run = no se puede ejecutar { $program }: { $error }
+tui-error-upgrade-exe = no se encuentra el programa nudo que actualizar
+tui-error-relaunch = nudo se ha actualizado, pero { $program } no ha vuelto a arrancar: { $error }
 
 tui-editing-notes =
     Editando las notas de «{ $title }» en { $editor }.
@@ -723,10 +734,9 @@ tui-news-empty = Aún no hay nada que mostrar.
 tui-versions-heading = Versiones
 tui-versions-hint = esc cerrar
 tui-versions-hint-scroll = ↑↓ desplazar · esc cerrar
-tui-versions-hint-copy = y copiar · esc cerrar
-tui-versions-hint-copy-scroll = ↑↓ desplazar · y copiar · esc cerrar
+tui-versions-hint-copy = u actualizar · y copiar · esc cerrar
+tui-versions-hint-copy-scroll = ↑↓ desplazar · u actualizar · y copiar · esc cerrar
 tui-versions-command = Para actualizar, ejecuta:
-tui-versions-then-stop = Después ejecuta `nudo stop`: el servidor nuevo arranca con el siguiente comando. Si el arranque automático está desactivado, arráncalo a mano.
 tui-versions-not-connected = sin conexión
 tui-versions-copied = Comando de actualización copiado
 tui-versions-copied-part = Selección copiada

@@ -56,6 +56,11 @@ pub struct Drafts {
 }
 
 impl Drafts {
+    /// How many drafts there are.
+    pub fn count(&self) -> usize {
+        self.texts.len()
+    }
+
     pub(super) fn get(&self, key: DraftKey) -> Option<&str> {
         self.texts.get(&key).map(String::as_str)
     }

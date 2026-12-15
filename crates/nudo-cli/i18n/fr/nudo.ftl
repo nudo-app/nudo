@@ -658,6 +658,17 @@ tui-error-terminal = impossible de démarrer l'interface du terminal : { $error 
 tui-background-panic = un thread d'arrière-plan de nudo a échoué : { $message }
 tui-error-editor-exited = { $program } s'est terminé avec { $status } ; rien n'a été enregistré
 tui-error-editor-run = impossible d'exécuter { $program } : { $error }
+tui-confirm-upgrade = Mettre à jour nudo et nudod maintenant ? y/n
+tui-confirm-upgrade-drafts =
+    Mettre à jour nudo et nudod maintenant ? { $count ->
+        [one] 1 brouillon non enregistré sera perdu
+       *[other] { $count } brouillons non enregistrés seront perdus
+    }. y/n
+tui-upgrade-press-key = La mise à jour a échoué. Appuyez sur une touche pour revenir à nudo.
+tui-error-upgrade-exited = la mise à jour s'est terminée avec { $status }
+tui-error-upgrade-run = impossible d'exécuter { $program } : { $error }
+tui-error-upgrade-exe = impossible de trouver le programme nudo à mettre à jour
+tui-error-relaunch = nudo a été mis à jour, mais { $program } n'a pas redémarré : { $error }
 
 tui-editing-notes =
     Modification des notes de « { $title } » dans { $editor }.
@@ -723,10 +734,9 @@ tui-news-empty = Rien à afficher pour l'instant.
 tui-versions-heading = Versions
 tui-versions-hint = esc fermer
 tui-versions-hint-scroll = ↑↓ défiler · esc fermer
-tui-versions-hint-copy = y copier · esc fermer
-tui-versions-hint-copy-scroll = ↑↓ défiler · y copier · esc fermer
+tui-versions-hint-copy = u mettre à jour · y copier · esc fermer
+tui-versions-hint-copy-scroll = ↑↓ défiler · u mettre à jour · y copier · esc fermer
 tui-versions-command = Pour mettre à jour, lancez :
-tui-versions-then-stop = Lancez ensuite `nudo stop` : le nouveau serveur démarre à la commande suivante. Si le démarrage automatique est désactivé, relancez-le à la main.
 tui-versions-not-connected = non connecté
 tui-versions-copied = Commande de mise à jour copiée
 tui-versions-copied-part = Sélection copiée
