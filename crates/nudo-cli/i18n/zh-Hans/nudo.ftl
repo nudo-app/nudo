@@ -347,6 +347,7 @@ tui-section-more = 另有 { $count } 项
 ## TUI: list
 
 tui-empty-list = 这里空空如也。按 a 添加任务。
+tui-empty-factory = 工厂里空空如也。
 tui-empty-search = 没有任务符合搜索条件。
 tui-loading = 正在加载…
 tui-start-retry = 按 r 重试，或按 q 退出。

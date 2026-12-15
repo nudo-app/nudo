@@ -1,29 +1,29 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x26: the factory view with icons: a section per stage, with its count, and the completed filter button"
+description: "100x26: the factory view with icons: a section per stage that has tasks, with its count, and the completed filter button"
 ---
 |   nudo  (/srv/code/nudo)                                                         done: today ✕   |
 |                                                                                                    |
 |╭──────────────────────────  ─╮╭──────────────────────  [f] ─  [c] ─  [l] ─────────────────────╮|
-|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ open  0                                                        │|
-|│  ╵╵ ╰╯ └╯ ╰╯                 ││                                                                  │|
-|│  vx.y.z                      ││ ⏷ needs input  0                                                 │|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ ready  1                                                       │|
+|│  ╵╵ ╰╯ └╯ ╰╯                 │▐  ○ next week                                                     │|
+|│  vx.y.z                      │▐     ready ⏰ Sat                                                │|
 |│   host:7878                 ││                                                                  │|
-|│───────────────────────────── ││ ⏷ planning  0                                                    │|
-|│   Today                   3 ││                                                                  │|
-|│   Upcoming                2 ││ ⏷ ready  1                                                       │|
-|│   All                     7 │▐  ○ next week                                                     │|
-|│───────────────────────────── │▐     ready ⏰ Sat                                                │|
-|│   Inbox                     ││                                                                  │|
 |│───────────────────────────── ││ ⏷ in progress  2                                                 │|
-|│▌ nudo                      5 ││  ○ late one                                                      │|
-|│  other                     2 ││     in progress ⏰ 15 Oct                                       │|
-|│                              ││  ○ due today                                                     │|
-|│                              ││     in progress ⏰ today                                        │|
+|│   Today                   3 ││  ○ late one                                                      │|
+|│   Upcoming                2 ││     in progress ⏰ 15 Oct                                       │|
+|│   All                     7 ││  ○ due today                                                     │|
+|│───────────────────────────── ││     in progress ⏰ today                                        │|
+|│   Inbox                     ││                                                                  │|
+|│───────────────────────────── ││ ⏷ Completed  0                                                   │|
+|│▌ nudo                      5 ││                                                                  │|
+|│  other                     2 ││                                                                  │|
 |│                              ││                                                                  │|
-|│                              ││ ⏷ in review  0                                                   │|
 |│                              ││                                                                  │|
-|│                              ││ ⏷ Completed  0                                                   │|
+|│                              ││                                                                  │|
+|│                              ││                                                                  │|
+|│                              ││                                                                  │|
+|│                              ││                                                                  │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 | Factory view: tasks by stage                                                                       |
