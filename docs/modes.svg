@@ -40,9 +40,9 @@
   <path class="line" d="M425,236 L338,298" marker-end="url(#arrow)"/>
   <text class="mono" x="310" y="268" text-anchor="middle">127.0.0.1</text>
 
-  <rect class="core" x="210" y="300" width="200" height="64" rx="10"/>
+  <rect class="core" x="195" y="300" width="230" height="64" rx="10"/>
   <text class="name-core" x="310" y="328" text-anchor="middle">nudod</text>
-  <text class="detail" x="310" y="350" text-anchor="middle">starts by itself</text>
+  <text class="detail" x="310" y="350" text-anchor="middle">the server · starts by itself</text>
 
   <path class="line" d="M310,364 L310,388" marker-end="url(#arrow)"/>
   <path class="db" d="M250,400 a60,10 0 0,1 120,0 v58 a60,10 0 0,1 -120,0 z"/>
@@ -78,9 +78,9 @@
   <rect class="frame" x="700" y="295" width="400" height="260" rx="16"/>
   <text class="frame-label" x="720" y="536">your server · Docker or VPS</text>
 
-  <rect class="core" x="820" y="330" width="160" height="64" rx="10"/>
+  <rect class="core" x="805" y="330" width="190" height="64" rx="10"/>
   <text class="name-core" x="900" y="358" text-anchor="middle">nudod</text>
-  <text class="detail" x="900" y="380" text-anchor="middle">always on</text>
+  <text class="detail" x="900" y="380" text-anchor="middle">the server · always on</text>
 
   <path class="line" d="M900,394 L900,418" marker-end="url(#arrow)"/>
   <path class="db" d="M840,430 a60,10 0 0,1 120,0 v58 a60,10 0 0,1 -120,0 z"/>
