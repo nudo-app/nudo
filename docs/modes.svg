@@ -50,14 +50,14 @@
   <text class="name" x="310" y="436" text-anchor="middle">nudo.db</text>
   <text class="detail" x="310" y="456" text-anchor="middle">SQLite</text>
 
-  <path class="line-soon" d="M372,430 L412,430" marker-end="url(#arrow)"/>
+  <path class="line" d="M372,430 L412,430" marker-end="url(#arrow)"/>
   <rect class="box" x="415" y="400" width="125" height="60" rx="10"/>
   <text class="name" x="477" y="425" text-anchor="middle">backups</text>
-  <text class="detail" x="477" y="446" text-anchor="middle">your cloud</text>
+  <text class="detail" x="477" y="446" text-anchor="middle">local or synced</text>
 
   <!-- Remote server -->
   <text class="title" x="640" y="70">Remote server</text>
-  <text class="sub" x="640" y="98">Several machines, agents and your phone</text>
+  <text class="sub" x="640" y="98">Several machines, agents and soon your phone</text>
 
   <rect class="box" x="640" y="125" width="160" height="70" rx="10"/>
   <text class="name" x="720" y="154" text-anchor="middle">Laptop</text>
@@ -88,8 +88,8 @@
   <text class="name" x="900" y="466" text-anchor="middle">nudo.db</text>
   <text class="detail" x="900" y="486" text-anchor="middle">SQLite</text>
 
-  <path class="line-soon" d="M962,460 L992,460" marker-end="url(#arrow)"/>
-  <rect class="box" x="995" y="430" width="90" height="60" rx="10"/>
-  <text class="name" x="1040" y="455" text-anchor="middle">backups</text>
-  <text class="detail" x="1040" y="476" text-anchor="middle">your cloud</text>
+  <path class="line" d="M962,460 L980,460" marker-end="url(#arrow)"/>
+  <rect class="box" x="983" y="430" width="110" height="60" rx="10"/>
+  <text class="name" x="1038" y="455" text-anchor="middle">backups</text>
+  <text class="detail" x="1038" y="476" text-anchor="middle">local or synced</text>
 </svg>

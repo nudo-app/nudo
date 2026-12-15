@@ -40,15 +40,15 @@ Start on your laptop, no setup. Add your own server to share tasks across machin
 ## Your data stays yours
 
 - Your tasks live in one SQLite file, on your machine or on a server you run. No account, no cloud service in between.
-- Local mode listens only on `127.0.0.1`. A remote server is yours, reached over your Tailscale or your HTTPS.
-- No telemetry. The only request nudo makes on its own is a daily check for a new release on GitHub, which sends none of your data, and you can [turn it off](docs/configuration.md).
+- Local mode listens only on `127.0.0.1`. A remote server is yours, reached over your tailnet or behind your own HTTPS proxy.
+- No telemetry. The only request nudo makes on its own is a check for a new release on GitHub, at most once a day and from the terminal UI only, which sends none of your data, and you can [turn it off](docs/configuration.md).
 - Leave whenever you want: `nudo export` writes everything as JSON, backups are plain SQLite files, and the code is AGPL.
 
 ## Choose how to use it
 
 ![Local: you and your agents talk to nudod on 127.0.0.1, which keeps nudo.db and its backups on your laptop. Remote server: your laptop, desktop and, soon, your phone reach nudod on your own server over Tailscale or HTTPS.](docs/modes.svg)
 
-You can start local and move to a server later. More in [Configuration](docs/configuration.md) and [Use a remote server](#use-a-remote-server).
+You can start local and move to a server later. More in [where your data lives](docs/configuration.md#where-files-live) and [Use a remote server](#use-a-remote-server).
 
 ## Install
 
