@@ -7,14 +7,6 @@
 //! expected all leave the answer empty, and the next try is a day away.
 
 use std::sync::mpsc::Sender;
-use std::time::Duration;
-
-use ureq::Agent;
-
-use crate::tui::shared::update::{self, LATEST_URL};
-
-/// How long the request may take, all told.
-const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The environment variable that turns the check off, whatever the config says.
 pub const OPT_OUT: &str = "NUDO_NO_UPDATE_CHECK";
@@ -58,33 +50,8 @@ pub fn unix_now() -> i64 {
         .unwrap_or(0)
 }
 
-/// The latest release GitHub knows of, as `X.Y.Z`; `None` for anything that goes wrong.
-pub fn fetch_latest() -> Option<String> {
-    fetch_from(LATEST_URL, nudo_core::VERSION)
-}
-
-/// [`fetch_latest`] from `url`, as `nudo/<semver of version>`. Only the tag is read, so
-/// nothing of the user is sent but that agent.
-fn fetch_from(url: &str, version: &str) -> Option<String> {
-    let agent: Agent = Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
-        .build()
-        .into();
-    let semver = update::clean(version)?;
-    let mut response = agent
-        .get(url)
-        .header("User-Agent", format!("nudo/{semver}"))
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .ok()?;
-    let body = response.body_mut().read_to_string().ok()?;
-    update::parse_latest(&body)
-}
-
 #[cfg(test)]
 mod tests {
-    use std::io::{Read, Write};
-    use std::net::TcpListener;
     use std::sync::mpsc;
 
     use super::*;
@@ -126,51 +93,5 @@ mod tests {
                 at: 7
             }
         );
-    }
-
-    /// Serves `response` once on a local port, and returns what the client asked for.
-    fn serve_once(response: &'static str) -> (String, std::thread::JoinHandle<String>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/latest", listener.local_addr().unwrap());
-        let handle = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut buffer = [0; 2048];
-            let read = stream.read(&mut buffer).unwrap();
-            stream.write_all(response.as_bytes()).unwrap();
-            String::from_utf8_lossy(&buffer[..read]).into_owned()
-        });
-        (url, handle)
-    }
-
-    const OK: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 21\r\nConnection: close\r\n\r\n{\"tag_name\":\"v0.9.1\"}";
-
-    #[test]
-    fn the_tag_of_the_answer_is_the_latest_version_and_the_agent_names_nudo() {
-        let (url, server) = serve_once(OK);
-        assert_eq!(fetch_from(&url, "0.2.0+abc1234").as_deref(), Some("0.9.1"));
-        let request = server.join().unwrap().to_lowercase();
-        assert!(request.contains("user-agent: nudo/0.2.0\r\n"), "{request}");
-    }
-
-    #[test]
-    fn a_rate_limit_a_missing_release_and_odd_json_are_silence() {
-        for response in [
-            "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\n<html>",
-        ] {
-            let (url, server) = serve_once(response);
-            assert_eq!(fetch_from(&url, "0.2.0"), None, "{response}");
-            server.join().unwrap();
-        }
-    }
-
-    #[test]
-    fn no_server_is_silence_too() {
-        let url = {
-            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-            format!("http://{}/latest", listener.local_addr().unwrap())
-        };
-        assert_eq!(fetch_from(&url, "0.2.0"), None);
     }
 }

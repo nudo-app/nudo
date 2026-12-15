@@ -71,6 +71,9 @@ pub enum Error {
     Invalid(String),
     #[error(transparent)]
     Core(#[from] nudo_core::Error),
+    /// A child process of `nudo upgrade` failed: `nudo` exits with the code the child did.
+    #[error("{message}")]
+    Child { exit: u8, message: String },
     /// A check made by the CLI itself, reported with a stable `code` and its own text,
     /// already in the user's language.
     #[error("{message}")]
@@ -115,6 +118,7 @@ impl Error {
             }
             Self::Hinted { error, .. } => error.exit_code(),
             Self::Usage(_) => EXIT_USAGE,
+            Self::Child { exit, .. } => *exit,
             _ => 1,
         }
     }
@@ -131,6 +135,7 @@ impl Error {
             Self::Invalid(_) => "invalid",
             Self::Core(err) => err.code(),
             Self::Refused { code, .. } => code,
+            Self::Child { .. } => "upgrade_failed",
             Self::Hinted { error, .. }
             | Self::Partial { error, .. }
             | Self::PartialComments { error, .. }

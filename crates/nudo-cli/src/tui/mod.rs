@@ -102,7 +102,7 @@ pub fn run(
     worker.start(find_home);
     if app.update().is_due(update_check::unix_now()) {
         update_check::spawn(
-            update_check::fetch_latest,
+            crate::latest_release::fetch_latest,
             update_check::unix_now,
             background.sender(),
         );

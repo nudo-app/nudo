@@ -253,6 +253,40 @@ cli-err-foreign-server = { $error }；可能有其他程序占用了 { $server }
 cli-err-stop-remote = { $server } 上的 nudod 不在这台机器上；请到它运行的地方停止它
 cli-err-stop-container = { $message }；如果它在容器中运行，请用 `docker compose stop` 停止
 cli-err-stop-timeout = { $server } 上的 nudod 没有按时停止
+# 没有更新版本时的 `nudo upgrade`，以及 `nudo upgrade --check`。`$current` 是 nudo 的版本，形如 `X.Y.Z`。
+cli-upgrade-up-to-date = nudo v{ $current } 已是最新
+# 有更新版本时 `nudo upgrade --check` 的第一行；后面是将要执行的命令，每行一条。`$current` 和 `$latest` 形如 `X.Y.Z`；`$channel` 是 `homebrew`、`crates`、`installer` 或 `unknown`，保持原样。
+cli-upgrade-check-available = nudo v{ $latest } 可用（当前 v{ $current }，通过 { $channel } 安装）
+# `nudo upgrade` 在询问之前显示的内容；后面是将要执行的命令，每行一条。变量与 `cli-upgrade-check-available` 相同。
+cli-upgrade-confirm = 将 nudo 从 v{ $current } 更新到 v{ $latest }（通过 { $channel } 安装）。将执行：
+# 命令之后的问题。所有语言接受的回答都是 `y` 和 `yes`，所以 `[y/N]` 保持不变。
+cli-upgrade-prompt = 继续？[y/N]
+# 对该问题的回答不是“是”。
+cli-upgrade-cancelled = 没有做任何更改。
+# `nudo upgrade` 的结尾：已安装的 nudo 版本和现在运行的 nudod 版本，均为 `X.Y.Z`。
+cli-upgrade-done = nudo v{ $nudo } · nudod v{ $nudod } 运行中
+# `nudo upgrade` 的结尾：响应的 nudod 不是已安装的版本。`nudo stop` 是命令，保持原样。
+cli-upgrade-done-stale-server = nudo v{ $nudo } 已安装，但正在运行的 nudod 是 v{ $nudod }：用 `nudo stop` 停止它，再执行任意命令来启动新的
+# `nudo upgrade` 的结尾：没有 nudod 在运行。
+cli-upgrade-done-not-running = nudo v{ $nudo } 已安装；nudod 没有运行，下一条命令会启动新的
+# `nudo upgrade` 的结尾：自动启动已关闭。`nudo stop` 是命令，保持原样。
+cli-upgrade-done-restart-yourself = nudo v{ $nudo } 已安装；自动启动已关闭，旧的 nudod 仍在运行：用 `nudo stop` 停止它，并自行启动新的
+# `nudo upgrade` 的结尾：服务器在另一台机器上；`$server` 是它的地址。
+cli-upgrade-done-remote = nudo v{ $nudo } 已安装。{ $server } 上的服务器不在这台机器上：请在它运行的地方更新
+# GitHub 没有给出最新版本时 `nudo upgrade` 的错误。
+cli-err-upgrade-no-latest = 无法找到 nudo 的最新版本；请检查网络连接
+# 对任何渠道都没有安装过的构建（开发构建、手动下载的压缩包），`nudo upgrade` 的错误。
+cli-err-upgrade-unknown-channel = nudo 不知道自己是如何安装的（不是通过 Homebrew、crates.io 或安装脚本），所以无法更新自己
+# 没有终端时 `nudo upgrade` 的用法错误。`nudo upgrade -y` 是命令，保持原样。
+cli-err-upgrade-needs-yes = 没有可以询问的终端；运行 `nudo upgrade -y` 可不询问直接更新
+# 某条命令失败时 `nudo upgrade` 的错误；`$command` 是命令，保持原样，`$code` 是它的退出码。
+cli-err-upgrade-step-failed = `{ $command }` 以退出码 { $code } 失败；没有再运行其他命令，nudod 保持原样
+# `nudo upgrade` 的错误：`$command` 无法启动；`$reason` 是系统给出的原因。
+cli-err-upgrade-spawn = 无法运行 `{ $command }`：{ $reason }
+# `nudo upgrade` 的错误：`$url` 是安装脚本的地址，`$reason` 是原因。
+cli-err-upgrade-download = 无法下载 { $url }：{ $reason }
+# Windows 上 `nudo upgrade` 的错误：`$path` 是 nudo 自己的文件，必须先重命名才能写入新的。
+cli-err-upgrade-rename = 无法为更新移开 { $path }：{ $reason }
 cli-error-line = 错误：{ $message }
 cli-hint-line = 提示：{ $hint }
 cli-err-unreachable = 无法连接 { $server } 上的 nudod：{ $reason }

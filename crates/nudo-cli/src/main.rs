@@ -14,6 +14,7 @@ mod events;
 mod install_channel;
 #[cfg(test)]
 mod json_compat;
+mod latest_release;
 mod marks;
 mod output;
 mod qr;
@@ -22,6 +23,7 @@ mod skill;
 mod terminal_font;
 mod theme;
 mod tui;
+mod upgrade;
 mod width;
 
 use std::io::{self, IsTerminal, Write};
@@ -41,6 +43,8 @@ use report::Report;
 fn main() -> ExitCode {
     // Leaves this build's skill on disk for the agents; it never reports a failure.
     let _ = skill::ensure_installed();
+    // Windows leaves the executable an upgrade renamed; nothing else does.
+    upgrade::windows::cleanup_at_startup();
     let cli = Cli::parse();
     let json = cli.json;
     match run(&cli) {
@@ -127,6 +131,7 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Config(args)) => commands::config::run(args, config, client, cli.json),
         Some(Command::Theme(args)) => commands::theme::run(args, config, cli.json),
         Some(Command::Skill(args)) => commands::skill::run(args, cli.json),
+        Some(Command::Upgrade(args)) => commands::upgrade::run(args, config, client, cli.json),
         Some(Command::Login(args)) => commands::login::run(args, config, cli.json),
         // In a terminal, no command opens the TUI; otherwise (pipes, scripts, --json) list.
         None if !cli.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() => {

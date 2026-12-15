@@ -5,16 +5,11 @@
 //! dialog (ADR 0163) says the command that updates it, by how this `nudo` was installed.
 //! Nothing here installs anything.
 
-use semver::Version;
-use serde::Deserialize;
-
 use crate::install_channel::Channel;
+use crate::latest_release::{clean, is_newer};
 
 /// How long a check stays good, in seconds: at most one request a day.
 pub const EVERY_SECS: i64 = 24 * 60 * 60;
-
-/// Where the latest release is asked for.
-pub const LATEST_URL: &str = "https://api.github.com/repos/nudo-app/nudo/releases/latest";
 
 /// The installer to run again, for the dist installer channel.
 const INSTALLER_SH: &str =
@@ -145,36 +140,6 @@ pub fn command(channel: Channel, windows: bool, nudod: bool) -> String {
     }
 }
 
-/// The version of a tag or a version string, without a leading `v` or `+build`.
-pub fn clean(text: &str) -> Option<Version> {
-    let text = text.trim();
-    let text = text.strip_prefix('v').unwrap_or(text);
-    let mut version = Version::parse(text).ok()?;
-    version.build = semver::BuildMetadata::EMPTY;
-    Some(version)
-}
-
-/// Whether `latest` is a newer release than `current`. A pre-release is never newer than
-/// the same version's release, and what cannot be read is not newer.
-pub fn is_newer(latest: &str, current: &str) -> bool {
-    match (clean(latest), clean(current)) {
-        (Some(latest), Some(current)) => latest.pre.is_empty() && latest > current,
-        _ => false,
-    }
-}
-
-/// The part of GitHub's answer that matters.
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-}
-
-/// The version `releases/latest` answered with, or `None` for anything else.
-pub fn parse_latest(body: &str) -> Option<String> {
-    let release: Release = serde_json::from_str(body).ok()?;
-    clean(&release.tag_name).map(|version| version.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,17 +177,6 @@ mod tests {
         assert_eq!((known.latest(), known.checked_at()), ("0.4.0", 500));
         known.record(Some("0.5.0".into()), 900);
         assert_eq!((known.latest(), known.checked_at()), ("0.5.0", 900));
-    }
-
-    #[test]
-    fn only_a_newer_release_is_news() {
-        assert!(is_newer("0.3.0", "0.2.0"));
-        assert!(is_newer("v0.3.0", "0.2.0+abc1234"));
-        assert!(!is_newer("0.2.0", "0.2.0+abc1234"), "equal");
-        assert!(!is_newer("0.1.9", "0.2.0"), "the local one is newer");
-        assert!(!is_newer("0.3.0-rc.1", "0.2.0"), "a pre-release");
-        assert!(!is_newer("nonsense", "0.2.0"));
-        assert!(!is_newer("", "0.2.0"));
     }
 
     #[test]
@@ -301,20 +255,5 @@ mod tests {
         );
         assert!(command(Channel::DistInstaller, false, false).contains("nudo-installer.sh"));
         assert!(command(Channel::DistInstaller, true, false).contains("nudo-installer.ps1"));
-    }
-
-    #[test]
-    fn the_answer_of_github_is_read_for_its_tag() {
-        assert_eq!(
-            parse_latest(r#"{"tag_name": "v0.3.0", "name": "x"}"#).as_deref(),
-            Some("0.3.0")
-        );
-        assert_eq!(
-            parse_latest(r#"{"tag_name": "0.3.1"}"#).as_deref(),
-            Some("0.3.1")
-        );
-        assert_eq!(parse_latest(r#"{"message": "Not Found"}"#), None);
-        assert_eq!(parse_latest(r#"{"tag_name": "latest"}"#), None);
-        assert_eq!(parse_latest("<html>"), None);
     }
 }

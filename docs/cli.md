@@ -28,6 +28,8 @@ nudo search docker                               # every project, open and compl
 nudo search docker --here --open                 # this project's open tasks; also --done
 nudo search ca73                                 # a task id or short-id prefix finds that task first
 nudo skill path                                  # where the nudo skill for AI agents is on disk (nudo writes it on every run); link it: ln -s "$(nudo skill path)" ~/.claude/skills/nudo
+nudo upgrade                                     # update nudo (and nudod, if installed) through Homebrew, cargo or the installer that installed them, and restart the local nudod; asks first unless you pass `-y`
+nudo upgrade --check                             # install nothing: the latest release and the command that would run; exits 1 if nudo is behind, 0 if not
 nudo projects                                    # --paths: also their paths on this machine
 nudo export > backup.json
 nudo backup                                      # back up the database now
