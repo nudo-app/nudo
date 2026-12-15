@@ -6,24 +6,24 @@ description: "80x28: the versions dialog with an older server on this machine"
 |                                                                                |
 | «  ────────────────  factory   completed   labels   search  ───────────────────|
 |  ⏷ Overdue  1                                                                  |
-|▐  ○ late                                                                       |
-|▐    ◷ 15   Versions                                             esc            |
+|▐  ○ late one                                                                   |
+|▐    ◷ 15 Oct                                                                   |
 |                                                                                |
-|  ⏷ Today   nudo   vx.y.z                                                       |
-|   ○ due t  nudod  v0.1.0  → v0.1.5                                           ⏶ |
-|   ╰──○ a                                                                       |
-|            The server on this machine is older than this nudo and              |
-|  ⏷ Upcomi  speaks an older API level. Update it with the command               |
-|   ○ next   below.                                                              |
-|     ◷ Sat                                                                      |
-|            To update, run:                                                     |
-|  ⏷ No dat  brew upgrade nudo nudod                                             |
-|   ○ somed                                                                      |
-|            Then run `nudo stop`: the new server starts with the                |
-|            next command. If autostart is off, start it again by                |
-|            hand.                                                               |
+|  ⏷ Today   Versions                                             esc            |
+|   ○ due t                                                                    ⏶ |
+|   ╰──○ a   nudo   vx.y.z                                                       |
+|            nudod  v0.1.0  → v0.1.5                                             |
+|  ⏷ Upcomi                                                                      |
+|   ○ next   The server on this machine is older than this nudo and              |
+|     ◷ Sat  speaks an older API level. Update it with the command               |
+|            below.                                                              |
+|  ⏷ No dat                                                                      |
+|   ○ somed  To update, run:                                                     |
+|            nudo upgrade                                                        |
 |                                                                                |
-|            y copy   esc close                                                  |
+|            u update   y copy   esc close                                       |
+|                                                                                |
+|                                                                                |
 |                                                                                |
 |                                                                                |
 |                                                                                |

@@ -612,6 +612,16 @@ tui-error-terminal = 无法启动终端界面：{ $error }
 tui-background-panic = nudo 的后台线程出错：{ $message }
 tui-error-editor-exited = { $program } 退出，状态为 { $status }；未保存任何内容
 tui-error-editor-run = 无法运行 { $program }：{ $error }
+tui-confirm-upgrade = 现在更新 nudo 和 nudod 吗？y/n
+tui-confirm-upgrade-drafts =
+    现在更新 nudo 和 nudod 吗？{ $count ->
+       *[other] { $count } 个未保存的草稿将丢失
+    }。y/n
+tui-upgrade-press-key = 更新失败。按任意键返回 nudo。
+tui-error-upgrade-exited = 更新退出，状态为 { $status }
+tui-error-upgrade-run = 无法运行 { $program }：{ $error }
+tui-error-upgrade-exe = 找不到要更新的 nudo 程序
+tui-error-relaunch = nudo 已更新，但 { $program } 未能重新启动：{ $error }
 
 tui-editing-notes =
     正在 { $editor } 中编辑“{ $title }”的备注。
@@ -677,10 +687,9 @@ tui-news-empty = 暂无可显示的内容。
 tui-versions-heading = 版本
 tui-versions-hint = esc 关闭
 tui-versions-hint-scroll = ↑↓ 滚动 · esc 关闭
-tui-versions-hint-copy = y 复制 · esc 关闭
-tui-versions-hint-copy-scroll = ↑↓ 滚动 · y 复制 · esc 关闭
+tui-versions-hint-copy = u 更新 · y 复制 · esc 关闭
+tui-versions-hint-copy-scroll = ↑↓ 滚动 · u 更新 · y 复制 · esc 关闭
 tui-versions-command = 要更新，请运行：
-tui-versions-then-stop = 然后运行 `nudo stop`：新的服务器会在下一条命令时启动。若关闭了自动启动，请手动启动。
 tui-versions-not-connected = 未连接
 tui-versions-copied = 已复制更新命令
 tui-versions-copied-part = 已复制所选内容

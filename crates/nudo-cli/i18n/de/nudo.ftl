@@ -648,6 +648,17 @@ tui-error-terminal = Terminal-Oberfläche kann nicht gestartet werden: { $error 
 tui-background-panic = ein Hintergrund-Thread von nudo ist fehlgeschlagen: { $message }
 tui-error-editor-exited = { $program } mit { $status } beendet; nichts gespeichert
 tui-error-editor-run = { $program } kann nicht ausgeführt werden: { $error }
+tui-confirm-upgrade = nudo und nudod jetzt aktualisieren? y/n
+tui-confirm-upgrade-drafts =
+    nudo und nudod jetzt aktualisieren? { $count ->
+        [one] 1 ungespeicherter Entwurf geht verloren
+       *[other] { $count } ungespeicherte Entwürfe gehen verloren
+    }. y/n
+tui-upgrade-press-key = Die Aktualisierung hat nicht funktioniert. Drücke eine Taste, um zu nudo zurückzukehren.
+tui-error-upgrade-exited = die Aktualisierung endete mit { $status }
+tui-error-upgrade-run = { $program } kann nicht ausgeführt werden: { $error }
+tui-error-upgrade-exe = Das zu aktualisierende nudo-Programm wurde nicht gefunden
+tui-error-relaunch = nudo wurde aktualisiert, aber { $program } ließ sich nicht neu starten: { $error }
 
 tui-editing-notes =
     Notizen von „{ $title }“ werden in { $editor } bearbeitet.
@@ -713,10 +724,9 @@ tui-news-empty = Noch nichts anzuzeigen.
 tui-versions-heading = Versionen
 tui-versions-hint = esc schließen
 tui-versions-hint-scroll = ↑↓ scrollen · esc schließen
-tui-versions-hint-copy = y kopieren · esc schließen
-tui-versions-hint-copy-scroll = ↑↓ scrollen · y kopieren · esc schließen
+tui-versions-hint-copy = u aktualisieren · y kopieren · esc schließen
+tui-versions-hint-copy-scroll = ↑↓ scrollen · u aktualisieren · y kopieren · esc schließen
 tui-versions-command = Zum Aktualisieren ausführen:
-tui-versions-then-stop = Danach `nudo stop` ausführen: Der neue Server startet beim nächsten Befehl. Ist der Autostart aus, starte ihn von Hand neu.
 tui-versions-not-connected = nicht verbunden
 tui-versions-copied = Update-Befehl kopiert
 tui-versions-copied-part = Auswahl kopiert

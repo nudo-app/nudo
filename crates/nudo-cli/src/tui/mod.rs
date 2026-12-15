@@ -44,6 +44,7 @@ use runtime::{follow, live, opener, settings, state, terminal_colours, update_ch
 use shared::effect::Effect;
 use shared::effect::InEditor;
 use shared::links::OpenUrl;
+use shared::resume::Resume;
 use shared::theme::{TerminalAnswer, Theme};
 use shared::update::Update;
 
@@ -66,6 +67,10 @@ pub fn run(
         app.open_view(View::All);
     }
     app.set_load_state(LoadState::Loading);
+    // After an update this is the TUI that replaced the one that was open: back to its view.
+    if let Some(at) = runtime::resume::take(std::env::var_os(runtime::resume::ENV).as_deref()) {
+        app.set_resume(at);
+    }
     let ground = config.tui_background()?;
     let (detected, answer) = terminal_colours::detect_terminal();
     app.set_theme(Theme::for_terminal(detected, &loaded, ground));
@@ -415,6 +420,10 @@ impl Io for Tty<'_> {
 
     fn edit_in_editor(&mut self, app: &App, what: InEditor) -> Result<Option<String>> {
         edit_in_editor(self.terminal, app, what)
+    }
+
+    fn upgrade(&mut self, at: &Resume) -> Result<()> {
+        runtime::upgrade::upgrade_and_relaunch(self.terminal, at)
     }
 
     fn save_state(&mut self, state: &state::State) {

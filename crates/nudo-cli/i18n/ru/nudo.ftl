@@ -666,6 +666,19 @@ tui-error-terminal = не удаётся запустить интерфейс �
 tui-background-panic = фоновый поток nudo завершился с ошибкой: { $message }
 tui-error-editor-exited = { $program } завершился с { $status }; ничего не сохранено
 tui-error-editor-run = не удаётся запустить { $program }: { $error }
+tui-confirm-upgrade = Обновить nudo и nudod сейчас? y/n
+tui-confirm-upgrade-drafts =
+    Обновить nudo и nudod сейчас? { $count ->
+        [one] Будет потерян { $count } несохранённый черновик
+        [few] Будет потеряно { $count } несохранённых черновика
+        [many] Будет потеряно { $count } несохранённых черновиков
+       *[other] Будет потеряно { $count } несохранённого черновика
+    }. y/n
+tui-upgrade-press-key = Обновление не удалось. Нажмите любую клавишу, чтобы вернуться в nudo.
+tui-error-upgrade-exited = обновление завершилось с { $status }
+tui-error-upgrade-run = не удаётся запустить { $program }: { $error }
+tui-error-upgrade-exe = не удаётся найти программу nudo для обновления
+tui-error-relaunch = nudo обновлён, но { $program } не запустился снова: { $error }
 
 tui-editing-notes =
     Заметки задачи «{ $title }» редактируются в { $editor }.
@@ -731,10 +744,9 @@ tui-news-empty = Пока нечего показать.
 tui-versions-heading = Версии
 tui-versions-hint = esc закрыть
 tui-versions-hint-scroll = ↑↓ прокрутка · esc закрыть
-tui-versions-hint-copy = y копировать · esc закрыть
-tui-versions-hint-copy-scroll = ↑↓ прокрутка · y копировать · esc закрыть
+tui-versions-hint-copy = u обновить · y копировать · esc закрыть
+tui-versions-hint-copy-scroll = ↑↓ прокрутка · u обновить · y копировать · esc закрыть
 tui-versions-command = Чтобы обновить, выполните:
-tui-versions-then-stop = Затем выполните `nudo stop`: новый сервер запустится со следующей командой. Если автозапуск выключен, запустите его вручную.
 tui-versions-not-connected = нет соединения
 tui-versions-copied = Команда обновления скопирована
 tui-versions-copied-part = Выделение скопировано

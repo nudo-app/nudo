@@ -1254,6 +1254,24 @@ tui-error-editor-exited = { $program } exited with { $status }; nothing saved
 # `$error` is the system's explanation.
 # `$program` is the editor's command.
 tui-error-editor-run = cannot run { $program }: { $error }
+# Question in the footer when `u` in the versions dialog asks to update.
+tui-confirm-upgrade = Update nudo and nudod now? y/n
+# Same, when `$count` unsaved drafts would be lost by relaunching.
+tui-confirm-upgrade-drafts =
+    Update nudo and nudod now? { $count ->
+        [one] 1 unsaved draft will be lost
+       *[other] { $count } unsaved drafts will be lost
+    }. y/n
+# Printed on the plain terminal when the update from the TUI failed, before it waits for a key.
+tui-upgrade-press-key = The update did not work. Press any key to go back to nudo.
+# `$status` is how `nudo upgrade` ended.
+tui-error-upgrade-exited = the update ended with { $status }
+# `$program` is the nudo that updates; `$error` is the system's explanation.
+tui-error-upgrade-run = cannot run { $program }: { $error }
+# The TUI cannot tell where its own program is, so it cannot update it.
+tui-error-upgrade-exe = cannot find the nudo program to update
+# The update worked but starting the new nudo failed; `$program` is its path, `$error` the system's explanation.
+tui-error-relaunch = nudo was updated, but { $program } did not start again: { $error }
 
 # Printed on the plain terminal while the notes are edited in the editor.
 # `$title` is the task's title and `$editor` the editor's command.
@@ -1359,13 +1377,11 @@ tui-versions-hint = esc close
 # Keys at the foot of the versions dialog when it scrolls and there is no command.
 tui-versions-hint-scroll = ↑↓ scroll · esc close
 # Keys at the foot of the versions dialog when everything fits and it has a command to copy.
-tui-versions-hint-copy = y copy · esc close
+tui-versions-hint-copy = u update · y copy · esc close
 # Keys at the foot of the versions dialog when it scrolls and it has a command to copy.
-tui-versions-hint-copy-scroll = ↑↓ scroll · y copy · esc close
+tui-versions-hint-copy-scroll = ↑↓ scroll · u update · y copy · esc close
 # Versions dialog: title above the command that updates nudo.
 tui-versions-command = To update, run:
-# Versions dialog: what to do after updating a server on this machine. `nudo stop` is a command and stays as it is.
-tui-versions-then-stop = Then run `nudo stop`: the new server starts with the next command. If autostart is off, start it again by hand.
 # Versions dialog: the version of the server when nudo is not connected to it.
 tui-versions-not-connected = not connected
 # Footer message after the update command of the versions dialog was copied.

@@ -3,7 +3,9 @@
 
 use super::App;
 use super::Modal;
+use crate::tui::components::confirm::Confirm;
 use crate::tui::components::versions::Versions;
+use crate::tui::shared::effect::Effect;
 use crate::tui::shared::update::{Notice, Update};
 use crate::tui::shared::versions::Report;
 
@@ -39,5 +41,17 @@ impl App {
             &self.update,
         );
         self.open(Modal::Versions(Versions::new(report)));
+    }
+
+    /// Asks whether to update now, saying how many unsaved drafts that costs: the new
+    /// nudo starts from the view and the selected task only (ADR 0167).
+    pub fn ask_upgrade(&mut self) {
+        let drafts = self.session().drafts().count();
+        let message = if drafts == 0 {
+            fl!("tui-confirm-upgrade")
+        } else {
+            fl!("tui-confirm-upgrade-drafts", count = drafts)
+        };
+        self.open(Modal::Confirm(Confirm::plain(message, Effect::Upgrade)));
     }
 }

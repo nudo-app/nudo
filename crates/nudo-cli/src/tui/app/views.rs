@@ -7,6 +7,7 @@ use nudo_core::project::ProjectIdentity;
 
 use super::{App, Focus, Input, InputKind, Modal};
 use crate::tui::shared::effect::Effect;
+use crate::tui::shared::resume::{Resume, ResumeView};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum View {
@@ -257,6 +258,48 @@ impl App {
         self.session.set_home(Some(id));
         let changed = self.set_view(View::Project(id));
         (changed || home_moved, self.view_changed(changed))
+    }
+
+    /// Where the TUI is, for the one that replaces it after an update (ADR 0167): the view
+    /// and the selected task. Nothing typed and not saved goes with it.
+    pub fn resume_point(&self) -> Resume {
+        let view = match self.list.view() {
+            View::Today => ResumeView::Today,
+            View::Upcoming => ResumeView::Upcoming,
+            View::All => ResumeView::All,
+            View::Project(id) => ResumeView::Project { id },
+        };
+        Resume::new(view, self.selected_task().map(|task| task.id))
+    }
+
+    /// Where to go back to once the data is in; see [`Self::open_resumed`].
+    pub fn set_resume(&mut self, resume: Resume) {
+        self.session.set_resume(resume);
+    }
+
+    /// Opens the view and selects the task of the TUI this one replaces, once, when the data
+    /// is in and nothing is being typed or asked. A project that is gone leaves the view as
+    /// it is; so does a task that is not in the view. Returns whether there is something to
+    /// redraw, and what the view change needs.
+    pub fn open_resumed(&mut self) -> (bool, Option<Effect>) {
+        if !self.session.is_ready() || self.modal != Modal::None {
+            return (false, None);
+        }
+        let Some(resume) = self.session.take_resume() else {
+            return (false, None);
+        };
+        let view = match resume.view {
+            ResumeView::Today => View::Today,
+            ResumeView::Upcoming => View::Upcoming,
+            ResumeView::All => View::All,
+            ResumeView::Project { id } if self.data.has_project(id) => View::Project(id),
+            ResumeView::Project { .. } => return (false, None),
+        };
+        let changed = self.set_view(view);
+        if let Some(id) = resume.selected {
+            self.select_task(id);
+        }
+        (true, self.view_changed(changed))
     }
 
     /// What a view change needs: older completed tasks are loaded for the view (one

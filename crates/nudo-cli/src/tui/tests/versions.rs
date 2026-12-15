@@ -49,7 +49,7 @@ fn v_opens_it_with_or_without_a_notice_and_esc_closes_it() {
     f.press(KeyCode::Char('v'));
     let screen = f.screen();
     assert!(screen.contains("→ v99.0.0"), "{screen}");
-    assert!(screen.contains("brew upgrade nudo nudod"), "{screen}");
+    assert!(screen.contains("nudo upgrade"), "{screen}");
     f.press(KeyCode::Enter);
     assert_eq!(*f.app.modal(), Modal::None);
 }
@@ -133,10 +133,7 @@ fn y_and_a_click_on_the_command_copy_it_and_a_click_elsewhere_inside_does_not() 
     f.press(KeyCode::Char('v'));
     f.screen();
     f.press(KeyCode::Char('y'));
-    assert_eq!(
-        f.app.take_clipboard().as_deref(),
-        Some("brew upgrade nudo nudod")
-    );
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("nudo upgrade"));
     assert!(is_versions(&f));
     let command = f
         .app
@@ -152,10 +149,7 @@ fn y_and_a_click_on_the_command_copy_it_and_a_click_elsewhere_inside_does_not() 
         (command.x, command.y),
     );
     f.app.handle_mouse(up, Instant::now());
-    assert_eq!(
-        f.app.take_clipboard().as_deref(),
-        Some("brew upgrade nudo nudod")
-    );
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("nudo upgrade"));
     assert!(is_versions(&f));
     let popup = f.app.frame_map().popup.as_ref().unwrap().area;
     click(&mut f.app, (popup.x + 1, popup.y + 1));
@@ -185,7 +179,7 @@ fn the_server_version_comes_from_the_connection() {
 }
 
 #[test]
-fn an_older_server_on_this_machine_is_told_to_update_and_stop() {
+fn an_older_server_on_this_machine_is_told_to_update() {
     let mut f = standard(80, 28);
     f.app.set_server_is_local(true);
     f.app.set_server_api(Some(API_VERSION - 1));
@@ -193,7 +187,7 @@ fn an_older_server_on_this_machine_is_told_to_update_and_stop() {
     f.app.set_update(knowing("0.1.5"));
     f.press(KeyCode::Char('v'));
     let screen = f.screen();
-    assert!(screen.contains("nudo stop"), "{screen}");
+    assert!(screen.contains("older API level"), "{screen}");
     assert_screen(
         "versions_older_server",
         "the versions dialog with an older server on this machine",
@@ -305,10 +299,11 @@ fn nothing_of_the_list_shows_through_the_dialog() {
         columns(screen.lines().nth(text_row).unwrap()),
     );
     let covered = usize::from(popup.x)..usize::from(popup.right());
+    // Three characters in a row, as one that is the same by chance is likely in text this long.
     let leaked: Vec<usize> = covered
         .filter(|&x| {
-            was.get(x)
-                .is_some_and(|c| !c.is_whitespace() && is.get(x) == Some(c))
+            let (was, is) = (was.get(x..x + 3), is.get(x..x + 3));
+            was == is && was.is_some_and(|run| run.iter().all(|c| !c.is_whitespace()))
         })
         .collect();
     assert!(leaked.is_empty(), "the list shows at {leaked:?}\n{screen}");

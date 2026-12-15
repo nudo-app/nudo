@@ -1,8 +1,8 @@
 //! The popup of the versions (ADR 0163): the versions of `nudo` and `nudod`, the command that
 //! updates them, and what to do when the server speaks another API level than this client.
-//! It scrolls while it does not fit, `y` copies the command, a click on it copies it too and
-//! a drag over it selects part of it, which letting go copies; only `esc` and `enter` close
-//! it. It knows nothing of `App`.
+//! It scrolls while it does not fit, `u` asks to update from here (ADR 0167), `y` copies the
+//! command, a click on it copies it too and a drag over it selects part of it, which letting
+//! go copies; only `esc` and `enter` close it. It knows nothing of `App`.
 
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -55,6 +55,15 @@ impl Pick {
         let to = if row == end.0 { end.1 } else { usize::MAX };
         Some((from, to))
     }
+}
+
+/// What a key of the dialog asks `App` for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VersionsAction {
+    /// Put the command on the clipboard.
+    Copy,
+    /// Ask whether to update now.
+    Update,
 }
 
 /// What letting go of the button copies.
@@ -147,13 +156,21 @@ impl Versions {
         self.report.command.as_deref()
     }
 
-    /// The keys that scroll it are consumed even when it fits; `y` asks to copy the command,
-    /// `esc` and `enter` close it, and any other key, typed before it was read, is left alone.
-    pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<()> {
+    /// The keys that scroll it are consumed even when it fits; `y` asks to copy the command
+    /// and `u` to update, both only when there is something to update, `esc` and `enter`
+    /// close it, and any other key, typed before it was read, is left alone.
+    pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<VersionsAction> {
         self.pick = None;
-        if key.code == KeyCode::Char('y') && !key.modifiers.contains(KeyModifiers::CONTROL) {
+        let action = match key.code {
+            KeyCode::Char('y') => Some(VersionsAction::Copy),
+            KeyCode::Char('u') => Some(VersionsAction::Update),
+            _ => None,
+        };
+        if let Some(action) = action
+            && !key.modifiers.contains(KeyModifiers::CONTROL)
+        {
             return if self.report.command.is_some() {
-                Outcome::Submit(())
+                Outcome::Submit(action)
             } else {
                 Outcome::Consumed
             };
@@ -269,14 +286,6 @@ impl Versions {
                 });
             }
             command = Some(start..lines.len());
-            if self.report.mismatch == Mismatch::ServerOlderLocal {
-                lines.push(Line::raw(""));
-                lines.extend(
-                    wrap(&fl!("tui-versions-then-stop"), room)
-                        .into_iter()
-                        .map(|row| Line::styled(row, theme.dim())),
-                );
-            }
         }
         Rows { lines, command }
     }
@@ -358,7 +367,7 @@ mod tests {
         }
     }
 
-    fn press(versions: &mut Versions, code: KeyCode) -> Outcome<()> {
+    fn press(versions: &mut Versions, code: KeyCode) -> Outcome<VersionsAction> {
         versions.handle_key(KeyEvent::new(code, KeyModifiers::NONE))
     }
 
@@ -376,15 +385,15 @@ mod tests {
 
     #[test]
     fn it_lists_both_programs_with_what_is_new_and_the_command() {
-        let mut v = Versions::new(report(Mismatch::None, Some("brew upgrade nudo nudod")));
+        let mut v = Versions::new(report(Mismatch::None, Some("nudo upgrade")));
         let (screen, drawn) = draw(&mut v, 80, 30);
         assert!(screen.contains("nudo   v0.2.0  → v0.3.0"), "{screen}");
         assert!(screen.contains("nudod  v0.1.0"), "{screen}");
-        assert!(screen.contains("brew upgrade nudo nudod"), "{screen}");
-        assert!(screen.contains("y copy"), "{screen}");
+        assert!(screen.contains("nudo upgrade"), "{screen}");
+        assert!(screen.contains("u update   y copy"), "{screen}");
         let command = drawn.command.expect("the command is on screen");
         let row = screen.lines().nth(usize::from(command.y)).unwrap();
-        assert!(row.contains("brew upgrade"), "{screen}");
+        assert!(row.contains("nudo upgrade"), "{screen}");
     }
 
     #[test]
@@ -392,14 +401,21 @@ mod tests {
         let mut v = Versions::new(report(Mismatch::None, None));
         let (screen, drawn) = draw(&mut v, 80, 30);
         assert!(drawn.command.is_none());
-        assert!(!screen.contains("y copy"), "{screen}");
+        assert!(
+            !screen.contains("y copy") && !screen.contains("u update"),
+            "{screen}"
+        );
         assert_eq!(press(&mut v, KeyCode::Char('y')), Outcome::Consumed);
+        assert_eq!(press(&mut v, KeyCode::Char('u')), Outcome::Consumed);
     }
 
     #[test]
     fn y_asks_to_copy_and_esc_and_enter_close() {
         let mut v = Versions::new(report(Mismatch::None, Some("brew upgrade nudo")));
-        assert_eq!(press(&mut v, KeyCode::Char('y')), Outcome::Submit(()));
+        assert_eq!(
+            press(&mut v, KeyCode::Char('y')),
+            Outcome::Submit(VersionsAction::Copy)
+        );
         assert_eq!(v.command(), Some("brew upgrade nudo"));
         assert_eq!(press(&mut v, KeyCode::Char('x')), Outcome::Consumed);
         assert_eq!(press(&mut v, KeyCode::Esc), Outcome::Cancel);
@@ -407,20 +423,28 @@ mod tests {
     }
 
     #[test]
+    fn u_asks_to_update_but_not_with_control() {
+        let mut v = Versions::new(report(Mismatch::None, Some("nudo upgrade")));
+        assert_eq!(
+            press(&mut v, KeyCode::Char('u')),
+            Outcome::Submit(VersionsAction::Update)
+        );
+        let ctrl = KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL);
+        assert_eq!(v.handle_key(ctrl), Outcome::Consumed);
+    }
+
+    #[test]
     fn a_click_copies_the_command_and_a_drag_copies_what_it_went_over() {
-        let mut v = Versions::new(report(Mismatch::None, Some("brew upgrade nudo nudod")));
+        let mut v = Versions::new(report(Mismatch::None, Some("nudo upgrade")));
         v.press(0, 3);
         assert!(v.is_picking());
-        assert_eq!(
-            v.release(40),
-            Some(Copied::Command("brew upgrade nudo nudod".into()))
-        );
+        assert_eq!(v.release(40), Some(Copied::Command("nudo upgrade".into())));
         v.press(0, 5);
         v.drag(0, 11);
         assert_eq!(v.release(40), Some(Copied::Part("upgrade".into())));
         assert!(!v.is_picking());
         let (screen, _) = draw(&mut v, 80, 30);
-        assert!(screen.contains("brew upgrade nudo nudod"), "{screen}");
+        assert!(screen.contains("nudo upgrade"), "{screen}");
         v.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
         assert_eq!(v.pick, None, "a key lets go of it");
     }
@@ -466,7 +490,7 @@ mod tests {
     #[test]
     fn each_mismatch_says_what_is_going_on() {
         let says = [
-            (Mismatch::ServerOlderLocal, "nudo stop"),
+            (Mismatch::ServerOlderLocal, "older than this nudo"),
             (Mismatch::ServerOlderRemote, "where it runs"),
             (Mismatch::ServerNewer, "newer API level"),
             (Mismatch::Differs, "work together"),
@@ -507,7 +531,7 @@ mod tests {
         assert!(screen.contains("↑↓ scroll"), "{screen}");
         assert_eq!(press(&mut v, KeyCode::End), Outcome::Consumed);
         let (screen, _) = draw(&mut v, 70, 12);
-        assert!(screen.contains("nudo stop"), "{screen}");
+        assert!(screen.contains("brew upgrade nudo"), "{screen}");
         assert_eq!(press(&mut v, KeyCode::Home), Outcome::Consumed);
         assert_eq!(v.scroll.offset, 0);
     }

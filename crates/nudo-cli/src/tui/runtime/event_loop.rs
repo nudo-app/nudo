@@ -33,6 +33,7 @@ use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 use crate::tui::shared::links::OpenUrl;
 use crate::tui::shared::msg::{self, Read};
+use crate::tui::shared::resume::Resume;
 use crate::tui::shared::theme::{TerminalAnswer, Theme};
 use nudo_core::config::Background as Ground;
 
@@ -81,6 +82,9 @@ pub(in crate::tui) trait Io {
     fn open_url(&mut self, url: &OpenUrl) -> Result<()>;
     /// Opens the notes of a task or a comment in the editor; returns the text if it changed.
     fn edit_in_editor(&mut self, app: &App, what: InEditor) -> Result<Option<String>>;
+    /// Updates nudo and nudod, and starts nudo again in place of this one, opening at `at`.
+    /// It returns only when it did not: the update failed, or the new nudo could not start.
+    fn upgrade(&mut self, at: &Resume) -> Result<()>;
     /// Remembers what the UI keeps between runs: the sidebar, the short ids, the
     /// factory view and the folded tasks.
     fn save_state(&mut self, state: &State);
@@ -566,6 +570,11 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             self.recolour(io, app, !refocused);
         }
         self.redraw |= worker.send_due(app);
+        let (changed, reload) = app.open_resumed();
+        self.redraw |= changed;
+        if reload.is_some() {
+            worker.reload();
+        }
         let (changed, reload) = app.open_followed();
         self.redraw |= changed;
         if reload.is_some() {
@@ -575,6 +584,9 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             self.queue.write_failed(app);
         }
         self.redraw |= self.drain(io, app, worker);
+        if self.queue.upgrade_ready(worker, app) {
+            self.upgrade(io, app);
+        }
         if let Some(text) = app.take_clipboard() {
             io.copy(text);
         }
@@ -595,6 +607,20 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         let effect = Effect::RestartLocalServer;
         let pending = write::begin(app, &effect);
         worker.write(effect, pending, app);
+    }
+
+    /// Updates nudo and nudod and starts nudo again, once the writes before it are safe. What
+    /// the UI remembers is saved first, as the new one reads it. It comes back only if the
+    /// update did not work, and then the session is as it was, drafts included: the error
+    /// goes to the footer.
+    fn upgrade(&mut self, io: &mut impl Io, app: &mut App) {
+        self.save_state(io, app);
+        // The program that updates must not receive mouse reports.
+        io.set_mouse(false);
+        if let Err(e) = io.upgrade(&app.resume_point()) {
+            app.set_status(e.localized(), true);
+        }
+        self.redraw = true;
     }
 
     /// Handles the input that can go through. Returns whether any did, which may have
