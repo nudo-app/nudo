@@ -9,7 +9,10 @@
 /// functions that read them. `fl!` takes literal keys only, so each note spells both.
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "the table is empty until a release has notes")
+    expect(
+        dead_code,
+        reason = "the keys are only read by the test that checks the catalogs"
+    )
 )]
 pub struct Note {
     pub title_key: &'static str,
@@ -28,7 +31,29 @@ pub struct Release {
 /// Every version that has notes, newest first. A version without notes is left out: a
 /// release with nothing a user notices says nothing. The release PR adds its row, and the
 /// keys `news-<x>-<y>-<z>-<n>-title` and `-body` to every catalog.
-pub const RELEASES: &[Release] = &[];
+pub const RELEASES: &[Release] = &[Release {
+    version: "0.3.0",
+    notes: &[
+        Note {
+            title_key: "news-0-3-0-1-title",
+            body_key: "news-0-3-0-1-body",
+            title: || fl!("news-0-3-0-1-title"),
+            body: || fl!("news-0-3-0-1-body"),
+        },
+        Note {
+            title_key: "news-0-3-0-2-title",
+            body_key: "news-0-3-0-2-body",
+            title: || fl!("news-0-3-0-2-title"),
+            body: || fl!("news-0-3-0-2-body"),
+        },
+        Note {
+            title_key: "news-0-3-0-3-title",
+            body_key: "news-0-3-0-3-body",
+            title: || fl!("news-0-3-0-3-title"),
+            body: || fl!("news-0-3-0-3-body"),
+        },
+    ],
+}];
 
 /// A version's notes, read in the language in use.
 #[derive(Debug, Clone, PartialEq, Eq)]

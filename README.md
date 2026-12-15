@@ -72,7 +72,7 @@ brew trust nudo-app/tap
 brew install nudo-app/tap/nudo nudo-app/tap/nudod
 ```
 
-Update with `brew upgrade`.
+Update with `nudo upgrade`, or `brew upgrade`.
 
 **Installer scripts.** From the [latest Release](https://github.com/nudo-app/nudo/releases/latest), one script per binary. They install into `~/.cargo/bin` (or `$CARGO_HOME/bin`) and add it to your `PATH` if needed:
 
@@ -110,9 +110,9 @@ cargo install --path crates/nudo-cli
 cargo install --path crates/nudod
 ```
 
-The binaries go to `~/.cargo/bin`, which rustup and the installer scripts add to your `PATH`. Open a new terminal, or run `source ~/.cargo/env`, and `nudo` works from any directory. To update, run the same commands again (`cargo binstall` and `cargo install` also take `--force`).
+The binaries go to `~/.cargo/bin`, which rustup and the installer scripts add to your `PATH`. Open a new terminal, or run `source ~/.cargo/env`, and `nudo` works from any directory. To update, run `nudo upgrade`, which uses the channel that installed nudo, or run the same commands again (`cargo binstall` and `cargo install` also take `--force`).
 
-The TUI tells you in its header when a newer version exists, with the command to update it. For that it asks GitHub for the latest release, at most once a day; turn it off with `update_check = false` in `config.toml` or `NUDO_NO_UPDATE_CHECK=1` ([configuration](docs/configuration.md)). It installs nothing.
+The TUI tells you in its header when a newer version exists, with the command to update it. For that it asks GitHub for the latest release, at most once a day; turn it off with `update_check = false` in `config.toml` or `NUDO_NO_UPDATE_CHECK=1` ([configuration](docs/configuration.md)). It installs nothing by itself: press `u` in the versions dialog (`v`) to run `nudo upgrade` and relaunch the TUI in the same place, and if the binary is updated while the TUI is open, the header shows a `↻` notice and `r` relaunches it.
 
 ## Use it locally
 

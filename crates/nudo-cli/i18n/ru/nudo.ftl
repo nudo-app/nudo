@@ -749,6 +749,13 @@ tui-news-hint = enter ок
 tui-news-hint-scroll = ↑↓ прокрутка · enter ок
 # Release notes popup, opened with `w`, when no version has notes yet.
 tui-news-empty = Пока нечего показать.
+# Release notes of 0.3.0, shown in the news popup: a title and a line or two for each change.
+news-0-3-0-1-title = `nudo upgrade` обновляет nudo
+news-0-3-0-1-body = Команда обновляет nudo и nudod тем способом, которым они были установлены (Homebrew, cargo или установочный скрипт), и перезапускает локальный сервер. Клавиша `u` в диалоге версий (`v`) делает это из TUI и открывает его заново на том же месте.
+news-0-3-0-2-title = Открытый nudo замечает обновления
+news-0-3-0-2-body = Если бинарный файл обновили под открытым TUI, в заголовке появится ↻ и новая версия. Нажмите `r` в диалоге версий (`v`), чтобы перезапустить его.
+news-0-3-0-3-title = Больше цветов этапов и аккуратнее фабрика
+news-0-3-0-3-body = Выбор цвета этапа предлагает ещё 18 фиксированных цветов, а вид фабрики скрывает этапы без задач.
 
 tui-versions-heading = Версии
 tui-versions-hint = esc закрыть

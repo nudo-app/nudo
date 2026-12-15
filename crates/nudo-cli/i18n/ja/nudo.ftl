@@ -689,6 +689,13 @@ tui-news-hint = enter OK
 tui-news-hint-scroll = ↑↓ でスクロール · enter OK
 # Release notes popup, opened with `w`, when no version has notes yet.
 tui-news-empty = 表示できる内容はまだありません。
+# Release notes of 0.3.0, shown in the news popup: a title and a line or two for each change.
+news-0-3-0-1-title = `nudo upgrade` で nudo を更新
+news-0-3-0-1-body = nudo と nudod を、インストールに使ったチャネル（Homebrew、cargo、インストーラー）で更新し、ローカルサーバーを再起動します。バージョンのダイアログ（`v`）の `u` なら TUI から実行でき、同じ場所で再起動します。
+news-0-3-0-2-title = 開いている nudo が更新に気づく
+news-0-3-0-2-body = 開いている TUI の下でバイナリが更新されると、ヘッダーに ↻ と新しいバージョンが表示されます。バージョンのダイアログ（`v`）で `r` を押すと再起動します。
+news-0-3-0-3-title = ステージの色が増え、ファクトリーがすっきり
+news-0-3-0-3-body = ステージの色の選択に固定色が 18 色加わり、ファクトリービューではタスクのないステージが非表示になります。
 
 tui-versions-heading = バージョン
 tui-versions-hint = esc 閉じる
