@@ -64,7 +64,7 @@ Check that Serve sends `X-Forwarded-For`: trigger a wrong token (`curl -H 'Autho
 `deploy/vps/` has complete files to copy to the VPS without the repo: `compose.yaml`, `Caddyfile` and `.env.example`.
 
 1. Point the DNS of a domain at the VPS and open ports 80 and 443 (and 443/udp for HTTP/3).
-2. Copy the folder, then `cp .env.example .env` and set `NUDO_DOMAIN`, `NUDO_TOKEN` (at least 32 characters; `openssl rand -hex 24` gives 48) and `NUDO_IMAGE` (`ghcr.io/<owner>/nudod`, owner in lowercase; the package must be public, see [docs/release.md](release.md)). Before the first release exists, build the image instead: see the comment in `compose.yaml`.
+2. Copy the folder, then `cp .env.example .env` and set `NUDO_DOMAIN`, `NUDO_TOKEN` (at least 32 characters; `openssl rand -hex 24` gives 48) and `NUDO_IMAGE` (`ghcr.io/nudo-app/nudod`; a fork uses its own `ghcr.io/<owner>/nudod`, owner in lowercase and the package public, see [docs/release.md](release.md)). To run code that is not in a release yet, build the image instead: see the comment in `compose.yaml`.
 3. `docker compose up -d`. Caddy gets the certificate by itself.
 4. Pair the first device (see "Pairing devices").
 
