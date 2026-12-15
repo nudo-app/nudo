@@ -139,7 +139,6 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
-    use crate::upgrade::plan::App;
 
     /// Serves `body` for one request on a local port, and returns the URL.
     fn serve(body: &'static str) -> String {
@@ -184,6 +183,7 @@ mod tests {
 
     #[cfg(unix)]
     fn installer(url: String, out: &Path) -> Step {
+        use crate::upgrade::plan::App;
         Step::Installer {
             app: App::Nudo,
             url,
