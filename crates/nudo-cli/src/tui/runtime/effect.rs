@@ -186,7 +186,9 @@ impl Effect {
     pub fn run(self, client: &Client) -> Result<EffectResult> {
         match self {
             // Never sent: the input queue carries them out on the main thread.
-            Self::Reload | Self::EditInEditor(_) | Self::Upgrade => Ok(EffectResult::default()),
+            Self::Reload | Self::EditInEditor(_) | Self::Upgrade | Self::Relaunch => {
+                Ok(EffectResult::default())
+            }
             Self::SetDone { id, done, before } => set_done(client, id, done, before),
             Self::Add {
                 project,

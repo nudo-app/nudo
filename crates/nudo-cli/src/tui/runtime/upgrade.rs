@@ -34,11 +34,24 @@ pub(in crate::tui) fn upgrade_and_relaunch(
         .ok_or_else(|| Error::Invalid(fl!("tui-error-upgrade-exe")))?;
     with_terminal_released(terminal, || {
         updated(&exe)?;
-        let file = resume::write(at)?;
-        relaunch::relaunch(&exe, &file).inspect_err(|_| {
-            let _ = std::fs::remove_file(&file);
-        })
+        start_again(&exe, at)
     })
+}
+
+/// Writes where to resume and replaces this process with the nudo at `exe`.
+fn start_again(exe: &Path, at: &Resume) -> Result<()> {
+    let file = resume::write(at)?;
+    relaunch::relaunch(exe, &file).inspect_err(|_| {
+        let _ = std::fs::remove_file(&file);
+    })
+}
+
+/// Replaces this process with the nudo on disk, which something else already updated, opening
+/// at `at`. Returns only when that did not start, with the TUI back on screen as it was.
+pub(in crate::tui) fn relaunch_only(terminal: &mut DefaultTerminal, at: &Resume) -> Result<()> {
+    let exe = crate::install_channel::stable_exe()
+        .ok_or_else(|| Error::Invalid(fl!("tui-error-upgrade-exe")))?;
+    with_terminal_released(terminal, || start_again(&exe, at))
 }
 
 /// Runs the update, and when it fails says so and waits for a key, so that what it printed

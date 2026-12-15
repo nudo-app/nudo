@@ -151,7 +151,7 @@ fn news_key(app: &mut App, mut news: News, key: KeyEvent) {
 }
 
 /// The versions scroll with the keys that scroll them, `y` copies the command that updates
-/// them, `u` asks whether to update now, and `esc` and `enter` close them.
+/// them, `u` asks whether to update now, `r` whether to start nudo again, and `esc` and `enter` close them.
 fn versions_key(app: &mut App, mut versions: Versions, key: KeyEvent) {
     match versions.handle_key(key) {
         Outcome::Cancel => {}
@@ -160,6 +160,7 @@ fn versions_key(app: &mut App, mut versions: Versions, key: KeyEvent) {
             app.open(Modal::Versions(versions));
         }
         Outcome::Submit(VersionsAction::Update) => app.ask_upgrade(),
+        Outcome::Submit(VersionsAction::Relaunch) => app.ask_relaunch(),
         Outcome::Consumed | Outcome::Ignored => app.open(Modal::Versions(versions)),
     }
 }

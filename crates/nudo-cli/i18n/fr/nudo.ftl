@@ -434,6 +434,7 @@ tui-server-older = serveur obsolète
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = serveur plus récent
 tui-update-available = v{ $version }
+tui-update-installed = v{ $version }
 tui-update-installer = relance l'installateur : { $url }
 tui-update-installers = relance les installateurs de nudo et nudod : { $url }
 tui-project-git = git
@@ -664,6 +665,12 @@ tui-confirm-upgrade-drafts =
         [one] 1 brouillon non enregistré sera perdu
        *[other] { $count } brouillons non enregistrés seront perdus
     }. y/n
+tui-confirm-relaunch = Relancer nudo maintenant ? y/n
+tui-confirm-relaunch-drafts =
+    Relancer nudo maintenant ? { $count ->
+        [one] 1 brouillon non enregistré sera perdu
+       *[other] { $count } brouillons non enregistrés seront perdus
+    }. y/n
 tui-upgrade-press-key = La mise à jour a échoué. Appuyez sur une touche pour revenir à nudo.
 tui-error-upgrade-exited = la mise à jour s'est terminée avec { $status }
 tui-error-upgrade-run = impossible d'exécuter { $program } : { $error }
@@ -736,6 +743,9 @@ tui-versions-hint = esc fermer
 tui-versions-hint-scroll = ↑↓ défiler · esc fermer
 tui-versions-hint-copy = u mettre à jour · y copier · esc fermer
 tui-versions-hint-copy-scroll = ↑↓ défiler · u mettre à jour · y copier · esc fermer
+tui-versions-hint-relaunch = r relancer · esc fermer
+tui-versions-hint-relaunch-scroll = ↑↓ défiler · r relancer · esc fermer
+tui-versions-installed = nudo v{ $version } est déjà installé sur le disque. Celui-ci est encore l'ancienne version : relancez-le pour utiliser la nouvelle.
 tui-versions-command = Pour mettre à jour, lancez :
 tui-versions-not-connected = non connecté
 tui-versions-copied = Commande de mise à jour copiée

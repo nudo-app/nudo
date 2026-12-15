@@ -26,9 +26,18 @@ pub struct InputQueue {
     /// A key that would have written was dropped after a failure or by leaving at once,
     /// so something the user asked for was never sent.
     dropped: bool,
-    /// An update was confirmed and waits for the writes before it: the keys behind it wait
-    /// too, as the update replaces the TUI.
-    upgrading: bool,
+    /// An update, or a relaunch, was confirmed and waits for the writes before it: the keys
+    /// behind it wait too, as it replaces the TUI.
+    upgrading: Option<Restart>,
+}
+
+/// What replaces the TUI once the writes before it are safe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Restart {
+    /// Update nudo and nudod, then start nudo again.
+    Upgrade,
+    /// Start nudo again: another process already updated it.
+    Relaunch,
 }
 
 struct Waiting {
@@ -154,7 +163,7 @@ impl InputQueue {
 
     /// The next message, taken off the queue, unless it has to wait.
     fn next_ready(&mut self, worker: &Worker, app: &App) -> Option<Waiting> {
-        if self.upgrading {
+        if self.upgrading.is_some() {
             return None;
         }
         let waiting = self.events.front()?;
@@ -181,27 +190,29 @@ impl InputQueue {
                     worker.reload();
                 }
             }
-            Some(Effect::Upgrade) => self.upgrading = true,
+            Some(Effect::Upgrade) => self.upgrading = Some(Restart::Upgrade),
+            Some(Effect::Relaunch) => self.upgrading = Some(Restart::Relaunch),
             Some(effect) => self.send(effect, worker, app, edit),
             None => {}
         }
     }
 
-    /// Whether the update that was confirmed can go ahead: nothing is on its way to the
-    /// server, and the moves made with `J`/`K` have been sent. Until then it asks for what
-    /// is missing; once it is true, it is not asked again.
-    pub fn upgrade_ready(&mut self, worker: &mut Worker, app: &mut App) -> bool {
-        if !self.upgrading || worker.busy() {
-            return false;
+    /// What was confirmed to replace the TUI, once it can go ahead: nothing is on its way to
+    /// the server, and the moves made with `J`/`K` have been sent. Until then it asks for
+    /// what is missing and gives `None`; once it gives it, it is not asked again.
+    pub fn upgrade_ready(&mut self, worker: &mut Worker, app: &mut App) -> Option<Restart> {
+        let restart = self.upgrading?;
+        if worker.busy() {
+            return None;
         }
         app.flush_reorders(Instant::now());
         if let Some(effect) = app.reorder_due(Instant::now()) {
             let pending = write::begin(app, &effect);
             worker.write(effect, pending, app);
-            return false;
+            return None;
         }
-        self.upgrading = false;
-        true
+        self.upgrading = None;
+        Some(restart)
     }
 
     /// Sends an effect that may write. Only with [`Worker::busy`] false. The editor runs
@@ -235,7 +246,7 @@ impl InputQueue {
     /// not sent yet go too, and their tasks go back to where they were.
     pub fn write_failed(&mut self, app: &mut App) {
         // What the update was to save did not get saved.
-        self.upgrading = false;
+        self.upgrading = None;
         let mut first = true;
         let mut dropped = false;
         self.events.retain(|waiting| {

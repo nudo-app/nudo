@@ -808,6 +808,8 @@ tui-server-older = server outdated
 tui-server-newer = server newer
 # Header: a newer version of nudo exists, after an arrow; it opens the versions dialog. Also beside the version in that dialog. $version is the version, such as 0.3.0.
 tui-update-available = v{ $version }
+# Header: the binary on disk was replaced while nudo ran, after an arrow that goes round; it opens the versions dialog. Also beside the version in that dialog. $version is the version, such as 0.3.0.
+tui-update-installed = v{ $version }
 # The update command of a nudo installed with the installer script: $url is the address of the installer script.
 tui-update-installer = run the installer again: { $url }
 # The update command of nudo and nudod installed with the installer scripts: $url is the address of the two scripts, as a shell pattern.
@@ -1262,6 +1264,14 @@ tui-confirm-upgrade-drafts =
         [one] 1 unsaved draft will be lost
        *[other] { $count } unsaved drafts will be lost
     }. y/n
+# Question in the footer when `r` in the versions dialog asks to start nudo again, which was updated elsewhere.
+tui-confirm-relaunch = Relaunch nudo now? y/n
+# Same, when `$count` unsaved drafts would be lost by relaunching.
+tui-confirm-relaunch-drafts =
+    Relaunch nudo now? { $count ->
+        [one] 1 unsaved draft will be lost
+       *[other] { $count } unsaved drafts will be lost
+    }. y/n
 # Printed on the plain terminal when the update from the TUI failed, before it waits for a key.
 tui-upgrade-press-key = The update did not work. Press any key to go back to nudo.
 # `$status` is how `nudo upgrade` ended.
@@ -1380,6 +1390,12 @@ tui-versions-hint-scroll = ↑↓ scroll · esc close
 tui-versions-hint-copy = u update · y copy · esc close
 # Keys at the foot of the versions dialog when it scrolls and it has a command to copy.
 tui-versions-hint-copy-scroll = ↑↓ scroll · u update · y copy · esc close
+# Keys at the foot of the versions dialog when nudo was updated on disk and everything fits.
+tui-versions-hint-relaunch = r relaunch · esc close
+# Keys at the foot of the versions dialog when nudo was updated on disk and it scrolls.
+tui-versions-hint-relaunch-scroll = ↑↓ scroll · r relaunch · esc close
+# Versions dialog: nudo was updated on disk while this one ran. $version is the new version, such as 0.3.0.
+tui-versions-installed = nudo v{ $version } is already installed on disk. This one is still the old version: relaunch it to use the new one.
 # Versions dialog: title above the command that updates nudo.
 tui-versions-command = To update, run:
 # Versions dialog: the version of the server when nudo is not connected to it.

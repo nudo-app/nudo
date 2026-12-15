@@ -440,6 +440,7 @@ tui-server-older = сервер устарел
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = сервер новее
 tui-update-available = v{ $version }
+tui-update-installed = v{ $version }
 tui-update-installer = запустите установщик ещё раз: { $url }
 tui-update-installers = запустите установщики nudo и nudod ещё раз: { $url }
 tui-project-git = git
@@ -674,6 +675,14 @@ tui-confirm-upgrade-drafts =
         [many] Будет потеряно { $count } несохранённых черновиков
        *[other] Будет потеряно { $count } несохранённого черновика
     }. y/n
+tui-confirm-relaunch = Перезапустить nudo сейчас? y/n
+tui-confirm-relaunch-drafts =
+    Перезапустить nudo сейчас? { $count ->
+        [one] Будет потерян { $count } несохранённый черновик
+        [few] Будет потеряно { $count } несохранённых черновика
+        [many] Будет потеряно { $count } несохранённых черновиков
+       *[other] Будет потеряно { $count } несохранённого черновика
+    }. y/n
 tui-upgrade-press-key = Обновление не удалось. Нажмите любую клавишу, чтобы вернуться в nudo.
 tui-error-upgrade-exited = обновление завершилось с { $status }
 tui-error-upgrade-run = не удаётся запустить { $program }: { $error }
@@ -746,6 +755,9 @@ tui-versions-hint = esc закрыть
 tui-versions-hint-scroll = ↑↓ прокрутка · esc закрыть
 tui-versions-hint-copy = u обновить · y копировать · esc закрыть
 tui-versions-hint-copy-scroll = ↑↓ прокрутка · u обновить · y копировать · esc закрыть
+tui-versions-hint-relaunch = r перезапустить · esc закрыть
+tui-versions-hint-relaunch-scroll = ↑↓ прокрутка · r перезапустить · esc закрыть
+tui-versions-installed = nudo v{ $version } уже установлен на диске. Этот экземпляр всё ещё старой версии: перезапустите его, чтобы использовать новую.
 tui-versions-command = Чтобы обновить, выполните:
 tui-versions-not-connected = нет соединения
 tui-versions-copied = Команда обновления скопирована

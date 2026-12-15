@@ -2020,6 +2020,7 @@ fn all_effects() -> Vec<Effect> {
             Effect::Reload
             | Effect::EditInEditor(_)
             | Effect::Upgrade
+            | Effect::Relaunch
             | Effect::SetDone { .. }
             | Effect::Add { .. }
             | Effect::SetTitle(..)

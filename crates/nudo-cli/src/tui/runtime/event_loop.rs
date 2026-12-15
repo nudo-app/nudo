@@ -17,7 +17,8 @@ use chrono::NaiveDate;
 use nudo_core::model::TaskId;
 use ratatui::crossterm::event::Event;
 
-use super::input_queue::InputQueue;
+use super::exe_watch::{self, ExeWatch};
+use super::input_queue::{InputQueue, Restart};
 use super::late_reply::LateReply;
 use super::live::LiveEvent;
 use super::msg::{Background, BgMsg};
@@ -85,6 +86,9 @@ pub(in crate::tui) trait Io {
     /// Updates nudo and nudod, and starts nudo again in place of this one, opening at `at`.
     /// It returns only when it did not: the update failed, or the new nudo could not start.
     fn upgrade(&mut self, at: &Resume) -> Result<()>;
+    /// Starts nudo again in place of this one, opening at `at`, without updating: the binary
+    /// on disk is already the new one. It returns only when it did not start.
+    fn relaunch(&mut self, at: &Resume) -> Result<()>;
     /// Remembers what the UI keeps between runs: the sidebar, the short ids, the
     /// factory view and the folded tasks.
     fn save_state(&mut self, state: &State);
@@ -285,6 +289,8 @@ pub(in crate::tui) struct Startup<F> {
     pub start_live: F,
     pub theme: Loaded,
     pub terminal: Terminal,
+    /// The binary being watched for an update made by someone else, if it can be.
+    pub exe_watch: Option<ExeWatch>,
 }
 
 /// Runs the TUI until the user leaves.
@@ -299,6 +305,7 @@ pub(in crate::tui) fn event_loop<F: FnOnce(Sender<BgMsg>)>(
         start_live,
         theme,
         terminal,
+        exe_watch,
     } = startup;
     // Sooner than the first wait for keys.
     worker.send_due(app);
@@ -316,6 +323,8 @@ pub(in crate::tui) fn event_loop<F: FnOnce(Sender<BgMsg>)>(
         refocused: false,
         colour_check: COLOUR_CHECK,
         late: LateReply::default(),
+        exe_watch,
+        focused: false,
     };
     while !app.session().quitting() {
         state.save_state(io, app);
@@ -389,6 +398,10 @@ struct LoopState<F> {
     colour_check: Duration,
     /// Holds what may be the start of a late answer of the terminal to its colours.
     late: LateReply,
+    /// The binary this nudo runs from, watched for being replaced.
+    exe_watch: Option<ExeWatch>,
+    /// The focus came back and the binary has not been looked at since.
+    focused: bool,
 }
 
 impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
@@ -457,7 +470,10 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         match msg::read(event, Instant::now(), app.scroll_dragging()) {
             Read::Ignore => {}
             Read::Redraw => self.redraw = true,
-            Read::Focused => self.refocused = true,
+            Read::Focused => {
+                self.refocused = true;
+                self.focused = true;
+            }
             Read::Msg(msg) => {
                 self.redraw = true;
                 self.queue.push(msg, worker, app);
@@ -529,6 +545,10 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
                 self.redraw = true;
                 app.record_update(checked.latest, checked.at);
             }
+            BgMsg::Installed(version) => {
+                self.redraw = true;
+                app.set_installed(version);
+            }
             BgMsg::Settings(settings) => {
                 self.redraw = true;
                 match settings {
@@ -569,6 +589,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         if (refocused || idle) && !io.poll(Duration::ZERO).unwrap_or(true) {
             self.recolour(io, app, !refocused);
         }
+        self.watch_exe();
         self.redraw |= worker.send_due(app);
         let (changed, reload) = app.open_resumed();
         self.redraw |= changed;
@@ -584,8 +605,8 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             self.queue.write_failed(app);
         }
         self.redraw |= self.drain(io, app, worker);
-        if self.queue.upgrade_ready(worker, app) {
-            self.upgrade(io, app);
+        if let Some(restart) = self.queue.upgrade_ready(worker, app) {
+            self.upgrade(io, app, restart);
         }
         if let Some(text) = app.take_clipboard() {
             io.copy(text);
@@ -595,6 +616,21 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         {
             app.set_status(fl!("tui-link-open-failed", error = e.to_string()), true);
             self.redraw = true;
+        }
+    }
+
+    /// Looks at the binary when the focus came back and every minute, and asks it for its
+    /// version if it was replaced.
+    fn watch_exe(&mut self) {
+        let focused = std::mem::take(&mut self.focused);
+        if let Some(watch) = &mut self.exe_watch
+            && let Some(exe) = watch.poll(Instant::now(), focused)
+        {
+            exe_watch::spawn(
+                exe.to_path_buf(),
+                nudo_core::VERSION,
+                self.background.sender(),
+            );
         }
     }
 
@@ -609,15 +645,20 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         worker.write(effect, pending, app);
     }
 
-    /// Updates nudo and nudod and starts nudo again, once the writes before it are safe. What
-    /// the UI remembers is saved first, as the new one reads it. It comes back only if the
-    /// update did not work, and then the session is as it was, drafts included: the error
-    /// goes to the footer.
-    fn upgrade(&mut self, io: &mut impl Io, app: &mut App) {
+    /// Updates nudo and nudod (for `Restart::Upgrade`) and starts nudo again, once the writes
+    /// before it are safe. What the UI remembers is saved first, as the new one reads it. It
+    /// comes back only if that did not work, and then the session is as it was, drafts
+    /// included: the error goes to the footer.
+    fn upgrade(&mut self, io: &mut impl Io, app: &mut App, restart: Restart) {
         self.save_state(io, app);
         // The program that updates must not receive mouse reports.
         io.set_mouse(false);
-        if let Err(e) = io.upgrade(&app.resume_point()) {
+        let at = app.resume_point();
+        let result = match restart {
+            Restart::Upgrade => io.upgrade(&at),
+            Restart::Relaunch => io.relaunch(&at),
+        };
+        if let Err(e) = result {
             app.set_status(e.localized(), true);
         }
         self.redraw = true;

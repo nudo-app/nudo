@@ -30,6 +30,9 @@ pub(in crate::tui) enum BgMsg {
     Settings(Result<Settings, String>),
     /// What the check for a newer version found (ADR 0161).
     Update(Checked),
+    /// The version of the binary on disk, when it was replaced while the TUI ran and is not
+    /// the one running; `None` when it said nothing usable.
+    Installed(Option<String>),
 }
 
 impl From<Response> for BgMsg {
@@ -59,6 +62,12 @@ impl From<Result<Settings, String>> for BgMsg {
 impl From<Checked> for BgMsg {
     fn from(checked: Checked) -> Self {
         Self::Update(checked)
+    }
+}
+
+impl From<Option<String>> for BgMsg {
+    fn from(installed: Option<String>) -> Self {
+        Self::Installed(installed)
     }
 }
 

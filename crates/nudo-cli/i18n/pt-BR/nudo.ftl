@@ -433,6 +433,7 @@ tui-server-older = servidor desatualizado
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = servidor mais novo
 tui-update-available = v{ $version }
+tui-update-installed = v{ $version }
 tui-update-installer = execute o instalador novamente: { $url }
 tui-update-installers = execute os instaladores de nudo e nudod novamente: { $url }
 tui-project-git = git
@@ -661,6 +662,12 @@ tui-confirm-upgrade-drafts =
         [one] 1 rascunho não salvo será perdido
        *[other] { $count } rascunhos não salvos serão perdidos
     }. y/n
+tui-confirm-relaunch = Reiniciar o nudo agora? y/n
+tui-confirm-relaunch-drafts =
+    Reiniciar o nudo agora? { $count ->
+        [one] 1 rascunho não salvo será perdido
+       *[other] { $count } rascunhos não salvos serão perdidos
+    }. y/n
 tui-upgrade-press-key = A atualização não funcionou. Pressione uma tecla para voltar ao nudo.
 tui-error-upgrade-exited = a atualização terminou com { $status }
 tui-error-upgrade-run = não foi possível executar { $program }: { $error }
@@ -733,6 +740,9 @@ tui-versions-hint = esc fechar
 tui-versions-hint-scroll = ↑↓ rolar · esc fechar
 tui-versions-hint-copy = u atualizar · y copiar · esc fechar
 tui-versions-hint-copy-scroll = ↑↓ rolar · u atualizar · y copiar · esc fechar
+tui-versions-hint-relaunch = r reiniciar · esc fechar
+tui-versions-hint-relaunch-scroll = ↑↓ rolar · r reiniciar · esc fechar
+tui-versions-installed = O nudo v{ $version } já está instalado no disco. Este ainda é a versão antiga: reinicie-o para usar a nova.
 tui-versions-command = Para atualizar, execute:
 tui-versions-not-connected = sem conexão
 tui-versions-copied = Comando de atualização copiado
