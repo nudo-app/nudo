@@ -1,6 +1,6 @@
 # 0162. Release notes live in the catalogs and show once in the TUI
 
-- Status: Accepted
+- Status: Accepted; amended by 0170
 - Date: 2026-12-14
 
 ## Context
