@@ -48,6 +48,12 @@ pub fn clean(text: &str) -> Option<Version> {
     Some(version)
 }
 
+/// A version as people see it: without the `v` or the `+build` a build adds, keeping a
+/// pre-release. What cannot be read is returned as it came.
+pub fn shown(version: &str) -> String {
+    clean(version).map_or_else(|| version.to_string(), |version| version.to_string())
+}
+
 /// Whether `latest` is a newer release than `current`. A pre-release is never newer than
 /// the same version's release, and what cannot be read is not newer.
 pub fn is_newer(latest: &str, current: &str) -> bool {
@@ -85,6 +91,14 @@ mod tests {
         assert!(!is_newer("0.3.0-rc.1", "0.2.0"), "a pre-release");
         assert!(!is_newer("nonsense", "0.2.0"));
         assert!(!is_newer("", "0.2.0"));
+    }
+
+    #[test]
+    fn a_version_is_shown_without_its_build() {
+        assert_eq!(shown("0.2.0+abc1234"), "0.2.0");
+        assert_eq!(shown("0.3.0-rc.1+abc"), "0.3.0-rc.1");
+        assert_eq!(shown("0.2.0"), "0.2.0");
+        assert_eq!(shown("dev"), "dev");
     }
 
     #[test]

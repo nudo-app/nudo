@@ -125,10 +125,9 @@ fn framed(screen: &str, width: u16) -> String {
 /// version shows: whole, or cut by a popup over the sidebar. Only padding follows the
 /// version on its row, so the row comes out the same for any version and commit.
 fn mask_version(screen: &str) -> String {
-    let version = format!("v{}", nudo_core::VERSION);
-    let semver = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let version = format!("v{}", nudo_core::SEMVER);
     let mask_row = |row: &str| {
-        let Some(at) = row.find(&semver) else {
+        let Some(at) = row.find(&version) else {
             return row.to_string();
         };
         // The characters that match are the version's, all ASCII: one byte each.

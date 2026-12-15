@@ -29,7 +29,22 @@ pub use store::Store;
 /// build knows it, like `0.1.0+8eb107d`. See `build.rs`.
 pub const VERSION: &str = env!("NUDO_VERSION");
 
+/// The workspace's semver, without the commit: `0.1.0`, or `0.1.0-rc.1` for a pre-release.
+/// What the TUI shows as the version of this build (ADR 0169).
+pub const SEMVER: &str = env!("CARGO_PKG_VERSION");
+
 /// Name of this machine, used to record where each project lives on disk.
 pub fn machine_name() -> String {
     gethostname::gethostname().to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SEMVER, VERSION};
+
+    #[test]
+    fn the_semver_is_the_version_without_its_build() {
+        assert!(VERSION.starts_with(SEMVER), "{VERSION} {SEMVER}");
+        assert!(!SEMVER.contains('+'), "{SEMVER}");
+    }
 }

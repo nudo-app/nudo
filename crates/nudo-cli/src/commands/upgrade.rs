@@ -16,7 +16,7 @@ use crate::client::Client;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::install_channel::{self, Channel, Os};
-use crate::latest_release::{self, clean, is_newer};
+use crate::latest_release::{self, clean, is_newer, shown};
 use crate::output::{self, JsonLayout, JsonOutput};
 use crate::upgrade::plan::{self, Inputs, Step};
 use crate::upgrade::run::{self, Restart};
@@ -267,11 +267,6 @@ impl Outcome {
             ..Self::unchanged(channel, current, latest)
         }
     }
-}
-
-/// `X.Y.Z` of a version, without the commit a build adds.
-fn shown(version: &str) -> String {
-    clean(version).map_or_else(|| version.to_string(), |version| version.to_string())
 }
 
 fn say(out: &mut impl Write, text: &str) {

@@ -1,6 +1,6 @@
 # 0163. Version details live in a dialog
 
-- Status: Accepted; amends 0161, extends 0051, amended by 0167
+- Status: Accepted; amends 0161, extends 0051, amended by 0167 and 0169
 - Date: 2026-12-15
 
 ## Context

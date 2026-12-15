@@ -5,7 +5,7 @@
 use std::cmp::Ordering;
 
 use super::update::Update;
-use crate::latest_release::clean;
+use crate::latest_release::{clean, shown};
 
 /// What updates nudo and nudod, whichever way they were installed.
 pub const UPGRADE_COMMAND: &str = "nudo upgrade";
@@ -39,7 +39,8 @@ pub enum Mismatch {
 /// The version of a program and the newer one that is known, if any.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
-    /// The version running; `None` when it is not known.
+    /// The version running, as `X.Y.Z[-pre]` without the build (ADR 0169); `None` when it is
+    /// not known.
     pub running: Option<String>,
     /// A newer release.
     pub newer: Option<String>,
@@ -69,11 +70,11 @@ impl Report {
             || matches!(mismatch, Mismatch::ServerOlderLocal | Mismatch::ServerNewer);
         Self {
             nudo: Row {
-                running: Some(nudo.to_owned()),
+                running: Some(shown(nudo)),
                 newer: nudo_newer,
             },
             nudod: Row {
-                running: server.map(|s| s.version.clone()),
+                running: server.map(|s| shown(&s.version)),
                 newer: nudod_newer,
             },
             mismatch,
@@ -163,11 +164,28 @@ mod tests {
     }
 
     #[test]
+    fn the_build_is_not_shown_and_does_not_make_the_versions_differ() {
+        let info = server(API, "0.2.0+def5678");
+        let report = report(Some(&info), true, "");
+        assert_eq!(report.nudo.running.as_deref(), Some("0.2.0"));
+        assert_eq!(report.nudod.running.as_deref(), Some("0.2.0"));
+        assert_eq!(report.mismatch, Mismatch::None);
+    }
+
+    #[test]
+    fn a_pre_release_keeps_its_suffix() {
+        let info = server(API, "0.3.0-rc.1+abc");
+        let report = super::Report::new("0.3.0-rc.1+abc", Some(&info), true, &update(""));
+        assert_eq!(report.nudo.running.as_deref(), Some("0.3.0-rc.1"));
+        assert_eq!(report.nudod.running.as_deref(), Some("0.3.0-rc.1"));
+    }
+
+    #[test]
     fn without_a_connection_the_server_is_unknown() {
         let report = report(None, true, "");
         assert_eq!(report.mismatch, Mismatch::Unknown);
         assert_eq!(report.nudod.running, None);
-        assert_eq!(report.nudo.running.as_deref(), Some("0.2.0+abc1234"));
+        assert_eq!(report.nudo.running.as_deref(), Some("0.2.0"));
     }
 
     #[test]

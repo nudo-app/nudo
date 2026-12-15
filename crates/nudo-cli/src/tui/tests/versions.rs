@@ -39,7 +39,7 @@ fn v_opens_it_with_or_without_a_notice_and_esc_closes_it() {
     let screen = f.screen();
     assert!(screen.contains("Versions"), "{screen}");
     assert!(
-        screen.contains(&format!("nudo   v{}", nudo_core::VERSION)),
+        screen.contains(&format!("nudo   v{}", nudo_core::SEMVER)),
         "{screen}"
     );
     assert!(!screen.contains("To update"), "{screen}");
