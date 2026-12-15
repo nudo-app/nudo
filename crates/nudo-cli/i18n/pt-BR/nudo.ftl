@@ -358,6 +358,7 @@ tui-section-more = mais { $count }
 ## TUI: list
 
 tui-empty-list = Nada aqui. Pressione a para adicionar uma tarefa.
+tui-empty-factory = Nada na fábrica.
 tui-empty-search = Nenhuma tarefa corresponde à busca.
 tui-loading = Carregando…
 tui-start-retry = Pressione r para tentar de novo ou q para sair.

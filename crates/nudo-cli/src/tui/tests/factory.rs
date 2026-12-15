@@ -42,14 +42,12 @@ fn button(app: &App, which: HeaderButton) -> Option<(u16, u16)> {
 }
 
 #[test]
-fn the_factory_always_shows_the_six_stages_with_zero() {
+fn an_empty_factory_shows_only_the_completed_section() {
     let mut f = fixture();
     assert_eq!(f.press(KeyCode::Char('f')), None);
     assert!(f.app.list().factory());
-    assert_eq!(
-        counts(&f.app),
-        StageId::FLOW.iter().map(|s| (*s, 0)).collect::<Vec<_>>()
-    );
+    assert!(counts(&f.app).is_empty(), "no stage has a task");
+    assert_eq!(sections(&f.app), [(SectionKey::FactoryDone, 0)]);
     assert!(titles(&f.app).is_empty(), "no task has a stage");
     assert!(status(&f.app).is_some_and(|s| s.contains("Factory")));
     // Back to the usual list.
@@ -76,9 +74,11 @@ fn tasks_go_in_their_stage_in_the_order_of_the_flow_and_those_without_one_stay_o
     );
     f.press(KeyCode::Char('f'));
     let counts = counts(&f.app);
-    assert_eq!(counts[0], (StageId::OPEN, 1));
-    assert_eq!(counts[4], (StageId::IN_PROGRESS, 2));
-    assert_eq!(counts.len(), 6);
+    assert_eq!(
+        counts,
+        [(StageId::OPEN, 1), (StageId::IN_PROGRESS, 2)],
+        "only the stages with a task"
+    );
     // `due today` has a subtask that is in no stage: it is out, with no parent to nest under.
     assert!(!titles(&f.app).contains(&"a subtask".to_string()));
     assert!(!titles(&f.app).contains(&"someday".to_string()));
@@ -167,8 +167,7 @@ fn a_subtask_nests_only_under_a_parent_in_the_same_stage() {
     stage_tasks(&mut f.app, &[(f.child, StageId::READY)]);
     assert_eq!(titles(&f.app), ["a subtask", "due today"]);
     let counts = counts(&f.app);
-    assert_eq!(counts[3], (StageId::READY, 1));
-    assert_eq!(counts[4], (StageId::IN_PROGRESS, 1));
+    assert_eq!(counts, [(StageId::READY, 1), (StageId::IN_PROGRESS, 1)]);
 }
 
 #[test]
@@ -178,7 +177,7 @@ fn unknown_shows_last_and_only_when_a_task_has_it() {
     assert!(counts(&f.app).iter().all(|(s, _)| *s != StageId::UNKNOWN));
     stage_tasks(&mut f.app, &[(f.later, StageId::UNKNOWN)]);
     assert_eq!(counts(&f.app).last(), Some(&(StageId::UNKNOWN, 1)));
-    assert_eq!(counts(&f.app).len(), 7);
+    assert_eq!(counts(&f.app).len(), 1);
 }
 
 #[test]
@@ -190,23 +189,23 @@ fn the_counters_count_after_the_label_filter() {
     );
     give_labels(&mut f.app, f.late, &[("bug", "ff0000")]);
     f.press(KeyCode::Char('f'));
-    assert_eq!(counts(&f.app)[3], (StageId::READY, 2));
+    assert_eq!(counts(&f.app), [(StageId::READY, 2)]);
     f.press(KeyCode::Char('l'));
     type_text(&mut f.app, "bug");
     f.press(KeyCode::Down);
     f.press(KeyCode::Tab);
     f.press(KeyCode::Enter);
-    assert_eq!(counts(&f.app)[3], (StageId::READY, 1));
-    assert_eq!(counts(&f.app)[0], (StageId::OPEN, 0));
+    assert_eq!(counts(&f.app), [(StageId::READY, 1)]);
 }
 
 #[test]
-fn the_selection_walks_the_empty_headers_and_folding_one_changes_nothing_else() {
+fn the_selection_walks_the_empty_header_and_folding_it_changes_nothing_else() {
     let mut f = fixture();
+    stage_tasks(&mut f.app, &[(f.today, StageId::IN_PROGRESS)]);
     f.press(KeyCode::Char('f'));
-    assert_eq!(f.app.list().selected(), 0);
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
     f.press(KeyCode::Down);
-    assert_eq!(f.app.list().selected(), 1);
+    assert_eq!(f.app.list().selected(), 2, "the empty Completed header");
     let before = f.app.rows().len();
     f.press(KeyCode::Enter);
     assert_eq!(
@@ -385,15 +384,23 @@ fn the_factory_is_remembered_by_the_app_and_loading_wins_over_the_headers() {
     f.app.set_load_state(LoadState::Loading);
     let screen = render(&mut f.app, 100, 20);
     assert!(screen.contains("Loading"), "{screen}");
-    assert!(!screen.contains("open  0"), "{screen}");
+    assert!(!screen.contains("Completed"), "{screen}");
     f.app.set_load_state(LoadState::Ready);
     let screen = render(&mut f.app, 100, 20);
-    assert!(screen.contains("open  0"), "{screen}");
+    assert!(screen.contains("Completed"), "{screen}");
 }
 
 #[test]
 fn every_header_has_the_same_neutral_color() {
     let mut f = fixture();
+    stage_tasks(
+        &mut f.app,
+        &[
+            (f.late, StageId::OPEN),
+            (f.today, StageId::IN_PROGRESS),
+            (f.later, StageId::NEEDS_INPUT),
+        ],
+    );
     f.press(KeyCode::Char('f'));
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
     draw(&mut terminal, &mut f.app);
@@ -578,6 +585,17 @@ fn section_titles(app: &App) -> Vec<String> {
         .collect()
 }
 
+/// Adds a task in each of `stages` to `project`, as the stages need a task to show.
+fn fill(app: &mut App, project: ProjectId, stages: &[&str]) {
+    let mut tasks = app.data().tasks().to_vec();
+    for id in stages {
+        let mut added = task(&format!("{id} task"), project, None, None);
+        added.stage = Some(StageId::parse(id).unwrap());
+        tasks.push(added);
+    }
+    set_tasks(app, tasks);
+}
+
 fn stage_ids(app: &App) -> Vec<String> {
     counts(app)
         .into_iter()
@@ -618,6 +636,8 @@ fn the_sections_are_the_union_of_the_visible_projects_stages_in_sidebar_order() 
         &mut f.app,
         &[("Inbox", mandatory), ("nudo", nudo), ("other", other)],
     );
+    fill(&mut f.app, f.nudo, &["open", "needs-input", "qa", "ready"]);
+    fill(&mut f.app, f.other, &["open", "needs-input", "planning"]);
     f.app.open_view(View::All);
     f.press(KeyCode::Char('f'));
     assert_eq!(
@@ -655,6 +675,7 @@ fn a_stage_no_visible_project_has_follows_the_union_and_unknown_is_last() {
         &mut f.app,
         &[(f.late, StageId::UNKNOWN), (f.today, zeta), (f.later, qa)],
     );
+    fill(&mut f.app, f.nudo, &["open", "needs-input"]);
     f.app.open_view(View::All);
     f.press(KeyCode::Char('f'));
     assert_eq!(
@@ -679,6 +700,7 @@ fn the_first_project_to_have_a_stage_names_it() {
             ("other", second),
         ],
     );
+    fill(&mut f.app, f.nudo, &["open", "needs-input"]);
     f.app.open_view(View::All);
     f.press(KeyCode::Char('f'));
     // The first project's definition wins whole: its `needs-input` has no name, so the
@@ -810,4 +832,75 @@ fn the_pill_of_a_task_takes_the_name_of_its_project_and_a_stage_that_blinks_wake
     // Without the stage in the project, nothing blinks.
     set_stages(&mut f.app, &[("nudo", StageDef::MANDATORY.to_vec())]);
     assert!(f.app.blink_wait(now).is_none());
+}
+
+#[test]
+fn a_stage_that_empties_goes_and_comes_back_in_its_place() {
+    let mut f = fixture();
+    stage_tasks(
+        &mut f.app,
+        &[
+            (f.late, StageId::OPEN),
+            (f.today, StageId::IN_PROGRESS),
+            (f.later, StageId::READY),
+        ],
+    );
+    f.press(KeyCode::Char('f'));
+    assert_eq!(stage_ids(&f.app), ["open", "ready", "in-progress"]);
+    complete_from(&mut f.app, &[(f.later, Some(StageId::READY), "2026-10-19")]);
+    assert_eq!(stage_ids(&f.app), ["open", "in-progress"]);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let reopened = tasks.iter_mut().find(|t| t.id == f.later).unwrap();
+    reopened.completed_at = None;
+    reopened.stage = Some(StageId::READY);
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(stage_ids(&f.app), ["open", "ready", "in-progress"]);
+}
+
+#[test]
+fn a_single_stage_keeps_its_header_with_c_hidden() {
+    let mut f = fixture();
+    f.show_done(CompletedFilter::Hidden);
+    stage_tasks(&mut f.app, &[(f.today, StageId::IN_PROGRESS)]);
+    f.press(KeyCode::Char('f'));
+    assert_eq!(counts(&f.app), [(StageId::IN_PROGRESS, 1)]);
+    assert_eq!(done_section(&f.app), None);
+    assert_eq!(titles(&f.app), ["due today"]);
+}
+
+#[test]
+fn the_completed_section_alone_keeps_its_header() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('f'));
+    assert_eq!(sections(&f.app), [(SectionKey::FactoryDone, 0)]);
+    assert!(f.app.rows().len() == 1, "just the header");
+}
+
+#[test]
+fn a_stage_the_label_filter_empties_is_hidden() {
+    let mut f = fixture();
+    stage_tasks(
+        &mut f.app,
+        &[(f.late, StageId::OPEN), (f.later, StageId::READY)],
+    );
+    give_labels(&mut f.app, f.late, &[("bug", "ff0000")]);
+    f.press(KeyCode::Char('f'));
+    assert_eq!(stage_ids(&f.app), ["open", "ready"]);
+    f.press(KeyCode::Char('l'));
+    type_text(&mut f.app, "bug");
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Tab);
+    f.press(KeyCode::Enter);
+    assert_eq!(stage_ids(&f.app), ["open"]);
+}
+
+#[test]
+fn an_empty_factory_says_so_and_does_not_offer_to_add_a_task() {
+    let mut f = fixture();
+    f.show_done(CompletedFilter::Hidden);
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.app.rows(), []);
+    let screen = render(&mut f.app, 100, 20);
+    assert!(screen.contains("Nothing in the factory."), "{screen}");
+    assert!(!screen.contains("Press a"), "{screen}");
 }

@@ -28,7 +28,7 @@ use dim::{dim_around, dim_behind, dim_behind_except};
 use footer::{Footer, FooterProps};
 use header::{Header, HeaderProps};
 use header_filter::FilterProps;
-use list::TaskList;
+use list::{Narrowed, TaskList};
 use panel::PanelProps;
 use panels::Panels;
 use row_layout::{RowContext, TaskSource};
@@ -184,7 +184,11 @@ fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: 
         context: row_context(app),
         selected: app.list().selected(),
         show_selection: app.has_selection() && draft.is_none(),
-        searching: app.search_active(),
+        narrowed_by: match (app.search_active(), app.list().factory()) {
+            (true, _) => Narrowed::Search,
+            (false, true) => Narrowed::Factory,
+            (false, false) => Narrowed::Nothing,
+        },
         free: app.scroll().list_free,
         selection: app.list_selection(),
         draft,

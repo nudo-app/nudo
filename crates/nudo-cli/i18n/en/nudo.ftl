@@ -701,6 +701,9 @@ tui-section-more = { $count } more
 # Centered in the task list when the view has no tasks. `a` is the key that adds one, and
 # stays.
 tui-empty-list = Nothing here. Press a to add a task.
+# Centered in the task list when the factory view has no tasks. It adds none, so it does
+# not say to press a.
+tui-empty-factory = Nothing in the factory.
 # Centered in the task list when a search finds nothing.
 tui-empty-search = No tasks match the search.
 # Centered in the task list while the tasks load.

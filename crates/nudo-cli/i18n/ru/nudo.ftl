@@ -365,6 +365,7 @@ tui-section-more = ещё { $count }
 ## TUI: list
 
 tui-empty-list = Здесь пусто. Нажмите a, чтобы добавить задачу.
+tui-empty-factory = На фабрике ничего нет.
 tui-empty-search = Нет задач, соответствующих поиску.
 tui-loading = Загрузка…
 tui-start-retry = Нажмите r, чтобы повторить, или q, чтобы выйти.
