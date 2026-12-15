@@ -16,7 +16,7 @@ use super::Outcome;
 use super::help::HelpScroll;
 use super::panel::{PAD, PANEL_WIDTH, Panel, PanelAreas};
 use crate::tui::shared::keymap::{self, Action, PAGE_LINES};
-use crate::tui::shared::text::{to_u16, wrap};
+use crate::tui::shared::text::{to_u16, wrap, wrap_spaced};
 use crate::tui::shared::theme::Theme;
 use crate::tui::shared::versions::{Mismatch, Report, Row};
 
@@ -126,16 +126,19 @@ impl Versions {
             self.pick = None;
             return self.report.command.clone().map(Copied::Command);
         }
-        let rows = wrap(self.report.command.as_deref()?, width);
-        let part: Vec<String> = rows
-            .iter()
-            .enumerate()
-            .filter_map(|(i, row)| {
-                let (from, to) = pick.columns(i)?;
-                Some(slice(row, from, to))
-            })
-            .collect();
-        let part = part.join(" ");
+        // A row that follows a break between words goes after a space; one that follows a word
+        // cut where it overflowed goes right after it.
+        let rows = wrap_spaced(self.report.command.as_deref()?, width);
+        let mut part = String::new();
+        for (i, (row, after_space)) in rows.iter().enumerate() {
+            let Some((from, to)) = pick.columns(i) else {
+                continue;
+            };
+            if *after_space && !part.is_empty() {
+                part.push(' ');
+            }
+            part.push_str(&slice(row, from, to));
+        }
         (!part.trim().is_empty()).then_some(Copied::Part(part))
     }
 
@@ -428,6 +431,22 @@ mod tests {
         v.press(0, 2);
         v.drag(1, 1);
         assert_eq!(v.release(5), Some(Copied::Part("aa bb".into())));
+    }
+
+    #[test]
+    fn a_drag_across_a_word_cut_by_the_wrap_copies_it_unbroken() {
+        let url = "https://github.com/nudo-app/nudo/releases/latest/download/nudo-installer.sh";
+        let command = format!("run the installer again: {url}");
+        let mut v = Versions::new(report(Mismatch::None, Some(&command)));
+        let width = 30;
+        let rows = wrap_spaced(&command, width);
+        assert!(
+            rows.iter()
+                .any(|(_, after_space)| !after_space && rows.len() > 2)
+        );
+        v.press(0, 0);
+        v.drag(rows.len() - 1, usize::MAX / 2);
+        assert_eq!(v.release(width), Some(Copied::Part(command)));
     }
 
     #[test]

@@ -158,12 +158,20 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     if app.modal().dims_behind() {
         // The notice that the versions dialog copied its command stays at full strength:
         // the dialog is where the user is looking, and it has no room for it.
-        let notice = (matches!(app.modal(), Modal::Versions(_)) && app.chrome().status().is_some())
+        let notice = (matches!(app.modal(), Modal::Versions(_)) && copied_notice(app))
             .then_some(footer_area);
         dim_behind_except(frame.buffer_mut(), screen, notice, theme);
     }
     popup::draw_popup(frame, app, screen, preview, &mut map);
     map
+}
+
+/// Whether the footer says that the versions dialog copied something.
+fn copied_notice(app: &App) -> bool {
+    app.chrome().status().is_some_and(|status| {
+        !status.error
+            && [fl!("tui-versions-copied"), fl!("tui-versions-copied-part")].contains(&status.text)
+    })
 }
 
 /// The sidebar in `area`, `framed` beside the list, and where it drew its views and its
