@@ -26,14 +26,14 @@ glow = { dark = [231, 195, 159, 123, 87], light = [17, 19, 21, 27, 33] }
 # shows 24-bit colour. Without one: `fallback` with 24-bit colour, else `fallback_256`, else
 # `fallback` mapped to the 256-colour palette. `fallback_fg` is the text of a pill then, for
 # the pills that do not pick black or white by contrast (done).
-# The surfaces of a row sit at least 0.06 apart: done pill, selection, highlight, faint
+# The surfaces of a row sit at least 0.04 apart: done pill, selection, highlight, faint
 # pill, quiet pill. `comment_selected` is not a row's: it lies under the text of a comment
 # in the detail, so it stays well below them.
 
 [surfaces.selection]
-amount = 0.14
-fallback = { dark = "#3a3f4a", light = "#dadee6" }
-fallback_256 = { dark = 238, light = 252 }
+amount = { dark = 0.10, light = 0.14 }
+fallback = { dark = "#34363c", light = "#dadee6" }
+fallback_256 = { dark = 237, light = 252 }
 
 # A row whose task just changed elsewhere, further than the selection.
 [surfaces.highlight]
@@ -52,7 +52,7 @@ fallback_256 = "darkgray"
 
 # The pill of a completed task, the closest to the row background.
 [surfaces.pill_done]
-amount = 0.08
+amount = { dark = 0.06, light = 0.08 }
 fallback_256 = { dark = 236, light = 254 }
 fallback_fg = { dark = 244, light = 245 }
 

@@ -172,7 +172,7 @@ What follows, good and bad, including what is not built yet.
 | [0126](0126-the-preparing-stage-is-called-planning.md) | The preparing stage is called planning | 2026-12-11 | Accepted; amends 0112 |
 | [0127](0127-the-icons-row-can-go-back-to-automatic.md) | The icons row can go back to automatic | 2026-12-11 | Accepted; amends 0087 and 0109 |
 | [0128](0128-the-factory-view-shows-only-where-there-is-a-factory.md) | The factory view shows only where there is a factory | 2026-12-11 | Accepted; amends 0097 |
-| [0129](0129-a-surface-amount-can-differ-with-the-mode.md) | A surface's amount can differ with the mode | 2026-12-11 | Accepted; amends 0045 |
+| [0129](0129-a-surface-amount-can-differ-with-the-mode.md) | A surface's amount can differ with the mode | 2026-12-11 | Accepted; amends 0045; amended by 0165 |
 | [0130](0130-every-footer-input-takes-the-mouse.md) | Every input in the footer takes the mouse | 2026-12-12 | Accepted, amended by 0138 and 0151; amends 0042 and 0086 |
 | [0131](0131-the-factory-views-completed-section-follows-c.md) | The factory view's completed section follows `c` | 2026-12-12 | Accepted; amends 0097 and 0099 |
 | [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) | The embedded themes include a catalog of twenty, generated from their sources | 2026-12-12 | Accepted; amends 0045; §6 amended in place |
@@ -208,4 +208,5 @@ What follows, good and bad, including what is not built yet.
 | [0162](0162-release-notes-live-in-the-catalogs-and-show-once-in-the-tui.md) | Release notes live in the catalogs and show once in the TUI | 2026-12-14 | Accepted |
 | [0163](0163-version-details-live-in-a-dialog.md) | Version details live in a dialog | 2026-12-15 | Accepted; amends 0161, extends 0051 |
 | [0164](0164-the-factory-view-hides-empty-stages.md) | The factory view hides empty stages | 2026-12-15 | Accepted; amends 0097 |
+| [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md) | The catalog's selection comes from the background and code is readable on it | 2026-12-15 | Accepted; amends 0132, 0129 |
 | [0166](0166-eighteen-fixed-colour-pairs-in-the-stage-picker.md) | Eighteen fixed colour pairs in the stage picker | 2026-12-15 | Accepted; amends 0146 and 0137 |

@@ -8,7 +8,7 @@ use nudo_core::model::Rgb;
 use serde::Deserialize;
 
 use super::sheet::Sheet;
-use crate::theme::{default_styles, mix, nearest_256};
+use crate::theme::{default_styles, mix, nearest_256, xterm_rgb};
 
 /// The least APCA contrast (Lc) a colour of the text must have on the theme's background; the
 /// same 45 the text of a label has.
@@ -63,8 +63,28 @@ pub(super) fn floor(sheet: &Sheet, min: f64) -> f64 {
 /// least mix of the colour itself with white (on a dark background) or black (on a light one)
 /// that reaches it, so it keeps its hue.
 pub(super) fn legible(colour: Rgb, sheet: &Sheet, min: f64) -> Rgb {
+    legible_on(colour, sheet, min, &[sheet.background])
+}
+
+/// The selection of a theme: its background moved by the default theme's amount for the mode.
+pub(super) fn selection(sheet: &Sheet) -> Rgb {
+    let light = is_light(sheet.background);
+    let amount = default_styles(light).surfaces.selection.amount;
+    blend(
+        sheet.background,
+        if light { Rgb::BLACK } else { Rgb::WHITE },
+        amount,
+    )
+}
+
+/// Like [`legible`], but the contrast must be reached on every one of `backgrounds`.
+fn legible_on(colour: Rgb, sheet: &Sheet, min: f64, backgrounds: &[Rgb]) -> Rgb {
     let min = floor(sheet, min);
-    let reaches = |c: Rgb| apca_contrast(c, sheet.background).abs() >= min;
+    let reaches = |c: Rgb| {
+        backgrounds
+            .iter()
+            .all(|&background| apca_contrast(c, background).abs() >= min)
+    };
     if reaches(colour) {
         return colour;
     }
@@ -77,6 +97,18 @@ pub(super) fn legible(colour: Rgb, sheet: &Sheet, min: f64) -> Rgb {
         .map(|step| blend(colour, target, f32::from(step) / 20.0))
         .find(|&c| reaches(c))
         .unwrap_or(target)
+}
+
+/// `code`, the colour of inline code: legible on the background and on the selection (the row
+/// the cursor is on), by the least mix with white or black that reaches [`DIM_MIN`] there.
+pub(super) fn code_legible(colour: Rgb, sheet: &Sheet) -> Rgb {
+    let on_text = legible(colour, sheet, TEXT_MIN);
+    legible_on(
+        on_text,
+        sheet,
+        DIM_MIN,
+        &[sheet.background, selection(sheet)],
+    )
 }
 
 /// Whether a background is light: the mean of its channels is past the middle.
@@ -126,25 +158,75 @@ fn header(entry: &Entry) -> String {
     )
 }
 
-/// The `[surfaces.*]` tables: the selection is the sheet's, the others are the background
-/// moved by the default theme's amount for the mode.
+/// The `[surfaces.*]` tables: the background moved by the default theme's amount for the mode.
 fn surfaces(light: bool, sheet: &Sheet) -> String {
     let s = default_styles(light).surfaces;
     let target = if light { Rgb::BLACK } else { Rgb::WHITE };
     let mut out = String::new();
     for (name, surface) in s.named() {
-        let fallback = if name == "selection" {
-            sheet.selection
+        let fallback = blend(sheet.background, target, surface.amount);
+        let index = if name == "selection" {
+            selection_256(light, sheet)
         } else {
-            blend(sheet.background, target, surface.amount)
+            nearest_256(fallback)
         };
         let _ = write!(
             out,
-            "\n[surfaces.{name}]\nfallback = \"#{fallback}\"\nfallback_256 = {}\n",
-            nearest_256(fallback)
+            "\n[surfaces.{name}]\nfallback = \"#{fallback}\"\nfallback_256 = {index}\n"
         );
     }
     out
+}
+
+/// The 256-colour index of a surface of the default theme, as the generator writes it.
+fn surface_256(light: bool, sheet: &Sheet, name: &str) -> u8 {
+    let target = if light { Rgb::BLACK } else { Rgb::WHITE };
+    let surface = default_styles(light)
+        .surfaces
+        .named()
+        .into_iter()
+        .find_map(|(n, surface)| (n == name).then_some(surface))
+        .unwrap_or_else(|| panic!("no surface {name}"));
+    nearest_256(blend(sheet.background, target, surface.amount))
+}
+
+/// `fallback_256` of the selection: the nearest index to its colour, unless that is also the
+/// popup's or the done pill's (the selected row would vanish in a picker and under a done
+/// pill without 24-bit colour); then the nearest one that is further from the background
+/// than both.
+pub(super) fn selection_256(light: bool, sheet: &Sheet) -> u8 {
+    let target = if light { Rgb::BLACK } else { Rgb::WHITE };
+    let ideal = blend(
+        sheet.background,
+        target,
+        default_styles(light).surfaces.selection.amount,
+    );
+    let taken = [
+        surface_256(light, sheet, "popup"),
+        surface_256(light, sheet, "pill_done"),
+    ];
+    let nearest = nearest_256(ideal);
+    if !taken.contains(&nearest) {
+        return nearest;
+    }
+    // Brightness grows away from a dark background and shrinks away from a light one.
+    let away = |index: u8| {
+        let [r, g, b] = xterm_rgb(index).channels().map(i32::from);
+        let sum = r + g + b;
+        if light { -sum } else { sum }
+    };
+    let beyond = taken.map(away).into_iter().max().unwrap_or(0);
+    let dist = |index: u8| {
+        let (a, b) = (xterm_rgb(index).channels(), ideal.channels());
+        a.into_iter()
+            .zip(b)
+            .map(|(x, y)| u32::from(x.abs_diff(y)).pow(2))
+            .sum::<u32>()
+    };
+    (16u8..=255)
+        .filter(|&i| away(i) > beyond)
+        .min_by_key(|&i| dist(i))
+        .unwrap_or(nearest)
 }
 
 /// The `[tones]` table: the sheet's ANSI colours 1 to 6 and 9 to 14, as legible as the text.
@@ -199,7 +281,7 @@ pub(super) fn theme_toml(entry: &Entry, sheet: &Sheet) -> String {
          code = {{ fg = \"#{}\" }}\n\n[syntax]\nkeyword = {{ fg = \"#{}\" }}\n\
          string = {{ fg = \"#{}\" }}\nnumber = {{ fg = \"#{}\" }}\ntype = {{ fg = \"#{}\" }}\n\
          operator = {{ fg = \"#{}\" }}\n",
-        text(13),
+        code_legible(sheet.palette[13], sheet),
         text(4),
         text(2),
         text(3),
@@ -224,7 +306,6 @@ fn solarized_like() -> Sheet {
         palette: [Rgb::BLACK; 16],
         background: Rgb::new(0, 0x2b, 0x36),
         foreground: Rgb::new(0xfd, 0xf6, 0xe3),
-        selection: Rgb::new(0, 0x2b, 0x36),
     }
 }
 

@@ -33,7 +33,7 @@ bright_magenta = "#f2a4db"
 bright_cyan = "#5abfb5"
 
 [surfaces.selection]
-fallback = "#44495d"
+fallback = "#454859"
 fallback_256 = 239
 
 [surfaces.highlight]
@@ -49,7 +49,7 @@ fallback = "#666976"
 fallback_256 = 242
 
 [surfaces.pill_done]
-fallback = "#414455"
+fallback = "#3c4051"
 fallback_256 = 238
 
 [surfaces.separator]
