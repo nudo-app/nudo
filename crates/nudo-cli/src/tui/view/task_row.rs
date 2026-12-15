@@ -15,10 +15,10 @@ use crate::tui::app::select::TextRow;
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::anim::BlinkPhase;
+use crate::tui::shared::markdown_inline;
 use crate::tui::shared::text::{Join, wrap_spans_spaced_hanging};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
-use crate::tui::view::markdown_inline;
 use crate::tui::view::task_tree::{Branch, gutter};
 
 /// The mark of a section whose tasks show.

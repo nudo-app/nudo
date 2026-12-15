@@ -9,6 +9,7 @@ pub(in crate::tui) mod keymap;
 pub(in crate::tui) mod layout;
 pub(in crate::tui) mod links;
 pub(in crate::tui) mod live;
+pub(in crate::tui) mod markdown_inline;
 pub(in crate::tui) mod msg;
 pub(in crate::tui) mod news;
 pub(in crate::tui) mod pill;

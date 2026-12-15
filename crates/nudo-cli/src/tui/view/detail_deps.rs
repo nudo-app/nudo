@@ -12,10 +12,10 @@ use ratatui::text::Span;
 use super::detail::DetailPane;
 use super::detail_table::{Entry, FieldCell, Value};
 use super::icons;
-use super::markdown_inline;
 use crate::tui::app::frame_map::DetailButton;
 use crate::tui::app::{App, DetailItem};
 use crate::tui::shared::links::TaskRefs;
+use crate::tui::shared::markdown_inline;
 
 /// A task at the other end of a dependency that the TUI has not loaded, with the name of
 /// its project.

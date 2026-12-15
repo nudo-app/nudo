@@ -3,8 +3,8 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
+use crate::tui::shared::markdown_inline;
 use crate::tui::shared::theme::Theme;
-use crate::tui::view::markdown_inline;
 
 use nudo_core::model::{Comment, CommentId, ProjectPath};
 

@@ -31,10 +31,10 @@ use super::detail_fields::{
 use super::detail_remotes::remote_cell;
 use super::hyperlink::Hyperlink;
 use super::icons;
-use super::markdown_inline;
 use super::pills::{AUTO_MARK, stage_in};
 use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::DetailButton;
+use crate::tui::shared::markdown_inline;
 use crate::tui::shared::text::Join;
 use crate::tui::shared::theme::Theme;
 use crate::width::pad_to_width;

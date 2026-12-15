@@ -34,9 +34,10 @@ use crate::tui::app::{CommentAnchor, DetailItem, Input};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::links::TaskRefs;
+use crate::tui::shared::markdown_inline;
 use crate::tui::shared::text::{Join, wrap_spans_spaced};
 use crate::tui::shared::theme::Theme;
-use crate::tui::view::{markdown_cache, markdown_inline};
+use crate::tui::view::markdown_cache;
 
 /// Width of a field's label column in the task detail.
 pub(in crate::tui) const LABEL_WIDTH: usize = 9;

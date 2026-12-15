@@ -14,11 +14,11 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::{Row, SectionKey};
 use crate::tui::shared::anim::BlinkPhase;
+use crate::tui::shared::markdown_inline;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::{truncate, wrap_count_hanging, wrap_spans_hanging};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
-use crate::tui::view::markdown_inline;
 use crate::tui::view::pills::{
     Pill, due_label, due_text, label_pills, stage_pill_of, stage_to_show, waiting_pill,
 };

@@ -66,7 +66,6 @@ mod logo;
 pub(in crate::tui) mod markdown;
 mod markdown_cache;
 mod markdown_code;
-pub(in crate::tui) mod markdown_inline;
 mod markdown_table;
 pub(in crate::tui) mod panel;
 mod panels;
