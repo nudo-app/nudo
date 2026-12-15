@@ -1,6 +1,6 @@
 # 0146. Six mixed stage tones between the ANSI ones
 
-- Status: Accepted; amends [0137](0137-a-stages-colour-can-be-a-tone-or-a-role-of-the-theme.md) §1, §3, §5, §8 and §9
+- Status: Accepted; amends [0137](0137-a-stages-colour-can-be-a-tone-or-a-role-of-the-theme.md) §1, §3, §5, §8 and §9; §5 amended by [0166](0166-eighteen-fixed-colour-pairs-in-the-stage-picker.md)
 - Date: 2026-12-12
 
 ## Context

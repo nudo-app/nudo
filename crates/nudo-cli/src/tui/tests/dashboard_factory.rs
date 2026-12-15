@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use nudo_core::api::SetStages;
-use nudo_core::color::TONE_COLORS;
+use nudo_core::color::{EXTRA_STAGE_COLORS, TONE_COLORS};
 use nudo_core::model::{Rgb, StageDef, StageId, StageTone};
 
 use super::screens::{assert_screen, standard};
@@ -632,6 +632,19 @@ fn enter_in_the_field_on_a_dark_background_sets_the_colour_and_keeps_the_light_o
 }
 
 #[test]
+fn a_pair_swatch_sends_both_colours_and_no_tone() {
+    let mut f = colour_popup();
+    assert_eq!(all()[0].tone, Some(StageTone::Blue));
+    let at = swatch_at(&f, 20);
+    assert_eq!(click(&mut f.app, at), None);
+    let pair = EXTRA_STAGE_COLORS[2];
+    assert_eq!(
+        f.press(KeyCode::Enter),
+        sent(&f, recoloured(pair.dark, Some(pair.light)))
+    );
+}
+
+#[test]
 fn the_field_drops_the_tone() {
     let mut f = colour_popup();
     assert_eq!(all()[0].tone, Some(StageTone::Blue));
@@ -735,6 +748,18 @@ fn a_role_stage_is_drawn_with_its_closest_swatch_marked() {
     assert_screen(
         "color_picker_role",
         "the colour popup of a stage that has a role, opened on the closest swatch",
+        &mut f,
+    );
+}
+
+#[test]
+fn a_pair_swatch_is_drawn_chosen_with_both_hex_values_in_the_preview() {
+    let mut f = colour_popup();
+    let at = swatch_at(&f, 26);
+    click(&mut f.app, at);
+    assert_screen(
+        "color_picker_pair",
+        "the colour popup with a fixed pair of the last rows chosen",
         &mut f,
     );
 }

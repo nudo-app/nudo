@@ -121,7 +121,8 @@ pub(in crate::tui::update) fn set_name(
     Some(set(&factory, stages))
 }
 
-/// Sets the colours of a stage: a swatch gives it a tone; the field only the colour of the
+/// Sets the colours of a stage: a tone swatch gives it a tone and a pair swatch its two
+/// colours and no tone; the field only the colour of the
 /// background it was on, and the other one stays as it was. `None` when nothing changes.
 pub(in crate::tui::update) fn set_color(
     app: &App,
@@ -136,6 +137,10 @@ pub(in crate::tui::update) fn set_color(
             Chosen::Tone(tone) => {
                 let pair = tone_colors(tone);
                 (s.color, s.color_light, s.tone) = (pair.dark, Some(pair.light), Some(tone));
+                return;
+            }
+            Chosen::Pair(pair) => {
+                (s.color, s.color_light, s.tone) = (pair.dark, Some(pair.light), None);
                 return;
             }
             Chosen::Dark(color) => s.color = color,
