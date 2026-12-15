@@ -1,6 +1,6 @@
 # 0123. Every project's dashboard shows the stats of every project
 
-- Status: Accepted; amends [0119](0119-today-upcoming-and-all-open-every-projects-dashboard.md) and extends [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md)
+- Status: Accepted; amended by [0168](0168-the-dashboard-has-no-about-tab.md); amends [0119](0119-today-upcoming-and-all-open-every-projects-dashboard.md) and extends [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md)
 - Date: 2026-12-11
 
 ## Context

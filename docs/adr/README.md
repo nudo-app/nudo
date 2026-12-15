@@ -162,11 +162,11 @@ What follows, good and bad, including what is not built yet.
 | [0116](0116-notes-keep-their-previous-20-versions.md) | Notes keep their previous 20 versions | 2026-12-11 | Accepted |
 | [0117](0117-each-stage-is-ordered-by-entry.md) | Each stage of the factory view is ordered by entry | 2026-12-11 | Accepted; amends 0097; amended by 0120 |
 | [0118](0118-the-dashboard-gear-shows-in-every-view.md) | The dashboard gear shows in every view | 2026-12-11 | Accepted; amends 0085 and 0098; amended by 0119 |
-| [0119](0119-today-upcoming-and-all-open-every-projects-dashboard.md) | Today, Upcoming and All open every project's dashboard | 2026-12-11 | Accepted; amends 0118; amended by 0123 |
+| [0119](0119-today-upcoming-and-all-open-every-projects-dashboard.md) | Today, Upcoming and All open every project's dashboard | 2026-12-11 | Accepted; amends 0118; amended by 0123 and 0168 |
 | [0120](0120-j-and-k-reorder-and-only-the-arrows-move.md) | j and k reorder, and only the arrows move | 2026-12-11 | Accepted; amends 0019, 0036 and 0117 |
 | [0121](0121-the-help-groups-its-keys.md) | The help groups its keys | 2026-12-11 | Accepted |
 | [0122](0122-the-settings-tab-switches-between-a-local-and-a-remote-server.md) | The settings tab switches between a local and a remote server | 2026-12-11 | Accepted; amends 0090 and 0093; amended by 0124 |
-| [0123](0123-every-projects-dashboard-shows-the-stats-of-every-project.md) | Every project's dashboard shows the stats of every project | 2026-12-11 | Accepted; amends 0119 and extends 0088 |
+| [0123](0123-every-projects-dashboard-shows-the-stats-of-every-project.md) | Every project's dashboard shows the stats of every project | 2026-12-11 | Accepted; amends 0119 and extends 0088; amended by 0168 |
 | [0124](0124-several-remote-servers-are-kept-each-with-its-own-token.md) | Several remote servers are kept, each with its own token | 2026-12-11 | Accepted; amends 0122 and 0048 |
 | [0125](0125-the-sidebar-searches-its-projects-and-g-goes.md) | The sidebar searches its projects, and `g` goes | 2026-12-11 | Accepted; amends 0052 and 0086 |
 | [0126](0126-the-preparing-stage-is-called-planning.md) | The preparing stage is called planning | 2026-12-11 | Accepted; amends 0112 |
@@ -211,3 +211,4 @@ What follows, good and bad, including what is not built yet.
 | [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md) | The catalog's selection comes from the background and code is readable on it | 2026-12-15 | Accepted; amends 0132, 0129 |
 | [0166](0166-eighteen-fixed-colour-pairs-in-the-stage-picker.md) | Eighteen fixed colour pairs in the stage picker | 2026-12-15 | Accepted; amends 0146 and 0137 |
 | [0167](0167-nudo-upgrade-installs-and-restarts.md) | `nudo upgrade` installs and restarts | 2026-12-15 | Accepted; amends 0161 and 0163 |
+| [0168](0168-the-dashboard-has-no-about-tab.md) | The dashboard has no About tab | 2026-12-15 | Accepted; amends 0119 and 0123 |
