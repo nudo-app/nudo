@@ -1,6 +1,6 @@
 # 0129. A surface's amount can differ with the mode
 
-- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md)
+- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); amended by [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md)
 - Date: 2026-12-11
 
 ## Context

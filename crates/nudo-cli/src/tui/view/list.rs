@@ -21,6 +21,17 @@ use crate::tui::app::select::{DetailText, ListText, Selection, TextRow};
 use crate::tui::app::{DraftRow, LoadState, Row};
 use crate::tui::shared::text::to_u16;
 
+/// What the list is, for the text it centers when it has no rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::tui) enum Narrowed {
+    /// A usual view, which can add tasks.
+    Nothing,
+    /// A search narrows the list.
+    Search,
+    /// The factory view, which adds no tasks: its empty text does not say to add one.
+    Factory,
+}
+
 /// The rows of the view and how the list sits on screen.
 pub(in crate::tui) struct TaskList<'a> {
     /// Of the first load: until it is ready, the list says why it is empty.
@@ -31,8 +42,8 @@ pub(in crate::tui) struct TaskList<'a> {
     pub selected: usize,
     /// The selection shows. Without it, the list still scrolls as if it were there.
     pub show_selection: bool,
-    /// A search narrows the list, for what an empty one says.
-    pub searching: bool,
+    /// What narrows the list, for what an empty one says.
+    pub narrowed_by: Narrowed,
     /// The mouse scrolled the list: it stays where it is, only kept from passing the end,
     /// instead of scrolling to the selection.
     pub free: bool,
@@ -151,10 +162,12 @@ impl<'a> TaskList<'a> {
         }
         Some(if loading {
             fl!("tui-loading")
-        } else if !self.searching {
-            fl!("tui-empty-list")
         } else {
-            fl!("tui-empty-search")
+            match self.narrowed_by {
+                Narrowed::Nothing => fl!("tui-empty-list"),
+                Narrowed::Search => fl!("tui-empty-search"),
+                Narrowed::Factory => fl!("tui-empty-factory"),
+            }
         })
     }
 
@@ -472,7 +485,7 @@ mod tests {
             context: tasks.context(false),
             selected: 3,
             show_selection: true,
-            searching: false,
+            narrowed_by: Narrowed::Nothing,
             free: false,
             selection: None,
             draft: None,

@@ -34,7 +34,7 @@ bright_cyan = "#5e857a"
 
 [surfaces.selection]
 fallback = "#d0cba2"
-fallback_256 = 187
+fallback_256 = 186
 
 [surfaces.highlight]
 fallback = "#c2bd96"

@@ -8,7 +8,7 @@ use nudo_core::model::Rgb;
 use serde::Deserialize;
 
 use super::sheet::Sheet;
-use crate::theme::{default_styles, mix, nearest_256};
+use crate::theme::{default_styles, mix, nearest_256, xterm_rgb};
 
 /// The least APCA contrast (Lc) a colour of the text must have on the theme's background; the
 /// same 45 the text of a label has.
@@ -165,13 +165,68 @@ fn surfaces(light: bool, sheet: &Sheet) -> String {
     let mut out = String::new();
     for (name, surface) in s.named() {
         let fallback = blend(sheet.background, target, surface.amount);
+        let index = if name == "selection" {
+            selection_256(light, sheet)
+        } else {
+            nearest_256(fallback)
+        };
         let _ = write!(
             out,
-            "\n[surfaces.{name}]\nfallback = \"#{fallback}\"\nfallback_256 = {}\n",
-            nearest_256(fallback)
+            "\n[surfaces.{name}]\nfallback = \"#{fallback}\"\nfallback_256 = {index}\n"
         );
     }
     out
+}
+
+/// The 256-colour index of a surface of the default theme, as the generator writes it.
+fn surface_256(light: bool, sheet: &Sheet, name: &str) -> u8 {
+    let target = if light { Rgb::BLACK } else { Rgb::WHITE };
+    let surface = default_styles(light)
+        .surfaces
+        .named()
+        .into_iter()
+        .find_map(|(n, surface)| (n == name).then_some(surface))
+        .unwrap_or_else(|| panic!("no surface {name}"));
+    nearest_256(blend(sheet.background, target, surface.amount))
+}
+
+/// `fallback_256` of the selection: the nearest index to its colour, unless that is also the
+/// popup's or the done pill's (the selected row would vanish in a picker and under a done
+/// pill without 24-bit colour); then the nearest one that is further from the background
+/// than both.
+pub(super) fn selection_256(light: bool, sheet: &Sheet) -> u8 {
+    let target = if light { Rgb::BLACK } else { Rgb::WHITE };
+    let ideal = blend(
+        sheet.background,
+        target,
+        default_styles(light).surfaces.selection.amount,
+    );
+    let taken = [
+        surface_256(light, sheet, "popup"),
+        surface_256(light, sheet, "pill_done"),
+    ];
+    let nearest = nearest_256(ideal);
+    if !taken.contains(&nearest) {
+        return nearest;
+    }
+    // Brightness grows away from a dark background and shrinks away from a light one.
+    let away = |index: u8| {
+        let [r, g, b] = xterm_rgb(index).channels().map(i32::from);
+        let sum = r + g + b;
+        if light { -sum } else { sum }
+    };
+    let beyond = taken.map(away).into_iter().max().unwrap_or(0);
+    let dist = |index: u8| {
+        let (a, b) = (xterm_rgb(index).channels(), ideal.channels());
+        a.into_iter()
+            .zip(b)
+            .map(|(x, y)| u32::from(x.abs_diff(y)).pow(2))
+            .sum::<u32>()
+    };
+    (16u8..=255)
+        .filter(|&i| away(i) > beyond)
+        .min_by_key(|&i| dist(i))
+        .unwrap_or(nearest)
 }
 
 /// The `[tones]` table: the sheet's ANSI colours 1 to 6 and 9 to 14, as legible as the text.

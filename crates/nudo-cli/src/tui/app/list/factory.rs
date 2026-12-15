@@ -110,15 +110,11 @@ impl ListView {
         shown.iter().map(|t| (t.id, *t)).collect()
     }
 
-    /// In the factory view, a section for each stage of the view's projects, empty or not.
-    pub(super) fn seed_stages(&self, grouped: &mut Grouped) {
-        if self.factory() {
-            for def in &self.stages {
-                grouped.sections.entry(self.stage_key(def.id)).or_default();
-            }
-            if self.done != CompletedFilter::Hidden {
-                grouped.sections.entry(SectionKey::FactoryDone).or_default();
-            }
+    /// In the factory view, the Completed section is there even when empty, unless `c`
+    /// hides it. The stages have a section only while a task shown is in them (ADR 0164).
+    pub(super) fn seed_done(&self, grouped: &mut Grouped) {
+        if self.factory() && self.done != CompletedFilter::Hidden {
+            grouped.sections.entry(SectionKey::FactoryDone).or_default();
         }
     }
 }
