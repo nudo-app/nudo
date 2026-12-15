@@ -24,7 +24,7 @@ use crate::tui::shared::anim;
 use crate::tui::shared::settings::Setting;
 use dashboard::{Dashboard, DashboardProps};
 use detail::DetailPane;
-use dim::{dim_around, dim_behind};
+use dim::{dim_around, dim_behind, dim_behind_except};
 use footer::{Footer, FooterProps};
 use header::{Header, HeaderProps};
 use header_filter::FilterProps;
@@ -156,7 +156,11 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     footer.render(footer_area, frame.buffer_mut());
     // A popup darkens what is behind it, which it holds the keys of.
     if app.modal().dims_behind() {
-        dim_behind(frame.buffer_mut(), screen, theme);
+        // The notice that the versions dialog copied its command stays at full strength:
+        // the dialog is where the user is looking, and it has no room for it.
+        let notice = (matches!(app.modal(), Modal::Versions(_)) && app.chrome().status().is_some())
+            .then_some(footer_area);
+        dim_behind_except(frame.buffer_mut(), screen, notice, theme);
     }
     popup::draw_popup(frame, app, screen, preview, &mut map);
     map

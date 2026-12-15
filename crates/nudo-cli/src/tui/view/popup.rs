@@ -51,7 +51,7 @@ pub(super) fn draw_popup(
             let drawn = versions.render(screen, frame.buffer_mut(), theme);
             Some(PopupDrawn {
                 rows: drawn.command,
-                scroll: Some(PopupScroll::Versions(drawn.scroll)),
+                scroll: Some(PopupScroll::Versions(drawn.scroll, drawn.hidden)),
                 ..base(drawn.popup, 0)
             })
         }

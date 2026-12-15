@@ -147,6 +147,11 @@ fn y_and_a_click_on_the_command_copy_it_and_a_click_elsewhere_inside_does_not() 
         .rows
         .expect("the command");
     click(&mut f.app, (command.x, command.y));
+    let up = mouse(
+        MouseEventKind::Up(MouseButton::Left),
+        (command.x, command.y),
+    );
+    f.app.handle_mouse(up, Instant::now());
     assert_eq!(
         f.app.take_clipboard().as_deref(),
         Some("brew upgrade nudo nudod")
@@ -214,4 +219,68 @@ fn the_help_lists_the_key() {
     f.press(KeyCode::Char('?'));
     let screen = f.screen();
     assert!(screen.contains("Versions and how to update"), "{screen}");
+}
+
+#[test]
+fn a_drag_over_the_command_selects_part_of_it_and_copies_that() {
+    let mut f = standard(100, 30);
+    f.app.set_update(knowing("99.0.0"));
+    f.press(KeyCode::Char('v'));
+    f.screen();
+    let command = f.app.frame_map().popup.as_ref().unwrap().rows.unwrap();
+    click(&mut f.app, (command.x + 5, command.y));
+    let drag = mouse(
+        MouseEventKind::Drag(MouseButton::Left),
+        (command.x + 11, command.y),
+    );
+    f.app.handle_mouse(drag, Instant::now());
+    assert_eq!(
+        f.app.take_clipboard(),
+        None,
+        "nothing until the button is up"
+    );
+    let up = mouse(
+        MouseEventKind::Up(MouseButton::Left),
+        (command.x + 11, command.y),
+    );
+    f.app.handle_mouse(up, Instant::now());
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("upgrade"));
+    assert!(is_versions(&f));
+    let screen = f.screen();
+    assert!(screen.contains("Copied the selection"), "{screen}");
+}
+
+/// The foreground of the first cell of `text` on the screen drawn from `app`.
+fn fg_of(app: &mut App, text: &str) -> ratatui::style::Color {
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    draw(&mut terminal, app);
+    let buffer = terminal.backend().buffer();
+    for y in 0..buffer.area.height {
+        let row: String = (0..buffer.area.width)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect();
+        if let Some(at) = row.find(text) {
+            let x = row[..at].chars().count();
+            return buffer[(u16::try_from(x).unwrap(), y)].fg;
+        }
+    }
+    panic!("{text:?} is not on the screen");
+}
+
+#[test]
+fn the_copied_notice_is_not_dimmed_under_the_dialog() {
+    let mut f = standard(100, 30);
+    f.app.set_update(knowing("99.0.0"));
+    f.press(KeyCode::Char('v'));
+    f.screen();
+    f.press(KeyCode::Char('y'));
+    let under_the_dialog = fg_of(&mut f.app, "Copied the update command");
+    let dimmed = fg_of(&mut f.app, "Versions");
+    f.press(KeyCode::Esc);
+    let plain = fg_of(&mut f.app, "Copied the update command");
+    assert_eq!(
+        under_the_dialog, plain,
+        "full strength with the dialog open"
+    );
+    assert_ne!(dimmed, plain);
 }

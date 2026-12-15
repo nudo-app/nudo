@@ -694,6 +694,7 @@ tui-versions-command = Para actualizar, ejecuta:
 tui-versions-then-stop = Después ejecuta `nudo stop`: el servidor nuevo arranca con el siguiente comando. Si el arranque automático está desactivado, arráncalo a mano.
 tui-versions-not-connected = sin conexión
 tui-versions-copied = Comando de actualización copiado
+tui-versions-copied-part = Selección copiada
 tui-versions-differs = El servidor y este nudo son de versiones distintas pero hablan el mismo nivel de API, así que funcionan juntos.
 tui-versions-older-local = El servidor de esta máquina es más antiguo que este nudo y habla un nivel de API anterior. Actualízalo con el comando de abajo.
 tui-versions-older-remote = El servidor corre en otra máquina y habla un nivel de API anterior al de este nudo. Se actualiza donde corre; nudo no puede hacerlo desde aquí.

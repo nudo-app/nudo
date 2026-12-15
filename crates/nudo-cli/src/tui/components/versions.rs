@@ -1,7 +1,8 @@
 //! The popup of the versions (ADR 0163): the versions of `nudo` and `nudod`, the command that
 //! updates them, and what to do when the server speaks another API level than this client.
-//! It scrolls while it does not fit, `y` copies the command (as a click on it does), and only
-//! `esc` and `enter` close it. It knows nothing of `App`.
+//! It scrolls while it does not fit, `y` copies the command, a click on it copies it too and
+//! a drag over it selects part of it, which letting go copies; only `esc` and `enter` close
+//! it. It knows nothing of `App`.
 
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -9,6 +10,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
+use unicode_width::UnicodeWidthChar;
 
 use super::Outcome;
 use super::help::HelpScroll;
@@ -23,6 +25,45 @@ use crate::tui::shared::versions::{Mismatch, Report, Row};
 pub struct Versions {
     report: Report,
     scroll: HelpScroll,
+    /// Text of the command selected with the mouse.
+    pick: Option<Pick>,
+}
+
+/// A selection of the command: from where the button went down to where the pointer is, as
+/// (row, column) in the command's own rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Pick {
+    anchor: (usize, usize),
+    head: (usize, usize),
+    /// The pointer moved with the button down; a click alone selects nothing.
+    dragged: bool,
+    /// The button is still down.
+    held: bool,
+}
+
+impl Pick {
+    /// The columns it covers on `row`, both included; `usize::MAX` for to the end.
+    fn columns(&self, row: usize) -> Option<(usize, usize)> {
+        if !self.dragged {
+            return None;
+        }
+        let (start, end) = (self.anchor.min(self.head), self.anchor.max(self.head));
+        if row < start.0 || row > end.0 {
+            return None;
+        }
+        let from = if row == start.0 { start.1 } else { 0 };
+        let to = if row == end.0 { end.1 } else { usize::MAX };
+        Some((from, to))
+    }
+}
+
+/// What letting go of the button copies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Copied {
+    /// The whole command, after a click.
+    Command(String),
+    /// The part of it that was dragged over.
+    Part(String),
 }
 
 /// What a frame drew of it.
@@ -32,6 +73,8 @@ pub struct VersionsDrawn {
     pub popup: Rect,
     /// Where the visible rows of the command are, a click on which copies it.
     pub command: Option<Rect>,
+    /// Rows of the command scrolled out of sight above.
+    pub hidden: usize,
 }
 
 /// The rows of the dialog, and which of them are the command.
@@ -45,7 +88,55 @@ impl Versions {
         Self {
             report,
             scroll: HelpScroll::default(),
+            pick: None,
         }
+    }
+
+    /// The button went down on the command at `row` and `column` of its rows.
+    pub fn press(&mut self, row: usize, column: usize) {
+        let at = (row, column);
+        self.pick = Some(Pick {
+            anchor: at,
+            head: at,
+            dragged: false,
+            held: true,
+        });
+    }
+
+    /// The pointer moved to `row` and `column` of the command's rows with the button down.
+    pub fn drag(&mut self, row: usize, column: usize) {
+        if let Some(pick) = self.pick.as_mut().filter(|p| p.held) {
+            pick.head = (row, column);
+            pick.dragged |= pick.head != pick.anchor;
+        }
+    }
+
+    /// Whether a press on the command is waiting for its release.
+    pub fn is_picking(&self) -> bool {
+        self.pick.is_some_and(|p| p.held)
+    }
+
+    /// The button went up: a click copies the whole command; a drag leaves the part it went
+    /// over on screen, and copies it. `width` is the columns of the command's rows.
+    pub fn release(&mut self, width: usize) -> Option<Copied> {
+        let pick = self.pick.as_mut().filter(|p| p.held)?;
+        pick.held = false;
+        let pick = *pick;
+        if !pick.dragged {
+            self.pick = None;
+            return self.report.command.clone().map(Copied::Command);
+        }
+        let rows = wrap(self.report.command.as_deref()?, width);
+        let part: Vec<String> = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| {
+                let (from, to) = pick.columns(i)?;
+                Some(slice(row, from, to))
+            })
+            .collect();
+        let part = part.join(" ");
+        (!part.trim().is_empty()).then_some(Copied::Part(part))
     }
 
     /// The command to update, which `y` and a click copy.
@@ -56,6 +147,7 @@ impl Versions {
     /// The keys that scroll it are consumed even when it fits; `y` asks to copy the command,
     /// `esc` and `enter` close it, and any other key, typed before it was read, is left alone.
     pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<()> {
+        self.pick = None;
         if key.code == KeyCode::Char('y') && !key.modifiers.contains(KeyModifiers::CONTROL) {
             return if self.report.command.is_some() {
                 Outcome::Submit(())
@@ -117,6 +209,9 @@ impl Versions {
             ..body
         };
         let visible = offset..offset + usize::from(body.height);
+        let hidden = command
+            .as_ref()
+            .map_or(0, |rows| visible.start.saturating_sub(rows.start));
         let command = command.and_then(|rows| {
             let (first, end) = (rows.start.max(visible.start), rows.end.min(visible.end));
             (first < end).then(|| Rect {
@@ -132,6 +227,7 @@ impl Versions {
             scroll: HelpScroll { offset, last },
             popup,
             command,
+            hidden,
         }
     }
 
@@ -154,7 +250,21 @@ impl Versions {
             let rows = wrap(text, room);
             let start = lines.len();
             let style = Style::new().fg(theme.accent());
-            lines.extend(rows.into_iter().map(|row| Line::styled(row, style)));
+            let picked = style.add_modifier(Modifier::REVERSED);
+            for (i, row) in rows.into_iter().enumerate() {
+                let span = |text: String, style| Span::styled(text, style);
+                lines.push(match self.pick.and_then(|p| p.columns(i)) {
+                    Some((from, to)) => {
+                        let (before, middle, after) = split(&row, from, to);
+                        Line::from(vec![
+                            span(before, style),
+                            span(middle, picked),
+                            span(after, style),
+                        ])
+                    }
+                    None => Line::styled(row, style),
+                });
+            }
             command = Some(start..lines.len());
             if self.report.mismatch == Mismatch::ServerOlderLocal {
                 lines.push(Line::raw(""));
@@ -167,6 +277,30 @@ impl Versions {
         }
         Rows { lines, command }
     }
+}
+
+/// The characters of `row` that start in columns `from` to `to`, both included.
+fn slice(row: &str, from: usize, to: usize) -> String {
+    split(row, from, to).1
+}
+
+/// `row` cut into what comes before columns `from` to `to` (both included), what is in them
+/// and what comes after.
+fn split(row: &str, from: usize, to: usize) -> (String, String, String) {
+    let (mut before, mut inside, mut after) = (String::new(), String::new(), String::new());
+    let mut column = 0;
+    for c in row.chars() {
+        let target = if column < from {
+            &mut before
+        } else if column <= to {
+            &mut inside
+        } else {
+            &mut after
+        };
+        target.push(c);
+        column += c.width().unwrap_or(0);
+    }
+    (before, inside, after)
 }
 
 /// A program's row: its name, the version running, or that it is not known, and the newer
@@ -267,6 +401,47 @@ mod tests {
         assert_eq!(press(&mut v, KeyCode::Char('x')), Outcome::Consumed);
         assert_eq!(press(&mut v, KeyCode::Esc), Outcome::Cancel);
         assert_eq!(press(&mut v, KeyCode::Enter), Outcome::Cancel);
+    }
+
+    #[test]
+    fn a_click_copies_the_command_and_a_drag_copies_what_it_went_over() {
+        let mut v = Versions::new(report(Mismatch::None, Some("brew upgrade nudo nudod")));
+        v.press(0, 3);
+        assert!(v.is_picking());
+        assert_eq!(
+            v.release(40),
+            Some(Copied::Command("brew upgrade nudo nudod".into()))
+        );
+        v.press(0, 5);
+        v.drag(0, 11);
+        assert_eq!(v.release(40), Some(Copied::Part("upgrade".into())));
+        assert!(!v.is_picking());
+        let (screen, _) = draw(&mut v, 80, 30);
+        assert!(screen.contains("brew upgrade nudo nudod"), "{screen}");
+        v.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+        assert_eq!(v.pick, None, "a key lets go of it");
+    }
+
+    #[test]
+    fn a_drag_over_wrapped_rows_joins_them_with_a_space() {
+        let mut v = Versions::new(report(Mismatch::None, Some("aaaa bbbb cccc")));
+        v.press(0, 2);
+        v.drag(1, 1);
+        assert_eq!(v.release(5), Some(Copied::Part("aa bb".into())));
+    }
+
+    #[test]
+    fn the_part_dragged_over_is_drawn_reversed() {
+        let mut v = Versions::new(report(Mismatch::None, Some("brew upgrade nudo")));
+        let (_, drawn) = draw(&mut v, 80, 30);
+        let at = drawn.command.unwrap();
+        v.press(0, 0);
+        v.drag(0, 3);
+        let area = Rect::new(0, 0, 80, 30);
+        let mut buf = Buffer::empty(area);
+        v.render(area, &mut buf, Theme::default());
+        let reversed = |x| buf[(at.x + x, at.y)].modifier.contains(Modifier::REVERSED);
+        assert!(reversed(0) && reversed(3) && !reversed(4));
     }
 
     #[test]

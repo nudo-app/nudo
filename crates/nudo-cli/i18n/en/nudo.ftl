@@ -1333,6 +1333,8 @@ tui-versions-then-stop = Then run `nudo stop`: the new server starts with the ne
 tui-versions-not-connected = not connected
 # Footer message after the update command of the versions dialog was copied.
 tui-versions-copied = Copied the update command
+# Footer message after text selected in the versions dialog was copied.
+tui-versions-copied-part = Copied the selection
 # Versions dialog: the server and nudo have different versions but the same API level.
 tui-versions-differs = The server and this nudo are different versions but speak the same API level, so they work together.
 # Versions dialog: the server on this machine speaks an older API level than nudo.

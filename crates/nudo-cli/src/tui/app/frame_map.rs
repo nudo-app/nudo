@@ -91,7 +91,7 @@ impl App {
             ) => picker.drawn(first),
             (Modal::Help(help), _, Some(PopupScroll::Help(scroll))) => help.drawn(scroll),
             (Modal::News(news), _, Some(PopupScroll::News(scroll))) => news.drawn(scroll),
-            (Modal::Versions(versions), _, Some(PopupScroll::Versions(scroll))) => {
+            (Modal::Versions(versions), _, Some(PopupScroll::Versions(scroll, _))) => {
                 versions.drawn(scroll);
             }
             _ => {}
@@ -167,8 +167,9 @@ pub enum PopupScroll {
     Help(HelpScroll),
     /// How far the release notes are scrolled and can be.
     News(HelpScroll),
-    /// How far the versions dialog is scrolled and can be.
-    Versions(HelpScroll),
+    /// How far the versions dialog is scrolled and can be, and how many rows of its command
+    /// are scrolled out of sight above.
+    Versions(HelpScroll, usize),
 }
 
 /// What the popup open over the panels drew.
@@ -240,7 +241,7 @@ impl FrameMap {
     pub fn help_scroll(&self) -> Option<HelpScroll> {
         match self.popup.as_ref()?.scroll? {
             PopupScroll::Help(scroll) => Some(scroll),
-            PopupScroll::Picker(_) | PopupScroll::News(_) | PopupScroll::Versions(_) => None,
+            PopupScroll::Picker(_) | PopupScroll::News(_) | PopupScroll::Versions(..) => None,
         }
     }
 
@@ -249,7 +250,7 @@ impl FrameMap {
     pub fn picker_scroll(&self) -> Option<usize> {
         match self.popup.as_ref()?.scroll? {
             PopupScroll::Picker(first) => Some(first),
-            PopupScroll::Help(_) | PopupScroll::News(_) | PopupScroll::Versions(_) => None,
+            PopupScroll::Help(_) | PopupScroll::News(_) | PopupScroll::Versions(..) => None,
         }
     }
 

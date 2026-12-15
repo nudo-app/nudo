@@ -684,6 +684,7 @@ tui-versions-command = Zum Aktualisieren ausführen:
 tui-versions-then-stop = Danach `nudo stop` ausführen: Der neue Server startet beim nächsten Befehl. Ist der Autostart aus, starte ihn von Hand neu.
 tui-versions-not-connected = nicht verbunden
 tui-versions-copied = Update-Befehl kopiert
+tui-versions-copied-part = Auswahl kopiert
 tui-versions-differs = Server und dieses nudo haben unterschiedliche Versionen, sprechen aber dieselbe API-Stufe und arbeiten daher zusammen.
 tui-versions-older-local = Der Server auf diesem Rechner ist älter als dieses nudo und spricht eine ältere API-Stufe. Aktualisiere ihn mit dem Befehl unten.
 tui-versions-older-remote = Der Server läuft auf einem anderen Rechner und spricht eine ältere API-Stufe als dieses nudo. Er wird dort aktualisiert, wo er läuft; nudo kann das von hier aus nicht.

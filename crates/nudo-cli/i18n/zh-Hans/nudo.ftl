@@ -648,6 +648,7 @@ tui-versions-command = 要更新，请运行：
 tui-versions-then-stop = 然后运行 `nudo stop`：新的服务器会在下一条命令时启动。若关闭了自动启动，请手动启动。
 tui-versions-not-connected = 未连接
 tui-versions-copied = 已复制更新命令
+tui-versions-copied-part = 已复制所选内容
 tui-versions-differs = 服务器与此 nudo 版本不同，但 API 级别相同，因此可以一起工作。
 tui-versions-older-local = 本机的服务器比此 nudo 旧，API 级别较低。请用下面的命令更新它。
 tui-versions-older-remote = 服务器运行在另一台机器上，API 级别比此 nudo 低。需要在它运行的地方更新；nudo 无法在这里完成。

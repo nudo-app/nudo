@@ -648,6 +648,7 @@ tui-versions-command = 更新するには次を実行します:
 tui-versions-then-stop = その後 `nudo stop` を実行します。新しいサーバーは次のコマンドで起動します。自動起動がオフの場合は手動で起動してください。
 tui-versions-not-connected = 未接続
 tui-versions-copied = 更新コマンドをコピーしました
+tui-versions-copied-part = 選択範囲をコピーしました
 tui-versions-differs = サーバーとこの nudo はバージョンが異なりますが、同じ API レベルなので一緒に動作します。
 tui-versions-older-local = このマシンのサーバーはこの nudo より古く、古い API レベルです。下のコマンドで更新してください。
 tui-versions-older-remote = サーバーは別のマシンで動いており、この nudo より古い API レベルです。サーバーが動く場所で更新します。nudo からはできません。
