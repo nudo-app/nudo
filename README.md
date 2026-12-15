@@ -2,20 +2,7 @@
 
 **A to-do list that lives where you work.** Every repo or directory has its own. You manage it from the terminal, and your AI agents manage it through the CLI, always on the same data, with automatic backups.
 
-```
- nudo
-╭───────────────────────╮╭─────────────────────────────────────────────────╮
-│  ● host:7878          ││ ⏷ Overdue  1                                    │
-│────────────────────── ││   ○ Fix something old                    15 Oct │
-│  Today              3 ││ ⏷ Today  2                                      │
-│  Upcoming           2 ││   ○ Write the Dockerfile                  today │
-│  All                6 ││   ○ Review the PR                         today │
-│  Inbox                ││       ○ check the changelog                     │
-│────────────────────── ││                                                 │
-│▌ nudo               5 ││                                                 │
-╰───────────────────────╯╰─────────────────────────────────────────────────╯
- ↑↓ ←→ navigate a add x done d due e edit n notes del delete ? help
-```
+![The nudo terminal UI: the factory view, a task with notes and comments, and the layout narrowing to one panel](docs/demo.gif)
 
 > Early development: the core, the server, the CLI and the terminal UI work, locally or against a server. Roadmap: [ROADMAP.md](ROADMAP.md).
 

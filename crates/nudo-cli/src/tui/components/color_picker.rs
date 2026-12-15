@@ -1,11 +1,13 @@
-//! The popup that chooses the colour of a stage or of a label. For a stage: the 18 tones of
-//! the theme as swatches in three rows (the six normal ANSI tones, the six mixed ones between
-//! them and the six bright ones), painted with the theme (ADR 0137, 0146), a `#` field for any other
+//! The popup that chooses the colour of a stage or of a label. For a stage: 36 swatches in a
+//! 6×6 grid, the 18 tones of the theme (the six normal ANSI tones, the six mixed ones between
+//! them and the six bright ones), painted with the theme (ADR 0137, 0146), then 18 fixed
+//! pairs of colours for a dark and a light background (ADR 0166), a `#` field for any other
 //! colour, and a preview of the stage's mark with what would be saved. It knows nothing of
 //! `App`: it is handed the stage's name, its colour on this terminal's background, its tone
 //! and whether that background is light, and says what to save.
 //!
-//! A swatch saves a tone, which the stage then paints with whatever the theme makes of it;
+//! A tone swatch saves a tone, which the stage then paints with whatever the theme makes of
+//! it; a pair saves both colours and no tone, so the stage keeps them whatever the theme;
 //! the field saves only the colour of the background it is on, the one `--color` or
 //! `--color-light` sets, and keeps the other, and the stage stops following a tone. Roles
 //! of the theme are not swatches: a stage that has one opens with the swatch of its ANSI
@@ -16,7 +18,9 @@
 //! hex, a tone's being the one the theme gives it on this background: the label does not
 //! follow the theme afterwards.
 
-use nudo_core::color::{EXTRA_LABEL_COLORS, PALETTE, TONE_COLORS, role_fallback};
+use nudo_core::color::{
+    EXTRA_LABEL_COLORS, EXTRA_STAGE_COLORS, PALETTE, StageColors, TONE_COLORS, role_fallback,
+};
 use nudo_core::model::{Rgb, StageTone};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -56,6 +60,8 @@ enum Mode {
 pub enum Swatch {
     /// A tone, painted with what the theme makes of it.
     Tone(StageTone),
+    /// A pair of colours that follows no theme: one for each background.
+    Pair(StageColors),
     /// A colour of its own.
     Fixed(Rgb),
 }
@@ -65,6 +71,8 @@ pub enum Swatch {
 pub enum Chosen {
     /// A swatch: the tone the stage is painted with.
     Tone(StageTone),
+    /// A pair swatch: both colours of the stage, and no tone.
+    Pair(StageColors),
     /// The field on a dark background: the colour `--color` sets.
     Dark(Rgb),
     /// The field on a light background: the colour `--color-light` sets.
@@ -103,8 +111,8 @@ pub struct ColorPicker {
 impl ColorPicker {
     /// The picker of a stage called `name` whose colour on this background (`on_light`: a
     /// light one) is `color` and whose tone is `tone`. A tone, or the ANSI equivalent of a
-    /// role, starts with its swatch; with no tone, a colour of the palette does, and any
-    /// other starts in the field, with the colour.
+    /// role, starts with its swatch; with no tone, a colour of a pair of the picker does, and
+    /// any other starts in the field, with the colour.
     pub fn new(name: String, color: Rgb, tone: Option<StageTone>, on_light: bool) -> Self {
         let ansi = |tone: StageTone| {
             StageTone::PICKABLE
@@ -114,13 +122,18 @@ impl ColorPicker {
         let at = tone.and_then(ansi).or_else(|| {
             TONE_COLORS
                 .iter()
+                .chain(&EXTRA_STAGE_COLORS)
                 .position(|pair| pair.dark == color || pair.light == color)
         });
         let field = TextInput::new(&color.to_string()).limited(FIELD_CHARS, Count::All);
         Self {
             name,
             mode: Mode::Stage,
-            swatches: StageTone::PICKABLE.map(Swatch::Tone).to_vec(),
+            swatches: StageTone::PICKABLE
+                .map(Swatch::Tone)
+                .into_iter()
+                .chain(EXTRA_STAGE_COLORS.map(Swatch::Pair))
+                .collect(),
             on_light,
             focus: if at.is_some() {
                 Focus::Swatches
@@ -277,6 +290,7 @@ impl ColorPicker {
     fn swatch_chosen(&self) -> Chosen {
         match self.swatches[self.swatch] {
             Swatch::Tone(tone) => Chosen::Tone(self.role.unwrap_or(tone)),
+            Swatch::Pair(pair) => Chosen::Pair(pair),
             Swatch::Fixed(color) => Chosen::Fixed(color),
         }
     }
@@ -378,6 +392,10 @@ impl ColorPicker {
                 let bg = theme.tone_color(tone);
                 (bg, theme.pill_text(bg))
             }
+            Swatch::Pair(pair) => {
+                let bg = theme.rgb_color(if self.on_light { pair.light } else { pair.dark });
+                (bg, theme.pill_text(bg))
+            }
             Swatch::Fixed(color) => theme.label_pill(color),
         };
         let style = Style::new().bg(bg).fg(fg);
@@ -399,6 +417,10 @@ impl ColorPicker {
         };
         let (shown, values) = match chosen {
             Chosen::Tone(tone) => (theme.tone_color(tone), tone.to_string()),
+            Chosen::Pair(pair) => (
+                theme.rgb_color(if self.on_light { pair.light } else { pair.dark }),
+                format!("#{} #{}", pair.dark, pair.light),
+            ),
             Chosen::Dark(color) | Chosen::Light(color) | Chosen::Fixed(color) => {
                 (theme.rgb_color(color), format!("#{color}"))
             }
@@ -478,13 +500,17 @@ mod tests {
         press(&mut picker, KeyCode::Char('j'));
         assert_eq!(picker.swatch(), 14);
         press(&mut picker, KeyCode::Char('j'));
-        assert_eq!(picker.swatch(), 17);
+        assert_eq!(picker.swatch(), 20);
+        press(&mut picker, KeyCode::Char('j'));
+        press(&mut picker, KeyCode::Char('j'));
+        press(&mut picker, KeyCode::Char('j'));
+        assert_eq!(picker.swatch(), 35);
         press(&mut picker, KeyCode::Right);
-        assert_eq!(picker.swatch(), 17);
+        assert_eq!(picker.swatch(), 35);
         press(&mut picker, KeyCode::Char('k'));
-        assert_eq!(picker.swatch(), 11);
+        assert_eq!(picker.swatch(), 29);
         press(&mut picker, KeyCode::Char('h'));
-        assert_eq!(picker.swatch(), 10);
+        assert_eq!(picker.swatch(), 28);
     }
 
     #[test]
@@ -520,9 +546,64 @@ mod tests {
             press(&mut picker, KeyCode::Enter),
             Outcome::Submit(Chosen::Tone(StageTone::BrightCyan))
         );
-        // There is no 19th swatch: a click on it does nothing.
-        picker.click(18);
+        // There is no 37th swatch: a click on it does nothing.
+        picker.click(36);
         assert_eq!(picker.swatch(), 17);
+    }
+
+    #[test]
+    fn the_stage_grid_is_the_18_tones_then_the_18_pairs() {
+        let picker = opened();
+        assert_eq!((picker.swatches.len(), picker.swatch_rows()), (36, 6));
+        assert_eq!(picker.swatches[17], Swatch::Tone(StageTone::BrightCyan));
+        assert_eq!(picker.swatches[18], Swatch::Pair(EXTRA_STAGE_COLORS[0]));
+        assert_eq!(picker.swatches[35], Swatch::Pair(EXTRA_STAGE_COLORS[17]));
+        let mut picker = opened();
+        picker.click(17);
+        press(&mut picker, KeyCode::Char('j'));
+        assert_eq!(picker.swatch(), 23);
+    }
+
+    #[test]
+    fn a_pair_swatch_saves_both_colours() {
+        let mut picker = opened();
+        for (index, pair) in [(18, EXTRA_STAGE_COLORS[0]), (35, EXTRA_STAGE_COLORS[17])] {
+            picker.click(index);
+            assert_eq!(
+                press(&mut picker, KeyCode::Enter),
+                Outcome::Submit(Chosen::Pair(pair))
+            );
+        }
+    }
+
+    #[test]
+    fn a_stage_with_the_colour_of_a_pair_opens_on_its_swatch() {
+        let pair = EXTRA_STAGE_COLORS[5];
+        let picker = ColorPicker::new("x".into(), pair.dark, None, false);
+        assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 23));
+        let picker = ColorPicker::new("x".into(), pair.light, None, true);
+        assert_eq!((picker.focus(), picker.swatch()), (Focus::Swatches, 23));
+    }
+
+    #[test]
+    fn a_pair_swatch_is_painted_with_the_colour_of_the_background() {
+        let pair = EXTRA_STAGE_COLORS[0];
+        for (on_light, shown) in [(false, pair.dark), (true, pair.light)] {
+            let mut picker = ColorPicker::new("x".into(), pair.dark, None, on_light);
+            picker.click(18);
+            let theme = Theme::new(on_light, true);
+            let mut terminal =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 30)).unwrap();
+            let mut cells = Vec::new();
+            terminal
+                .draw(|frame| {
+                    cells = picker.render(frame, Rect::new(0, 0, 80, 30), theme).1;
+                })
+                .unwrap();
+            let [r, g, b] = shown.channels();
+            let cell = &terminal.backend().buffer()[(cells[18].x, cells[18].y)];
+            assert_eq!(cell.bg, ratatui::style::Color::Rgb(r, g, b));
+        }
     }
 
     #[test]

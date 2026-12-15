@@ -80,6 +80,33 @@ pub const TONE_COLORS: [StageColors; 18] = [
     pair((0x87, 0xff, 0xff), (0x00, 0xaf, 0xaf)),
 ];
 
+/// Eighteen more pairs for the picker of a stage, after [`TONE_COLORS`]: pastels with their
+/// deep counterparts, vivid ones, and neutrals and earth tones. They follow no theme: a
+/// stage that takes one stores both colours and no tone (ADR 0166). Every channel is a value
+/// of the xterm colour cube or grey ramp, none repeats another or a pair of [`TONE_COLORS`],
+/// and, as there, the dark colour has an APCA contrast of at least 50 on black and the light
+/// one on white.
+pub const EXTRA_STAGE_COLORS: [StageColors; 18] = [
+    pair((0xff, 0xd7, 0xd7), (0x87, 0x00, 0x00)),
+    pair((0xff, 0xd7, 0xaf), (0xaf, 0x5f, 0x5f)),
+    pair((0xff, 0xff, 0xd7), (0x5f, 0x5f, 0x00)),
+    pair((0xd7, 0xff, 0xd7), (0x00, 0x5f, 0x00)),
+    pair((0xd7, 0xff, 0xff), (0x00, 0x5f, 0x5f)),
+    pair((0xd7, 0xd7, 0xff), (0x5f, 0x00, 0xaf)),
+    pair((0xff, 0x87, 0x5f), (0xd7, 0x00, 0x5f)),
+    pair((0xff, 0xd7, 0x5f), (0x87, 0x5f, 0x5f)),
+    pair((0xaf, 0xff, 0x5f), (0x5f, 0x87, 0x5f)),
+    pair((0x5f, 0xff, 0xaf), (0x00, 0xaf, 0x5f)),
+    pair((0xaf, 0xaf, 0xff), (0x5f, 0x00, 0xd7)),
+    pair((0xff, 0x5f, 0xd7), (0xd7, 0x00, 0xaf)),
+    pair((0xee, 0xee, 0xee), (0x26, 0x26, 0x26)),
+    pair((0xc6, 0xc6, 0xc6), (0x44, 0x44, 0x44)),
+    pair((0xa8, 0xa8, 0xa8), (0x58, 0x58, 0x58)),
+    pair((0xd7, 0xd7, 0xaf), (0x5f, 0x5f, 0x5f)),
+    pair((0xd7, 0xaf, 0x87), (0xaf, 0x87, 0x5f)),
+    pair((0xd7, 0xaf, 0x5f), (0x5f, 0x00, 0x00)),
+];
+
 /// The ANSI tone that stands for `tone` where the theme is not known: the tone itself, or
 /// for a role the colour of the default theme (accent is cyan, danger red, warning yellow
 /// and success green).
@@ -370,6 +397,39 @@ mod tests {
             {
                 assert!(CUBE.contains(&channel), "{channel:#x} of {}", pair.dark);
             }
+        }
+    }
+
+    #[test]
+    fn every_extra_stage_pair_reads_on_its_terminal_and_repeats_nothing() {
+        // The xterm colour cube, and the greys of its ramp.
+        const CUBE: [u8; 6] = [0x00, 0x5f, 0x87, 0xaf, 0xd7, 0xff];
+        let is_ramp = |c: u8| (8..=238).contains(&c) && (c - 8).is_multiple_of(10);
+        for pair in EXTRA_STAGE_COLORS {
+            let dark = apca_contrast(pair.dark, Rgb::BLACK);
+            let light = apca_contrast(pair.light, Rgb::WHITE);
+            assert!(dark <= -50.0, "{} on black: {dark:.1}", pair.dark);
+            assert!(light >= 50.0, "{} on white: {light:.1}", pair.light);
+            for channel in pair
+                .dark
+                .channels()
+                .into_iter()
+                .chain(pair.light.channels())
+            {
+                assert!(
+                    CUBE.contains(&channel) || is_ramp(channel),
+                    "{channel:#x} of {}",
+                    pair.dark
+                );
+            }
+        }
+        let values: Vec<Rgb> = TONE_COLORS
+            .iter()
+            .chain(&EXTRA_STAGE_COLORS)
+            .flat_map(|pair| [pair.dark, pair.light])
+            .collect();
+        for (i, value) in values.iter().enumerate() {
+            assert!(!values[..i].contains(value), "{value} repeats");
         }
     }
 

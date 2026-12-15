@@ -208,3 +208,4 @@ What follows, good and bad, including what is not built yet.
 | [0162](0162-release-notes-live-in-the-catalogs-and-show-once-in-the-tui.md) | Release notes live in the catalogs and show once in the TUI | 2026-12-14 | Accepted |
 | [0164](0164-the-factory-view-hides-empty-stages.md) | The factory view hides empty stages | 2026-12-15 | Accepted; amends 0097 |
 | [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md) | The catalog's selection comes from the background and code is readable on it | 2026-12-15 | Accepted; amends 0132, 0129 |
+| [0166](0166-eighteen-fixed-colour-pairs-in-the-stage-picker.md) | Eighteen fixed colour pairs in the stage picker | 2026-12-15 | Accepted; amends 0146 and 0137 |
