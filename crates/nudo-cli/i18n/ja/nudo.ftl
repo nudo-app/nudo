@@ -347,6 +347,7 @@ tui-section-more = ほか { $count } 件
 ## TUI: list
 
 tui-empty-list = ここには何もありません。a でタスクを追加できます。
+tui-empty-factory = ファクトリーには何もありません。
 tui-empty-search = 検索に一致するタスクはありません。
 tui-loading = 読み込み中…
 tui-start-retry = r で再試行、q で終了します。

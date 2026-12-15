@@ -105,8 +105,9 @@ impl ListView {
         }
         let mut grouped = self.group(data);
         grouped.sort();
+        // The factory's headers always show, even with a single section.
         let lone = match grouped.sections.keys().collect::<Vec<_>>()[..] {
-            [key] => Some(*key),
+            [key] if !self.factory() => Some(*key),
             _ => None,
         };
         (self.flatten(&grouped, data), lone)
@@ -122,7 +123,7 @@ impl ListView {
             .collect();
         let by_id = Self::by_id(&shown);
         let mut grouped = Grouped::default();
-        self.seed_stages(&mut grouped);
+        self.seed_done(&mut grouped);
         for task in shown {
             let parent = task
                 .parent_id
@@ -146,8 +147,8 @@ impl ListView {
         let mut keys: Vec<_> = grouped.sections.keys().copied().collect();
         keys.sort();
         // A lone section needs no header to tell it from the others, nor can it be folded
-        // without one.
-        let lone = keys.len() == 1;
+        // without one. The factory's sections always have theirs (ADR 0164).
+        let lone = keys.len() == 1 && !self.factory();
         let mut rows = Vec::new();
         for key in keys {
             let tasks = &grouped.sections[&key];
