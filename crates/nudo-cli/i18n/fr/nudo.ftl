@@ -739,7 +739,7 @@ tui-news-hint-scroll = ↑↓ défiler · enter ok
 tui-news-empty = Rien à afficher pour l'instant.
 # Release notes of 0.3.0, shown in the news popup: a title and a line or two for each change.
 news-0-3-0-1-title = `nudo upgrade` met à jour nudo
-news-0-3-0-1-body = Elle met à jour nudo et nudod par le canal qui les a installés (Homebrew, cargo ou le script d'installation) et relance le serveur local. `u` dans la boîte des versions (`v`) le fait depuis la TUI et la relance au même endroit. Passer à cette version reste manuel : lancez la commande de votre canal, comme `brew upgrade nudo`, `cargo install nudo --locked` ou le script d'installation.
+news-0-3-0-1-body = Elle met à jour nudo et nudod par le canal qui les a installés (Homebrew, cargo ou le script d'installation) et relance le serveur local. `u` dans la boîte des versions (`v`) le fait depuis la TUI et la relance au même endroit.
 news-0-3-0-2-title = nudo ouvert détecte les mises à jour
 news-0-3-0-2-body = Quand son binaire est mis à jour sous une TUI ouverte, l'en-tête affiche ↻ et la nouvelle version. Appuyez sur `r` dans la boîte des versions (`v`) pour la relancer.
 news-0-3-0-3-title = Plus de couleurs d'étape, une usine plus nette

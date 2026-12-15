@@ -1382,7 +1382,7 @@ tui-news-empty = Nothing to show yet.
 # Release notes popup, version 0.3.0, note 1: the bold title of the change.
 news-0-3-0-1-title = `nudo upgrade` updates nudo
 # Release notes popup, version 0.3.0, note 1: the line or two under its title.
-news-0-3-0-1-body = It updates nudo and nudod through the channel they were installed with (Homebrew, cargo or the installer) and restarts the local server. `u` in the versions dialog (`v`) does it from the TUI and relaunches it in the same place. Getting to this version is still manual: run your channel's command, such as `brew upgrade nudo`, `cargo install nudo --locked` or the installer script.
+news-0-3-0-1-body = It updates nudo and nudod through the channel they were installed with (Homebrew, cargo or the installer) and restarts the local server. `u` in the versions dialog (`v`) does it from the TUI and relaunches it in the same place.
 # Release notes popup, version 0.3.0, note 2: the bold title of the change.
 news-0-3-0-2-title = A running nudo notices updates
 # Release notes popup, version 0.3.0, note 2: the line or two under its title.

@@ -691,7 +691,7 @@ tui-news-hint-scroll = ↑↓ でスクロール · enter OK
 tui-news-empty = 表示できる内容はまだありません。
 # Release notes of 0.3.0, shown in the news popup: a title and a line or two for each change.
 news-0-3-0-1-title = `nudo upgrade` で nudo を更新
-news-0-3-0-1-body = nudo と nudod を、インストールに使ったチャネル（Homebrew、cargo、インストーラー）で更新し、ローカルサーバーを再起動します。バージョンのダイアログ（`v`）の `u` なら TUI から実行でき、同じ場所で再起動します。このバージョンへの更新は引き続き手動です。`brew upgrade nudo`、`cargo install nudo --locked`、インストーラースクリプトなど、お使いのチャネルのコマンドを実行してください。
+news-0-3-0-1-body = nudo と nudod を、インストールに使ったチャネル（Homebrew、cargo、インストーラー）で更新し、ローカルサーバーを再起動します。バージョンのダイアログ（`v`）の `u` なら TUI から実行でき、同じ場所で再起動します。
 news-0-3-0-2-title = 開いている nudo が更新に気づく
 news-0-3-0-2-body = 開いている TUI の下でバイナリが更新されると、ヘッダーに ↻ と新しいバージョンが表示されます。バージョンのダイアログ（`v`）で `r` を押すと再起動します。
 news-0-3-0-3-title = ステージの色が増え、ファクトリーがすっきり

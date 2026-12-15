@@ -691,7 +691,7 @@ tui-news-hint-scroll = ↑↓ 滚动 · enter 确定
 tui-news-empty = 暂无可显示的内容。
 # Release notes of 0.3.0, shown in the news popup: a title and a line or two for each change.
 news-0-3-0-1-title = `nudo upgrade` 更新 nudo
-news-0-3-0-1-body = 它会通过安装时使用的渠道（Homebrew、cargo 或安装脚本）更新 nudo 和 nudod，并重启本地服务器。在版本对话框（`v`）中按 `u` 可直接在 TUI 中完成，并在原位置重新启动。升级到此版本仍需手动：请运行你所用渠道的命令，例如 `brew upgrade nudo`、`cargo install nudo --locked` 或安装脚本。
+news-0-3-0-1-body = 它会通过安装时使用的渠道（Homebrew、cargo 或安装脚本）更新 nudo 和 nudod，并重启本地服务器。在版本对话框（`v`）中按 `u` 可直接在 TUI 中完成，并在原位置重新启动。
 news-0-3-0-2-title = 已打开的 nudo 能察觉更新
 news-0-3-0-2-body = 打开的 TUI 下方的程序被更新时，标题栏会显示 ↻ 和新版本。在版本对话框（`v`）中按 `r` 即可重新启动。
 news-0-3-0-3-title = 更多阶段颜色，工厂更清爽
