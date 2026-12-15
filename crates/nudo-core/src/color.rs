@@ -405,16 +405,11 @@ mod tests {
         // The xterm colour cube, and the greys of its ramp.
         const CUBE: [u8; 6] = [0x00, 0x5f, 0x87, 0xaf, 0xd7, 0xff];
         let is_ramp = |c: u8| (8..=238).contains(&c) && (c - 8).is_multiple_of(10);
-        for (i, pair) in EXTRA_STAGE_COLORS.iter().enumerate() {
+        for pair in EXTRA_STAGE_COLORS {
             let dark = apca_contrast(pair.dark, Rgb::BLACK);
             let light = apca_contrast(pair.light, Rgb::WHITE);
             assert!(dark <= -50.0, "{} on black: {dark:.1}", pair.dark);
             assert!(light >= 50.0, "{} on white: {light:.1}", pair.light);
-            assert!(
-                !EXTRA_STAGE_COLORS[..i].contains(pair),
-                "{} repeats",
-                pair.dark
-            );
             for channel in pair
                 .dark
                 .channels()

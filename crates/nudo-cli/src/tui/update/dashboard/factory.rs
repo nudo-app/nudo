@@ -122,8 +122,8 @@ pub(in crate::tui::update) fn set_name(
 }
 
 /// Sets the colours of a stage: a tone swatch gives it a tone and a pair swatch its two
-/// colours and no tone; the field only the colour of the
-/// background it was on, and the other one stays as it was. `None` when nothing changes.
+/// colours and no tone; the field only the colour of the background it was on, and the other
+/// one stays as it was. `None` when nothing changes.
 pub(in crate::tui::update) fn set_color(
     app: &App,
     project: ProjectId,
