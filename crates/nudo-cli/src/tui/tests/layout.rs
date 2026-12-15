@@ -789,7 +789,7 @@ fn the_header_never_shows_the_version() {
             let screen = render(&mut f.app, width, height);
             let header = screen.lines().next().unwrap();
             assert!(!header.contains("host:7878"), "{screen}");
-            assert!(!header.contains(nudo_core::VERSION), "{screen}");
+            assert!(!header.contains(nudo_core::SEMVER), "{screen}");
         }
     }
 }
@@ -804,7 +804,7 @@ fn a_narrow_header_drops_the_version_before_moving_the_connection() {
     let header = screen.lines().next().unwrap();
     assert!(header.starts_with(&format!(" ⚙ {title}")), "{screen}");
     assert!(header.ends_with("○ connecting"), "{screen}");
-    assert!(!screen.contains(nudo_core::VERSION), "{screen}");
+    assert!(!screen.contains(nudo_core::SEMVER), "{screen}");
 }
 
 #[test]
@@ -1329,7 +1329,7 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     let mut f = at_path("/srv/code/nudo");
     let height = tall(&f);
     let screen = render(&mut f.app, 100, height);
-    let version = format!("v{}", nudo_core::VERSION);
+    let version = format!("v{}", nudo_core::SEMVER);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(!lines[0].contains("host:7878"), "{screen}");
     assert!(!lines[0].contains(&version), "{screen}");
@@ -1398,7 +1398,7 @@ fn a_different_server_api_stays_in_the_header() {
     assert!(header.ends_with("server newer"), "{screen}");
     assert!(!header.contains('·'), "{screen}");
     assert!(
-        screen.contains(&format!("v{}", nudo_core::VERSION)),
+        screen.contains(&format!("v{}", nudo_core::SEMVER)),
         "{screen}"
     );
 }

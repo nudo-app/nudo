@@ -206,9 +206,10 @@ What follows, good and bad, including what is not built yet.
 | [0160](0160-the-cli-writes-its-skill-to-disk.md) | The CLI writes its skill to disk on startup | 2026-12-14 | Accepted |
 | [0161](0161-the-tui-says-when-a-newer-version-exists.md) | The TUI says when a newer version exists | 2026-12-15 | Accepted, amended by 0163 and 0167 |
 | [0162](0162-release-notes-live-in-the-catalogs-and-show-once-in-the-tui.md) | Release notes live in the catalogs and show once in the TUI | 2026-12-14 | Accepted |
-| [0163](0163-version-details-live-in-a-dialog.md) | Version details live in a dialog | 2026-12-15 | Accepted; amends 0161, extends 0051, amended by 0167 |
+| [0163](0163-version-details-live-in-a-dialog.md) | Version details live in a dialog | 2026-12-15 | Accepted; amends 0161, extends 0051, amended by 0167 and 0169 |
 | [0164](0164-the-factory-view-hides-empty-stages.md) | The factory view hides empty stages | 2026-12-15 | Accepted; amends 0097 |
 | [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md) | The catalog's selection comes from the background and code is readable on it | 2026-12-15 | Accepted; amends 0132, 0129 |
 | [0166](0166-eighteen-fixed-colour-pairs-in-the-stage-picker.md) | Eighteen fixed colour pairs in the stage picker | 2026-12-15 | Accepted; amends 0146 and 0137 |
 | [0167](0167-nudo-upgrade-installs-and-restarts.md) | `nudo upgrade` installs and restarts | 2026-12-15 | Accepted; amends 0161 and 0163 |
 | [0168](0168-the-dashboard-has-no-about-tab.md) | The dashboard has no About tab | 2026-12-15 | Accepted; amends 0119 and 0123 |
+| [0169](0169-the-tui-shows-the-semver-without-the-build.md) | The TUI shows the semver without the build | 2026-12-15 | Accepted; amends 0163 |

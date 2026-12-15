@@ -33,7 +33,7 @@ fn the_connection_goes_under_the_version() {
     let lines: Vec<&str> = screen.lines().collect();
     let version = lines
         .iter()
-        .position(|line| line.contains(&format!("v{}", nudo_core::VERSION)))
+        .position(|line| line.contains(&format!("v{}", nudo_core::SEMVER)))
         .unwrap_or_else(|| panic!("{screen}"));
     assert!(lines[version + 1].contains("● host:7878"), "{screen}");
     assert!(lines[version + 2].contains('─'), "{screen}");
@@ -120,7 +120,7 @@ fn the_sidebar_over_the_whole_width_shows_the_server_under_the_version_too() {
     let lines: Vec<&str> = screen.lines().collect();
     let version = lines
         .iter()
-        .position(|l| l.contains(&format!("v{}", nudo_core::VERSION)))
+        .position(|l| l.contains(&format!("v{}", nudo_core::SEMVER)))
         .unwrap();
     assert!(lines[version + 1].contains("host:7878"), "{screen}");
 }

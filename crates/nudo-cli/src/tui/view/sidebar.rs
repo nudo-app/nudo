@@ -184,7 +184,7 @@ impl SidebarView {
         let separator = || Line::styled("─".repeat(width.saturating_sub(1)), self.theme.dim());
         let mut text = logo_lines(self.logo_step, self.theme);
         text.push(Line::styled(
-            format!("  v{}", nudo_core::VERSION),
+            format!("  v{}", nudo_core::SEMVER),
             self.theme.dim(),
         ));
         text.push(self.connection.clone());
