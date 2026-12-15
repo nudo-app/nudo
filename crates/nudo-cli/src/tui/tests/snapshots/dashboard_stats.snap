@@ -4,7 +4,7 @@ description: "80x24: the stats tab with its cards"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 |             ╭───────╮                                                          |
-|   Settings  │ Stats │  Labels    Factory    About                              |
+|   Settings  │ Stats │  Labels    Factory                                       |
 |─────────────┘       └──────────────────────────────────────────────────────────|
 |╭ Today ───────╮╭ Open ────────╮╭ This week ───╮╭ This month ──╮╭ Active days ─╮|
 |│       2      ││       5      ││       2      ││       4      ││     3/19     │|

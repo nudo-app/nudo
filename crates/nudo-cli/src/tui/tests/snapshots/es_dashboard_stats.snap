@@ -4,7 +4,7 @@ description: "80x24: the stats tab with its cards in Spanish"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 |            ╭────────╮                                                          |
-|   Ajustes  │ Cifras │  Etiquetas    Fábrica    Acerca de                       |
+|   Ajustes  │ Cifras │  Etiquetas    Fábrica                                    |
 |────────────┘        └──────────────────────────────────────────────────────────|
 |╭ Hoy ─────────╮╭ Abiertas ────╮╭ Semana ──────╮╭ Mes ─────────╮╭ Actividad ───╮|
 |│       2      ││       5      ││       2      ││       4      ││     3/19     │|

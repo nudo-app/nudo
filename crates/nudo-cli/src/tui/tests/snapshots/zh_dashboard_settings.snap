@@ -4,7 +4,7 @@ description: "80x30: the Settings tab in Simplified Chinese, two cells per chara
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 | ╭──────╮                                                                       |
-| │ 设置 │  统计    标签    工厂    关于                                         |
+| │ 设置 │  统计    标签    工厂                                                 |
 |─┘      └───────────────────────────────────────────────────────────────────────|
 |  这些设置适用于所有项目。                                                      |
 |                                                                                |

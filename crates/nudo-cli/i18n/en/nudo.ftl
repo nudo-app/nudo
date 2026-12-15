@@ -1673,11 +1673,6 @@ tui-dashboard-tab-factory = Factory
 # Name of a tab of the project dashboard: the settings of nudo.
 # Fits: 11 cells.
 tui-dashboard-tab-settings = Settings
-# Name of a tab of the project dashboard.
-# Fits: 11 cells.
-tui-dashboard-tab-about = About
-# Centered in the body of a dashboard tab that has nothing to show yet.
-tui-dashboard-empty = Pending
 # Footer hint on `tab` while the dashboard is open: go to the next tab.
 # Fits: 13 cells.
 tui-dashboard-hint-tabs = tabs

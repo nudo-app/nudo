@@ -4,7 +4,7 @@ description: "80x41: the settings tab at 80x41 with the theme row focused: its h
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 | ╭──────────╮                                                                   |
-| │ Settings │  Stats    Labels    Factory    About                              |
+| │ Settings │  Stats    Labels    Factory                                       |
 |─┘          └───────────────────────────────────────────────────────────────────|
 |  These settings apply to every project.                                        |
 |                                                                                |

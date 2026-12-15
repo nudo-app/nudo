@@ -11,7 +11,6 @@ use unicode_width::UnicodeWidthStr;
 use crate::tui::app::DashboardTab;
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
-use crate::tui::view::panel::centered_text;
 use crate::tui::view::{icons, project_title};
 
 mod settings;
@@ -208,16 +207,11 @@ impl DashboardProps<'_> {
 /// The dashboard, drawn over the area the header and the panels leave to the screen.
 pub(in crate::tui) struct Dashboard<'a> {
     props: DashboardProps<'a>,
-    /// What an empty tab says.
-    empty: String,
 }
 
 impl<'a> Dashboard<'a> {
     pub(in crate::tui) fn new(props: DashboardProps<'a>) -> Self {
-        Self {
-            props,
-            empty: fl!("tui-dashboard-empty"),
-        }
+        Self { props }
     }
 }
 
@@ -285,10 +279,7 @@ impl Widget for Dashboard<'_> {
         }
         if let Some(labels) = &self.props.labels {
             labels.render(body, buf);
-            return;
         }
-        // The other tabs are empty for now: the text goes in the middle of the body.
-        centered_text(body, self.empty, self.props.theme.dim(), buf);
     }
 }
 
@@ -326,8 +317,8 @@ pub(in crate::tui) fn hints(tab: DashboardTab, on_server: bool) -> Vec<(&'static
 mod tests {
     use super::*;
 
-    const ENGLISH: [&str; 5] = ["Labels", "Stats", "Factory", "Settings", "About"];
-    const JAPANESE: [&str; 5] = ["ラベル", "統計", "ファクトリー", "設定", "情報"];
+    const ENGLISH: [&str; 4] = ["Labels", "Stats", "Factory", "Settings"];
+    const JAPANESE: [&str; 4] = ["ラベル", "統計", "ファクトリー", "設定"];
 
     fn props(tabs: &[&str], current: usize) -> DashboardProps<'static> {
         DashboardProps {
@@ -390,7 +381,7 @@ mod tests {
         for tabs in [ENGLISH, JAPANESE] {
             for current in 0..tabs.len() {
                 // The current tab, the arrows and the counter at least.
-                let least = 1 + tabs[current].width() + TAB_PAD + 2 * ARROW + " 5/5".len();
+                let least = 1 + tabs[current].width() + TAB_PAD + 2 * ARROW + " 4/4".len();
                 let props = props(&tabs, current);
                 (least..=120).for_each(|width| check_spots(&props, width));
             }

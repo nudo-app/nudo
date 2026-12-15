@@ -4,7 +4,7 @@ description: "130x40: the stats tab with a full year heatmap"
 ---
 | « nudo [git] (/srv/code/nudo)                                                                                                    |
 |             ╭───────╮                                                                                                            |
-|   Settings  │ Stats │  Labels    Factory    About                                                                                |
+|   Settings  │ Stats │  Labels    Factory                                                                                         |
 |─────────────┘       └────────────────────────────────────────────────────────────────────────────────────────────────────────────|
 |╭ Today ─────────────╮╭ Open ─────────────╮╭ This week ─────────╮╭ This month ────────╮╭ Active days ──────╮╭ Streak ────────────╮|
 |│          1         ││         5         ││          1         ││         20         ││       7/19        ││          1         │|

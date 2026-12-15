@@ -4,7 +4,7 @@ description: "80x24: the stats tab before the first answer"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 |             ╭───────╮                                                          |
-|   Settings  │ Stats │  Labels    Factory    About                              |
+|   Settings  │ Stats │  Labels    Factory                                       |
 |─────────────┘       └──────────────────────────────────────────────────────────|
 |                                                                                |
 |                                                                                |

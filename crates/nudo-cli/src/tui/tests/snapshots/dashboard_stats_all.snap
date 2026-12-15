@@ -4,7 +4,7 @@ description: "80x24: the stats tab of every project"
 ---
 | « All                                                                          |
 |             ╭───────╮                                                          |
-|   Settings  │ Stats │  About                                                   |
+|   Settings  │ Stats │                                                          |
 |─────────────┘       └──────────────────────────────────────────────────────────|
 |╭ Today ───────╮╭ Open ────────╮╭ This week ───╮╭ This month ──╮╭ Active days ─╮|
 |│       2      ││       7      ││       2      ││       3      ││     2/19     │|

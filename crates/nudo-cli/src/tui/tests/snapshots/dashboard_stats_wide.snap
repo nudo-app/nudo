@@ -4,7 +4,7 @@ description: "120x40: the stats tab with six cards"
 ---
 | « nudo [git] (/srv/code/nudo)                                                                                          |
 |             ╭───────╮                                                                                                  |
-|   Settings  │ Stats │  Labels    Factory    About                                                                      |
+|   Settings  │ Stats │  Labels    Factory                                                                               |
 |─────────────┘       └──────────────────────────────────────────────────────────────────────────────────────────────────|
 |╭ Today ───────────╮╭ Open ────────────╮╭ This week ───────╮╭ This month ──────╮╭ Active days ─────╮╭ Streak ──────────╮|
 |│         2        ││         5        ││         2        ││         3        ││       2/19       ││         2        │|
