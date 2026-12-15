@@ -20,10 +20,9 @@ const INSTALLER_SH: &str =
     "https://github.com/nudo-app/nudo/releases/latest/download/nudo-installer.sh";
 const INSTALLER_PS1: &str =
     "https://github.com/nudo-app/nudo/releases/latest/download/nudo-installer.ps1";
-/// The same with both binaries, as a shell brace pattern, to keep the line short. There is
-/// none for PowerShell, which does not expand it: it gets the page of the release, where
-/// both scripts are.
+/// Where both installer scripts are, for PowerShell, which does not expand a brace pattern.
 const RELEASES_PAGE: &str = "https://github.com/nudo-app/nudo/releases/latest";
+/// The installers of both binaries as a shell brace pattern, to keep the line short.
 const INSTALLERS_SH: &str =
     "https://github.com/nudo-app/nudo/releases/latest/download/{nudo,nudod}-installer.sh";
 
