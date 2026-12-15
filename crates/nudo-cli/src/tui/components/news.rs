@@ -10,15 +10,16 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::KeyEvent;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 
 use super::Outcome;
 use super::help::HelpScroll;
 use super::panel::{PAD, PANEL_WIDTH, Panel, PanelAreas};
 use crate::tui::shared::keymap::{self, Action, PAGE_LINES};
+use crate::tui::shared::markdown_inline::inline;
 use crate::tui::shared::news::Section;
-use crate::tui::shared::text::{to_u16, wrap};
+use crate::tui::shared::text::{to_u16, wrap_spans};
 use crate::tui::shared::theme::Theme;
 
 /// The popup, the versions it tells about and how far it is scrolled.
@@ -114,7 +115,9 @@ impl News {
 
     /// The rows `room` columns wide: with more than one version, each under its own `vX.Y.Z`
     /// in the accent colour; each change a bold title and its description in the dim colour,
-    /// a blank row between changes.
+    /// a blank row between changes. Titles and descriptions are inline Markdown, as task
+    /// titles are: code, bold, italic and strikethrough keep the colour of the row besides
+    /// their own style.
     fn lines(&self, room: usize, theme: Theme) -> Vec<Line<'static>> {
         if self.sections.is_empty() {
             return vec![Line::styled(fl!("tui-news-empty"), theme.dim())];
@@ -135,20 +138,26 @@ impl News {
                 if i > 0 {
                     lines.push(Line::raw(""));
                 }
-                lines.extend(
-                    wrap(&entry.title, room)
-                        .into_iter()
-                        .map(|row| Line::styled(row, bold)),
-                );
-                lines.extend(
-                    wrap(&entry.body, room)
-                        .into_iter()
-                        .map(|row| Line::styled(row, theme.dim())),
-                );
+                lines.extend(styled_rows(&entry.title, bold, room, theme));
+                lines.extend(styled_rows(&entry.body, theme.dim(), room, theme));
             }
         }
         lines
     }
+}
+
+/// `text` as inline Markdown wrapped to `room` columns, every span on top of `base`.
+fn styled_rows(text: &str, base: Style, room: usize, theme: Theme) -> Vec<Line<'static>> {
+    wrap_spans(inline(text, theme), room)
+        .into_iter()
+        .map(|row| {
+            Line::from(
+                row.into_iter()
+                    .map(|span| Span::styled(span.content, base.patch(span.style)))
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -245,6 +254,66 @@ mod tests {
         let screen = draw(&mut news, 70, 80);
         assert_eq!(news.scroll.offset, 0);
         assert!(!screen.contains("↑↓ scroll"), "{screen}");
+    }
+
+    fn code_entry(title: &str, body: &str) -> News {
+        let entry = Entry {
+            title: title.to_owned(),
+            body: body.to_owned(),
+        };
+        News::new(
+            vec![Section {
+                version: "0.3.0".to_owned(),
+                entries: vec![entry],
+            }],
+            None,
+        )
+    }
+
+    /// The cell where `needle` starts on the screen drawn at `width` x 30.
+    fn cell_of(news: &mut News, width: u16, needle: &str) -> ratatui::buffer::Cell {
+        let area = Rect::new(0, 0, width, 30);
+        let mut buf = Buffer::empty(area);
+        news.render(area, &mut buf, Theme::default());
+        for y in 0..30 {
+            let row: String = (0..width).map(|x| buf[(x, y)].symbol()).collect();
+            if let Some(x) = row.find(needle) {
+                let column = row[..x].chars().count();
+                return buf[(u16::try_from(column).unwrap(), y)].clone();
+            }
+        }
+        panic!("{needle} not on the screen");
+    }
+
+    #[test]
+    fn code_loses_its_backticks_and_takes_the_code_style_in_title_and_body() {
+        let mut news = code_entry("`nudo upgrade` updates nudo", "Press `u` in the dialog.");
+        let screen = draw(&mut news, 80, 30);
+        assert!(!screen.contains('`'), "{screen}");
+        assert!(screen.contains("nudo upgrade updates nudo"), "{screen}");
+        assert!(screen.contains("Press u in the dialog."), "{screen}");
+        let code = Theme::default().code_style().fg;
+        let title = cell_of(&mut news, 80, "nudo upgrade");
+        assert_eq!(title.fg, code.unwrap_or(title.fg));
+        assert!(title.modifier.contains(Modifier::BOLD));
+        let plain = cell_of(&mut news, 80, "updates");
+        assert_ne!(title.fg, plain.fg);
+        let body = cell_of(&mut news, 80, "u in");
+        assert_eq!(body.fg, code.unwrap_or(body.fg));
+        let prose = cell_of(&mut news, 80, "Press");
+        assert_ne!(body.fg, prose.fg);
+    }
+
+    #[test]
+    fn a_long_title_with_code_wraps_inside_the_popup() {
+        let mut news = code_entry(
+            "Update from the versions dialog with `nudo upgrade` and relaunch it",
+            "",
+        );
+        let screen = draw(&mut news, 40, 30);
+        assert!(!screen.contains('`'), "{screen}");
+        assert!(screen.contains("nudo upgrade"), "{screen}");
+        assert!(screen.contains("relaunch it"), "{screen}");
     }
 
     #[test]

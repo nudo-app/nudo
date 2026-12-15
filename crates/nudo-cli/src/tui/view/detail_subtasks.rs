@@ -21,9 +21,9 @@ use super::task_row::{check_and_title, marks_style, title_spans};
 use super::{detail_comments, detail_labels};
 use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::DraftDrawn;
+use crate::tui::shared::markdown_inline;
 use crate::tui::shared::text::Join;
 use crate::tui::shared::text::wrap_spans_spaced_hanging;
-use crate::tui::view::markdown_inline;
 
 /// A line of the subtasks: what it shows, the subtask it shows if any, and the one a click on
 /// it selects. They differ on the gaps, which show none but belong to one.
