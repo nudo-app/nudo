@@ -389,6 +389,7 @@ tui-server-newer = サーバーが新しい
 tui-update-available = v{ $version } が利用可能
 tui-update-available-command = v{ $version } が利用可能: { $command }
 tui-update-installer = インストーラーをもう一度実行: { $url }
+tui-update-installers = nudo と nudod のインストーラーをもう一度実行: { $url }
 tui-project-git = git
 
 ## TUI: dates

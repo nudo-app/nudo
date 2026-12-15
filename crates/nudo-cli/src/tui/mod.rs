@@ -183,10 +183,7 @@ fn remember(app: &mut App, remembered: state::State, config: &Config) {
             remembered.last_update_check,
             checking.then_some(channel),
         )
-        .with_nudod(
-            channel == crate::install_channel::Channel::Homebrew
-                && crate::install_channel::nudod_installed(),
-        ),
+        .with_nudod(crate::install_channel::nudod_installed()),
     );
 }
 

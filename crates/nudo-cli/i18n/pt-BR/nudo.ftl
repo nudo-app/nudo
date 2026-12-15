@@ -400,6 +400,7 @@ tui-server-newer = servidor mais novo
 tui-update-available = v{ $version } disponível
 tui-update-available-command = v{ $version } disponível: { $command }
 tui-update-installer = execute o instalador novamente: { $url }
+tui-update-installers = execute os instaladores de nudo e nudod novamente: { $url }
 tui-project-git = git
 
 ## TUI: dates

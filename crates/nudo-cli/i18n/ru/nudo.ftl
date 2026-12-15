@@ -407,6 +407,7 @@ tui-server-newer = сервер новее
 tui-update-available = доступна v{ $version }
 tui-update-available-command = доступна v{ $version }: { $command }
 tui-update-installer = запустите установщик ещё раз: { $url }
+tui-update-installers = запустите установщики nudo и nudod ещё раз: { $url }
 tui-project-git = git
 
 ## TUI: dates

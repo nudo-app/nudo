@@ -20,6 +20,11 @@ const INSTALLER_SH: &str =
     "https://github.com/nudo-app/nudo/releases/latest/download/nudo-installer.sh";
 const INSTALLER_PS1: &str =
     "https://github.com/nudo-app/nudo/releases/latest/download/nudo-installer.ps1";
+/// The same with both binaries, as a shell brace pattern, to keep the line short.
+const INSTALLERS_SH: &str =
+    "https://github.com/nudo-app/nudo/releases/latest/download/{nudo,nudod}-installer.sh";
+const INSTALLERS_PS1: &str =
+    "https://github.com/nudo-app/nudo/releases/latest/download/{nudo,nudod}-installer.ps1";
 
 /// What the TUI knows about newer versions: the latest it heard of and when it last asked,
 /// both kept in `tui.json`. `channel` is `None` when checking is off.
@@ -105,7 +110,16 @@ pub fn command(channel: Channel, windows: bool, nudod: bool) -> String {
     match channel {
         Channel::Homebrew if nudod => "brew upgrade nudo nudod".to_owned(),
         Channel::Homebrew => "brew upgrade nudo".to_owned(),
+        Channel::Crates if nudod => "cargo install nudo nudod --locked".to_owned(),
         Channel::Crates => "cargo install nudo --locked".to_owned(),
+        Channel::DistInstaller | Channel::Unknown if nudod => fl!(
+            "tui-update-installers",
+            url = if windows {
+                INSTALLERS_PS1
+            } else {
+                INSTALLERS_SH
+            }
+        ),
         Channel::DistInstaller | Channel::Unknown => fl!(
             "tui-update-installer",
             url = if windows { INSTALLER_PS1 } else { INSTALLER_SH }
@@ -214,6 +228,27 @@ mod tests {
         );
         let notice = update("0.3.0", 1).with_nudod(true).notice("0.2.0").unwrap();
         assert_eq!(notice.command, "brew upgrade nudo nudod");
+    }
+
+    #[test]
+    fn every_channel_names_nudod_when_it_is_installed() {
+        assert_eq!(
+            command(Channel::Crates, false, true),
+            "cargo install nudo nudod --locked"
+        );
+        let both = command(Channel::DistInstaller, false, true);
+        assert!(both.contains("{nudo,nudod}-installer.sh"), "{both}");
+        let both = command(Channel::DistInstaller, true, true);
+        assert!(both.contains("{nudo,nudod}-installer.ps1"), "{both}");
+        assert_ne!(both, command(Channel::DistInstaller, true, false));
+        for channel in [Channel::Crates, Channel::DistInstaller] {
+            let with = update("0.3.0", 1).with_nudod(true);
+            let with = Update::new(with.latest().into(), 1, Some(channel)).with_nudod(true);
+            assert_eq!(
+                with.notice("0.2.0").unwrap().command,
+                command(channel, cfg!(windows), true)
+            );
+        }
     }
 
     #[test]

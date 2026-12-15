@@ -389,6 +389,7 @@ tui-server-newer = 服务端较新
 tui-update-available = 有新版本 v{ $version }
 tui-update-available-command = 有新版本 v{ $version }：{ $command }
 tui-update-installer = 重新运行安装程序：{ $url }
+tui-update-installers = 重新运行 nudo 和 nudod 的安装程序：{ $url }
 tui-project-git = git
 
 ## TUI: dates
