@@ -34,6 +34,7 @@ use super::components::confirm::Confirm;
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::theme::Theme;
+use crate::tui::shared::update::Update;
 
 mod add_input;
 mod changes;
@@ -65,6 +66,7 @@ mod task_index;
 /// Stand-ins for the state set outside key handling, for the tests to reach it.
 #[cfg(test)]
 mod testing;
+mod update_notice;
 mod views;
 
 use changes::Changes;
@@ -134,6 +136,8 @@ pub struct App {
     local_paths: local_paths::LocalPaths,
     /// The last version whose release notes were shown: empty on the first run.
     news_seen: String,
+    /// What is known of newer versions (ADR 0161).
+    update: Update,
 }
 
 impl App {
@@ -158,6 +162,7 @@ impl App {
             history: links::History::default(),
             local_paths: local_paths::LocalPaths::default(),
             news_seen: String::new(),
+            update: Update::new(String::new(), 0, None),
         }
     }
 

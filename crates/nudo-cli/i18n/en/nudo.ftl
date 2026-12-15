@@ -769,6 +769,14 @@ tui-server-local = local
 tui-server-older = server outdated
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = server newer
+# Header: a newer version of nudo exists, short form. $version is the version, such as 0.3.0.
+tui-update-available = v{ $version } available
+# Header: a newer version of nudo exists, with the command that updates it. $version is the version, such as 0.3.0; $command is a shell command, such as `brew upgrade nudo`.
+tui-update-available-command = v{ $version } available: { $command }
+# The update command of a nudo installed with the installer script: $url is the address of the installer script.
+tui-update-installer = run the installer again: { $url }
+# The update command of nudo and nudod installed with the installer scripts: $url is the address of the two scripts, as a shell pattern.
+tui-update-installers = run the nudo and nudod installers again: { $url }
 # Header: tag after the name of a project that is a git repo.
 tui-project-git = git
 

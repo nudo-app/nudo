@@ -398,6 +398,10 @@ tui-server-local = lokal
 tui-server-older = Server veraltet
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = Server zu neu
+tui-update-available = v{ $version } verfügbar
+tui-update-available-command = v{ $version } verfügbar: { $command }
+tui-update-installer = führe den Installer erneut aus: { $url }
+tui-update-installers = führe die Installer von nudo und nudod erneut aus: { $url }
 tui-project-git = git
 
 ## TUI: dates

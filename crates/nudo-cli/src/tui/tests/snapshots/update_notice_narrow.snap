@@ -1,0 +1,12 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "44x8: the notice of a newer version, without the command, in a narrow header"
+---
+| ↑ v99.0.0 available                        |
+| ⚙ nudo [git] (/srv/code/nudo)              |
+| done: today ✕                              |
+|                                            |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navigate  a add  x done  d due      |
+|  e edit  n notes  del delete  ? help       |
+|                                            |

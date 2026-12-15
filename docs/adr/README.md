@@ -204,4 +204,5 @@ What follows, good and bad, including what is not built yet.
 | [0158](0158-a-homebrew-tap.md) | A Homebrew tap: `nudo-app/homebrew-tap`, updated by the Release workflow with a fine-grained token | 2026-12-14 | Accepted; amends 0155 |
 | [0159](0159-a-click-in-the-detail-does-not-scroll-it.md) | A click in the detail does not scroll it | 2026-12-14 | Accepted; amends 0036 |
 | [0160](0160-the-cli-writes-its-skill-to-disk.md) | The CLI writes its skill to disk on startup | 2026-12-14 | Accepted |
+| [0161](0161-the-tui-says-when-a-newer-version-exists.md) | The TUI says when a newer version exists | 2026-12-15 | Accepted |
 | [0162](0162-release-notes-live-in-the-catalogs-and-show-once-in-the-tui.md) | Release notes live in the catalogs and show once in the TUI | 2026-12-14 | Accepted |

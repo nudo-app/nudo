@@ -25,6 +25,8 @@ pub struct Config {
     token: Setting<Option<String>>,
     /// Start a local nudod when the server is on this machine and down (`NUDO_AUTOSTART=0` disables).
     autostart: Setting<bool>,
+    /// Whether the TUI asks GitHub for the latest release (`NUDO_UPDATE_CHECK=0` disables).
+    update_check: Setting<bool>,
     /// Language of nudo's text; `None` means resolve it from the locale.
     lang: Setting<Option<String>>,
     /// Show Nerd Font icons in the TUI.
@@ -178,6 +180,11 @@ impl Config {
                 file.autostart,
                 config::DEFAULT_AUTOSTART,
             ),
+            update_check: resolve(
+                flag("update_check")?,
+                file.update_check,
+                config::DEFAULT_UPDATE_CHECK,
+            ),
             lang: resolve_opt(env("lang"), file.lang),
             tui_icons: resolve_opt(flag("tui.icons")?, file.tui.icons),
             detect_icons: crate::terminal_font::icons_by_default_cached,
@@ -238,6 +245,11 @@ impl Config {
 
     pub fn autostart(&self) -> bool {
         self.autostart.value
+    }
+
+    /// Whether the TUI may look for a newer version (ADR 0161).
+    pub fn update_check(&self) -> bool {
+        self.update_check.value
     }
 
     pub fn lang(&self) -> Option<&str> {
@@ -307,6 +319,10 @@ impl Config {
             "autostart" => (
                 Some(self.autostart.value.to_string()),
                 self.autostart.source,
+            ),
+            "update_check" => (
+                Some(self.update_check.value.to_string()),
+                self.update_check.source,
             ),
             "lang" => (self.lang.value.clone(), self.lang.source),
             "author" => (self.author.value.clone(), self.author.source),
@@ -427,6 +443,7 @@ mod tests {
             remotes: Vec::new(),
             token: resolve_opt(None, None),
             autostart: resolve(None, None, config::DEFAULT_AUTOSTART),
+            update_check: resolve(None, None, config::DEFAULT_UPDATE_CHECK),
             lang: resolve_opt(None, None),
             tui_icons: resolve_opt(None, None),
             detect_icons: || true,

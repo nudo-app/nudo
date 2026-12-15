@@ -35,6 +35,8 @@ pub const SEARCH: &str = "\u{f002}";
 pub const FACTORY: &str = "\u{f275}";
 /// Laptop (`nf-fa-laptop`), a server on this machine.
 pub const LOCAL: &str = "\u{f109}";
+/// Arrow in a circle pointing up (`nf-fa-arrow_circle_up`), before the notice of a newer version.
+pub const UPDATE: &str = "\u{f0aa}";
 /// Server (`nf-fa-server`), before the warning that the server speaks another API level.
 pub const SERVER: &str = "\u{f233}";
 /// Rotating arrows (`nf-fa-refresh`), connecting.

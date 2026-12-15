@@ -16,3 +16,4 @@ pub(in crate::tui) mod settings;
 pub(in crate::tui) mod text;
 pub(in crate::tui) mod theme;
 pub(in crate::tui) mod undo;
+pub(in crate::tui) mod update;

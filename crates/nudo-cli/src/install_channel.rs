@@ -40,6 +40,34 @@ pub fn detect() -> Channel {
     classify(nudo_core::VERSION, exe.as_deref(), receipt)
 }
 
+/// The file name of the daemon.
+const NUDOD: &str = if cfg!(windows) { "nudod.exe" } else { "nudod" };
+
+/// Whether a `nudod` is installed beside the `nudo` at `exe`: in its own folder or, for a
+/// Homebrew keg (`<prefix>/Cellar/nudo/<version>/bin/nudo`), in the `bin` of the prefix,
+/// where Homebrew links both. `is_file` says whether a path is a file.
+fn nudod_beside(exe: &Path, is_file: &dyn Fn(&Path) -> bool) -> bool {
+    let name = NUDOD;
+    let own = exe.parent().map(|dir| dir.join(name));
+    let linked = exe
+        .ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name == "Cellar"))
+        .and_then(Path::parent)
+        .map(|prefix| prefix.join("bin").join(name));
+    own.into_iter().chain(linked).any(|path| is_file(&path))
+}
+
+/// Whether a `nudod` is installed beside the running `nudo`, on disk. Both the path as the
+/// system gives it, which is the link in Homebrew's `bin`, and the one with its symlinks
+/// followed are looked at.
+pub fn nudod_installed() -> bool {
+    let Some(exe) = std::env::current_exe().ok() else {
+        return false;
+    };
+    let is_file = |path: &Path| path.is_file();
+    nudod_beside(&exe, &is_file) || nudod_beside(&resolved(&exe), &is_file)
+}
+
 /// The path with its symlinks followed, or as it is when that fails. `current_exe` does
 /// not follow them on macOS, and Homebrew links `bin/nudo` into the Cellar.
 fn resolved(path: &Path) -> PathBuf {
@@ -118,6 +146,21 @@ mod tests {
 
     fn classify_exe(version: &str, exe: &str, receipt: bool) -> Channel {
         classify(version, Some(Path::new(exe)), receipt)
+    }
+
+    #[test]
+    fn nudod_is_found_in_the_same_folder_or_in_the_prefix_of_a_keg() {
+        let files = |present: &'static [&'static str]| {
+            move |path: &Path| present.iter().any(|file| path == Path::new(file))
+        };
+        let exe = Path::new("/home/a/.cargo/bin/nudo");
+        let own = Path::new("/home/a/.cargo/bin").join(NUDOD);
+        assert!(nudod_beside(exe, &|path| path == own));
+        assert!(!nudod_beside(exe, &files(&[])));
+        let keg = Path::new("/opt/homebrew/Cellar/nudo/0.2.0/bin/nudo");
+        let linked = Path::new("/opt/homebrew/bin").join(NUDOD);
+        assert!(nudod_beside(keg, &|path| path == linked));
+        assert!(!nudod_beside(keg, &files(&["/opt/homebrew/bin/other"])));
     }
 
     #[test]
