@@ -1,8 +1,9 @@
 //! Whether a newer version of nudo exists, and what to tell the user about it (ADR 0161).
 //!
 //! Everything here is a pure function of what was last learned and the clock; asking GitHub
-//! is the runtime's (`runtime/update_check.rs`). The notice says the version and the command
-//! that updates it, by how this `nudo` was installed, and installs nothing.
+//! is the runtime's (`runtime/update_check.rs`). The header says the version; the versions
+//! dialog (ADR 0163) says the command that updates it, by how this `nudo` was installed.
+//! Nothing here installs anything.
 
 use semver::Version;
 use serde::Deserialize;
@@ -35,6 +36,9 @@ pub struct Update {
     channel: Option<Channel>,
     /// Whether a `nudod` is installed beside this `nudo`, which Homebrew updates with it.
     nudod: bool,
+    /// How this `nudo` was installed, whether or not checking is on, for the versions
+    /// dialog: `None` when it is not known.
+    installed_by: Option<Channel>,
 }
 
 impl Update {
@@ -46,7 +50,15 @@ impl Update {
             checked_at,
             channel: channel.filter(|c| *c != Channel::Unknown),
             nudod: false,
+            installed_by: channel.filter(|c| *c != Channel::Unknown),
         }
+    }
+
+    /// Says how this `nudo` was installed even when checking is off, so that the versions
+    /// dialog can still name the command that updates it.
+    pub fn installed_by(mut self, channel: Channel) -> Self {
+        self.installed_by = Some(channel).filter(|c| *c != Channel::Unknown);
+        self
     }
 
     /// Says whether a `nudod` is installed beside this `nudo`: the Homebrew command then
@@ -82,27 +94,33 @@ impl Update {
         self.checked_at = at;
     }
 
-    /// The notice to show while the version running is `current`: only when the latest
-    /// version is newer and checking is on.
-    pub fn notice(&self, current: &str) -> Option<Notice> {
-        let channel = self.channel?;
+    /// The latest version, as `X.Y.Z`, when it is newer than `current` and checking is on.
+    pub fn newer_than(&self, current: &str) -> Option<String> {
+        self.channel?;
         if !is_newer(&self.latest, current) {
             return None;
         }
-        Some(Notice {
-            version: clean(&self.latest)?.to_string(),
-            command: command(channel, cfg!(windows), self.nudod),
-        })
+        Some(clean(&self.latest)?.to_string())
+    }
+
+    /// The notice to show while the version running is `current`: only when the latest
+    /// version is newer and checking is on.
+    pub fn notice(&self, current: &str) -> Option<Notice> {
+        self.newer_than(current).map(|version| Notice { version })
+    }
+
+    /// The command that updates this `nudo`, and the `nudod` beside it if there is one, by
+    /// how it was installed; `None` when that is not known.
+    pub fn command(&self) -> Option<String> {
+        Some(command(self.installed_by?, cfg!(windows), self.nudod))
     }
 }
 
-/// A newer version and how to get it.
+/// A newer version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
     /// The semver, as `X.Y.Z`.
     pub version: String,
-    /// What to run to update, by how nudo was installed.
-    pub command: String,
 }
 
 /// The command that updates a `nudo` installed through `channel`.
@@ -208,10 +226,13 @@ mod tests {
     }
 
     #[test]
-    fn the_notice_names_the_version_and_the_command_of_the_channel() {
+    fn the_notice_names_the_version_and_the_command_comes_apart() {
         let notice = update("0.3.0", 1).notice("0.2.0+abc").unwrap();
         assert_eq!(notice.version, "0.3.0");
-        assert_eq!(notice.command, "brew upgrade nudo");
+        assert_eq!(
+            update("0.3.0", 1).command().as_deref(),
+            Some("brew upgrade nudo")
+        );
         assert_eq!(update("0.2.0", 1).notice("0.2.0+abc"), None);
         assert_eq!(update("", 1).notice("0.2.0"), None);
     }
@@ -226,8 +247,8 @@ mod tests {
             command(Channel::Homebrew, false, false),
             "brew upgrade nudo"
         );
-        let notice = update("0.3.0", 1).with_nudod(true).notice("0.2.0").unwrap();
-        assert_eq!(notice.command, "brew upgrade nudo nudod");
+        let with = update("0.3.0", 1).with_nudod(true);
+        assert_eq!(with.command().as_deref(), Some("brew upgrade nudo nudod"));
     }
 
     #[test]
@@ -243,13 +264,28 @@ mod tests {
         assert!(!both.contains('{'), "{both}");
         assert_ne!(both, command(Channel::DistInstaller, true, false));
         for channel in [Channel::Crates, Channel::DistInstaller] {
-            let with = update("0.3.0", 1).with_nudod(true);
-            let with = Update::new(with.latest().into(), 1, Some(channel)).with_nudod(true);
+            let with = Update::new("0.3.0".into(), 1, Some(channel)).with_nudod(true);
             assert_eq!(
-                with.notice("0.2.0").unwrap().command,
+                with.command().unwrap(),
                 command(channel, cfg!(windows), true)
             );
         }
+    }
+
+    #[test]
+    fn the_command_is_known_with_checking_off_but_not_for_an_unknown_channel() {
+        let off = Update::new("0.3.0".into(), 1, None).installed_by(Channel::Crates);
+        assert_eq!(
+            off.command().as_deref(),
+            Some("cargo install nudo --locked")
+        );
+        assert_eq!(off.newer_than("0.2.0"), None, "checking is off");
+        let unknown = Update::new(String::new(), 1, None).installed_by(Channel::Unknown);
+        assert_eq!(unknown.command(), None);
+        assert_eq!(
+            update("0.3.0", 1).newer_than("0.2.0").as_deref(),
+            Some("0.3.0")
+        );
     }
 
     #[test]

@@ -16,6 +16,7 @@ use crate::tui::components::label_picker::LabelPicker;
 use crate::tui::components::news::News;
 use crate::tui::components::picker::Picker;
 use crate::tui::components::text_input::{Count, TextInput};
+use crate::tui::components::versions::Versions;
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::settings::Setting;
@@ -368,6 +369,8 @@ pub enum Modal {
     Help(Help),
     /// What changed in the versions installed since the last run.
     News(News),
+    /// The versions of nudo and nudod, and how to update them (ADR 0163).
+    Versions(Versions),
     /// Choosing a project by typing part of its name.
     Pick(Picker),
     /// Choosing the labels of a task.
@@ -388,12 +391,14 @@ pub enum Modal {
 }
 
 impl Modal {
-    /// Whether it is a popup over the panels: the help, the release notes or a picker.
+    /// Whether it is a popup over the panels: the help, the release notes, the versions or a
+    /// picker.
     pub fn is_popup(&self) -> bool {
         matches!(
             self,
             Self::Help(_)
                 | Self::News(_)
+                | Self::Versions(_)
                 | Self::Pick(_)
                 | Self::Labels(_)
                 | Self::AddLabels { .. }
@@ -479,7 +484,7 @@ impl App {
             Modal::None => {
                 self.key_action(key).is_some_and(Action::may_write) || self.enter_sends_answer(key)
             }
-            Modal::Help(_) | Modal::News(_) | Modal::SidebarSearch(_) => false,
+            Modal::Help(_) | Modal::News(_) | Modal::Versions(_) | Modal::SidebarSearch(_) => false,
             Modal::Input(input) => input.may_write(key),
             Modal::Pick(_) => key.code == KeyCode::Enter,
             Modal::Labels(picker) | Modal::AddLabels { picker, .. } => picker.may_write(key),

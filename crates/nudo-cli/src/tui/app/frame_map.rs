@@ -91,6 +91,9 @@ impl App {
             ) => picker.drawn(first),
             (Modal::Help(help), _, Some(PopupScroll::Help(scroll))) => help.drawn(scroll),
             (Modal::News(news), _, Some(PopupScroll::News(scroll))) => news.drawn(scroll),
+            (Modal::Versions(versions), _, Some(PopupScroll::Versions(scroll))) => {
+                versions.drawn(scroll);
+            }
             _ => {}
         }
         self.frame_map = map;
@@ -164,6 +167,8 @@ pub enum PopupScroll {
     Help(HelpScroll),
     /// How far the release notes are scrolled and can be.
     News(HelpScroll),
+    /// How far the versions dialog is scrolled and can be.
+    Versions(HelpScroll),
 }
 
 /// What the popup open over the panels drew.
@@ -171,7 +176,7 @@ pub enum PopupScroll {
 pub struct PopupDrawn {
     /// The popup: a click outside it closes it.
     pub area: Rect,
-    /// Where the rows of the popup of labels are.
+    /// Where the rows of the popup of labels are, or the command of the versions dialog.
     pub rows: Option<Rect>,
     /// Where the swatches of the colour popup are, in the order of the palette.
     pub cells: Vec<Rect>,
@@ -235,7 +240,7 @@ impl FrameMap {
     pub fn help_scroll(&self) -> Option<HelpScroll> {
         match self.popup.as_ref()?.scroll? {
             PopupScroll::Help(scroll) => Some(scroll),
-            PopupScroll::Picker(_) | PopupScroll::News(_) => None,
+            PopupScroll::Picker(_) | PopupScroll::News(_) | PopupScroll::Versions(_) => None,
         }
     }
 
@@ -244,7 +249,7 @@ impl FrameMap {
     pub fn picker_scroll(&self) -> Option<usize> {
         match self.popup.as_ref()?.scroll? {
             PopupScroll::Picker(first) => Some(first),
-            PopupScroll::Help(_) | PopupScroll::News(_) => None,
+            PopupScroll::Help(_) | PopupScroll::News(_) | PopupScroll::Versions(_) => None,
         }
     }
 
@@ -405,6 +410,8 @@ pub enum HeaderButton {
     Factory,
     /// Shows the next way of listing completed tasks, as `c` does.
     CycleDone,
+    /// Opens the versions dialog, as `v` does.
+    Versions,
     /// Hides the completed tasks, which takes their filter off the header.
     ResetDone,
     /// Takes the label at this place off the filter.

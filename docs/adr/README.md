@@ -206,3 +206,4 @@ What follows, good and bad, including what is not built yet.
 | [0160](0160-the-cli-writes-its-skill-to-disk.md) | The CLI writes its skill to disk on startup | 2026-12-14 | Accepted |
 | [0161](0161-the-tui-says-when-a-newer-version-exists.md) | The TUI says when a newer version exists | 2026-12-15 | Accepted |
 | [0162](0162-release-notes-live-in-the-catalogs-and-show-once-in-the-tui.md) | Release notes live in the catalogs and show once in the TUI | 2026-12-14 | Accepted |
+| [0163](0163-version-details-live-in-a-dialog.md) | Version details live in a dialog | 2026-12-15 | Accepted; amends 0161, extends 0051 |

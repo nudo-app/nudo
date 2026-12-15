@@ -2,7 +2,10 @@
 //! last asked about, which `tui.json` keeps, and the notice built from them (ADR 0161).
 
 use super::App;
+use super::Modal;
+use crate::tui::components::versions::Versions;
 use crate::tui::shared::update::{Notice, Update};
+use crate::tui::shared::versions::Report;
 
 impl App {
     /// What is known of newer versions.
@@ -23,5 +26,18 @@ impl App {
     /// The notice for the header, when a newer version is known.
     pub fn update_notice(&self) -> Option<Notice> {
         self.update.notice(nudo_core::VERSION)
+    }
+
+    /// Opens the dialog of the versions of nudo and nudod, with or without a notice
+    /// (ADR 0163).
+    pub fn open_versions(&mut self) {
+        let chrome = self.chrome();
+        let report = Report::new(
+            nudo_core::VERSION,
+            chrome.server_info().as_ref(),
+            chrome.server_is_local(),
+            &self.update,
+        );
+        self.open(Modal::Versions(Versions::new(report)));
     }
 }

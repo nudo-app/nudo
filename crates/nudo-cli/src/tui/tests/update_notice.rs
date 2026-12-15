@@ -17,32 +17,32 @@ fn header(f: &mut super::Fixture) -> String {
 }
 
 #[test]
-fn a_newer_version_shows_with_the_command_of_the_channel() {
+fn a_newer_version_shows_as_an_arrow_and_the_version_alone() {
     let mut f = standard(100, 8);
     f.app
         .set_update(knowing("v99.0.0", Some(Channel::Homebrew)));
     let header = header(&mut f);
+    assert!(header.contains("↑ v99.0.0"), "{header}");
     assert!(
-        header.contains("v99.0.0 available: brew upgrade nudo"),
+        !header.contains("available") && !header.contains("brew"),
         "{header}"
     );
     assert_screen(
         "update_notice",
-        "the notice of a newer version, with the command, in a wide header",
+        "the notice of a newer version, the version alone, in a wide header",
         &mut f,
     );
 }
 
 #[test]
-fn on_a_narrow_header_it_keeps_the_version_and_drops_the_command() {
+fn on_a_narrow_header_it_keeps_the_version() {
     let mut f = standard(44, 8);
     f.app.set_update(knowing("99.0.0", Some(Channel::Crates)));
     let header = header(&mut f);
-    assert!(header.contains("v99.0.0 available"), "{header}");
-    assert!(!header.contains("cargo install"), "{header}");
+    assert!(header.contains("↑ v99.0.0"), "{header}");
     assert_screen(
         "update_notice_narrow",
-        "the notice of a newer version, without the command, in a narrow header",
+        "the notice of a newer version in a narrow header",
         &mut f,
     );
 }
@@ -59,7 +59,7 @@ fn nothing_shows_when_the_latest_is_not_newer_or_checking_is_off() {
     ] {
         f.app.set_update(update);
         let header = header(&mut f);
-        assert!(!header.contains("available"), "{header}");
+        assert!(!header.contains("↑ v"), "{header}");
     }
 }
 
@@ -83,7 +83,7 @@ fn an_answer_of_the_check_is_kept_and_shown() {
     };
     f.app.record_update(checked.latest, checked.at);
     assert_eq!(f.app.update().checked_at(), 1_900_000_000);
-    assert!(header(&mut f).contains("v99.1.0 available"));
+    assert!(header(&mut f).contains("↑ v99.1.0"));
 }
 
 #[test]
@@ -91,6 +91,6 @@ fn a_failed_check_keeps_the_notice_of_what_was_known() {
     let mut f = standard(100, 8);
     f.app.set_update(knowing("99.0.0", Some(Channel::Homebrew)));
     f.app.record_update(None, 1_900_000_000);
-    assert!(header(&mut f).contains("v99.0.0 available"));
+    assert!(header(&mut f).contains("↑ v99.0.0"));
     assert_eq!(f.app.update().checked_at(), 1_900_000_000);
 }

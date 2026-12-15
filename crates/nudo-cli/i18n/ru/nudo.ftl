@@ -404,8 +404,7 @@ tui-server-local = локальный
 tui-server-older = сервер устарел
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = сервер новее
-tui-update-available = доступна v{ $version }
-tui-update-available-command = доступна v{ $version }: { $command }
+tui-update-available = v{ $version }
 tui-update-installer = запустите установщик ещё раз: { $url }
 tui-update-installers = запустите установщики nudo и nudod ещё раз: { $url }
 tui-project-git = git
@@ -694,6 +693,21 @@ tui-news-hint-scroll = ↑↓ прокрутка · enter ок
 # Release notes popup, opened with `w`, when no version has notes yet.
 tui-news-empty = Пока нечего показать.
 
+tui-versions-heading = Версии
+tui-versions-hint = esc закрыть
+tui-versions-hint-scroll = ↑↓ прокрутка · esc закрыть
+tui-versions-hint-copy = y копировать · esc закрыть
+tui-versions-hint-copy-scroll = ↑↓ прокрутка · y копировать · esc закрыть
+tui-versions-command = Чтобы обновить, выполните:
+tui-versions-then-stop = Затем выполните `nudo stop`: новый сервер запустится со следующей командой. Если автозапуск выключен, запустите его вручную.
+tui-versions-not-connected = нет соединения
+tui-versions-copied = Команда обновления скопирована
+tui-versions-differs = У сервера и этого nudo разные версии, но один уровень API, поэтому они работают вместе.
+tui-versions-older-local = Сервер на этой машине старше этого nudo и говорит на более старом уровне API. Обновите его командой ниже.
+tui-versions-older-remote = Сервер работает на другой машине и говорит на более старом уровне API, чем этот nudo. Его обновляют там, где он работает; nudo не может сделать это отсюда.
+tui-versions-newer = Сервер говорит на более новом уровне API, чем этот nudo. Обновите nudo командой ниже.
+tui-versions-unknown = Нет соединения с сервером, поэтому его версия неизвестна.
+
 ## TUI: key hints in the footer
 
 tui-hint-navigate = перейти
@@ -756,6 +770,7 @@ tui-help-search = Поиск (боковая панель: проекты; esc �
 tui-help-help = Справка
 # Help popup: `w` shows what changed in the latest version.
 tui-help-news = Что нового
+tui-help-versions = Версии и как их обновить
 tui-help-sidebar = Показать / скрыть боковую панель
 tui-help-maximize = Панель на весь экран / вернуть
 tui-help-ids = Показать / скрыть ID задач

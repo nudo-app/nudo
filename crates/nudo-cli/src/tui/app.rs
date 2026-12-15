@@ -35,6 +35,7 @@ use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::theme::Theme;
 use crate::tui::shared::update::Update;
+use crate::tui::shared::versions::ServerInfo;
 
 mod add_input;
 mod changes;
@@ -412,9 +413,9 @@ impl App {
         self.chrome.connection_changed(live);
     }
 
-    /// The server told its API level, which is kept while the live connection is up.
-    pub fn server_answered(&mut self, api: Option<u32>) {
-        self.chrome.server_answered(api);
+    /// The server told its API level and version, which is kept while the live connection is up.
+    pub fn server_answered(&mut self, info: Option<ServerInfo>) {
+        self.chrome.server_answered(info);
     }
 
     /// Per-frame bookkeeping: starts the logo when the sidebar comes into view, moves

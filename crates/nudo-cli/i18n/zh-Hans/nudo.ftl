@@ -386,8 +386,7 @@ tui-server-local = 本地
 tui-server-older = 服务端过旧
 # Header: the server speaks a newer API level than this client.
 tui-server-newer = 服务端较新
-tui-update-available = 有新版本 v{ $version }
-tui-update-available-command = 有新版本 v{ $version }：{ $command }
+tui-update-available = v{ $version }
 tui-update-installer = 重新运行安装程序：{ $url }
 tui-update-installers = 重新运行 nudo 和 nudod 的安装程序：{ $url }
 tui-project-git = git
@@ -640,6 +639,21 @@ tui-news-hint-scroll = ↑↓ 滚动 · enter 确定
 # Release notes popup, opened with `w`, when no version has notes yet.
 tui-news-empty = 暂无可显示的内容。
 
+tui-versions-heading = 版本
+tui-versions-hint = esc 关闭
+tui-versions-hint-scroll = ↑↓ 滚动 · esc 关闭
+tui-versions-hint-copy = y 复制 · esc 关闭
+tui-versions-hint-copy-scroll = ↑↓ 滚动 · y 复制 · esc 关闭
+tui-versions-command = 要更新，请运行：
+tui-versions-then-stop = 然后运行 `nudo stop`：新的服务器会在下一条命令时启动。若关闭了自动启动，请手动启动。
+tui-versions-not-connected = 未连接
+tui-versions-copied = 已复制更新命令
+tui-versions-differs = 服务器与此 nudo 版本不同，但 API 级别相同，因此可以一起工作。
+tui-versions-older-local = 本机的服务器比此 nudo 旧，API 级别较低。请用下面的命令更新它。
+tui-versions-older-remote = 服务器运行在另一台机器上，API 级别比此 nudo 低。需要在它运行的地方更新；nudo 无法在这里完成。
+tui-versions-newer = 服务器的 API 级别比此 nudo 新。请用下面的命令更新 nudo。
+tui-versions-unknown = 未连接到服务器，因此不知道它的版本。
+
 ## TUI: key hints in the footer
 
 tui-hint-navigate = 导航
@@ -702,6 +716,7 @@ tui-help-search = 搜索（侧栏：项目；esc 清除）
 tui-help-help = 帮助
 # Help popup: `w` shows what changed in the latest version.
 tui-help-news = 新功能
+tui-help-versions = 版本及更新方法
 tui-help-sidebar = 显示 / 隐藏侧栏
 tui-help-maximize = 面板全屏 / 还原
 tui-help-ids = 显示 / 隐藏任务 ID

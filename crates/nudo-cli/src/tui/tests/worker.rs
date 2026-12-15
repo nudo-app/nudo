@@ -18,6 +18,7 @@ use crate::tui::shared::keymap::{self, Writes};
 use crate::tui::shared::live::{ChangeKind, TaskChange};
 use crate::tui::shared::msg::Msg;
 use crate::tui::shared::undo::Undo;
+use crate::tui::shared::versions::ServerInfo;
 use nudo_core::api::Anchor;
 use nudo_core::model::{CommentId, NewTask};
 
@@ -499,7 +500,10 @@ fn an_answer_for_an_older_generation_is_dropped() {
 fn the_version_of_a_connection_that_is_gone_is_ignored() {
     let mut w = Fake::new();
     w.f.app.set_live(Live::Offline(Offline::Dropped));
-    w.answer(Response::Health(Some(1)));
+    w.answer(Response::Health(Some(ServerInfo {
+        api: 1,
+        version: "0.2.0".into(),
+    })));
     assert_eq!(w.f.app.chrome().server_api(), None);
 }
 

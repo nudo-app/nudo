@@ -12,6 +12,7 @@ use crate::theme::Loaded;
 use crate::tui::shared::anim::{self, BlinkPhase};
 use crate::tui::shared::live::Offline;
 use crate::tui::shared::theme::Theme;
+use crate::tui::shared::versions::ServerInfo;
 
 /// How long a footer message stays before the key hints come back; errors stay longer.
 const MESSAGE_TIME: Duration = Duration::from_secs(3);
@@ -47,6 +48,8 @@ struct Server {
     is_local: bool,
     /// Its API level, while the live connection is up.
     api: Option<u32>,
+    /// Its version, while the live connection is up.
+    version: Option<String>,
     live: Live,
 }
 
@@ -147,6 +150,7 @@ impl Chrome {
                 label: server_label,
                 is_local: false,
                 api: None,
+                version: None,
                 live: Live::Connecting,
             },
             sidebar: Sidebar {
@@ -213,6 +217,14 @@ impl Chrome {
     /// The server API level, while the live connection is up.
     pub fn server_api(&self) -> Option<u32> {
         self.server.api
+    }
+
+    /// What the server said of itself, while the live connection is up.
+    pub fn server_info(&self) -> Option<ServerInfo> {
+        Some(ServerInfo {
+            api: self.server.api?,
+            version: self.server.version.clone()?,
+        })
     }
 
     pub fn live(&self) -> &Live {
@@ -349,13 +361,15 @@ impl Chrome {
         self.server.live = live;
         if offline {
             self.server.api = None;
+            self.server.version = None;
         }
     }
 
-    /// The server told its API level. Too late for a connection that is gone.
-    pub(super) fn server_answered(&mut self, api: Option<u32>) {
+    /// The server told its API level and version. Too late for a connection that is gone.
+    pub(super) fn server_answered(&mut self, info: Option<ServerInfo>) {
         if self.server.live == Live::Connected {
-            self.server.api = api;
+            self.server.api = info.as_ref().map(|info| info.api);
+            self.server.version = info.map(|info| info.version);
         }
     }
 
@@ -415,6 +429,12 @@ impl Chrome {
     #[cfg(test)]
     pub(super) fn set_server_api(&mut self, api: Option<u32>) {
         self.server.api = api;
+    }
+
+    /// The server's version, unguarded: for the tests to draw any state.
+    #[cfg(test)]
+    pub(super) fn set_server_version(&mut self, version: Option<String>) {
+        self.server.version = version;
     }
 
     /// The blink phase, without the clock that leads to it.
@@ -595,13 +615,19 @@ mod tests {
     #[test]
     fn the_api_level_is_kept_only_while_connected() {
         let mut chrome = chrome();
-        chrome.server_answered(Some(1));
+        let info = ServerInfo {
+            api: 1,
+            version: "0.2.0".into(),
+        };
+        chrome.server_answered(Some(info.clone()));
         assert_eq!(chrome.server_api(), None, "not connected yet");
         chrome.connection_changed(Live::Connected);
-        chrome.server_answered(Some(1));
+        chrome.server_answered(Some(info.clone()));
         assert_eq!(chrome.server_api(), Some(1));
+        assert_eq!(chrome.server_info(), Some(info));
         chrome.connection_changed(Live::Offline(Offline::Unreachable));
         assert_eq!(chrome.server_api(), None);
+        assert_eq!(chrome.server_info(), None);
         assert_eq!(chrome.live().clone(), Live::Offline(Offline::Unreachable));
     }
 }

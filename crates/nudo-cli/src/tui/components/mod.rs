@@ -19,6 +19,7 @@ pub mod news;
 pub mod panel;
 pub mod picker;
 pub mod text_input;
+pub mod versions;
 
 /// What a component did with a key.
 #[derive(Debug, Clone, PartialEq, Eq)]

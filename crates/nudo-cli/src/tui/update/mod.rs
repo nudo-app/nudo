@@ -153,6 +153,16 @@ fn click_popup(app: &mut App, at: Position) {
         }
         return;
     }
+    if let Modal::Versions(_) = app.modal() {
+        let on_command = (app.frame_map().popup.as_ref())
+            .and_then(|popup| popup.rows)
+            .is_some_and(|rows| rows.contains(at));
+        if on_command && let Modal::Versions(versions) = app.take_modal() {
+            modal::copy_command(app, &versions);
+            app.open(Modal::Versions(versions));
+        }
+        return;
+    }
     let Some(popup) = app.frame_map().popup.as_ref() else {
         return;
     };
