@@ -30,7 +30,8 @@ pub struct Release {
 
 /// Every version that has notes, newest first. A version without notes is left out: a
 /// release with nothing a user notices says nothing. The release PR adds its row, and the
-/// keys `news-<x>-<y>-<z>-<n>-title` and `-body` to every catalog.
+/// keys `news-<x>-<y>-<z>-<n>-title` and `-body` to every catalog, and the section of
+/// `CHANGELOG.md` with the English notes (ADR 0170).
 pub const RELEASES: &[Release] = &[Release {
     version: "0.3.0",
     notes: &[
@@ -311,5 +312,44 @@ mod tests {
         let versions: Vec<_> = RELEASES.iter().map(|r| semver(r.version)).collect();
         assert!(versions.iter().all(Option::is_some));
         assert!(versions.windows(2).all(|pair| pair[0] > pair[1]));
+    }
+
+    /// `CHANGELOG.md` has the English notes of every release, as the GitHub Release shows
+    /// them: one `## v<version>` section per row of the table, newest first, none more.
+    /// cargo-dist does not fail when a section is missing, so this is the only guard.
+    #[test]
+    fn the_changelog_has_the_english_notes_of_every_release() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../CHANGELOG.md");
+        let source = std::fs::read_to_string(&path).unwrap();
+        let mut sections: Vec<(&str, String)> = Vec::new();
+        for line in source.lines() {
+            if let Some(heading) = line.strip_prefix("## ") {
+                sections.push((heading.trim(), String::new()));
+            } else {
+                // What comes before the first heading is not a section.
+                if let Some((_, body)) = sections.last_mut() {
+                    body.push_str(line);
+                    body.push('\n');
+                }
+            }
+        }
+        let headings: Vec<&str> = sections.iter().map(|(heading, _)| *heading).collect();
+        let wanted: Vec<String> = RELEASES.iter().map(|r| format!("v{}", r.version)).collect();
+        assert_eq!(headings, wanted, "the versions of CHANGELOG.md");
+        for (release, (_, body)) in RELEASES.iter().zip(&sections) {
+            let expected = release
+                .notes
+                .iter()
+                .map(|note| format!("**{}**\n\n{}", (note.title)(), (note.body)()))
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            assert_eq!(
+                body.trim(),
+                expected,
+                "the section of v{} must be:\n\n## v{}\n\n{expected}\n",
+                release.version,
+                release.version
+            );
+        }
     }
 }
