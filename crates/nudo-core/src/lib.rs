@@ -1,6 +1,10 @@
 //! nudo core: data model, project identity and task logic. The SQLite store,
 //! its migrations and taking backups live behind the `store` feature, which only
 //! nudod enables.
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/nudo-app/nudo/main/art/nudo-256.png",
+    html_favicon_url = "https://raw.githubusercontent.com/nudo-app/nudo/main/art/nudo-256.png"
+)]
 
 pub mod api;
 pub mod backup;

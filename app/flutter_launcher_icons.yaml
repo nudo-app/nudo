@@ -1,0 +1,12 @@
+# Launcher icons, generated from the logo in ../art.
+# Regenerate with: dart run flutter_launcher_icons
+# Then revert the ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS
+# change it makes in ios/Runner.xcodeproj/project.pbxproj.
+flutter_launcher_icons:
+  image_path: "../art/nudo-square-1024.png"
+  android: true
+  adaptive_icon_background: "#152026"
+  adaptive_icon_foreground: "../art/nudo-foreground-1024.png"
+  ios: true
+  remove_alpha_ios: true
+  adaptive_icon_foreground_inset: 20

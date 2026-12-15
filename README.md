@@ -1,3 +1,5 @@
+<p align="center"><img src="art/nudo-256.png" width="128" height="128" alt="nudo logo"></p>
+
 # nudo
 
 **Task management for people, agents and software factories.**
