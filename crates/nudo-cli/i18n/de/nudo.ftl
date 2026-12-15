@@ -261,6 +261,40 @@ cli-err-foreign-server = { $error }; vielleicht belegt ein anderes Programm { $s
 cli-err-stop-remote = nudod unter { $server } läuft nicht auf diesem Rechner; stoppe es dort, wo es läuft
 cli-err-stop-container = { $message }; läuft es in einem Container, stoppe es mit `docker compose stop`
 cli-err-stop-timeout = nudod unter { $server } wurde nicht rechtzeitig gestoppt
+# `nudo upgrade`, wenn nichts Neueres da ist, und auch `nudo upgrade --check`. `$current` ist die Version von nudo als `X.Y.Z`.
+cli-upgrade-up-to-date = nudo v{ $current } ist aktuell
+# Erste Zeile von `nudo upgrade --check`, wenn es ein neueres Release gibt; danach die Befehle, die laufen würden, einer pro Zeile. `$current` und `$latest` sind `X.Y.Z`; `$channel` ist `homebrew`, `crates`, `installer` oder `unknown` und bleibt, wie es ist.
+cli-upgrade-check-available = nudo v{ $latest } ist verfügbar (du hast v{ $current }, installiert über { $channel })
+# Was `nudo upgrade` sagt, bevor es fragt; danach die Befehle, die laufen werden, einer pro Zeile. Dieselben Variablen wie bei `cli-upgrade-check-available`.
+cli-upgrade-confirm = nudo von v{ $current } auf v{ $latest } aktualisieren (installiert über { $channel }). Dabei läuft:
+# Die Frage nach den Befehlen. Angenommen werden in jeder Sprache `y` und `yes`, deshalb bleibt `[y/N]`.
+cli-upgrade-prompt = Fortfahren? [y/N]
+# Die Antwort auf diese Frage war kein Ja.
+cli-upgrade-cancelled = Es wurde nichts geändert.
+# Ende von `nudo upgrade`: die installierte Version von nudo und die des laufenden nudod, beide `X.Y.Z`.
+cli-upgrade-done = nudo v{ $nudo } · nudod v{ $nudod } läuft
+# Ende von `nudo upgrade`, wenn das nudod, das antwortet, nicht die installierte Version ist. `nudo stop` ist ein Befehl und bleibt.
+cli-upgrade-done-stale-server = nudo v{ $nudo } ist installiert, aber das laufende nudod ist v{ $nudod }: Stoppe es mit `nudo stop` und führe einen beliebigen Befehl aus, um das neue zu starten
+# Ende von `nudo upgrade`, wenn kein nudod lief.
+cli-upgrade-done-not-running = nudo v{ $nudo } ist installiert; nudod läuft nicht, und der nächste Befehl startet das neue
+# Ende von `nudo upgrade` bei ausgeschaltetem Autostart. `nudo stop` ist ein Befehl und bleibt.
+cli-upgrade-done-restart-yourself = nudo v{ $nudo } ist installiert; Autostart ist aus, deshalb läuft das alte nudod weiter: Stoppe es mit `nudo stop` und starte das neue selbst
+# Ende von `nudo upgrade` mit einem Server auf einer anderen Maschine; `$server` ist seine Adresse.
+cli-upgrade-done-remote = nudo v{ $nudo } ist installiert. Der Server unter { $server } läuft nicht auf diesem Rechner: Aktualisiere ihn dort, wo er läuft
+# Fehler von `nudo upgrade`, wenn GitHub das neueste Release nicht nennt.
+cli-err-upgrade-no-latest = das neueste Release von nudo konnte nicht ermittelt werden; prüfe die Netzwerkverbindung
+# Fehler von `nudo upgrade` bei einem Build, den kein Kanal installiert hat (ein Entwicklungs-Build, ein von Hand geladenes Archiv).
+cli-err-upgrade-unknown-channel = nudo weiß nicht, wie es installiert wurde (nicht über Homebrew, crates.io oder das Installationsskript), und kann sich deshalb nicht selbst aktualisieren
+# Aufruffehler von `nudo upgrade` ohne Terminal. `nudo upgrade -y` ist ein Befehl und bleibt.
+cli-err-upgrade-needs-yes = es gibt kein Terminal, in dem gefragt werden kann; führe `nudo upgrade -y` aus, um ohne Rückfrage zu aktualisieren
+# Fehler von `nudo upgrade`, wenn ein Befehl fehlschlägt; `$command` ist der Befehl, der bleibt, wie er ist, und `$code` sein Exit-Code.
+cli-err-upgrade-step-failed = `{ $command }` ist mit Exit-Code { $code } fehlgeschlagen; es lief nichts weiter und nudod blieb, wie es war
+# Fehler von `nudo upgrade`: `$command` ließ sich nicht starten; `$reason` ist die Erklärung des Systems.
+cli-err-upgrade-spawn = `{ $command }` ließ sich nicht ausführen: { $reason }
+# Fehler von `nudo upgrade`: `$url` ist die Adresse des Installers und `$reason` die Erklärung.
+cli-err-upgrade-download = { $url } ließ sich nicht herunterladen: { $reason }
+# Fehler von `nudo upgrade` unter Windows: `$path` ist die eigene Datei von nudo, die umbenannt werden muss, damit die neue geschrieben werden kann.
+cli-err-upgrade-rename = { $path } ließ sich für die Aktualisierung nicht beiseiteschieben: { $reason }
 cli-error-line = Fehler: { $message }
 cli-hint-line = Hinweis: { $hint }
 cli-err-unreachable = nudod unter { $server } nicht erreichbar: { $reason }

@@ -251,6 +251,18 @@ pub fn restart_local(config: &Config, client: &Client) -> Result<Applied> {
     Ok(Applied::Restarted)
 }
 
+/// Starts the local server again after the caller stopped it (`nudo upgrade` does on
+/// Windows, to replace the executable the server has open). With autostart off nothing
+/// would start it, so that is left to the user. The caller has checked that the server is
+/// local.
+pub fn start_stopped(config: &Config, client: &Client) -> Result<Applied> {
+    if !config.autostart() {
+        return Ok(Applied::RestartYourself);
+    }
+    ensure_server(config, client)?;
+    Ok(Applied::Restarted)
+}
+
 /// Waits for `child` on a thread, so it does not stay a zombie once it exits. In a short
 /// command the thread dies with the process and init adopts nudod.
 fn reap_in_background(mut child: Child) -> std::thread::JoinHandle<Option<ExitStatus>> {
@@ -326,14 +338,15 @@ fn local_listen_addr(server: &str) -> Option<String> {
     Some(SocketAddr::new(ip, port).to_string())
 }
 
-/// `$NUDO_NUDOD`, else `nudod` next to this executable, else `nudod` from PATH.
+/// `$NUDO_NUDOD`, else `nudod` next to this executable (where it will be after an update,
+/// see [`crate::install_channel::stable_exe`]), else `nudod` from PATH.
 fn nudod_path() -> PathBuf {
     if let Some(path) = std::env::var_os("NUDO_NUDOD") {
         return path.into();
     }
     let name = format!("nudod{}", std::env::consts::EXE_SUFFIX);
-    std::env::current_exe()
-        .ok()
+    // The stable path: after an update, `current_exe` may be a file that is gone.
+    crate::install_channel::stable_exe()
         .and_then(|exe| Some(exe.parent()?.join(&name)))
         .filter(|sibling| sibling.exists())
         .unwrap_or_else(|| PathBuf::from(name))

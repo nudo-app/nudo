@@ -4,7 +4,8 @@
 
 use std::cmp::Ordering;
 
-use super::update::{Update, clean};
+use super::update::Update;
+use crate::latest_release::clean;
 
 /// What the server said of itself in `/health`.
 #[derive(Debug, Clone, PartialEq, Eq)]

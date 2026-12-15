@@ -71,6 +71,9 @@ pub(crate) enum Command {
     Stop,
     /// Open the terminal UI (the default when nudo runs in a terminal with no command).
     Tui(TuiArgs),
+    /// Update nudo and nudod through the channel that installed them, and restart the local
+    /// server (`nudo upgrade --check` only says whether there is news).
+    Upgrade(UpgradeArgs),
     /// Take a backup now and show where backups go.
     Backup(BackupArgs),
     /// Show or change settings (`nudo config set backup.dir ~/Dropbox/nudo`).
@@ -383,6 +386,17 @@ pub(crate) enum ConfigAction {
     Set { key: String, value: String },
     /// Remove a key, going back to its default.
     Unset { key: String },
+}
+
+#[derive(Args)]
+pub(crate) struct UpgradeArgs {
+    /// Only say whether a newer release exists, and what would run: exits with 1 if it
+    /// does, 0 if nudo is up to date.
+    #[arg(long)]
+    pub(crate) check: bool,
+    /// Do not ask before updating.
+    #[arg(short, long)]
+    pub(crate) yes: bool,
 }
 
 #[derive(Args)]

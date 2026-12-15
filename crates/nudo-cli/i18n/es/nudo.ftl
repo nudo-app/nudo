@@ -263,6 +263,40 @@ cli-err-foreign-server = { $error }; puede que otro programa esté usando { $ser
 cli-err-stop-remote = nudod en { $server } no está en esta máquina; detenlo donde se ejecuta
 cli-err-stop-container = { $message }; si se ejecuta en un contenedor, detenlo con `docker compose stop`
 cli-err-stop-timeout = nudod en { $server } no se ha detenido a tiempo
+# `nudo upgrade` cuando no hay nada más nuevo, y `nudo upgrade --check` también. `$current` es la versión de nudo, como `X.Y.Z`.
+cli-upgrade-up-to-date = nudo v{ $current } está al día
+# Primera línea de `nudo upgrade --check` cuando hay una versión más nueva; siguen los comandos que se ejecutarían, uno por línea. `$current` y `$latest` son `X.Y.Z`; `$channel` es `homebrew`, `crates`, `installer` o `unknown` y se queda como está.
+cli-upgrade-check-available = nudo v{ $latest } está disponible (tienes v{ $current }, instalado con { $channel })
+# Lo que dice `nudo upgrade` antes de preguntar; siguen los comandos que se ejecutarán, uno por línea. Las mismas variables que `cli-upgrade-check-available`.
+cli-upgrade-confirm = Actualizar nudo de v{ $current } a v{ $latest } (instalado con { $channel }). Esto ejecuta:
+# La pregunta tras los comandos. Las respuestas que se aceptan son `y` y `yes` en todos los idiomas, así que `[y/N]` se queda.
+cli-upgrade-prompt = ¿Continuar? [y/N]
+# La respuesta a esa pregunta no fue un sí.
+cli-upgrade-cancelled = No se ha cambiado nada.
+# Final de `nudo upgrade`: la versión de nudo instalada y la del nudod que corre ahora, ambas `X.Y.Z`.
+cli-upgrade-done = nudo v{ $nudo } · nudod v{ $nudod } en marcha
+# Final de `nudo upgrade` cuando el nudod que responde no es la versión instalada. `nudo stop` es un comando y se queda.
+cli-upgrade-done-stale-server = nudo v{ $nudo } está instalado, pero el nudod que corre es v{ $nudod }: páralo con `nudo stop` y ejecuta cualquier comando para arrancar el nuevo
+# Final de `nudo upgrade` cuando no corría ningún nudod.
+cli-upgrade-done-not-running = nudo v{ $nudo } está instalado; nudod no está en marcha, y el próximo comando arranca el nuevo
+# Final de `nudo upgrade` con el autoarranque desactivado. `nudo stop` es un comando y se queda.
+cli-upgrade-done-restart-yourself = nudo v{ $nudo } está instalado; el autoarranque está desactivado, así que el nudod antiguo sigue en marcha: páralo con `nudo stop` y arranca el nuevo tú mismo
+# Final de `nudo upgrade` con un servidor en otra máquina; `$server` es su dirección.
+cli-upgrade-done-remote = nudo v{ $nudo } está instalado. El servidor en { $server } no está en esta máquina: actualízalo donde corre
+# Error de `nudo upgrade` cuando GitHub no dice cuál es la última versión.
+cli-err-upgrade-no-latest = no se ha podido averiguar la última versión de nudo; revisa la conexión de red
+# Error de `nudo upgrade` para una build que ningún canal instaló (una build de desarrollo, un archivo descargado a mano).
+cli-err-upgrade-unknown-channel = nudo no sabe cómo se instaló (no fue con Homebrew, crates.io ni el script instalador), así que no puede actualizarse
+# Error de uso de `nudo upgrade` sin terminal. `nudo upgrade -y` es un comando y se queda.
+cli-err-upgrade-needs-yes = no hay terminal donde preguntar; ejecuta `nudo upgrade -y` para actualizar sin preguntar
+# Error de `nudo upgrade` cuando un comando falla; `$command` es el comando, que se queda como está, y `$code` su código de salida.
+cli-err-upgrade-step-failed = `{ $command }` falló con el código de salida { $code }; no se ejecutó nada más y nudod se dejó como estaba
+# Error de `nudo upgrade`: `$command` no se pudo iniciar; `$reason` es la explicación del sistema.
+cli-err-upgrade-spawn = no se pudo ejecutar `{ $command }`: { $reason }
+# Error de `nudo upgrade`: `$url` es la dirección del instalador y `$reason` la explicación.
+cli-err-upgrade-download = no se pudo descargar { $url }: { $reason }
+# Error de `nudo upgrade` en Windows: `$path` es el propio archivo de nudo, que hay que renombrar para escribir el nuevo.
+cli-err-upgrade-rename = no se pudo apartar { $path } para actualizarlo: { $reason }
 cli-error-line = error: { $message }
 cli-hint-line = pista: { $hint }
 cli-err-unreachable = no se puede conectar con nudod en { $server }: { $reason }

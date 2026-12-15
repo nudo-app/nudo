@@ -7,13 +7,15 @@ use crate::{assert_no_violations, rust_files};
 const CLI_DIR: &str = "crates/nudo-cli/src";
 
 /// The files of `nudo` that may name the HTTP client: one typed method per route, its
-/// transport, the `/events` stream, and the one request that is not to nudod: GitHub's
-/// latest release, for the notice of a newer version (ADR 0161).
+/// transport, the `/events` stream, and the requests that are not to nudod: GitHub's
+/// latest release, for the notice of a newer version (ADR 0161) and `nudo upgrade`, and the
+/// download of the installers that `nudo upgrade` runs (ADR 0167).
 const HTTP_FILES: &[&str] = &[
     "crates/nudo-cli/src/client.rs",
     "crates/nudo-cli/src/client/transport.rs",
     "crates/nudo-cli/src/events.rs",
-    "crates/nudo-cli/src/tui/runtime/update_check.rs",
+    "crates/nudo-cli/src/latest_release.rs",
+    "crates/nudo-cli/src/upgrade/run.rs",
 ];
 
 const SERVER_DIR: &str = "crates/nudod/src";

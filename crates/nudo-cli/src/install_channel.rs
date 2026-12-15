@@ -32,6 +32,7 @@ pub enum Channel {
 pub fn detect() -> Channel {
     let exe = std::env::current_exe().ok().map(|path| resolved(&path));
     let receipt = receipt_path(
+        "nudo",
         Os::current(),
         &|name| std::env::var_os(name),
         config::home(),
@@ -42,6 +43,8 @@ pub fn detect() -> Channel {
 
 /// The file name of the daemon.
 const NUDOD: &str = if cfg!(windows) { "nudod.exe" } else { "nudod" };
+/// The file name of the CLI.
+const NUDO: &str = if cfg!(windows) { "nudo.exe" } else { "nudo" };
 
 /// Whether a `nudod` is installed beside the `nudo` at `exe`: in its own folder or, for a
 /// Homebrew keg (`<prefix>/Cellar/nudo/<version>/bin/nudo`), in the `bin` of the prefix,
@@ -49,12 +52,38 @@ const NUDOD: &str = if cfg!(windows) { "nudod.exe" } else { "nudod" };
 fn nudod_beside(exe: &Path, is_file: &dyn Fn(&Path) -> bool) -> bool {
     let name = NUDOD;
     let own = exe.parent().map(|dir| dir.join(name));
-    let linked = exe
-        .ancestors()
+    let linked = cellar_prefix(exe).map(|prefix| prefix.join("bin").join(name));
+    own.into_iter().chain(linked).any(|path| is_file(&path))
+}
+
+/// The Homebrew prefix of a path inside a keg (`<prefix>/Cellar/nudo/<version>/bin/nudo`).
+pub(crate) fn cellar_prefix(path: &Path) -> Option<&Path> {
+    path.ancestors()
         .find(|dir| dir.file_name().is_some_and(|name| name == "Cellar"))
         .and_then(Path::parent)
-        .map(|prefix| prefix.join("bin").join(name));
-    own.into_iter().chain(linked).any(|path| is_file(&path))
+}
+
+/// The path to run this `nudo` again after it was updated, which `current_exe` is not
+/// always: on Linux it ends in ` (deleted)` once the file was replaced, on Windows it is
+/// the `.old` name the file was renamed to, and with Homebrew it is a keg that the update
+/// removes.
+pub fn stable_exe() -> Option<PathBuf> {
+    std::env::current_exe().ok().map(|exe| stable_path(&exe))
+}
+
+/// [`stable_exe`] for the executable at `exe`: inside a keg, the link in the `bin` of the
+/// prefix (where `nudod_beside` looks too); otherwise the same path without the marks an
+/// update leaves.
+fn stable_path(exe: &Path) -> PathBuf {
+    if let Some(prefix) = cellar_prefix(exe) {
+        return prefix.join("bin").join(NUDO);
+    }
+    let text = exe.to_string_lossy();
+    let live = match text.strip_suffix(" (deleted)") {
+        Some(live) => Path::new(live),
+        None => exe,
+    };
+    crate::upgrade::windows::original(live).unwrap_or_else(|| live.to_path_buf())
 }
 
 /// Whether a `nudod` is installed beside the running `nudo`, on disk. Both the path as the
@@ -96,13 +125,13 @@ fn is_under_cellar(path: &Path) -> bool {
 
 /// The operating system family whose install location applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Os {
+pub(crate) enum Os {
     Windows,
     Unix,
 }
 
 impl Os {
-    fn current() -> Self {
+    pub(crate) fn current() -> Self {
         if cfg!(windows) {
             Self::Windows
         } else {
@@ -116,6 +145,7 @@ impl Os {
 /// `%LOCALAPPDATA%` on Windows (not `%APPDATA%`, unlike `config.toml`), then
 /// `nudo/nudo-receipt.json`.
 fn receipt_path(
+    app: &str,
     os: Os,
     env: &dyn Fn(&str) -> Option<OsString>,
     home: Option<PathBuf>,
@@ -126,7 +156,29 @@ fn receipt_path(
         (None, Os::Windows) => PathBuf::from(var("LOCALAPPDATA")?),
         (None, Os::Unix) => home?.join(".config"),
     };
-    Some(base.join("nudo").join("nudo-receipt.json"))
+    Some(base.join(app).join(format!("{app}-receipt.json")))
+}
+
+/// What the dist installer of an app wrote down about where it installed it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct Receipt {
+    /// The directory the installer was told to install into: the one that has `bin`
+    /// inside it, except with the `flat` layout, where it is `bin` itself.
+    pub install_prefix: PathBuf,
+    /// `cargo-home`, `hierarchical` or `flat`; empty when the receipt does not say.
+    #[serde(default)]
+    pub install_layout: String,
+}
+
+/// The receipt of `app` (`nudo` or `nudod`), if there is a readable one.
+pub fn receipt(app: &str) -> Option<Receipt> {
+    let path = receipt_path(
+        app,
+        Os::current(),
+        &|name| std::env::var_os(name),
+        config::home(),
+    )?;
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
 #[cfg(test)]
@@ -223,7 +275,7 @@ mod tests {
 
     #[test]
     fn the_receipt_is_under_dot_config_on_unix() {
-        let path = receipt_path(Os::Unix, &env(&[]), Some("/home/a".into()));
+        let path = receipt_path("nudo", Os::Unix, &env(&[]), Some("/home/a".into()));
         assert_eq!(
             path,
             Some(PathBuf::from("/home/a/.config/nudo/nudo-receipt.json"))
@@ -237,7 +289,7 @@ mod tests {
             ("LOCALAPPDATA", r"C:\Users\a\AppData\Local"),
         ];
         for os in [Os::Unix, Os::Windows] {
-            let path = receipt_path(os, &env(&vars), Some("/home/a".into()));
+            let path = receipt_path("nudo", os, &env(&vars), Some("/home/a".into()));
             assert_eq!(
                 path,
                 Some(
@@ -252,6 +304,7 @@ mod tests {
     #[test]
     fn an_empty_xdg_config_home_is_ignored() {
         let path = receipt_path(
+            "nudo",
             Os::Unix,
             &env(&[("XDG_CONFIG_HOME", "")]),
             Some("/home/a".into()),
@@ -268,7 +321,7 @@ mod tests {
             ("LOCALAPPDATA", r"C:\Users\a\AppData\Local"),
             ("APPDATA", r"C:\Users\a\AppData\Roaming"),
         ];
-        let path = receipt_path(Os::Windows, &env(&vars), Some(r"C:\Users\a".into()));
+        let path = receipt_path("nudo", Os::Windows, &env(&vars), Some(r"C:\Users\a".into()));
         assert_eq!(
             path,
             Some(
@@ -281,9 +334,9 @@ mod tests {
 
     #[test]
     fn without_a_base_directory_there_is_no_receipt_path() {
-        assert_eq!(receipt_path(Os::Unix, &env(&[]), None), None);
+        assert_eq!(receipt_path("nudo", Os::Unix, &env(&[]), None), None);
         assert_eq!(
-            receipt_path(Os::Windows, &env(&[]), Some("/h".into())),
+            receipt_path("nudo", Os::Windows, &env(&[]), Some("/h".into())),
             None
         );
     }
@@ -316,5 +369,57 @@ mod tests {
     fn detect_agrees_with_classify_for_this_process() {
         // Whatever the machine, the answer is one of the four channels and does not panic.
         let _ = detect();
+    }
+
+    #[test]
+    fn a_keg_goes_back_to_the_link_in_the_prefix() {
+        let keg = Path::new("/opt/homebrew/Cellar/nudo/0.2.0/bin/nudo");
+        assert_eq!(stable_path(keg), Path::new("/opt/homebrew/bin").join(NUDO));
+        let linux = Path::new("/home/linuxbrew/.linuxbrew/Cellar/nudo/0.2.0/bin/nudo");
+        assert_eq!(
+            stable_path(linux),
+            Path::new("/home/linuxbrew/.linuxbrew/bin").join(NUDO)
+        );
+    }
+
+    #[test]
+    fn the_deleted_mark_of_a_replaced_file_is_cut() {
+        assert_eq!(
+            stable_path(Path::new("/home/a/.cargo/bin/nudo (deleted)")),
+            Path::new("/home/a/.cargo/bin/nudo")
+        );
+        assert_eq!(
+            stable_path(Path::new("/home/a/.cargo/bin/nudo")),
+            Path::new("/home/a/.cargo/bin/nudo")
+        );
+    }
+
+    #[test]
+    fn the_old_name_of_a_renamed_executable_goes_back_to_the_original() {
+        assert_eq!(
+            stable_path(Path::new(r"/x/bin/nudo.exe.4242.old")),
+            Path::new("/x/bin/nudo.exe")
+        );
+    }
+
+    #[test]
+    fn a_receipt_is_read_for_its_prefix_and_layout() {
+        let receipt: Receipt = serde_json::from_str(
+            r#"{"install_prefix":"/home/a/.cargo","install_layout":"cargo-home","binaries":["nudo"]}"#,
+        )
+        .unwrap();
+        assert_eq!(receipt.install_prefix, Path::new("/home/a/.cargo"));
+        assert_eq!(receipt.install_layout, "cargo-home");
+        let bare: Receipt = serde_json::from_str(r#"{"install_prefix":"/x"}"#).unwrap();
+        assert_eq!(bare.install_layout, "");
+    }
+
+    #[test]
+    fn each_app_has_its_own_receipt() {
+        let path = receipt_path("nudod", Os::Unix, &env(&[]), Some("/home/a".into()));
+        assert_eq!(
+            path,
+            Some(PathBuf::from("/home/a/.config/nudod/nudod-receipt.json"))
+        );
     }
 }

@@ -253,6 +253,40 @@ cli-err-foreign-server = { $error }。別のプログラムが { $server } を�
 cli-err-stop-remote = { $server } の nudod はこのマシン上にありません。動いている場所で停止してください
 cli-err-stop-container = { $message }。コンテナで動いている場合は `docker compose stop` で停止してください
 cli-err-stop-timeout = { $server } の nudod が時間内に停止しませんでした
+# 新しいものがないときの `nudo upgrade` と、`nudo upgrade --check`。`$current` は nudo のバージョンで、`X.Y.Z` の形です。
+cli-upgrade-up-to-date = nudo v{ $current } は最新です
+# 新しいリリースがあるときの `nudo upgrade --check` の最初の行。続いて実行されるコマンドが 1 行に 1 つ並びます。`$current` と `$latest` は `X.Y.Z`、`$channel` は `homebrew`、`crates`、`installer`、`unknown` のいずれかで、そのままにします。
+cli-upgrade-check-available = nudo v{ $latest } が利用できます (現在は v{ $current }、{ $channel } でインストール)
+# `nudo upgrade` が確認の前に表示する文。続いて実行されるコマンドが 1 行に 1 つ並びます。変数は `cli-upgrade-check-available` と同じです。
+cli-upgrade-confirm = nudo を v{ $current } から v{ $latest } に更新します ({ $channel } でインストール)。次を実行します:
+# コマンドの後の質問。どの言語でも受け付ける答えは `y` と `yes` なので、`[y/N]` はそのままにします。
+cli-upgrade-prompt = 続けますか? [y/N]
+# その質問への答えが「はい」ではなかった場合。
+cli-upgrade-cancelled = 何も変更していません。
+# `nudo upgrade` の最後: インストールされた nudo のバージョンと、いま動いている nudod のバージョン (どちらも `X.Y.Z`)。
+cli-upgrade-done = nudo v{ $nudo } · nudod v{ $nudod } 実行中
+# `nudo upgrade` の最後で、応答する nudod がインストールされたバージョンと違う場合。`nudo stop` はコマンドなのでそのままにします。
+cli-upgrade-done-stale-server = nudo v{ $nudo } はインストール済みですが、動いている nudod は v{ $nudod } です。`nudo stop` で止め、任意のコマンドを実行して新しい方を起動してください
+# `nudo upgrade` の最後で、nudod が動いていなかった場合。
+cli-upgrade-done-not-running = nudo v{ $nudo } はインストール済みです。nudod は動いておらず、次のコマンドで新しい方が起動します
+# `nudo upgrade` の最後で、自動起動がオフの場合。`nudo stop` はコマンドなのでそのままにします。
+cli-upgrade-done-restart-yourself = nudo v{ $nudo } はインストール済みです。自動起動がオフのため古い nudod が動き続けています。`nudo stop` で止め、新しい方は自分で起動してください
+# `nudo upgrade` の最後で、サーバーが別のマシンにある場合。`$server` はそのアドレスです。
+cli-upgrade-done-remote = nudo v{ $nudo } はインストール済みです。{ $server } のサーバーはこのマシンにありません。動いている場所で更新してください
+# GitHub が最新リリースを返さないときの `nudo upgrade` のエラー。
+cli-err-upgrade-no-latest = nudo の最新リリースを確認できませんでした。ネットワーク接続を確認してください
+# どのチャネルでもインストールされていないビルド (開発ビルド、手でダウンロードしたアーカイブ) での `nudo upgrade` のエラー。
+cli-err-upgrade-unknown-channel = nudo は自分がどうインストールされたか (Homebrew、crates.io、インストーラースクリプトのいずれでもない) を知らないため、自分を更新できません
+# 端末がないときの `nudo upgrade` の使い方のエラー。`nudo upgrade -y` はコマンドなのでそのままにします。
+cli-err-upgrade-needs-yes = 確認できる端末がありません。確認なしで更新するには `nudo upgrade -y` を実行してください
+# コマンドが失敗したときの `nudo upgrade` のエラー。`$command` はコマンドでそのままにし、`$code` はその終了コードです。
+cli-err-upgrade-step-failed = `{ $command }` が終了コード { $code } で失敗しました。ほかは何も実行しておらず、nudod は元のままです
+# `nudo upgrade` のエラー: `$command` を起動できませんでした。`$reason` はシステムの説明です。
+cli-err-upgrade-spawn = `{ $command }` を実行できませんでした: { $reason }
+# `nudo upgrade` のエラー: `$url` はインストーラーのアドレス、`$reason` は説明です。
+cli-err-upgrade-download = { $url } をダウンロードできませんでした: { $reason }
+# Windows での `nudo upgrade` のエラー: `$path` は nudo 自身のファイルで、新しいものを書き込むために名前を変える必要があります。
+cli-err-upgrade-rename = 更新のために { $path } を退避できませんでした: { $reason }
 cli-error-line = エラー：{ $message }
 cli-hint-line = ヒント：{ $hint }
 cli-err-unreachable = { $server } の nudod に接続できません：{ $reason }

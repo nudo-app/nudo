@@ -265,6 +265,40 @@ cli-err-foreign-server = { $error }; возможно, { $server } занят д
 cli-err-stop-remote = nudod на { $server } работает не на этой машине; остановите его там, где он запущен
 cli-err-stop-container = { $message }; если он работает в контейнере, остановите его командой `docker compose stop`
 cli-err-stop-timeout = nudod на { $server } не остановился вовремя
+# `nudo upgrade`, когда новее ничего нет, и `nudo upgrade --check` тоже. `$current` — версия nudo в виде `X.Y.Z`.
+cli-upgrade-up-to-date = nudo v{ $current } — последняя версия
+# Первая строка `nudo upgrade --check`, когда есть более новый релиз; дальше команды, которые выполнились бы, по одной в строке. `$current` и `$latest` — `X.Y.Z`; `$channel` — `homebrew`, `crates`, `installer` или `unknown`, и остаётся как есть.
+cli-upgrade-check-available = доступен nudo v{ $latest } (у вас v{ $current }, установлен через { $channel })
+# Что говорит `nudo upgrade` перед вопросом; дальше команды, которые будут выполнены, по одной в строке. Те же переменные, что у `cli-upgrade-check-available`.
+cli-upgrade-confirm = Обновить nudo с v{ $current } до v{ $latest } (установлен через { $channel }). Будет выполнено:
+# Вопрос после команд. Во всех языках принимаются ответы `y` и `yes`, поэтому `[y/N]` остаётся.
+cli-upgrade-prompt = Продолжить? [y/N]
+# Ответ на этот вопрос не был «да».
+cli-upgrade-cancelled = Ничего не изменено.
+# Конец `nudo upgrade`: установленная версия nudo и версия запущенного сейчас nudod, обе `X.Y.Z`.
+cli-upgrade-done = nudo v{ $nudo } · nudod v{ $nudod } запущен
+# Конец `nudo upgrade`, когда отвечающий nudod не той версии, что установлена. `nudo stop` — команда и остаётся.
+cli-upgrade-done-stale-server = nudo v{ $nudo } установлен, но запущен nudod v{ $nudod }: остановите его командой `nudo stop` и выполните любую команду, чтобы запустить новый
+# Конец `nudo upgrade`, когда nudod не был запущен.
+cli-upgrade-done-not-running = nudo v{ $nudo } установлен; nudod не запущен, а следующая команда запустит новый
+# Конец `nudo upgrade` при выключенном автозапуске. `nudo stop` — команда и остаётся.
+cli-upgrade-done-restart-yourself = nudo v{ $nudo } установлен; автозапуск выключен, поэтому старый nudod продолжает работать: остановите его командой `nudo stop` и запустите новый сами
+# Конец `nudo upgrade` с сервером на другой машине; `$server` — его адрес.
+cli-upgrade-done-remote = nudo v{ $nudo } установлен. Сервер на { $server } находится не на этой машине: обновите его там, где он работает
+# Ошибка `nudo upgrade`, когда GitHub не называет последний релиз.
+cli-err-upgrade-no-latest = не удалось узнать последний релиз nudo; проверьте подключение к сети
+# Ошибка `nudo upgrade` для сборки, которую не устанавливал ни один канал (сборка для разработки, архив, скачанный вручную).
+cli-err-upgrade-unknown-channel = nudo не знает, как он был установлен (не через Homebrew, crates.io или скрипт установки), поэтому не может обновить себя
+# Ошибка использования `nudo upgrade` без терминала. `nudo upgrade -y` — команда и остаётся.
+cli-err-upgrade-needs-yes = нет терминала, где можно спросить; выполните `nudo upgrade -y`, чтобы обновить без вопросов
+# Ошибка `nudo upgrade`, когда команда не удалась; `$command` — команда, она остаётся как есть, `$code` — её код завершения.
+cli-err-upgrade-step-failed = `{ $command }` завершилась с кодом { $code }; больше ничего не выполнялось, а nudod остался как был
+# Ошибка `nudo upgrade`: `$command` не удалось запустить; `$reason` — объяснение системы.
+cli-err-upgrade-spawn = не удалось выполнить `{ $command }`: { $reason }
+# Ошибка `nudo upgrade`: `$url` — адрес установщика, `$reason` — объяснение.
+cli-err-upgrade-download = не удалось скачать { $url }: { $reason }
+# Ошибка `nudo upgrade` в Windows: `$path` — собственный файл nudo, который нужно переименовать, чтобы записать новый.
+cli-err-upgrade-rename = не удалось убрать { $path } с дороги для обновления: { $reason }
 cli-error-line = ошибка: { $message }
 cli-hint-line = подсказка: { $hint }
 cli-err-unreachable = не удаётся связаться с nudod на { $server }: { $reason }

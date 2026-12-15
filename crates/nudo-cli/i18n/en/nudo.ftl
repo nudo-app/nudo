@@ -513,6 +513,40 @@ cli-err-stop-remote = nudod at { $server } is not on this machine; stop it where
 cli-err-stop-container = { $message }; if it runs in a container, stop it with `docker compose stop`
 # Error of `nudo stop`: `$server` is the address that kept answering.
 cli-err-stop-timeout = nudod at { $server } did not stop in time
+# `nudo upgrade` when nothing is newer, and `nudo upgrade --check` too. `$current` is the version of nudo, as `X.Y.Z`.
+cli-upgrade-up-to-date = nudo v{ $current } is up to date
+# First line of `nudo upgrade --check` when there is a newer release; the commands that would run follow, one per line. `$current` and `$latest` are `X.Y.Z`; `$channel` is `homebrew`, `crates`, `installer` or `unknown` and stays as it is.
+cli-upgrade-check-available = nudo v{ $latest } is available (you have v{ $current }, installed through { $channel })
+# What `nudo upgrade` says before it asks; the commands that will run follow, one per line. `$current` and `$latest` are `X.Y.Z`; `$channel` is `homebrew`, `crates`, `installer` or `unknown` and stays as it is.
+cli-upgrade-confirm = Update nudo from v{ $current } to v{ $latest } (installed through { $channel }). This runs:
+# The question after the commands. The answers taken are `y` and `yes` in every language, so `[y/N]` stays.
+cli-upgrade-prompt = Continue? [y/N]
+# The answer to that question was not a yes.
+cli-upgrade-cancelled = Nothing was changed.
+# End of `nudo upgrade`: `$nudo` is the version of nudo installed and `$nudod` the one of the nudod now running, both `X.Y.Z`.
+cli-upgrade-done = nudo v{ $nudo } · nudod v{ $nudod } running
+# End of `nudo upgrade` when the nudod that answers (`$nudod`) is not the version installed (`$nudo`). `nudo stop` is a command and stays.
+cli-upgrade-done-stale-server = nudo v{ $nudo } is installed, but the nudod that runs is v{ $nudod }: stop it with `nudo stop` and run any command to start the new one
+# End of `nudo upgrade` when no nudod was running; `$nudo` is the version installed.
+cli-upgrade-done-not-running = nudo v{ $nudo } is installed; nudod is not running, and the next command starts the new one
+# End of `nudo upgrade` when autostart is off; `$nudo` is the version installed. `nudo stop` is a command and stays.
+cli-upgrade-done-restart-yourself = nudo v{ $nudo } is installed; autostart is off, so the old nudod keeps running: stop it with `nudo stop` and start the new one yourself
+# End of `nudo upgrade` with a server on another machine; `$nudo` is the version installed and `$server` the server's address.
+cli-upgrade-done-remote = nudo v{ $nudo } is installed. The server at { $server } is not on this machine: update it where it runs
+# Error of `nudo upgrade` when GitHub does not tell the latest release.
+cli-err-upgrade-no-latest = could not find the latest release of nudo; check the network connection
+# Error of `nudo upgrade` for a build that no channel installed (a development build, an archive downloaded by hand).
+cli-err-upgrade-unknown-channel = nudo does not know how it was installed (not by Homebrew, crates.io or the installer script), so it cannot update itself
+# Usage error of `nudo upgrade` with no terminal. `nudo upgrade -y` is a command and stays.
+cli-err-upgrade-needs-yes = there is no terminal to ask in; run `nudo upgrade -y` to update without asking
+# Error of `nudo upgrade` when a command fails; `$command` is the command, which stays as it is, and `$code` its exit code.
+cli-err-upgrade-step-failed = `{ $command }` failed with exit code { $code }; nothing else was run and nudod was left as it was
+# Error of `nudo upgrade`: `$command` could not be started; `$reason` is the system's explanation.
+cli-err-upgrade-spawn = could not run `{ $command }`: { $reason }
+# Error of `nudo upgrade`: `$url` is the installer's address and `$reason` the explanation.
+cli-err-upgrade-download = could not download { $url }: { $reason }
+# Error of `nudo upgrade` on Windows: `$path` is nudo's own file, which has to be renamed for the new one to be written; `$reason` is the system's explanation.
+cli-err-upgrade-rename = could not move { $path } out of the way to update it: { $reason }
 # First line of a failure on stderr; `$message` is the error.
 cli-error-line = error: { $message }
 # Second line of a failure on stderr; `$hint` says how to fix it.
