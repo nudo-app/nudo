@@ -1,6 +1,12 @@
 # nudo
 
-**A to-do list that lives where you work.** Every repo or directory has its own. You manage it from the terminal, and your AI agents manage it through the CLI, always on the same data, with automatic backups.
+**Task management for people, agents and software factories.**
+
+- **Where you work.** Every repo or directory has its own tasks. You manage them from the terminal, and your AI agents through the CLI, always on the same data.
+- **Your data stays yours.** nudo never sends your tasks anywhere. They live in one SQLite file that you own.
+- **Safe in the cloud you trust.** nudo backs up your tasks by itself. Point the backups at a Dropbox, iCloud Drive or Google Drive folder to keep a copy off your machine.
+- **Locally or on your own server.** Start on your laptop, no setup. Add your own server to share tasks across machines, agents and your phone.
+- **On your phone, soon.** A mobile app for Android and iOS is on the way. It talks to your own server, so your tasks still go nowhere else.
 
 ![The nudo terminal UI: the factory view, a task with notes and comments, and the layout narrowing to one panel](docs/demo.gif)
 
@@ -11,6 +17,13 @@
 - `nudod` is the server. It owns a single SQLite database and exposes an HTTP API.
 - `nudo` is the client: the CLI, and a terminal UI (`nudo` with no arguments, or `nudo tui`). It figures out which project you are in and talks to `nudod`.
 - A git repo is a project automatically: any subdirectory belongs to the repo root, and the same remote cloned elsewhere is the same project. A plain directory becomes a project with `nudo init`.
+
+## Your data stays yours
+
+- Your tasks live in one SQLite file, on your machine or on a server you run. No account, no cloud service in between.
+- Local mode listens only on `127.0.0.1`. A remote server is yours, reached over your Tailscale or your HTTPS.
+- No telemetry. The only request nudo makes on its own is a daily check for a new release on GitHub, which sends none of your data, and you can [turn it off](docs/configuration.md).
+- Leave whenever you want: `nudo export` writes everything as JSON, backups are plain SQLite files, and the code is AGPL.
 
 ## Choose how to use it
 
