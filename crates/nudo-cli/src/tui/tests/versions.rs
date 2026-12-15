@@ -284,3 +284,37 @@ fn the_copied_notice_is_not_dimmed_under_the_dialog() {
     );
     assert_ne!(dimmed, plain);
 }
+
+#[test]
+fn nothing_of_the_list_shows_through_the_dialog() {
+    let mut f = standard(120, 30);
+    set_tasks(&mut f.app, Vec::new());
+    let before = f.screen();
+    let empty = fl!("tui-empty-list");
+    let text_row = before.lines().position(|r| r.contains(&empty)).unwrap();
+    f.app.set_server_is_local(true);
+    f.app.set_server_api(Some(API_VERSION - 1));
+    f.app.set_server_version(Some("0.1.0"));
+    f.app.set_update(knowing("99.0.0"));
+    f.press(KeyCode::Char('v'));
+    let screen = f.screen();
+    let popup = f.app.frame_map().popup.as_ref().unwrap().area;
+    let columns = |text: &str| -> Vec<char> { text.chars().collect() };
+    let (was, is) = (
+        columns(before.lines().nth(text_row).unwrap()),
+        columns(screen.lines().nth(text_row).unwrap()),
+    );
+    let covered = usize::from(popup.x)..usize::from(popup.right());
+    let leaked: Vec<usize> = covered
+        .filter(|&x| {
+            was.get(x)
+                .is_some_and(|c| !c.is_whitespace() && is.get(x) == Some(c))
+        })
+        .collect();
+    assert!(leaked.is_empty(), "the list shows at {leaked:?}\n{screen}");
+    // The text that sticks out of the dialog is the list's, beside it and cut by it.
+    assert!(
+        screen.lines().nth(text_row).unwrap().contains("ask."),
+        "{screen}"
+    );
+}
