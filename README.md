@@ -1,24 +1,41 @@
-<p align="center"><img src="art/nudo-256.png" width="128" height="128" alt="nudo logo"></p>
-
-# nudo
-
-**Task management for people, agents and software factories.**
-
-- **Where you work.** Every repo or directory has its own tasks. You manage them from the terminal, and your AI agents through the CLI, always on the same data.
-- **Your data stays yours.** nudo never sends your tasks anywhere. They live in one SQLite file that you own.
-- **Safe in the cloud you trust.** nudo backs up your tasks by itself. Point the backups at a Dropbox, iCloud Drive or Google Drive folder to keep a copy off your machine.
-- **Locally or on your own server.** Start on your laptop, no setup. Add your own server to share tasks across machines, agents and your phone.
-- **On your phone, soon.** A mobile app for Android and iOS is on the way. It talks to your own server, so your tasks still go nowhere else.
+![nudo: task management for people, agents and software factories. CLI, terminal UI, AI agents, self-hosted, mobile app soon.](art/banner.svg)
 
 ![The nudo terminal UI: the factory view, a task with notes and comments, and the layout narrowing to one panel](docs/demo.gif)
 
+### Where you work
+
+Every repo or directory has its own tasks. You manage them from the terminal, and your AI agents through the CLI, always on the same data.
+
+### Your data stays yours
+
+nudo never sends your tasks anywhere. They live in one SQLite file that you own.
+
+### Safe in the cloud you trust
+
+nudo backs up your tasks by itself. Point the backups at a Dropbox, iCloud Drive or Google Drive folder to keep a copy off your machine.
+
+### Locally or on your own server
+
+Start on your laptop, no setup. Add your own server to share tasks across machines and agents, and soon your phone: a mobile app for Android and iOS is on the way.
+
 > Early development: the core, the server, the CLI and the terminal UI work, locally or against a server. Roadmap: [ROADMAP.md](ROADMAP.md).
+
+## Features
+
+- **A list per project, found by itself.** A git repo is a project automatically, from any of its subdirectories, and the same remote cloned elsewhere is the same project. A plain directory becomes one with `nudo init`.
+- **Real-time updates.** When an agent or another machine changes a task, the terminal UI shows it at once, and so will the mobile app.
+- **A terminal UI.** Today, Upcoming and per-project views, mouse support, themes, and eight languages.
+- **A CLI for people and agents.** Commands take `--json` for output that agents parse, and the bundled skill teaches your agents to use it.
+- **Software factories.** Give a project stages, such as planning, ready, in-progress and on-review, and agents hand tasks to each other and to you.
+- **Tasks with room to work.** Subtasks, dependencies, labels, and comments signed by a person or an agent. Due dates in plain words (`tomorrow`, `viernes`), and links to issues and PRs.
+- **Notes and comments in Markdown.** The terminal UI renders them, with links you can click, and opens them in your own editor (`$EDITOR`) when you need more room.
+- **A standup in one command.** `nudo standup` shows what was done yesterday, and what is overdue or due today.
+- **Backups and export.** Automatic, checked backups, and everything as JSON with `nudo export`.
 
 ## How it works
 
-- `nudod` is the server. It owns a single SQLite database and exposes an HTTP API.
+- `nudod` (nudo daemon) is the server. It owns a single SQLite database and exposes an HTTP API.
 - `nudo` is the client: the CLI, and a terminal UI (`nudo` with no arguments, or `nudo tui`). It figures out which project you are in and talks to `nudod`.
-- A git repo is a project automatically: any subdirectory belongs to the repo root, and the same remote cloned elsewhere is the same project. A plain directory becomes a project with `nudo init`.
 
 ## Your data stays yours
 
@@ -29,15 +46,9 @@
 
 ## Choose how to use it
 
-| | Local | Remote server |
-|---|---|---|
-| For | One machine | Several machines, or a server that stays on |
-| Server | `nudod` starts by itself on first use | `nudod` runs in Docker or on a VPS |
-| Reached over | `127.0.0.1` | Tailscale or HTTPS |
-| Setup | Install the two binaries | Install them, run the server, pair each machine |
-| Data | `~/.local/share/nudo/nudo.db` | The server's database |
+![Local: you and your agents talk to nudod on 127.0.0.1, which keeps nudo.db and its backups on your laptop. Remote server: your laptop, desktop and, soon, your phone reach nudod on your own server over Tailscale or HTTPS.](docs/modes.svg)
 
-You can start local and move to a server later: see [Use a remote server](#use-a-remote-server).
+You can start local and move to a server later. More in [Configuration](docs/configuration.md) and [Use a remote server](#use-a-remote-server).
 
 ## Install
 
