@@ -167,11 +167,11 @@ fn task_text(
         rows.task_width(),
     );
     layout.pills_inline = plan.inline;
-    let plain = selected || task.is_completed();
+    let completed = task.is_completed();
     layout.title = layout
         .title
         .into_iter()
-        .map(|row| title_spans(row, title_style, plain))
+        .map(|row| title_spans(row, title_style, completed))
         .collect();
     let parts = TaskRowParts {
         indent: " ".repeat(2 + 3 * depth as usize),
@@ -425,13 +425,17 @@ fn selectable_rows(
     rows
 }
 
-/// Puts the row's style under the Markdown styles of a title. With `plain`, the title
-/// keeps its own colors (a selected or completed row) and only bold, italic and the like
+/// Puts the row's style under the Markdown styles of a title. With `completed`, the title
+/// keeps its own colors (a completed row) and only bold, italic and the like
 /// show.
-pub(super) fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> Vec<Span<'static>> {
+pub(super) fn title_spans(
+    row: Vec<Span<'static>>,
+    base: Style,
+    completed: bool,
+) -> Vec<Span<'static>> {
     row.into_iter()
         .map(|span| {
-            let style = if plain {
+            let style = if completed {
                 Style {
                     fg: None,
                     bg: None,
@@ -480,6 +484,41 @@ mod tests {
     use super::super::row_layout::RowContext;
     use super::super::row_layout::testing::{Tasks, task};
     use super::*;
+
+    /// The foreground of the first character of `code` in the title, if it is on the row.
+    fn code_fg(text: &Text<'static>) -> Option<ratatui::style::Color> {
+        text.lines
+            .iter()
+            .flat_map(|l| &l.spans)
+            .find(|s| s.content.contains("zzcode"))
+            .and_then(|s| s.style.fg)
+    }
+
+    #[test]
+    fn inline_code_keeps_its_color_in_a_selected_row_but_not_in_a_completed_one() {
+        let code = Theme::default().code_style().fg;
+        assert!(code.is_some());
+        let mut open = task(1, "run `zzcode` now", None);
+        let mut done = task(2, "run `zzcode` now", None);
+        done.completed_at = Some(open.created_at);
+        open.completed_at = None;
+        let tasks = Tasks {
+            tasks: vec![open, done],
+            ..Tasks::default()
+        };
+        let row = |n| Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(n)),
+            depth: 0,
+            subtasks: Subtasks::None,
+        };
+        let mut rows = ListRows::new(tasks.context(false), 40);
+        for selected in [false, true] {
+            let text = row_text(&mut rows, &row(1), None, selected);
+            assert_eq!(code_fg(&text), code, "open, selected: {selected}");
+            let text = row_text(&mut rows, &row(2), None, selected);
+            assert_ne!(code_fg(&text), code, "completed, selected: {selected}");
+        }
+    }
 
     fn lines(text: &Text) -> Vec<String> {
         text.lines.iter().map(ToString::to_string).collect()

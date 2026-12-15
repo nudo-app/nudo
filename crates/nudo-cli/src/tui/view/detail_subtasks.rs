@@ -322,8 +322,7 @@ impl DetailPane<'_> {
                     self.theme.dim(),
                 ));
             }
-            let faded = selected || sub.is_completed();
-            spans.extend(title_spans(row, title_style, faded));
+            spans.extend(title_spans(row, title_style, sub.is_completed()));
             if i == last {
                 spans.push(Span::styled(marks.clone(), marks_style(sub, self.theme)));
                 spans.extend(inline.iter().flatten().cloned());
