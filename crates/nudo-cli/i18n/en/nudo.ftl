@@ -560,6 +560,8 @@ cli-err-server-url = the server URL cannot have a query or a fragment: { $url }
 cli-err-server-too-old = the server at { $server } is too old for this command (API level { $have }, needs { $need }); update nudod
 # Error: `$server` is the address and `$reason` why the answer could not be read.
 cli-err-no-valid-answer = no valid answer from nudod at { $server }: { $reason }
+# Error after retrying a request for a few seconds while nudod restarts: `$server` is the address, `$seconds` how long it waited and `$reason` the last failure.
+cli-err-gave-up = nudod at { $server } did not come back in { $seconds } s: { $reason }
 # Error when nudod's answer cannot be understood; `$reason` says why.
 cli-err-bad-response = bad response from nudod: { $reason }
 # Error when nudod's answer is not the kind expected; `$reason` says why.

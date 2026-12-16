@@ -111,7 +111,7 @@ What follows, good and bad, including what is not built yet.
 | [0065](0065-comment-rm-checks-every-reference-first.md) | `nudo comment rm` checks every reference before deleting any | 2026-11-27 | Accepted; amends 0031 |
 | [0066](0066-nudo-token-has-at-least-32-characters.md) | `NUDO_TOKEN` has at least 32 characters | 2026-11-27 | Accepted; amends 0048 and 0050 |
 | [0067](0067-the-dart-wire-types-are-generated-from-nudo-core.md) | The Dart wire types are generated from `nudo_core` | 2026-11-28 | Accepted; amends 0020 |
-| [0068](0068-client-chosen-task-id.md) | The client may choose the id of a new task | 2026-11-28 | Accepted; amends 0001 |
+| [0068](0068-client-chosen-task-id.md) | The client may choose the id of a new task | 2026-11-28 | Accepted; amends 0001, amended by 0173 |
 | [0069](0069-app-stack.md) | The stack of the Flutter app | 2026-11-28 | Accepted; builds on 0020 |
 | [0070](0070-layout-rows-are-not-copied.md) | Layout rows of the detail are not copied | 2026-11-28 | Accepted; amends 0061 |
 | [0071](0071-a-project-follows-a-repo-whose-remote-changes.md) | A project follows a repo whose remote changes | 2026-11-29 | Accepted; amends 0014 and 0023, amended by 0095 |
@@ -216,3 +216,4 @@ What follows, good and bad, including what is not built yet.
 | [0170](0170-the-english-release-notes-are-copied-to-changelog-md-for-the-github-release.md) | The English release notes are copied to CHANGELOG.md for the GitHub Release | 2026-12-15 | Accepted; amends 0162 |
 | [0171](0171-the-default-theme-takes-the-logos-colours-and-background.md) | The default theme takes the logo's colours and background | 2026-12-16 | Accepted; amends 0132 |
 | [0172](0172-the-factory-button-is-in-the-link-colour-while-the-view-is-on.md) | The factory button is in the link colour while the view is on | 2026-12-16 | Accepted; amends 0097 and 0098 |
+| [0173](0173-the-cli-and-the-tui-retry-for-a-few-seconds-what-did-not-reach-nudod.md) | The CLI and the TUI retry for a few seconds what did not reach nudod | 2026-12-16 | Accepted; amends 0068 |

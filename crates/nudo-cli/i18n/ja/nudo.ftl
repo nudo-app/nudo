@@ -293,6 +293,7 @@ cli-err-unreachable = { $server } の nudod に接続できません：{ $reason
 cli-err-server-url = サーバー URL にはクエリもフラグメントも付けられません：{ $url }
 cli-err-server-too-old = { $server } のサーバーはこのコマンドには古すぎます（API レベル { $have }、必要なのは { $need }）。nudod を更新してください
 cli-err-no-valid-answer = { $server } の nudod から有効な応答がありません：{ $reason }
+cli-err-gave-up = { $server } の nudod が { $seconds } 秒たっても復帰しませんでした：{ $reason }
 cli-err-bad-response = nudod の応答が不正です：{ $reason }
 cli-err-unexpected-response = nudod の応答が想定外です：{ $reason }
 cli-err-answered = nudod の応答：{ $status }

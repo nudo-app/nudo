@@ -301,6 +301,7 @@ cli-err-unreachable = nudod unter { $server } nicht erreichbar: { $reason }
 cli-err-server-url = die Server-URL darf keine Query und kein Fragment haben: { $url }
 cli-err-server-too-old = der Server unter { $server } ist für diesen Befehl zu alt (API-Level { $have }, benötigt { $need }); aktualisiere nudod
 cli-err-no-valid-answer = keine gültige Antwort von nudod unter { $server }: { $reason }
+cli-err-gave-up = nudod unter { $server } war nach { $seconds } s nicht wieder da: { $reason }
 cli-err-bad-response = fehlerhafte Antwort von nudod: { $reason }
 cli-err-unexpected-response = unerwartete Antwort von nudod: { $reason }
 cli-err-answered = nudod antwortete { $status }

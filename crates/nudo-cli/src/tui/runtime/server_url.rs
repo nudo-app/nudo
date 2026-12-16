@@ -102,7 +102,7 @@ pub fn use_local() -> Result<EffectResult> {
 /// Asks `url` for its health, as `nudo login` does, and with `with_token` tries `auth` (the
 /// `Authorization` value kept for that server, if any) on a route that needs one.
 fn verify(url: &str, auth: Option<String>, with_token: bool) -> Result<()> {
-    let anonymous = Client::with_timeout(url.to_string(), None, TIMEOUT);
+    let anonymous = Client::with_timeout(url.to_string(), None, TIMEOUT).without_retries();
     let health = anonymous.health()?;
     if health.status != "ok" {
         return Err(Error::Refused {
@@ -112,7 +112,9 @@ fn verify(url: &str, auth: Option<String>, with_token: bool) -> Result<()> {
     }
     anonymous.require_api_version(API_VERSION_DEVICES)?;
     if with_token
-        && let Err(err) = Client::with_timeout(url.to_string(), auth, TIMEOUT).projects(None)
+        && let Err(err) = Client::with_timeout(url.to_string(), auth, TIMEOUT)
+            .without_retries()
+            .projects(None)
     {
         return Err(match err.code() {
             "unauthorized" | "session_revoked" => Error::Refused {

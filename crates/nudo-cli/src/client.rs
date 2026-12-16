@@ -92,6 +92,9 @@ pub struct Client {
     /// The API level the server reported, once [`Client::require_api_version`] has asked:
     /// a command reads `/health` once.
     api_version: Cell<Option<u32>>,
+    /// The pauses before each new try of a request that nudod did not take (ADR 0173):
+    /// [`transport::RETRY_PAUSES`], or none for [`Client::without_retries`].
+    retry_pauses: &'static [Duration],
 }
 
 impl Client {
@@ -118,6 +121,26 @@ impl Client {
             starter: None,
             start_tried: Cell::new(false),
             api_version: Cell::new(None),
+            retry_pauses: transport::RETRY_PAUSES,
+        }
+    }
+
+    /// The same client, but sending every request once: for checks whose answer must be
+    /// now, such as whether a URL typed in the TUI is a nudod.
+    pub(crate) fn without_retries(self) -> Self {
+        Self {
+            retry_pauses: &[],
+            ..self
+        }
+    }
+
+    /// The same client, with short pauses between tries, so that tests of the retries do
+    /// not wait for real ones.
+    #[cfg(test)]
+    pub(crate) fn with_retry_pauses(self, retry_pauses: &'static [Duration]) -> Self {
+        Self {
+            retry_pauses,
+            ..self
         }
     }
 
@@ -174,6 +197,12 @@ impl Client {
 
     pub fn health(&self) -> Result<Health> {
         self.get("/health")
+    }
+
+    /// [`Client::health`] asked once, without waiting for a restarting nudod: for the
+    /// autostart, which polls it and must know whether nudod is up right now.
+    pub(crate) fn probe_health(&self) -> Result<Health> {
+        self.get_once("/health")
     }
 
     /// Refuses with `server_too_old` unless the server speaks API level `needed` or later
@@ -489,7 +518,8 @@ impl Client {
     }
 
     pub fn shutdown(&self) -> Result<()> {
-        self.post_empty("/shutdown")
+        // Sent once: a nudod that does not answer is already stopped.
+        self.post_empty_once("/shutdown")
     }
 
     /// The devices with a session that is not revoked. 403 `auth_disabled` from a server
@@ -1496,7 +1526,8 @@ pub(crate) mod tests {
                 b"HTTP/1.1 502 Bad Gateway\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}",
             );
         });
-        let client = Client::with_timeout(server, None, Duration::from_secs(5));
+        // One answer only: the retries are tested in `transport`.
+        let client = Client::with_timeout(server, None, Duration::from_secs(5)).without_retries();
 
         let err = client.projects(None).unwrap_err();
         assert!(
@@ -1517,7 +1548,8 @@ pub(crate) mod tests {
                 b"HTTP/1.1 502 Bad Gateway\r\ncontent-type: text/html\r\ncontent-length: 28\r\nconnection: close\r\n\r\n<html>502 Bad Gateway</html>",
             );
         });
-        let client = Client::with_timeout(server, None, Duration::from_secs(5));
+        // One answer only: the retries are tested in `transport`.
+        let client = Client::with_timeout(server, None, Duration::from_secs(5)).without_retries();
 
         let err = client.projects(None).unwrap_err();
         assert!(
@@ -1538,7 +1570,8 @@ pub(crate) mod tests {
                 b"HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
             );
         });
-        let client = Client::with_timeout(server, None, Duration::from_secs(5));
+        // One answer only: the retries are tested in `transport`.
+        let client = Client::with_timeout(server, None, Duration::from_secs(5)).without_retries();
 
         let err = client.projects(None).unwrap_err();
         assert!(

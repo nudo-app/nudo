@@ -32,7 +32,7 @@ pub fn ensure_server(config: &Config, client: &Client) -> Result<()> {
     let Some(starter) = Starter::new(config) else {
         return Ok(());
     };
-    match client.health() {
+    match client.probe_health() {
         // Nothing is listening: start a server.
         Err(Error::Unreachable(_)) => starter.start(client),
         // Something listens but does not answer like nudod; starting one could not bind.
@@ -147,7 +147,7 @@ impl Starter {
 
         let deadline = Instant::now() + START_TIMEOUT;
         loop {
-            if client.health().is_ok() {
+            if client.probe_health().is_ok() {
                 reap_in_background(child);
                 return Ok(());
             }
@@ -157,7 +157,7 @@ impl Starter {
                 // Whatever happens next, the child is reaped when it exits, so a
                 // long-lived process (the TUI) leaves no zombie per restart.
                 reap_in_background(child);
-                if client.health().is_ok() {
+                if client.probe_health().is_ok() {
                     return Ok(());
                 }
                 return Err(Error::Transport(fl!(
@@ -238,7 +238,7 @@ pub enum Applied {
 /// The caller has checked that the server is local.
 pub fn restart_local(config: &Config, client: &Client) -> Result<Applied> {
     if !config.autostart() {
-        return Ok(if client.health().is_ok() {
+        return Ok(if client.probe_health().is_ok() {
             Applied::RestartYourself
         } else {
             Applied::NotRunning
@@ -292,7 +292,7 @@ pub fn stop_server(config: &Config, client: &Client) -> Result<bool> {
         Err(err) => return Err(err),
     }
     let deadline = Instant::now() + STOP_TIMEOUT;
-    while client.health().is_ok() {
+    while client.probe_health().is_ok() {
         if Instant::now() >= deadline {
             return Err(Error::Stop(fl!(
                 "cli-err-stop-timeout",
