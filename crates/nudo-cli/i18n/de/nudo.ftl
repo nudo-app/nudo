@@ -734,6 +734,8 @@ news-0-3-0-2-title = Offenes nudo bemerkt Updates
 news-0-3-0-2-body = Wird die Programmdatei unter einer offenen TUI aktualisiert, zeigt die Kopfzeile ↻ und die neue Version. Drücke `r` im Versionsdialog (`v`), um sie neu zu starten.
 news-0-3-0-3-title = Mehr Phasenfarben, aufgeräumtere Fabrik
 news-0-3-0-3-body = Die Farbauswahl für Phasen bietet 18 weitere feste Farben, und die Fabrikansicht blendet Phasen ohne Aufgaben aus.
+news-0-3-1-1-title = Das Standard-Theme trägt die Farben von nudo
+news-0-3-1-1-body = Die Akzentfarbe ist das Limettengrün des Logos, die Links in den Notizen sein Cyan. Mit `nudo config set tui.background theme` wird die TUI auch auf dem dunklen Hintergrund des Logos gezeichnet.
 
 tui-versions-heading = Versionen
 tui-versions-hint = esc schließen
