@@ -7,7 +7,7 @@
 | `banner.svg` | Header of the repository README (1280×360): the logo, the name and the tagline. |
 | `social-preview.svg`, `social-preview.png` | Social preview of the GitHub repository (1280×640). |
 | `nudo-foreground.svg`, `nudo-foreground-1024.png` | The mark alone on a transparent background, same framing as the square. Android adaptive icon foreground, over `#152026`. |
-| `nudo-ansi.txt` | The mark for terminals: 28 columns by 13 rows of half blocks in 24-bit colour, shown with `cat art/nudo-ansi.txt`. |
+| `nudo-ansi.txt`, `nudo-ansi-small.txt` | The mark for terminals, in half blocks with 24-bit colour: 48 columns by 22 rows, and 28 by 13 for small spaces. Shown with `cat`. |
 
 The app launcher icons are generated from these PNGs: see `app/flutter_launcher_icons.yaml`.
 
