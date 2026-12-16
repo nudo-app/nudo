@@ -1391,6 +1391,10 @@ news-0-3-0-2-body = When its binary is updated underneath an open TUI, the heade
 news-0-3-0-3-title = More stage colours, tidier factory
 # Release notes popup, version 0.3.0, note 3: the line or two under its title.
 news-0-3-0-3-body = The stage colour picker offers 18 more fixed colours, and the factory view hides the stages that have no tasks.
+# Release notes popup, version 0.3.1, note 1: the bold title of the change.
+news-0-3-1-1-title = The default theme takes nudo's colours
+# Release notes popup, version 0.3.1, note 1: the line or two under its title.
+news-0-3-1-1-body = The accent is the logo's lime and the links in the notes its cyan. With `nudo config set tui.background theme` the TUI is also drawn on the logo's dark background.
 
 # Heading of the versions dialog, opened with `v` or from the header.
 tui-versions-heading = Versions

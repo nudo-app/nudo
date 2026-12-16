@@ -696,6 +696,8 @@ news-0-3-0-2-title = 已打开的 nudo 能察觉更新
 news-0-3-0-2-body = 打开的 TUI 下方的程序被更新时，标题栏会显示 ↻ 和新版本。在版本对话框（`v`）中按 `r` 即可重新启动。
 news-0-3-0-3-title = 更多阶段颜色，工厂更清爽
 news-0-3-0-3-body = 阶段颜色选择器新增 18 种固定颜色，工厂视图会隐藏没有任务的阶段。
+news-0-3-1-1-title = 默认主题采用 nudo 的配色
+news-0-3-1-1-body = 强调色是标志的青柠绿，备注中的链接是标志的青色。运行 `nudo config set tui.background theme`，TUI 还会绘制在标志的深色背景上。
 
 tui-versions-heading = 版本
 tui-versions-hint = esc 关闭

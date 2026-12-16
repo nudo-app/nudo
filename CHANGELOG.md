@@ -2,6 +2,12 @@
 
 The English copy of the release notes the TUI shows (`w`). A test keeps it identical to them; see [docs/release.md](docs/release.md).
 
+## v0.3.1
+
+**The default theme takes nudo's colours**
+
+The accent is the logo's lime and the links in the notes its cyan. With `nudo config set tui.background theme` the TUI is also drawn on the logo's dark background.
+
 ## v0.3.0
 
 **`nudo upgrade` updates nudo**

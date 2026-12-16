@@ -32,29 +32,40 @@ pub struct Release {
 /// release with nothing a user notices says nothing. The release PR adds its row, and the
 /// keys `news-<x>-<y>-<z>-<n>-title` and `-body` to every catalog, and the section of
 /// `CHANGELOG.md` with the English notes (ADR 0170).
-pub const RELEASES: &[Release] = &[Release {
-    version: "0.3.0",
-    notes: &[
-        Note {
-            title_key: "news-0-3-0-1-title",
-            body_key: "news-0-3-0-1-body",
-            title: || fl!("news-0-3-0-1-title"),
-            body: || fl!("news-0-3-0-1-body"),
-        },
-        Note {
-            title_key: "news-0-3-0-2-title",
-            body_key: "news-0-3-0-2-body",
-            title: || fl!("news-0-3-0-2-title"),
-            body: || fl!("news-0-3-0-2-body"),
-        },
-        Note {
-            title_key: "news-0-3-0-3-title",
-            body_key: "news-0-3-0-3-body",
-            title: || fl!("news-0-3-0-3-title"),
-            body: || fl!("news-0-3-0-3-body"),
-        },
-    ],
-}];
+pub const RELEASES: &[Release] = &[
+    Release {
+        version: "0.3.1",
+        notes: &[Note {
+            title_key: "news-0-3-1-1-title",
+            body_key: "news-0-3-1-1-body",
+            title: || fl!("news-0-3-1-1-title"),
+            body: || fl!("news-0-3-1-1-body"),
+        }],
+    },
+    Release {
+        version: "0.3.0",
+        notes: &[
+            Note {
+                title_key: "news-0-3-0-1-title",
+                body_key: "news-0-3-0-1-body",
+                title: || fl!("news-0-3-0-1-title"),
+                body: || fl!("news-0-3-0-1-body"),
+            },
+            Note {
+                title_key: "news-0-3-0-2-title",
+                body_key: "news-0-3-0-2-body",
+                title: || fl!("news-0-3-0-2-title"),
+                body: || fl!("news-0-3-0-2-body"),
+            },
+            Note {
+                title_key: "news-0-3-0-3-title",
+                body_key: "news-0-3-0-3-body",
+                title: || fl!("news-0-3-0-3-title"),
+                body: || fl!("news-0-3-0-3-body"),
+            },
+        ],
+    },
+];
 
 /// A version's notes, read in the language in use.
 #[derive(Debug, Clone, PartialEq, Eq)]

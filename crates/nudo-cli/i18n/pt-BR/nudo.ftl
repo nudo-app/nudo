@@ -741,6 +741,8 @@ news-0-3-0-2-title = O nudo aberto percebe atualizações
 news-0-3-0-2-body = Se o binário for atualizado com a TUI aberta, o cabeçalho mostra ↻ e a nova versão. Pressione `r` no diálogo de versões (`v`) para reiniciá-la.
 news-0-3-0-3-title = Mais cores de etapa e uma fábrica mais limpa
 news-0-3-0-3-body = O seletor de cor de etapa oferece mais 18 cores fixas, e a visão de fábrica oculta as etapas sem tarefas.
+news-0-3-1-1-title = O tema padrão ganha as cores do nudo
+news-0-3-1-1-body = O destaque é o verde-limão do logo, e os links das notas, o seu ciano. Com `nudo config set tui.background theme`, a TUI também é desenhada sobre o fundo escuro do logo.
 
 tui-versions-heading = Versões
 tui-versions-hint = esc fechar

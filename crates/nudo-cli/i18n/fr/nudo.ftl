@@ -744,6 +744,8 @@ news-0-3-0-2-title = nudo ouvert détecte les mises à jour
 news-0-3-0-2-body = Quand son binaire est mis à jour sous une TUI ouverte, l'en-tête affiche ↻ et la nouvelle version. Appuyez sur `r` dans la boîte des versions (`v`) pour la relancer.
 news-0-3-0-3-title = Plus de couleurs d'étape, une usine plus nette
 news-0-3-0-3-body = Le sélecteur de couleur d'étape propose 18 couleurs fixes de plus, et la vue usine masque les étapes sans tâches.
+news-0-3-1-1-title = Le thème par défaut prend les couleurs de nudo
+news-0-3-1-1-body = L'accent est le vert citron du logo, et les liens des notes son cyan. Avec `nudo config set tui.background theme`, la TUI est aussi dessinée sur l'arrière-plan sombre du logo.
 
 tui-versions-heading = Versions
 tui-versions-hint = esc fermer
