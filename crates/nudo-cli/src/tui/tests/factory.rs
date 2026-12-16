@@ -412,6 +412,21 @@ fn every_header_has_the_same_neutral_color() {
     }
 }
 
+#[test]
+fn the_factory_button_takes_the_link_colour_while_the_view_is_on() {
+    let mut f = fixture();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let (x, y) = button(&f.app, HeaderButton::Factory).expect("the factory button");
+    let theme = Theme::default();
+    assert_eq!(terminal.backend().buffer()[(x, y)].fg, theme.accent());
+    f.press(KeyCode::Char('f'));
+    draw(&mut terminal, &mut f.app);
+    let (x, y) = button(&f.app, HeaderButton::Factory).expect("the factory button");
+    assert_eq!(terminal.backend().buffer()[(x, y)].fg, theme.link_color());
+    assert_ne!(theme.link_color(), theme.accent());
+}
+
 /// Completes the tasks as the server does: the stage goes and `completed_from` keeps it.
 fn complete_from(app: &mut App, done: &[(TaskId, Option<StageId>, &str)]) {
     let mut tasks = app.data().tasks().to_vec();
