@@ -1,6 +1,6 @@
 # 0176. A popup's selection comes from the popup, and the surfaces are stronger in dark mode
 
-- Status: Accepted; amends [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md)
+- Status: Accepted; amends [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md), and the dark amounts of [0129](0129-a-surface-amount-can-differ-with-the-mode.md) §2 and [0086](0086-popups-and-the-search-take-the-mouse.md) §5
 - Date: 2026-12-16
 
 ## Context

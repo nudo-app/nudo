@@ -1,6 +1,6 @@
 # 0129. A surface's amount can differ with the mode
 
-- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); amended by [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md)
+- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); amended by [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md) and [0176](0176-a-popup-s-selection-comes-from-the-popup-and-the-surfaces-are-stronger-in-dark-mode.md)
 - Date: 2026-12-11
 
 ## Context

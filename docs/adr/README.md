@@ -129,7 +129,7 @@ What follows, good and bad, including what is not built yet.
 | [0083](0083-o-sends-a-ready-task-back-to-open.md) | `o` sends a ready task back to open | 2026-12-06 | Accepted; amends 0081; amended by 0114 |
 | [0084](0084-the-dashboard-is-a-screen-below-the-modals.md) | The dashboard is a screen below the modals | 2026-12-06 | Accepted; amended by 0085 and 0086 |
 | [0085](0085-the-dashboard-takes-clicks-on-its-own-buttons.md) | The dashboard takes clicks on its own buttons | 2026-12-07 | Accepted; amends 0084; amended by 0118 |
-| [0086](0086-popups-and-the-search-take-the-mouse.md) | Popups and the search input take the mouse | 2026-12-08 | Accepted; amends 0042 and 0084; amended by 0113, 0125 and 0130 |
+| [0086](0086-popups-and-the-search-take-the-mouse.md) | Popups and the search input take the mouse | 2026-12-08 | Accepted; amends 0042 and 0084; amended by 0113, 0125, 0130 and 0176 |
 | [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) | The TUI writes config.toml from the dashboard | 2026-12-08 | Accepted; amends 0047, amended by 0089, 0090, 0091, 0092, 0093 and 0127 |
 | [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md) | A project's completions arrive in UTC quarter hours | 2026-12-08 | Accepted |
 | [0089](0089-the-tui-also-reloads-blink-stage-pill-key-hints-and-author.md) | The TUI also reloads blink, stage pill, key hints and author | 2026-12-08 | Accepted; amends 0047 and 0087; amended by 0106 |
@@ -172,7 +172,7 @@ What follows, good and bad, including what is not built yet.
 | [0126](0126-the-preparing-stage-is-called-planning.md) | The preparing stage is called planning | 2026-12-11 | Accepted; amends 0112 |
 | [0127](0127-the-icons-row-can-go-back-to-automatic.md) | The icons row can go back to automatic | 2026-12-11 | Accepted; amends 0087 and 0109 |
 | [0128](0128-the-factory-view-shows-only-where-there-is-a-factory.md) | The factory view shows only where there is a factory | 2026-12-11 | Accepted; amends 0097 |
-| [0129](0129-a-surface-amount-can-differ-with-the-mode.md) | A surface's amount can differ with the mode | 2026-12-11 | Accepted; amends 0045; amended by 0165 |
+| [0129](0129-a-surface-amount-can-differ-with-the-mode.md) | A surface's amount can differ with the mode | 2026-12-11 | Accepted; amends 0045; amended by 0165 and 0176 |
 | [0130](0130-every-footer-input-takes-the-mouse.md) | Every input in the footer takes the mouse | 2026-12-12 | Accepted, amended by 0138 and 0151; amends 0042 and 0086 |
 | [0131](0131-the-factory-views-completed-section-follows-c.md) | The factory view's completed section follows `c` | 2026-12-12 | Accepted; amends 0097 and 0099 |
 | [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) | The embedded themes include a catalog of twenty, generated from their sources | 2026-12-12 | Accepted; amends 0045; §6 amended in place; amended by 0171 |

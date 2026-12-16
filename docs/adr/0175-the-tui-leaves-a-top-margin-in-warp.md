@@ -9,7 +9,7 @@ Most terminals put padding of their own around a full-screen program. Warp, with
 
 ## Decision
 
-1. **A new key, `tui.top_margin`** (`true`/`false`, `NUDO_TUI_TOP_MARGIN`), leaves the screen's first row empty. Unset, it is on when `TERM_PROGRAM` is `WarpTerminal` and off otherwise, as `tui.icons` follows its detection (ADR 0109). Inside tmux `TERM_PROGRAM` is tmux's, and there is no margin.
+1. **A new key, `tui.top_margin`** (`true`/`false`, `NUDO_TUI_TOP_MARGIN`), leaves the screen's first row empty. Unset, it is on when `TERM_PROGRAM` is `WarpTerminal` and off otherwise, as `tui.icons` follows its detection (ADR 0109). Inside tmux `TERM_PROGRAM` is tmux's, and there is no margin; zellij, screen and other hosts started from a Warp shell keep Warp's, and get it, which `false` takes off.
 2. **The row is `Reset`**, so it is painted with the theme's background when that is drawn, and is the terminal's otherwise. Everything else is drawn below it, and the frame map has the panels where they are, so clicks follow. A screen of one row keeps it.
 3. **The Settings tab has a Top margin row** under Key hints, with Automatic, on and off, as Icons (ADR 0127): Automatic deletes the key and shows what was detected. It applies to the open TUI when the config file changes, without a restart.
 

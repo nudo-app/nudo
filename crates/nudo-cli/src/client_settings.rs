@@ -152,7 +152,7 @@ pub fn is_loopback(server: &str) -> bool {
 
 /// The default of `tui.top_margin` when nothing sets it, from `env`: on in Warp, which draws
 /// a full-screen program right against its tab bar (ADR 0175). Inside tmux `TERM_PROGRAM` is
-/// tmux's, and there is no margin.
+/// tmux's, and there is no margin; a host that keeps Warp's (zellij, screen) gets one.
 pub fn top_margin_by_default(env: impl Fn(&str) -> Option<OsString>) -> bool {
     env("TERM_PROGRAM").as_deref() == Some("WarpTerminal".as_ref())
 }
