@@ -148,13 +148,23 @@ pub fn load(dir: Option<&Path>, source: Source<'_>) -> Result<Loaded, LoadError>
 
 /// The chain (child first) as one theme: each theme's keys over those of the one it extends.
 /// The embedded `default` keeps its `[background]` to itself (ADR 0171): a theme that extends
-/// it stays on the terminal's background unless it sets one.
+/// it stays on the terminal's background unless it sets one. A user's `default`, which
+/// replaces it, still takes it.
 fn merge(chain: Vec<Link>) -> ThemeFile {
+    let replaces_default = |below: &[Link]| below.iter().all(|l| l.name == "default");
+    let keep: Vec<bool> = (0..chain.len())
+        .map(|at| {
+            at == 0
+                || chain[at].user
+                || chain[at].name != "default"
+                || replaces_default(&chain[..at])
+        })
+        .collect();
     chain
         .into_iter()
-        .enumerate()
-        .map(|(at, mut link)| {
-            if at > 0 && !link.user && link.name == "default" {
+        .zip(keep)
+        .map(|(mut link, keep)| {
+            if !keep {
                 link.file.background = None;
             }
             link
@@ -363,6 +373,20 @@ mod tests {
         let navy = load_name(&dir, "navy").unwrap().background();
         assert_eq!(navy.map(|c| c.color), Some(Rgb::new(0, 0, 0x80)));
         assert_eq!(load_name(&dir, "navy-red").unwrap().background(), navy);
+        // A user's `default` replaces the embedded one, so it keeps the logo's background,
+        // and a theme that extends it does not.
+        let replaced = themes(&[
+            (
+                "default",
+                "extends = \"default\"\n[palette]\naccent = \"red\"\n",
+            ),
+            ("red", RED),
+        ]);
+        assert_eq!(
+            load_name(&replaced, "default").unwrap().background(),
+            Some(logo)
+        );
+        assert_eq!(load_name(&replaced, "red").unwrap().background(), None);
     }
 
     #[test]

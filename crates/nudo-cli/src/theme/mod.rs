@@ -468,7 +468,7 @@ mod tests {
                 danger: Color::Red,
                 warning: Color::Yellow,
                 success,
-                glow: pick(light, [231, 230, 229, 192, 191], [22, 28, 64, 70, 106]),
+                glow: pick(light, [231, 230, 229, 192, 149], [22, 28, 34, 70, 64]),
             },
             surfaces: expected_surfaces(light),
             markdown: Markdown {
