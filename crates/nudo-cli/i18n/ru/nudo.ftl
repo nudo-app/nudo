@@ -305,6 +305,7 @@ cli-err-unreachable = не удаётся связаться с nudod на { $se
 cli-err-server-url = URL сервера не может содержать запрос или фрагмент: { $url }
 cli-err-server-too-old = сервер на { $server } слишком старый для этой команды (уровень API { $have }, нужен { $need }); обновите nudod
 cli-err-no-valid-answer = нет корректного ответа от nudod на { $server }: { $reason }
+cli-err-gave-up = nudod на { $server } не вернулся за { $seconds } с: { $reason }
 cli-err-bad-response = неверный ответ nudod: { $reason }
 cli-err-unexpected-response = неожиданный ответ nudod: { $reason }
 cli-err-answered = nudod ответил { $status }

@@ -293,6 +293,7 @@ cli-err-unreachable = 无法连接 { $server } 上的 nudod：{ $reason }
 cli-err-server-url = 服务器 URL 不能带有查询或片段：{ $url }
 cli-err-server-too-old = { $server } 上的服务端对此命令来说太旧（API 级别 { $have }，需要 { $need }）；请更新 nudod
 cli-err-no-valid-answer = { $server } 上的 nudod 没有给出有效响应：{ $reason }
+cli-err-gave-up = { $server } 上的 nudod 在 { $seconds } 秒内没有恢复：{ $reason }
 cli-err-bad-response = nudod 的响应有误：{ $reason }
 cli-err-unexpected-response = nudod 的响应出乎意料：{ $reason }
 cli-err-answered = nudod 返回 { $status }

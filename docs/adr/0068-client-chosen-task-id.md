@@ -1,6 +1,6 @@
 # 0068. The client may choose the id of a new task
 
-- Status: Accepted; amends [0001](0001-central-server-with-offline-outbox.md)
+- Status: Accepted; amends [0001](0001-central-server-with-offline-outbox.md); amended by [0177](0177-the-cli-and-the-tui-retry-for-a-few-seconds-what-did-not-reach-nudod.md)
 - Date: 2026-11-28
 
 ## Context
