@@ -5,7 +5,7 @@ This page is for people who use coding agents (any that can run shell commands a
 ## What nudo gives you
 
 - **The `open` stage is your green light.** In the TUI, `o` hands a task over to agents (it sets the `open` stage) or takes it back; see [Moving, done and handing over](tui.md#moving-done-and-handing-over) and [ADR 0081](adr/0081-the-open-stage-hands-a-task-to-agents.md). Agents never set or clear `open` themselves.
-- **Stages.** `open` and `needs-input` exist in every project and cannot be removed. `nudo stage init` appends `planning`, `ready`, `in-progress` and `on-review` to a project that has none of them, and `nudo stage add` adds your own. See [docs/cli.md](cli.md) and the Factory tab of the dashboard in [docs/tui.md](tui.md#dashboard).
+- **Stages.** `open` and `needs-input` exist in every project and cannot be removed. `nudo stage init` appends `planning`, `ready`, `in-progress` and `on-review` to a project that has only the mandatory stages, and `nudo stage add` adds your own. See [docs/cli.md](cli.md) and the Factory tab of the dashboard in [docs/tui.md](tui.md#dashboard).
 - **Questions.** An agent that cannot go on asks with `nudo comment add <id> --question --option "…" -- "…"`. That moves the task to `needs-input` and you answer it from the TUI.
 - **Back to `open` when answered.** The reply that closes the last open question sends the task back to `open`, so `nudo ls --stage needs-input` lists only what still waits for you ([ADR 0136](adr/0136-closing-the-last-open-question-sends-the-task-to-open.md)).
 - **`nudo watch --comments`.** It prints one line per new comment, so an agent can wait for your answer instead of polling. Hide the agent's own comments with `--not-author "<its author>"`, and follow only some tasks with `--task <id>`.
@@ -63,7 +63,8 @@ Sign every comment with `--author "<your model name>"`.
       The task moves to `needs-input` by itself. Do not move it yourself.
    6. If there is nothing to ask, move it on: `nudo edit <id> --stage ready`.
 3. If you asked anything, wait for the answers:
-   `nudo watch --comments --not-author "<author>"`. Each line starts with the short id of the task. When an
+   `nudo watch --comments --not-author "<author>"`. Each line reads `comment on <short id> by <author>: <first line>`
+   (`--json` prints the whole event). When an
    answer arrives, the task is back in `open`: groom it again from step 2.
 4. Finish with a short summary: which tasks are `ready` and which wait for an answer.
 ````
