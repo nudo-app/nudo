@@ -994,6 +994,8 @@ tui-label-updated = 已更新标签 { $name }
 tui-label-deleted = 已删除标签 { $name }
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = 将 { $name } 的阶段替换为模板的阶段？消失的阶段中的任务将没有阶段。y/n
+# Asked after `o` hands a task to a project with no factory; `$name` is the project.
+tui-confirm-set-up-factory = { $name } 的工厂尚未就绪：没有智能体会接手这个任务。现在设置吗？y/n
 tui-factory-template-already = 阶段已经是模板的阶段
 tui-picker-no-stage = 无阶段
 tui-picker-stage-title = 将“{ $name }”的任务移到

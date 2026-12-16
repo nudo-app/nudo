@@ -2037,6 +2037,8 @@ tui-label-updated = Label { $name } updated
 tui-label-deleted = Label { $name } deleted
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = Replace the stages of { $name } with the template? The tasks of the stages that go are left with no stage. y/n
+# Asked after `o` hands a task to a project with no factory; `$name` is the project.
+tui-confirm-set-up-factory = The factory of { $name } is not ready: no agent will pick up the task. Set it up now? y/n
 # Footer notice when `i` is pressed in the Factory tab and the stages are the template's.
 tui-factory-template-already = The stages are the template already
 # Picker that says where the tasks of a deleted stage go; `$name` is the stage.

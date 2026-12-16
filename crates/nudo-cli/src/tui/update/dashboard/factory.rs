@@ -13,6 +13,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::i18n::stage_label;
 use crate::tui::app::{App, ColorTarget, FactoryStages, Input, InputKind, Modal, View, stage_list};
+use crate::tui::components::Outcome;
 use crate::tui::components::color_picker::{Chosen, ColorPicker};
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::picker::{Destination, Picker, Purpose};
@@ -50,6 +51,21 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         KeyCode::Backspace | KeyCode::Delete => return delete(app, &factory, &selected),
         KeyCode::Char('i') => return template(app, &factory),
         _ => {}
+    }
+    None
+}
+
+/// Hands the key to the question of `o` about setting up a factory; a yes opens the Factory
+/// tab of the project, and a no or `Esc` closes it.
+pub(in crate::tui) fn set_up_key(
+    app: &mut App,
+    mut question: Confirm<ProjectId>,
+    key: KeyEvent,
+) -> Option<Effect> {
+    match question.handle_key(key) {
+        Outcome::Submit(project) => app.open_factory(project),
+        Outcome::Cancel => {}
+        Outcome::Consumed | Outcome::Ignored => app.open(Modal::SetUpFactory(question)),
     }
     None
 }

@@ -1032,6 +1032,8 @@ tui-label-updated = Label { $name } aktualisiert
 tui-label-deleted = Label { $name } gelöscht
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = Die Phasen von { $name } durch die der Vorlage ersetzen? Die Aufgaben wegfallender Phasen bleiben ohne Phase. y/n
+# Asked after `o` hands a task to a project with no factory; `$name` is the project.
+tui-confirm-set-up-factory = Die Fabrik von { $name } ist nicht bereit: Kein Agent wird die Aufgabe übernehmen. Jetzt einrichten? y/n
 tui-factory-template-already = Die Phasen entsprechen bereits der Vorlage
 tui-picker-no-stage = Keine Phase
 tui-picker-stage-title = Aufgaben von „{ $name }“ verschieben nach

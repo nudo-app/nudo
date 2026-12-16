@@ -41,6 +41,7 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
             None
         }
         Modal::Confirm(confirm) => confirm_key(app, confirm, key),
+        Modal::SetUpFactory(question) => factory::set_up_key(app, question, key),
         Modal::SidebarSearch(search) => super::sidebar::search_key(app, search, key),
         Modal::Input(input) => input_key(app, input, key),
         Modal::Pick(picker) => pick_key(app, picker, key),

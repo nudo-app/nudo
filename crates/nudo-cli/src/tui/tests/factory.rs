@@ -579,17 +579,6 @@ fn stage(id: &str, name: Option<&str>, rgb: &str) -> StageDef {
     }
 }
 
-/// Gives each project the stages `stages` says, as the server sends them, keyed by name.
-fn set_stages(app: &mut App, stages: &[(&str, Vec<StageDef>)]) {
-    edit_projects(app, |projects| {
-        for p in projects {
-            if let Some((_, defs)) = stages.iter().find(|(name, _)| *name == p.project.name) {
-                p.project.stages.clone_from(defs);
-            }
-        }
-    });
-}
-
 fn section_titles(app: &App) -> Vec<String> {
     app.rows()
         .iter()

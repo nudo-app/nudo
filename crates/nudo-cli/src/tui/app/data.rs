@@ -113,6 +113,14 @@ impl Data {
             .any(|p| p.project.id == project && !p.project.stages.is_empty())
     }
 
+    /// Whether the project is loaded, has stages to configure and none of them hands tasks
+    /// to agents: a task given the stage `open` would wait for nobody.
+    pub fn lacks_factory(&self, project: ProjectId) -> bool {
+        self.projects.iter().any(|p| {
+            p.project.id == project && !p.project.stages.is_empty() && !p.project.has_factory()
+        })
+    }
+
     /// The open tasks of a project that are in `stage`, subtasks included, among those loaded.
     pub fn open_in_stage(&self, project: ProjectId, stage: StageId) -> usize {
         self.tasks

@@ -994,6 +994,8 @@ tui-label-updated = ラベル { $name } を更新しました
 tui-label-deleted = ラベル { $name } を削除しました
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = { $name } のステージをテンプレートのものに置き換えますか？なくなるステージのタスクはステージなしになります。y/n
+# Asked after `o` hands a task to a project with no factory; `$name` is the project.
+tui-confirm-set-up-factory = { $name } のファクトリは準備できていません。どのエージェントもこのタスクを引き受けません。今すぐ設定しますか？y/n
 tui-factory-template-already = ステージはすでにテンプレートどおりです
 tui-picker-no-stage = ステージなし
 tui-picker-stage-title = 「{ $name }」のタスクの移動先

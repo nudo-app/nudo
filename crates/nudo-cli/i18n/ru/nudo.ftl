@@ -1054,6 +1054,8 @@ tui-label-updated = Метка { $name } обновлена
 tui-label-deleted = Метка { $name } удалена
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = Заменить этапы { $name } этапами шаблона? Задачи исчезающих этапов останутся без этапа. y/n
+# Asked after `o` hands a task to a project with no factory; `$name` is the project.
+tui-confirm-set-up-factory = Фабрика { $name } не готова: ни один агент не возьмёт задачу. Настроить её сейчас? y/n
 tui-factory-template-already = Этапы уже совпадают с шаблоном
 tui-picker-no-stage = Без этапа
 tui-picker-stage-title = Перенести задачи этапа «{ $name }» в

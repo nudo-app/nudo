@@ -419,6 +419,17 @@ pub(super) fn edit_projects(app: &mut App, edit: impl FnOnce(&mut Vec<ProjectSum
     loaded.apply(app);
 }
 
+/// Gives each project the stages `stages` says, as the server sends them, keyed by name.
+pub(super) fn set_stages(app: &mut App, stages: &[(&str, Vec<nudo_core::model::StageDef>)]) {
+    edit_projects(app, |projects| {
+        for p in projects {
+            if let Some((_, defs)) = stages.iter().find(|(name, _)| *name == p.project.name) {
+                p.project.stages.clone_from(defs);
+            }
+        }
+    });
+}
+
 /// Reloads with the server counting `older` completed tasks older than yesterday, more
 /// than are loaded.
 pub(super) fn set_older(app: &mut App, older: TaskCount) {

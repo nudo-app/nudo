@@ -1,4 +1,6 @@
-use nudo_core::model::{LinkState, StageId};
+use nudo_core::model::{LinkState, StageDef, StageId};
+
+use crate::tui::app::{DashboardScope, DashboardTab};
 
 use super::*;
 
@@ -196,4 +198,123 @@ fn o_on_a_ready_task_with_an_open_issue_names_it() {
             "{state:?}"
         );
     }
+}
+
+/// Gives each project a factory (the template) or none (the mandatory stages only).
+fn give_stages(app: &mut App, factory: bool) {
+    let mut stages = StageDef::MANDATORY.to_vec();
+    if factory {
+        stages.extend(StageDef::TEMPLATE);
+    }
+    set_stages(app, &[("nudo", stages.clone()), ("other", stages)]);
+}
+
+fn is_asking(f: &Fixture) -> bool {
+    matches!(f.app.modal(), Modal::SetUpFactory(_))
+}
+
+#[test]
+fn o_offers_to_set_up_the_factory_of_a_project_without_one() {
+    let mut f = fixture();
+    give_stages(&mut f.app, false);
+    select(&mut f.app, f.today);
+    // The task moves to `open` all the same.
+    assert_eq!(
+        press_o(&mut f),
+        Some(Effect::SetStage {
+            id: f.today,
+            stage: Some(StageId::OPEN),
+            issue: None,
+        })
+    );
+    assert!(is_asking(&f));
+    let Modal::SetUpFactory(question) = f.app.modal() else {
+        unreachable!()
+    };
+    assert_eq!(*question.on_yes(), f.nudo);
+}
+
+#[test]
+fn yes_opens_the_factory_tab_of_the_project_even_from_today() {
+    let mut f = fixture();
+    give_stages(&mut f.app, false);
+    f.app.open_view(View::Today);
+    select(&mut f.app, f.today);
+    press_o(&mut f);
+    assert!(!f.app.key_may_write(key(KeyCode::Char('y'))));
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('y'))), None);
+    assert!(!is_asking(&f));
+    assert_eq!(
+        f.app.dashboard().scope(),
+        Some(DashboardScope::Project(f.nudo))
+    );
+    assert_eq!(f.app.dashboard().tab(), DashboardTab::Factory);
+}
+
+#[test]
+fn no_and_esc_close_the_question_and_other_keys_wait() {
+    for answer in [KeyCode::Char('n'), KeyCode::Esc] {
+        let mut f = fixture();
+        give_stages(&mut f.app, false);
+        select(&mut f.app, f.today);
+        press_o(&mut f);
+        assert_eq!(f.app.handle_key(key(KeyCode::Char('x'))), None);
+        assert!(is_asking(&f), "{answer:?}");
+        assert_eq!(f.app.handle_key(key(answer)), None);
+        assert!(!is_asking(&f), "{answer:?}");
+        assert!(!f.app.dashboard().is_open(), "{answer:?}");
+    }
+}
+
+#[test]
+fn the_question_is_drawn_in_the_footer_with_the_project() {
+    let mut f = fixture();
+    give_stages(&mut f.app, false);
+    select(&mut f.app, f.today);
+    press_o(&mut f);
+    let screen = f.screen();
+    assert!(screen.contains("is not ready"), "{screen}");
+}
+
+#[test]
+fn o_does_not_offer_it_with_a_factory_or_without_stages() {
+    // A factory.
+    let mut f = fixture();
+    give_stages(&mut f.app, true);
+    select(&mut f.app, f.today);
+    press_o(&mut f);
+    assert!(!is_asking(&f));
+    // A server that sends no stages.
+    let mut f = fixture();
+    set_stages(&mut f.app, &[("nudo", vec![])]);
+    select(&mut f.app, f.today);
+    press_o(&mut f);
+    assert!(!is_asking(&f));
+}
+
+#[test]
+fn o_offers_it_only_when_a_task_with_no_stage_goes_to_open() {
+    // Taking `open` away.
+    let mut f = fixture();
+    give_stages(&mut f.app, false);
+    select(&mut f.app, f.today);
+    set_stage(&mut f.app, f.today, Some(StageId::OPEN));
+    press_o(&mut f);
+    assert!(!is_asking(&f));
+    // From `ready` back to `open`.
+    set_stage(&mut f.app, f.today, Some(StageId::READY));
+    press_o(&mut f);
+    assert!(!is_asking(&f));
+    // Towards `needs-input`.
+    set_stage(&mut f.app, f.today, None);
+    ask(&mut f);
+    assert_eq!(
+        press_o(&mut f),
+        Some(Effect::SetStage {
+            id: f.today,
+            stage: Some(StageId::NEEDS_INPUT),
+            issue: None,
+        })
+    );
+    assert!(!is_asking(&f));
 }
