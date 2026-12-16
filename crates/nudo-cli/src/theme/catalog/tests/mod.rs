@@ -196,11 +196,11 @@ fn without_24_bit_colour_the_selection_differs_from_the_popup_and_the_done_pill(
 }
 
 #[test]
-fn a_theme_of_the_catalog_has_its_background_and_the_hand_written_ones_do_not() {
+fn every_embedded_theme_but_mono_has_its_background() {
     for (name, text) in embedded() {
         let background = parse(text).unwrap().background;
         match name {
-            "default" | "mono" => assert!(background.is_none(), "{name}"),
+            "mono" => assert!(background.is_none(), "{name}"),
             _ => {
                 let background = background.unwrap_or_else(|| panic!("{name} has none"));
                 assert!(

@@ -140,8 +140,8 @@ What follows, good and bad, including what is not built yet.
 | [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md) | Remote links: every known forge, any web URL, and several tasks per item | 2026-12-08 | Accepted, amended by 0104; amends 0038, 0039 and 0046 |
 | [0095](0095-project-keys-use-the-forges-repo-path.md) | Project keys use the forge's repo path | 2026-12-08 | Accepted; amends 0010, 0023 and 0071 |
 | [0096](0096-the-detail-shows-the-comments-oldest-first.md) | The detail shows the comments oldest first, the newest at the end | 2026-12-08 | Accepted; amends 0077 and 0030 |
-| [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072, amended by 0098, 0099, 0107, 0108, 0112, 0117, 0128, 0131, 0149 and 0164 |
-| [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) | The list's buttons and the stage marks are quieter | 2026-12-08 | Accepted; amends 0097 and 0076; amended by 0108 and 0118 |
+| [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) | The list has a factory view grouped by stage | 2026-12-08 | Accepted; builds on 0072, amended by 0098, 0099, 0107, 0108, 0112, 0117, 0128, 0131, 0149, 0164 and 0172 |
+| [0098](0098-the-list-s-buttons-and-the-stage-marks-are-quieter.md) | The list's buttons and the stage marks are quieter | 2026-12-08 | Accepted; amends 0097 and 0076; amended by 0108, 0118 and 0172 |
 | [0099](0099-a-completed-task-keeps-the-stage-it-had.md) | A completed task keeps the stage it had | 2026-12-09 | Accepted; amends 0072 and 0097; amended by 0112 and 0131 |
 | [0100](0100-adding-a-comment-announces-a-comment-added-event.md) | Adding a comment announces a `comment_added` event | 2026-12-09 | Accepted; amends 0030 and 0026 |
 | [0101](0101-nudo-follows-events-through-a-shared-reader.md) | `nudo` follows `/events` through a shared reader | 2026-12-09 | Accepted; amends 0018 |
@@ -175,7 +175,7 @@ What follows, good and bad, including what is not built yet.
 | [0129](0129-a-surface-amount-can-differ-with-the-mode.md) | A surface's amount can differ with the mode | 2026-12-11 | Accepted; amends 0045; amended by 0165 |
 | [0130](0130-every-footer-input-takes-the-mouse.md) | Every input in the footer takes the mouse | 2026-12-12 | Accepted, amended by 0138 and 0151; amends 0042 and 0086 |
 | [0131](0131-the-factory-views-completed-section-follows-c.md) | The factory view's completed section follows `c` | 2026-12-12 | Accepted; amends 0097 and 0099 |
-| [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) | The embedded themes include a catalog of twenty, generated from their sources | 2026-12-12 | Accepted; amends 0045; §6 amended in place |
+| [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) | The embedded themes include a catalog of twenty, generated from their sources | 2026-12-12 | Accepted; amends 0045; §6 amended in place; amended by 0171 |
 | [0133](0133-the-tui-can-be-drawn-on-the-themes-background.md) | The TUI can be drawn on the theme's background | 2026-12-12 | Accepted; amends 0045 and 0110; amended by 0150 |
 | [0134](0134-the-theme-row-opens-a-searchable-list-that-previews.md) | The Theme row opens a searchable list that previews each theme | 2026-12-12 | Accepted; amends 0047 and 0087 |
 | [0135](0135-the-open-stages-visible-name-is-translated.md) | The `open` stage's visible name is translated | 2026-12-12 | Accepted; amends 0081 |
@@ -214,3 +214,5 @@ What follows, good and bad, including what is not built yet.
 | [0168](0168-the-dashboard-has-no-about-tab.md) | The dashboard has no About tab | 2026-12-15 | Accepted; amends 0119 and 0123 |
 | [0169](0169-the-tui-shows-the-semver-without-the-build.md) | The TUI shows the semver without the build | 2026-12-15 | Accepted; amends 0163 |
 | [0170](0170-the-english-release-notes-are-copied-to-changelog-md-for-the-github-release.md) | The English release notes are copied to CHANGELOG.md for the GitHub Release | 2026-12-15 | Accepted; amends 0162 |
+| [0171](0171-the-default-theme-takes-the-logos-colours-and-background.md) | The default theme takes the logo's colours and background | 2026-12-16 | Accepted; amends 0132 |
+| [0172](0172-the-factory-button-is-in-the-link-colour-while-the-view-is-on.md) | The factory button is in the link colour while the view is on | 2026-12-16 | Accepted; amends 0097 and 0098 |

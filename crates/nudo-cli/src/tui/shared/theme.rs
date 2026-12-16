@@ -243,6 +243,15 @@ impl Theme {
         self.styles.markdown.map(|style| self.fit_style(style))
     }
 
+    /// The colour of the links of the notes, which the factory button takes while the view is
+    /// on (ADR 0172); the accent if the theme gives the links none.
+    pub fn link_color(self) -> Color {
+        self.markdown()
+            .link_text
+            .fg
+            .unwrap_or_else(|| self.accent())
+    }
+
     /// A surface `amount` (0 to 1) of the way from the terminal's background toward white
     /// on a dark one, or toward black on a light one, so it keeps the theme's tint. `None`
     /// when the terminal did not tell its background or does not show 24-bit color.

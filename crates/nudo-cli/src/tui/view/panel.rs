@@ -416,7 +416,11 @@ fn draw_list_button(
 ) -> Rect {
     let width = to_u16(button.text.width() + button.key.width());
     let at = Rect::new(x, y, width, 1);
-    let color = if on { theme.warning() } else { theme.accent() };
+    let color = if on {
+        theme.link_color()
+    } else {
+        theme.accent()
+    };
     let style = if icons {
         Style::new().fg(color)
     } else {

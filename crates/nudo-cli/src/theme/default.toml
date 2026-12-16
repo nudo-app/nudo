@@ -4,9 +4,15 @@
 # an index of the 256-colour palette (`0` to `255`), `"#rrggbb"` or `"reset"`, the terminal's
 # own; a style may also name a `[palette]` colour (`fg = "accent"`).
 
+# The background of the logo, which `tui.background = "theme"` paints; the text is the
+# logo's light grey.
+[background]
+color = "#152026"
+text = "#e6edf0"
+
 [palette]
-# Highlights: borders, keys, links, the current section.
-accent = "cyan"
+# Highlights: borders, keys, links, the current section: the lime of the logo.
+accent = { dark = "#bbdd3a", light = "#5f7a00" }
 # The terminal's own foreground, the one open task titles use.
 text = "reset"
 # Secondary text: completed tasks, hints, separators.
@@ -19,7 +25,7 @@ warning = "yellow"
 success = { dark = "#00d75f", light = "#00af00" }
 # Glow of the logo's pen and of the cells it just drew, brightest first, as indices of the
 # 256-colour palette (exactly five); past it they settle in the accent.
-glow = { dark = [231, 195, 159, 123, 87], light = [17, 19, 21, 27, 33] }
+glow = { dark = [231, 230, 229, 192, 149], light = [22, 28, 34, 70, 64] }
 
 # How far each surface moves from the terminal's background toward white (dark backgrounds)
 # or black (light ones), as a fraction of the way (one for both, or `{ dark = x, light = y }`), when the terminal told its background and
@@ -103,9 +109,9 @@ danger = "danger"
 
 [markdown]
 heading = { fg = "accent", bold = true }
-url = { dark = { fg = 75, underlined = true }, light = { fg = 26, underlined = true } }
-task_link = { dark = { fg = 75, underlined = true }, light = { fg = 26, underlined = true } }
-link_text = { dark = { fg = 75 }, light = { fg = 26 } }
+url = { dark = { fg = "#02d7ce", underlined = true }, light = { fg = "#00807a", underlined = true } }
+task_link = { dark = { fg = "#02d7ce", underlined = true }, light = { fg = "#00807a", underlined = true } }
+link_text = { dark = { fg = "#02d7ce" }, light = { fg = "#00807a" } }
 link_url = { fg = "dim", underlined = true }
 rule = { fg = "dim" }
 quote = { fg = "dim" }
