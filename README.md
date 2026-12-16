@@ -195,7 +195,7 @@ To work on the skill itself, link the checkout instead: `ln -s "$PWD/skills/nudo
 
 Any agent can follow the same rules: use `nudo ... --json` from the project directory and never touch the database directly.
 
-To let agents groom and implement tasks through nudo's stages, see [docs/agents.md](docs/agents.md).
+To build your own software factory with agents on top of nudo's stages, see [docs/agents.md](docs/agents.md).
 
 ## Backups
 
@@ -212,7 +212,7 @@ How to restore is in [docs/backups.md](docs/backups.md).
 
 - [docs/cli.md](docs/cli.md): the commands.
 - [docs/tui.md](docs/tui.md): the terminal UI.
-- [docs/agents.md](docs/agents.md): a workflow for AI agents built on stages and questions.
+- [docs/agents.md](docs/agents.md): create your own software factory with AI agents on top of nudo.
 - [docs/configuration.md](docs/configuration.md): the config file, themes, icons and languages.
 - [docs/backups.md](docs/backups.md): backups and restoring.
 - [docs/server.md](docs/server.md): running `nudod`, locally or in Docker.

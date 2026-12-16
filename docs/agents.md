@@ -1,17 +1,21 @@
-# Working with AI agents
+# Create your own software factory with AI agents on top of nudo
 
-This page is for people who use coding agents (any that can run shell commands and load skills) and want them to groom and implement their nudo tasks. It is a recipe to adapt, not something nudo ships: the only skill nudo bundles is `nudo`, which teaches an agent the CLI (see [AI agents](../README.md#ai-agents) in the README). The two skills below are examples for writing your own; change the steps to fit your agent, your forge and your habits.
+This page is for people who use coding agents (any that can run shell commands and load skills) and want them to groom and implement their nudo tasks.
+
+A software factory can be simple or extremely complex, and no two teams build it the same way. That is why nudo does not commit to automating software factories: it is the state machine for them. It keeps each task's stage, its comments and its questions, and tells you and your agents who has the task now. What happens inside each stage is up to your skills. The only skill nudo bundles is `nudo`, which teaches an agent the CLI (see [AI agents](../README.md#ai-agents) in the README). The two skills below are examples to adapt, not something nudo ships; change the steps to fit your agent, your forge and your habits.
 
 ## What nudo gives you
 
-- **The `open` stage is your green light.** In the TUI, `o` hands a task over to agents (it sets the `open` stage) or takes it back; see [Moving, done and handing over](tui.md#moving-done-and-handing-over) and [ADR 0081](adr/0081-the-open-stage-hands-a-task-to-agents.md). Agents never set or clear `open` themselves.
+- **The `open` stage is your green light.** In the TUI, `o` hands a task over to agents (it sets the `open` stage) or takes it back; see [Moving, done and handing over](tui.md#moving-done-and-handing-over). Agents never set or clear `open` themselves.
 - **Stages.** `open` and `needs-input` exist in every project and cannot be removed. `nudo stage init` appends `planning`, `ready`, `in-progress` and `on-review` to a project that has only the mandatory stages, and `nudo stage add` adds your own. See [docs/cli.md](cli.md) and the Factory tab of the dashboard in [docs/tui.md](tui.md#dashboard).
 - **Questions.** An agent that cannot go on asks with `nudo comment add <id> --question --option "…" -- "…"`. That moves the task to `needs-input` and you answer it from the TUI.
-- **Back to `open` when answered.** The reply that closes the last open question sends the task back to `open`, so `nudo ls --stage needs-input` lists only what still waits for you ([ADR 0136](adr/0136-closing-the-last-open-question-sends-the-task-to-open.md)).
+- **Back to `open` when answered.** The reply that closes the last open question sends the task back to `open`, so `nudo ls --stage needs-input` lists only what still waits for you.
 - **`nudo watch --comments`.** It prints one line per new comment, so an agent can wait for your answer instead of polling. Hide the agent's own comments with `--not-author "<its author>"`, and follow only some tasks with `--task <id>`.
 - **Authors.** `nudo comment add --author "…"` signs a comment, so you can tell which agent wrote what.
 
-## The flow
+## Suggested simple flow
+
+This is one example, not a rule. Stages are yours to define, and a real factory is often bigger: you could add a stage where an agent reads your app's crash reports and triages them into tasks, or build a hybrid factory in which a person approves every pull request before it merges, as many companies and teams require (see [Adapting it](#adapting-it)).
 
 | Stage | Who sets it | What acts on it |
 | --- | --- | --- |
@@ -26,6 +30,8 @@ This page is for people who use coding agents (any that can run shell commands a
 A task with an open question cannot take another stage, so the skills below ask first and never move it by hand while a question waits.
 
 ## A grooming skill
+
+Grooming is a separate skill from the factory one on purpose. It does not complete the whole process: it only leaves each task ready to implement, with a plan and its questions answered. That gives you a chance to read the agents' outcome, correct the plan or reject the task before any code is written.
 
 It triggers when you say "groom my open tasks" (or any phrase you choose) and works on the tasks in `open`:
 
@@ -71,6 +77,8 @@ Sign every comment with `--author "<your model name>"`.
 
 ## A factory skill
 
+The factory skill invokes the grooming skill instead of repeating its instructions, then picks up where grooming stopped: the tasks in `ready`, which it implements and ships.
+
 It triggers when you say "implement the ready tasks" and works on the tasks in `ready`. It does not depend on a forge: replace the git and pull request commands with yours.
 
 1. `nudo ls --stage ready --json` lists them; a task that depends on another unfinished one waits (`--unblocked` leaves those out).
@@ -98,8 +106,9 @@ Sign every comment with `--author "<your model name>"`.
 
 ## Steps
 
-1. List the tasks: `nudo ls --stage ready --unblocked --json`. Stop if there are none.
-2. For each task:
+1. If there are tasks in `open`, run the `grooming` skill on them first; do not copy its steps here. When it finishes, continue with what it left in `ready`.
+2. List the tasks: `nudo ls --stage ready --unblocked --json`. Stop if there are none.
+3. For each task:
    1. `nudo show <id> --json` and read the plan comment. If there is no plan, skip the task.
    2. `nudo edit <id> --stage in-progress`.
    3. Create a branch from the main branch and implement the plan, with tests. Run the project's checks.
@@ -108,16 +117,17 @@ Sign every comment with `--author "<your model name>"`.
    6. Have the change reviewed (a second agent with no memory of the work, or the user). Fix every finding
       on the same branch and ask again until the review has none.
    7. Merge only if the user has told you to. After it is merged: `nudo done <id>`.
-3. If a step needs a decision from the user, do not guess:
+4. If a step needs a decision from the user, do not guess:
    `nudo comment add <id> --question --option "<A>" --option "<B>" --author "<author>" -- "<question>"`.
    Then go on with the next task.
-4. Finish with a short summary: what is merged, what waits for review and what waits for an answer.
+5. Finish with a short summary: what is merged, what waits for review and what waits for an answer.
 ````
 
 ## Adapting it
 
 - **More stages.** Add the ones your process needs, for example `nudo stage add to-merge --after on-review` for changes that passed review and wait for you to merge them; then make the factory skill stop there. `nudo stage ls` shows the result.
-- **A human gate.** Keep it as the `open` stage you already control, or add a label of your own that the skill must find before it starts a task.
+- **A human gate.** Keep it as the `open` stage you already control, or add a label of your own that the skill must find before it starts a task. For a hybrid factory, stop the agents at `on-review` and merge the pull requests yourself, or add a stage such as `to-merge` where only you approve.
+- **Other sources of work.** A stage and a skill of your own can feed the factory, for example one that reads crash reports and creates a task per cause.
 - **Reviewers.** One reviewer or several, the same agent or another: the skill only has to say when a change counts as reviewed.
 - **Where agents run.** Run `nudo watch --comments` in the agent's background so it reacts to your answers; nothing in nudo depends on which agent or terminal you use.
 - **Rules.** Whatever the skills do, agents go through the `nudo` CLI and never write to the database directly.
