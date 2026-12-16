@@ -115,6 +115,8 @@ pub struct Chrome {
     icons: bool,
     /// Show the keys of the main view in the footer (the `tui.key_hints` setting).
     key_hints: bool,
+    /// Leave an empty row at the top of the screen (the `tui.top_margin` setting, ADR 0175).
+    top_margin: bool,
     /// Room between the rows of the list (the `tui.density` setting).
     density: Density,
     /// The `lang` setting the text was last translated for.
@@ -142,6 +144,7 @@ impl Chrome {
             retheme: false,
             icons: false,
             key_hints: true,
+            top_margin: false,
             density: Density::default(),
             lang: None,
             author: String::new(),
@@ -176,6 +179,11 @@ impl Chrome {
     /// Whether the footer shows the keys that do something now.
     pub fn key_hints(&self) -> bool {
         self.key_hints
+    }
+
+    /// Whether an empty row is left at the top of the screen.
+    pub fn top_margin(&self) -> bool {
+        self.top_margin
     }
 
     /// The look of a blinking task symbol in this frame.
@@ -290,6 +298,10 @@ impl Chrome {
 
     pub(super) fn set_icons(&mut self, icons: bool) {
         self.icons = icons;
+    }
+
+    pub(super) fn set_top_margin(&mut self, top_margin: bool) {
+        self.top_margin = top_margin;
     }
 
     pub(super) fn set_key_hints(&mut self, key_hints: bool) {

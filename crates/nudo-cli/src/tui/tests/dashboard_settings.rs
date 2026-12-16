@@ -26,6 +26,8 @@ pub(super) fn snapshot() -> Snapshot {
         icons: entry("", Source::Default),
         icons_detected: true,
         key_hints: entry("true", Source::Default),
+        top_margin: entry("", Source::Default),
+        top_margin_detected: false,
         lang: entry("", Source::Default),
         server: entry("http://127.0.0.1:8443", Source::Default),
         server_local: true,
@@ -71,14 +73,14 @@ fn the_tab_shows_the_rows_with_their_values_and_sources() {
 
 #[test]
 fn the_theme_row_shows_a_preview_of_the_theme() {
-    let mut f = standard(80, 41);
+    let mut f = standard(80, 42);
     f.press(KeyCode::Char('p'));
     f.press(KeyCode::Char('1'));
     f.app.set_settings(snapshot());
     focus(&mut f, Setting::Theme);
     assert_screen(
         "dashboard_settings_theme_preview",
-        "the settings tab at 80x41 with the theme row focused: its help and the preview",
+        "the settings tab at 80x42 with the theme row focused: its help and the preview",
         &mut f,
     );
 }
@@ -86,7 +88,7 @@ fn the_theme_row_shows_a_preview_of_the_theme() {
 #[test]
 fn the_preview_shows_only_with_room_and_only_for_the_theme_row() {
     let sample = "A task due today";
-    let mut f = standard(80, 41);
+    let mut f = standard(80, 42);
     f.press(KeyCode::Char('p'));
     f.press(KeyCode::Char('1'));
     f.app.set_settings(snapshot());
@@ -218,7 +220,7 @@ fn themed() -> Snapshot {
 
 /// The settings tab on the Theme row of `snapshot`, with the list of themes open.
 fn picking(snapshot: Snapshot) -> Fixture {
-    let mut f = standard(80, 41);
+    let mut f = standard(80, 42);
     f.press(KeyCode::Char('p'));
     f.press(KeyCode::Char('1'));
     f.app.set_settings(snapshot);
@@ -256,7 +258,7 @@ fn the_list_of_themes_leaves_the_preview_in_sight_and_lit() {
     assert!(screen.contains("A task due today"), "{screen}");
     assert_screen(
         "dashboard_settings_theme_picker",
-        "the list of themes over the settings tab at 80x41, with the preview below it",
+        "the list of themes over the settings tab at 80x42, with the preview below it",
         &mut f,
     );
 }
@@ -397,6 +399,43 @@ fn icons_fixed_by_the_environment_have_no_automatic() {
     let mut f = opened(fixed);
     assert_eq!(f.press(KeyCode::Right), None);
     assert!(f.screen().contains("fixed by NUDO_TUI_ICONS"));
+}
+
+#[test]
+fn the_top_margin_goes_from_automatic_to_on_to_off_and_back() {
+    let mut f = opened(snapshot());
+    focus(&mut f, Setting::TopMargin);
+    assert!(f.screen().contains("Top margin"));
+    assert!(f.screen().contains("Automatic (off)"), "{}", f.screen());
+    assert!(f.screen().contains("Warp"), "its help says where it is on");
+    assert_eq!(
+        f.press(KeyCode::Right),
+        Some(save("tui.top_margin", "true"))
+    );
+    assert_eq!(
+        f.press(KeyCode::Left),
+        Some(save("tui.top_margin", "false"))
+    );
+    let mut set = snapshot();
+    set.top_margin = entry("false", Source::File);
+    let mut f = opened(set);
+    focus(&mut f, Setting::TopMargin);
+    assert_eq!(f.press(KeyCode::Right), Some(save("tui.top_margin", "")));
+    let mut warp = snapshot();
+    warp.top_margin_detected = true;
+    let mut f = opened(warp);
+    focus(&mut f, Setting::TopMargin);
+    assert!(f.screen().contains("Automatic (on)"));
+}
+
+#[test]
+fn a_top_margin_fixed_by_the_environment_has_no_automatic() {
+    let mut fixed = snapshot();
+    fixed.top_margin = entry("true", Source::Env);
+    let mut f = opened(fixed);
+    focus(&mut f, Setting::TopMargin);
+    assert_eq!(f.press(KeyCode::Right), None);
+    assert!(f.screen().contains("fixed by NUDO_TUI_TOP_MARGIN"));
 }
 
 #[test]

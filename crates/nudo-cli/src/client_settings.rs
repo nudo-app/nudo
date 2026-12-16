@@ -1,11 +1,13 @@
 //! Client settings: where the server is and how to authenticate.
 //!
 //! Precedence: environment (`NUDO_SERVER`, `NUDO_TOKEN`, `NUDO_AUTOSTART`, `NUDO_LANG`,
-//! `NUDO_TUI_ICONS`, `NUDO_TUI_THEME`, `NUDO_TUI_DENSITY`, `NUDO_AUTHOR`) over the config file shared with nudod (see [`nudo_core::config`]).
+//! `NUDO_TUI_ICONS`, `NUDO_TUI_TOP_MARGIN`, `NUDO_TUI_THEME`, `NUDO_TUI_DENSITY`, `NUDO_AUTHOR`) over the config file shared with nudod (see [`nudo_core::config`]).
 //!
 //! The remote servers are the `[[remote]]` entries, plus the `remote_server` and a remote
 //! `server` of older files, in that order and without repeats (ADR 0124). The token in use
 //! for a server is `NUDO_TOKEN`, else its entry's token, else the loose `token`.
+
+use std::ffi::OsString;
 
 use nudo_core::config::{self, Background, Density, RemoteEntry, Setting, resolve, resolve_opt};
 
@@ -33,6 +35,10 @@ pub struct Config {
     tui_icons: Setting<Option<bool>>,
     /// The default of `tui.icons` when nothing sets it (ADR 0109); a field so tests can fix it.
     detect_icons: fn() -> bool,
+    /// Leave an empty row at the top of the TUI (ADR 0175).
+    tui_top_margin: Setting<Option<bool>>,
+    /// The default of `tui.top_margin` when nothing sets it; a field so tests can fix it.
+    detect_top_margin: fn() -> bool,
     tui_key_hints: Setting<bool>,
     /// Name of the TUI's theme (ADR 0045).
     tui_theme: Setting<String>,
@@ -144,6 +150,13 @@ pub fn is_loopback(server: &str) -> bool {
     loopback_host(server).is_some()
 }
 
+/// The default of `tui.top_margin` when nothing sets it, from `env`: on in Warp, which draws
+/// a full-screen program right against its tab bar (ADR 0175). Inside tmux `TERM_PROGRAM` is
+/// tmux's, and there is no margin; a host that keeps Warp's (zellij, screen) gets one.
+pub fn top_margin_by_default(env: impl Fn(&str) -> Option<OsString>) -> bool {
+    env("TERM_PROGRAM").as_deref() == Some("WarpTerminal".as_ref())
+}
+
 impl Config {
     pub fn load() -> Result<Self> {
         let file = crate::config_file::load()?;
@@ -188,6 +201,8 @@ impl Config {
             lang: resolve_opt(env("lang"), file.lang),
             tui_icons: resolve_opt(flag("tui.icons")?, file.tui.icons),
             detect_icons: crate::terminal_font::icons_by_default_cached,
+            tui_top_margin: resolve_opt(flag("tui.top_margin")?, file.tui.top_margin),
+            detect_top_margin: || top_margin_by_default(|name| std::env::var_os(name)),
             tui_key_hints: resolve(
                 flag("tui.key_hints")?,
                 file.tui.key_hints,
@@ -265,6 +280,17 @@ impl Config {
         (self.detect_icons)()
     }
 
+    pub fn tui_top_margin(&self) -> bool {
+        self.tui_top_margin
+            .value
+            .unwrap_or_else(self.detect_top_margin)
+    }
+
+    /// What the detection says about the top margin, whatever sets `tui.top_margin`.
+    pub fn tui_top_margin_detected(&self) -> bool {
+        (self.detect_top_margin)()
+    }
+
     pub fn tui_key_hints(&self) -> bool {
         self.tui_key_hints.value
     }
@@ -327,6 +353,10 @@ impl Config {
             "lang" => (self.lang.value.clone(), self.lang.source),
             "author" => (self.author.value.clone(), self.author.source),
             "tui.icons" => (Some(self.tui_icons().to_string()), self.tui_icons.source),
+            "tui.top_margin" => (
+                Some(self.tui_top_margin().to_string()),
+                self.tui_top_margin.source,
+            ),
             "tui.key_hints" => (
                 Some(self.tui_key_hints.value.to_string()),
                 self.tui_key_hints.source,
@@ -447,6 +477,8 @@ mod tests {
             lang: resolve_opt(None, None),
             tui_icons: resolve_opt(None, None),
             detect_icons: || true,
+            tui_top_margin: resolve_opt(None, None),
+            detect_top_margin: || false,
             tui_key_hints: resolve(None, None, config::DEFAULT_TUI_KEY_HINTS),
             tui_theme: resolve(None, None, config::DEFAULT_TUI_THEME.to_string()),
             tui_density: resolve(None, None, "compact".to_string()),
@@ -533,6 +565,35 @@ mod tests {
         assert!(config.tui_icons());
         assert!(!config.tui_icons_detected());
         assert_eq!(config.effective("tui.icons", None).1, Source::File);
+    }
+
+    #[test]
+    fn the_top_margin_is_on_by_default_only_in_warp() {
+        let term = |program: &'static str| {
+            move |name: &str| (name == "TERM_PROGRAM").then(|| OsString::from(program))
+        };
+        assert!(top_margin_by_default(term("WarpTerminal")));
+        assert!(!top_margin_by_default(term("iTerm.app")));
+        assert!(!top_margin_by_default(term("tmux")));
+        assert!(!top_margin_by_default(|_| None));
+    }
+
+    #[test]
+    fn the_detected_top_margin_loses_to_an_explicit_value() {
+        let mut config = config();
+        config.detect_top_margin = || true;
+        assert!(config.tui_top_margin());
+        assert_eq!(
+            config.effective("tui.top_margin", None),
+            (Some("true".to_string()), Source::Default)
+        );
+        config.tui_top_margin = resolve_opt(Some(false), None);
+        assert!(!config.tui_top_margin());
+        assert!(config.tui_top_margin_detected());
+        assert_eq!(
+            config.effective("tui.top_margin", None),
+            (Some("false".to_string()), Source::Env)
+        );
     }
 
     #[test]

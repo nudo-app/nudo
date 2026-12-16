@@ -1,4 +1,4 @@
-# 0173. The CLI and the TUI retry for a few seconds what did not reach nudod
+# 0177. The CLI and the TUI retry for a few seconds what did not reach nudod
 
 - Status: Accepted; amends [0068](0068-client-chosen-task-id.md)
 - Date: 2026-12-16

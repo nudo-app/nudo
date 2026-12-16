@@ -48,6 +48,11 @@ pub struct Styles {
 pub struct Tones([Color; 22]);
 
 impl Tones {
+    /// The same tones, each colour changed by `f`.
+    pub fn map(self, f: impl Fn(Color) -> Color) -> Self {
+        Self(self.0.map(f))
+    }
+
     /// The colour of `tone`.
     pub fn get(&self, tone: StageTone) -> Color {
         let index = match tone {
@@ -290,10 +295,18 @@ fn xterm_rgb(index: u8) -> Rgb {
 /// indices of the color cube and the gray ramp, the standard xterm one of the 16 named colors
 /// and of the first 16 indices. `None` for `Reset`, which is the terminal's own.
 pub fn color_rgb(color: Color) -> Option<Rgb> {
-    let index = match color {
-        Color::Reset => return None,
-        Color::Rgb(r, g, b) => return Some(Rgb::new(r, g, b)),
-        Color::Indexed(index) => index,
+    match color {
+        Color::Reset => None,
+        Color::Rgb(r, g, b) => Some(Rgb::new(r, g, b)),
+        Color::Indexed(index) => Some(xterm_rgb(index)),
+        named => ansi_index(named).map(xterm_rgb),
+    }
+}
+
+/// The index (0 to 15) of one of the 16 colours the terminal shows its own way, named or
+/// indexed; `None` for any other.
+pub fn ansi_index(color: Color) -> Option<u8> {
+    Some(match color {
         Color::Black => 0,
         Color::Red => 1,
         Color::Green => 2,
@@ -310,8 +323,9 @@ pub fn color_rgb(color: Color) -> Option<Rgb> {
         Color::LightMagenta => 13,
         Color::LightCyan => 14,
         Color::White => 15,
-    };
-    Some(xterm_rgb(index))
+        Color::Indexed(index) if index < 16 => index,
+        _ => return None,
+    })
 }
 
 /// The color of the 256-color palette closest to `rgb`: the nearest of the color cube
@@ -353,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_standalone_theme_without_the_popup_surface_takes_the_default_one() {
-        let section = "[surfaces.popup]\namount = { dark = 0.06, light = 0.12 }\nfallback = { dark = \"#2c2d33\", light = \"#dcdcdc\" }\nfallback_256 = { dark = 236, light = 253 }\n";
+        let section = "[surfaces.popup]\namount = 0.12\nfallback = { dark = \"#3a3b40\", light = \"#dcdcdc\" }\nfallback_256 = { dark = 237, light = 253 }\n";
         assert!(
             DEFAULT.contains(section),
             "the default theme sets the popup surface"
@@ -392,13 +406,13 @@ mod tests {
         let idx = |d, l| Some(Color::Indexed(pick(light, d, l)));
         Surfaces {
             selection: surface(
-                pick(light, 0.10, 0.14),
+                pick(light, 0.16, 0.14),
                 Some(pick(
                     light,
-                    Color::Rgb(52, 54, 60),
+                    Color::Rgb(67, 68, 73),
                     Color::Rgb(218, 222, 230),
                 )),
-                idx(237, 252),
+                idx(238, 252),
                 None,
             ),
             highlight: surface(
@@ -426,13 +440,13 @@ mod tests {
                 None,
             ),
             popup: surface(
-                pick(light, 0.06, 0.12),
+                0.12,
                 Some(pick(
                     light,
-                    Color::Rgb(44, 45, 51),
+                    Color::Rgb(58, 59, 64),
                     Color::Rgb(220, 220, 220),
                 )),
-                idx(236, 253),
+                idx(237, 253),
                 None,
             ),
         }

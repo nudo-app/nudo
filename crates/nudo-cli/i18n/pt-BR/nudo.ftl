@@ -890,6 +890,8 @@ tui-settings-density = Densidade
 tui-settings-icons = Ícones
 tui-settings-icons-auto = Automático ({ $value })
 tui-settings-key-hints = Dicas de teclas
+tui-settings-top-margin = Margem superior
+tui-settings-top-margin-auto = Automático ({ $value })
 tui-settings-density-compact = compacta
 tui-settings-density-comfortable = confortável
 tui-settings-on = sim
@@ -901,6 +903,7 @@ tui-settings-help-theme = As cores da TUI.
 tui-settings-help-density = Quanto espaço a lista deixa entre as linhas.
 tui-settings-help-icons = Ícones Nerd Font. Se você vir quadrados abaixo, instale uma Nerd Font e escolha-a no terminal, ou desative os ícones. No automático, o nudo as desativa no Terminal.app se a fonte não for uma Nerd Font.
 tui-settings-help-key-hints = Mostra embaixo as teclas da lista de tarefas; desligado, a linha delas vai para os painéis e ? ainda abre a ajuda. O painel do projeto, a busca e os popups mantêm as suas.
+tui-settings-help-top-margin = Deixa uma linha vazia no topo, para que o cabeçalho não encoste na barra de abas do terminal. No automático, liga no Warp.
 tui-settings-icons-sample = Amostra:
 
 tui-preview-task-normal = Uma tarefa normal

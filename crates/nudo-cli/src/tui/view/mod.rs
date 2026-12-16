@@ -83,12 +83,25 @@ mod update_notice;
 
 pub use crate::tui::shared::layout::SIDEBAR_WIDTH;
 
+/// `area` without its first row when `top_margin` asks for it and there is room for more
+/// (ADR 0175). The row left is `Reset`, so the theme's background is painted on it.
+fn below_the_top_margin(area: Rect, top_margin: bool) -> Rect {
+    if !top_margin || area.height < 2 {
+        return area;
+    }
+    Rect {
+        y: area.y + 1,
+        height: area.height - 1,
+        ..area
+    }
+}
+
 /// Draws `app`, which it only reads, and returns what it drew: where each panel is and how
 /// far each one is scrolled, for `App::drawn` to take in.
 pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     // Only what this frame draws can be clicked; the offsets start where the state has them.
     let mut map = FrameMap::new(app.scroll());
-    let screen = frame.area();
+    let screen = below_the_top_margin(frame.area(), app.chrome().top_margin());
     let panels = Panels::new(app, screen.width);
     let header = Header::new(&header_props(app, panels.list()), screen.width);
     let props = footer_props(app);

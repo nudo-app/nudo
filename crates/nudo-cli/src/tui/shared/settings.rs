@@ -16,6 +16,8 @@ pub enum Setting {
     Background,
     Density,
     KeyHints,
+    /// An empty row at the top; empty means "automatic", on in Warp (ADR 0175).
+    TopMargin,
     /// The language of nudo's text; empty means "automatic", from the locale.
     Lang,
     /// The name new comments are written under, typed in an input; empty means the system
@@ -39,12 +41,13 @@ pub enum Setting {
 
 impl Setting {
     /// Every row, in order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Icons,
         Self::Theme,
         Self::Background,
         Self::Density,
         Self::KeyHints,
+        Self::TopMargin,
         Self::Lang,
         Self::Author,
         Self::Server,
@@ -64,6 +67,7 @@ impl Setting {
             Self::Background => "tui.background",
             Self::Icons => "tui.icons",
             Self::KeyHints => "tui.key_hints",
+            Self::TopMargin => "tui.top_margin",
             Self::Lang => "lang",
             Self::Server => "server",
             Self::BackupEnabled => "backup.enabled",
@@ -155,6 +159,10 @@ pub struct RemoteRow {
 
 /// The settings the tab shows, as the config and the themes folder say them now.
 #[derive(Debug, Clone, PartialEq, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about the config, not a state machine"
+)]
 pub struct Snapshot {
     /// There is a config file to write to.
     pub editable: bool,
@@ -166,6 +174,10 @@ pub struct Snapshot {
     /// What the detection says, shown beside Automatic (ADR 0109).
     pub icons_detected: bool,
     pub key_hints: Entry,
+    /// Empty when nothing sets it: the detection decides (ADR 0175).
+    pub top_margin: Entry,
+    /// What the detection says, shown beside Automatic.
+    pub top_margin_detected: bool,
     /// Empty when nothing sets it: the language follows the locale.
     pub lang: Entry,
     pub server: Entry,
@@ -234,6 +246,7 @@ impl Snapshot {
             Setting::Background => &self.background,
             Setting::Icons => &self.icons,
             Setting::KeyHints => &self.key_hints,
+            Setting::TopMargin => &self.top_margin,
             Setting::Lang => &self.lang,
             Setting::Server => &self.server,
             Setting::BackupEnabled => &self.backup_enabled,
@@ -252,7 +265,9 @@ impl Snapshot {
             Setting::Theme => self.themes.iter().map(|t| t.name.clone()).collect(),
             Setting::Density => Density::ALL.map(|d| d.as_str().to_owned()).to_vec(),
             Setting::Background => Background::ALL.map(|b| b.as_str().to_owned()).to_vec(),
-            Setting::Icons => vec![String::new(), "true".to_owned(), "false".to_owned()],
+            Setting::Icons | Setting::TopMargin => {
+                vec![String::new(), "true".to_owned(), "false".to_owned()]
+            }
             Setting::KeyHints | Setting::Autostart | Setting::BackupEnabled => {
                 vec!["true".to_owned(), "false".to_owned()]
             }
@@ -329,6 +344,8 @@ mod tests {
                 value: "true".into(),
                 source: Source::Env,
             },
+            top_margin: Entry::default(),
+            top_margin_detected: false,
             server: Entry {
                 value: "http://127.0.0.1:8443".into(),
                 source: Source::File,
@@ -359,7 +376,8 @@ mod tests {
             Setting::Theme => Some(Setting::Background),
             Setting::Background => Some(Setting::Density),
             Setting::Density => Some(Setting::KeyHints),
-            Setting::KeyHints => Some(Setting::Lang),
+            Setting::KeyHints => Some(Setting::TopMargin),
+            Setting::TopMargin => Some(Setting::Lang),
             Setting::Lang => Some(Setting::Author),
             Setting::Author => Some(Setting::Server),
             Setting::Server => Some(Setting::BackupEnabled),

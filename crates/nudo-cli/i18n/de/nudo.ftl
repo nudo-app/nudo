@@ -883,6 +883,8 @@ tui-settings-density = Dichte
 tui-settings-icons = Symbole
 tui-settings-icons-auto = Automatisch ({ $value })
 tui-settings-key-hints = Tastenhinweise
+tui-settings-top-margin = Oberer Rand
+tui-settings-top-margin-auto = Automatisch ({ $value })
 tui-settings-density-compact = kompakt
 tui-settings-density-comfortable = geräumig
 tui-settings-on = an
@@ -894,6 +896,7 @@ tui-settings-help-theme = Die Farben der TUI.
 tui-settings-help-density = Wie viel Platz die Liste zwischen den Zeilen lässt.
 tui-settings-help-icons = Nerd-Font-Symbole. Siehst du unten Kästchen, installiere eine Nerd Font und wähle sie im Terminal, oder schalte die Symbole aus. Automatisch schaltet nudo sie in Terminal.app aus, wenn die Schrift keine Nerd Font ist.
 tui-settings-help-key-hints = Zeigt unten die Tasten der Aufgabenliste; ausgeschaltet gehört ihre Zeile den Panels, und ? öffnet weiterhin die Hilfe. Das Dashboard, die Suche und die Popups behalten ihre.
+tui-settings-help-top-margin = Lässt oben eine leere Zeile frei, damit die Kopfzeile nicht an der Tableiste des Terminals klebt. Automatisch schaltet ihn in Warp ein.
 tui-settings-icons-sample = Beispiel:
 
 tui-preview-task-normal = Eine normale Aufgabe

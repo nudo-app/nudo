@@ -112,7 +112,7 @@ impl Client {
     ///
     /// Then, while `retry` allows it, it sends the request again after each of
     /// [`Client::retry_pauses`], so that a nudod that is restarting is waited for instead
-    /// of failing (ADR 0173). A write is sent again only when it certainly never reached
+    /// of failing (ADR 0177). A write is sent again only when it certainly never reached
     /// nudod, so the server never sees one twice: a connection reset after sending is
     /// returned as it is, because the server may have acted on the request.
     fn send<T: DeserializeOwned>(
@@ -250,7 +250,7 @@ impl Client {
 }
 
 /// The pauses between the tries of a request that nudod did not take, 3.75 s in all: about
-/// what a restart of nudod takes, and short enough to wait for at a prompt (ADR 0173).
+/// what a restart of nudod takes, and short enough to wait for at a prompt (ADR 0177).
 pub(super) const RETRY_PAUSES: &[Duration] = &[
     Duration::from_millis(250),
     Duration::from_millis(500),
@@ -259,7 +259,7 @@ pub(super) const RETRY_PAUSES: &[Duration] = &[
 ];
 
 /// Which failures of a request are worth sending it again for, because nudod did not take
-/// it: it was restarting, or a proxy in front of it found nobody to pass it to (ADR 0173).
+/// it: it was restarting, or a proxy in front of it found nobody to pass it to (ADR 0177).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Retry {
     /// A read: sending it twice does no harm, so any failure to reach nudod is retried,

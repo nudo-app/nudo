@@ -318,7 +318,7 @@ impl Picker {
                 .map(|(_, name)| ListItem::new(format!("{pad}{}", truncate(name.as_str(), room))))
                 .collect()
         };
-        let list = List::new(items).highlight_style(theme.selection());
+        let list = List::new(items).highlight_style(theme.popup_selection());
         let mut state = ListState::default()
             .with_offset(self.scroll)
             .with_selected((!matches.is_empty()).then_some(selected));
@@ -326,6 +326,13 @@ impl Picker {
             Layout::vertical([Constraint::Min(0), Constraint::Length(to_u16(note.len()))])
                 .areas(body);
         frame.render_stateful_widget(list, rows, &mut state);
+        if let Some(at) = state.selected() {
+            let row = at.saturating_sub(state.offset());
+            if row < usize::from(rows.height) {
+                let y = rows.y + to_u16(row);
+                super::put_selection_bar(frame.buffer_mut(), (rows.x, y), theme);
+            }
+        }
         let lines: Vec<Line> = (note.into_iter())
             .map(|row| Line::styled(row, theme.dim()))
             .collect();
@@ -920,9 +927,13 @@ mod tests {
             .find(|&y| buf[(popup.x + super::PAD, y)].symbol() == "I")
             .expect("the first row");
         for x in popup.x..popup.right() {
-            assert_eq!(buf[(x, first)].bg, theme.selection_bg(), "x = {x}");
+            assert_eq!(buf[(x, first)].bg, theme.popup_selection_bg(), "x = {x}");
             assert_eq!(buf[(x, first + 1)].bg, theme.popup(), "x = {x}");
         }
+        // The bar of the list's selection, in the popup's first column (ADR 0176).
+        assert_eq!(buf[(popup.x, first)].symbol(), "▌");
+        assert_eq!(buf[(popup.x, first)].fg, theme.accent());
+        assert_eq!(buf[(popup.x, first + 1)].symbol(), " ");
     }
 
     #[test]

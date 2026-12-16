@@ -13,6 +13,7 @@ description: "80x30: the Settings tab in Japanese, two cells per character"
 |   背景                                ターミナルの背景                         |
 |   密度                                コンパクト                               |
 |   キーのヒント                        オン                                     |
+|   上部の余白                          自動（オフ）                             |
 |   言語                                自動                                     |
 |   コメントの作者                      Ada Lovelace                             |
 |   サーバー                            ローカル                                 |
@@ -27,7 +28,6 @@ description: "80x30: the Settings tab in Japanese, two cells per character"
 |  をインストールしてターミナルで選ぶか、アイコンをオフにしてください。自動では  |
 |  、Terminal.app のフォントが Nerd Font でない場合にオフになります。            |
 |  サンプル：                                                                 |
-|                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  tab タブ  ↑↓ 移動  ←→ 変更  esc 閉じる                                        |

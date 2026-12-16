@@ -92,7 +92,7 @@ pub struct Client {
     /// The API level the server reported, once [`Client::require_api_version`] has asked:
     /// a command reads `/health` once.
     api_version: Cell<Option<u32>>,
-    /// The pauses before each new try of a request that nudod did not take (ADR 0173):
+    /// The pauses before each new try of a request that nudod did not take (ADR 0177):
     /// [`transport::RETRY_PAUSES`], or none for [`Client::without_retries`].
     retry_pauses: &'static [Duration],
 }

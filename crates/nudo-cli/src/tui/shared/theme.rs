@@ -9,7 +9,8 @@ use nudo_core::model::{Rgb, StageDef, StageTone};
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::theme::{
-    Loaded, Markdown, Styles, Surface, Syntax, color_rgb, default_styles, mix, nearest_256,
+    Loaded, Markdown, Palette, Styles, Surface, Syntax, Tones, ansi_index, color_rgb,
+    default_styles, mix, nearest_256,
 };
 
 pub use crate::theme::GLOW_LEN;
@@ -70,6 +71,76 @@ impl Interner {
 
 static INTERNED: Interner = Interner::new();
 
+/// `styles` with every colour of its palette, markdown, syntax and tones changed by `f`, so
+/// that a role tone keeps following its palette colour. The surfaces stay as they are.
+fn restyle(styles: &Styles, f: impl Fn(Color) -> Color) -> Styles {
+    let style = |s: Style| Style {
+        fg: s.fg.map(&f),
+        bg: s.bg.map(&f),
+        ..s
+    };
+    let p = styles.palette;
+    Styles {
+        palette: Palette {
+            accent: f(p.accent),
+            text: f(p.text),
+            dim: f(p.dim),
+            danger: f(p.danger),
+            warning: f(p.warning),
+            success: f(p.success),
+            ..p
+        },
+        markdown: styles.markdown.map(style),
+        syntax: styles.syntax.map(style),
+        tones: styles.tones.map(&f),
+        ..*styles
+    }
+}
+
+/// `background` moved `amount` of the way toward white when it is dark, or toward black when
+/// it is light.
+fn gray_over((r, g, b): (u8, u8, u8), light: bool, amount: f32) -> Color {
+    let target = if light { 0.0 } else { 255.0 };
+    Color::Rgb(
+        mix(r, target, amount),
+        mix(g, target, amount),
+        mix(b, target, amount),
+    )
+}
+
+/// Where `darkgray` would be the terminal's ANSI 8, which some palettes put next to their own
+/// background, the gray halfway from the known `background` (ADR 0173).
+fn known_dim(color: Color, background: (u8, u8, u8), light: bool) -> Color {
+    match ansi_index(color) {
+        Some(8) => gray_over(background, light, 0.5),
+        _ => color,
+    }
+}
+
+/// A colour drawn on the theme's own background (ADR 0173): the 16 ANSI colours, which are the
+/// terminal's and drawn for its background, become RGB from the theme's `tones`, a gray from
+/// `canvas`, white or black. The rest stay.
+fn on_canvas(color: Color, tones: &Tones, canvas: (u8, u8, u8), light: bool) -> Color {
+    let Some(index) = ansi_index(color) else {
+        return color;
+    };
+    let tone = match index {
+        0 => return Color::Rgb(0, 0, 0),
+        7 => return gray_over(canvas, light, 0.8),
+        8 => return gray_over(canvas, light, 0.5),
+        15 => return Color::Rgb(255, 255, 255),
+        _ => StageTone::ANSI[usize::from(if index < 8 { index - 1 } else { index - 3 })],
+    };
+    // A tone that is itself a terminal colour (a user's theme) takes the xterm RGB of it.
+    match color_rgb(tones.get(tone)).or_else(|| color_rgb(color)) {
+        Some(rgb) => {
+            let [r, g, b] = rgb.channels();
+            Color::Rgb(r, g, b)
+        }
+        None => color,
+    }
+}
+
 impl Default for Theme {
     fn default() -> Self {
         Self::new(false, false)
@@ -113,8 +184,13 @@ impl Theme {
     /// drawn on that background, in the mode its luminance gives, and with its text; else
     /// on the terminal's own, and [`Self::unpainted`] says why not.
     pub fn for_terminal(detected: Self, loaded: &Loaded, background: Background) -> Self {
+        let styles = loaded.styles(detected.light);
+        let styles = match detected.background {
+            Some(rgb) => restyle(styles, |c| known_dim(c, rgb, detected.light)),
+            None => *styles,
+        };
         let terminal = Self {
-            styles: INTERNED.get(loaded.styles(detected.light)),
+            styles: INTERNED.get(&styles),
             ..detected
         };
         if background == Background::Terminal {
@@ -131,10 +207,13 @@ impl Theme {
             let [r, g, b] = rgb.channels();
             (r, g, b)
         };
+        let canvas = color(own.color);
+        let styles = loaded.styles(light);
+        let painted = restyle(styles, |c| on_canvas(c, &styles.tones, canvas, light));
         Self {
             light,
-            background: Some(color(own.color)),
-            styles: INTERNED.get(loaded.styles(light)),
+            background: Some(canvas),
+            styles: INTERNED.get(&painted),
             canvas_text: Some(color(own.text)),
             ..detected
         }
@@ -382,6 +461,34 @@ impl Theme {
     pub fn selection(self) -> Style {
         Style::new()
             .bg(self.selection_bg())
+            .add_modifier(Modifier::BOLD)
+    }
+
+    /// Background of the selected row of a list in a popup (ADR 0176): the popup's own colour
+    /// moved toward white (dark) or black (light) by the step that takes the list's selection
+    /// off the background, so it stands out from the popup as that one does from the list.
+    /// A popup whose colour has no RGB (a terminal colour of a user theme), or one where the
+    /// 256 colours have no other colour that near, takes the list's.
+    pub fn popup_selection_bg(self) -> Color {
+        let popup = self.popup();
+        let Some(rgb) = color_rgb(popup) else {
+            return self.selection_bg();
+        };
+        let target = if self.light { 0.0 } else { 255.0 };
+        let amount = self.styles.surfaces.selection.amount;
+        let [r, g, b] = rgb.channels();
+        let step = |c: u8| mix(c, target, amount);
+        let selected = self.fit(Color::Rgb(step(r), step(g), step(b)));
+        if selected == popup {
+            return self.selection_bg();
+        }
+        selected
+    }
+
+    /// Background and weight of the selected row of a list in a popup.
+    pub fn popup_selection(self) -> Style {
+        Style::new()
+            .bg(self.popup_selection_bg())
             .add_modifier(Modifier::BOLD)
     }
 
@@ -760,7 +867,7 @@ mod tests {
     #[test]
     fn without_truecolor_the_selection_keeps_the_fixed_palette() {
         for light in [false, true] {
-            let fixed = Color::Indexed(if light { 252 } else { 237 });
+            let fixed = Color::Indexed(if light { 252 } else { 238 });
             assert_eq!(Theme::new(light, false).selection_bg(), fixed);
             let told = Theme::new(light, false).with_background(if light { LIGHT } else { DARK });
             assert_eq!(told.selection_bg(), fixed);
@@ -772,7 +879,7 @@ mod tests {
     fn truecolor_without_an_answer_keeps_the_fixed_colors() {
         assert_eq!(
             Theme::new(false, true).selection_bg(),
-            Color::Rgb(52, 54, 60)
+            Color::Rgb(67, 68, 73)
         );
         assert_eq!(
             Theme::new(true, true).selection_bg(),
@@ -804,7 +911,7 @@ mod tests {
             let surfaces = [
                 (
                     theme.selection_bg(),
-                    if light { 0.12..=0.16 } else { 0.08..=0.12 },
+                    if light { 0.12..=0.16 } else { 0.14..=0.18 },
                 ),
                 (theme.highlight().bg.unwrap(), 0.18..=0.22),
             ];
@@ -873,6 +980,69 @@ mod tests {
             let theme = Theme::new(light, false);
             assert_ne!(theme.selection_bg(), theme.popup());
         }
+    }
+
+    /// How far `to` is from `from`, as a share of the way from `from` toward white (dark) or
+    /// black (light), channel by channel.
+    fn step(light: bool, from: Color, to: Color) -> [f32; 3] {
+        let (from, to) = (color_rgb(from).unwrap(), color_rgb(to).unwrap());
+        let (from, to) = (from.channels(), to.channels());
+        std::array::from_fn(|i| {
+            let room = if light { from[i] } else { 255 - from[i] };
+            let moved = to[i].abs_diff(from[i]);
+            f32::from(moved) / f32::from(room.max(1))
+        })
+    }
+
+    #[test]
+    fn the_selection_of_a_popup_stands_out_from_it_as_the_list_s_from_the_background() {
+        use crate::theme::{Source, list, load};
+        for entry in list(None).unwrap() {
+            let loaded = load(None, Source::Name(&entry.name)).unwrap();
+            for light in [false, true] {
+                let bg = if light { LIGHT } else { DARK };
+                let told = Theme::new(light, true).with_background(bg);
+                for background in Background::ALL {
+                    let theme = Theme::for_terminal(told, &loaded, background);
+                    let (popup, selected) = (theme.popup(), theme.popup_selection_bg());
+                    let amount = theme.styles.surfaces.selection.amount;
+                    for share in step(theme.light, popup, selected) {
+                        // Rounding to whole channel values costs up to half a point.
+                        assert!(share >= amount - 0.02, "{}: {share}", entry.name);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn without_a_background_the_selection_of_a_popup_still_differs_from_it() {
+        use crate::theme::{Source, list, load};
+        for entry in list(None).unwrap() {
+            let loaded = load(None, Source::Name(&entry.name)).unwrap();
+            // From the fixed colours, in 256 colours too.
+            for (light, truecolor) in [(false, true), (false, false), (true, true), (true, false)] {
+                let detected = Theme::new(light, truecolor);
+                let theme = Theme::for_terminal(detected, &loaded, Background::Terminal);
+                assert_ne!(theme.popup_selection_bg(), theme.popup(), "{}", entry.name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_popup_of_a_terminal_colour_takes_the_list_s_selection() {
+        let named = load_theme(
+            "extends = \"default\"\n[surfaces.popup]\namount = 0.1\nfallback_256 = \"darkgray\"\n",
+        );
+        let theme = Theme::for_terminal(Theme::new(false, false), &named, Background::Terminal);
+        assert_eq!(theme.popup(), Color::DarkGray);
+        // `DarkGray` has xterm's RGB, so it still moves off it.
+        assert_ne!(theme.popup_selection_bg(), theme.popup());
+        let reset = load_theme(
+            "extends = \"default\"\n[surfaces.popup]\namount = 0.1\nfallback_256 = \"reset\"\n",
+        );
+        let theme = Theme::for_terminal(Theme::new(false, false), &reset, Background::Terminal);
+        assert_eq!(theme.popup_selection_bg(), theme.selection_bg());
     }
 
     #[test]
@@ -1122,7 +1292,8 @@ mod tests {
             Some((Color::Rgb(0x1e, 0x1e, 0x2e), Color::Rgb(0xcd, 0xd6, 0xf4)))
         );
         assert_eq!(theme.unpainted(), None);
-        assert!(std::ptr::eq(theme.styles, INTERNED.get(own.styles(false))));
+        assert_eq!(theme.styles.surfaces, own.styles(false).surfaces);
+        assert_eq!(theme.styles.palette.dim, Color::Rgb(0x8f, 0x8f, 0x97));
         // Surfaces are moved off the theme's background, not the terminal's.
         assert_ne!(theme.popup(), detected.popup());
         // A light background gives the light mode, even on a dark terminal.
@@ -1158,6 +1329,117 @@ mod tests {
             theme.canvas(),
             Some((Color::Rgb(16, 16, 16), Color::Rgb(255, 255, 255)))
         );
+    }
+
+    /// The APCA contrast of `color` on `background`.
+    fn contrast(color: Color, background: (u8, u8, u8)) -> f64 {
+        let (r, g, b) = background;
+        let text = color_rgb(color).unwrap_or_else(|| panic!("{color:?} has no RGB"));
+        nudo_core::color::apca_contrast(text, Rgb::new(r, g, b)).abs()
+    }
+
+    #[test]
+    fn darkgray_is_halfway_from_the_terminal_s_known_background() {
+        let default = load_theme("extends = \"default\"\n");
+        for bg in [
+            (0, 0, 0),
+            (0x1e, 0x1e, 0x1e),
+            (0x28, 0x2c, 0x34),
+            (0x00, 0x2b, 0x36),
+            (0x15, 0x20, 0x26),
+            (255, 255, 255),
+            (0xfd, 0xf6, 0xe3),
+        ] {
+            let light = bg.0 > 128;
+            let detected = Theme::new(light, true).with_background(bg);
+            let theme = Theme::for_terminal(detected, &default, Background::Terminal);
+            let dim = contrast(theme.dim_color(), bg);
+            assert!(dim >= 30.0, "{bg:?}: {dim}");
+            assert!(dim < contrast(theme.soft_text(), bg), "{bg:?}");
+            // Markdown that says `fg = "dim"` takes it too.
+            assert_eq!(theme.markdown().rule.fg, Some(theme.dim_color()));
+            // The other terminal colours stay the terminal's.
+            assert_eq!(theme.danger(), Color::Red);
+        }
+        let on_black = Theme::new(false, true).with_background((0, 0, 0));
+        let theme = Theme::for_terminal(on_black, &default, Background::Terminal);
+        assert_eq!(theme.dim_color(), Color::Rgb(128, 128, 128));
+        let unknown = Theme::for_terminal(Theme::new(false, true), &default, Background::Terminal);
+        assert_eq!(unknown.dim_color(), Color::DarkGray);
+    }
+
+    #[test]
+    fn darkgray_without_truecolor_is_the_nearest_of_the_256() {
+        let default = load_theme("extends = \"default\"\n");
+        let detected = Theme::new(false, false).with_background((0, 0, 0));
+        let theme = Theme::for_terminal(detected, &default, Background::Terminal);
+        assert!(matches!(theme.dim_color(), Color::Indexed(i) if i >= 16));
+    }
+
+    /// The colours of the text `styles` draws: its palette, the markdown and syntax that set
+    /// one, and the stages' tones.
+    fn text_colours(styles: &Styles) -> Vec<Color> {
+        let p = styles.palette;
+        let (m, s) = (styles.markdown, styles.syntax);
+        let styled = [
+            m.heading, m.rule, m.code, s.comment, s.keyword, s.function, s.string, s.number,
+            s.r#type,
+        ];
+        let mut colours = vec![p.accent, p.dim, p.danger, p.warning, p.success];
+        colours.extend(styled.iter().filter_map(|style| style.fg));
+        // The stages' tones, the roles that follow the palette among them.
+        let roles = [
+            StageTone::Accent,
+            StageTone::Success,
+            StageTone::Warning,
+            StageTone::Danger,
+        ];
+        let tones = StageTone::PICKABLE.into_iter().chain(roles);
+        colours.extend(tones.map(|tone| styles.tones.get(tone)));
+        colours
+    }
+
+    /// `name` drawn on its own background, if it has one, in the mode `light` asks for.
+    fn painted(name: &str, light: bool) -> Option<(Theme, (u8, u8, u8))> {
+        use crate::theme::{Source, load};
+        let loaded = load(None, Source::Name(name)).unwrap();
+        let theme = Theme::for_terminal(Theme::new(light, true), &loaded, Background::Theme);
+        Some((theme, theme.canvas_rgb()?))
+    }
+
+    #[test]
+    fn a_painted_theme_draws_no_terminal_colour_and_reads_on_its_background() {
+        let names = crate::theme::list(None)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name);
+        for name in names {
+            for (theme, bg) in [false, true].into_iter().filter_map(|l| painted(&name, l)) {
+                for colour in text_colours(theme.styles) {
+                    assert_eq!(ansi_index(colour), None, "{name}: {colour:?}");
+                }
+                assert!(
+                    contrast(theme.styles.palette.dim, bg) >= 30.0,
+                    "{name}: dim"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_default_theme_s_terminal_colours_read_on_its_background() {
+        // The catalogue's own RGB colours are its sheet's (ADR 0132); `default`'s come from
+        // the terminal's names, which the painting turns into its tones.
+        for (theme, bg) in [false, true]
+            .into_iter()
+            .filter_map(|l| painted("default", l))
+        {
+            let p = theme.styles.palette;
+            for (role, colour) in [("danger", p.danger), ("warning", p.warning)] {
+                let lc = contrast(colour, bg);
+                assert!(lc >= 45.0, "{role} {lc}");
+            }
+        }
     }
 
     #[test]
@@ -1258,7 +1540,7 @@ mod tests {
 
     #[test]
     fn without_the_terminal_s_background_darkened_goes_to_the_theme_s_guess() {
-        // The default popup's fixed colors are 0.06 (dark) and 0.12 (light) off these.
+        // The default popup's fixed colors are 0.12 off these.
         assert_eq!(Theme::new(false, true).background_guess(), (31, 32, 38));
         assert_eq!(Theme::new(true, true).background_guess(), (250, 250, 250));
         let theme = Theme::new(false, true);
@@ -1290,15 +1572,15 @@ mod tests {
 
     #[test]
     fn the_popup_surface_is_the_theme_s() {
-        // With the terminal's background, 0.06 of the way toward white on a dark one and
-        // 0.12 toward black on a light one.
+        // With the terminal's background, 0.12 of the way toward white on a dark one and
+        // toward black on a light one.
         let told = Theme::new(false, true).with_background((0, 0, 0));
-        assert_eq!(told.popup(), Color::Rgb(15, 15, 15));
+        assert_eq!(told.popup(), Color::Rgb(31, 31, 31));
         let told = Theme::new(true, true).with_background((250, 250, 250));
         assert_eq!(told.popup(), Color::Rgb(220, 220, 220));
         // Without it, the theme's fixed colors.
-        assert_eq!(Theme::new(false, true).popup(), Color::Rgb(44, 45, 51));
+        assert_eq!(Theme::new(false, true).popup(), Color::Rgb(58, 59, 64));
         assert_eq!(Theme::new(true, true).popup(), Color::Rgb(220, 220, 220));
-        assert_eq!(Theme::new(false, false).popup(), Color::Indexed(236));
+        assert_eq!(Theme::new(false, false).popup(), Color::Indexed(237));
     }
 }

@@ -2,7 +2,9 @@
 # except the colour of each label. A value is `x`, or `{ dark = x, light = y }` for one that
 # differs with the terminal's background. Colours are an ANSI name (`cyan`, `darkgray`, ...),
 # an index of the 256-colour palette (`0` to `255`), `"#rrggbb"` or `"reset"`, the terminal's
-# own; a style may also name a `[palette]` colour (`fg = "accent"`).
+# own; a style may also name a `[palette]` colour (`fg = "accent"`). `darkgray` is drawn
+# halfway from the background when it is known, and on the theme's background the other ANSI
+# names take the `[tones]` below (ADR 0173).
 
 # The background of the logo, which `tui.background = "theme"` paints; the text is the
 # logo's light grey.
@@ -37,9 +39,9 @@ glow = { dark = [231, 230, 229, 192, 149], light = [22, 28, 34, 70, 64] }
 # in the detail, so it stays well below them.
 
 [surfaces.selection]
-amount = { dark = 0.10, light = 0.14 }
-fallback = { dark = "#34363c", light = "#dadee6" }
-fallback_256 = { dark = 237, light = 252 }
+amount = { dark = 0.16, light = 0.14 }
+fallback = { dark = "#434449", light = "#dadee6" }
+fallback_256 = { dark = 238, light = 252 }
 
 # A row whose task just changed elsewhere, further than the selection.
 [surfaces.highlight]
@@ -77,11 +79,13 @@ fallback_256 = { dark = 237, light = 254 }
 
 # The background of the popups and of the band of the footer, a shade off the terminal's.
 # Its `fallback` is also how far off the terminal's background it is taken to be when the
-# terminal did not tell it, for what a popup darkens behind it.
+# terminal did not tell it, for what a popup darkens behind it. The selected row of a list in
+# a popup is the popup's colour moved by the selection's `amount`, so it stands out from the
+# popup as the list's does from the background (ADR 0176).
 [surfaces.popup]
-amount = { dark = 0.06, light = 0.12 }
-fallback = { dark = "#2c2d33", light = "#dcdcdc" }
-fallback_256 = { dark = 236, light = 253 }
+amount = 0.12
+fallback = { dark = "#3a3b40", light = "#dcdcdc" }
+fallback_256 = { dark = 237, light = 253 }
 
 # The colour of each tone a stage can have (ADR 0137): the 12 ANSI ones, which a stage of the
 # template or one picked in the stage editor takes, and the 4 roles, which name the palette

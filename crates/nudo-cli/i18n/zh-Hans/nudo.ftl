@@ -845,6 +845,8 @@ tui-settings-density = 密度
 tui-settings-icons = 图标
 tui-settings-icons-auto = 自动（{ $value }）
 tui-settings-key-hints = 按键提示
+tui-settings-top-margin = 顶部边距
+tui-settings-top-margin-auto = 自动（{ $value }）
 tui-settings-density-compact = 紧凑
 tui-settings-density-comfortable = 宽松
 tui-settings-on = 开
@@ -856,6 +858,7 @@ tui-settings-help-theme = TUI 的颜色。
 tui-settings-help-density = 列表行与行之间留多少空间。
 tui-settings-help-icons = 图标使用 Nerd Font。如果下面显示为方框，请安装 Nerd Font 并在终端中选用，或关闭图标。自动模式下，如果 Terminal.app 的字体不是 Nerd Font，则会关闭图标。
 tui-settings-help-key-hints = 在底部显示任务列表的按键；关闭后，其所在行让给面板，? 仍可打开帮助。仪表盘、搜索和弹窗仍显示各自的提示。
+tui-settings-help-top-margin = 在顶部留出一个空行，让标题不贴着终端的标签栏。自动时在 Warp 中开启。
 tui-settings-icons-sample = 示例：
 
 tui-preview-task-normal = 普通任务

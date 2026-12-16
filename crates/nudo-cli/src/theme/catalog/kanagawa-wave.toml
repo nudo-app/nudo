@@ -33,8 +33,8 @@ bright_magenta = "#9e96b2"
 bright_cyan = "#7aa89f"
 
 [surfaces.selection]
-fallback = "#35353e"
-fallback_256 = 237
+fallback = "#43434a"
+fallback_256 = 238
 
 [surfaces.highlight]
 fallback = "#4c4c53"
@@ -61,8 +61,8 @@ fallback = "#282831"
 fallback_256 = 235
 
 [surfaces.popup]
-fallback = "#2c2c35"
-fallback_256 = 236
+fallback = "#3a3a42"
+fallback_256 = 237
 
 [markdown]
 url = { fg = "#7fb4ca", underlined = true }
