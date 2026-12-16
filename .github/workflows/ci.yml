@@ -374,21 +374,36 @@ jobs:
           fi
           git log -1 --format=%B HEAD | sh scripts/pr-text.sh
 
+  # File names and links of docs/adr: the numbered ADRs are frozen at 0177 and
+  # new ones are named by date, so two PRs can no longer claim the same number.
+  adr-names:
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Script tests
+        run: sh scripts/adr-check-test.sh
+      - name: ADR file names
+        run: sh scripts/adr-check.sh
+
   # The gate. Main's protection requires the status `check`, and a job that is
   # skipped reports no status, so this one always runs and decides: skipped is
   # fine (that stack did not change), failed or cancelled is not.
   check:
-    needs: [changes, rust, windows, flutter, pr-text]
+    needs: [changes, rust, windows, flutter, pr-text, adr-names]
     if: always() && github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every job that ran passed
         env:
-          RESULTS: ${{ needs.changes.result }} ${{ needs.rust.result }} ${{ needs.windows.result }} ${{ needs.flutter.result }} ${{ needs.pr-text.result }}
+          RESULTS: ${{ needs.changes.result }} ${{ needs.rust.result }} ${{ needs.windows.result }} ${{ needs.flutter.result }} ${{ needs.pr-text.result }} ${{ needs.adr-names.result }}
         run: |
           set -eu
-          echo "changes rust windows flutter pr-text: $RESULTS"
+          echo "changes rust windows flutter pr-text adr-names: $RESULTS"
           for r in $RESULTS; do
             case $r in failure | cancelled) exit 1 ;; esac
           done
