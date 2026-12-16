@@ -80,7 +80,7 @@ What follows, good and bad, including what is not built yet.
 | [0034](0034-remote-links-to-items-of-several-remotes.md) | Remote links: a task can be linked to items of several remotes | 2026-11-14 | Superseded by 0038 |
 | [0035](0035-tui-role-folders-are-layers.md) | The TUI's role folders are layers | 2026-11-15 | Accepted |
 | [0036](0036-tui-wheel-scrolls-and-click-selects.md) | The mouse is not the keyboard: the wheel scrolls and the click selects | 2026-11-15 | Accepted; amended by 0120 and 0159 |
-| [0037](0037-tui-scrollbars-drag-the-panel-they-scroll.md) | The TUI's scrollbars drag the panel they scroll | 2026-11-15 | Accepted; amended by 0113 |
+| [0037](0037-tui-scrollbars-drag-the-panel-they-scroll.md) | The TUI's scrollbars drag the panel they scroll | 2026-11-15 | Accepted; amended by 0113 and 0174 |
 | [0038](0038-remote-links-named-by-the-forge.md) | Remote links: the forge names the repo, and a link keeps the remote's state | 2026-11-14 | Accepted, amended by 0039, 0046, 0072 and 0094 |
 | [0039](0039-remote-links-registration-idempotence-and-wrapping.md) | Remote links: when a source is registered, linking twice is a no-op, and one entry per link | 2026-11-15 | Accepted, amended by 0046 and 0094; amends 0038 |
 | [0040](0040-a-comment-carries-the-name-of-whoever-writes-it.md) | A comment carries the name of whoever writes it | 2026-11-15 | Accepted; amends 0030 |
@@ -217,3 +217,4 @@ What follows, good and bad, including what is not built yet.
 | [0171](0171-the-default-theme-takes-the-logos-colours-and-background.md) | The default theme takes the logo's colours and background | 2026-12-16 | Accepted; amends 0132; amended by 0173 |
 | [0172](0172-the-factory-button-is-in-the-link-colour-while-the-view-is-on.md) | The factory button is in the link colour while the view is on | 2026-12-16 | Accepted; amends 0097 and 0098 |
 | [0173](0173-darkgray-is-drawn-from-the-known-background.md) | `darkgray` is drawn from the known background | 2026-12-16 | Accepted; amends 0133 and 0171 |
+| [0174](0174-a-press-on-a-scrollbar-moves-the-focus-to-its-panel.md) | A press on a scrollbar moves the focus to its panel | 2026-12-16 | Accepted; amends 0037 |

@@ -1,6 +1,6 @@
 # 0037. The TUI's scrollbars drag the panel they scroll
 
-- Status: Accepted
+- Status: Accepted; amended by [0174](0174-a-press-on-a-scrollbar-moves-the-focus-to-its-panel.md)
 - Date: 2026-11-15
 
 ## Context
