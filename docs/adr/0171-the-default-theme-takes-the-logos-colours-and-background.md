@@ -1,6 +1,6 @@
 # 0171. The default theme takes the logo's colours and background
 
-- Status: Accepted; amends 0132
+- Status: Accepted; amends 0132; amended by [0173](0173-darkgray-is-drawn-from-the-known-background.md)
 - Date: 2026-12-16
 
 ## Context

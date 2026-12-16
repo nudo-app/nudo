@@ -34,6 +34,18 @@ pub enum Outcome<T> {
     Submit(T),
 }
 
+/// Puts the selection bar on the cell at `x`, `y` of a popup's list: its first column, which
+/// the padding keeps blank, on the selected row (ADR 0176).
+pub(in crate::tui) fn put_selection_bar(
+    buf: &mut ratatui::buffer::Buffer,
+    (x, y): (u16, u16),
+    theme: Theme,
+) {
+    if let Some(cell) = buf.cell_mut((x, y)) {
+        cell.set_symbol("▌").set_fg(theme.accent());
+    }
+}
+
 /// Puts the selection bar in the first column of a row, which every row keeps blank.
 pub(in crate::tui) fn with_selection_bar(mut text: Text<'_>, theme: Theme) -> Text<'_> {
     let bar = Style::new().fg(theme.accent());

@@ -556,6 +556,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
                         app.set_density(settings.density);
                         app.set_icons(settings.icons);
                         app.set_key_hints(settings.key_hints);
+                        app.set_top_margin(settings.top_margin);
                         app.set_lang(settings.lang.as_deref());
                         app.set_author(settings.author);
                         app.set_settings(*settings.tab);

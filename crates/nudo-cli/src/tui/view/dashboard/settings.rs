@@ -69,6 +69,7 @@ pub(in crate::tui) fn body(app: &App) -> SettingsBody {
         (true, Setting::Density) => fl!("tui-settings-help-density"),
         (true, Setting::Icons) => fl!("tui-settings-help-icons"),
         (true, Setting::KeyHints) => fl!("tui-settings-help-key-hints"),
+        (true, Setting::TopMargin) => fl!("tui-settings-help-top-margin"),
         (true, Setting::Lang) => fl!("tui-settings-help-language"),
         (true, Setting::Server) => fl!("tui-settings-help-server"),
         (true, Setting::BackupEnabled) => fl!("tui-settings-help-backup-enabled"),
@@ -183,6 +184,7 @@ fn label(setting: Setting) -> String {
         Setting::Density => fl!("tui-settings-density"),
         Setting::Icons => fl!("tui-settings-icons"),
         Setting::KeyHints => fl!("tui-settings-key-hints"),
+        Setting::TopMargin => fl!("tui-settings-top-margin"),
         Setting::Lang => fl!("tui-settings-language"),
         Setting::Server => fl!("tui-settings-server"),
         Setting::BackupEnabled => fl!("tui-settings-backup-enabled"),
@@ -211,16 +213,32 @@ fn shown(setting: Setting, value: &str, snapshot: &Snapshot) -> String {
         (Setting::Density, "compact") => fl!("tui-settings-density-compact"),
         (Setting::Density, "comfortable") => fl!("tui-settings-density-comfortable"),
         (
-            Setting::Icons | Setting::KeyHints | Setting::BackupEnabled | Setting::Autostart,
+            Setting::Icons
+            | Setting::KeyHints
+            | Setting::TopMargin
+            | Setting::BackupEnabled
+            | Setting::Autostart,
             "true",
         ) => fl!("tui-settings-on"),
         (
-            Setting::Icons | Setting::KeyHints | Setting::BackupEnabled | Setting::Autostart,
+            Setting::Icons
+            | Setting::KeyHints
+            | Setting::TopMargin
+            | Setting::BackupEnabled
+            | Setting::Autostart,
             "false",
         ) => fl!("tui-settings-off"),
         (Setting::Icons, "") => fl!(
             "tui-settings-icons-auto",
             value = if snapshot.icons_detected {
+                fl!("tui-settings-on")
+            } else {
+                fl!("tui-settings-off")
+            }
+        ),
+        (Setting::TopMargin, "") => fl!(
+            "tui-settings-top-margin-auto",
+            value = if snapshot.top_margin_detected {
                 fl!("tui-settings-on")
             } else {
                 fl!("tui-settings-off")

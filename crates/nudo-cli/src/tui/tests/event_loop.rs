@@ -282,6 +282,7 @@ fn the_themes_background_is_drawn_once_asked_for_and_the_terminals_comes_back() 
             theme: Box::new(loaded()),
             icons: true,
             key_hints: true,
+            top_margin: false,
             lang: None,
             author: String::new(),
             tab: Box::default(),
@@ -323,7 +324,7 @@ fn the_theme_under_the_selection_of_the_picker_is_drawn_and_kept_across_a_reload
     let load = |name: &str| crate::theme::load(None, crate::theme::Source::Name(name)).unwrap();
     let detected = Theme::new(true, true).with_background((250, 250, 250));
     let selection =
-        |name| Theme::for_terminal(detected, &load(name), Background::Theme).selection_bg();
+        |name| Theme::for_terminal(detected, &load(name), Background::Theme).popup_selection_bg();
     let (default, mocha) = (selection("default"), selection("catppuccin-mocha"));
     assert_ne!(default, mocha);
     let s = session(&["buy milk"]);
@@ -339,6 +340,7 @@ fn the_theme_under_the_selection_of_the_picker_is_drawn_and_kept_across_a_reload
             theme: Box::new(load("default")),
             icons: true,
             key_hints: true,
+            top_margin: false,
             lang: None,
             author: String::new(),
             tab: Box::new(Snapshot {
@@ -935,6 +937,7 @@ fn reloaded_settings_change_the_density_and_a_failed_reload_changes_nothing() {
                     ),
                     icons: true,
                     key_hints: true,
+                    top_margin: false,
                     lang: None,
                     author: String::new(),
                     tab: Box::default(),
@@ -980,6 +983,7 @@ fn reloaded_settings_turn_the_icons_on_and_off_and_feed_the_settings_tab() {
             ),
             icons,
             key_hints: true,
+            top_margin: false,
             lang: None,
             author: String::new(),
             tab: Box::new(Snapshot {
@@ -1045,6 +1049,7 @@ fn a_reloaded_theme_restyles_the_screen_and_a_failed_reload_keeps_it() {
                     theme: Box::new(theme),
                     icons: true,
                     key_hints: true,
+                    top_margin: false,
                     lang: None,
                     author: String::new(),
                     tab: Box::default(),
@@ -1090,6 +1095,7 @@ fn a_reloaded_author_signs_the_next_comment() {
                     ),
                     icons: true,
                     key_hints: true,
+                    top_margin: false,
                     lang: None,
                     author: "Grace".into(),
                     tab: Box::default(),
@@ -1134,6 +1140,7 @@ fn reloaded_settings_turn_the_key_hints_off() {
                     ),
                     icons: false,
                     key_hints: false,
+                    top_margin: false,
                     lang: None,
                     author: String::new(),
                     tab: Box::default(),

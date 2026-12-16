@@ -1,5 +1,6 @@
 //! Dragging a scrollbar scrolls the panel it is on, as the wheel does: it moves neither the
-//! selection, the highlight nor the focus (ADR 0037).
+//! selection nor the highlight (ADR 0037), and the press moves the focus to its panel
+//! (ADR 0174).
 
 use ratatui::crossterm::event::MouseEventKind;
 
@@ -121,7 +122,7 @@ fn a_press_off_the_thumb_jumps_there_centred() {
 }
 
 #[test]
-fn dragging_the_sidebar_scrollbar_scrolls_its_views_and_keeps_the_view() {
+fn dragging_the_sidebar_scrollbar_scrolls_its_views_keeps_the_view_and_takes_the_focus() {
     let extra: Vec<_> = (0..12)
         .map(|i| project(&format!("p{i:02}"), ProjectKind::Git))
         .collect();
@@ -138,6 +139,10 @@ fn dragging_the_sidebar_scrollbar_scrolls_its_views_and_keeps_the_view() {
     f.screen();
     assert_eq!(f.app.scroll().sidebar, sidebar.last());
     assert_eq!(f.app.list().view(), view);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
+    // A press on the list's scrollbar takes the focus back to the list.
+    let list = bar(&f.app, ScrollPanel::List);
+    down(&mut f.app, on_track(list, 0));
     assert_eq!(f.app.focus(), Focus::List);
 }
 
@@ -162,7 +167,8 @@ fn long_task() -> Fixture {
 }
 
 #[test]
-fn dragging_the_thin_scrollbar_of_the_open_task_scrolls_it_and_leaves_focus_and_highlight() {
+fn dragging_the_thin_scrollbar_of_the_open_task_scrolls_it_keeps_the_highlight_and_takes_the_focus()
+{
     let mut f = long_task();
     let highlighted = f.app.detail().item();
     assert!(matches!(highlighted, Some(DetailItem::Subtask(_))));
@@ -173,9 +179,37 @@ fn dragging_the_thin_scrollbar_of_the_open_task_scrolls_it_and_leaves_focus_and_
     f.screen();
     assert_eq!(f.app.detail_scroll(), Some(detail.top_for(4)));
     assert_eq!(f.app.detail().item(), highlighted);
-    assert_eq!(f.app.focus(), Focus::List, "no focus moves");
+    assert_eq!(f.app.focus(), Focus::Detail);
     f.screen();
     assert_eq!(f.app.detail_scroll(), Some(detail.top_for(4)), "no reveal");
+}
+
+#[test]
+fn a_press_on_the_open_task_s_scrollbar_from_the_list_forgets_where_it_was_opened_from() {
+    // A subtask with long notes, opened by going down from its parent's detail.
+    let mut f = Fixture::standard().with_size(127, 24).build();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let step = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    step.notes_md = (0..20)
+        .map(|n| format!("line {n}"))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let step_id = f.child;
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Right);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(step_id));
+    // Over to the list, then back by the scrollbar: ← goes to the list, not the parent.
+    f.app.set_focus(Focus::List);
+    f.screen();
+    let detail = bar(&f.app, ScrollPanel::Detail);
+    down(&mut f.app, on_track(detail, 0));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    f.press(KeyCode::Left);
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(step_id));
 }
 
 #[test]

@@ -8,11 +8,12 @@ description: "80x30: the settings tab with the icons row focused: its help and a
 |─┘          └───────────────────────────────────────────────────────────────────|
 |  These settings apply to every project.                                        |
 |                                                                                |
-| ▸ Icons                     ‹ Automatic (on) ›                                 |
+| ▸ Icons                     ‹ Automatic (on)  ›                                |
 |   Theme                       default                                          |
 |   Background                  terminal's                                       |
 |   Density                     compact                                          |
 |   Key hints                   on                                               |
+|   Top margin                  Automatic (off)                                  |
 |   Language                    Automatic                                        |
 |   Comment author              Ada Lovelace                                     |
 |   Server                      Local                                            |
@@ -27,7 +28,6 @@ description: "80x30: the settings tab with the icons row focused: its help and a
 |  your terminal, or turn icons off. Automatic turns them off in Terminal.app    |
 |  when its font is not a Nerd Font.                                             |
 |  Sample:                                                                    |
-|                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  tab tabs  ↑↓ navigate  ←→ change  esc close                                   |

@@ -13,6 +13,7 @@ description: "80x30: the Settings tab in Spanish"
 |   Fondo                            el del terminal                             |
 |   Densidad                         compacta                                    |
 |   Atajos                           sí                                          |
+|   Margen superior                  Automático (no)                             |
 |   Idioma                           Automático                                  |
 |   Autor de los comentarios         Ada Lovelace                                |
 |   Servidor                         Local                                       |
@@ -27,7 +28,6 @@ description: "80x30: the Settings tab in Spanish"
 |  tu terminal, o desactiva los iconos. En automático, nudo los apaga en         |
 |  Terminal.app si su fuente no es una Nerd Font.                                |
 |  Muestra:                                                                   |
-|                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  tab pestañas  ↑↓ navegar  ←→ cambiar  esc cerrar                              |

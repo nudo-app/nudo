@@ -16,8 +16,8 @@
 //! with no modifier held, it opens it with the system's opener (ADR 0033).
 //!
 //! A press on a scrollbar's track holds it, and dragging scrolls its panel to where the
-//! thumb is, as the wheel does: it moves neither the selection, the highlight nor the
-//! focus (ADR 0037). On the thumb, it holds it where it was pressed; off it, the thumb
+//! thumb is, as the wheel does: it moves neither the selection nor the highlight, but the
+//! focus goes to its panel (ADR 0037, 0174). On the thumb, it holds it where it was pressed; off it, the thumb
 //! jumps there first, centred under the pointer. Letting go, a pointer move without the
 //! button, another press, something opening over the panels or the scrollbar going away
 //! lets go of it.
@@ -535,10 +535,18 @@ pub(super) fn help_bar(app: &mut App, event: MouseEvent) -> bool {
     }
 }
 
-/// A press on row `row` of the screen, on the track of `bar`, holds the scrollbar there,
-/// without moving the focus. On the thumb, by the row pressed, so that it does not jump;
-/// off it, by its middle row, and it jumps there.
+/// A press on row `row` of the screen, on the track of `bar`, holds the scrollbar there and
+/// moves the focus to its panel (ADR 0174). On the thumb, by the row pressed, so that it does
+/// not jump; off it, by its middle row, and it jumps there.
 fn press_track(app: &mut App, bar: PanelScroll, row: u16) -> Option<Effect> {
+    match bar.panel {
+        ScrollPanel::Sidebar => app.set_focus(Focus::Sidebar),
+        ScrollPanel::List => app.set_focus(Focus::List),
+        // As a click on the open task: arriving from another panel forgets where it was
+        // reached from, so ← goes to the list.
+        ScrollPanel::Detail => app.enter_open_detail(),
+        ScrollPanel::Help => {}
+    }
     let pressed = usize::from(row - bar.track.y);
     let (start, len) = (bar.thumb_start(), bar.thumb_len());
     let on_thumb = (start..start + len).contains(&pressed);

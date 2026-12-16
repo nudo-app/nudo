@@ -454,10 +454,13 @@ impl LabelPicker {
                     height: 1,
                     ..list
                 };
-                buf.set_style(bar, Style::new().bg(theme.selection_bg()));
+                buf.set_style(bar, Style::new().bg(theme.popup_selection_bg()));
             }
             let line = self.row_line(*item, room, theme, rounded);
             Paragraph::new(line).render(text_at(y), buf);
+            if self.navigated && i == selected {
+                super::put_selection_bar(buf, (list.x, y), theme);
+            }
         }
     }
 
@@ -959,7 +962,7 @@ mod tests {
         assert_eq!(buffer[(to_u16(x), y)].bg, pill_bg, "the pill's body");
         assert_eq!(
             buffer[(to_u16(x) - 3, y)].bg,
-            theme.selection_bg(),
+            theme.popup_selection_bg(),
             "the row"
         );
     }
@@ -975,9 +978,15 @@ mod tests {
                 })
                 .unwrap();
             let buffer = terminal.backend().buffer();
-            (0..16)
-                .filter(|y| buffer[(1, *y)].bg == theme.selection_bg())
-                .collect::<Vec<u16>>()
+            let rows = (0..16)
+                .filter(|y| buffer[(1, *y)].bg == theme.popup_selection_bg())
+                .collect::<Vec<u16>>();
+            // The selected row, and only it, has the bar in the first column (ADR 0176).
+            let bars = (0..16)
+                .filter(|y| buffer[(0, *y)].symbol() == "▌")
+                .collect::<Vec<u16>>();
+            assert_eq!(bars, rows);
+            rows
         };
         let mut p = picker(&["bug", "type/ui", "wip"], &[]);
         assert!(selection_rows(&p).is_empty(), "no row is selected on open");
