@@ -13,6 +13,7 @@ description: "80x30: the Settings tab in German, the longest language"
 |   Hintergrund                       der des Terminals                          |
 |   Dichte                            kompakt                                    |
 |   Tastenhinweise                    an                                         |
+|   Oberer Rand                       Automatisch (aus)                          |
 |   Sprache                           Automatisch                                |
 |   Kommentarautor                    Ada Lovelace                               |
 |   Server                            Lokal                                      |
@@ -27,7 +28,6 @@ description: "80x30: the Settings tab in German, the longest language"
 |  wähle sie im Terminal, oder schalte die Symbole aus. Automatisch schaltet     |
 |  nudo sie in Terminal.app aus, wenn die Schrift keine Nerd Font ist.           |
 |  Beispiel:                                                                  |
-|                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  tab Tabs  ↑↓ navigieren  ←→ ändern  esc schließen                             |

@@ -1,6 +1,6 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "80x41: the list of themes over the settings tab at 80x41, with the preview below it"
+description: "80x42: the list of themes over the settings tab at 80x42, with the preview below it"
 ---
 | « nudo [git] (/srv/code/nudo)                                                  |
 | ╭──────────╮                                                                   |
@@ -8,11 +8,12 @@ description: "80x41: the list of themes over the settings tab at 80x41, with the
 |─┘          └───────────────────────────────────────────────────────────────────|
 |  These settings apply to every project.                                        |
 |                                                                                |
-|   Icons    Theme                                                esc            |
-| ▸ Theme                                                                        |
-|   Backgro  search                                                              |
-|   Density                                                                      |
-|   Key hin  ◐ default                                                           |
+|   Icons                                                                        |
+| ▸ Theme    Theme                                                esc            |
+|   Backgro                                                                      |
+|   Density  search                                                              |
+|   Key hin                                                                      |
+|   Top mar  ◐ default                                                           |
 |   Languag  ◐ catppuccin-mocha                                                  |
 |   Comment  ◑ catppuccin-latte                                                  |
 |   Server   ◐ dark · ◑ light · no mark: follows the terminal                    |

@@ -2,6 +2,8 @@
 //! a `FrameMap`, and nothing the frame decided (offsets, where the panels are) reaches the
 //! app until `App::drawn` takes it in.
 
+use ratatui::layout::Position;
+
 use super::*;
 
 /// Draws a frame of `app` without keeping it.
@@ -167,4 +169,66 @@ fn the_help_scroll_is_capped_by_a_taller_frame() {
     assert!(matches!(f.app.modal(), Modal::Help(_)));
     f.press(KeyCode::Char('x'));
     assert_eq!(*f.app.modal(), Modal::None);
+}
+
+/// Where the sidebar's lines start on screen, as the last frame drew them.
+fn sidebar_top(f: &Fixture) -> u16 {
+    f.app
+        .frame_map()
+        .sidebar
+        .as_ref()
+        .expect("a sidebar")
+        .inner
+        .y
+}
+
+#[test]
+fn the_top_margin_leaves_the_first_row_empty_and_clicks_follow_the_panels() {
+    let mut f = Fixture::standard().with_size(127, 24).build();
+    let without = f.screen();
+    let top = sidebar_top(&f);
+    f.app.set_top_margin(true);
+    let with = f.screen();
+    let (first, rest) = with.split_once('\n').expect("rows");
+    assert!(first.trim().is_empty(), "{first:?}");
+    assert_eq!(
+        rest.lines().next(),
+        without.lines().next(),
+        "the header moves down"
+    );
+    assert_eq!(sidebar_top(&f), top + 1);
+    // A click on a view of the sidebar, where this frame drew it, opens that view.
+    let current = f.app.list().view();
+    let (at, view) = {
+        let sidebar = f.app.frame_map().sidebar.as_ref().expect("a sidebar");
+        let x = sidebar.inner.x + 2;
+        (sidebar.inner.y..sidebar.inner.bottom())
+            .map(|y| Position::new(x, y))
+            .find_map(|at| {
+                sidebar
+                    .line_at(at)
+                    .filter(|v| *v != current)
+                    .map(|v| (at, v))
+            })
+            .expect("another view in the sidebar")
+    };
+    f.app.handle_mouse(
+        mouse(MouseEventKind::Down(MouseButton::Left), (at.x, at.y)),
+        Instant::now(),
+    );
+    assert_eq!(f.app.list().view(), view);
+    // Off again, the header is back on the first row.
+    f.app.set_top_margin(false);
+    assert_eq!(sidebar_top(&f), top + 1, "until the next frame");
+    let screen = f.screen();
+    assert_ne!(screen.lines().next().unwrap_or_default().trim(), "");
+    assert_eq!(sidebar_top(&f), top);
+}
+
+#[test]
+fn a_screen_of_one_row_keeps_it_with_the_top_margin() {
+    let mut f = Fixture::standard().with_size(127, 1).build();
+    let without = f.screen();
+    f.app.set_top_margin(true);
+    assert_eq!(f.screen(), without);
 }

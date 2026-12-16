@@ -139,6 +139,14 @@ pub const KEYS: &[Key] = &[
         help: "show at the bottom the keys that do something now; false hides them (`?` still opens the help) and gives their row to the panels",
     },
     Key {
+        name: "tui.top_margin",
+        kind: Kind::Bool,
+        owner: Owner::Client,
+        env: "NUDO_TUI_TOP_MARGIN",
+        default: Some("false"),
+        help: "leave an empty row at the top of the TUI; unset, it is on in Warp, which puts no padding of its own above it",
+    },
+    Key {
         name: "tui.theme",
         kind: Kind::Text,
         owner: Owner::Client,
@@ -311,6 +319,9 @@ pub struct TuiSection {
     pub icons: Option<bool>,
     /// Show the keys that do something now at the bottom. On by default.
     pub key_hints: Option<bool>,
+    /// Leave an empty row at the top. Unset, it is on in a terminal known to have no padding
+    /// of its own (Warp).
+    pub top_margin: Option<bool>,
     /// Name of the theme: a file in the `themes` folder next to the config file, or an embedded one.
     pub theme: Option<String>,
     /// Room between the rows of the list.
@@ -715,6 +726,7 @@ mod tests {
             "author" => file.author.is_some(),
             "tui.icons" => file.tui.icons.is_some(),
             "tui.key_hints" => file.tui.key_hints.is_some(),
+            "tui.top_margin" => file.tui.top_margin.is_some(),
             "tui.theme" => file.tui.theme.is_some(),
             "tui.density" => file.tui.density.is_some(),
             "tui.background" => file.tui.background.is_some(),
@@ -828,6 +840,7 @@ mod tests {
                 TuiSection {
                     icons: _,
                     key_hints: _,
+                    top_margin: _,
                     theme: _,
                     density: _,
                     background: _,
@@ -841,7 +854,7 @@ mod tests {
                     delay: _,
                 },
         } = ConfigFile::default();
-        assert_eq!(KEYS.len(), 17);
+        assert_eq!(KEYS.len(), 18);
     }
 
     #[test]
@@ -859,6 +872,7 @@ mod tests {
         assert_eq!(default("author"), None);
         assert_eq!(default("tui.icons"), Some("true".to_string()));
         assert_eq!(default("tui.key_hints"), Some("true".to_string()));
+        assert_eq!(default("tui.top_margin"), Some("false".to_string()));
         assert_eq!(default("tui.theme"), Some("default".to_string()));
         assert_eq!(default("tui.density"), Some("compact".to_string()));
         assert_eq!(default("tui.background"), Some("terminal".to_string()));

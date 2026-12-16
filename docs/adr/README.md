@@ -218,3 +218,4 @@ What follows, good and bad, including what is not built yet.
 | [0172](0172-the-factory-button-is-in-the-link-colour-while-the-view-is-on.md) | The factory button is in the link colour while the view is on | 2026-12-16 | Accepted; amends 0097 and 0098 |
 | [0173](0173-darkgray-is-drawn-from-the-known-background.md) | `darkgray` is drawn from the known background | 2026-12-16 | Accepted; amends 0133 and 0171 |
 | [0174](0174-a-press-on-a-scrollbar-moves-the-focus-to-its-panel.md) | A press on a scrollbar moves the focus to its panel | 2026-12-16 | Accepted; amends 0037 |
+| [0175](0175-the-tui-leaves-a-top-margin-in-warp.md) | The TUI leaves a top margin in Warp | 2026-12-16 | Accepted; builds on 0109 and 0127 |

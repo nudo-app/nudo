@@ -13,6 +13,7 @@ description: "80x30: the Settings tab in Simplified Chinese, two cells per chara
 |   背景                终端的                                                   |
 |   密度                紧凑                                                     |
 |   按键提示            开                                                       |
+|   顶部边距            自动（关）                                               |
 |   语言                自动                                                     |
 |   评论作者            Ada Lovelace                                             |
 |   服务器              本地                                                     |
@@ -27,7 +28,6 @@ description: "80x30: the Settings tab in Simplified Chinese, two cells per chara
 |  并在终端中选用，或关闭图标。自动模式下，如果 Terminal.app 的字体不是 Nerd     |
 |  Font，则会关闭图标。                                                          |
 |  示例：                                                                     |
-|                                                                                |
 |                                                                                |
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  tab 标签页  ↑↓ 导航  ←→ 更改  esc 关闭                                        |

@@ -1715,6 +1715,11 @@ tui-settings-icons = Icons
 tui-settings-icons-auto = Automatic ({ $value })
 # Label of a row of the Settings tab: whether the key hints show at the bottom.
 tui-settings-key-hints = Key hints
+# Label of a row of the Settings tab: whether an empty row is left at the top (ADR 0175).
+tui-settings-top-margin = Top margin
+# Value of the Top margin row when it follows the terminal; `$value` is `on` or `off` as
+# the detection says.
+tui-settings-top-margin-auto = Automatic ({ $value })
 # Value of the Density row: rows packed with no blank line between them.
 tui-settings-density-compact = compact
 # Value of the Density row: a blank line between rows.
@@ -1741,6 +1746,8 @@ tui-settings-help-density = How much room the list leaves between rows.
 tui-settings-help-icons = Nerd Font icons. If you see boxes below, install a Nerd Font and pick it in your terminal, or turn icons off. Automatic turns them off in Terminal.app when its font is not a Nerd Font.
 # Help under the Settings rows, while the Key hints row has the focus. `?` is a key and stays.
 tui-settings-help-key-hints = Shows at the bottom the keys of the task list; off, their row goes to the panels and ? still opens the help. The dashboard, the search and the popups keep theirs.
+# Help under the Settings rows, while the Top margin row has the focus. «Warp» is a terminal's name and stays.
+tui-settings-help-top-margin = Leaves an empty row at the top, so the header does not touch the terminal's tab bar. Automatic turns it on in Warp.
 # Before the three sample icons under the help of the Icons row.
 tui-settings-icons-sample = Sample:
 

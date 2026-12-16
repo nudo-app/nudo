@@ -376,6 +376,11 @@ impl App {
         self.chrome.set_icons(icons);
     }
 
+    /// The `tui.top_margin` setting (ADR 0175).
+    pub fn set_top_margin(&mut self, top_margin: bool) {
+        self.chrome.set_top_margin(top_margin);
+    }
+
     /// Room between the rows of the list (`tui.density`).
     pub fn set_density(&mut self, density: nudo_core::config::Density) {
         self.chrome.set_density(density);

@@ -32,6 +32,8 @@ pub struct Settings {
     pub theme: Box<Loaded>,
     pub icons: bool,
     pub key_hints: bool,
+    /// An empty row at the top (`tui.top_margin`, ADR 0175).
+    pub top_margin: bool,
     /// The `lang` setting, as the file or `NUDO_LANG` has it; `None` follows the locale.
     pub lang: Option<String>,
     /// The name new comments are written under, resolved as at startup.
@@ -55,6 +57,7 @@ impl Settings {
             theme: Box::new(theme),
             icons: config.tui_icons(),
             key_hints: config.tui_key_hints(),
+            top_margin: config.tui_top_margin(),
             lang: config.lang().map(str::to_owned),
             author: crate::author::resolve(None, config.author()),
             tab: Box::new(tab),
@@ -76,6 +79,11 @@ pub fn snapshot(config: &Config) -> Snapshot {
     let mut icons = entry(Setting::Icons);
     if icons.source == nudo_core::config::Source::Default {
         icons.value = String::new();
+    }
+    // So is the top margin (ADR 0175).
+    let mut top_margin = entry(Setting::TopMargin);
+    if top_margin.source == nudo_core::config::Source::Default {
+        top_margin.value = String::new();
     }
     let dir = nudo_core::config::themes_dir();
     let current = config.tui_theme();
@@ -111,6 +119,8 @@ pub fn snapshot(config: &Config) -> Snapshot {
         icons,
         icons_detected: config.tui_icons_detected(),
         key_hints: entry(Setting::KeyHints),
+        top_margin,
+        top_margin_detected: config.tui_top_margin_detected(),
         lang: entry(Setting::Lang),
         server,
         server_local,
@@ -127,29 +137,35 @@ pub fn snapshot(config: &Config) -> Snapshot {
     }
 }
 
-/// Sets the on/off settings (icons, key hints) as `config` has them.
+/// Sets the on/off settings (icons, key hints, top margin) as `config` has them.
 pub fn apply_flags(app: &mut crate::tui::app::App, config: &Config) {
     app.set_icons(config.tui_icons());
     app.set_key_hints(config.tui_key_hints());
+    app.set_top_margin(config.tui_top_margin());
 }
 
 /// Writes `value` for `key` to the config file, which the watcher then reloads. A theme that
 /// does not load is refused, since the next start would fail on it (ADR 0047). An empty
-/// language or icons value is "automatic": the key is removed.
+/// language, icons or top margin value is "automatic": the key is removed.
 pub fn save(key: &str, value: &str) -> Result<()> {
     if key == Setting::Theme.key() {
         let dir = nudo_core::config::themes_dir();
         crate::theme::load(dir.as_deref(), Source::Name(value))
             .map_err(|e| Error::Config(e.to_string()))?;
     }
-    // An empty value is "not set": the language follows the locale, icons follow the
-    // detection, the author is the system user's name. A name is saved trimmed.
+    // An empty value is "not set": the language follows the locale, icons and the top
+    // margin follow the detection, the author is the system user's name. A name is saved trimmed.
     let value = if key == Setting::Author.key() {
         value.trim()
     } else {
         value
     };
-    let unsettable = [Setting::Lang, Setting::Author, Setting::Icons];
+    let unsettable = [
+        Setting::Lang,
+        Setting::Author,
+        Setting::Icons,
+        Setting::TopMargin,
+    ];
     if unsettable.iter().any(|s| s.key() == key) && value.is_empty() {
         return crate::config_file::unset(key).map(|_| ());
     }
@@ -245,6 +261,7 @@ fn load() -> Result<Settings, String> {
         theme: Box::new(theme),
         icons: config.tui_icons(),
         key_hints: config.tui_key_hints(),
+        top_margin: config.tui_top_margin(),
         lang: config.lang().map(str::to_owned),
         author: crate::author::resolve(None, config.author()),
         tab: Box::new(snapshot(&config)),
@@ -300,6 +317,7 @@ mod tests {
                 theme: Box::new(theme(&themes)),
                 icons: true,
                 key_hints: true,
+                top_margin: false,
                 lang: None,
                 author: String::new(),
                 tab: Box::default(),
@@ -315,6 +333,7 @@ mod tests {
                     theme: Box::new(theme),
                     icons: file.tui.icons.unwrap_or(true),
                     key_hints: file.tui.key_hints.unwrap_or(true),
+                    top_margin: file.tui.top_margin.unwrap_or(false),
                     lang: None,
                     author: String::new(),
                     tab: Box::default(),
