@@ -1,16 +1,18 @@
 # Architecture decision records
 
-An architecture decision record (ADR) holds one decision: what was decided, why, what follows from it and what was set aside. The records are numbered and kept forever, so the reasons behind the code stay readable after the code changes.
+An architecture decision record (ADR) holds one decision: what was decided, why, what follows from it and what was set aside. The records are kept forever, so the reasons behind the code stay readable after the code changes.
 
 How the system looks today is in [ARCHITECTURE.md](../../ARCHITECTURE.md). The roadmap is in [ROADMAP.md](../../ROADMAP.md).
 
 ## Rules
 
-- **One decision per file**: `NNNN-kebab-title.md`, numbered with four digits in the order they are written. The next free number is the one after the last row of the index below.
+- **When to write one.** Only if the architecture (layers, processes, sync, who writes), a data format or a schema, the API or the protocol, distribution or the licence changes, or if there is a discarded alternative someone could propose again. UI tweaks, texts, colours and minor behaviours carry their rationale in the commit or the PR, not in an ADR.
+- **One decision per file**: `YYYY-MM-DD-kebab-title.md`, named by the date of the decision and without a number. Two records of the same day sort by title. Cite one by its file name without `.md`. Records 0001–0177 keep their `NNNN-kebab-title.md` names; they are not renamed, consolidated or archived. See [the decision](2026-12-16-adrs-are-named-by-date-and-written-only-for-lasting-decisions.md).
+- **The index below is frozen** as the history of 0001–0177: new records do not add a row to it. What is current is the `Status` line of each file; list the new ones with `ls docs/adr` (dates sort after numbers).
 - **Date** is the day the decision was taken, not the day it was written down.
 - **Immutable once accepted.** Only the `Status` line of an accepted record may change. A correction or a reversal is a new record.
   - One exception, on 2026-12-13, before the repository went public: personal details of the author's setup (home paths, host names and ports, first- and second-person notes) were removed from 0001, 0002, 0007, 0034, 0038 and 0124 without a new record. No decision changed.
-- **Superseding** (golden path UC6 in [ARCHITECTURE.md](../../ARCHITECTURE.md#golden-paths)): write the new record first. If it replaces an older one, set the old one's status to `Superseded by [NNNN](…)` and do not delete it. If it changes only part of it, use `Amended by [NNNN](…)`. Then update ARCHITECTURE.md if the map or an invariant changes, then the code, and, if it can be mechanised, a test that pins the new rule.
+- **Superseding** (golden path UC6 in [ARCHITECTURE.md](../../ARCHITECTURE.md#golden-paths)): write the new record first. If it replaces an older one, set the old one's status to `Superseded by [<record>](…)` and do not delete it. If it changes only part of it, use `Amended by [<record>](…)`. Then update ARCHITECTURE.md, which is mandatory when a record amends or supersedes another (the current state is read there, not in the chain), then the code, and, if it can be mechanised, a test that pins the new rule.
 - **Do not invent the reasons.** If a section has nothing to say, write "Not recorded at the time."
 - A decision that is accepted but not built yet keeps `Accepted` and says so under Consequences.
 - Records 0001–0025 were moved out of PLAN.md on 2026-11-09. Notes added during the move are marked `Note (2026-11-09, moved from PLAN.md): …`.
@@ -18,7 +20,7 @@ How the system looks today is in [ARCHITECTURE.md](../../ARCHITECTURE.md). The r
 ## Template
 
 ```markdown
-# NNNN. Title
+# Title
 
 - Status: Accepted
 - Date: YYYY-MM-DD
@@ -41,6 +43,8 @@ What follows, good and bad, including what is not built yet.
 ```
 
 ## Index
+
+Frozen: this is the history of records 0001–0177. Records named by date are not listed here.
 
 | # | Decision | Date | Status |
 |---|---|---|---|

@@ -493,9 +493,9 @@ This path works as written today. The client's round-trip tests are in the `test
 
 ### UC6: change an architecture decision
 
-1. Write an ADR first ([docs/adr/README.md](docs/adr/README.md)).
-2. If it replaces another, mark the old one "Superseded by NNNN" without deleting it.
-3. Update this document if the map or an invariant changes.
+1. Write an ADR first, named `YYYY-MM-DD-kebab-title.md` ([docs/adr/README.md](docs/adr/README.md)), and only for a lasting decision: architecture, a data format or schema, the API or protocol, distribution or the licence, or a discarded alternative someone could propose again.
+2. If it replaces another, mark the old one "Superseded by <file>" (or "Amended by <file>" if it changes only part) without deleting it.
+3. Update this document if the map or an invariant changes; this is mandatory when an ADR amends or supersedes another, so the current state is read here and not in the chain.
 4. Then the code and, if it can be mechanised, a test that pins the new rule.
 
 Not: changing sync, threads or layers without an ADR.
