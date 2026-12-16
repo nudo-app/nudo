@@ -1,6 +1,6 @@
 # 0133. The TUI can be drawn on the theme's background
 
-- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) and [0110](0110-the-tui-follows-the-terminal-and-a-late-answer-is-never-a-key.md)
+- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) and [0110](0110-the-tui-follows-the-terminal-and-a-late-answer-is-never-a-key.md); amended by [0173](0173-darkgray-is-drawn-from-the-known-background.md)
 - Date: 2026-12-12
 
 ## Context

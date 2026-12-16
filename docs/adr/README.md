@@ -176,7 +176,7 @@ What follows, good and bad, including what is not built yet.
 | [0130](0130-every-footer-input-takes-the-mouse.md) | Every input in the footer takes the mouse | 2026-12-12 | Accepted, amended by 0138 and 0151; amends 0042 and 0086 |
 | [0131](0131-the-factory-views-completed-section-follows-c.md) | The factory view's completed section follows `c` | 2026-12-12 | Accepted; amends 0097 and 0099 |
 | [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) | The embedded themes include a catalog of twenty, generated from their sources | 2026-12-12 | Accepted; amends 0045; §6 amended in place; amended by 0171 |
-| [0133](0133-the-tui-can-be-drawn-on-the-themes-background.md) | The TUI can be drawn on the theme's background | 2026-12-12 | Accepted; amends 0045 and 0110; amended by 0150 |
+| [0133](0133-the-tui-can-be-drawn-on-the-themes-background.md) | The TUI can be drawn on the theme's background | 2026-12-12 | Accepted; amends 0045 and 0110; amended by 0150 and 0173 |
 | [0134](0134-the-theme-row-opens-a-searchable-list-that-previews.md) | The Theme row opens a searchable list that previews each theme | 2026-12-12 | Accepted; amends 0047 and 0087 |
 | [0135](0135-the-open-stages-visible-name-is-translated.md) | The `open` stage's visible name is translated | 2026-12-12 | Accepted; amends 0081 |
 | [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md) | Closing the last open question sends the task to `open` | 2026-12-12 | Accepted; amends 0103 and 0114 |
@@ -214,5 +214,6 @@ What follows, good and bad, including what is not built yet.
 | [0168](0168-the-dashboard-has-no-about-tab.md) | The dashboard has no About tab | 2026-12-15 | Accepted; amends 0119 and 0123 |
 | [0169](0169-the-tui-shows-the-semver-without-the-build.md) | The TUI shows the semver without the build | 2026-12-15 | Accepted; amends 0163 |
 | [0170](0170-the-english-release-notes-are-copied-to-changelog-md-for-the-github-release.md) | The English release notes are copied to CHANGELOG.md for the GitHub Release | 2026-12-15 | Accepted; amends 0162 |
-| [0171](0171-the-default-theme-takes-the-logos-colours-and-background.md) | The default theme takes the logo's colours and background | 2026-12-16 | Accepted; amends 0132 |
+| [0171](0171-the-default-theme-takes-the-logos-colours-and-background.md) | The default theme takes the logo's colours and background | 2026-12-16 | Accepted; amends 0132; amended by 0173 |
 | [0172](0172-the-factory-button-is-in-the-link-colour-while-the-view-is-on.md) | The factory button is in the link colour while the view is on | 2026-12-16 | Accepted; amends 0097 and 0098 |
+| [0173](0173-darkgray-is-drawn-from-the-known-background.md) | `darkgray` is drawn from the known background | 2026-12-16 | Accepted; amends 0133 and 0171 |

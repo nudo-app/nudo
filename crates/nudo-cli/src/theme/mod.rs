@@ -290,10 +290,18 @@ fn xterm_rgb(index: u8) -> Rgb {
 /// indices of the color cube and the gray ramp, the standard xterm one of the 16 named colors
 /// and of the first 16 indices. `None` for `Reset`, which is the terminal's own.
 pub fn color_rgb(color: Color) -> Option<Rgb> {
-    let index = match color {
-        Color::Reset => return None,
-        Color::Rgb(r, g, b) => return Some(Rgb::new(r, g, b)),
-        Color::Indexed(index) => index,
+    match color {
+        Color::Reset => None,
+        Color::Rgb(r, g, b) => Some(Rgb::new(r, g, b)),
+        Color::Indexed(index) => Some(xterm_rgb(index)),
+        named => ansi_index(named).map(xterm_rgb),
+    }
+}
+
+/// The index (0 to 15) of one of the 16 colours the terminal shows its own way, named or
+/// indexed; `None` for any other.
+pub fn ansi_index(color: Color) -> Option<u8> {
+    Some(match color {
         Color::Black => 0,
         Color::Red => 1,
         Color::Green => 2,
@@ -310,8 +318,9 @@ pub fn color_rgb(color: Color) -> Option<Rgb> {
         Color::LightMagenta => 13,
         Color::LightCyan => 14,
         Color::White => 15,
-    };
-    Some(xterm_rgb(index))
+        Color::Indexed(index) if index < 16 => index,
+        _ => return None,
+    })
 }
 
 /// The color of the 256-color palette closest to `rgb`: the nearest of the color cube
