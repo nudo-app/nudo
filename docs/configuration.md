@@ -80,7 +80,7 @@ blue = { dark = "#5fafff", light = "#005fd7" }
 danger = "danger"                           # a role names the palette colour it follows
 ```
 
-`tui.background` (or `NUDO_TUI_BACKGROUND`) is `terminal` (the default) or `theme`. With `terminal` the TUI is drawn on the terminal's own background, which keeps its transparency, blur or image. With `theme` it is drawn on the `[background]` of the theme (`color`, and `text` for the text on it), in the light or dark styles that colour calls for, whatever the terminal's mode is; the catalog's themes have one, `default` and `mono` do not. It needs a terminal with 24-bit colour (`COLORTERM=truecolor`) and a theme with a `[background]`: without them the terminal's is used and the Settings row says why. A `[background]` is optional in your own themes too:
+`tui.background` (or `NUDO_TUI_BACKGROUND`) is `terminal` (the default) or `theme`. With `terminal` the TUI is drawn on the terminal's own background, which keeps its transparency, blur or image. With `theme` it is drawn on the `[background]` of the theme (`color`, and `text` for the text on it), in the light or dark styles that colour calls for, whatever the terminal's mode is; the catalog's themes and `default` have one (the logo's, `#152026`), `mono` does not. A theme that extends `default` does not inherit its background: it stays on the terminal's unless it sets its own. It needs a terminal with 24-bit colour (`COLORTERM=truecolor`) and a theme with a `[background]`: without them the terminal's is used and the Settings row says why. A `[background]` is optional in your own themes too:
 
 ```toml
 [background]

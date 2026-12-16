@@ -444,8 +444,16 @@ mod tests {
             if light { lt } else { dark }
         }
         let dim = Color::DarkGray;
-        let accent = Color::Cyan;
-        let link = Color::Indexed(pick(light, 75, 26));
+        let accent = pick(
+            light,
+            Color::Rgb(0xbb, 0xdd, 0x3a),
+            Color::Rgb(0x5f, 0x7a, 0x00),
+        );
+        let link = pick(
+            light,
+            Color::Rgb(0x02, 0xd7, 0xce),
+            Color::Rgb(0x00, 0x80, 0x7a),
+        );
         let code = Style::new().fg(pick(
             light,
             Color::Rgb(177, 185, 249),
@@ -460,7 +468,7 @@ mod tests {
                 danger: Color::Red,
                 warning: Color::Yellow,
                 success,
-                glow: pick(light, [231, 195, 159, 123, 87], [17, 19, 21, 27, 33]),
+                glow: pick(light, [231, 230, 229, 192, 191], [22, 28, 64, 70, 106]),
             },
             surfaces: expected_surfaces(light),
             markdown: Markdown {
@@ -505,7 +513,11 @@ mod tests {
             Color::Rgb(r, g, b)
         });
         let palette = [
-            Color::Cyan,
+            if light {
+                Color::Rgb(0x5f, 0x7a, 0x00)
+            } else {
+                Color::Rgb(0xbb, 0xdd, 0x3a)
+            },
             if light {
                 Color::Rgb(0, 0xaf, 0)
             } else {
@@ -555,7 +567,7 @@ mod tests {
         // Every key is set: resolving would fail otherwise.
         let file = parse(DEFAULT).unwrap();
         assert!(resolve::resolve(&file, false).is_ok());
-        let typo = DEFAULT.replace("accent = \"cyan\"", "acent = \"cyan\"");
+        let typo = DEFAULT.replace("\naccent = ", "\nacent = ");
         let error = parse(&typo).unwrap_err().to_string();
         assert!(error.contains("unknown field `acent`"), "{error}");
         let missing = parse("[palette]\naccent = \"cyan\"").unwrap();

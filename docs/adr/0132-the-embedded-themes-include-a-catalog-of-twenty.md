@@ -1,6 +1,6 @@
 # 0132. The embedded themes include a catalog of twenty, generated from their sources
 
-- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); §6 amended in place on 2026-12-12 (a short colour keeps its hue); amended by [0137](0137-a-stages-colour-can-be-a-tone-or-a-role-of-the-theme.md) and [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md)
+- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); §6 amended in place on 2026-12-12 (a short colour keeps its hue); amended by [0137](0137-a-stages-colour-can-be-a-tone-or-a-role-of-the-theme.md), [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md) and [0171](0171-the-default-theme-takes-the-logos-colours-and-background.md)
 - Date: 2026-12-12
 
 ## Context

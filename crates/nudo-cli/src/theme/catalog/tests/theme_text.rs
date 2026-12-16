@@ -257,7 +257,13 @@ fn tones(sheet: &Sheet) -> String {
 pub(super) fn theme_toml(entry: &Entry, sheet: &Sheet) -> String {
     let light = entry.mode == Mode::Light;
     let text = |i: usize| legible(sheet.palette[i], sheet, TEXT_MIN);
-    let glow = default_styles(light).palette.glow;
+    // The cyan glow, since every catalog accent is ANSI 6: the default theme's is the logo's
+    // lime now (ADR 0171).
+    let glow: [u8; 5] = if light {
+        [17, 19, 21, 27, 33]
+    } else {
+        [231, 195, 159, 123, 87]
+    };
     let mut out = header(entry);
     let _ = write!(
         out,

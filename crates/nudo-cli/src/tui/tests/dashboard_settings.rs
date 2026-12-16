@@ -133,7 +133,7 @@ fn the_background_row_says_why_the_themes_cannot_be_painted() {
     assert!(f.screen().contains(&no_truecolor), "{}", f.screen());
     assert!(f.screen().contains("The background the TUI is drawn on"));
     // With it, a theme that has none is not either.
-    let mut f = background_row("theme", Theme::new(false, true), "default");
+    let mut f = background_row("theme", Theme::new(false, true), "mono");
     assert!(f.screen().contains(&no_own), "{}", f.screen());
     assert!(!f.screen().contains(&no_truecolor));
     // Painted: no note. And with the terminal's background asked for, none either.
@@ -232,7 +232,7 @@ fn picking(snapshot: Snapshot) -> Fixture {
 fn enter_on_the_theme_row_opens_the_list_on_the_theme_in_use_with_a_mark_for_its_mode() {
     let mut f = picking(themed());
     let screen = f.screen();
-    assert!(screen.contains("  default"), "{screen}");
+    assert!(screen.contains("◐ default"), "{screen}");
     assert!(screen.contains("◐ catppuccin-mocha"), "{screen}");
     assert!(screen.contains("◑ catppuccin-latte"), "{screen}");
     assert!(screen.contains(&fl!("tui-picker-theme-note")), "{screen}");

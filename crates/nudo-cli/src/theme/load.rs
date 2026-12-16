@@ -147,9 +147,18 @@ pub fn load(dir: Option<&Path>, source: Source<'_>) -> Result<Loaded, LoadError>
 }
 
 /// The chain (child first) as one theme: each theme's keys over those of the one it extends.
+/// The embedded `default` keeps its `[background]` to itself (ADR 0171): a theme that extends
+/// it stays on the terminal's background unless it sets one.
 fn merge(chain: Vec<Link>) -> ThemeFile {
     chain
         .into_iter()
+        .enumerate()
+        .map(|(at, mut link)| {
+            if at > 0 && !link.user && link.name == "default" {
+                link.file.background = None;
+            }
+            link
+        })
         .rev()
         .fold(ThemeFile::default(), |parent, link| parent.under(link.file))
 }
@@ -325,6 +334,35 @@ mod tests {
         // The code of the notes is a gray, and not the default's colour.
         assert_eq!(mono.dark.markdown.code, Style::new().fg(Color::Gray));
         assert_ne!(mono.dark.markdown.code, default_styles(false).markdown.code);
+    }
+
+    #[test]
+    fn the_default_background_is_not_inherited() {
+        let logo = Canvas {
+            color: Rgb::new(0x15, 0x20, 0x26),
+            text: Rgb::new(0xe6, 0xed, 0xf0),
+        };
+        let dir = themes(&[
+            ("red", RED),
+            (
+                "navy",
+                "extends = \"default\"\n[background]\ncolor = \"#000080\"\n",
+            ),
+            (
+                "navy-red",
+                "extends = \"navy\"\n[palette]\naccent = \"red\"\n",
+            ),
+        ]);
+        assert_eq!(
+            load(None, Source::Name("default")).unwrap().background(),
+            Some(logo)
+        );
+        assert_eq!(load(None, Source::Name("mono")).unwrap().background(), None);
+        assert_eq!(load_name(&dir, "red").unwrap().background(), None);
+        // Any other theme's background is inherited as before.
+        let navy = load_name(&dir, "navy").unwrap().background();
+        assert_eq!(navy.map(|c| c.color), Some(Rgb::new(0, 0, 0x80)));
+        assert_eq!(load_name(&dir, "navy-red").unwrap().background(), navy);
     }
 
     #[test]
