@@ -208,7 +208,7 @@ What follows, good and bad, including what is not built yet.
 | [0162](0162-release-notes-live-in-the-catalogs-and-show-once-in-the-tui.md) | Release notes live in the catalogs and show once in the TUI | 2026-12-14 | Accepted; amended by 0170 |
 | [0163](0163-version-details-live-in-a-dialog.md) | Version details live in a dialog | 2026-12-15 | Accepted; amends 0161, extends 0051, amended by 0167 and 0169 |
 | [0164](0164-the-factory-view-hides-empty-stages.md) | The factory view hides empty stages | 2026-12-15 | Accepted; amends 0097 |
-| [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md) | The catalog's selection comes from the background and code is readable on it | 2026-12-15 | Accepted; amends 0132, 0129 |
+| [0165](0165-the-catalogs-selection-comes-from-the-background-and-code-is-readable-on-it.md) | The catalog's selection comes from the background and code is readable on it | 2026-12-15 | Accepted; amends 0132, 0129; amended by 0176 |
 | [0166](0166-eighteen-fixed-colour-pairs-in-the-stage-picker.md) | Eighteen fixed colour pairs in the stage picker | 2026-12-15 | Accepted; amends 0146 and 0137 |
 | [0167](0167-nudo-upgrade-installs-and-restarts.md) | `nudo upgrade` installs and restarts | 2026-12-15 | Accepted; amends 0161 and 0163 |
 | [0168](0168-the-dashboard-has-no-about-tab.md) | The dashboard has no About tab | 2026-12-15 | Accepted; amends 0119 and 0123 |
@@ -219,3 +219,4 @@ What follows, good and bad, including what is not built yet.
 | [0173](0173-darkgray-is-drawn-from-the-known-background.md) | `darkgray` is drawn from the known background | 2026-12-16 | Accepted; amends 0133 and 0171 |
 | [0174](0174-a-press-on-a-scrollbar-moves-the-focus-to-its-panel.md) | A press on a scrollbar moves the focus to its panel | 2026-12-16 | Accepted; amends 0037 |
 | [0175](0175-the-tui-leaves-a-top-margin-in-warp.md) | The TUI leaves a top margin in Warp | 2026-12-16 | Accepted; builds on 0109 and 0127 |
+| [0176](0176-a-popup-s-selection-comes-from-the-popup-and-the-surfaces-are-stronger-in-dark-mode.md) | A popup's selection comes from the popup, and the surfaces are stronger in dark mode | 2026-12-16 | Accepted; amends 0165 |

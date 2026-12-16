@@ -463,6 +463,34 @@ impl Theme {
             .add_modifier(Modifier::BOLD)
     }
 
+    /// Background of the selected row of a list in a popup (ADR 0176): the popup's own colour
+    /// moved toward white (dark) or black (light) by the step that takes the list's selection
+    /// off the background, so it stands out from the popup as that one does from the list.
+    /// A popup whose colour has no RGB (a terminal colour of a user theme), or one where the
+    /// 256 colours have no other colour that near, takes the list's.
+    pub fn popup_selection_bg(self) -> Color {
+        let popup = self.popup();
+        let Some(rgb) = color_rgb(popup) else {
+            return self.selection_bg();
+        };
+        let target = if self.light { 0.0 } else { 255.0 };
+        let amount = self.styles.surfaces.selection.amount;
+        let [r, g, b] = rgb.channels();
+        let step = |c: u8| mix(c, target, amount);
+        let selected = self.fit(Color::Rgb(step(r), step(g), step(b)));
+        if selected == popup {
+            return self.selection_bg();
+        }
+        selected
+    }
+
+    /// Background and weight of the selected row of a list in a popup.
+    pub fn popup_selection(self) -> Style {
+        Style::new()
+            .bg(self.popup_selection_bg())
+            .add_modifier(Modifier::BOLD)
+    }
+
     /// Background of a row whose task just changed elsewhere: further off the terminal's
     /// own than the selection's. The selected row keeps the latter.
     pub fn highlight(self) -> Style {
@@ -838,7 +866,7 @@ mod tests {
     #[test]
     fn without_truecolor_the_selection_keeps_the_fixed_palette() {
         for light in [false, true] {
-            let fixed = Color::Indexed(if light { 252 } else { 237 });
+            let fixed = Color::Indexed(if light { 252 } else { 238 });
             assert_eq!(Theme::new(light, false).selection_bg(), fixed);
             let told = Theme::new(light, false).with_background(if light { LIGHT } else { DARK });
             assert_eq!(told.selection_bg(), fixed);
@@ -850,7 +878,7 @@ mod tests {
     fn truecolor_without_an_answer_keeps_the_fixed_colors() {
         assert_eq!(
             Theme::new(false, true).selection_bg(),
-            Color::Rgb(52, 54, 60)
+            Color::Rgb(67, 68, 73)
         );
         assert_eq!(
             Theme::new(true, true).selection_bg(),
@@ -882,7 +910,7 @@ mod tests {
             let surfaces = [
                 (
                     theme.selection_bg(),
-                    if light { 0.12..=0.16 } else { 0.08..=0.12 },
+                    if light { 0.12..=0.16 } else { 0.14..=0.18 },
                 ),
                 (theme.highlight().bg.unwrap(), 0.18..=0.22),
             ];
@@ -951,6 +979,69 @@ mod tests {
             let theme = Theme::new(light, false);
             assert_ne!(theme.selection_bg(), theme.popup());
         }
+    }
+
+    /// How far `to` is from `from`, as a share of the way from `from` toward white (dark) or
+    /// black (light), channel by channel.
+    fn step(light: bool, from: Color, to: Color) -> [f32; 3] {
+        let (from, to) = (color_rgb(from).unwrap(), color_rgb(to).unwrap());
+        let (from, to) = (from.channels(), to.channels());
+        std::array::from_fn(|i| {
+            let room = if light { from[i] } else { 255 - from[i] };
+            let moved = to[i].abs_diff(from[i]);
+            f32::from(moved) / f32::from(room.max(1))
+        })
+    }
+
+    #[test]
+    fn the_selection_of_a_popup_stands_out_from_it_as_the_list_s_from_the_background() {
+        use crate::theme::{Source, list, load};
+        for entry in list(None).unwrap() {
+            let loaded = load(None, Source::Name(&entry.name)).unwrap();
+            for light in [false, true] {
+                let bg = if light { LIGHT } else { DARK };
+                let told = Theme::new(light, true).with_background(bg);
+                for background in Background::ALL {
+                    let theme = Theme::for_terminal(told, &loaded, background);
+                    let (popup, selected) = (theme.popup(), theme.popup_selection_bg());
+                    let amount = theme.styles.surfaces.selection.amount;
+                    for share in step(theme.light, popup, selected) {
+                        // Rounding to whole channel values costs up to half a point.
+                        assert!(share >= amount - 0.02, "{}: {share}", entry.name);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn without_a_background_the_selection_of_a_popup_still_differs_from_it() {
+        use crate::theme::{Source, list, load};
+        for entry in list(None).unwrap() {
+            let loaded = load(None, Source::Name(&entry.name)).unwrap();
+            // From the fixed colours, in 256 colours too.
+            for (light, truecolor) in [(false, true), (false, false), (true, true), (true, false)] {
+                let detected = Theme::new(light, truecolor);
+                let theme = Theme::for_terminal(detected, &loaded, Background::Terminal);
+                assert_ne!(theme.popup_selection_bg(), theme.popup(), "{}", entry.name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_popup_of_a_terminal_colour_takes_the_list_s_selection() {
+        let named = load_theme(
+            "extends = \"default\"\n[surfaces.popup]\namount = 0.1\nfallback_256 = \"darkgray\"\n",
+        );
+        let theme = Theme::for_terminal(Theme::new(false, false), &named, Background::Terminal);
+        assert_eq!(theme.popup(), Color::DarkGray);
+        // `DarkGray` has xterm's RGB, so it still moves off it.
+        assert_ne!(theme.popup_selection_bg(), theme.popup());
+        let reset = load_theme(
+            "extends = \"default\"\n[surfaces.popup]\namount = 0.1\nfallback_256 = \"reset\"\n",
+        );
+        let theme = Theme::for_terminal(Theme::new(false, false), &reset, Background::Terminal);
+        assert_eq!(theme.popup_selection_bg(), theme.selection_bg());
     }
 
     #[test]
@@ -1439,7 +1530,7 @@ mod tests {
 
     #[test]
     fn without_the_terminal_s_background_darkened_goes_to_the_theme_s_guess() {
-        // The default popup's fixed colors are 0.06 (dark) and 0.12 (light) off these.
+        // The default popup's fixed colors are 0.12 off these.
         assert_eq!(Theme::new(false, true).background_guess(), (31, 32, 38));
         assert_eq!(Theme::new(true, true).background_guess(), (250, 250, 250));
         let theme = Theme::new(false, true);
@@ -1471,15 +1562,15 @@ mod tests {
 
     #[test]
     fn the_popup_surface_is_the_theme_s() {
-        // With the terminal's background, 0.06 of the way toward white on a dark one and
-        // 0.12 toward black on a light one.
+        // With the terminal's background, 0.12 of the way toward white on a dark one and
+        // toward black on a light one.
         let told = Theme::new(false, true).with_background((0, 0, 0));
-        assert_eq!(told.popup(), Color::Rgb(15, 15, 15));
+        assert_eq!(told.popup(), Color::Rgb(31, 31, 31));
         let told = Theme::new(true, true).with_background((250, 250, 250));
         assert_eq!(told.popup(), Color::Rgb(220, 220, 220));
         // Without it, the theme's fixed colors.
-        assert_eq!(Theme::new(false, true).popup(), Color::Rgb(44, 45, 51));
+        assert_eq!(Theme::new(false, true).popup(), Color::Rgb(58, 59, 64));
         assert_eq!(Theme::new(true, true).popup(), Color::Rgb(220, 220, 220));
-        assert_eq!(Theme::new(false, false).popup(), Color::Indexed(236));
+        assert_eq!(Theme::new(false, false).popup(), Color::Indexed(237));
     }
 }

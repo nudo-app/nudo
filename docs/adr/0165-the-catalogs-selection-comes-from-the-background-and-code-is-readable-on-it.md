@@ -1,6 +1,6 @@
 # 0165. The catalog's selection comes from the background and code is readable on it
 
-- Status: Accepted; amends [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) §5 and §6, and [0129](0129-a-surface-amount-can-differ-with-the-mode.md)
+- Status: Accepted; amends [0132](0132-the-embedded-themes-include-a-catalog-of-twenty.md) §5 and §6, and [0129](0129-a-surface-amount-can-differ-with-the-mode.md); amended by [0176](0176-a-popup-s-selection-comes-from-the-popup-and-the-surfaces-are-stronger-in-dark-mode.md)
 - Date: 2026-12-15
 
 ## Context

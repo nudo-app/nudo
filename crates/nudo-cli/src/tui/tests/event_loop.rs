@@ -324,7 +324,7 @@ fn the_theme_under_the_selection_of_the_picker_is_drawn_and_kept_across_a_reload
     let load = |name: &str| crate::theme::load(None, crate::theme::Source::Name(name)).unwrap();
     let detected = Theme::new(true, true).with_background((250, 250, 250));
     let selection =
-        |name| Theme::for_terminal(detected, &load(name), Background::Theme).selection_bg();
+        |name| Theme::for_terminal(detected, &load(name), Background::Theme).popup_selection_bg();
     let (default, mocha) = (selection("default"), selection("catppuccin-mocha"));
     assert_ne!(default, mocha);
     let s = session(&["buy milk"]);
