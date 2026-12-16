@@ -17,6 +17,15 @@ Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the proj
  ↑↓ ←→ navigate a add x done d due e edit n notes del delete ? help
 ```
 
+## Font
+
+The TUI's icons look best with a [Nerd Font](https://www.nerdfonts.com/font-downloads). We recommend Hack Nerd Font, and not its Mono variant, which shrinks the icons to a single cell. On macOS, Homebrew installs it:
+
+```sh
+brew install --cask font-hack-nerd-font
+```
+
+Then choose it as the font in your terminal's settings. If the icons show as boxes, see `tui.icons` in [configuration](configuration.md).
 
 ## Layout
 
