@@ -200,6 +200,9 @@ fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Ef
             return None;
         }
     };
+    if task.stage.is_none() && stage == Some(StageId::OPEN) {
+        app.offer_factory(task.project_id);
+    }
     Some(Effect::SetStage {
         id: task.id,
         stage,

@@ -45,7 +45,7 @@ Keys: `↑`/`↓` move.
 
 ### Moving, done and handing over
 
-`Home`/`End` top and bottom, `x` done or not done, `o` hand the task over to agents or take it back (it sets the `open` stage on a task with no stage and clears it from an `open` one; in any other stage, `needs-input` included, or on a completed task it warns in the footer and writes nothing; it acts on the highlighted subtask too; `u` does not undo it, `o` does).
+`Home`/`End` top and bottom, `x` done or not done, `o` hand the task over to agents or take it back (it sets the `open` stage on a task with no stage and clears it from an `open` one, and when the project has stages but no factory it also asks whether to set it up now, which opens the Factory tab of its dashboard; in any other stage, `needs-input` included, or on a completed task it warns in the footer and writes nothing; it acts on the highlighted subtask too; `u` does not undo it, `o` does).
 
 ### Folding
 

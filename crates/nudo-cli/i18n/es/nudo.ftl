@@ -1042,6 +1042,8 @@ tui-label-updated = Etiqueta { $name } actualizada
 tui-label-deleted = Etiqueta { $name } borrada
 # Asked on `i` in the Factory tab of a project with stages of its own; `$name` is the project.
 tui-confirm-reset-stages = ¿Cambiar las etapas de { $name } por las de la plantilla? Las tareas de las etapas que desaparecen se quedan sin etapa. y/n
+# Asked after `o` hands a task to a project with no factory; `$name` is the project.
+tui-confirm-set-up-factory = La fábrica de { $name } no está lista: ningún agente recogerá la tarea. ¿Configurarla ahora? y/n
 tui-factory-template-already = Las etapas ya son las de la plantilla
 tui-picker-no-stage = Sin etapa
 tui-picker-stage-title = Mover las tareas de «{ $name }» a

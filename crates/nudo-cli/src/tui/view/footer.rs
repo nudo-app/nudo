@@ -104,6 +104,7 @@ impl Footer {
                 }
             }
             Modal::Confirm(confirm) => plain(confirm.lines(text_width, max_rows, props.theme)),
+            Modal::SetUpFactory(confirm) => plain(confirm.lines(text_width, max_rows, props.theme)),
             _ => plain(match props.status {
                 Some(Status { text, error, .. }) => {
                     let color = if *error {

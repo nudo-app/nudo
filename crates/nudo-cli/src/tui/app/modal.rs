@@ -365,6 +365,9 @@ pub enum Modal {
     /// A yes/no question, such as one of [`crate::tui::update::delete_question`]'s, and the effect a yes
     /// sends.
     Confirm(Confirm<Effect>),
+    /// The question of `o` on a task of a project with no factory; a yes opens the Factory tab
+    /// of that project. It writes nothing, so it is not an [`Effect`].
+    SetUpFactory(Confirm<ProjectId>),
     /// The keys, scrolled while they do not fit.
     Help(Help),
     /// What changed in the versions installed since the last run.
@@ -443,7 +446,7 @@ impl Modal {
     /// detail for a subtask, which it leaves as they are (ADR 0138, 0139).
     pub fn dims_main(&self) -> bool {
         match self {
-            Self::Confirm(_) => true,
+            Self::Confirm(_) | Self::SetUpFactory(_) => true,
             Self::Input(input) if input.is_draft() => false,
             _ => self.is_footer_input(),
         }
@@ -490,6 +493,7 @@ impl App {
             Modal::Labels(picker) | Modal::AddLabels { picker, .. } => picker.may_write(key),
             Modal::Color { picker, .. } => picker.may_write(key),
             Modal::Confirm(_) => confirm::is_yes(key),
+            Modal::SetUpFactory(_) => false,
         }
     }
 

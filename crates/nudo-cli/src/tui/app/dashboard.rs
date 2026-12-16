@@ -233,6 +233,12 @@ impl App {
         });
     }
 
+    /// Opens the dashboard of `project` on its Factory tab, whatever the view shows.
+    pub(in crate::tui) fn open_factory(&mut self, project: ProjectId) {
+        self.dashboard.open = Some(DashboardScope::Project(project));
+        self.dashboard.tab = DashboardTab::Factory;
+    }
+
     pub(in crate::tui) fn close_dashboard(&mut self) {
         self.dashboard.open = None;
     }

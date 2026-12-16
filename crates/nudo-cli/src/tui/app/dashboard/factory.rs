@@ -5,7 +5,8 @@
 use nudo_core::color::{pick_stage_tone, tone_colors};
 use nudo_core::model::{ProjectId, StageDef, StageId};
 
-use crate::tui::app::{App, Data};
+use crate::tui::app::{App, Data, Modal, View};
+use crate::tui::components::confirm::Confirm;
 
 /// The list with the template after it, but for the stages it already has.
 pub fn with_template(stages: &[StageDef]) -> Vec<StageDef> {
@@ -96,6 +97,22 @@ impl FactoryStages {
 }
 
 impl App {
+    /// Asks whether to set up the factory of `project`, if it has stages of its own to
+    /// configure and none hands tasks to agents, as a task given the stage `open` there would
+    /// wait for nobody. A yes opens its Factory tab, which offers the template.
+    pub(in crate::tui) fn offer_factory(&mut self, project: ProjectId) {
+        if !self.data.lacks_factory(project) {
+            return;
+        }
+        let name = self.view_title(View::Project(project));
+        let question = Confirm::new(
+            name,
+            |name| fl!("tui-confirm-set-up-factory", name = name),
+            project,
+        );
+        self.open(Modal::SetUpFactory(question));
+    }
+
     /// The stages the Factory tab edits: those of the project the dashboard shows. `None`
     /// when the dashboard is closed or the server is older than level 12 and sends none.
     pub fn factory_stages(&self) -> Option<FactoryStages> {
