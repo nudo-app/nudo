@@ -48,6 +48,11 @@ pub struct Styles {
 pub struct Tones([Color; 22]);
 
 impl Tones {
+    /// The same tones, each colour changed by `f`.
+    pub fn map(self, f: impl Fn(Color) -> Color) -> Self {
+        Self(self.0.map(f))
+    }
+
     /// The colour of `tone`.
     pub fn get(&self, tone: StageTone) -> Color {
         let index = match tone {

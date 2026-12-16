@@ -71,8 +71,8 @@ impl Interner {
 
 static INTERNED: Interner = Interner::new();
 
-/// `styles` with every colour of its palette, markdown and syntax changed by `f`. The
-/// surfaces and tones stay as they are.
+/// `styles` with every colour of its palette, markdown, syntax and tones changed by `f`, so
+/// that a role tone keeps following its palette colour. The surfaces stay as they are.
 fn restyle(styles: &Styles, f: impl Fn(Color) -> Color) -> Styles {
     let style = |s: Style| Style {
         fg: s.fg.map(&f),
@@ -92,6 +92,7 @@ fn restyle(styles: &Styles, f: impl Fn(Color) -> Color) -> Styles {
         },
         markdown: styles.markdown.map(style),
         syntax: styles.syntax.map(style),
+        tones: styles.tones.map(&f),
         ..*styles
     }
 }
@@ -1375,8 +1376,8 @@ mod tests {
         assert!(matches!(theme.dim_color(), Color::Indexed(i) if i >= 16));
     }
 
-    /// The colours of the text `styles` draws: its palette, and the markdown and syntax that set
-    /// one.
+    /// The colours of the text `styles` draws: its palette, the markdown and syntax that set
+    /// one, and the stages' tones.
     fn text_colours(styles: &Styles) -> Vec<Color> {
         let p = styles.palette;
         let (m, s) = (styles.markdown, styles.syntax);
@@ -1386,6 +1387,15 @@ mod tests {
         ];
         let mut colours = vec![p.accent, p.dim, p.danger, p.warning, p.success];
         colours.extend(styled.iter().filter_map(|style| style.fg));
+        // The stages' tones, the roles that follow the palette among them.
+        let roles = [
+            StageTone::Accent,
+            StageTone::Success,
+            StageTone::Warning,
+            StageTone::Danger,
+        ];
+        let tones = StageTone::PICKABLE.into_iter().chain(roles);
+        colours.extend(tones.map(|tone| styles.tones.get(tone)));
         colours
     }
 
