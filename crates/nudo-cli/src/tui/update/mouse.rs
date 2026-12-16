@@ -542,7 +542,9 @@ fn press_track(app: &mut App, bar: PanelScroll, row: u16) -> Option<Effect> {
     match bar.panel {
         ScrollPanel::Sidebar => app.set_focus(Focus::Sidebar),
         ScrollPanel::List => app.set_focus(Focus::List),
-        ScrollPanel::Detail => app.set_focus(Focus::Detail),
+        // As a click on the open task: arriving from another panel forgets where it was
+        // reached from, so ← goes to the list.
+        ScrollPanel::Detail => app.enter_open_detail(),
         ScrollPanel::Help => {}
     }
     let pressed = usize::from(row - bar.track.y);
