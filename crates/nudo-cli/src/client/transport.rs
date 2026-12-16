@@ -259,15 +259,16 @@ pub(super) const RETRY_PAUSES: &[Duration] = &[
 ];
 
 /// Which failures of a request are worth sending it again for, because nudod did not take
-/// it: it was restarting, or a proxy in front of it found nobody to pass it to (ADR 0177).
+/// it: it was restarting, or, for a read, a proxy in front of it could not pass it on
+/// (ADR 0177).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Retry {
     /// A read: sending it twice does no harm, so any failure to reach nudod is retried,
     /// and so are the 502, 503 and 504 of a proxy.
     Read,
-    /// A write: only what certainly never reached nudod, a connection that never opened or
-    /// a 503 of a proxy that had no server to pass it to. A 502 or a 504 of a proxy may
-    /// come after nudod got the request, so it is not retried.
+    /// A write: only what certainly never reached nudod, a connection that never opened.
+    /// No answer of a proxy is retried: a 502 or a 504 may come after nudod got the
+    /// request, and so may a 503 (Envoy answers 503 to a reset before the headers).
     Write,
     /// Sent once: probes, and requests whose own wait is already long.
     Never,
@@ -280,7 +281,7 @@ impl Retry {
             (Self::Read, Err(e)) => is_unreachable(e),
             (Self::Write, Err(e)) => failed_before_sending(e),
             (Self::Read, Ok(r)) => matches!(r.status().as_u16(), 502..=504),
-            (Self::Write, Ok(r)) => r.status().as_u16() == 503,
+            (Self::Write, Ok(_)) => false,
         }
     }
 }
@@ -484,18 +485,41 @@ mod tests {
     }
 
     #[test]
-    fn a_write_is_sent_again_after_a_503() {
+    fn a_write_is_not_sent_again_after_a_503() {
         let (listener, url) = listener();
         let count = serve(listener, &[503, 200]);
-        let answer: Value = client(&url).post("/tasks", &serde_json::json!({})).unwrap();
-        assert_eq!(answer, serde_json::json!({}));
-        assert_eq!(count.load(Ordering::SeqCst), 2);
+        let err = client(&url)
+            .post::<_, Value>("/tasks", &serde_json::json!({}))
+            .unwrap_err();
+        assert_eq!(err.code(), "503");
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_write_is_not_sent_again_when_the_connection_closes_unanswered() {
+        let (listener, url) = listener();
+        let count = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&count);
+        thread::spawn(move || {
+            while let Ok((mut stream, _)) = listener.accept() {
+                read_request(&mut stream);
+                seen.fetch_add(1, Ordering::SeqCst);
+                // Read, then closed without an answer, as a nudod killed mid-request.
+                drop(stream);
+            }
+        });
+        let err = client(&url)
+            .post::<_, Value>("/tasks", &serde_json::json!({}))
+            .unwrap_err();
+        assert_eq!(err.code(), "transport");
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(count.load(Ordering::SeqCst), 1);
     }
 
     #[test]
     fn a_write_waits_for_a_server_that_comes_back() {
         // Long enough for the server to come back before the last try.
-        const PAUSES: &[Duration] = &[Duration::from_millis(50); 6];
+        const PAUSES: &[Duration] = &[Duration::from_millis(100); 6];
         let (listener, url) = listener();
         let addr = listener.local_addr().unwrap();
         drop(listener);

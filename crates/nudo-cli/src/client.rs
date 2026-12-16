@@ -159,11 +159,12 @@ impl Client {
         }
     }
 
-    /// A client with no token, for `nudo login`: it asks for no session and never starts a
-    /// server. `server` must be normalized by the caller, because [`Client::with_timeout`]
-    /// keeps a URL it cannot normalize as it is.
+    /// A client with no token, for `nudo login`: it asks for no session, never starts a
+    /// server and sends each request once, since the URL was just typed and a wrong one
+    /// should fail at once (ADR 0177). `server` must be normalized by the caller, because
+    /// [`Client::with_timeout`] keeps a URL it cannot normalize as it is.
     pub(crate) fn anonymous(server: &str) -> Self {
-        Self::with_timeout(server.to_string(), None, DEFAULT_TIMEOUT)
+        Self::with_timeout(server.to_string(), None, DEFAULT_TIMEOUT).without_retries()
     }
 
     /// The server's URL.
