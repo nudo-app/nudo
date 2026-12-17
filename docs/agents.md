@@ -18,7 +18,7 @@ On Windows, a junction (no admin rights needed):
 New-Item -ItemType Junction -Path "$HOME\.claude\skills\nudo" -Target (nudo skill path)
 ```
 
-After you update nudo, its first run leaves the new skill there and the link is up to date by itself.
+After you update nudo, its first run leaves the new skill there and the link is up to date by itself. `nudo uninstall` removes the link at `~/.claude/skills/nudo`; remove any other link yourself.
 
 As an alternative, [`npx skills`](https://github.com/vercel-labs/skills) installs it from this repository into every agent it detects (add `-a claude-code` for just one):
 

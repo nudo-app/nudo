@@ -70,3 +70,32 @@ The binaries go to `~/.cargo/bin`, which rustup and the installer scripts add to
 Run `nudo upgrade`, which uses the channel that installed nudo, or run the same commands again (`cargo binstall` and `cargo install` also take `--force`).
 
 The TUI tells you in its header when a newer version exists, with the command to update it. For that it asks GitHub for the latest release, at most once a day; turn it off with `update_check = false` in `config.toml` or `NUDO_NO_UPDATE_CHECK=1` ([configuration](configuration.md)). It installs nothing by itself: press `u` in the versions dialog (`v`) to run `nudo upgrade` and relaunch the TUI in the same place, and if the binary is updated while the TUI is open, the header shows a `↻` notice and `r` relaunches it.
+
+## Uninstalling
+
+Run `nudo uninstall`. It shows what it will do and asks first, then:
+
+- removes the skill link at `~/.claude/skills/nudo` (on Windows, `%USERPROFILE%\.claude\skills\nudo`) if it points to nudo's skill;
+- stops the local `nudod`;
+- removes `nudo` and `nudod` the way each was installed: `brew uninstall` for Homebrew, `cargo uninstall` for `cargo install`, `cargo binstall` and installs from the repo, and deleting the files for the installer scripts and the Windows zip;
+- deletes the installer receipts and the skill's files.
+
+Your tasks, settings and backups stay. `nudo uninstall --purge` deletes them too ([where files live](configuration.md#where-files-live)); to keep a copy first, run `nudo export > nudo.json`. `nudo uninstall --dry-run` only shows what would be removed, and `-y` skips the question.
+
+It never deletes:
+
+- a `backup.dir` you chose, or a database you pointed `NUDO_DB` at; `--purge` lists them for you to remove;
+- links to the skill in other agents' folders;
+- the `PATH` line the installer added to your shell profile, which rustup uses too;
+- a server on another machine or in Docker. If this device is paired with one, revoke it from another device with `nudo device revoke`.
+
+On Windows, `nudo.exe` cannot delete itself while it runs: it is deleted as soon as `nudo uninstall` ends, so close any other nudo first.
+
+If `nudo` no longer runs, remove it by hand the way you installed it:
+
+```sh
+brew uninstall nudo-app/tap/nudo nudo-app/tap/nudod   # Homebrew
+cargo uninstall nudo nudod                            # cargo install, cargo binstall, from the repo
+```
+
+With the installer scripts or the zip, delete `nudo` and `nudod` from the folder they went to (`~/.cargo/bin` by default) and the receipts in `~/.config/nudo` and `~/.config/nudod` (on Windows, `%LOCALAPPDATA%\nudo` and `%LOCALAPPDATA%\nudod`). The folders with your data are listed in [where files live](configuration.md#where-files-live).

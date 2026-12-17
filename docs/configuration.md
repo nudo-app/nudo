@@ -34,8 +34,13 @@ The same precedence applies on every system: `NUDO_CONFIG` (config file only), t
 | | Linux and macOS | Windows |
 |---|---|---|
 | Config file | `~/.config/nudo/config.toml` | `%APPDATA%\nudo\config.toml` |
+| Themes | `~/.config/nudo/themes/` | `%APPDATA%\nudo\themes\` |
 | Database | `~/.local/share/nudo/nudo.db` | `%LOCALAPPDATA%\nudo\nudo.db` |
+| Backups (unless `backup.dir` says otherwise) | `~/.local/share/nudo/backups/` | `%LOCALAPPDATA%\nudo\backups\` |
+| The skill for agents | `~/.local/share/nudo/skill/nudo/` | `%LOCALAPPDATA%\nudo\skill\nudo\` |
 | Server log | `~/.local/state/nudo/nudod.log` | `%LOCALAPPDATA%\nudo\nudod.log` |
+| TUI state | `~/.local/state/nudo/tui.json` | `%LOCALAPPDATA%\nudo\tui.json` |
+| Installer receipts | `~/.config/nudo/nudo-receipt.json`, `~/.config/nudod/nudod-receipt.json` | `%LOCALAPPDATA%\nudo\nudo-receipt.json`, `%LOCALAPPDATA%\nudod\nudod-receipt.json` |
 
 On Windows `HOME` is never read, so PowerShell and Git Bash use the same files; if `%APPDATA%` or `%LOCALAPPDATA%` is missing, `<home>\AppData\Roaming` and `<home>\AppData\Local` are used. In a path setting, `~` (or `~/`, `~\`) means the home directory. The config file's `0600` mode is Unix only: under `%APPDATA%` the profile's access rules already limit it to you.
 
