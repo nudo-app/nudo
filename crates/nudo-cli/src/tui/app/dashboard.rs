@@ -1,6 +1,6 @@
 //! The dashboard: a screen over the whole width that covers every panel, with a tab per
-//! concern, of a project or of every project at once (ADR 0119). It is a layer of [`App`] below the modals, not a [`super::Modal`], so that a
-//! tab can open an input or a question over it (ADR 0084).
+//! concern, of a project or of every project at once. It is a layer of [`App`] below the modals, not a [`super::Modal`], so that a
+//! tab can open an input or a question over it.
 
 use std::time::{Duration, Instant};
 
@@ -90,11 +90,11 @@ impl DashboardTab {
 }
 
 /// How long after the last save of a server setting the local nudod restarts, so that
-/// several saves in a row restart it once (ADR 0093).
+/// several saves in a row restart it once.
 pub const SERVER_RESTART_DELAY: Duration = Duration::from_secs(1);
 
 /// What a dashboard is of: a project, from its view, or every project, from Today, Upcoming
-/// and All (ADR 0119).
+/// and All.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DashboardScope {
     Project(ProjectId),
@@ -270,7 +270,7 @@ impl App {
     }
 
     /// Draws with the theme at `place` among the themes of the Settings tab instead of the
-    /// one in the config, or with the config's again for `None` (ADR 0134).
+    /// one in the config, or with the config's again for `None`.
     pub fn preview_theme(&mut self, place: Option<usize>) {
         let loaded = place
             .and_then(|at| self.dashboard.settings().themes.get(at))
@@ -397,7 +397,7 @@ impl App {
 
     /// A server setting was saved: the local nudod restarts [`SERVER_RESTART_DELAY`] after the
     /// last of them. Not while the TUI still talks to a remote server, as after switching to
-    /// Local before a restart (ADR 0122): that server would refuse to stop, and the local
+    /// Local before a restart: that server would refuse to stop, and the local
     /// nudod reads the setting when nudo starts it.
     pub(in crate::tui) fn arm_server_restart(&mut self, now: Instant) {
         if !self.chrome.server_is_local() {

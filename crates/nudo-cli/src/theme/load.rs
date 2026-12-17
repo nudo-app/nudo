@@ -147,7 +147,7 @@ pub fn load(dir: Option<&Path>, source: Source<'_>) -> Result<Loaded, LoadError>
 }
 
 /// The chain (child first) as one theme: each theme's keys over those of the one it extends.
-/// The embedded `default` keeps its `[background]` to itself (ADR 0171): a theme that extends
+/// The embedded `default` keeps its `[background]` to itself: a theme that extends
 /// it stays on the terminal's background unless it sets one. A user's `default`, which
 /// replaces it, still takes it.
 fn merge(chain: Vec<Link>) -> ThemeFile {

@@ -1,6 +1,5 @@
 //! Dragging a scrollbar scrolls the panel it is on, as the wheel does: it moves neither the
-//! selection nor the highlight (ADR 0037), and the press moves the focus to its panel
-//! (ADR 0174).
+//! selection nor the highlight, and the press moves the focus to its panel.
 
 use ratatui::crossterm::event::MouseEventKind;
 

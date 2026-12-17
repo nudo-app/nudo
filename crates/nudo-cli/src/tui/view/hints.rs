@@ -60,7 +60,7 @@ fn list_actions(context: HintContext) -> Vec<Action> {
         Action::ReorderDown => context.reorderable,
         // The search has its button over the list, and the comments show in the open task.
         Action::Search | Action::Comment => false,
-        // The factory view has no place for a new task (ADR 0157).
+        // The factory view has no place for a new task.
         Action::Add if context.factory => false,
         _ => on_task || !a.on_subtask(),
     });

@@ -30,7 +30,7 @@ pub use store::Store;
 pub const VERSION: &str = env!("NUDO_VERSION");
 
 /// The workspace's semver, without the commit: `0.1.0`, or `0.1.0-rc.1` for a pre-release.
-/// What the TUI shows as the version of this build (ADR 0169).
+/// What the TUI shows as the version of this build.
 pub const SEMVER: &str = env!("CARGO_PKG_VERSION");
 
 /// Name of this machine, used to record where each project lives on disk.

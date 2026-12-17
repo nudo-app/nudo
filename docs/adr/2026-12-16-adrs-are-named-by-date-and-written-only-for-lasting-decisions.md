@@ -1,6 +1,6 @@
 # ADRs are named by date and written only for lasting decisions
 
-- Status: Accepted
+- Status: Amended by [2026-12-17-adrs-below-the-bar-are-pruned](2026-12-17-adrs-below-the-bar-are-pruned.md)
 - Date: 2026-12-16
 
 ## Context

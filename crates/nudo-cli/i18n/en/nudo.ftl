@@ -1020,7 +1020,7 @@ tui-prompt-add-labels-hint = enter adds, tab dates and labels, esc cancels
 # Hint after the prompt of a new task while a button below the input has the focus: `space`
 # toggles it, `esc` goes back to the text.
 tui-prompt-add-row-hint = space applies, enter adds, esc text
-# Hint after the title prompt of a task edited in its own row of the list (ADR 0151).
+# Hint after the title prompt of a task edited in its own row of the list.
 tui-prompt-edit-hint = enter saves, esc cancels
 # Hint of the edited task's row while the date buttons show below it; `tab` reaches them.
 tui-prompt-edit-dates-hint = enter saves, tab dates, esc cancels
@@ -1717,7 +1717,7 @@ tui-settings-icons = Icons
 tui-settings-icons-auto = Automatic ({ $value })
 # Label of a row of the Settings tab: whether the key hints show at the bottom.
 tui-settings-key-hints = Key hints
-# Label of a row of the Settings tab: whether an empty row is left at the top (ADR 0175).
+# Label of a row of the Settings tab: whether an empty row is left at the top.
 tui-settings-top-margin = Top margin
 # Value of the Top margin row when it follows the terminal; `$value` is `on` or `off` as
 # the detection says.

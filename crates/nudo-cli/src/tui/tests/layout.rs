@@ -2545,7 +2545,7 @@ fn a_question_or_an_input_in_the_footer_darkens_what_is_above_it_but_the_search_
     assert_eq!(buffer[(0, 22)].bg, surface);
     f.app.handle_key(key(KeyCode::Esc));
     // The draft of a new task is typed in the list: what is around it dims, less than for
-    // an input in the footer (ADR 0145).
+    // an input in the footer.
     f.app.handle_key(key(KeyCode::Char('a')));
     let buffer = drawn_buffer(&mut f.app, 80, 24);
     assert_ne!(buffer[side], plain_side);
@@ -2554,7 +2554,7 @@ fn a_question_or_an_input_in_the_footer_darkens_what_is_above_it_but_the_search_
     let held = drawn_buffer(&mut f.app, 80, 24)[side].clone();
     assert_ne!(buffer[side].fg, held.fg);
     f.app.handle_key(key(KeyCode::Esc));
-    // So is a task being edited in its own row (ADR 0151).
+    // So is a task being edited in its own row.
     f.app.handle_key(key(KeyCode::Char('e')));
     assert_eq!(drawn_buffer(&mut f.app, 80, 24)[side].fg, buffer[side].fg);
     f.app.handle_key(key(KeyCode::Esc));

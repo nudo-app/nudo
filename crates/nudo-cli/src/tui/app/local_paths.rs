@@ -1,5 +1,5 @@
 //! Local paths in a task's notes and comments: the ones that exist on this machine are
-//! links to the file or directory, which the system's opener opens (ADR 0080).
+//! links to the file or directory, which the system's opener opens.
 //!
 //! Whether a path exists is asked of the file system here, once per path written in the
 //! open task and never while drawing: after each message, and when the data is replaced.

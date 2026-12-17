@@ -1,6 +1,6 @@
 //! The wheel scrolls the panel under the pointer and never moves the selection or the
 //! highlight; a click leaves the list where it is; keys and jumps bring the selection back
-//! into sight (ADR 0036).
+//! into sight.
 
 use nudo_core::model::TaskId;
 use ratatui::crossterm::event::MouseEventKind;

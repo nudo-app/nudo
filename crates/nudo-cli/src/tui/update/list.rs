@@ -41,7 +41,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             None
         }
         // The factory view has no place for a new task, and one would have no stage: it would
-        // vanish on saving. A subtask is added from the open detail (ADR 0157).
+        // vanish on saving. A subtask is added from the open detail.
         Add if app.list().factory() && app.focus() == Focus::List => None,
         Add => add(app, task),
         EditTitle | EditDue | EditNotes | EditNotesExternal => edit(app, action, &task?),
@@ -160,8 +160,7 @@ fn toggle_done(app: &App, row: Option<Row>, task: Option<Task>) -> Option<Effect
 }
 
 /// `o`: hands a task with no stage to agents (`open`), or takes an `open` one back; a
-/// `ready` one goes back to `open`, naming its issue when that is still open on the forge
-/// (ADR 0083). A task in `needs-input` loses its stage, its questions staying open, and a
+/// `ready` one goes back to `open`, naming its issue when that is still open on the forge. A task in `needs-input` loses its stage, its questions staying open, and a
 /// task with no stage and open questions goes back to `needs-input` instead of `open`
 /// (ADR 0114). Any other stage and a completed task are left as they are.
 fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Effect> {
@@ -233,7 +232,7 @@ fn add(app: &mut App, task: Option<Task>) -> Option<Effect> {
             (Some(task.project_id), Some(task.id), false),
             AddPlace::Detail,
         ),
-        // On a subtask of the list, a sibling of it (ADR 0143).
+        // On a subtask of the list, a sibling of it.
         Some(task) if task.parent_id.is_some() => (
             (Some(task.project_id), task.parent_id, today),
             AddPlace::List,
@@ -255,7 +254,7 @@ fn add(app: &mut App, task: Option<Task>) -> Option<Effect> {
 /// Opens the input for the title, the due date or the notes, or the editor for the notes.
 fn edit(app: &mut App, action: Action, task: &Task) -> Option<Effect> {
     let input = match action {
-        // In the list the title is typed in the task's own row, like a new task (ADR 0151).
+        // In the list the title is typed in the task's own row, like a new task.
         Action::EditTitle if app.focus() != Focus::Detail => {
             let draft = AddDraft {
                 chosen: task.labels.iter().map(|l| l.name.clone()).collect(),

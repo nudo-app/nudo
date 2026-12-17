@@ -147,7 +147,7 @@ impl ListView {
         let mut keys: Vec<_> = grouped.sections.keys().copied().collect();
         keys.sort();
         // A lone section needs no header to tell it from the others, nor can it be folded
-        // without one. The factory's sections always have theirs (ADR 0164).
+        // without one. The factory's sections always have theirs.
         let lone = keys.len() == 1 && !self.factory();
         let mut rows = Vec::new();
         for key in keys {

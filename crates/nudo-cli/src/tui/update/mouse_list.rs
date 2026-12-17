@@ -1,4 +1,4 @@
-//! Selecting the id and the title of a task of the list with the mouse (ADR 0060). It
+//! Selecting the id and the title of a task of the list with the mouse. It
 //! works as selecting in the open task does, on the text each task of the list drew
 //! (`FrameMap::list_text`), with two differences: the selection never leaves the task it
 //! started in, and the list does not scroll while dragging.

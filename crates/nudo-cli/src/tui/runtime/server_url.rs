@@ -1,4 +1,4 @@
-//! The check the settings tab makes of a server URL before it is saved (ADR 0090): it is an
+//! The check the settings tab makes of a server URL before it is saved: it is an
 //! address, a nudo answers there with an API level this build can use, and, off this
 //! machine, the token in use is good there. The worker runs it, since it waits for the
 //! network.

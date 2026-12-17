@@ -1,11 +1,11 @@
 # 0092. The TUI changes its language while it is open
 
-- Status: Accepted; amends [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) and [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md)
+- Status: Accepted; amends [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md)
 - Date: 2026-12-08
 
 ## Context
 
-[0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) point 1 and [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) point 3 leave `lang` out of what reloads: it needed a restart, and 0087 said the language would join the reload with its own row. `i18n::init` can select a catalog again at any time, and almost all text is translated as each frame is drawn (`fl!`). The only text stored already translated is the title of each list section.
+0047 (pruned) point 1 and [0087](0087-the-tui-writes-config-toml-from-the-dashboard.md) point 3 leave `lang` out of what reloads: it needed a restart, and 0087 said the language would join the reload with its own row. `i18n::init` can select a catalog again at any time, and almost all text is translated as each frame is drawn (`fl!`). The only text stored already translated is the title of each list section.
 
 ## Decision
 
@@ -15,7 +15,7 @@
 
 ## Consequences
 
-- `server`, `token`, `autostart` and `backup.dir` keep their own rules ([0087](0087-the-tui-writes-config-toml-from-the-dashboard.md), [0090](0090-the-settings-tab-checks-a-server-url-before-saving-it.md), [0091](0091-the-settings-tab-edits-the-backups-folder-of-a-local-nudod.md)); only `lang` joins the reload here.
+- `server`, `token`, `autostart` and `backup.dir` keep their own rules ([0087](0087-the-tui-writes-config-toml-from-the-dashboard.md), 0090 (pruned), 0091 (pruned)); only `lang` joins the reload here.
 - The language loader is process-wide, so the test of the live change runs in a child process without `NUDO_LANG`, which would win over the setting.
 
 ## Alternatives considered

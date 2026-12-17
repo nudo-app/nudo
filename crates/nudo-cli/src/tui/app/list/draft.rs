@@ -1,4 +1,4 @@
-//! Where the draft of a new task goes in the list (ADR 0138, 0143): the position the task
+//! Where the draft of a new task goes in the list: the position the task
 //! will take once it is saved, worked out from the rows, never kept.
 
 use std::borrow::Cow;
@@ -18,7 +18,7 @@ pub struct DraftRow<'a> {
     pub input: &'a Input,
     /// The name of the project the task goes to; none at depth 1, where a row shows none.
     pub project: Option<Cow<'a, str>>,
-    /// The task whose row this one replaces, when the input edits it (ADR 0151); `None`
+    /// The task whose row this one replaces, when the input edits it; `None`
     /// when it is a new task, which is inserted among the rows.
     pub editing: Option<TaskId>,
 }

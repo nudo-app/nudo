@@ -1,6 +1,6 @@
 # 0124. Several remote servers are kept, each with its own token
 
-- Status: Accepted; amends [0122](0122-the-settings-tab-switches-between-a-local-and-a-remote-server.md) and [0048](0048-devices-pair-with-a-single-use-code.md)
+- Status: Accepted; amends [0048](0048-devices-pair-with-a-single-use-code.md)
 - Date: 2026-12-11
 
 ## Context

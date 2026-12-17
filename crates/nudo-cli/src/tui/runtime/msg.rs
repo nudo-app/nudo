@@ -26,7 +26,7 @@ pub(in crate::tui) enum BgMsg {
     /// The place `--follow` read.
     Follow(ProjectIdentity),
     /// What the config file and the themes folder say after a change, or why they could
-    /// not be read (ADR 0047).
+    /// not be read.
     Settings(Result<Settings, String>),
     /// What the check for a newer version found (ADR 0161).
     Update(Checked),

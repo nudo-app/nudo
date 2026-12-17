@@ -1,5 +1,5 @@
-//! The backup rows of the dashboard's settings tab besides the folder (ADR 0093): the
-//! switch, the three numbers, that a remote server hides them (ADR 0122) and the single
+//! The backup rows of the dashboard's settings tab besides the folder: the
+//! switch, the three numbers, that a remote server hides them and the single
 //! restart of the local nudod for the settings saved close together.
 
 use std::time::{Duration, Instant};

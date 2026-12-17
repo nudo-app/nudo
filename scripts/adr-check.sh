@@ -6,7 +6,7 @@
 #     new number is accepted) or `YYYY-MM-DD-kebab-title.md`;
 #   - every ADR has a `- Status:` and a `- Date:` line;
 #   - the relative links of the date-named ADRs point to files that exist;
-#   - every `ADR NNNN` (also in lists: `ADRs 0138, 0139 and 0152`) and
+#   - every `ADR NNNN` (also in lists: `ADRs 0136, 0137 and 0152`) and
 #     `ADR YYYY-MM-DD-slug` in a tracked file outside docs/adr names an ADR that
 #     exists (`<file>:<line>: cites missing ADR NNNN`);
 #   - relative Markdown links into docs/adr from any tracked .md resolve, and

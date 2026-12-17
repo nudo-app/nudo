@@ -241,7 +241,7 @@ impl Detail {
 
     /// Highlights a comment or a link the reader clicked, which is already in sight: the
     /// scroll stays where it is, so a comment taller than the panel is not placed from its
-    /// header (ADR 0159).
+    /// header.
     pub(super) fn highlight_in_sight(&mut self, item: DetailItem) {
         if let Some(open) = &mut self.open {
             open.item = Some(item);

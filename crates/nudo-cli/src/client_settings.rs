@@ -18,7 +18,7 @@ pub use nudo_core::config::Source;
 #[derive(Debug)]
 pub struct Config {
     server: Setting<String>,
-    /// The remote server kept while `server` is a local one (ADR 0122), still read from
+    /// The remote server kept while `server` is a local one, still read from
     /// older files.
     remote_server: Setting<Option<String>>,
     /// The remote servers with their own tokens, folded and without repeats (ADR 0124).
@@ -33,9 +33,9 @@ pub struct Config {
     lang: Setting<Option<String>>,
     /// Show Nerd Font icons in the TUI.
     tui_icons: Setting<Option<bool>>,
-    /// The default of `tui.icons` when nothing sets it (ADR 0109); a field so tests can fix it.
+    /// The default of `tui.icons` when nothing sets it; a field so tests can fix it.
     detect_icons: fn() -> bool,
-    /// Leave an empty row at the top of the TUI (ADR 0175).
+    /// Leave an empty row at the top of the TUI.
     tui_top_margin: Setting<Option<bool>>,
     /// The default of `tui.top_margin` when nothing sets it; a field so tests can fix it.
     detect_top_margin: fn() -> bool,
@@ -151,7 +151,7 @@ pub fn is_loopback(server: &str) -> bool {
 }
 
 /// The default of `tui.top_margin` when nothing sets it, from `env`: on in Warp, which draws
-/// a full-screen program right against its tab bar (ADR 0175). Inside tmux `TERM_PROGRAM` is
+/// a full-screen program right against its tab bar. Inside tmux `TERM_PROGRAM` is
 /// tmux's, and there is no margin; a host that keeps Warp's (zellij, screen) gets one.
 pub fn top_margin_by_default(env: impl Fn(&str) -> Option<OsString>) -> bool {
     env("TERM_PROGRAM").as_deref() == Some("WarpTerminal".as_ref())
@@ -275,7 +275,7 @@ impl Config {
         self.tui_icons.value.unwrap_or_else(self.detect_icons)
     }
 
-    /// What the detection says about icons, whatever sets `tui.icons` (ADR 0127).
+    /// What the detection says about icons, whatever sets `tui.icons`.
     pub fn tui_icons_detected(&self) -> bool {
         (self.detect_icons)()
     }

@@ -1,6 +1,6 @@
 # 0167. `nudo upgrade` installs and restarts
 
-- Status: Accepted; amends 0161 and 0163
+- Status: Accepted; amends 0161
 - Date: 2026-12-15
 
 ## Context

@@ -107,7 +107,7 @@ pub struct Chrome {
     /// Colors for the terminal's background and what it can show.
     theme: Theme,
     /// The theme the picker of themes has under its selection, drawn instead of the one in
-    /// the config until the picker closes (ADR 0134).
+    /// the config until the picker closes.
     preview: Option<Loaded>,
     /// The theme has to be made again: the preview changed.
     retheme: bool,
@@ -115,7 +115,7 @@ pub struct Chrome {
     icons: bool,
     /// Show the keys of the main view in the footer (the `tui.key_hints` setting).
     key_hints: bool,
-    /// Leave an empty row at the top of the screen (the `tui.top_margin` setting, ADR 0175).
+    /// Leave an empty row at the top of the screen (the `tui.top_margin` setting).
     top_margin: bool,
     /// Room between the rows of the list (the `tui.density` setting).
     density: Density,

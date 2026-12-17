@@ -1,4 +1,4 @@
-//! The settings of the settings tab that `nudod` reads (ADR 0093): what the config and the
+//! The settings of the settings tab that `nudod` reads: what the config and the
 //! environment say about each, and the restart of the local nudod that makes it read them
 //! again. `Config::effective` knows nothing of the environment for these keys, so it is
 //! read here.

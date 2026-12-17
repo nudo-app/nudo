@@ -22,7 +22,7 @@ Four things shape the decision. Soft deletion only sets `deleted_at` ([0025](002
    - A task that depends on itself fails with `Error::Invalid` (400).
    - A deleted task at either end is `NotFound`.
    - Adding a dependency that exists is a no-op, as linking an item twice is ([0039](0039-remote-links-registration-idempotence-and-wrapping.md)); removing one that does not exist is `NotFound`, as detaching a link is.
-5. **A dependency may cross projects**, and moving a task to another project ([0052](0052-m-moves-a-task-under-another-task-or-to-another-project.md)) keeps its dependencies. There are no users yet ([0012](0012-multi-user-within-an-instance.md) is not implemented); when there are, a `TaskRef` has to be filtered by the projects the user can access.
+5. **A dependency may cross projects**, and moving a task to another project (0052 (pruned)) keeps its dependencies. There are no users yet ([0012](0012-multi-user-within-an-instance.md) is not implemented); when there are, a `TaskRef` has to be filtered by the projects the user can access.
 6. **Subtasks have no rule of their own.** A parent may depend on its subtask and the other way round; the cycle check covers the degenerate case.
 7. **The server gives no meaning to the label `blocked`.** The filter `unblocked` on `TaskFilter` keeps the open tasks with no open, live dependency, and nothing else; an agent that also wants to skip the label reads it from `labels`.
 

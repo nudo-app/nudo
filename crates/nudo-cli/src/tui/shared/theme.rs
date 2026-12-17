@@ -28,13 +28,13 @@ pub struct Theme {
     /// The colors and styles, resolved for `light`.
     styles: &'static Styles,
     /// The colour of the text of the theme's own background, which is `background` then,
-    /// painted over the terminal's (ADR 0133).
+    /// painted over the terminal's.
     canvas_text: Option<(u8, u8, u8)>,
     /// Why `tui.background = theme` is not painted, when that is what was asked.
     unpainted: Option<Unpainted>,
 }
 
-/// Why the theme's background is not painted although the setting asks for it (ADR 0133).
+/// Why the theme's background is not painted although the setting asks for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unpainted {
     /// The terminal does not show 24-bit colour, which an exact background needs.
@@ -44,7 +44,7 @@ pub enum Unpainted {
 }
 
 /// The `Styles` the app has drawn with, each once: a switch between themes takes the one it
-/// had before instead of leaking a copy (ADR 0133).
+/// had before instead of leaking a copy.
 struct Interner(Mutex<Vec<&'static Styles>>);
 
 impl Interner {
@@ -109,7 +109,7 @@ fn gray_over((r, g, b): (u8, u8, u8), light: bool, amount: f32) -> Color {
 }
 
 /// Where `darkgray` would be the terminal's ANSI 8, which some palettes put next to their own
-/// background, the gray halfway from the known `background` (ADR 0173).
+/// background, the gray halfway from the known `background`.
 fn known_dim(color: Color, background: (u8, u8, u8), light: bool) -> Color {
     match ansi_index(color) {
         Some(8) => gray_over(background, light, 0.5),
@@ -117,7 +117,7 @@ fn known_dim(color: Color, background: (u8, u8, u8), light: bool) -> Color {
     }
 }
 
-/// A colour drawn on the theme's own background (ADR 0173): the 16 ANSI colours, which are the
+/// A colour drawn on the theme's own background: the 16 ANSI colours, which are the
 /// terminal's and drawn for its background, become RGB from the theme's `tones`, a gray from
 /// `canvas`, white or black. The rest stay.
 fn on_canvas(color: Color, tones: &Tones, canvas: (u8, u8, u8), light: bool) -> Color {
@@ -179,7 +179,7 @@ impl Theme {
         Self { styles, ..self }
     }
 
-    /// The theme for what `detected` says of the terminal, drawn with `loaded` (ADR 0133).
+    /// The theme for what `detected` says of the terminal, drawn with `loaded`.
     /// With `Background::Theme`, 24-bit colour and a theme that has a `[background]`, it is
     /// drawn on that background, in the mode its luminance gives, and with its text; else
     /// on the terminal's own, and [`Self::unpainted`] says why not.
@@ -233,7 +233,7 @@ impl Theme {
         Some((paint(background), paint(text)))
     }
 
-    /// The theme's background as the terminal is told it (ADR 0150), under the conditions of
+    /// The theme's background as the terminal is told it, under the conditions of
     /// [`Theme::canvas`].
     pub fn canvas_rgb(self) -> Option<(u8, u8, u8)> {
         self.canvas_text?;
@@ -323,7 +323,7 @@ impl Theme {
     }
 
     /// The colour of the links of the notes, which the factory button takes while the view is
-    /// on (ADR 0172); the accent if the theme gives the links none.
+    /// on; the accent if the theme gives the links none.
     pub fn link_color(self) -> Color {
         self.markdown()
             .link_text
@@ -386,7 +386,7 @@ impl Theme {
     }
 
     /// `color` as [`Self::darkened`] has it but by a lighter share, for what the draft of a
-    /// new task leaves around it (ADR 0145): the list stays in sight.
+    /// new task leaves around it: the list stays in sight.
     pub fn draft_dimmed(self, color: Color, fg: bool) -> Color {
         self.darkened_by(color, fg, 0.45)
     }
@@ -464,7 +464,7 @@ impl Theme {
             .add_modifier(Modifier::BOLD)
     }
 
-    /// Background of the selected row of a list in a popup (ADR 0176): the popup's own colour
+    /// Background of the selected row of a list in a popup: the popup's own colour
     /// moved toward white (dark) or black (light) by the step that takes the list's selection
     /// off the background, so it stands out from the popup as that one does from the list.
     /// A popup whose colour has no RGB (a terminal colour of a user theme), or one where the
@@ -516,7 +516,7 @@ impl Theme {
     }
 
     /// The text of a pill over `bg`: black or white, whichever has the larger APCA contrast
-    /// with it (ADR 0075), never the terminal's own `black` and `white`, which it turns
+    /// with it, never the terminal's own `black` and `white`, which it turns
     /// into greys. Pure RGB in truecolor, else indices 16 and 231 of the 256-color palette.
     /// A background that is the terminal's own (`Reset`) reads as black or white by mode.
     pub fn pill_text(self, bg: Color) -> Color {
@@ -597,7 +597,7 @@ impl Theme {
     }
 
     /// The style of the mark and the name of a stage, and whether its mark blinks, from the
-    /// project's definition of it (ADRs 0106, 0112 and 0137): the colour the theme gives its
+    /// project's definition of it (ADRs 0112 and 0137): the colour the theme gives its
     /// tone or, with no tone, its own, the light one on a light terminal when it has one. A
     /// stage with no definition (`Unknown`, or one the project no longer has) is drawn plain
     /// and steady. The colours stay in `mono`, like those of the labels.

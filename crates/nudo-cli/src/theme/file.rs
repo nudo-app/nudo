@@ -181,7 +181,7 @@ pub(super) struct ThemeFile {
     pub extends: Option<String>,
     pub palette: PaletteFile,
     /// The background the theme was drawn on (ADR 0132), which `tui.background = "theme"`
-    /// paints (ADR 0133).
+    /// paints.
     pub background: Option<BackgroundFile>,
     pub surfaces: SurfacesFile,
     pub markdown: MarkdownFile,
@@ -227,7 +227,7 @@ pub(super) struct PaletteFile {
     pub danger: Option<Modal<Colour>>,
     pub warning: Option<Modal<Colour>>,
     pub success: Option<Modal<Colour>>,
-    /// Accepted and ignored: the text of a pill is black or white by contrast (ADR 0075),
+    /// Accepted and ignored: the text of a pill is black or white by contrast,
     /// and themes written before that still set this.
     pub on_alert: Option<Modal<Colour>>,
     pub glow: Option<Modal<Glow>>,
@@ -244,7 +244,7 @@ pub(super) struct SurfacesFile {
     pub separator: Option<SurfaceFile>,
     pub comment_selected: Option<SurfaceFile>,
     pub popup: Option<SurfaceFile>,
-    /// Accepted and ignored: the byline of a comment is no longer on a band (ADR 0077), and
+    /// Accepted and ignored: the byline of a comment is no longer on a band, and
     /// themes written before that still set this.
     pub comment_header: Option<SurfaceFile>,
 }

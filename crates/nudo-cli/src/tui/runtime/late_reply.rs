@@ -7,7 +7,7 @@
 //! `g`... some of which are the views and the reload), and the terminator as
 //! `Alt+\` (ST) or `Ctrl+g` (BEL, which the keymap does not tell from `g`). The filter
 //! holds what could be the start of such an answer and swallows it once it ends; whatever
-//! turns out to be something else, a real key, is given back in order (ADR 0110).
+//! turns out to be something else, a real key, is given back in order.
 
 use std::time::{Duration, Instant};
 

@@ -1,6 +1,6 @@
 //! The pills of a task row: its stage, its due date, its dependency and its labels. A pill
 //! is its text and colors, and where it comes from: a user label, drawn with round caps
-//! when icons are on, a box the app makes, or bare text the app makes (ADR 0076).
+//! when icons are on, a box the app makes, or bare text the app makes.
 
 use chrono::{Days, NaiveDate, NaiveTime};
 use nudo_core::model::{StageDef, StageId, Task};
@@ -84,7 +84,7 @@ impl Pill {
 }
 
 /// The pill of a task with an open dependency: bare text in the dim colour, like the
-/// section headers (never a stage's colour, ADR 0142), after a pause sign, with icons or
+/// section headers (never a stage's colour), after a pause sign, with icons or
 /// without. Its text is not "blocked", so it never reads as the user's label of that name.
 pub(super) fn waiting_pill(theme: Theme) -> Pill {
     Pill::text(
@@ -115,8 +115,7 @@ pub(super) fn stage_in(stages: &[StageDef], stage: Option<StageId>) -> Option<&S
 
 /// The pill of a stage: its name in its project (`def`) after an automatic mark (a bolt with
 /// icons, [`AUTO_MARK`] without), as bare text with no padding in the stage's colour, or in
-/// the quiet pill's colour when it has none. It never blinks: the task's mark does
-/// (ADR 0074).
+/// the quiet pill's colour when it has none. It never blinks: the task's mark does.
 pub(super) fn stage_pill_of(
     stage: StageId,
     def: Option<&StageDef>,

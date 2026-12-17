@@ -1,4 +1,4 @@
-//! The search at the top of the sidebar (ADR 0125): `s` and `/` with the focus on the sidebar
+//! The search at the top of the sidebar: `s` and `/` with the focus on the sidebar
 //! narrow its projects by name, with a highlight of their own until `enter` opens one.
 
 use ratatui::layout::Position;

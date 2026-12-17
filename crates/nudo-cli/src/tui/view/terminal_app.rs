@@ -17,7 +17,7 @@ use crate::tui::app::frame_map::{FrameMap, PanelScroll};
 /// `knows_underline_styles`), so it keeps the plain one and gets the other block glyphs
 /// flattened; every other terminal gets the underlines dotted and those glyphs as they are.
 /// With the theme's own background (`canvas`, a background and a text colour), whatever is
-/// left in the terminal's (ADR 0133) is painted last.
+/// left in the terminal's is painted last.
 pub(in crate::tui) fn to_terminal(
     buf: &mut Buffer,
     map: &FrameMap,

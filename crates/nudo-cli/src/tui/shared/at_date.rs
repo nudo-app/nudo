@@ -36,7 +36,7 @@ pub(in crate::tui) fn with_date_word(text: &str, word: &str) -> String {
     }
 }
 
-/// The text a task is edited as in its row (ADR 0151): its title and, if it has a date,
+/// The text a task is edited as in its row: its title and, if it has a date,
 /// ` @today`, ` @tomorrow` or ` @YYYY-MM-DD` after it, as the text of a new task is typed.
 /// The time of the day is left out.
 pub(in crate::tui) fn edit_text(task: &Task, today: NaiveDate) -> String {

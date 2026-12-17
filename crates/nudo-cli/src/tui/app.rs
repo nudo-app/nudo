@@ -122,7 +122,7 @@ pub struct App {
     scroll_drag: Option<ScrollDrag>,
     /// What is open over the panels, and takes the keys first.
     modal: Modal,
-    /// The project dashboard over the whole screen, below the modals (ADR 0084).
+    /// The project dashboard over the whole screen, below the modals.
     dashboard: Dashboard,
     /// What other clients changed, until it has shown.
     changes: Changes,
@@ -376,7 +376,7 @@ impl App {
         self.chrome.set_icons(icons);
     }
 
-    /// The `tui.top_margin` setting (ADR 0175).
+    /// The `tui.top_margin` setting.
     pub fn set_top_margin(&mut self, top_margin: bool) {
         self.chrome.set_top_margin(top_margin);
     }

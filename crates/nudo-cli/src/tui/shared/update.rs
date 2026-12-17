@@ -2,7 +2,7 @@
 //!
 //! Everything here is a pure function of what was last learned and the clock; asking GitHub
 //! is the runtime's (`runtime/update_check.rs`). The header says the version; the versions
-//! dialog (ADR 0163) says the command that updates it, by how this `nudo` was installed.
+//! dialog says the command that updates it, by how this `nudo` was installed.
 //! Nothing here installs anything.
 
 use crate::install_channel::Channel;

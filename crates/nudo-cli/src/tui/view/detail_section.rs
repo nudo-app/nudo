@@ -7,7 +7,7 @@
 //! │ COMMENTS  3 ╰───────────────────── + comment ─
 //! ```
 //!
-//! Its lines are layout: they are drawn but not copied (ADR 0070).
+//! Its lines are layout: they are drawn but not copied.
 
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};

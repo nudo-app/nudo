@@ -981,7 +981,7 @@ mod tests {
             let rows = (0..16)
                 .filter(|y| buffer[(1, *y)].bg == theme.popup_selection_bg())
                 .collect::<Vec<u16>>();
-            // The selected row, and only it, has the bar in the first column (ADR 0176).
+            // The selected row, and only it, has the bar in the first column.
             let bars = (0..16)
                 .filter(|y| buffer[(0, *y)].symbol() == "▌")
                 .collect::<Vec<u16>>();

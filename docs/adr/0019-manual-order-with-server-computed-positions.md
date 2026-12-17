@@ -1,6 +1,6 @@
 # 0019. Manual order with positions computed by the server
 
-- Status: Accepted; amended by [0120](0120-j-and-k-reorder-and-only-the-arrows-move.md)
+- Status: Accepted
 - Date: 2026-11-01
 
 ## Context

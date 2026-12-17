@@ -607,7 +607,7 @@ mod tests {
 
     #[test]
     fn a_theme_with_the_old_code_band_does_not_load() {
-        // The band of the code is gone: the code has a colour of its own (ADR 0055).
+        // The band of the code is gone: the code has a colour of its own.
         let text = "extends = \"default\"\n[surfaces.code]\namount = 0.08\n";
         let error = parse(text).unwrap_err().to_string();
         assert!(error.contains("unknown field `code`"), "{error}");

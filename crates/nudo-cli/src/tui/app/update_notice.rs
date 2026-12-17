@@ -43,8 +43,7 @@ impl App {
         }
     }
 
-    /// Opens the dialog of the versions of nudo and nudod, with or without a notice
-    /// (ADR 0163).
+    /// Opens the dialog of the versions of nudo and nudod, with or without a notice.
     pub fn open_versions(&mut self) {
         let chrome = self.chrome();
         let report = Report::new(

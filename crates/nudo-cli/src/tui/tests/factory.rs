@@ -1,4 +1,4 @@
-//! The factory view (ADR 0097): `f` or the factory button group the list by stage.
+//! The factory view: `f` or the factory button group the list by stage.
 
 use chrono::Utc;
 use nudo_core::model::{ProjectId, StageDef, StageId};

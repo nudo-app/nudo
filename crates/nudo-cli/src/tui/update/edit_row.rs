@@ -1,4 +1,4 @@
-//! What `enter` does with a task edited in its own row (ADR 0151): the text is split into
+//! What `enter` does with a task edited in its own row: the text is split into
 //! title and date as when adding, and what differs from the task goes out in one write.
 
 use chrono::NaiveDate;

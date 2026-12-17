@@ -63,10 +63,10 @@ fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
 
 /// A click or the wheel, against the panels of the last frame. Only with nothing open over
 /// the panels; anything open also lets go of a scrollbar held. The exceptions are the
-/// new-task input, whose buttons can be clicked (ADR 0042); the dashboard, whose « and tabs
-/// can (ADR 0085); a popup, which a press outside closes, a press on a row of labels
+/// new-task input, whose buttons can be clicked; the dashboard, whose « and tabs
+/// can; a popup, which a press outside closes, a press on a row of labels
 /// checks, and the wheel moves through; and the search input, in the header or the sidebar, which a press
-/// leaves before it acts and the wheel scrolls under (ADR 0086, 0125). `now` is when the event arrived, to
+/// leaves before it acts and the wheel scrolls under. `now` is when the event arrived, to
 /// tell a double click.
 fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     // A press on the text of the input in the footer moves its cursor there.
@@ -148,7 +148,7 @@ fn popup_mouse(app: &mut App, event: MouseEvent) -> Option<Effect> {
 
 /// The mouse over the command of the versions dialog: a press on it starts a selection, a
 /// drag extends it and letting go copies what it went over, or the whole command after a
-/// click (ADR 0163). Whether the event was one of those.
+/// click. Whether the event was one of those.
 fn versions_mouse(app: &mut App, event: MouseEvent) -> bool {
     let Modal::Versions(_) = app.modal() else {
         return false;

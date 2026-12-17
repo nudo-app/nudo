@@ -53,8 +53,7 @@ fn type_in(app: &mut App) -> Option<Effect> {
     None
 }
 
-/// Opens the list of themes on the one in use, which previews each as the selection moves
-/// (ADR 0134), or says why the theme can't be changed.
+/// Opens the list of themes on the one in use, which previews each as the selection moves, or says why the theme can't be changed.
 fn pick_theme(app: &mut App) -> Option<Effect> {
     if let Some(why) = blocked(app) {
         app.set_status(why, true);

@@ -1,6 +1,6 @@
 # 0031. One comment can be looked up by a fragment of its ID
 
-- Status: Accepted, amended by [0065](0065-comment-rm-checks-every-reference-first.md)
+- Status: Accepted
 - Date: 2026-11-13
 
 ## Context
@@ -17,7 +17,7 @@
 
 - A comment named twice, in another case or once by each ID, is deleted once.
 - `nudo comment rm` makes one more request per reference.
-- A reference that can't be looked up stops the command. At first the comments named before it were deleted; [0065](0065-comment-rm-checks-every-reference-first.md) checks every reference before deleting any.
+- A reference that can't be looked up stops the command. At first the comments named before it were deleted; 0065 (pruned) checks every reference before deleting any.
 
 ## Alternatives considered
 

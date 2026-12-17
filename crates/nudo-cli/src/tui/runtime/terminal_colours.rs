@@ -26,7 +26,7 @@ pub(in crate::tui) fn ask_terminal() -> TerminalAnswer {
     answer_of(terminal_colorsaurus::color_palette(options), truecolor())
 }
 
-/// What the terminal's answer to the question for its colours says (ADR 0110): a timeout
+/// What the terminal's answer to the question for its colours says: a timeout
 /// is [`TerminalAnswer::Late`], not silence, because the answer may only be slow (and
 /// `UnsupportedTerminal` already tells the terminals that cannot answer, as the `DA1` that
 /// comes after the question answers at once).

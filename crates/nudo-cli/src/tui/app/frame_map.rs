@@ -109,7 +109,7 @@ impl App {
     /// Whether a mouse event would write as things are now: a press on a label's pill in
     /// the open task, which takes that label off it, or on the send button of a question,
     /// which answers it, with nothing open over the panels or
-    /// with a search input open, which a press closes before it acts (ADR 0086, 0125). Over
+    /// with a search input open, which a press closes before it acts. Over
     /// anything else open the mouse writes nothing.
     pub fn mouse_may_write(&self, event: MouseEvent) -> bool {
         let at = Position::new(event.column, event.row);

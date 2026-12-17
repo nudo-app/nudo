@@ -16,7 +16,7 @@ pub enum Setting {
     Background,
     Density,
     KeyHints,
-    /// An empty row at the top; empty means "automatic", on in Warp (ADR 0175).
+    /// An empty row at the top; empty means "automatic", on in Warp.
     TopMargin,
     /// The language of nudo's text; empty means "automatic", from the locale.
     Lang,
@@ -114,7 +114,7 @@ impl Setting {
     }
 
     /// The rows to show: with a remote server, none of a local nudod (the backups and
-    /// starting it), which that server's own config decides (ADR 0122).
+    /// starting it), which that server's own config decides.
     pub fn shown(server_local: bool) -> Vec<Self> {
         (Self::ALL.into_iter())
             .filter(|s| server_local || !(s.is_server() || *s == Self::Autostart))
@@ -169,12 +169,12 @@ pub struct Snapshot {
     pub theme: Entry,
     pub density: Entry,
     pub background: Entry,
-    /// Empty when nothing sets it: the detection decides (ADR 0127).
+    /// Empty when nothing sets it: the detection decides.
     pub icons: Entry,
-    /// What the detection says, shown beside Automatic (ADR 0109).
+    /// What the detection says, shown beside Automatic.
     pub icons_detected: bool,
     pub key_hints: Entry,
-    /// Empty when nothing sets it: the detection decides (ADR 0175).
+    /// Empty when nothing sets it: the detection decides.
     pub top_margin: Entry,
     /// What the detection says, shown beside Automatic.
     pub top_margin_detected: bool,
