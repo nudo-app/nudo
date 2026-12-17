@@ -89,6 +89,10 @@ fn both_keys_act_on_the_highlighted_subtask() {
         press(&mut f, '+'),
         Some(Effect::set_due(&f.app, f.child, Some(day("2026-10-26"))))
     );
+    assert_eq!(
+        press(&mut f, '-'),
+        Some(Effect::set_due(&f.app, f.child, Some(day("2026-10-24"))))
+    );
 }
 
 #[test]
