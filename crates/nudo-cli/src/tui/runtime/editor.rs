@@ -2,6 +2,7 @@
 //! comment in `$VISUAL`/`$EDITOR` with the TUI suspended, and pushing and popping the
 //! keyboard enhancement flags, which the editor pops while it runs.
 
+use std::borrow::Cow;
 use std::io::Write;
 use std::path::Path;
 use std::process::Command as Process;
@@ -280,7 +281,7 @@ pub(in crate::tui) fn edit_in_editor(
             )));
         }
     }
-    let text = text?;
+    let text = without_added_newline(text?, &target.text);
     Ok((text != target.text).then_some(text))
 }
 
@@ -295,12 +296,39 @@ fn notes_builder(prefix: &str) -> tempfile::Builder<'_, 'static> {
 
 /// Writes `text` (a task's notes or a comment) to a new file in the temp dir for `$EDITOR`,
 /// named `prefix` followed by random characters, so that the editor shows which task it is.
-/// The file is closed, and removed when the returned path is dropped.
+/// A text that does not end in a newline gets one, so the file is a well-formed text file
+/// (Markdown linters flag the lack, MD047); an empty text stays empty. The file is closed, and
+/// removed when the returned path is dropped.
 fn notes_file(prefix: &str, text: &str) -> Result<tempfile::TempPath> {
     let io = |e: std::io::Error| Error::Io(fl!("cli-err-notes-create", reason = e.to_string()));
     let mut file = notes_builder(prefix).tempfile().map_err(io)?;
-    file.write_all(text.as_bytes()).map_err(io)?;
+    file.write_all(with_final_newline(text).as_bytes())
+        .map_err(io)?;
     Ok(file.into_temp_path())
+}
+
+/// `text` with a final newline added when it is not empty and lacks one.
+fn with_final_newline(text: &str) -> Cow<'_, str> {
+    if text.is_empty() || text.ends_with('\n') {
+        Cow::Borrowed(text)
+    } else {
+        Cow::Owned(format!("{text}\n"))
+    }
+}
+
+/// Undoes [`with_final_newline`] on the text read back, if it was the one that added the
+/// newline (`original` had none): drops a final `\r\n`, or else a final `\n`, and nothing else.
+fn without_added_newline(mut read: String, original: &str) -> String {
+    if original.is_empty() || original.ends_with('\n') {
+        return read;
+    }
+    let cut = if read.ends_with("\r\n") {
+        2
+    } else {
+        usize::from(read.ends_with('\n'))
+    };
+    read.truncate(read.len() - cut);
+    read
 }
 
 #[cfg(test)]
@@ -309,7 +337,7 @@ mod notes_file_tests {
 
     #[cfg(unix)]
     use super::{editor_command, notes_builder};
-    use super::{editor_from, notes_file};
+    use super::{editor_from, notes_file, with_final_newline, without_added_newline};
 
     fn name(path: &Path) -> &str {
         path.file_name().unwrap().to_str().unwrap()
@@ -326,8 +354,30 @@ mod notes_file_tests {
             assert_eq!(file.extension(), Some("md".as_ref()), "{name}");
             assert!(name.len() > "nudo-abc123-.md".len(), "{name}");
             assert_eq!(file.parent(), Some(std::env::temp_dir().as_path()));
-            assert_eq!(std::fs::read_to_string(file).unwrap(), "x");
+            assert_eq!(std::fs::read_to_string(file).unwrap(), "x\n");
         }
+    }
+
+    #[test]
+    fn a_final_newline_is_added_only_when_missing_and_undone_on_read() {
+        assert_eq!(with_final_newline("x"), "x\n");
+        assert_eq!(with_final_newline("x\n"), "x\n");
+        assert_eq!(with_final_newline("x\r\n"), "x\r\n");
+        assert_eq!(with_final_newline(""), "");
+        assert_eq!(without_added_newline("x\n".into(), "x"), "x");
+        assert_eq!(without_added_newline("x\r\n".into(), "x"), "x");
+        assert_eq!(without_added_newline("x".into(), "x"), "x");
+        assert_eq!(without_added_newline("x\n\n\n".into(), "x"), "x\n\n");
+        assert_eq!(without_added_newline(String::new(), "x"), "");
+        assert_eq!(without_added_newline("y\n".into(), "x\n"), "y\n");
+        assert_eq!(without_added_newline("y\n".into(), ""), "y\n");
+    }
+
+    #[test]
+    fn an_untouched_file_reads_back_as_the_original() {
+        let file = notes_file("nudo-abc123-", "x").unwrap();
+        let read = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(without_added_newline(read, "x"), "x");
     }
 
     #[cfg(unix)]
