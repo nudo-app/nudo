@@ -412,7 +412,7 @@ tui-done-shown = Tâches terminées affichées : { $what }
 tui-factory-on = Vue usine : tâches par étape
 tui-factory-off = Vue habituelle
 tui-factory-hint = Ce projet n'a pas encore d'usine. Configurez-la avec p › 4 Usine.
-tui-factory-hint-all = Aucun projet n'a encore d'usine. Configurez-en une dans le tableau de bord d'un projet, p › 4 Usine.
+tui-factory-hint-all = La vue usine est propre à chaque projet : ouvrez-en un et appuyez sur f.
 
 ## TUI: connection and header
 

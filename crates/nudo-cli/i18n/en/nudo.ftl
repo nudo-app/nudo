@@ -777,8 +777,8 @@ tui-factory-on = Factory view: tasks by stage
 tui-factory-off = Usual view
 # Status line when `f` is pressed in a project that has only the stages every project has.
 tui-factory-hint = This project has no factory yet. Set one up with p › 4 Factory.
-# Status line when `f` is pressed in Today, Upcoming or All and no project has a factory.
-tui-factory-hint-all = No project has a factory yet. Set one up in a project's dashboard, p › 4 Factory.
+# Status line when `f` is pressed in Today, Upcoming or All, which have no factory view.
+tui-factory-hint-all = The factory view is per project: open one and press f.
 
 ## TUI: connection and header
 

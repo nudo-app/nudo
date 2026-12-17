@@ -411,7 +411,7 @@ tui-done-shown = Tarefas concluídas exibidas: { $what }
 tui-factory-on = Visão de fábrica: tarefas por etapa
 tui-factory-off = Visão habitual
 tui-factory-hint = Este projeto ainda não tem fábrica. Configure-a com p › 4 Fábrica.
-tui-factory-hint-all = Nenhum projeto tem fábrica ainda. Configure uma no painel de um projeto, p › 4 Fábrica.
+tui-factory-hint-all = A visão de fábrica é por projeto: abra um e pressione f.
 
 ## TUI: connection and header
 

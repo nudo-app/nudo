@@ -304,7 +304,7 @@ fn when_the_keys_do_not_fit_they_go_before_the_buttons() {
 fn the_factory_has_no_search_and_ends_the_one_under_way() {
     let mut f = fixture();
     stage_tasks(&mut f.app, &[(f.today, StageId::IN_PROGRESS)]);
-    f.press(KeyCode::Char('3'));
+    f.app.open_view(View::Project(f.nudo));
     searched_for(&mut f, "d");
     assert_eq!(f.app.search().filter(), "d");
     f.press(KeyCode::Char('f'));
@@ -628,47 +628,39 @@ fn data_gives_the_definition_a_project_has_of_a_stage_and_none_for_one_it_lacks(
 }
 
 #[test]
-fn the_sections_are_the_union_of_the_visible_projects_stages_in_sidebar_order() {
+fn a_projects_sections_are_its_own_stages_in_its_order() {
     let mut f = fixture();
     let mandatory = StageDef::MANDATORY.to_vec();
     let mut nudo = mandatory.clone();
     nudo.extend([stage("qa", None, "ff00ff"), StageDef::TEMPLATE[1].clone()]);
     let mut other = mandatory.clone();
     other.push(StageDef::TEMPLATE[0].clone());
-    // The inbox comes first in the sidebar and has no factory: its mandatory ones only.
     set_stages(
         &mut f.app,
         &[("Inbox", mandatory), ("nudo", nudo), ("other", other)],
     );
     fill(&mut f.app, f.nudo, &["open", "needs-input", "qa", "ready"]);
     fill(&mut f.app, f.other, &["open", "needs-input", "planning"]);
-    f.app.open_view(View::All);
-    f.press(KeyCode::Char('f'));
-    assert_eq!(
-        stage_ids(&f.app),
-        ["open", "needs-input", "qa", "ready", "planning"],
-        "the view of every project"
-    );
-    // A project's view has only that project's.
     f.app.open_view(View::Project(f.nudo));
+    f.press(KeyCode::Char('f'));
     assert_eq!(stage_ids(&f.app), ["open", "needs-input", "qa", "ready"]);
     f.app.open_view(View::Project(f.other));
     assert_eq!(stage_ids(&f.app), ["open", "needs-input", "planning"]);
 }
 
 #[test]
-fn a_stage_no_visible_project_has_follows_the_union_and_unknown_is_last() {
+fn a_stage_the_project_lacks_follows_its_stages_and_unknown_is_last() {
     let mut f = fixture();
     let mandatory = StageDef::MANDATORY.to_vec();
-    // Only the view of some project with a factory is the factory view (ADR 0128).
-    let mut other = mandatory.clone();
-    other.push(stage("qa", None, "ff00ff"));
+    // Only the view of a project with a factory is the factory view.
+    let mut nudo = mandatory.clone();
+    nudo.push(stage("qa", None, "ff00ff"));
     set_stages(
         &mut f.app,
         &[
             ("Inbox", mandatory.clone()),
-            ("nudo", mandatory),
-            ("other", other),
+            ("nudo", nudo),
+            ("other", mandatory),
         ],
     );
     let (qa, zeta) = (
@@ -680,7 +672,7 @@ fn a_stage_no_visible_project_has_follows_the_union_and_unknown_is_last() {
         &[(f.late, StageId::UNKNOWN), (f.today, zeta), (f.later, qa)],
     );
     fill(&mut f.app, f.nudo, &["open", "needs-input"]);
-    f.app.open_view(View::All);
+    f.app.open_view(View::Project(f.nudo));
     f.press(KeyCode::Char('f'));
     assert_eq!(
         stage_ids(&f.app),
@@ -689,29 +681,16 @@ fn a_stage_no_visible_project_has_follows_the_union_and_unknown_is_last() {
 }
 
 #[test]
-fn the_first_project_to_have_a_stage_names_it() {
+fn a_project_names_its_own_stages() {
     let mut f = fixture();
-    let (mut first, mut second) = (StageDef::MANDATORY.to_vec(), StageDef::MANDATORY.to_vec());
-    first[0].name = Some("Backlog".into());
-    second[0].name = Some("Todo".into());
-    second[1].name = Some("Stuck".into());
-    second.push(stage("qa", None, "ff00ff"));
-    set_stages(
-        &mut f.app,
-        &[
-            ("Inbox", first),
-            ("nudo", second.clone()),
-            ("other", second),
-        ],
-    );
+    let mut nudo = StageDef::MANDATORY.to_vec();
+    nudo[0].name = Some("Todo".into());
+    nudo[1].name = Some("Stuck".into());
+    nudo.push(stage("qa", None, "ff00ff"));
+    set_stages(&mut f.app, &[("nudo", nudo)]);
     fill(&mut f.app, f.nudo, &["open", "needs-input"]);
-    f.app.open_view(View::All);
-    f.press(KeyCode::Char('f'));
-    // The first project's definition wins whole: its `needs-input` has no name, so the
-    // later project's `Stuck` does not show.
-    assert_eq!(&section_titles(&f.app)[..2], ["Backlog", "needs input"]);
-    // In nudo's view, the name nudo gave.
     f.app.open_view(View::Project(f.nudo));
+    f.press(KeyCode::Char('f'));
     assert_eq!(&section_titles(&f.app)[..2], ["Todo", "Stuck"]);
 }
 
@@ -752,25 +731,34 @@ fn switching_to_a_project_without_a_factory_shows_the_tasks_and_coming_back_show
 }
 
 #[test]
-fn the_global_views_have_the_button_when_some_project_has_a_factory() {
+fn the_global_views_have_no_factory_and_f_says_to_open_a_project() {
     let mut f = fixture();
-    let mandatory = StageDef::MANDATORY.to_vec();
-    f.app.open_view(View::All);
-    render(&mut f.app, 120, 30);
-    assert!(button(&f.app, HeaderButton::Factory).is_some());
-    set_stages(
-        &mut f.app,
-        &[
-            ("Inbox", mandatory.clone()),
-            ("nudo", mandatory.clone()),
-            ("other", mandatory),
-        ],
-    );
-    render(&mut f.app, 120, 30);
-    assert_eq!(button(&f.app, HeaderButton::Factory), None);
+    // `other` has a factory, and still no global view has one.
+    for view in [View::Today, View::Upcoming, View::All] {
+        f.app.open_view(view);
+        render(&mut f.app, 120, 30);
+        assert!(!f.app.list().factory_available(), "{view:?}");
+        assert_eq!(button(&f.app, HeaderButton::Factory), None, "{view:?}");
+        f.press(KeyCode::Char('f'));
+        assert!(!f.app.list().factory_wanted(), "{view:?}");
+        assert!(
+            status(&f.app).is_some_and(|s| s.contains("per project")),
+            "{view:?}"
+        );
+    }
+}
+
+#[test]
+fn leaving_the_factory_for_a_global_view_shows_the_list_and_coming_back_the_factory() {
+    let mut f = fixture();
+    f.app.open_view(View::Project(f.other));
     f.press(KeyCode::Char('f'));
-    assert!(!f.app.list().factory_wanted());
-    assert!(status(&f.app).is_some_and(|s| s.contains("No project has a factory")));
+    assert!(f.app.list().factory());
+    f.app.open_view(View::Today);
+    assert!(!f.app.list().factory());
+    assert!(f.app.list().factory_wanted(), "the preference is kept");
+    f.app.open_view(View::Project(f.other));
+    assert!(f.app.list().factory());
 }
 
 #[test]

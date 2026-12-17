@@ -8,7 +8,7 @@ use super::grouped::Grouped;
 use super::{CompletedFilter, Data, ListView, RowsChanged, SectionKey};
 
 impl ListView {
-    /// Takes the stages the view's projects have, which order the factory view's sections.
+    /// Takes the stages the view's project has, which order the factory view's sections.
     pub(super) fn set_stage_order(&mut self, data: &Data) {
         self.stages = data.view_stage_defs(self.view);
     }
@@ -30,14 +30,15 @@ impl ListView {
         SectionKey::Stage(rank, stage)
     }
 
-    /// The name of a stage's section: the one its first project gives it.
+    /// The name of a stage's section: the one the view's project gives it.
     pub(super) fn stage_title(&self, stage: StageId) -> String {
         let def: Option<&StageDef> = self.stages.iter().find(|def| def.id == stage);
         crate::i18n::stage_label(stage, def)
     }
 
-    /// Whether the view has a factory: some of its projects has a stage besides the
-    /// mandatory ones, as `Project::has_factory` says (ADR 0128).
+    /// Whether the view has a factory: it is a project's view and the project has a stage
+    /// besides the mandatory ones, as `Project::has_factory` says. Today, Upcoming and All
+    /// have none.
     pub fn factory_available(&self) -> bool {
         self.stages.iter().any(|def| !def.is_mandatory())
     }

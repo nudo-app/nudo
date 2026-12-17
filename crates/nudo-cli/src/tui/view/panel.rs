@@ -278,7 +278,7 @@ pub(super) fn top_line(row: Rect, buf: &mut Buffer, theme: Theme) {
 /// go first, then the bits of line. Without icons each one is its name in a box, and when the
 /// names do not all fit, its key; those that still do not fit go, from the first. The factory
 /// view has the completed button too, but no search (ADR 0131). `factory` is
-/// `None` when the view has no factory, which has no button (ADR 0128), and otherwise
+/// `None` when the view has no factory (only a project's view can), which has no button, and otherwise
 /// whether the factory view is on.
 pub(super) fn list_buttons(
     icons: bool,

@@ -13,8 +13,7 @@ use std::path::{Path, PathBuf};
 
 use nudo_core::api::Anchor;
 use nudo_core::model::{
-    Project, ProjectId, ProjectKind, ProjectPath, ProjectSummary, StageDef, StageId, Task,
-    TaskCount, TaskId,
+    ProjectId, ProjectKind, ProjectPath, ProjectSummary, StageDef, StageId, Task, TaskCount, TaskId,
 };
 use nudo_core::project::ProjectIdentity;
 
@@ -249,29 +248,18 @@ impl Data {
         views
     }
 
-    /// The stages of the projects a view shows, in sidebar order: the union by id of the
-    /// projects' resolved lists, where the first project to have a stage gives its name,
-    /// colours and blink. A project without a factory has its mandatory stages. The Project
-    /// view has only that project's.
+    /// The stages of the factory view of a view: those of its project, in its order. Only a
+    /// project has a factory view, so the global views have no stages.
     pub(super) fn view_stage_defs(&self, view: View) -> Vec<StageDef> {
-        let shown = |id| match view {
-            View::Project(only) => only == id,
-            View::Today | View::Upcoming | View::All => true,
+        let View::Project(id) = view else {
+            return Vec::new();
         };
-        let mut projects: Vec<_> = self
-            .projects
+        self.projects
             .iter()
             .map(|p| &p.project)
-            .filter(|p| shown(p.id))
-            .collect();
-        projects.sort_by_key(|p| p.kind != ProjectKind::Inbox);
-        let mut defs: Vec<StageDef> = Vec::new();
-        for def in projects.into_iter().flat_map(Project::stage_defs) {
-            if !defs.iter().any(|seen| seen.id == def.id) {
-                defs.push(def.clone());
-            }
-        }
-        defs
+            .find(|p| p.id == id)
+            .map(|p| p.stage_defs().to_vec())
+            .unwrap_or_default()
     }
 
     /// The kind of the project of a view, if it is one.

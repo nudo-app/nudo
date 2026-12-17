@@ -412,7 +412,7 @@ tui-done-shown = Erledigte Aufgaben angezeigt: { $what }
 tui-factory-on = Fabrikansicht: Aufgaben nach Phase
 tui-factory-off = Übliche Ansicht
 tui-factory-hint = Dieses Projekt hat noch keine Fabrik. Richte sie mit p › 4 Fabrik ein.
-tui-factory-hint-all = Noch kein Projekt hat eine Fabrik. Richte sie im Dashboard eines Projekts ein, p › 4 Fabrik.
+tui-factory-hint-all = Die Fabrik-Ansicht gehört zu einem Projekt: öffne eines und drücke f.
 
 ## TUI: connection and header
 
