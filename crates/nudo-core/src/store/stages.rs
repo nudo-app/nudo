@@ -70,12 +70,21 @@ pub(super) fn all_project_stages(conn: &Connection) -> Result<HashMap<ProjectId,
     Ok(all)
 }
 
-/// `rows` of a project, or the mandatory stages when it has none.
+/// `rows` of a project, or the mandatory stages when it has none, with `open` first.
 pub(super) fn resolved(rows: Vec<StageDef>) -> Vec<StageDef> {
-    if rows.is_empty() {
+    let mut stages = if rows.is_empty() {
         StageDef::MANDATORY.to_vec()
     } else {
         rows
+    };
+    open_first(&mut stages);
+    stages
+}
+
+/// Moves `open` to the front and keeps the order of the others: `open` is always the first stage.
+fn open_first(stages: &mut [StageDef]) {
+    if let Some(at) = stages.iter().position(|s| s.id == StageId::OPEN) {
+        stages[..=at].rotate_right(1);
     }
 }
 
@@ -169,6 +178,7 @@ fn clean_stages(set: &SetStages) -> Result<Vec<StageDef>> {
         }
         stages.push(stage);
     }
+    open_first(&mut stages);
     for mandatory in StageDef::MANDATORY {
         if !seen.contains(&mandatory.id) {
             return Err(Error::Rejected(Rejection::MandatoryStage {
@@ -523,14 +533,44 @@ mod tests {
         let mut recoloured = StageDef::MANDATORY.to_vec();
         recoloured[0].color = Rgb::new(9, 9, 9);
         recoloured[0].tone = None;
-        let mut reordered = StageDef::MANDATORY.to_vec();
-        reordered.reverse();
-        for stages in [named, blinking, recoloured, reordered] {
+        for stages in [named, blinking, recoloured] {
             store.set_stages(project, &set(stages.clone())).unwrap();
             assert_eq!(rows(&store), 2);
             assert_eq!(store.stages(project).unwrap(), stages);
             assert!(!store.project(project).unwrap().has_factory());
         }
+    }
+
+    #[test]
+    fn open_is_always_the_first_stage() {
+        let (mut store, task) = store_with_task("a");
+        let project = project_of(&store, task);
+        // `open` in the middle is saved first, and the rest keep their order.
+        let mut stages = factory();
+        let open = stages.remove(0);
+        stages.insert(3, open);
+        let ids = |stages: &[StageDef]| -> Vec<StageId> { stages.iter().map(|s| s.id).collect() };
+        let wanted = ids(&factory());
+        store.set_stages(project, &set(stages)).unwrap();
+        assert_eq!(ids(&store.stages(project).unwrap()), wanted);
+
+        // Reversed mandatory stages are the default ones, so they are no rows.
+        let mut reversed = StageDef::MANDATORY.to_vec();
+        reversed.reverse();
+        store.set_stages(project, &set(reversed)).unwrap();
+        assert_eq!(store.stages(project).unwrap(), StageDef::MANDATORY.to_vec());
+        assert!(!store.project(project).unwrap().has_factory());
+
+        // Data stored with `open` in the middle (before this rule) is read with it first.
+        store.set_stages(project, &set(factory())).unwrap();
+        store
+            .conn
+            .execute(
+                "UPDATE project_stages SET position = 99 WHERE id = 'open'",
+                [],
+            )
+            .unwrap();
+        assert_eq!(ids(&store.stages(project).unwrap()), wanted);
     }
 
     #[test]
