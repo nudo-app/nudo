@@ -358,7 +358,6 @@ mod notes_file_tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_final_newline_is_added_only_when_missing_and_undone_on_read() {
         assert_eq!(with_final_newline("x"), "x\n");
@@ -381,6 +380,7 @@ mod notes_file_tests {
         assert_eq!(without_added_newline(read, "x"), "x");
     }
 
+    #[cfg(unix)]
     #[test]
     fn note_files_are_private() {
         use std::os::unix::fs::PermissionsExt;
