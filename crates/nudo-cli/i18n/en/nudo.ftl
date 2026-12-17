@@ -985,6 +985,7 @@ tui-subtasks = Subtasks
 tui-notes = Notes
 # Task detail, under the Notes heading when the task has none. `n` is the key that writes
 # them, and stays.
+tui-attachments = Attachments
 tui-notes-empty = None yet. Press n to write some.
 # Heading in the task detail, above the comments, after the notes.
 tui-comments = Comments

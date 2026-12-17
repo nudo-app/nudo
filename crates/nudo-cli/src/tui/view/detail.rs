@@ -138,6 +138,7 @@ impl DetailPane<'_> {
             hyperlinks,
             edges,
             draft,
+            attachments,
         } = laid;
         let refs = self.link_refs();
         let links = links_in(&lines, &refs, &hyperlinks, self.theme.markdown().task_link);
@@ -150,6 +151,11 @@ impl DetailPane<'_> {
         let (scroll, draft) = settle_draft(draft, (&lines, in_step), scroll, inner);
         detail_paint::paint(&lines, fits, inner, scroll, buf);
         let buttons = detail_comments::one_add_button(buttons, inner, scroll, buf);
+        // Spike: the thumbnails, cut to what of them is on screen.
+        if let Some(at) = attachments.filter(|_| in_step) {
+            let top = i16::try_from(at as i64 - scroll as i64).unwrap_or(i16::MAX);
+            crate::tui::spike_attachments::render(self.task.id, inner, top, buf);
+        }
         // A scrollbar on the frame keeps the right margin, a cell between it and the boxes.
         let right = framed && total <= height;
         let edges = on_screen_lines(&lines, edges, in_step, inner.width);

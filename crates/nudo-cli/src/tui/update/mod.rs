@@ -43,13 +43,35 @@ pub(super) fn update(app: &mut App, msg: Msg) -> Option<Effect> {
 
 fn apply(app: &mut App, msg: Msg) -> Option<Effect> {
     match msg {
+        Msg::Key(key) if is_paste_image(app, key) => {
+            if let Some(task) = app.open_task().map(|t| t.id) {
+                crate::tui::spike_attachments::paste(task);
+            }
+            None
+        }
         Msg::Key(key) => on_key(app, key),
         Msg::Mouse(event, now) => on_mouse(app, event, now),
         Msg::Paste(text) => {
+            // Spike: a pasted path to an image, with a task open and nothing over the panels.
+            if matches!(app.modal(), crate::tui::app::Modal::None)
+                && let Some(task) = app.open_task().map(|t| t.id)
+                && crate::tui::spike_attachments::paste_path(task, &text)
+            {
+                return None;
+            }
             modal::paste(app, &text);
             None
         }
     }
+}
+
+/// Spike: Ctrl+V with a task open and nothing over the panels pastes an image into it.
+fn is_paste_image(app: &App, key: KeyEvent) -> bool {
+    use crossterm::event::{KeyCode, KeyModifiers};
+    key.code == KeyCode::Char('v')
+        && key.modifiers == KeyModifiers::CONTROL
+        && matches!(app.modal(), crate::tui::app::Modal::None)
+        && app.open_task().is_some()
 }
 
 /// A key ends the text selected with the mouse, and the detail follows the selection after

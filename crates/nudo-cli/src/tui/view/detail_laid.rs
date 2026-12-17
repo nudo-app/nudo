@@ -11,7 +11,7 @@ use super::detail_labels::{self, LabelSpot};
 use super::detail_margin::{Edge, tab_edges};
 use super::detail_paint;
 use super::detail_question;
-use super::detail_section::SECTION_LEAD;
+use super::detail_section::{SECTION_LEAD, section_header};
 use super::detail_table::{HeaderTable, is_boxed};
 use super::hyperlink::{self, Hyperlink};
 use crate::tui::app::DetailItem;
@@ -34,6 +34,8 @@ pub(super) struct Laid {
     pub edges: Vec<(usize, Edge)>,
     /// The draft of a new subtask: its first line and how it was laid out.
     pub draft: Option<(usize, DraftLayout)>,
+    /// Spike: the first line of the row of pasted images, if the task has any.
+    pub attachments: Option<usize>,
 }
 
 impl DetailPane<'_> {
@@ -93,6 +95,8 @@ impl DetailPane<'_> {
         lines.extend(header);
         ids.extend(header_ids);
         ids.resize(lines.len(), None);
+        let attachments = self.attachment_lines(&mut lines, &mut edges, width);
+        ids.resize(lines.len(), None);
         let subtasks_at = lines.len();
         let subtasks = self.subtask_section(subtasks_at, width, height);
         edges.extend(subtasks.edges);
@@ -145,6 +149,29 @@ impl DetailPane<'_> {
             hyperlinks,
             edges,
             draft: subtasks.draft,
+            attachments,
         }
+    }
+
+    /// Spike: the attachments section under the table, with blank rows the thumbnails are
+    /// drawn over; the first of those rows.
+    fn attachment_lines(
+        &self,
+        lines: &mut Vec<DetailLine>,
+        edges: &mut Vec<(usize, Edge)>,
+        width: usize,
+    ) -> Option<usize> {
+        let count = crate::tui::spike_attachments::count(self.task.id);
+        if count == 0 {
+            return None;
+        }
+        lines.extend((0..SECTION_LEAD).map(|_| (Line::raw(""), Join::Layout)));
+        edges.extend(tab_edges(lines.len(), width));
+        let header = section_header(&fl!("tui-attachments"), &count.to_string(), None, width, self.theme);
+        lines.extend(header.lines);
+        let at = lines.len();
+        let rows = crate::tui::spike_attachments::THUMB_HEIGHT;
+        lines.extend((0..rows).map(|_| (Line::raw(""), Join::Layout)));
+        Some(at)
     }
 }

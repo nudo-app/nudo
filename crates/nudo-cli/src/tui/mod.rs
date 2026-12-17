@@ -4,6 +4,7 @@ mod app;
 mod components;
 mod runtime;
 mod shared;
+mod spike_attachments;
 mod update;
 mod view;
 
@@ -99,6 +100,7 @@ pub fn run(
             )));
         }
     };
+    spike_attachments::init();
     let _paste = BracketedPaste::enable();
     let _focus = FocusReports::enable();
     let keyboard = KeyboardEnhancement::enable();

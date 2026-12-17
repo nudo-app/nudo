@@ -522,6 +522,7 @@ tui-link-state-merged = fusionado
 tui-link-state-deleted = eliminado
 tui-subtasks = Subtareas
 tui-notes = Notas
+tui-attachments = Adjuntos
 tui-notes-empty = Aún no hay notas. Pulsa n para escribir.
 tui-comments = Comentarios
 tui-comment-button = + comentario
