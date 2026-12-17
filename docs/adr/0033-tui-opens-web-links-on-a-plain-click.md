@@ -1,6 +1,6 @@
 # 0033. The TUI opens web, mail and file links on a plain click
 
-- Status: Accepted; amends 0032; amended by [0108](0108-the-factory-view-switches-with-f-and-links-are-chosen-with-brackets.md) and [0156](0156-nudo-on-windows.md) (§2 opener on Windows)
+- Status: Accepted; amends 0032; amended by [0156](0156-nudo-on-windows.md) (§2 opener on Windows)
 - Date: 2026-11-13
 
 ## Context

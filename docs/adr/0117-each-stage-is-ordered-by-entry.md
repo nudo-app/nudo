@@ -1,11 +1,11 @@
 # 0117. Each stage of the factory view is ordered by entry
 
-- Status: Accepted; amends [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md); amended by [0120](0120-j-and-k-reorder-and-only-the-arrows-move.md)
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
 
-[0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) leaves the tasks of each stage section in the server's order (`position`, the one of `nudo reorder`). The task that matters most in a stage is the one that just got there, and nothing records when that was: `updated_at` changes with any edit, and a question moves a task to `needs-input` as one change among others.
+0097 (pruned) leaves the tasks of each stage section in the server's order (`position`, the one of `nudo reorder`). The task that matters most in a stage is the one that just got there, and nothing records when that was: `updated_at` changes with any edit, and a question moves a task to `needs-input` as one change among others.
 
 ## Decision
 

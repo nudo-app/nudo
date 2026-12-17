@@ -1,11 +1,11 @@
 # 0114. A task with open questions can lose its stage
 
-- Status: Accepted; amends [0083](0083-o-sends-a-ready-task-back-to-open.md) and [0103](0103-a-question-holds-its-task-in-needs-input.md); amended by [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md)
+- Status: Accepted; amends [0103](0103-a-question-holds-its-task-in-needs-input.md); amended by [0136](0136-closing-the-last-open-question-sends-the-task-to-open.md)
 - Date: 2026-12-11
 
 ## Context
 
-A task in `needs-input` could not leave the factory ([0103](0103-a-question-holds-its-task-in-needs-input.md), point 4): the server refused any other stage, `null` included, while a question was open, and the TUI's `o` did nothing there ([0083](0083-o-sends-a-ready-task-back-to-open.md)). When the answer is complex and the user wants to leave it for later, the only way out was completing the task.
+A task in `needs-input` could not leave the factory ([0103](0103-a-question-holds-its-task-in-needs-input.md), point 4): the server refused any other stage, `null` included, while a question was open, and the TUI's `o` did nothing there (0083 (pruned)). When the answer is complex and the user wants to leave it for later, the only way out was completing the task.
 
 ## Decision
 

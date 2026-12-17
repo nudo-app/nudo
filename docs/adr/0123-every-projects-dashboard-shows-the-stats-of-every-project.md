@@ -1,11 +1,11 @@
 # 0123. Every project's dashboard shows the stats of every project
 
-- Status: Accepted; amended by [0168](0168-the-dashboard-has-no-about-tab.md); amends [0119](0119-today-upcoming-and-all-open-every-projects-dashboard.md) and extends [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md)
+- Status: Accepted; extends [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md)
 - Date: 2026-12-11
 
 ## Context
 
-[0119](0119-today-upcoming-and-all-open-every-projects-dashboard.md) §3 left the Stats tab out of the dashboard that Today, Upcoming and All open, "until the server can give the completions of every project". [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md) defines only `GET /projects/{id}/completions`.
+0119 (pruned) §3 left the Stats tab out of the dashboard that Today, Upcoming and All open, "until the server can give the completions of every project". [0088](0088-a-projects-completions-arrive-in-utc-quarter-hours.md) defines only `GET /projects/{id}/completions`.
 
 ## Decision
 

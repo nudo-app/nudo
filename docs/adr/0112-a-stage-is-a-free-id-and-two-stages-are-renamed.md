@@ -1,6 +1,6 @@
 # 0112. A stage is a free id, `refinement` and `wip` are renamed, and `ci` goes
 
-- Status: Accepted; supersedes [0073](0073-the-theme-says-which-stages-blink.md); amends [0072](0072-a-task-has-a-stage.md) §1-3 and §7, [0082](0082-the-grooming-stage-is-called-refinement.md) §1, §2, §4 and §5, [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) §2, [0099](0099-a-completed-task-keeps-the-stage-it-had.md) §3 and [0106](0106-blink-and-the-stage-pill-are-not-settings.md) §1; amended by [0126](0126-the-preparing-stage-is-called-planning.md), [0137](0137-a-stages-colour-can-be-a-tone-or-a-role-of-the-theme.md) and [2026-12-17-open-is-always-the-first-stage](2026-12-17-open-is-always-the-first-stage.md) (§2)
+- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md) §1-3 and §7, [0082](0082-the-grooming-stage-is-called-refinement.md) §1, §2, §4 and §5 and [0099](0099-a-completed-task-keeps-the-stage-it-had.md) §3; amended by [0126](0126-the-preparing-stage-is-called-planning.md), [0137](0137-a-stages-colour-can-be-a-tone-or-a-role-of-the-theme.md) and [2026-12-17-open-is-always-the-first-stage](2026-12-17-open-is-always-the-first-stage.md) (§2)
 - Date: 2026-12-11
 
 ## Context

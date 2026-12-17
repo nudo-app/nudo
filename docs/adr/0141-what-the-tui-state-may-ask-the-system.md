@@ -1,6 +1,6 @@
 # 0141. What the TUI's state may ask the system
 
-- Status: Accepted; amends [0035](0035-tui-role-folders-are-layers.md) §2 and [0080](0080-local-paths-that-exist-are-file-links.md) §5
+- Status: Accepted; amends [0035](0035-tui-role-folders-are-layers.md) §2
 - Date: 2026-12-12
 
 ## Context
@@ -8,7 +8,7 @@
 [0035](0035-tui-role-folders-are-layers.md) §2 says that only `runtime/` talks to the outside world, and lists what that is: `crate::client`, `ureq`, `std::fs`, `std::process` and `std::net`. The list left out two things the TUI did from outside `runtime/`:
 
 - It read the environment (`std::env`) and asked the terminal for its colours (`terminal_colorsaurus`) from `shared/theme.rs`, a leaf of the layers.
-- It asked the disk about a path with methods (`canonicalize`, `exists`, `metadata`…) that need no `std::fs` path in the source, so the scanner did not see them: `App::resolve_local_paths` ([0080](0080-local-paths-that-exist-are-file-links.md) §5) calls `canonicalize` from `app/`.
+- It asked the disk about a path with methods (`canonicalize`, `exists`, `metadata`…) that need no `std::fs` path in the source, so the scanner did not see them: `App::resolve_local_paths` (0080 (pruned) §5) calls `canonicalize` from `app/`.
 
 So the rule said something the layer test could not hold to.
 

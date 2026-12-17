@@ -1,6 +1,6 @@
 # 0161. The TUI says when a newer version exists
 
-- Status: Accepted, amended by 0163 and 0167
+- Status: Accepted, amended by 0167
 - Date: 2026-12-15
 
 ## Context

@@ -1,11 +1,11 @@
 # 0099. A completed task keeps the stage it had
 
-- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md) and [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md); amended by [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md) and [0131](0131-the-factory-views-completed-section-follows-c.md)
+- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md); amended by [0112](0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md)
 - Date: 2026-12-09
 
 ## Context
 
-Completing a task clears its stage ([0072](0072-a-task-has-a-stage.md), point 4), so once it is done nothing says whether it was finished by the factory or by hand. The factory view of [0097](0097-the-list-has-a-factory-view-grouped-by-stage.md) could not show what the factory just finished, and the day's work vanished from it the moment a task was completed.
+Completing a task clears its stage ([0072](0072-a-task-has-a-stage.md), point 4), so once it is done nothing says whether it was finished by the factory or by hand. The factory view of 0097 (pruned) could not show what the factory just finished, and the day's work vanished from it the moment a task was completed.
 
 ## Decision
 

@@ -1,11 +1,11 @@
 # 0104. A link can have a name that the detail shows instead of its short reference
 
-- Status: Accepted; amends [0046](0046-the-detail-shows-remote-links-as-short-references.md) and [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md)
+- Status: Accepted; amends [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md)
 - Date: 2026-12-09
 
 ## Context
 
-[0046](0046-the-detail-shows-remote-links-as-short-references.md) point 1 and [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md) point 9 make the detail show a short reference derived from the URL. For a web link whose URL names the item in the query (`https://tool.example.com/inbox?repo=app&detailId=8536647b-ad35-459b-8489-2793e0cd290e`) that reference is long and unreadable (`inbox?repo=app&detailId=8536647b-…`), and it cannot be fixed from the URL: the fragment is not part of a link's identity (0094 point 2), so adding `#8536647b` changes nothing.
+0046 (pruned) point 1 and [0094](0094-remote-links-known-forges-any-url-shared-by-tasks.md) point 9 make the detail show a short reference derived from the URL. For a web link whose URL names the item in the query (`https://tool.example.com/inbox?repo=app&detailId=8536647b-ad35-459b-8489-2793e0cd290e`) that reference is long and unreadable (`inbox?repo=app&detailId=8536647b-…`), and it cannot be fixed from the URL: the fragment is not part of a link's identity (0094 point 2), so adding `#8536647b` changes nothing.
 
 ## Decision
 
