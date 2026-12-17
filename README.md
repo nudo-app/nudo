@@ -1,5 +1,5 @@
-<img src="art/banner-light.svg#gh-light-mode-only" alt="nudo: task management for people, agents and software factories. CLI, terminal UI, AI agents, self-hosted, mobile app soon.">
-<img src="art/banner.svg#gh-dark-mode-only" alt="nudo: task management for people, agents and software factories. CLI, terminal UI, AI agents, self-hosted, mobile app soon.">
+<img src="https://raw.githubusercontent.com/nudo-app/nudo/main/art/banner-light.svg#gh-light-mode-only" alt="nudo: task management for people, agents and software factories. CLI, terminal UI, AI agents, self-hosted, mobile app soon.">
+<img src="https://raw.githubusercontent.com/nudo-app/nudo/main/art/banner.svg#gh-dark-mode-only" alt="nudo: task management for people, agents and software factories. CLI, terminal UI, AI agents, self-hosted, mobile app soon.">
 
 <p align="center">
   <a href="https://github.com/nudo-app/nudo/actions/workflows/ci.yml"><img src="https://github.com/nudo-app/nudo/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
@@ -10,7 +10,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
 </p>
 
-![The nudo terminal UI: the factory view, a task with notes and comments, and the layout narrowing to one panel](docs/demo.gif)
+![The nudo terminal UI: the factory view, a task with notes and comments, and the layout narrowing to one panel](https://raw.githubusercontent.com/nudo-app/nudo/main/docs/demo.gif)
 
 ## Why nudo
 
@@ -58,8 +58,8 @@ Start on your laptop, no setup. Add your own server to share tasks across machin
 
 ## Choose how to use it
 
-<img src="docs/modes-light.svg#gh-light-mode-only" alt="Local: you and your agents talk to nudod on 127.0.0.1, which keeps nudo.db and its backups on your laptop. Remote server: your laptop, desktop and, soon, your phone reach nudod on your own server over Tailscale or HTTPS.">
-<img src="docs/modes.svg#gh-dark-mode-only" alt="Local: you and your agents talk to nudod on 127.0.0.1, which keeps nudo.db and its backups on your laptop. Remote server: your laptop, desktop and, soon, your phone reach nudod on your own server over Tailscale or HTTPS.">
+<img src="https://raw.githubusercontent.com/nudo-app/nudo/main/docs/modes-light.svg#gh-light-mode-only" alt="Local: you and your agents talk to nudod on 127.0.0.1, which keeps nudo.db and its backups on your laptop. Remote server: your laptop, desktop and, soon, your phone reach nudod on your own server over Tailscale or HTTPS.">
+<img src="https://raw.githubusercontent.com/nudo-app/nudo/main/docs/modes.svg#gh-dark-mode-only" alt="Local: you and your agents talk to nudod on 127.0.0.1, which keeps nudo.db and its backups on your laptop. Remote server: your laptop, desktop and, soon, your phone reach nudod on your own server over Tailscale or HTTPS.">
 
 You can start local and move to a server later. More in [where your data lives](docs/configuration.md#where-files-live) and [Use a remote server](#use-a-remote-server).
 
