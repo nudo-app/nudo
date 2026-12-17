@@ -1012,6 +1012,7 @@ cli-stage-init-already = ce projet a déjà des étapes en plus de open et needs
 cli-stage-exists = le projet a déjà une étape '{ $id }'
 cli-stage-edit-nothing = rien à modifier : passez --name, --color, --color-light ou --blink (ou leurs formes --no-)
 cli-stage-mv-itself = une étape ne peut pas être placée à côté d'elle-même ('{ $id }')
+cli-stage-open-first = l'étape 'open' est toujours la première
 cli-hint-stage-not-in-project = voyez les étapes du projet avec `nudo stage ls` ; configurez une usine avec `nudo stage init` ou `nudo stage add <id>`
 cli-hint-stage-in-use = indiquez où vont ses tâches avec `--to <étape>`, ou `--to none` pour les laisser sans étape
 error-stage-not-in-project = '{ $stage }' n'est pas une étape de ce projet (ses étapes : { $valid })

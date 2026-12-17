@@ -1024,6 +1024,7 @@ cli-stage-init-already = у проекта уже есть этапы помим
 cli-stage-exists = в проекте уже есть этап «{ $id }»
 cli-stage-edit-nothing = нечего менять: укажите --name, --color, --color-light или --blink (или их формы --no-)
 cli-stage-mv-itself = этап нельзя поставить рядом с самим собой («{ $id }»)
+cli-stage-open-first = этап «open» всегда идёт первым
 cli-hint-stage-not-in-project = этапы проекта показывает `nudo stage ls`; фабрику настраивают `nudo stage init` или `nudo stage add <id>`
 cli-hint-stage-in-use = укажите, куда перейдут его задачи, через `--to <этап>`, или `--to none`, чтобы оставить их без этапа
 error-stage-not-in-project = «{ $stage }» не является этапом этого проекта (его этапы: { $valid })

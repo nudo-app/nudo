@@ -964,6 +964,7 @@ cli-stage-init-already = 此项目除 open 和 needs-input 外已有其他阶段
 cli-stage-exists = 项目已有阶段“{ $id }”
 cli-stage-edit-nothing = 没有要更改的内容：请传入 --name、--color、--color-light 或 --blink（或它们的 --no- 形式）
 cli-stage-mv-itself = 阶段不能放在它自己旁边（“{ $id }”）
+cli-stage-open-first = 阶段 'open' 始终排在第一位
 cli-hint-stage-not-in-project = 用 `nudo stage ls` 查看项目的阶段；用 `nudo stage init` 或 `nudo stage add <id>` 设置工厂
 cli-hint-stage-in-use = 用 `--to <阶段>` 指定其任务的去向，或用 `--to none` 让它们不属于任何阶段
 error-stage-not-in-project = “{ $stage }”不是此项目的阶段（其阶段：{ $valid }）

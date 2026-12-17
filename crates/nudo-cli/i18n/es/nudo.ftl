@@ -1012,6 +1012,7 @@ cli-stage-init-already = este proyecto ya tiene etapas además de open y needs-i
 cli-stage-exists = el proyecto ya tiene una etapa '{ $id }'
 cli-stage-edit-nothing = nada que cambiar: pasa --name, --color, --color-light o --blink (o sus formas --no-)
 cli-stage-mv-itself = una etapa no puede colocarse junto a sí misma ('{ $id }')
+cli-stage-open-first = la etapa 'open' va siempre la primera
 cli-hint-stage-not-in-project = mira las etapas del proyecto con `nudo stage ls`; crea una fábrica con `nudo stage init` o `nudo stage add <id>`
 cli-hint-stage-in-use = indica adónde van sus tareas con `--to <etapa>`, o `--to none` para dejarlas sin etapa
 error-stage-not-in-project = '{ $stage }' no es una etapa de este proyecto (sus etapas: { $valid })

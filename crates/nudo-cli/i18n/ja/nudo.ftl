@@ -964,6 +964,7 @@ cli-stage-init-already = このプロジェクトには open と needs-input 以
 cli-stage-exists = プロジェクトにはすでにステージ '{ $id }' があります
 cli-stage-edit-nothing = 変更する内容がありません：--name、--color、--color-light、--blink（または --no- 形式）を指定してください
 cli-stage-mv-itself = ステージを自分自身の隣に置くことはできません（'{ $id }'）
+cli-stage-open-first = ステージ 'open' は常に先頭です
 cli-hint-stage-not-in-project = プロジェクトのステージは `nudo stage ls` で確認できます。ファクトリーは `nudo stage init` または `nudo stage add <id>` で設定します
 cli-hint-stage-in-use = タスクの移動先を `--to <ステージ>` で指定するか、`--to none` でステージなしにしてください
 error-stage-not-in-project = '{ $stage }' はこのプロジェクトのステージではありません（ステージ：{ $valid }）

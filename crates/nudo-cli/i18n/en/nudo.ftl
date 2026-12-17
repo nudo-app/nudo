@@ -1972,6 +1972,8 @@ cli-stage-exists = the project already has a stage '{ $id }'
 cli-stage-edit-nothing = nothing to change: pass --name, --color, --color-light or --blink (or their --no- forms)
 # Error of `nudo stage mv`; `$id` is the stage's id.
 cli-stage-mv-itself = a stage can't be placed next to itself ('{ $id }')
+# Error of `nudo stage mv` and `nudo stage add`: `open` can't be moved nor have a stage put before it.
+cli-stage-open-first = the stage 'open' always goes first
 # Hint after a stage that the project does not have. Names commands the user can type.
 cli-hint-stage-not-in-project = see the project's stages with `nudo stage ls`; set up a factory with `nudo stage init` or `nudo stage add <id>`
 # Hint after deleting a stage that still has tasks. `--to <stage>` and `--to none` are an

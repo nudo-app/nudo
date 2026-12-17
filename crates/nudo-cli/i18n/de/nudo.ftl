@@ -1002,6 +1002,7 @@ cli-stage-init-already = dieses Projekt hat bereits Phasen außer open und needs
 cli-stage-exists = das Projekt hat bereits eine Phase '{ $id }'
 cli-stage-edit-nothing = nichts zu ändern: gib --name, --color, --color-light oder --blink an (oder ihre --no--Formen)
 cli-stage-mv-itself = eine Phase kann nicht neben sich selbst platziert werden ('{ $id }')
+cli-stage-open-first = die Phase 'open' steht immer an erster Stelle
 cli-hint-stage-not-in-project = zeige die Phasen des Projekts mit `nudo stage ls`; richte eine Fabrik mit `nudo stage init` oder `nudo stage add <id>` ein
 cli-hint-stage-in-use = gib mit `--to <Phase>` an, wohin ihre Aufgaben gehen, oder mit `--to none`, um sie ohne Phase zu lassen
 error-stage-not-in-project = '{ $stage }' ist keine Phase dieses Projekts (seine Phasen: { $valid })
