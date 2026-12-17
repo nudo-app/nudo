@@ -2,7 +2,35 @@
 
 This page is for people who use coding agents (any that can run shell commands and load skills) and want them to groom and implement their nudo tasks.
 
-A software factory can be simple or extremely complex, and no two teams build it the same way. That is why nudo does not commit to automating software factories: it is the state machine for them. It keeps each task's stage, its comments and its questions, and tells you and your agents who has the task now. What happens inside each stage is up to your skills. The only skill nudo bundles is `nudo`, which teaches an agent the CLI (see [AI agents](../README.md#ai-agents) in the README). The two skills below are examples to adapt, not something nudo ships; change the steps to fit your agent, your forge and your habits.
+A software factory can be simple or extremely complex, and no two teams build it the same way. That is why nudo does not commit to automating software factories: it is the state machine for them. It keeps each task's stage, its comments and its questions, and tells you and your agents who has the task now. What happens inside each stage is up to your skills. The only skill nudo bundles is `nudo`, which teaches an agent the CLI (see [The nudo skill](#the-nudo-skill)). The two skills below are examples to adapt, not something nudo ships; change the steps to fit your agent, your forge and your habits.
+
+## The nudo skill
+
+The nudo skill teaches an agent to manage your tasks through the CLI ("add a task: ...", "what's pending here?"). The `nudo` binary carries it and writes it to its data folder every time it runs, so it is always the version of your binary. `nudo skill path` prints where it is; link that folder once into your agent's skills. For Claude Code on macOS and Linux:
+
+```sh
+ln -s "$(nudo skill path)" ~/.claude/skills/nudo
+```
+
+On Windows, a junction (no admin rights needed):
+
+```powershell
+New-Item -ItemType Junction -Path "$HOME\.claude\skills\nudo" -Target (nudo skill path)
+```
+
+After you update nudo, its first run leaves the new skill there and the link is up to date by itself.
+
+As an alternative, [`npx skills`](https://github.com/vercel-labs/skills) installs it from this repository into every agent it detects (add `-a claude-code` for just one):
+
+```sh
+npx skills add nudo-app/nudo --skill nudo -g
+```
+
+This follows `main`, not your installed version; for the skill that matches your nudo, use `nudo skill path`.
+
+To work on the skill itself, link the checkout instead: `ln -s "$PWD/skills/nudo" ~/.claude/skills/nudo` ([`skills/nudo/SKILL.md`](../skills/nudo/SKILL.md) is a copy of `crates/nudo-cli/skill/SKILL.md`; a test keeps them equal).
+
+Any agent can follow the same rules: use `nudo ... --json` from the project directory and never touch the database directly.
 
 ## What nudo gives you
 

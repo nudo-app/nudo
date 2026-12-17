@@ -2,7 +2,7 @@
 
 ## Build from source
 
-Install Rust and the two binaries as the [README](../README.md#install) says. To build and run the working copy:
+Install Rust and the two binaries as [Install](install.md#cargo-install) says. To build and run the working copy:
 
 ```sh
 cargo build               # binaries in target/debug/{nudo,nudod}
