@@ -125,6 +125,8 @@ pub enum ClickTarget {
     /// A cell of the open task's text, in the text's rows so that scrolling moves
     /// nothing: two clicks on the same one select the word there.
     Text { task: TaskId, at: Point },
+    /// A row of the dashboard's Factory tab.
+    Stage(StageId),
 }
 
 /// The rows were rebuilt: the selection may be on another task. Only this module makes

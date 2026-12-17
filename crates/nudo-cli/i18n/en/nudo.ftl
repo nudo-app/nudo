@@ -1972,6 +1972,8 @@ cli-stage-exists = the project already has a stage '{ $id }'
 cli-stage-edit-nothing = nothing to change: pass --name, --color, --color-light or --blink (or their --no- forms)
 # Error of `nudo stage mv`; `$id` is the stage's id.
 cli-stage-mv-itself = a stage can't be placed next to itself ('{ $id }')
+# Error of `nudo stage mv` and `nudo stage add`: `open` can't be moved nor have a stage put before it.
+cli-stage-open-first = the stage 'open' always goes first
 # Hint after a stage that the project does not have. Names commands the user can type.
 cli-hint-stage-not-in-project = see the project's stages with `nudo stage ls`; set up a factory with `nudo stage init` or `nudo stage add <id>`
 # Hint after deleting a stage that still has tasks. `--to <stage>` and `--to none` are an
@@ -2016,8 +2018,6 @@ tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 # Centered in the Factory tab when the server is too old to configure stages. `nudod` stays.
 tui-factory-unsupported = The server cannot configure stages; update nudod
-# Said after the name of a stage whose mark blinks.
-tui-factory-blink = blinks
 # Footer error when a mandatory stage is renamed or deleted in the Factory tab; `$name` is its
 # name, in quotes.
 tui-factory-mandatory = “{ $name }” is mandatory: every project has it
@@ -2062,7 +2062,7 @@ tui-prompt-new-stage-hint = its id: lowercase letters, digits and hyphens
 tui-dashboard-hint-rename = rename
 # Footer hint on `b` in the Factory tab: make the stage's mark blink or stop.
 # Fits: 15 cells.
-tui-dashboard-hint-blink = blink
+tui-dashboard-hint-animate = animate
 # Footer hint on `c` in the Factory tab: choose the stage's colour.
 # Fits: 15 cells.
 tui-dashboard-hint-color = colour

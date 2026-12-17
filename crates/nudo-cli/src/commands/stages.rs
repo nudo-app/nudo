@@ -64,8 +64,11 @@ fn position(stages: &[StageDef], id: StageId) -> Result<usize> {
         .ok_or_else(|| not_in_project(id, stages))
 }
 
-/// Puts `def` in `stages` at `place`.
+/// Puts `def` in `stages` at `place`; nothing goes before `open` (ADR 2026-12-17).
 fn insert(stages: &mut Vec<StageDef>, def: StageDef, place: Place) -> Result<()> {
+    if matches!(place, Place::Before(anchor) if anchor == StageId::OPEN) {
+        return Err(Error::Invalid(fl!("cli-stage-open-first")));
+    }
     let at = match place {
         Place::End => stages.len(),
         Place::After(id) => position(stages, id)? + 1,
@@ -79,6 +82,9 @@ fn insert(stages: &mut Vec<StageDef>, def: StageDef, place: Place) -> Result<()>
 fn moved(stages: &[StageDef], id: StageId, place: Place) -> Result<Vec<StageDef>> {
     let mut rest = stages.to_vec();
     let def = rest.remove(position(stages, id)?);
+    if id == StageId::OPEN {
+        return Err(Error::Invalid(fl!("cli-stage-open-first")));
+    }
     if matches!(place, Place::After(anchor) | Place::Before(anchor) if anchor == id) {
         return Err(Error::Invalid(fl!("cli-stage-mv-itself", id = id.as_str())));
     }
@@ -360,13 +366,13 @@ mod tests {
         let def = |id: &str| new_stage(&add_args(id), &[]);
         insert(&mut list, def("qa"), Place::End).unwrap();
         insert(&mut list, def("a"), Place::After(StageId::OPEN)).unwrap();
-        insert(&mut list, def("b"), Place::Before(StageId::OPEN)).unwrap();
+        insert(&mut list, def("b"), Place::Before(StageId::NEEDS_INPUT)).unwrap();
         assert_eq!(
             ids(&list),
             [
-                "b",
                 "open",
                 "a",
+                "b",
                 "needs-input",
                 "planning",
                 "ready",
@@ -388,22 +394,44 @@ mod tests {
         let list = all();
         let moved_to = |id, place| ids_owned(&moved(&list, id, place).unwrap());
         assert_eq!(
-            moved_to(StageId::OPEN, Place::After(StageId::ON_REVIEW)),
+            moved_to(StageId::NEEDS_INPUT, Place::After(StageId::ON_REVIEW)),
             [
-                "needs-input",
+                "open",
                 "planning",
                 "ready",
                 "in-progress",
                 "on-review",
-                "open"
+                "needs-input"
             ]
         );
         assert_eq!(
-            moved_to(StageId::ON_REVIEW, Place::Before(StageId::OPEN))[0],
-            "on-review"
+            moved_to(StageId::ON_REVIEW, Place::After(StageId::OPEN))[..2],
+            ["open", "on-review"]
         );
         assert!(moved(&list, StageId::OPEN, Place::After(StageId::OPEN)).is_err());
         assert!(moved(&list, StageId::parse("zzz").unwrap(), Place::End).is_err());
+    }
+
+    #[test]
+    fn open_stays_first() {
+        let list = all();
+        let invalid = |result: Result<Vec<StageDef>>| result.unwrap_err().code() == "invalid";
+        assert!(invalid(moved(&list, StageId::OPEN, Place::End)));
+        assert!(invalid(moved(
+            &list,
+            StageId::OPEN,
+            Place::After(StageId::READY)
+        )));
+        assert!(invalid(moved(
+            &list,
+            StageId::ON_REVIEW,
+            Place::Before(StageId::OPEN)
+        )));
+        let mut stages = list.clone();
+        let def = new_stage(&add_args("c"), &[]);
+        let err = insert(&mut stages, def, Place::Before(StageId::OPEN));
+        assert_eq!(err.unwrap_err().code(), "invalid");
+        assert_eq!(stages, list);
     }
 
     fn ids_owned(stages: &[StageDef]) -> Vec<String> {

@@ -1,7 +1,7 @@
 //! The body of the dashboard's Factory tab: the project's stages, one row each, and, while it
 //! has none besides the mandatory ones, what the factory is and the template that sets it up.
 
-use nudo_core::model::StageDef;
+use nudo_core::model::{StageDef, StageId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
@@ -23,12 +23,13 @@ const GAP: usize = 2;
 
 /// One stage as the tab draws it.
 pub(in crate::tui) struct Row {
+    /// The stage, for a click to say which one it is on.
+    stage: StageId,
     /// The colour of its mark and name.
     style: Style,
     name: String,
-    /// The id, dimmed after the name, when the stage has a name of its own.
+    /// The id, dimmed in parentheses after the name, when the name shown is not the id.
     id: Option<String>,
-    blink: bool,
     /// `○` in place of `●`: the stage blinks and this frame is its off half.
     hollow: bool,
     /// How many open tasks it has.
@@ -97,11 +98,12 @@ pub(in crate::tui) fn body(app: &App) -> FactoryBody {
     let rows = (stages.iter())
         .map(|def| {
             let (style, blink) = theme.stage(Some(def));
+            let name = stage_label(def.id, Some(def));
             Row {
+                stage: def.id,
                 style,
-                name: stage_label(def.id, Some(def)),
-                id: def.name.as_ref().map(|_| def.id.to_string()),
-                blink,
+                id: (name != def.id.as_str()).then(|| def.id.to_string()),
+                name,
                 hollow: blink && off,
                 open: app.data().open_in_stage(project, def.id),
             }
@@ -121,27 +123,25 @@ pub(in crate::tui) fn body(app: &App) -> FactoryBody {
 }
 
 impl Row {
-    /// The row `width` columns wide: its mark and name, the id and the blink after them, and
-    /// the open tasks at the right edge.
+    /// The row `width` columns wide: its mark and name, the id in parentheses after them and
+    /// the open tasks at the right edge. The id is dropped before the name is cut.
     fn line(&self, width: usize, theme: Theme, selected: bool) -> Line<'static> {
         let count = fl!("tui-count-open", count = self.open);
         let room = width.saturating_sub(count.width() + GAP + 1);
+        let name_room = room.saturating_sub(2);
+        let id = (self.id.as_ref())
+            .map(|id| format!(" ({id})"))
+            .filter(|id| self.name.width() + id.width() <= name_room);
         let mut left = vec![Span::styled(
             format!(
                 "{} {}",
                 if self.hollow { "○" } else { "●" },
-                truncate(&self.name, room.saturating_sub(2))
+                truncate(&self.name, name_room)
             ),
             self.style,
         )];
-        if let Some(id) = &self.id {
-            left.push(Span::styled(format!("  {id}"), theme.dim()));
-        }
-        if self.blink {
-            left.push(Span::styled(
-                format!("  {}", fl!("tui-factory-blink")),
-                theme.dim(),
-            ));
+        if let Some(id) = id {
+            left.push(Span::styled(id, theme.dim()));
         }
         let used: usize = left.iter().map(Span::width).sum();
         let pad = width.saturating_sub(used + count.width());
@@ -157,6 +157,42 @@ impl Row {
 }
 
 impl FactoryBody {
+    /// Where the rows are once the body is drawn in `area`, with their stage: the ones the
+    /// room has, from the one that keeps the selection in view. The one place of that layout,
+    /// for drawing and for the mouse. The intro is the text over them, with its height.
+    pub(in crate::tui) fn row_places(&self, area: Rect) -> (Rect, Vec<(Rect, StageId)>) {
+        let Self::Stages {
+            intro,
+            rows,
+            selected,
+            ..
+        } = self
+        else {
+            return (Rect::default(), Vec::new());
+        };
+        let area = Rect {
+            x: area.x + MARGIN,
+            width: area.width.saturating_sub(2 * MARGIN),
+            ..area
+        };
+        let text = Paragraph::new(intro.clone()).wrap(Wrap { trim: false });
+        let height = to_u16(text.line_count(area.width)).min(area.height);
+        let [top, list] =
+            Layout::vertical([Constraint::Length(height), Constraint::Min(0)]).areas(area);
+        let room = usize::from(list.height);
+        let first = (selected + 1).saturating_sub(room);
+        let places = (rows.iter().skip(first).take(room))
+            .enumerate()
+            .map(|(y, row)| {
+                (
+                    Rect::new(list.x, list.y + to_u16(y), list.width, 1),
+                    row.stage,
+                )
+            })
+            .collect();
+        (top, places)
+    }
+
     pub(in crate::tui) fn render(&self, area: Rect, buf: &mut Buffer) {
         match self {
             Self::Message(text, theme) => centered_text(area, text.clone(), theme.dim(), buf),
@@ -166,25 +202,15 @@ impl FactoryBody {
                 selected,
                 theme,
             } => {
-                let area = Rect {
-                    x: area.x + MARGIN,
-                    width: area.width.saturating_sub(2 * MARGIN),
-                    ..area
-                };
-                let text = Paragraph::new(intro.clone()).wrap(Wrap { trim: false });
-                let height = to_u16(text.line_count(area.width)).min(area.height);
-                let [top, list] =
-                    Layout::vertical([Constraint::Length(height), Constraint::Min(0)]).areas(area);
-                text.render(top, buf);
-                // The rows the room has, from the one that keeps the selection in view.
-                let room = usize::from(list.height);
-                let first = (selected + 1).saturating_sub(room);
-                for (y, (at, row)) in (rows.iter().enumerate().skip(first).take(room))
-                    .enumerate()
-                    .map(|(y, pair)| (to_u16(y), pair))
-                {
-                    let line = row.line(usize::from(list.width), *theme, at == *selected);
-                    let place = Rect::new(list.x, list.y + y, list.width, 1);
+                let (top, places) = self.row_places(area);
+                Paragraph::new(intro.clone())
+                    .wrap(Wrap { trim: false })
+                    .render(top, buf);
+                for (place, stage) in places {
+                    let Some(at) = rows.iter().position(|row| row.stage == stage) else {
+                        continue;
+                    };
+                    let line = rows[at].line(usize::from(place.width), *theme, at == *selected);
                     line.render(place, buf);
                 }
             }

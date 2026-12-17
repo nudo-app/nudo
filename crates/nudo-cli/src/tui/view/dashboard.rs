@@ -1,6 +1,7 @@
 //! The project dashboard, which takes the place of the header and the panels: the project's
 //! title on top, the tabs under it and the body of the tab shown filling the rest.
 
+use nudo_core::model::StageId;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
@@ -238,6 +239,15 @@ impl Dashboard<'_> {
 }
 
 impl Dashboard<'_> {
+    /// Where each stage's row is once the dashboard is drawn in `area`, while the Factory tab
+    /// shows them.
+    pub(in crate::tui) fn factory_rows(&self, area: Rect) -> Vec<(Rect, StageId)> {
+        let Some(factory) = &self.props.factory else {
+            return Vec::new();
+        };
+        factory.row_places(Self::split(area).2).1
+    }
+
     /// Where the sample of the theme is once the dashboard is drawn in `area`, while the
     /// Settings tab shows one.
     pub(in crate::tui) fn preview_area(&self, area: Rect) -> Option<Rect> {
@@ -295,9 +305,9 @@ pub(in crate::tui) fn hints(tab: DashboardTab, on_server: bool) -> Vec<(&'static
     }
     if tab == DashboardTab::Factory {
         hints.push(("↑↓", fl!("tui-dashboard-hint-move")));
-        hints.push(("enter", fl!("tui-dashboard-hint-rename")));
+        hints.push(("e", fl!("tui-dashboard-hint-rename")));
         hints.push(("c", fl!("tui-dashboard-hint-color")));
-        hints.push(("b", fl!("tui-dashboard-hint-blink")));
+        hints.push(("b", fl!("tui-dashboard-hint-animate")));
         hints.push(("a", fl!("tui-dashboard-hint-add")));
         hints.push(("j k", fl!("tui-dashboard-hint-reorder")));
         hints.push(("del", fl!("tui-dashboard-hint-delete")));

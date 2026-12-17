@@ -34,7 +34,9 @@ use ratatui::layout::{Position, Rect};
 use super::{Selected, list, modal, mouse_list};
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailLines, LinkTo, ListText, Point, Selection, TextPanel};
-use crate::tui::app::{App, ClickTarget, DetailItem, Focus, Modal, Row, Subtasks, View};
+use crate::tui::app::{
+    App, ClickTarget, DashboardTab, DetailItem, Focus, Modal, Row, Subtasks, View,
+};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::Action;
 
@@ -109,9 +111,10 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
 
 /// With the dashboard open and nothing over it, a press of the left button on the « before
 /// its title closes it, as `esc` does, and one on a tab, or on the `‹` or `›` beside them,
-/// shows that tab, which reloads when it is Stats with nothing to show yet. Anything else is
+/// shows that tab, which reloads when it is Stats with nothing to show yet. A press on a row
+/// of the Factory tab selects its stage, and a double one renames it. Anything else is
 /// ignored.
-pub(super) fn dashboard(app: &mut App, event: MouseEvent) -> Option<Effect> {
+pub(super) fn dashboard(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     if *app.modal() != Modal::None || event.kind != MouseEventKind::Down(MouseButton::Left) {
         return None;
     }
@@ -123,7 +126,12 @@ pub(super) fn dashboard(app: &mut App, event: MouseEvent) -> Option<Effect> {
     let tab = (app.frame_map().dashboard_tabs.iter())
         .find(|(area, _)| area.contains(at))
         .and_then(|&(_, tab)| app.dashboard().tabs().get(tab).copied());
-    let tab = tab?;
+    let Some(tab) = tab else {
+        if app.dashboard().tab() == DashboardTab::Factory {
+            super::dashboard::factory::press(app, at, now);
+        }
+        return None;
+    };
     app.set_dashboard_tab(tab);
     app.dashboard_needs_reload().then_some(Effect::Reload)
 }

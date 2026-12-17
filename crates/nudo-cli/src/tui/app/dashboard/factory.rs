@@ -45,12 +45,15 @@ pub fn added(stages: &[StageDef], after: StageId, id: StageId) -> Option<Vec<Sta
     Some(list)
 }
 
-/// The list with the stage `id` one place up (`up`) or down; the same list at its ends.
+/// The list with the stage `id` one place up (`up`) or down; the same list at its ends, and
+/// when it would move `open` or put another stage before it: `open` is always first
+/// (ADR 2026-12-17).
 pub fn moved(stages: &[StageDef], id: StageId, up: bool) -> Vec<StageDef> {
     let mut list = stages.to_vec();
     if let Some(at) = list.iter().position(|s| s.id == id) {
         let to = if up { at.checked_sub(1) } else { Some(at + 1) };
-        if let Some(to) = to.filter(|to| *to < list.len()) {
+        let to = to.filter(|to| *to < list.len());
+        if let Some(to) = to.filter(|to| id != StageId::OPEN && list[*to].id != StageId::OPEN) {
             list.swap(at, to);
         }
     }
@@ -200,14 +203,22 @@ mod tests {
     #[test]
     fn a_stage_moves_one_place_and_stays_at_the_ends() {
         let list = all();
-        assert_eq!(ids(&moved(&list, StageId::OPEN, true)), ids(&list));
+        assert_eq!(ids(&moved(&list, StageId::NEEDS_INPUT, true)), ids(&list));
         assert_eq!(ids(&moved(&list, StageId::ON_REVIEW, false)), ids(&list));
-        let down = moved(&list, StageId::OPEN, false);
-        assert_eq!(ids(&down)[..2], ["needs-input", "open"]);
+        let down = moved(&list, StageId::NEEDS_INPUT, false);
+        assert_eq!(ids(&down)[..3], ["open", "planning", "needs-input"]);
         let up = moved(&list, StageId::READY, true);
         assert_eq!(ids(&up)[2..4], ["ready", "planning"]);
         let gone = StageId::parse("zzz").unwrap();
         assert_eq!(moved(&list, gone, true), list);
+    }
+
+    #[test]
+    fn open_does_not_move_nor_does_a_stage_pass_it() {
+        let list = all();
+        assert_eq!(moved(&list, StageId::OPEN, false), list);
+        assert_eq!(moved(&list, StageId::OPEN, true), list);
+        assert_eq!(moved(&list, StageId::NEEDS_INPUT, true), list);
     }
 
     #[test]

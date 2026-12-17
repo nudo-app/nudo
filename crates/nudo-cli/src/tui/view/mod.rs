@@ -128,6 +128,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         map.dashboard_close = Some(dashboard.close_button(main));
         map.dashboard_tabs = dashboard.tab_buttons(main);
         preview = dashboard.preview_area(main);
+        map.factory_rows = dashboard.factory_rows(main);
         dashboard.render(main, frame.buffer_mut());
     } else {
         let [header_area, body] =

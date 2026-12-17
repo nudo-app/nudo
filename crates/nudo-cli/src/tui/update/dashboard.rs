@@ -1,5 +1,5 @@
 //! Keys while the project dashboard is open: the shell's (close, switch tab) and, for
-//! anything else, those of the tab shown. The mouse does not reach it (see `update::on_mouse`).
+//! anything else, those of the tab shown. The mouse reaches it only through `mouse::dashboard`: its close button, its tabs and, in the Factory tab, a click or a double click on a row.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
