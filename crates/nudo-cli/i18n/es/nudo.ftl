@@ -770,6 +770,8 @@ news-0-4-0-2-title = La fábrica es de cada proyecto
 news-0-4-0-2-body = La vista de fábrica y su botón de la cabecera solo aparecen dentro de un proyecto. Al entregar con `o` una tarea sin etapa a los agentes, en un proyecto con etapas pero sin fábrica, se ofrece configurarla.
 news-0-4-0-3-title = `-` adelanta la fecha un día
 news-0-4-0-3-body = `-` adelanta un día la fecha de vencimiento, lo contrario de `+`, aunque la tarea quede vencida. Para volver atrás, `-` pasa a `'`.
+news-0-4-1-1-title = `nudo uninstall` quita nudo
+news-0-4-1-1-body = `nudo uninstall` para el servidor local y quita nudo y nudod por la misma vía con la que se instalaron. Tus tareas se quedan salvo que añadas `--purge`; `--dry-run` enseña lo que haría.
 
 tui-versions-heading = Versiones
 tui-versions-hint = esc cerrar
