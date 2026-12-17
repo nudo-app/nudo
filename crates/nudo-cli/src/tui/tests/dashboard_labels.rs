@@ -89,7 +89,7 @@ fn a_project_without_labels_says_how_they_are_made() {
     f.app.set_labels(f.nudo, Vec::new());
     assert!(f.screen().contains("no labels"), "{}", f.screen());
     for code in [
-        KeyCode::Enter,
+        KeyCode::Char('e'),
         KeyCode::Char('c'),
         KeyCode::Backspace,
         KeyCode::Down,
@@ -112,11 +112,11 @@ fn the_arrows_move_the_selection_and_stop_at_the_ends() {
 }
 
 #[test]
-fn enter_renames_with_the_name_it_has_and_the_selection_follows_the_label() {
+fn e_renames_with_the_name_it_has_and_the_selection_follows_the_label() {
     let mut f = opened();
     f.press(KeyCode::Down);
     let ops = selected(&f).label;
-    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(f.press(KeyCode::Char('e')), None);
     let Modal::Input(input) = f.app.modal() else {
         panic!("the input, not {:?}", f.app.modal());
     };
@@ -150,12 +150,19 @@ fn enter_renames_with_the_name_it_has_and_the_selection_follows_the_label() {
 }
 
 #[test]
-fn an_empty_or_unchanged_name_sends_nothing() {
+fn enter_on_a_label_opens_nothing() {
     let mut f = opened();
-    f.press(KeyCode::Enter);
     assert_eq!(f.press(KeyCode::Enter), None);
     assert_eq!(*f.app.modal(), Modal::None);
-    f.press(KeyCode::Enter);
+}
+
+#[test]
+fn an_empty_or_unchanged_name_sends_nothing() {
+    let mut f = opened();
+    f.press(KeyCode::Char('e'));
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(*f.app.modal(), Modal::None);
+    f.press(KeyCode::Char('e'));
     for _ in 0..3 {
         f.press(KeyCode::Backspace);
     }
