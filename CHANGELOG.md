@@ -2,6 +2,12 @@
 
 The English copy of the release notes the TUI shows (`w`). A test keeps it identical to them; see [docs/release.md](docs/release.md).
 
+## v0.4.1
+
+**`nudo uninstall` takes nudo away**
+
+`nudo uninstall` stops the local server and removes nudo and nudod the way they were installed. Your tasks stay unless you add `--purge`; `--dry-run` shows what it would do.
+
 ## v0.4.0
 
 **Factory stages answer to the mouse and `e`**

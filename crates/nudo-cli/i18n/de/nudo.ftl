@@ -760,6 +760,8 @@ news-0-4-0-2-title = Die Fabrik gehört zu Projekten
 news-0-4-0-2-body = Die Fabrikansicht und ihre Schaltfläche in der Kopfzeile erscheinen nur innerhalb eines Projekts. Gibst du mit `o` eine Aufgabe ohne Phase an die Agenten ab, und das Projekt hat Phasen, aber keine Fabrik, wirst du gefragt, ob sie eingerichtet werden soll.
 news-0-4-0-3-title = `-` zieht die Fälligkeit um einen Tag vor
 news-0-4-0-3-body = `-` zieht die Fälligkeit um einen Tag vor, das Gegenstück zu `+`, auch wenn die Aufgabe dadurch überfällig wird. Zurück geht es jetzt mit `'` statt `-`.
+news-0-4-1-1-title = `nudo uninstall` entfernt nudo
+news-0-4-1-1-body = `nudo uninstall` stoppt den lokalen Server und entfernt nudo und nudod auf dem Weg, auf dem sie installiert wurden. Deine Aufgaben bleiben, außer du fügst `--purge` hinzu; `--dry-run` zeigt, was es tun würde.
 
 tui-versions-heading = Versionen
 tui-versions-hint = esc schließen

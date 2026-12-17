@@ -1443,6 +1443,10 @@ news-0-4-0-2-body = The factory view and its header button only appear inside a 
 news-0-4-0-3-title = `-` brings the due date forward
 # Release notes popup, version 0.4.0, note 3: the line or two under its title.
 news-0-4-0-3-body = `-` brings the due date forward one day, the counterpart of `+`, even if the task becomes overdue. Going back moves from `-` to `'`.
+# Release notes popup, version 0.4.1, note 1: the bold title of the change.
+news-0-4-1-1-title = `nudo uninstall` takes nudo away
+# Release notes popup, version 0.4.1, note 1: the line or two under its title.
+news-0-4-1-1-body = `nudo uninstall` stops the local server and removes nudo and nudod the way they were installed. Your tasks stay unless you add `--purge`; `--dry-run` shows what it would do.
 
 # Heading of the versions dialog, opened with `v` or from the header.
 tui-versions-heading = Versions

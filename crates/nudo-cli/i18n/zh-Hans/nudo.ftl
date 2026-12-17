@@ -722,6 +722,8 @@ news-0-4-0-2-title = 工厂属于项目
 news-0-4-0-2-body = 工厂视图及其标题栏按钮只在项目内显示。在有阶段但没有工厂的项目中，用 `o` 把没有阶段的任务交给代理时，会提示设置工厂。
 news-0-4-0-3-title = `-` 将截止日期提前一天
 news-0-4-0-3-body = `-` 将截止日期提前一天，与 `+` 相反，即使任务因此逾期也一样。返回操作由 `-` 改为 `'`。
+news-0-4-1-1-title = `nudo uninstall` 移除 nudo
+news-0-4-1-1-body = `nudo uninstall` 会停止本地服务器，并按安装时的方式移除 nudo 和 nudod。除非加上 `--purge`，你的任务会保留；`--dry-run` 会显示它将执行的操作。
 
 tui-versions-heading = 版本
 tui-versions-hint = esc 关闭

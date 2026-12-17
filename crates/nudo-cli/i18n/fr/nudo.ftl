@@ -770,6 +770,8 @@ news-0-4-0-2-title = L'usine appartient aux projets
 news-0-4-0-2-body = La vue usine et son bouton dans l'en-tête n'apparaissent que dans un projet. Confier avec `o` une tâche sans étape aux agents, dans un projet qui a des étapes mais pas d'usine, propose de la mettre en place.
 news-0-4-0-3-title = `-` avance l'échéance d'un jour
 news-0-4-0-3-body = `-` avance l'échéance d'un jour, à l'inverse de `+`, même si la tâche passe en retard. Pour revenir en arrière, `-` passe à `'`.
+news-0-4-1-1-title = `nudo uninstall` supprime nudo
+news-0-4-1-1-body = `nudo uninstall` arrête le serveur local et supprime nudo et nudod par la voie qui les a installés. Vos tâches restent, sauf si vous ajoutez `--purge` ; `--dry-run` montre ce qu'il ferait.
 
 tui-versions-heading = Versions
 tui-versions-hint = esc fermer

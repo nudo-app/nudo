@@ -34,6 +34,15 @@ pub struct Release {
 /// `CHANGELOG.md` with the English notes (ADR 0170).
 pub const RELEASES: &[Release] = &[
     Release {
+        version: "0.4.1",
+        notes: &[Note {
+            title_key: "news-0-4-1-1-title",
+            body_key: "news-0-4-1-1-body",
+            title: || fl!("news-0-4-1-1-title"),
+            body: || fl!("news-0-4-1-1-body"),
+        }],
+    },
+    Release {
         version: "0.4.0",
         notes: &[
             Note {
