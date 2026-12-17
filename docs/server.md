@@ -1,5 +1,35 @@
 # Running the server
 
+## Quick start: Docker and Tailscale
+
+A server lets several machines, and the agents on them, share the same tasks. `nudod` runs in Docker on a machine that stays on, and every other machine pairs with it.
+
+**1. Start it.** Follow [Run with Docker](#run-with-docker) and, in `.env`, set `NUDO_TOKEN` to the output of `openssl rand -hex 24`, and `NUDO_BIND` to the server's Tailscale IP (`tailscale ip -4`) so your other machines reach it. Then check it answers:
+
+```sh
+docker compose up -d
+curl http://<tailscale-ip>:7878/health     # {"status":"ok",...}
+```
+
+Without Tailscale, keep `NUDO_BIND=127.0.0.1` and put HTTPS in front, with Caddy or nginx: [docs/deploy.md](deploy.md). Never publish the plain HTTP port on a public address.
+
+**2. Bring your local tasks**, if you used nudo locally: follow [Move from local mode](#move-from-local-mode). Do it before pairing, because it replaces the server's database.
+
+**3. Pair each machine.** The server gives the code for the first one:
+
+```sh
+docker compose exec nudod /nudod device add laptop --url http://<tailscale-ip>:7878
+```
+
+On that machine, with `nudo` [installed](install.md), run the line it prints. The code works once, for 10 minutes:
+
+```sh
+nudo login http://<tailscale-ip>:7878 ABCD-EFGH
+nudo ls --all
+```
+
+From then on, any paired machine adds the next one with `nudo device add <name>`, and the admin token never leaves the server. [docs/deploy.md](deploy.md#pairing-devices) covers revoking devices and recovery.
+
 ## Local mode (one machine, no server)
 
 Install both binaries side by side and just use `nudo`. When the configured server is on this machine (the default, `http://127.0.0.1:7878`) and is not running, `nudo` starts `nudod` in the background and waits for it. The database lives in `~/.local/share/nudo/nudo.db` and the server log in `~/.local/state/nudo/nudod.log` (both follow `XDG_DATA_HOME` / `XDG_STATE_HOME`; on Windows they are in `%LOCALAPPDATA%\nudo`, see [configuration](configuration.md)).
