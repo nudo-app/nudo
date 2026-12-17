@@ -233,7 +233,7 @@ fn a_link_to_another_project_opens_the_task_alone_and_keeps_the_view() {
     assert!(alone(&f.app, elsewhere));
     assert_eq!(status(&f.app), None);
 
-    f.press(KeyCode::Char('-'));
+    f.press(KeyCode::Char('\''));
     assert!(opened(&f.app, f.today));
 }
 
@@ -255,7 +255,7 @@ fn a_link_to_a_subtask_opens_the_subtask_itself() {
     assert!(opened(&f.app, f.child), "selected and open");
     assert_eq!(f.app.detail_subtask(), None);
 
-    f.press(KeyCode::Char('-'));
+    f.press(KeyCode::Char('\''));
     assert!(opened(&f.app, f.late));
 }
 
@@ -375,11 +375,11 @@ fn going_back_returns_to_the_task_a_link_was_followed_from() {
     click_link(elsewhere, &mut f);
     assert!(alone(&f.app, elsewhere));
 
-    assert_eq!(f.press(KeyCode::Char('-')), None);
+    assert_eq!(f.press(KeyCode::Char('\'')), None);
     assert_eq!(f.app.list().view(), View::Project(f.nudo));
     assert!(opened(&f.app, f.today));
 
-    f.press(KeyCode::Char('-'));
+    f.press(KeyCode::Char('\''));
     assert_eq!(status(&f.app), Some("No task link to go back from"));
     assert!(opened(&f.app, f.today));
 }
@@ -394,7 +394,7 @@ fn going_back_highlights_the_subtask_that_was_highlighted() {
     assert!(opened(&f.app, f.late));
     assert_eq!(f.app.detail_subtask(), None);
 
-    f.press(KeyCode::Char('-'));
+    f.press(KeyCode::Char('\''));
     assert!(opened(&f.app, f.today));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
 }
@@ -441,14 +441,14 @@ fn going_back_to_a_task_gone_since_says_so() {
     let tasks = f.app.data().tasks().iter().filter(|t| t.id != f.today);
     let tasks = tasks.cloned().collect();
     set_tasks(&mut f.app, tasks);
-    f.press(KeyCode::Char('-'));
+    f.press(KeyCode::Char('\''));
     assert_eq!(status(&f.app), Some("That task is no longer here"));
 }
 
 #[test]
 fn going_back_with_no_link_followed_says_so() {
     let mut f = fixture();
-    assert_eq!(f.press(KeyCode::Char('-')), None);
+    assert_eq!(f.press(KeyCode::Char('\'')), None);
     assert_eq!(status(&f.app), Some("No task link to go back from"));
 }
 
@@ -615,7 +615,7 @@ fn enter_follows_the_chosen_link_and_minus_comes_back() {
         "the task opens with nothing chosen"
     );
 
-    f.press(KeyCode::Char('-'));
+    f.press(KeyCode::Char('\''));
     assert!(opened(&f.app, f.today));
 }
 
@@ -625,7 +625,7 @@ fn enter_with_no_link_chosen_does_nothing() {
     open_naming(f.today, &[f.late], &mut f);
     assert_eq!(f.press(KeyCode::Enter), None);
     assert!(opened(&f.app, f.today));
-    f.press(KeyCode::Char('-'));
+    f.press(KeyCode::Char('\''));
     assert_eq!(status(&f.app), Some("No task link to go back from"));
 }
 
@@ -768,7 +768,7 @@ fn going_back_from_the_parent_returns_to_the_subtask() {
     assert_eq!(click_link(f.today, &mut f), None);
     assert!(opened(&f.app, f.today));
 
-    assert_eq!(f.press(KeyCode::Char('-')), None);
+    assert_eq!(f.press(KeyCode::Char('\'')), None);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
     assert_eq!(f.app.list().view(), view);
 }
@@ -811,7 +811,7 @@ fn in_the_factory_a_link_to_a_sibling_whose_parent_has_no_stage_opens_the_siblin
     assert!(f.app.list().factory());
     assert_eq!(status(&f.app), None);
 
-    f.press(KeyCode::Char('-'));
+    f.press(KeyCode::Char('\''));
     assert!(opened(&f.app, f.child));
 }
 
@@ -826,7 +826,7 @@ fn a_link_to_a_task_the_factory_hides_opens_it_alone() {
     assert_eq!(f.app.list().view(), view);
     assert_eq!(status(&f.app), None);
 
-    f.press(KeyCode::Char('-'));
+    f.press(KeyCode::Char('\''));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
 }
 

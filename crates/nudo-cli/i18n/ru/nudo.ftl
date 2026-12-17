@@ -823,6 +823,7 @@ tui-help-edit = Править название (в задаче: коммент
 tui-help-due = Срок: сегодня, пт, +3d…
 tui-help-due-today = Срок сегодня
 tui-help-postpone = Отложить на день
+tui-help-bring-forward = Перенести на день раньше
 tui-help-notes = Быстрые заметки (несколько строк: $EDITOR)
 tui-help-notes-editor = Заметки в $EDITOR
 tui-help-comment = Добавить комментарий

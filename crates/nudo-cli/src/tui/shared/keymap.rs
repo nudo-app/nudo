@@ -74,6 +74,7 @@ actions! {
     EditDue,
     DueToday,
     PostponeDue,
+    BringForwardDue,
     /// Edits the notes in the TUI, or in the editor when they span several lines.
     EditNotes,
     /// Edits the notes in `$VISUAL`/`$EDITOR`.
@@ -233,7 +234,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char(']')], NextLink, Writes::No).help("] / [", || fl!("tui-help-links")),
     bind(&[Char('[')], PrevLink, Writes::No),
     bind(&[Enter], FollowLink, Writes::No),
-    bind(&[Char('-')], GoBack, Writes::No).help("-", || fl!("tui-help-go-back")),
+    bind(&[Char('\'')], GoBack, Writes::No).help("'", || fl!("tui-help-go-back")),
     bind(&[Char('x')], ToggleDone, Writes::Maybe)
         .help("x", || fl!("tui-help-done"))
         .hint("x", || fl!("tui-hint-done"))
@@ -260,6 +261,9 @@ pub const BINDINGS: &[Binding] = &[
         .on_subtask(),
     bind(&[Char('+')], PostponeDue, Writes::Maybe)
         .help("+", || fl!("tui-help-postpone"))
+        .on_subtask(),
+    bind(&[Char('-')], BringForwardDue, Writes::Maybe)
+        .help("-", || fl!("tui-help-bring-forward"))
         .on_subtask(),
     bind(&[Char('n')], EditNotes, Writes::Maybe)
         .help("n", || fl!("tui-help-notes"))
@@ -375,6 +379,7 @@ pub const HELP: &[HelpGroup] = &[
             EditDue,
             DueToday,
             PostponeDue,
+            BringForwardDue,
             ReorderDown,
             Move,
             Depend,
@@ -486,6 +491,7 @@ mod tests {
                 EditDue,
                 DueToday,
                 PostponeDue,
+                BringForwardDue,
                 EditNotes,
                 EditNotesExternal,
                 Comment,
@@ -516,6 +522,7 @@ mod tests {
                 Char('d'),
                 Char('t'),
                 Char('+'),
+                Char('-'),
                 Char('n'),
                 Char('N'),
                 Char('C'),

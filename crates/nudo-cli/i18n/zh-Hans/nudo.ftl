@@ -763,6 +763,7 @@ tui-help-edit = 编辑标题（详情：评论；侧栏：名称）
 tui-help-due = 截止：今天、周五、+3d…
 tui-help-due-today = 今天截止
 tui-help-postpone = 推迟一天
+tui-help-bring-forward = 提前一天
 tui-help-notes = 快速备注（多行：$EDITOR）
 tui-help-notes-editor = 在 $EDITOR 中写备注
 tui-help-comment = 添加评论

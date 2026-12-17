@@ -49,7 +49,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             super::detail::open_comment_input(app, task?.id);
             None
         }
-        DueToday | PostponeDue => reschedule(app, action, &task?),
+        DueToday | PostponeDue | BringForwardDue => reschedule(app, action, &task?),
         Move => {
             start_move(app, task?);
             None
@@ -305,13 +305,16 @@ fn edit(app: &mut App, action: Action, task: &Task) -> Option<Effect> {
     None
 }
 
-/// Makes the task due today, or puts it off a day: from the later of the due date and
-/// today, so an overdue task goes to tomorrow rather than to another past date.
+/// Makes the task due today, puts it off a day (from the later of the due date and
+/// today, so an overdue task goes to tomorrow rather than to another past date) or
+/// brings it forward a day (no floor at today: it may become overdue; nothing without
+/// a due date).
 fn reschedule(app: &App, action: Action, task: &Task) -> Option<Effect> {
     let today = app.today();
     let due = match action {
         Action::DueToday if task.due_date != Some(today) => today,
         Action::PostponeDue => task.due_date.map_or(today, |d| d.max(today)).succ_opt()?,
+        Action::BringForwardDue => task.due_date?.pred_opt()?,
         _ => return None,
     };
     Some(Effect::set_due(app, task.id, Some(due)))
