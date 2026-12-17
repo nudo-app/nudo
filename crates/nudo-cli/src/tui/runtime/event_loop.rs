@@ -54,7 +54,7 @@ pub(in crate::tui) const IDLE_WAIT: Duration = Duration::from_millis(200);
 /// another pane of a multiplexer); only once no input has come for as long, since the loop
 /// waits for the answer, a round trip over SSH, and a key typed meanwhile could be lost.
 /// Each late answer doubles it, up to [`COLOUR_CHECK_MAX`], and the first good one brings it
-/// back (ADR 0110).
+/// back.
 pub(in crate::tui) const COLOUR_CHECK: Duration = Duration::from_secs(2);
 /// The longest [`COLOUR_CHECK`] gets while the terminal answers late.
 pub(in crate::tui) const COLOUR_CHECK_MAX: Duration = Duration::from_secs(64);
@@ -251,9 +251,9 @@ pub(in crate::tui) fn on_live(app: &mut App, event: LiveEvent, shown_by: u64) ->
 /// Whether mouse reporting is on. Captured, clicks reach the panels and the wheel arrives
 /// as mouse events, which scroll the panel under the pointer. It is on with nothing open
 /// over the panels, with an input in the footer, whose text a click puts the cursor in and
-/// whose new-task buttons can be clicked (ADR 0042), with a
+/// whose new-task buttons can be clicked, with a
 /// popup, which a click outside closes, and with the search, typed in the header or at the top
-/// of the sidebar, which a click elsewhere leaves (ADR 0086, 0125). The screens before the data
+/// of the sidebar, which a click elsewhere leaves. The screens before the data
 /// leave it off.
 pub(in crate::tui) fn wants_mouse(app: &App) -> bool {
     let modal = app.modal();
@@ -274,7 +274,7 @@ pub(in crate::tui) fn sidebar_visible(app: &App) -> bool {
 }
 
 /// What the terminal said of itself at start, and the background the TUI is asked to be drawn
-/// on, which the theme is made for again whenever either changes (ADR 0133).
+/// on, which the theme is made for again whenever either changes.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::tui) struct Terminal {
     pub detected: Theme,
@@ -635,8 +635,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         }
     }
 
-    /// Sends the restart of the local nudod once the server settings saved are a second old
-    /// (ADR 0093), if the worker is free.
+    /// Sends the restart of the local nudod once the server settings saved are a second old, if the worker is free.
     fn restart_server(app: &mut App, worker: &mut Worker) {
         if worker.busy() || !app.server_restart_due(Instant::now()) {
             return;

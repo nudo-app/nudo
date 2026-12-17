@@ -1413,7 +1413,7 @@ fn subtasks_hang_from_their_parent_in_comfortable() {
     );
 }
 
-/// The edit of a task in its own row (ADR 0151), typed and drawn at `width`×`height`.
+/// The edit of a task in its own row, typed and drawn at `width`×`height`.
 fn editing_row(mut f: Fixture, id: impl FnOnce(&Fixture) -> TaskId) -> Fixture {
     let id = id(&f);
     select(&mut f.app, id);

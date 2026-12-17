@@ -49,7 +49,7 @@ pub(in crate::tui) struct TaskList<'a> {
     pub free: bool,
     /// The text dragged over in the title of a task of the list, shown reversed.
     pub selection: Option<&'a Selection>,
-    /// The draft of a new task, typed among the rows (ADR 0138). While it is open the
+    /// The draft of a new task, typed among the rows. While it is open the
     /// selection is not shown and the list follows the draft.
     pub draft: Option<DraftRow<'a>>,
     pub panel: PanelProps,

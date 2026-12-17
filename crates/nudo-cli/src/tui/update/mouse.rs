@@ -1,7 +1,7 @@
 //! Clicks, drags and the wheel, against the panels as the last frame drew them
 //! ([`App::frame_map`]). [`mouse`] sends each kind of event to a function of its own: the
 //! wheel scrolls the panel under the pointer and never moves the selection, the highlight
-//! or the focus (ADR 0036), a press of the left button acts on the panel under it (a row of
+//! or the focus, a press of the left button acts on the panel under it (a row of
 //! the list or a subtask of the open task: one click selects it, a double click opens it; a
 //! comment or a subtask of the open task: it highlights it, and a press anywhere else but a
 //! scrollbar takes the highlight off it, except a press on a link to a task, which keeps a
@@ -17,13 +17,13 @@
 //!
 //! A press on a scrollbar's track holds it, and dragging scrolls its panel to where the
 //! thumb is, as the wheel does: it moves neither the selection nor the highlight, but the
-//! focus goes to its panel (ADR 0037, 0174). On the thumb, it holds it where it was pressed; off it, the thumb
+//! focus goes to its panel. On the thumb, it holds it where it was pressed; off it, the thumb
 //! jumps there first, centred under the pointer. Letting go, a pointer move without the
 //! button, another press, something opening over the panels or the scrollbar going away
 //! lets go of it.
 //!
 //! With the new-task input open the mouse is captured only for the rows of date and label
-//! buttons below it ([`add_row`], ADR 0042, ADR 0043): a left click on one writes its date or
+//! buttons below it ([`add_row`]): a left click on one writes its date or
 //! toggles its label, and nothing else acts.
 
 use std::time::Instant;
@@ -139,7 +139,7 @@ pub(super) fn dashboard(app: &mut App, event: MouseEvent, now: Instant) -> Optio
 /// A press of the left button on a button of the row below the new-task input applies it, as
 /// `space` does, and leaves the focus where it was. Anything else is ignored: a click
 /// outside the buttons, a drag, a scrollbar or the wheel neither selects what is behind the
-/// input nor closes it (ADR 0042).
+/// input nor closes it.
 pub(super) fn add_row(app: &mut App, event: MouseEvent) {
     if event.kind != MouseEventKind::Down(MouseButton::Left) {
         return;
@@ -155,7 +155,7 @@ pub(super) fn add_row(app: &mut App, event: MouseEvent) {
 
 /// A press on the text of the input in the footer moves its cursor there, and the focus
 /// back to the text from a button. Whether it was on the text. Not under the labels popup,
-/// which a press outside closes (ADR 0086).
+/// which a press outside closes.
 pub(super) fn input_text(app: &mut App, event: MouseEvent) -> bool {
     if event.kind != MouseEventKind::Down(MouseButton::Left) {
         return false;
@@ -513,7 +513,7 @@ fn select_from(app: &mut App, text: &DetailLines, (anchor, head): (Point, Point)
 }
 
 /// With the help open, a press on the track of its scrollbar holds it, a drag moves it and
-/// letting go releases it (ADR 0113). Says whether the event was one of those; anything else
+/// letting go releases it. Says whether the event was one of those; anything else
 /// is the popup's, which lets go of a scrollbar held.
 pub(super) fn help_bar(app: &mut App, event: MouseEvent) -> bool {
     let at = Position::new(event.column, event.row);
@@ -544,7 +544,7 @@ pub(super) fn help_bar(app: &mut App, event: MouseEvent) -> bool {
 }
 
 /// A press on row `row` of the screen, on the track of `bar`, holds the scrollbar there and
-/// moves the focus to its panel (ADR 0174). On the thumb, by the row pressed, so that it does
+/// moves the focus to its panel. On the thumb, by the row pressed, so that it does
 /// not jump; off it, by its middle row, and it jumps there.
 fn press_track(app: &mut App, bar: PanelScroll, row: u16) -> Option<Effect> {
     match bar.panel {

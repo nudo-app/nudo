@@ -345,7 +345,7 @@ impl Drop for MouseCapture {
 struct Tty<'a> {
     terminal: &'a mut DefaultTerminal,
     mouse: MouseCapture,
-    /// The terminal's background, set to the theme's (ADR 0150) and cleared as it is dropped.
+    /// The terminal's background, set to the theme's and cleared as it is dropped.
     ground: TerminalGround,
     /// Whether the terminal answers when asked for its colours: one that stayed silent is
     /// not asked again.

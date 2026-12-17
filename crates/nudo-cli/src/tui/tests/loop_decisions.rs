@@ -558,7 +558,7 @@ fn the_mouse_is_captured_only_on_the_panels_with_data() {
     f.app.handle_key(key(KeyCode::Esc));
 
     // An input in the footer captures it, for a click on its text and the new-task
-    // buttons (ADR 0042, 0130).
+    // buttons.
     f.app.handle_key(key(KeyCode::Char('a')));
     assert!(matches!(f.app.modal(), Modal::Input(_)));
     assert!(wants_mouse(&f.app));

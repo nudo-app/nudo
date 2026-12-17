@@ -1,4 +1,4 @@
-//! The factory view (ADR 0097): the list grouped by stage, one section per stage.
+//! The factory view: the list grouped by stage, one section per stage.
 
 use std::collections::HashMap;
 
@@ -112,7 +112,7 @@ impl ListView {
     }
 
     /// In the factory view, the Completed section is there even when empty, unless `c`
-    /// hides it. The stages have a section only while a task shown is in them (ADR 0164).
+    /// hides it. The stages have a section only while a task shown is in them.
     pub(super) fn seed_done(&self, grouped: &mut Grouped) {
         if self.factory() && self.done != CompletedFilter::Hidden {
             grouped.sections.entry(SectionKey::FactoryDone).or_default();

@@ -1,4 +1,4 @@
-//! Settings that change while the TUI is open (ADR 0047): the config file and the themes
+//! Settings that change while the TUI is open: the config file and the themes
 //! folder next to it are watched on a thread of their own, and what they now say is sent
 //! through the TUI's one background channel.
 //!
@@ -32,7 +32,7 @@ pub struct Settings {
     pub theme: Box<Loaded>,
     pub icons: bool,
     pub key_hints: bool,
-    /// An empty row at the top (`tui.top_margin`, ADR 0175).
+    /// An empty row at the top (`tui.top_margin`).
     pub top_margin: bool,
     /// The `lang` setting, as the file or `NUDO_LANG` has it; `None` follows the locale.
     pub lang: Option<String>,
@@ -75,12 +75,12 @@ pub fn snapshot(config: &Config) -> Snapshot {
             source,
         }
     };
-    // Icons with no key anywhere are "automatic": the detection decides (ADR 0127).
+    // Icons with no key anywhere are "automatic": the detection decides.
     let mut icons = entry(Setting::Icons);
     if icons.source == nudo_core::config::Source::Default {
         icons.value = String::new();
     }
-    // So is the top margin (ADR 0175).
+    // So is the top margin.
     let mut top_margin = entry(Setting::TopMargin);
     if top_margin.source == nudo_core::config::Source::Default {
         top_margin.value = String::new();
@@ -145,7 +145,7 @@ pub fn apply_flags(app: &mut crate::tui::app::App, config: &Config) {
 }
 
 /// Writes `value` for `key` to the config file, which the watcher then reloads. A theme that
-/// does not load is refused, since the next start would fail on it (ADR 0047). An empty
+/// does not load is refused, since the next start would fail on it. An empty
 /// language, icons or top margin value is "automatic": the key is removed.
 pub fn save(key: &str, value: &str) -> Result<()> {
     if key == Setting::Theme.key() {

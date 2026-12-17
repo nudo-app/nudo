@@ -271,7 +271,7 @@ pub fn resolve_opt<T>(over: Option<T>, file: Option<T>) -> Setting<Option<T>> {
 pub struct ConfigFile {
     /// Client: server URL.
     pub server: Option<String>,
-    /// Client: the remote server's URL, kept while `server` is a local one (ADR 0122).
+    /// Client: the remote server's URL, kept while `server` is a local one.
     pub remote_server: Option<String>,
     /// Client: bearer token sent to the server; the default for a server with none of its own.
     pub token: Option<String>,

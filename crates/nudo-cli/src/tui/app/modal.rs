@@ -21,7 +21,7 @@ use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::settings::Setting;
 
-/// Which panel draws the draft of a new task (ADR 0138, 0139, 0143).
+/// Which panel draws the draft of a new task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddPlace {
     /// The list: a new top-level task, or a sibling of the selected subtask.
@@ -42,7 +42,7 @@ pub enum InputKind {
         draft: AddDraft,
     },
     Title(TaskId),
-    /// A task edited in its own row of the list, as the draft of a new task (ADR 0151).
+    /// A task edited in its own row of the list, as the draft of a new task.
     Edit {
         id: TaskId,
         /// The task's project on open, for the labels the row offers.
@@ -77,7 +77,7 @@ pub enum InputKind {
     Search,
 }
 
-/// The state of a draft row, to add a task or edit one (ADR 0151). Besides its text it keeps which button of the rows below it has
+/// The state of a draft row, to add a task or edit one. Besides its text it keeps which button of the rows below it has
 /// the focus, and the labels it offers and those chosen.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AddDraft {
@@ -204,7 +204,7 @@ impl Input {
     }
 
     /// Whether it is the draft of a new task, which is typed in the list or, for a subtask,
-    /// in the detail (ADR 0138, 0139), and not in the footer.
+    /// in the detail, and not in the footer.
     pub fn is_draft(&self) -> bool {
         matches!(self.kind, InputKind::Add { .. } | InputKind::Edit { .. })
     }
@@ -372,7 +372,7 @@ pub enum Modal {
     Help(Help),
     /// What changed in the versions installed since the last run.
     News(News),
-    /// The versions of nudo and nudod, and how to update them (ADR 0163).
+    /// The versions of nudo and nudod, and how to update them.
     Versions(Versions),
     /// Choosing a project by typing part of its name.
     Pick(Picker),
@@ -389,7 +389,7 @@ pub enum Modal {
         target: ColorTarget,
         picker: ColorPicker,
     },
-    /// Searching the projects at the top of the sidebar (ADR 0125).
+    /// Searching the projects at the top of the sidebar.
     SidebarSearch(SidebarSearch),
 }
 
@@ -415,7 +415,7 @@ impl Modal {
     }
 
     /// Whether it is a search typed where it shows, in the header or at the top of the
-    /// sidebar, with the panels left to the mouse (ADR 0086, 0125).
+    /// sidebar, with the panels left to the mouse.
     pub fn typed_in_place(&self) -> bool {
         matches!(
             self,
@@ -443,7 +443,7 @@ impl Modal {
 
     /// Whether what is behind it darkens: a question or an input in the footer, which hold
     /// every key as a popup does. The draft of a new task is typed in the list, or in the
-    /// detail for a subtask, which it leaves as they are (ADR 0138, 0139).
+    /// detail for a subtask, which it leaves as they are.
     pub fn dims_main(&self) -> bool {
         match self {
             Self::Confirm(_) | Self::SetUpFactory(_) => true,
@@ -453,7 +453,7 @@ impl Modal {
     }
 
     /// Whether what is around the draft of a new task dims, though not the draft itself, by
-    /// a lighter share than a popup's (ADR 0145): true only for the draft being typed.
+    /// a lighter share than a popup's: true only for the draft being typed.
     pub fn dims_around_draft(&self) -> bool {
         matches!(self, Self::Input(input) if input.is_draft())
     }

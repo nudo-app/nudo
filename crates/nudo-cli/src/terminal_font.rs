@@ -1,5 +1,5 @@
 //! Whether Terminal.app draws its windows with a Nerd Font, to pick the default of
-//! `tui.icons` (ADR 0109).
+//! `tui.icons`.
 //!
 //! Terminal.app keeps, per profile, its font as an archived `NSFont` in its preferences.
 //! The default is read from the profile in `Default Window Settings` and the one in

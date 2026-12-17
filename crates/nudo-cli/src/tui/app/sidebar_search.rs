@@ -1,4 +1,4 @@
-//! The search at the top of the sidebar (ADR 0125): the text typed, and the view highlighted
+//! The search at the top of the sidebar: the text typed, and the view highlighted
 //! among the matches, which is no more than a highlight until `enter` opens it. Typing and the
 //! arrows leave the view of the list alone, so that no key reloads or closes the open task.
 

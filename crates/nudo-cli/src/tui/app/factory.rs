@@ -1,4 +1,4 @@
-//! The factory view of the list (ADR 0097).
+//! The factory view of the list.
 
 use super::{App, View};
 
@@ -12,8 +12,8 @@ impl App {
     }
 
     /// After the rows changed: keeps the open task on the selection and ends the search
-    /// under way when the factory view is on, which has no search (ADR 0107): the view may
-    /// have turned on by itself, on a view or data change (ADR 0128).
+    /// under way when the factory view is on, which has no search: the view may
+    /// have turned on by itself, on a view or data change.
     pub(super) fn sync_detail_and_end_factory_search(&mut self) {
         self.sync_detail();
         if self.list.factory() && !self.search.filter().is_empty() {

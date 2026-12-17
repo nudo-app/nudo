@@ -10,7 +10,7 @@ use super::{AddPlace, App, Input, InputKind, Modal, Viewpoint};
 
 impl App {
     /// The input of a new subtask of the open task, which the detail draws where the new
-    /// subtask lands (ADR 0140), with the input open or under the labels popup.
+    /// subtask lands, with the input open or under the labels popup.
     pub(in crate::tui) fn subtask_draft(&self) -> Option<&Input> {
         let (Modal::Input(input) | Modal::AddLabels { input, .. }) = &self.modal else {
             return None;
@@ -33,7 +33,7 @@ impl App {
             return;
         };
         // A sibling typed in the list stays: if its parent is gone the server rejects it and
-        // the text comes back, as with any failure (ADR 0143).
+        // the text comes back, as with any failure.
         let InputKind::Add {
             parent: Some(parent),
             place: AddPlace::Detail,
@@ -80,7 +80,7 @@ impl App {
     }
 
     /// Closes the edit of a task whose row is no longer in the list (deleted, done and
-    /// hidden, moved, out of the filter): the row it is typed in is gone (ADR 0151).
+    /// hidden, moved, out of the filter): the row it is typed in is gone.
     pub(super) fn drop_orphan_edit(&mut self) {
         let (Modal::Input(input) | Modal::AddLabels { input, .. }) = &self.modal else {
             return;

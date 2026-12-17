@@ -4,7 +4,7 @@
 # an index of the 256-colour palette (`0` to `255`), `"#rrggbb"` or `"reset"`, the terminal's
 # own; a style may also name a `[palette]` colour (`fg = "accent"`). `darkgray` is drawn
 # halfway from the background when it is known, and on the theme's background the other ANSI
-# names take the `[tones]` below (ADR 0173).
+# names take the `[tones]` below.
 
 # The background of the logo, which `tui.background = "theme"` paints; the text is the
 # logo's light grey.
@@ -81,7 +81,7 @@ fallback_256 = { dark = 237, light = 254 }
 # Its `fallback` is also how far off the terminal's background it is taken to be when the
 # terminal did not tell it, for what a popup darkens behind it. The selected row of a list in
 # a popup is the popup's colour moved by the selection's `amount`, so it stands out from the
-# popup as the list's does from the background (ADR 0176).
+# popup as the list's does from the background.
 [surfaces.popup]
 amount = 0.12
 fallback = { dark = "#3a3b40", light = "#dcdcdc" }

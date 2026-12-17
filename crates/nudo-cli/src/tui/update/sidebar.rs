@@ -28,7 +28,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
         | Action::Top
         | Action::Bottom
         | Action::Fold => None,
-        // The sidebar searches its projects, not the tasks (ADR 0125).
+        // The sidebar searches its projects, not the tasks.
         Action::Search => {
             app.open(Modal::SidebarSearch(SidebarSearch::new(app.list().view())));
             None

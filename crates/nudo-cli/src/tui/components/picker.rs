@@ -68,7 +68,7 @@ pub enum Purpose {
         name: String,
     },
     /// Set the theme chosen, which is applied as the selection moves and put back on
-    /// `Esc` (ADR 0134).
+    /// `Esc`.
     Theme,
 }
 
@@ -930,7 +930,7 @@ mod tests {
             assert_eq!(buf[(x, first)].bg, theme.popup_selection_bg(), "x = {x}");
             assert_eq!(buf[(x, first + 1)].bg, theme.popup(), "x = {x}");
         }
-        // The bar of the list's selection, in the popup's first column (ADR 0176).
+        // The bar of the list's selection, in the popup's first column.
         assert_eq!(buf[(popup.x, first)].symbol(), "▌");
         assert_eq!(buf[(popup.x, first)].fg, theme.accent());
         assert_eq!(buf[(popup.x, first + 1)].symbol(), " ");

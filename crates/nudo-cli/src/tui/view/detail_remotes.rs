@@ -1,5 +1,5 @@
 //! The task's links to issues and pull requests of a forge, at the end of the detail's
-//! fields (ADR 0038, point 12, amended by ADR 0046): one entry per link, its short
+//! fields (ADR 0038, point 12): one entry per link, its short
 //! reference (`issues/588`) beside the label, in the link colour, bulleted when there are
 //! several, with the state the remote last reported. A link the user named (ADR 0104) shows
 //! its name in place of the reference.

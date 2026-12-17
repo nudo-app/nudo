@@ -14,8 +14,7 @@
 //! ```
 //!
 //! A rule between fields and none between the entries of one. The borders are drawing: the
-//! rows are [`Join::Table`] and [`Join::Layout`], so copying gives `depends   [0d2bbd] title`
-//! (ADR 0070). A header too narrow for the frame is drawn without it, a rule under the
+//! rows are [`Join::Table`] and [`Join::Layout`], so copying gives `depends   [0d2bbd] title`. A header too narrow for the frame is drawn without it, a rule under the
 //! title's labels and each field as [`field_lines`] lays it out.
 
 use chrono::Local;

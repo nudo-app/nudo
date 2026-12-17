@@ -35,7 +35,7 @@ pub enum Outcome<T> {
 }
 
 /// Puts the selection bar on the cell at `x`, `y` of a popup's list: its first column, which
-/// the padding keeps blank, on the selected row (ADR 0176).
+/// the padding keeps blank, on the selected row.
 pub(in crate::tui) fn put_selection_bar(
     buf: &mut ratatui::buffer::Buffer,
     (x, y): (u16, u16),

@@ -1,4 +1,4 @@
-//! The backups directory row of the settings tab (ADR 0091): the check of a directory typed
+//! The backups directory row of the settings tab: the check of a directory typed
 //! for it, and the save. The worker runs it, since it touches the disk.
 
 use std::path::PathBuf;

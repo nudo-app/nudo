@@ -43,7 +43,7 @@ impl News {
 }
 
 /// The notice of a newer version: the arrow and the version alone. What to run is in the
-/// versions dialog it opens (ADR 0163). When that version is already installed, the arrow
+/// versions dialog it opens. When that version is already installed, the arrow
 /// goes round: all that is left is to start nudo again (ADR 0167).
 fn notice_span(notice: &Notice, icons: bool, theme: Theme) -> Span<'static> {
     let version = notice.version.as_str();

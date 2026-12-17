@@ -143,7 +143,7 @@ fn row(app: &App, setting: Setting, backups_on: bool) -> Row {
 }
 
 /// The note of the Background row when it asks for the theme's background and the theme is
-/// drawn on the terminal's: why (ADR 0133).
+/// drawn on the terminal's: why.
 fn unpainted_note(app: &App, setting: Setting, value: &str) -> Option<String> {
     if setting != Setting::Background || value != "theme" {
         return None;

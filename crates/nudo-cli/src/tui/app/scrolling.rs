@@ -1,5 +1,5 @@
 //! Moving the selection and scrolling the panels with the wheel, and whether the list
-//! follows the selection or stays where the mouse left it (ADR 0036).
+//! follows the selection or stays where the mouse left it.
 //!
 //! The list has two ways of scrolling. Following the selection, each frame scrolls it as
 //! little as it takes to keep the selected row in sight. Free, it stays where the wheel

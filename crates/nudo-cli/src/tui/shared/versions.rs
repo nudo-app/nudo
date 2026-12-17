@@ -1,4 +1,4 @@
-//! What the versions dialog says (ADR 0163): the versions of `nudo` and `nudod`, the command
+//! What the versions dialog says: the versions of `nudo` and `nudod`, the command
 //! that updates them (`nudo upgrade`, ADR 0167) and what to do when the server speaks another API level than this
 //! client. A pure function of what the TUI knows; the dialog only draws it.
 
@@ -39,7 +39,7 @@ pub enum Mismatch {
 /// The version of a program and the newer one that is known, if any.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
-    /// The version running, as `X.Y.Z[-pre]` without the build (ADR 0169); `None` when it is
+    /// The version running, as `X.Y.Z[-pre]` without the build; `None` when it is
     /// not known.
     pub running: Option<String>,
     /// A newer release.

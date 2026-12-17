@@ -1,4 +1,4 @@
-//! The popup of the versions (ADR 0163): the versions of `nudo` and `nudod`, the command that
+//! The popup of the versions: the versions of `nudo` and `nudod`, the command that
 //! updates them, and what to do when the server speaks another API level than this client.
 //! It scrolls while it does not fit, `u` asks to update from here and `r`, once the binary was
 //! updated by someone else, to start nudo again (ADR 0167), `y` copies the

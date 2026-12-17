@@ -253,7 +253,7 @@ fn chosen(app: &mut App, purpose: &Purpose, target: Destination) -> Option<Effec
 }
 
 /// Saves the theme at `at` of the Settings tab's themes, which stays drawn until the
-/// reload of the config file brings it (ADR 0134). The one in use is left as it is.
+/// reload of the config file brings it. The one in use is left as it is.
 fn choose_theme(app: &mut App, at: usize) -> Option<Effect> {
     let name = app.dashboard().settings().themes.get(at)?.name.clone();
     if name == app.dashboard().settings().theme.value {

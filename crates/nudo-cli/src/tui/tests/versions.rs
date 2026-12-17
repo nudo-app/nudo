@@ -1,4 +1,4 @@
-//! The versions dialog (ADR 0163): `v` opens it with or without a notice, so does a click on
+//! The versions dialog: `v` opens it with or without a notice, so does a click on
 //! the notice or the warning of the header, `y` or a click on the command copies it, and it
 //! tells what to do when the server speaks another API level.
 

@@ -1,5 +1,5 @@
 //! Setting the terminal's own background to the theme's, so that the window padding takes
-//! it too (ADR 0150): `OSC 11` to set it, `OSC 111` to give the terminal its own back.
+//! it too: `OSC 11` to set it, `OSC 111` to give the terminal its own back.
 
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};

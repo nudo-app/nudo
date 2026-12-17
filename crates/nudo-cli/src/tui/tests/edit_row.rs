@@ -1,4 +1,4 @@
-//! A task edited in its own row of the list, as the draft of a new task (ADR 0151): `e` on
+//! A task edited in its own row of the list, as the draft of a new task: `e` on
 //! the list turns the row into the draft, with its date and label buttons, and `enter`
 //! saves in one write what changed.
 

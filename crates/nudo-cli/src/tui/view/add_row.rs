@@ -1,10 +1,10 @@
-//! The draft row of a new task (ADR 0138, 0139, 0143): the row the task will have once it is
+//! The draft row of a new task: the row the task will have once it is
 //! saved, being typed where it will appear, with the buttons of its date and its labels
 //! under it. A task's is not one of the list's rows: the list puts it among its items at the
 //! place `ListView::draft_slot` gives, every frame, and a sibling of a subtask's at
 //! `ListView::sibling_draft_slot`, indented under its parent with the tree's elbow. A
 //! subtask's in the detail goes at the end of the open task's subtasks ([`subtask`]). The
-//! same row also edits a task in place (ADR 0151): it takes the task's own place, with its
+//! same row also edits a task in place: it takes the task's own place, with its
 //! check and id, instead of going among the rows ([`replace`]).
 
 use nudo_core::config::Density;
@@ -154,7 +154,7 @@ pub(super) fn insert(
     (layout, index)
 }
 
-/// Lays out the draft of an edit (ADR 0151) and makes it the item of the task's own row,
+/// Lays out the draft of an edit and makes it the item of the task's own row,
 /// which it replaces, with the `branch` the row has in its parent's subtasks. Returns the
 /// layout and the index of its item.
 pub(super) fn replace(

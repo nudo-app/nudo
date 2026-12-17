@@ -1,5 +1,5 @@
 //! The project dashboard: opening and closing it, switching tabs, and that it leaves the
-//! panels as they were (ADR 0084).
+//! panels as they were.
 
 use ratatui::crossterm::event::{MouseButton, MouseEventKind};
 

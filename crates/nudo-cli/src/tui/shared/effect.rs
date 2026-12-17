@@ -143,7 +143,7 @@ pub enum Effect {
         /// The task as the app had it, as for `SetDone`.
         before: Option<Task>,
     },
-    /// What a task edited in its own row of the list changed (ADR 0151), in one write:
+    /// What a task edited in its own row of the list changed, in one write:
     /// only what differs from the task is set.
     EditTask {
         id: TaskId,
@@ -238,7 +238,7 @@ pub enum Effect {
         value: String,
     },
     /// Saves the server URL typed in the settings tab once the server there has answered as
-    /// a nudo (ADR 0090). It touches no server of the app: only the one being checked.
+    /// a nudo. It touches no server of the app: only the one being checked.
     SaveServer {
         url: String,
     },
@@ -256,12 +256,11 @@ pub enum Effect {
     RemoveRemote {
         url: String,
     },
-    /// Saves the backups directory typed in the settings tab once the folder takes a file
-    /// (ADR 0091), and restarts the local nudod so it reads it. Empty goes back to the default.
+    /// Saves the backups directory typed in the settings tab once the folder takes a file, and restarts the local nudod so it reads it. Empty goes back to the default.
     SaveBackupDir {
         dir: String,
     },
-    /// Restarts the local nudod to read the settings saved in the tab (ADR 0093), once the
+    /// Restarts the local nudod to read the settings saved in the tab, once the
     /// last of them is a second old.
     RestartLocalServer,
 }

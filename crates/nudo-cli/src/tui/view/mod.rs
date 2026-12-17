@@ -83,8 +83,7 @@ mod update_notice;
 
 pub use crate::tui::shared::layout::SIDEBAR_WIDTH;
 
-/// `area` without its first row when `top_margin` asks for it and there is room for more
-/// (ADR 0175). The row left is `Reset`, so the theme's background is painted on it.
+/// `area` without its first row when `top_margin` asks for it and there is room for more. The row left is `Reset`, so the theme's background is painted on it.
 fn below_the_top_margin(area: Rect, top_margin: bool) -> Rect {
     if !top_margin || area.height < 2 {
         return area;
@@ -276,7 +275,7 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
     HeaderProps {
         title: app.view_title(app.list().view()),
         git: app.view_is_git(app.list().view()),
-        // Every view has a dashboard: its project's, or every project's (ADR 0119).
+        // Every view has a dashboard: its project's, or every project's.
         dashboard: true,
         path: app.view_path(app.list().view()),
         search: match app.modal() {
