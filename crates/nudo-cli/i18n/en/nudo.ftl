@@ -547,6 +547,40 @@ cli-err-upgrade-spawn = could not run `{ $command }`: { $reason }
 cli-err-upgrade-download = could not download { $url }: { $reason }
 # Error of `nudo upgrade` on Windows: `$path` is nudo's own file, which has to be renamed for the new one to be written; `$reason` is the system's explanation.
 cli-err-upgrade-rename = could not move { $path } out of the way to update it: { $reason }
+# What `nudo uninstall --dry-run` says; the commands follow, one per line.
+cli-uninstall-dry-run = nudo uninstall would run:
+# What `nudo uninstall` says before it asks; the commands follow, one per line.
+cli-uninstall-confirm = This removes nudo and runs:
+# Added to the question with `--purge`. `nudo export > nudo.json` is a command and stays.
+cli-uninstall-confirm-purge = --purge also deletes your tasks, settings and backups. To keep a copy first, run `nudo export > nudo.json`.
+# The question after the commands. The answers taken are `y` and `yes` in every language, so `[y/N]` stays.
+cli-uninstall-prompt = Uninstall? [y/N]
+# The answer to that question was not a yes.
+cli-uninstall-cancelled = Nothing was removed.
+# Title of the folders that keep the user's tasks and settings without `--purge`; the paths follow, one per line.
+cli-uninstall-kept = Your tasks and settings stay in these folders (`--purge` deletes them):
+# Title of the paths the user chose that are never deleted; the paths follow, one per line.
+cli-uninstall-left = Left in place, remove them yourself if you want:
+# End of `nudo uninstall`.
+cli-uninstall-done = nudo is uninstalled.
+# End of `nudo uninstall` on Windows: `$command` runs once this command ends.
+cli-uninstall-deferred = Once this command ends, `{ $command }` runs; close any other nudo first.
+# End of `nudo uninstall` with a server on another machine, at `$server`. `nudo device revoke` is a command and stays.
+cli-uninstall-remote = The server at { $server } is not on this machine and was not touched; revoke this device from another one with `nudo device revoke`.
+# End of `nudo uninstall` when the local server runs in a container. `docker compose stop` is a command and stays.
+cli-uninstall-container = The server runs in a container and was not stopped; stop it with `docker compose stop`.
+# End of `nudo uninstall` when a local server, at `$server`, still answers.
+cli-uninstall-server-still-running = A server still answers at { $server } (another nudo may have started it); stop it yourself.
+# End of `nudo uninstall`: only the link in `~/.claude/skills` is removed.
+cli-uninstall-skill-elsewhere = If you linked the nudo skill into other agents' folders, remove those links too.
+# Usage error of `nudo uninstall` with no terminal, or with `--json`. `nudo uninstall -y` is a command and stays.
+cli-err-uninstall-needs-yes = nothing can answer the question here; run `nudo uninstall -y` to uninstall without asking
+# Error of `nudo uninstall`: `$path` could not be removed; `$reason` is the system's explanation.
+cli-err-uninstall-remove = could not remove { $path }: { $reason }
+# Error of `nudo uninstall` on Windows: `$command` could not be scheduled; `$reason` is the system's explanation.
+cli-err-uninstall-defer = could not schedule `{ $command }`: { $reason }
+# Error of `nudo uninstall` when a command fails; `$command` is the command, which stays as it is, and `$code` its exit code.
+cli-err-uninstall-step-failed = `{ $command }` failed with exit code { $code }; nothing else was removed
 # First line of a failure on stderr; `$message` is the error.
 cli-error-line = error: { $message }
 # Second line of a failure on stderr; `$hint` says how to fix it.

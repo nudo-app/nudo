@@ -74,6 +74,9 @@ pub(crate) enum Command {
     /// Update nudo and nudod through the channel that installed them, and restart the local
     /// server (`nudo upgrade --check` only says whether there is news).
     Upgrade(UpgradeArgs),
+    /// Remove nudo and nudod, and stop the local server; `--purge` also deletes your tasks
+    /// and settings (`nudo uninstall --dry-run` only shows what it would do).
+    Uninstall(UninstallArgs),
     /// Take a backup now and show where backups go.
     Backup(BackupArgs),
     /// Show or change settings (`nudo config set backup.dir ~/Dropbox/nudo`).
@@ -397,6 +400,19 @@ pub(crate) struct UpgradeArgs {
     /// Do not ask before updating.
     #[arg(short, long)]
     pub(crate) yes: bool,
+}
+
+#[derive(Args)]
+pub(crate) struct UninstallArgs {
+    /// Also delete the config, the tasks, the backups beside them and the logs.
+    #[arg(long)]
+    pub(crate) purge: bool,
+    /// Do not ask before removing.
+    #[arg(short, long)]
+    pub(crate) yes: bool,
+    /// Only show what would be removed.
+    #[arg(long)]
+    pub(crate) dry_run: bool,
 }
 
 #[derive(Args)]

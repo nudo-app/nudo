@@ -274,6 +274,28 @@ fn reap_in_background(mut child: Child) -> std::thread::JoinHandle<Option<ExitSt
 
 /// Stops the local server. Returns `false` if it was not running.
 pub fn stop_server(config: &Config, client: &Client) -> Result<bool> {
+    match stop_local(config, client)? {
+        Shutdown::Stopped => Ok(true),
+        Shutdown::NotRunning => Ok(false),
+        Shutdown::Refused(message) => Err(Error::Stop(fl!(
+            "cli-err-stop-container",
+            message = message
+        ))),
+    }
+}
+
+/// How [`stop_local`] ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shutdown {
+    Stopped,
+    NotRunning,
+    /// The server would not stop: it runs in a container. `.0` is its explanation.
+    Refused(String),
+}
+
+/// [`stop_server`], with a server that refuses to stop (one in a container) as an answer
+/// instead of an error.
+pub fn stop_local(config: &Config, client: &Client) -> Result<Shutdown> {
     if local_listen_addr(config.server()).is_none() {
         return Err(Error::Stop(fl!(
             "cli-err-stop-remote",
@@ -282,12 +304,9 @@ pub fn stop_server(config: &Config, client: &Client) -> Result<bool> {
     }
     match client.shutdown() {
         Ok(()) => {}
-        Err(Error::Unreachable(_)) => return Ok(false),
+        Err(Error::Unreachable(_)) => return Ok(Shutdown::NotRunning),
         Err(Error::Api { code, message, .. }) if code == "forbidden" => {
-            return Err(Error::Stop(fl!(
-                "cli-err-stop-container",
-                message = message
-            )));
+            return Ok(Shutdown::Refused(message));
         }
         Err(err) => return Err(err),
     }
@@ -301,7 +320,7 @@ pub fn stop_server(config: &Config, client: &Client) -> Result<bool> {
         }
         std::thread::sleep(POLL_INTERVAL);
     }
-    Ok(true)
+    Ok(Shutdown::Stopped)
 }
 
 /// Whether `server` points at this machine (so nudo may start and stop it).

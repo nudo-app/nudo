@@ -23,6 +23,7 @@ mod skill;
 mod terminal_font;
 mod theme;
 mod tui;
+mod uninstall;
 mod upgrade;
 mod width;
 
@@ -132,6 +133,7 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Theme(args)) => commands::theme::run(args, config, cli.json),
         Some(Command::Skill(args)) => commands::skill::run(args, cli.json),
         Some(Command::Upgrade(args)) => commands::upgrade::run(args, config, client, cli.json),
+        Some(Command::Uninstall(args)) => commands::uninstall::run(args, config, client, cli.json),
         Some(Command::Login(args)) => commands::login::run(args, config, cli.json),
         // In a terminal, no command opens the TUI; otherwise (pipes, scripts, --json) list.
         None if !cli.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() => {

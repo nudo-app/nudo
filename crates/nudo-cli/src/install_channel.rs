@@ -172,13 +172,43 @@ pub struct Receipt {
 
 /// The receipt of `app` (`nudo` or `nudod`), if there is a readable one.
 pub fn receipt(app: &str) -> Option<Receipt> {
-    let path = receipt_path(
+    let path = receipt_file(app)?;
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+/// Where the receipt of `app` would be, whether or not there is one.
+pub fn receipt_file(app: &str) -> Option<PathBuf> {
+    receipt_path(
         app,
         Os::current(),
         &|name| std::env::var_os(name),
         config::home(),
-    )?;
-    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+    )
+}
+
+/// Whether cargo's record of what it installed, `$CARGO_HOME/.crates2.json`, has `app`
+/// with its binary: `cargo install` (from crates.io or a path) and `cargo binstall` write
+/// it, so `cargo uninstall` can take the app away. A file that does not parse has nothing.
+pub fn cargo_tracked(crates2_json: &str, app: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Crates2 {
+        #[serde(default)]
+        installs: std::collections::BTreeMap<String, Install>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Install {
+        #[serde(default)]
+        bins: Vec<String>,
+    }
+    let Ok(crates2) = serde_json::from_str::<Crates2>(crates2_json) else {
+        return false;
+    };
+    let exe = format!("{app}.exe");
+    crates2.installs.iter().any(|(key, install)| {
+        // The key is `<name> <version> (<source>)`.
+        key.split(' ').next() == Some(app)
+            && install.bins.iter().any(|bin| *bin == app || *bin == exe)
+    })
 }
 
 #[cfg(test)]
@@ -421,5 +451,26 @@ mod tests {
             path,
             Some(PathBuf::from("/home/a/.config/nudod/nudod-receipt.json"))
         );
+    }
+
+    #[test]
+    fn cargo_tracks_an_app_by_its_name_and_binary() {
+        let crates2 = r#"{"installs":{
+            "nudo 0.4.0 (registry+https://github.com/rust-lang/crates.io-index)":{"bins":["nudo"]},
+            "nudod 0.4.0 (path+file:///home/a/nudo/crates/nudod)":{"bins":["nudod.exe"]},
+            "nudo-extra 1.0.0 (registry+x)":{"bins":["nudo-extra"]}
+        }}"#;
+        assert!(cargo_tracked(crates2, "nudo"));
+        assert!(
+            cargo_tracked(crates2, "nudod"),
+            "a path install counts, `.exe` too"
+        );
+        let other = r#"{"installs":{"nudo-extra 1.0.0 (registry+x)":{"bins":["nudo-extra"]}}}"#;
+        assert!(
+            !cargo_tracked(other, "nudo"),
+            "another crate with a longer name"
+        );
+        assert!(!cargo_tracked("not json", "nudo"));
+        assert!(!cargo_tracked("{}", "nudo"));
     }
 }

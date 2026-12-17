@@ -14,6 +14,7 @@ pub(crate) mod stages;
 pub(crate) mod standup;
 pub(crate) mod tasks;
 pub(crate) mod theme;
+pub(crate) mod uninstall;
 pub(crate) mod upgrade;
 pub(crate) mod watch;
 
