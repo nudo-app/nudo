@@ -386,7 +386,7 @@ jobs:
           persist-credentials: false
       - name: Script tests
         run: sh scripts/adr-check-test.sh
-      - name: ADR file names
+      - name: ADR file names and citations
         run: sh scripts/adr-check.sh
 
   # The gate. Main's protection requires the status `check`, and a job that is
