@@ -2018,8 +2018,6 @@ tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 # Centered in the Factory tab when the server is too old to configure stages. `nudod` stays.
 tui-factory-unsupported = The server cannot configure stages; update nudod
-# Said after the name of a stage whose mark blinks.
-tui-factory-blink = blinks
 # Footer error when a mandatory stage is renamed or deleted in the Factory tab; `$name` is its
 # name, in quotes.
 tui-factory-mandatory = “{ $name }” is mandatory: every project has it
@@ -2064,7 +2062,7 @@ tui-prompt-new-stage-hint = its id: lowercase letters, digits and hyphens
 tui-dashboard-hint-rename = rename
 # Footer hint on `b` in the Factory tab: make the stage's mark blink or stop.
 # Fits: 15 cells.
-tui-dashboard-hint-blink = blink
+tui-dashboard-hint-animate = animate
 # Footer hint on `c` in the Factory tab: choose the stage's colour.
 # Fits: 15 cells.
 tui-dashboard-hint-color = colour

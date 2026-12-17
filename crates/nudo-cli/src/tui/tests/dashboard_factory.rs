@@ -108,7 +108,7 @@ fn a_server_below_level_12_says_it_cannot_configure_stages() {
         assert_eq!(f.press(KeyCode::Char(c)), None, "{c}");
     }
     assert_eq!(f.press(KeyCode::Backspace), None);
-    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(f.press(KeyCode::Char('e')), None);
     assert_eq!(f.app.modal(), &Modal::None);
 }
 
@@ -252,11 +252,11 @@ fn b_toggles_the_blink_of_the_selected_stage_mandatory_ones_too() {
 }
 
 #[test]
-fn enter_renames_with_the_current_name_and_an_empty_one_removes_it() {
+fn e_renames_with_the_current_name_and_an_empty_one_removes_it() {
     let mut stages = all();
     stages[0].name = Some("Backlog".into());
     let mut f = opened(&stages);
-    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(f.press(KeyCode::Char('e')), None);
     assert_eq!(
         input_kind(&f),
         Some(&InputKind::StageName(f.nudo, StageId::OPEN))
@@ -274,7 +274,7 @@ fn enter_renames_with_the_current_name_and_an_empty_one_removes_it() {
     assert_eq!(f.press(KeyCode::Enter), sent(&f, renamed));
 
     // Emptied, the stage goes back to its id.
-    f.press(KeyCode::Enter);
+    f.press(KeyCode::Char('e'));
     for _ in 0..7 {
         f.press(KeyCode::Backspace);
     }
@@ -283,14 +283,21 @@ fn enter_renames_with_the_current_name_and_an_empty_one_removes_it() {
 }
 
 #[test]
-fn enter_renames_a_mandatory_stage_without_a_factory_too() {
+fn e_renames_a_mandatory_stage_without_a_factory_too() {
     let mut f = opened(&StageDef::MANDATORY);
     f.press(KeyCode::Down);
-    f.press(KeyCode::Enter);
+    f.press(KeyCode::Char('e'));
     type_text(&mut f, "Blocked");
     let mut renamed = StageDef::MANDATORY.to_vec();
     renamed[1].name = Some("Blocked".into());
     assert_eq!(f.press(KeyCode::Enter), sent(&f, renamed));
+}
+
+#[test]
+fn enter_does_nothing_in_the_factory_tab() {
+    let mut f = opened(&all());
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(f.app.modal(), &Modal::None);
 }
 
 #[test]
@@ -348,11 +355,19 @@ fn a_new_stage_needs_a_valid_id_that_is_not_taken() {
 #[test]
 fn k_and_j_move_the_stage_without_limits_and_do_nothing_at_the_ends() {
     let mut f = opened(&all());
+    // `open` is always first: it does not move and nothing goes before it.
     assert_eq!(f.press(KeyCode::Char('k')), None, "open is the first");
+    assert_eq!(f.press(KeyCode::Char('j')), None, "open does not move");
+    f.press(KeyCode::Down);
+    assert_eq!(
+        f.press(KeyCode::Char('k')),
+        None,
+        "nothing goes before open"
+    );
+    // `needs-input` goes anywhere else, below the template too.
     let mut moved = all();
-    moved.swap(0, 1);
+    moved.swap(1, 2);
     assert_eq!(f.press(KeyCode::Char('j')), sent(&f, moved));
-    // The mandatory stages go anywhere, below the template too.
     goto(&mut f, StageId::ON_REVIEW);
     assert_eq!(f.press(KeyCode::Char('j')), None, "on-review is the last");
     let mut up = all();
@@ -498,6 +513,7 @@ fn only_the_keys_that_send_the_stages_wait_for_the_writes_before_them_on_this_ta
         KeyCode::Backspace,
         KeyCode::Down,
         KeyCode::Down,
+        KeyCode::Char('e'),
         KeyCode::Enter,
     ] {
         assert!(!f.app.key_may_write(key(code)), "{code:?}");
@@ -512,7 +528,7 @@ fn the_footer_lists_the_keys_of_the_tab() {
     let mut f = opened(&all());
     let screen = f.screen();
     for hint in [
-        "navigate", "rename", "blink", "add", "reorder", "delete", "template",
+        "navigate", "rename", "animate", "add", "reorder", "delete", "template",
     ] {
         assert!(screen.contains(hint), "{hint}: {screen}");
     }
@@ -787,4 +803,89 @@ fn the_popup_is_drawn_with_the_swatches_the_field_and_the_preview() {
         "the colour popup on a light terminal, whose swatches take the light colours",
         &mut f,
     );
+}
+
+/// Where the row of `stage` is on the screen the tab drew, as (column, row).
+fn row_spot(f: &mut Fixture, stage: StageId) -> (u16, u16) {
+    f.screen();
+    let (area, _) = (f.app.frame_map().factory_rows.iter())
+        .find(|(_, id)| *id == stage)
+        .unwrap_or_else(|| panic!("no row for {stage}"));
+    (area.x + 3, area.y)
+}
+
+#[test]
+fn a_click_on_a_row_selects_its_stage() {
+    let mut f = opened(&all());
+    let at = row_spot(&mut f, StageId::READY);
+    assert_eq!(click_at(&mut f.app, at, Instant::now()), None);
+    assert_eq!(selected(&f), StageId::READY);
+    assert_eq!(f.app.modal(), &Modal::None);
+}
+
+#[test]
+fn a_double_click_opens_the_name_of_the_stage_open_included() {
+    let mut f = opened(&all());
+    for stage in [StageId::OPEN, StageId::IN_PROGRESS] {
+        let at = row_spot(&mut f, stage);
+        assert_eq!(double_click(&mut f.app, at), None);
+        assert_eq!(selected(&f), stage);
+        assert_eq!(input_kind(&f), Some(&InputKind::StageName(f.nudo, stage)));
+        f.press(KeyCode::Esc);
+    }
+}
+
+#[test]
+fn two_clicks_on_different_rows_or_far_apart_are_no_double_click() {
+    let mut f = opened(&all());
+    let now = Instant::now();
+    let (ready, review) = (
+        row_spot(&mut f, StageId::READY),
+        row_spot(&mut f, StageId::ON_REVIEW),
+    );
+    click_at(&mut f.app, ready, now);
+    click_at(&mut f.app, review, now + Duration::from_millis(100));
+    assert_eq!(f.app.modal(), &Modal::None);
+    assert_eq!(selected(&f), StageId::ON_REVIEW);
+    click_at(&mut f.app, review, now + Duration::from_millis(1000));
+    assert_eq!(f.app.modal(), &Modal::None);
+}
+
+#[test]
+fn a_click_outside_the_rows_or_with_a_modal_open_does_nothing() {
+    // On a project with no factory the intro is over the rows.
+    let mut f = opened(&StageDef::MANDATORY);
+    f.screen();
+    let first = f.app.frame_map().factory_rows[0].0;
+    assert!(first.y > 5, "the intro is above the rows");
+    assert_eq!(double_click(&mut f.app, (first.x + 3, first.y - 2)), None);
+    assert_eq!(f.app.modal(), &Modal::None);
+    assert_eq!(selected(&f), StageId::OPEN);
+    // Over a row with the input of a new stage open, the click goes nowhere.
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Char('a'));
+    let modal = f.app.modal().clone();
+    let at = (first.x + 3, first.y);
+    assert_eq!(double_click(&mut f.app, at), None);
+    assert_eq!(f.app.modal(), &modal);
+    assert_eq!(selected(&f), StageId::NEEDS_INPUT);
+}
+
+#[test]
+fn the_id_shows_in_parentheses_only_when_it_is_not_the_name_and_goes_before_the_name_is_cut() {
+    let mut stages = all();
+    stages[3].name = Some("Good to go".into());
+    let mut f = opened(&stages);
+    let screen = f.screen();
+    assert!(screen.contains("Good to go (ready)"), "{screen}");
+    assert!(screen.contains("in progress (in-progress)"), "{screen}");
+    assert!(!screen.contains("(open)"), "{screen}");
+    assert!(!screen.contains("(planning)"), "{screen}");
+    assert!(!screen.contains("blinks"), "{screen}");
+
+    // Narrow: "in progress (in-progress)" does not fit, so the id goes and the name stays.
+    f.resize(34, 24);
+    let screen = f.screen();
+    assert!(!screen.contains("(in-progress)"), "{screen}");
+    assert!(screen.contains("in progress"), "{screen}");
 }

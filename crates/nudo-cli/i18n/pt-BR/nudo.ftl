@@ -1029,7 +1029,6 @@ tui-factory-other-flows = Outros fluxos que você pode montar com a, del e j/k:
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = O servidor não consegue configurar etapas; atualize o nudod
-tui-factory-blink = pisca
 tui-factory-mandatory = “{ $name }” é obrigatória: todo projeto a tem
 tui-confirm-delete-stage = Excluir a etapa { $name }? y/n
 tui-confirm-delete-label = Excluir a etiqueta { $name }? Ela será removida de todas as suas tarefas ({ $count } abertas). y/n
@@ -1051,7 +1050,7 @@ tui-prompt-stage-name-hint = vazio para usar o id
 tui-prompt-new-stage = Nova etapa
 tui-prompt-new-stage-hint = seu id: minúsculas, dígitos e hifens
 tui-dashboard-hint-rename = renomear
-tui-dashboard-hint-blink = piscar
+tui-dashboard-hint-animate = animar
 tui-dashboard-hint-color = cor
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = Cor da etapa

@@ -984,7 +984,6 @@ tui-factory-other-flows = a、del、j/k で作れるほかのフロー：
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = サーバーはステージを設定できません。nudod を更新してください
-tui-factory-blink = 点滅
 tui-factory-mandatory = 「{ $name }」は必須です。どのプロジェクトにもあります
 tui-confirm-delete-stage = ステージ { $name } を削除しますか？ y/n
 tui-confirm-delete-label = ラベル { $name } を削除しますか？ すべてのタスクから外れます（未完了 { $count } 件）。y/n
@@ -1006,7 +1005,7 @@ tui-prompt-stage-name-hint = 空にすると id を使います
 tui-prompt-new-stage = 新しいステージ
 tui-prompt-new-stage-hint = id：小文字、数字、ハイフン
 tui-dashboard-hint-rename = 名前変更
-tui-dashboard-hint-blink = 点滅
+tui-dashboard-hint-animate = アニメーション
 tui-dashboard-hint-color = 色
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = ステージの色

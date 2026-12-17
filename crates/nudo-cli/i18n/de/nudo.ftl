@@ -1022,7 +1022,6 @@ tui-factory-other-flows = Weitere Abläufe, die du mit a, del und j/k bauen kann
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = Der Server kann keine Phasen konfigurieren; aktualisiere nudod
-tui-factory-blink = blinkt
 tui-factory-mandatory = „{ $name }“ ist Pflicht: Jedes Projekt hat sie
 tui-confirm-delete-stage = Phase { $name } löschen? y/n
 tui-confirm-delete-label = Label { $name } löschen? Es wird von allen seinen Aufgaben entfernt ({ $count } offen). y/n
@@ -1044,7 +1043,7 @@ tui-prompt-stage-name-hint = leer, um die ID zu verwenden
 tui-prompt-new-stage = Neue Phase
 tui-prompt-new-stage-hint = ihre ID: Kleinbuchstaben, Ziffern und Bindestriche
 tui-dashboard-hint-rename = umbenennen
-tui-dashboard-hint-blink = Blinken
+tui-dashboard-hint-animate = Animieren
 tui-dashboard-hint-color = Farbe
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = Farbe der Phase

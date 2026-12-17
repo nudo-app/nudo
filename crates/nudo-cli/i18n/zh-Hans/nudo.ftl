@@ -984,7 +984,6 @@ tui-factory-other-flows = 还可以用 a、del 和 j/k 搭建其他流程：
 tui-factory-flow-short = 开放 › 规划中 › 进行中 › 评审中
 tui-factory-flow-long = 开放 › 规划中 › 进行中 › 智能体评审 › 拉取请求
 tui-factory-unsupported = 服务器无法配置阶段；请更新 nudod
-tui-factory-blink = 闪烁
 tui-factory-mandatory = “{ $name }”是必需的：每个项目都有它
 tui-confirm-delete-stage = 删除阶段 { $name }？y/n
 tui-confirm-delete-label = 删除标签 { $name }？它将从其所有任务中移除（{ $count } 个未完成）。y/n
@@ -1006,7 +1005,7 @@ tui-prompt-stage-name-hint = 留空则使用其 id
 tui-prompt-new-stage = 新阶段
 tui-prompt-new-stage-hint = 其 id：小写字母、数字和连字符
 tui-dashboard-hint-rename = 重命名
-tui-dashboard-hint-blink = 闪烁
+tui-dashboard-hint-animate = 动画
 tui-dashboard-hint-color = 颜色
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = 阶段颜色

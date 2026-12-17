@@ -4805,15 +4805,20 @@ fn color_clears_the_tone() {
 }
 
 #[test]
-fn stages_move_mandatory_ones_included() {
+fn needs_input_moves_and_open_stays_first() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
     env.ok(&repo, &["stage", "add", "review"]);
     env.ok(&repo, &["stage", "add", "qa"]);
-    let moved = env.json(&repo, &["stage", "mv", "needs-input", "--before", "open"]);
-    assert_eq!(stage_ids(&moved), ["needs-input", "open", "review", "qa"]);
-    let moved = env.json(&repo, &["stage", "mv", "open", "--after", "qa"]);
-    assert_eq!(stage_ids(&moved), ["needs-input", "review", "qa", "open"]);
+    let moved = env.json(&repo, &["stage", "mv", "needs-input", "--after", "qa"]);
+    assert_eq!(stage_ids(&moved), ["open", "review", "qa", "needs-input"]);
+    // `open` is always first: it does not move and nothing goes before it.
+    let err = env.fails(&repo, &["stage", "mv", "open", "--after", "qa"]);
+    assert!(err.contains("always goes first"), "{err}");
+    let err = env.fails(&repo, &["stage", "mv", "qa", "--before", "open"]);
+    assert!(err.contains("always goes first"), "{err}");
+    let err = env.fails(&repo, &["stage", "add", "zz", "--before", "open"]);
+    assert!(err.contains("always goes first"), "{err}");
     let err = env.fails(&repo, &["stage", "mv", "qa", "--after", "qa"]);
     assert!(err.contains("next to itself"), "{err}");
     let err = env.fails(&repo, &["stage", "mv", "qa"]);

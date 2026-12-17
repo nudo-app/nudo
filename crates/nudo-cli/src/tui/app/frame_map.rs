@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use nudo_core::model::{CommentId, TaskId};
+use nudo_core::model::{CommentId, StageId, TaskId};
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
@@ -45,6 +45,8 @@ pub struct FrameMap {
     pub dashboard_close: Option<Rect>,
     /// The dashboard's tabs, and the `‹` and `›` beside them, with the tab each picks.
     pub dashboard_tabs: Vec<(Rect, usize)>,
+    /// The rows of the Factory tab, with the stage each one is.
+    pub factory_rows: Vec<(Rect, StageId)>,
     /// The buttons of the row below the draft of a new task, in the order of the row, when
     /// the list or the detail drew it.
     pub add_chips: Vec<(Rect, Chip)>,

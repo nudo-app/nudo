@@ -1,18 +1,22 @@
 //! The keys of the Factory tab: `↑`/`↓` move between stages, `b` toggles blink,
-//! `enter` renames, `c` chooses its colour, `a` adds a stage after the selected one, `k`/`j`
+//! `e` renames (a double click on a row does too), `c` chooses its colour, `a` adds a stage after the selected one, `k`/`j`
 //! move it, `delete` or `backspace` deletes it and `i` sets up the template, asking first when it would replace stages. Every change sends the whole list of stages
 //! (`Effect::SetStages`), so a refusal such as a stage that still has tasks shows in the
 //! footer as the server says it. What is shown follows from the reload that comes after.
 
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 use nudo_core::api::SetStages;
 use nudo_core::color::tone_colors;
 use nudo_core::model::{ProjectId, StageDef, StageId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::layout::Position;
 
 use crate::i18n::stage_label;
-use crate::tui::app::{App, ColorTarget, FactoryStages, Input, InputKind, Modal, View, stage_list};
+use crate::tui::app::{
+    App, ClickTarget, ColorTarget, FactoryStages, Input, InputKind, Modal, View, stage_list,
+};
 use crate::tui::components::Outcome;
 use crate::tui::components::color_picker::{Chosen, ColorPicker};
 use crate::tui::components::confirm::Confirm;
@@ -30,7 +34,7 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
             let stages = stage_list::edited(&factory.stages, selected.id, |s| s.blink = blink);
             return Some(set(&factory, stages));
         }
-        KeyCode::Enter => rename(app, &factory, &selected),
+        KeyCode::Char('e') => rename(app, &factory, &selected),
         KeyCode::Char('c') => {
             let name = stage_label(selected.id, Some(&selected));
             let on_light = app.chrome().theme().is_light();
@@ -53,6 +57,30 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         _ => {}
     }
     None
+}
+
+/// A press on a row of the Factory tab selects its stage, and a second one on the same row
+/// within the double-click time opens the editor of its name, `open` and `needs-input`
+/// included. A press anywhere else only forgets the last click.
+pub(in crate::tui::update) fn press(app: &mut App, at: Position, now: Instant) {
+    let last = app.take_click();
+    let stage = (app.frame_map().factory_rows.iter())
+        .find(|(area, _)| area.contains(at))
+        .map(|&(_, stage)| stage);
+    let Some(stage) = stage else {
+        return;
+    };
+    app.select_stage(stage);
+    let target = ClickTarget::Stage(stage);
+    if !App::is_double_click(target, now, last) {
+        app.remember_click(target, now);
+        return;
+    }
+    if let Some(factory) = app.factory_stages()
+        && let Some(def) = factory.stages.iter().find(|s| s.id == stage)
+    {
+        rename(app, &factory, def);
+    }
 }
 
 /// Hands the key to the question of `o` about setting up a factory; a yes opens the Factory

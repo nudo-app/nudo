@@ -1044,7 +1044,6 @@ tui-factory-other-flows = Другие потоки, которые можно �
 tui-factory-flow-short = Open › Planning › In progress › On review
 tui-factory-flow-long = Open › Planning › In progress › Agent review › Pull request
 tui-factory-unsupported = Сервер не умеет настраивать этапы; обновите nudod
-tui-factory-blink = мигает
 tui-factory-mandatory = «{ $name }» обязателен: он есть в каждом проекте
 tui-confirm-delete-stage = Удалить этап { $name }? y/n
 tui-confirm-delete-label = Удалить метку { $name }? Она будет снята со всех её задач (открыто: { $count }). y/n
@@ -1066,7 +1065,7 @@ tui-prompt-stage-name-hint = пусто, чтобы использовать id
 tui-prompt-new-stage = Новый этап
 tui-prompt-new-stage-hint = его id: строчные буквы, цифры и дефисы
 tui-dashboard-hint-rename = имя
-tui-dashboard-hint-blink = мигание
+tui-dashboard-hint-animate = анимация
 tui-dashboard-hint-color = цвет
 # Heading of the popup that chooses the colour of a stage.
 tui-color-heading = Цвет этапа
