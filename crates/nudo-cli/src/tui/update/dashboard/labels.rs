@@ -1,4 +1,4 @@
-//! The keys of the Labels tab: `↑`/`↓` move between labels, `enter` renames, `c` chooses
+//! The keys of the Labels tab: `↑`/`↓` move between labels, `e` renames, `c` chooses
 //! its colour and `delete` or `backspace` deletes it, after asking. Each change goes to the
 //! server as one `Effect::UpdateLabel` or `Effect::DeleteLabel`, so a refusal such as a name
 //! that another label has shows in the footer as the server says it. What is shown follows
@@ -17,10 +17,10 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     match key.code {
         KeyCode::Up => app.move_label(-1),
         KeyCode::Down => app.move_label(1),
-        KeyCode::Enter | KeyCode::Char('c') | KeyCode::Backspace | KeyCode::Delete => {
+        KeyCode::Char('e' | 'c') | KeyCode::Backspace | KeyCode::Delete => {
             let selected = app.dashboard().label()?.clone();
             match key.code {
-                KeyCode::Enter => rename(app, &selected),
+                KeyCode::Char('e') => rename(app, &selected),
                 KeyCode::Char('c') => choose_color(app, &selected),
                 _ => delete(app, &selected),
             }

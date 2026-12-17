@@ -315,7 +315,7 @@ pub(in crate::tui) fn hints(tab: DashboardTab, on_server: bool) -> Vec<(&'static
     }
     if tab == DashboardTab::Labels {
         hints.push(("↑↓", fl!("tui-dashboard-hint-move")));
-        hints.push(("enter", fl!("tui-dashboard-hint-rename")));
+        hints.push(("e", fl!("tui-dashboard-hint-rename")));
         hints.push(("c", fl!("tui-dashboard-hint-color")));
         hints.push(("del", fl!("tui-dashboard-hint-delete")));
     }
