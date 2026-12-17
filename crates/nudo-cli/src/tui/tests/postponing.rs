@@ -53,8 +53,30 @@ fn plus_postpones_from_the_later_of_the_due_date_and_today() {
 }
 
 #[test]
+fn minus_brings_forward_one_day() {
+    let mut f = fixture();
+    for (id, expected) in [
+        (f.later, "2026-10-23"),
+        (f.today, "2026-10-18"),
+        (f.late, "2026-10-14"),
+    ] {
+        select(&mut f.app, id);
+        assert_eq!(
+            press(&mut f, '-'),
+            Some(Effect::set_due(&f.app, id, Some(day(expected))))
+        );
+    }
+    // Without a due date there is nothing to bring forward.
+    let someday = someday(&f);
+    select(&mut f.app, someday);
+    assert_eq!(press(&mut f, '-'), None);
+}
+
+#[test]
 fn both_keys_act_on_the_highlighted_subtask() {
     let mut f = fixture();
+    let child = f.child;
+    set_due(&mut f.app, child, Some("2026-10-25"));
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Down));
@@ -65,7 +87,11 @@ fn both_keys_act_on_the_highlighted_subtask() {
     );
     assert_eq!(
         press(&mut f, '+'),
-        Some(Effect::set_due(&f.app, f.child, Some(day("2026-10-20"))))
+        Some(Effect::set_due(&f.app, f.child, Some(day("2026-10-26"))))
+    );
+    assert_eq!(
+        press(&mut f, '-'),
+        Some(Effect::set_due(&f.app, f.child, Some(day("2026-10-24"))))
     );
 }
 
@@ -76,6 +102,7 @@ fn both_keys_do_nothing_on_a_section_header() {
     assert!(matches!(f.app.rows()[0], Row::Section { .. }));
     assert_eq!(press(&mut f, 't'), None);
     assert_eq!(press(&mut f, '+'), None);
+    assert_eq!(press(&mut f, '-'), None);
 }
 
 #[test]
@@ -113,7 +140,11 @@ fn the_selection_never_rests_on_a_header() {
 
 #[test]
 fn the_keys_are_in_the_help() {
-    for (key, what) in [("t", "Due today"), ("+", "Postpone")] {
+    for (key, what) in [
+        ("t", "Due today"),
+        ("+", "Postpone"),
+        ("-", "Bring forward"),
+    ] {
         assert!(
             crate::tui::shared::keymap::help_rows().any(|(k, w)| k == key && w.contains(what)),
             "{key}"
@@ -192,6 +223,15 @@ fn a_time_survives_postponing_and_is_restored_by_undo() {
     assert_eq!(due(&app), (Some(day("2026-10-26")), ten));
     select(&mut app, id);
     let effect = app.handle_key(key(KeyCode::Char('t'))).unwrap();
+    crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
+    assert_eq!(due(&app), (Some(day(TODAY)), ten));
+
+    // Bringing forward keeps it too, and undo restores the day.
+    select(&mut app, id);
+    let effect = app.handle_key(key(KeyCode::Char('-'))).unwrap();
+    crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
+    assert_eq!(due(&app), (Some(day("2026-10-18")), ten));
+    let effect = app.handle_key(key(KeyCode::Char('u'))).unwrap();
     crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
     assert_eq!(due(&app), (Some(day(TODAY)), ten));
 

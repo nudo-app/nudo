@@ -801,6 +801,7 @@ tui-help-edit = Titel ändern (Detail: Kommentar; Seitenleiste: Name)
 tui-help-due = Fällig: heute, fr, +3d…
 tui-help-due-today = Heute fällig
 tui-help-postpone = Um einen Tag verschieben
+tui-help-bring-forward = Um einen Tag vorziehen
 tui-help-notes = Kurznotiz (mehrzeilig: $EDITOR)
 tui-help-notes-editor = Notizen in $EDITOR
 tui-help-comment = Kommentar hinzufügen

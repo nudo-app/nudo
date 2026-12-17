@@ -763,6 +763,7 @@ tui-help-edit = タイトル編集（詳細：コメント、サイドバー：�
 tui-help-due = 期限：今日、金曜、+3d…
 tui-help-due-today = 今日を期限にする
 tui-help-postpone = 1 日延期
+tui-help-bring-forward = 1 日前倒し
 tui-help-notes = クイックメモ（複数行：$EDITOR）
 tui-help-notes-editor = $EDITOR でメモを書く
 tui-help-comment = コメントを追加

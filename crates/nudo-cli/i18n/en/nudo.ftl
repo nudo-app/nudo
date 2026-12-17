@@ -1538,6 +1538,8 @@ tui-help-due = Due: today, fri, +3d…
 tui-help-due-today = Due today
 # Help popup: `+` moves the due date one day later.
 tui-help-postpone = Postpone one day
+# Help popup: `-` moves the due date one day earlier.
+tui-help-bring-forward = Bring forward one day
 # Help popup: `n` edits the notes in the footer; for several lines it opens `$EDITOR`, which
 # stays as it is.
 tui-help-notes = Quick notes (several lines: $EDITOR)

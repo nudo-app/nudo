@@ -808,6 +808,7 @@ tui-help-edit = Editar título (detalhe: comentário; lateral: nome)
 tui-help-due = Vencimento: hoje, sex, +3d…
 tui-help-due-today = Vence hoje
 tui-help-postpone = Adiar um dia
+tui-help-bring-forward = Antecipar um dia
 tui-help-notes = Notas rápidas (multilinha: $EDITOR)
 tui-help-notes-editor = Notas no $EDITOR
 tui-help-comment = Adicionar um comentário

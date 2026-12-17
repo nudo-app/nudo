@@ -811,6 +811,7 @@ tui-help-edit = Modifier titre (détail : commentaire ; barre latérale : nom)
 tui-help-due = Échéance : aujourd'hui, ven, +3d…
 tui-help-due-today = Échéance aujourd'hui
 tui-help-postpone = Reporter d'un jour
+tui-help-bring-forward = Avancer d'un jour
 tui-help-notes = Notes rapides (multiligne : $EDITOR)
 tui-help-notes-editor = Notes dans $EDITOR
 tui-help-comment = Ajouter un commentaire
