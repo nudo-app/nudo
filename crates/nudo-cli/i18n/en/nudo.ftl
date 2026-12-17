@@ -1397,6 +1397,18 @@ news-0-3-0-3-body = The stage colour picker offers 18 more fixed colours, and th
 news-0-3-1-1-title = The default theme takes nudo's colours
 # Release notes popup, version 0.3.1, note 1: the line or two under its title.
 news-0-3-1-1-body = The accent is the logo's lime and the links in the notes its cyan. With `nudo config set tui.background theme` the TUI is also drawn on the logo's dark background.
+# Release notes popup, version 0.4.0, note 1: the bold title of the change.
+news-0-4-0-1-title = Factory stages answer to the mouse and `e`
+# Release notes popup, version 0.4.0, note 1: the line or two under its title.
+news-0-4-0-1-body = In Settings › Factory, click a stage to select it and press `e` (or double-click) to rename it; `open` always stays first. Labels are renamed with `e` too.
+# Release notes popup, version 0.4.0, note 2: the bold title of the change.
+news-0-4-0-2-title = The factory belongs to projects
+# Release notes popup, version 0.4.0, note 2: the line or two under its title.
+news-0-4-0-2-body = The factory view and its header button only appear inside a project. Pressing `o` on a task in a project that has stages but no factory offers to set it up.
+# Release notes popup, version 0.4.0, note 3: the bold title of the change.
+news-0-4-0-3-title = `-` brings the due date forward
+# Release notes popup, version 0.4.0, note 3: the line or two under its title.
+news-0-4-0-3-body = `-` brings the due date forward one day, the counterpart of `+`, even if the task becomes overdue. Going back moves from `-` to `'`.
 
 # Heading of the versions dialog, opened with `v` or from the header.
 tui-versions-heading = Versions

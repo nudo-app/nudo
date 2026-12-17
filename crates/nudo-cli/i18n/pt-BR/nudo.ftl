@@ -744,6 +744,12 @@ news-0-3-0-3-title = Mais cores de etapa e uma fábrica mais limpa
 news-0-3-0-3-body = O seletor de cor de etapa oferece mais 18 cores fixas, e a visão de fábrica oculta as etapas sem tarefas.
 news-0-3-1-1-title = O tema padrão ganha as cores do nudo
 news-0-3-1-1-body = O destaque é o verde-limão do logo, e os links das notas, o seu ciano. Com `nudo config set tui.background theme`, a TUI também é desenhada sobre o fundo escuro do logo.
+news-0-4-0-1-title = As etapas da fábrica respondem ao mouse e a `e`
+news-0-4-0-1-body = Em Ajustes › Fábrica, um clique em uma etapa a seleciona e `e` (ou clique duplo) a renomeia; `open` fica sempre em primeiro. As etiquetas também são renomeadas com `e`.
+news-0-4-0-2-title = A fábrica pertence aos projetos
+news-0-4-0-2-body = A visão de fábrica e seu botão no cabeçalho só aparecem dentro de um projeto. Ao pressionar `o` em uma tarefa de um projeto com etapas, mas sem fábrica, o nudo oferece configurá-la.
+news-0-4-0-3-title = `-` adianta o vencimento em um dia
+news-0-4-0-3-body = `-` adianta o vencimento em um dia, o oposto de `+`, mesmo que a tarefa fique atrasada. Para voltar, `-` passa a ser `'`.
 
 tui-versions-heading = Versões
 tui-versions-hint = esc fechar

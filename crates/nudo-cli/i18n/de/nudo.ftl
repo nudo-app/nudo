@@ -737,6 +737,12 @@ news-0-3-0-3-title = Mehr Phasenfarben, aufgeräumtere Fabrik
 news-0-3-0-3-body = Die Farbauswahl für Phasen bietet 18 weitere feste Farben, und die Fabrikansicht blendet Phasen ohne Aufgaben aus.
 news-0-3-1-1-title = Das Standard-Theme trägt die Farben von nudo
 news-0-3-1-1-body = Die Akzentfarbe ist das Limettengrün des Logos, die Links in den Notizen sein Cyan. Mit `nudo config set tui.background theme` wird die TUI auch auf dem dunklen Hintergrund des Logos gezeichnet.
+news-0-4-0-1-title = Fabrikphasen folgen der Maus und `e`
+news-0-4-0-1-body = In Einstellungen › Fabrik wählt ein Klick eine Phase aus, `e` (oder ein Doppelklick) benennt sie um; `open` bleibt immer die erste. Auch Labels benennst du mit `e` um.
+news-0-4-0-2-title = Die Fabrik gehört zu Projekten
+news-0-4-0-2-body = Die Fabrikansicht und ihre Schaltfläche in der Kopfzeile erscheinen nur innerhalb eines Projekts. Drückst du `o` bei einer Aufgabe in einem Projekt mit Phasen, aber ohne Fabrik, wirst du gefragt, ob sie eingerichtet werden soll.
+news-0-4-0-3-title = `-` zieht die Fälligkeit um einen Tag vor
+news-0-4-0-3-body = `-` zieht die Fälligkeit um einen Tag vor, das Gegenstück zu `+`, auch wenn die Aufgabe dadurch überfällig wird. Zurück geht es jetzt mit `'` statt `-`.
 
 tui-versions-heading = Versionen
 tui-versions-hint = esc schließen

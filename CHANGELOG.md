@@ -2,6 +2,20 @@
 
 The English copy of the release notes the TUI shows (`w`). A test keeps it identical to them; see [docs/release.md](docs/release.md).
 
+## v0.4.0
+
+**Factory stages answer to the mouse and `e`**
+
+In Settings › Factory, click a stage to select it and press `e` (or double-click) to rename it; `open` always stays first. Labels are renamed with `e` too.
+
+**The factory belongs to projects**
+
+The factory view and its header button only appear inside a project. Pressing `o` on a task in a project that has stages but no factory offers to set it up.
+
+**`-` brings the due date forward**
+
+`-` brings the due date forward one day, the counterpart of `+`, even if the task becomes overdue. Going back moves from `-` to `'`.
+
 ## v0.3.1
 
 **The default theme takes nudo's colours**
