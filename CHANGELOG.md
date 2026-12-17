@@ -6,11 +6,11 @@ The English copy of the release notes the TUI shows (`w`). A test keeps it ident
 
 **Factory stages answer to the mouse and `e`**
 
-In Settings › Factory, click a stage to select it and press `e` (or double-click) to rename it; `open` always stays first. Labels are renamed with `e` too.
+In the dashboard's Factory tab, click a stage to select it and press `e` (or double-click) to rename it; `open` always stays first. Labels are renamed with `e` too.
 
 **The factory belongs to projects**
 
-The factory view and its header button only appear inside a project. Pressing `o` on a task in a project that has stages but no factory offers to set it up.
+The factory view and its header button only appear inside a project. Handing a task with no stage to agents with `o`, in a project that has stages but no factory, offers to set it up.
 
 **`-` brings the due date forward**
 

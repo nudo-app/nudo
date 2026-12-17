@@ -748,11 +748,11 @@ news-0-3-0-3-body = El selector de color de etapa ofrece 18 colores fijos más, 
 news-0-3-1-1-title = El tema por defecto toma los colores de nudo
 news-0-3-1-1-body = El acento es el verde lima del logo y los enlaces de las notas, su cian. Con `nudo config set tui.background theme` la TUI se dibuja además sobre el fondo oscuro del logo.
 news-0-4-0-1-title = Las etapas de la fábrica responden al ratón y a `e`
-news-0-4-0-1-body = En Ajustes › Fábrica, un clic en una etapa la selecciona y `e` (o doble clic) la renombra; `open` siempre queda la primera. Las etiquetas también se renombran con `e`.
+news-0-4-0-1-body = En la pestaña Fábrica del panel de control, un clic en una etapa la selecciona y `e` (o doble clic) la renombra; `open` siempre queda la primera. Las etiquetas también se renombran con `e`.
 news-0-4-0-2-title = La fábrica es de cada proyecto
-news-0-4-0-2-body = La vista de fábrica y su botón de la cabecera solo aparecen dentro de un proyecto. Al pulsar `o` en una tarea de un proyecto con etapas pero sin fábrica, se ofrece prepararla.
+news-0-4-0-2-body = La vista de fábrica y su botón de la cabecera solo aparecen dentro de un proyecto. Al entregar con `o` una tarea sin etapa a los agentes, en un proyecto con etapas pero sin fábrica, se ofrece configurarla.
 news-0-4-0-3-title = `-` adelanta la fecha un día
-news-0-4-0-3-body = `-` adelanta un día la fecha de vencimiento, el reverso de `+`, aunque la tarea quede vencida. Para volver atrás, `-` pasa a `'`.
+news-0-4-0-3-body = `-` adelanta un día la fecha de vencimiento, lo contrario de `+`, aunque la tarea quede vencida. Para volver atrás, `-` pasa a `'`.
 
 tui-versions-heading = Versiones
 tui-versions-hint = esc cerrar

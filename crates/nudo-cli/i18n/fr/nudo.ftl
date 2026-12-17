@@ -748,11 +748,11 @@ news-0-3-0-3-body = Le sélecteur de couleur d'étape propose 18 couleurs fixes 
 news-0-3-1-1-title = Le thème par défaut prend les couleurs de nudo
 news-0-3-1-1-body = L'accent est le vert citron du logo, et les liens des notes son cyan. Avec `nudo config set tui.background theme`, la TUI est aussi dessinée sur l'arrière-plan sombre du logo.
 news-0-4-0-1-title = Les étapes de l'usine répondent à la souris et à `e`
-news-0-4-0-1-body = Dans Réglages › Usine, un clic sur une étape la sélectionne et `e` (ou un double clic) la renomme ; `open` reste toujours la première. Les étiquettes se renomment aussi avec `e`.
+news-0-4-0-1-body = Dans l'onglet Usine du tableau de bord, un clic sur une étape la sélectionne et `e` (ou un double clic) la renomme ; `open` reste toujours la première. Les étiquettes se renomment aussi avec `e`.
 news-0-4-0-2-title = L'usine appartient aux projets
-news-0-4-0-2-body = La vue usine et son bouton dans l'en-tête n'apparaissent que dans un projet. Appuyer sur `o` sur une tâche d'un projet qui a des étapes mais pas d'usine propose de la mettre en place.
+news-0-4-0-2-body = La vue usine et son bouton dans l'en-tête n'apparaissent que dans un projet. Confier avec `o` une tâche sans étape aux agents, dans un projet qui a des étapes mais pas d'usine, propose de la mettre en place.
 news-0-4-0-3-title = `-` avance l'échéance d'un jour
-news-0-4-0-3-body = `-` avance l'échéance d'un jour, à l'inverse de `+`, même si la tâche devient en retard. Pour revenir en arrière, `-` passe à `'`.
+news-0-4-0-3-body = `-` avance l'échéance d'un jour, à l'inverse de `+`, même si la tâche passe en retard. Pour revenir en arrière, `-` passe à `'`.
 
 tui-versions-heading = Versions
 tui-versions-hint = esc fermer

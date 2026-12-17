@@ -1400,11 +1400,11 @@ news-0-3-1-1-body = The accent is the logo's lime and the links in the notes its
 # Release notes popup, version 0.4.0, note 1: the bold title of the change.
 news-0-4-0-1-title = Factory stages answer to the mouse and `e`
 # Release notes popup, version 0.4.0, note 1: the line or two under its title.
-news-0-4-0-1-body = In Settings › Factory, click a stage to select it and press `e` (or double-click) to rename it; `open` always stays first. Labels are renamed with `e` too.
+news-0-4-0-1-body = In the dashboard's Factory tab, click a stage to select it and press `e` (or double-click) to rename it; `open` always stays first. Labels are renamed with `e` too.
 # Release notes popup, version 0.4.0, note 2: the bold title of the change.
 news-0-4-0-2-title = The factory belongs to projects
 # Release notes popup, version 0.4.0, note 2: the line or two under its title.
-news-0-4-0-2-body = The factory view and its header button only appear inside a project. Pressing `o` on a task in a project that has stages but no factory offers to set it up.
+news-0-4-0-2-body = The factory view and its header button only appear inside a project. Handing a task with no stage to agents with `o`, in a project that has stages but no factory, offers to set it up.
 # Release notes popup, version 0.4.0, note 3: the bold title of the change.
 news-0-4-0-3-title = `-` brings the due date forward
 # Release notes popup, version 0.4.0, note 3: the line or two under its title.
