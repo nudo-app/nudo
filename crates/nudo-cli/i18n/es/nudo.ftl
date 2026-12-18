@@ -412,10 +412,10 @@ tui-section-more = { $count } más
 
 ## TUI: list
 
-tui-empty-list = No hay nada. Pulsa a para añadir una tarea.
-tui-welcome-inbox = Aún no hay tareas. Un proyecto reúne las tareas de un repo git o de una carpeta: abre `nudo` dentro de un repo git y se crea solo, o ejecuta `nudo init` en una carpeta. Mientras tanto, a añade tareas a la bandeja de entrada.
-tui-welcome-inbox-follow = Aún no hay tareas. Un proyecto reúne las tareas de un repo git o de una carpeta: enfoca un terminal en un repo git y su proyecto se abre aquí, o ejecuta `nudo init` en una carpeta. Mientras tanto, a añade tareas a la bandeja de entrada.
-tui-welcome-project = Este es el proyecto de { $name }: aquí van las tareas de este repo o carpeta. Pulsa a para añadir la primera.
+tui-empty-list = No hay nada. Pulsa «a» para añadir una tarea.
+tui-welcome-inbox = Aún no hay tareas. Un proyecto reúne las tareas de un repo git o de una carpeta: abre `nudo` dentro de un repo git y se crea solo, o ejecuta `nudo init` en una carpeta. Mientras tanto, pulsa «a» para añadir tareas a la bandeja de entrada.
+tui-welcome-inbox-follow = Aún no hay tareas. Un proyecto reúne las tareas de un repo git o de una carpeta: enfoca un terminal en un repo git y su proyecto se abre aquí, o ejecuta `nudo init` en una carpeta. Mientras tanto, pulsa «a» para añadir tareas a la bandeja de entrada.
+tui-welcome-project = Este es el proyecto de { $name }: aquí van las tareas de este repo o carpeta. Pulsa «a» para añadir la primera.
 tui-empty-factory = No hay nada en la fábrica.
 tui-empty-search = Ninguna tarea coincide con la búsqueda.
 tui-loading = Cargando…
