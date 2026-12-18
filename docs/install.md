@@ -69,7 +69,7 @@ The binaries go to `~/.cargo/bin`, which rustup and the installer scripts add to
 
 Run `nudo upgrade`, which uses the channel that installed nudo, or run the same commands again (`cargo binstall` and `cargo install` also take `--force`).
 
-The TUI tells you in its header when a newer version exists, with the command to update it. For that it asks GitHub for the latest release, at most once a day; turn it off with `update_check = false` in `config.toml` or `NUDO_NO_UPDATE_CHECK=1` ([configuration](configuration.md)). It installs nothing by itself: press `u` in the versions dialog (`v`) to run `nudo upgrade` and relaunch the TUI in the same place, and if the binary is updated while the TUI is open, the header shows a `↻` notice and `r` relaunches it.
+The TUI tells you in its header when a newer version exists, with the command to update it. For that it asks GitHub for the latest release, at most every two hours while the TUI is open; turn it off with `update_check = false` in `config.toml` or `NUDO_NO_UPDATE_CHECK=1` ([configuration](configuration.md)). It installs nothing by itself: press `u` in the versions dialog (`v`) to run `nudo upgrade` and relaunch the TUI in the same place, and if the binary is updated while the TUI is open, the header shows a `↻` notice and `r` relaunches it.
 
 ## Uninstalling
 
