@@ -119,7 +119,7 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
 /// The mouse with a popup open: a press outside it closes it, as `esc` does, and the wheel
 /// moves through it, as the arrows do.
 fn popup_mouse(app: &mut App, event: MouseEvent) -> Option<Effect> {
-    if mouse::help_bar(app, event) {
+    if mouse::popup_bar(app, event) {
         return None;
     }
     app.end_drag();

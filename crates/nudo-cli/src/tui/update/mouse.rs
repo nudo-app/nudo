@@ -515,12 +515,12 @@ fn select_from(app: &mut App, text: &DetailLines, (anchor, head): (Point, Point)
 /// With the help open, a press on the track of its scrollbar holds it, a drag moves it and
 /// letting go releases it. Says whether the event was one of those; anything else
 /// is the popup's, which lets go of a scrollbar held.
-pub(super) fn help_bar(app: &mut App, event: MouseEvent) -> bool {
+pub(super) fn popup_bar(app: &mut App, event: MouseEvent) -> bool {
     let at = Position::new(event.column, event.row);
-    let held = app.dragging().filter(|h| h.panel == ScrollPanel::Help);
+    let held = app.dragging().filter(|h| h.panel == ScrollPanel::Popup);
     match (event.kind, held) {
         (MouseEventKind::Down(MouseButton::Left), _) => {
-            let Some(bar) = app.frame_map().scrollbar(ScrollPanel::Help) else {
+            let Some(bar) = app.frame_map().scrollbar(ScrollPanel::Popup) else {
                 return false;
             };
             if !bar.track.contains(at) {
@@ -530,7 +530,7 @@ pub(super) fn help_bar(app: &mut App, event: MouseEvent) -> bool {
             true
         }
         (MouseEventKind::Drag(MouseButton::Left), Some(held)) => {
-            if let Some(bar) = app.frame_map().scrollbar(ScrollPanel::Help) {
+            if let Some(bar) = app.frame_map().scrollbar(ScrollPanel::Popup) {
                 scroll_by_thumb(app, bar, at.y, held.grab);
             }
             true
@@ -553,7 +553,7 @@ fn press_track(app: &mut App, bar: PanelScroll, row: u16) -> Option<Effect> {
         // As a click on the open task: arriving from another panel forgets where it was
         // reached from, so ← goes to the list.
         ScrollPanel::Detail => app.enter_open_detail(),
-        ScrollPanel::Help => {}
+        ScrollPanel::Popup => {}
     }
     let pressed = usize::from(row - bar.track.y);
     let (start, len) = (bar.thumb_start(), bar.thumb_len());
@@ -592,7 +592,7 @@ fn scroll_by_thumb(app: &mut App, bar: PanelScroll, row: u16, grab: u16) -> Opti
     app.scroll_to(bar.panel, bar.top_at(row, grab));
     match bar.panel {
         ScrollPanel::List => super::load_more_near_the_end(app),
-        ScrollPanel::Sidebar | ScrollPanel::Detail | ScrollPanel::Help => None,
+        ScrollPanel::Sidebar | ScrollPanel::Detail | ScrollPanel::Popup => None,
     }
 }
 

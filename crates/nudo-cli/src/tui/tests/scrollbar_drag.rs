@@ -23,14 +23,14 @@ fn long_list(size: (u16, u16)) -> Fixture {
 }
 
 /// The scrollbar the last frame drew for `panel`.
-fn bar(app: &App, panel: ScrollPanel) -> PanelScroll {
+pub(super) fn bar(app: &App, panel: ScrollPanel) -> PanelScroll {
     app.frame_map()
         .scrollbar(panel)
         .unwrap_or_else(|| panic!("no scrollbar on {panel:?}"))
 }
 
 /// Row `row` of the track of `bar`, on screen.
-fn on_track(bar: PanelScroll, row: usize) -> (u16, u16) {
+pub(super) fn on_track(bar: PanelScroll, row: usize) -> (u16, u16) {
     (bar.track.x, bar.track.y + u16::try_from(row).unwrap())
 }
 
@@ -38,15 +38,15 @@ fn left(app: &mut App, kind: fn(MouseButton) -> MouseEventKind, at: (u16, u16)) 
     app.handle_mouse(mouse(kind(MouseButton::Left), at), Instant::now())
 }
 
-fn down(app: &mut App, at: (u16, u16)) -> Option<Effect> {
+pub(super) fn down(app: &mut App, at: (u16, u16)) -> Option<Effect> {
     left(app, MouseEventKind::Down, at)
 }
 
-fn drag(app: &mut App, at: (u16, u16)) -> Option<Effect> {
+pub(super) fn drag(app: &mut App, at: (u16, u16)) -> Option<Effect> {
     left(app, MouseEventKind::Drag, at)
 }
 
-fn up(app: &mut App, at: (u16, u16)) -> Option<Effect> {
+pub(super) fn up(app: &mut App, at: (u16, u16)) -> Option<Effect> {
     left(app, MouseEventKind::Up, at)
 }
 
@@ -363,7 +363,7 @@ fn help_offset(app: &App) -> usize {
 #[test]
 fn dragging_the_help_scrollbar_scrolls_it_and_keeps_it_open() {
     let mut f = open_help((100, 16));
-    let help = bar(&f.app, ScrollPanel::Help);
+    let help = bar(&f.app, ScrollPanel::Popup);
     let popup = f.app.frame_map().popup.as_ref().expect("a popup").area;
     assert_eq!(help.track.x, popup.right() - 1, "the popup's last column");
     assert_eq!(help_offset(&f.app), 0);
@@ -388,7 +388,7 @@ fn dragging_the_help_scrollbar_scrolls_it_and_keeps_it_open() {
 #[test]
 fn a_press_on_the_help_track_off_the_thumb_jumps_there() {
     let mut f = open_help((100, 16));
-    let help = bar(&f.app, ScrollPanel::Help);
+    let help = bar(&f.app, ScrollPanel::Popup);
     let row = usize::from(help.track.height) - 1;
     down(&mut f.app, on_track(help, row));
     f.screen();
@@ -404,7 +404,7 @@ fn a_press_on_the_help_track_off_the_thumb_jumps_there() {
 #[test]
 fn a_help_that_fits_has_no_scrollbar() {
     let f = open_help((120, 60));
-    assert!(f.app.frame_map().scrollbar(ScrollPanel::Help).is_none());
+    assert!(f.app.frame_map().scrollbar(ScrollPanel::Popup).is_none());
 }
 
 #[test]
@@ -421,7 +421,7 @@ fn a_press_in_the_help_that_is_not_on_the_track_still_does_nothing() {
 #[test]
 fn a_pointer_move_lets_go_of_the_help_scrollbar() {
     let mut f = open_help((100, 16));
-    let help = bar(&f.app, ScrollPanel::Help);
+    let help = bar(&f.app, ScrollPanel::Popup);
     down(&mut f.app, on_track(help, 0));
     f.app.handle_mouse(
         mouse(MouseEventKind::Moved, on_track(help, 5)),

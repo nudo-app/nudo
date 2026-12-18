@@ -37,6 +37,10 @@ pub struct News {
 pub struct NewsDrawn {
     pub scroll: HelpScroll,
     pub popup: Rect,
+    /// The rows of text, without the padding at the sides.
+    pub text: Rect,
+    /// Every row of the popup, wrapped for this width.
+    pub total: usize,
 }
 
 impl News {
@@ -69,6 +73,12 @@ impl News {
         };
         self.scroll.offset = line.min(last);
         Outcome::Consumed
+    }
+
+    /// Scrolls so that `line` is the first visible row, as dragging its scrollbar does,
+    /// within `[0, last]`.
+    pub fn scroll_to(&mut self, line: usize) {
+        self.scroll.offset = line.min(self.scroll.last);
     }
 
     /// Takes in how far the frame that drew it scrolled it.
@@ -104,12 +114,15 @@ impl News {
             width: to_u16(room),
             ..body
         };
+        let total = lines.len();
         Paragraph::new(lines)
             .scroll((to_u16(offset), 0))
             .render(text, buf);
         NewsDrawn {
             scroll: HelpScroll { offset, last },
             popup,
+            text,
+            total,
         }
     }
 
