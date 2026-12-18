@@ -23,6 +23,7 @@ use super::late_reply::LateReply;
 use super::live::LiveEvent;
 use super::msg::{Background, BgMsg};
 use super::state::State;
+use super::update_check::UpdateCheck;
 use super::worker::Worker;
 use super::write;
 use crate::error::{Error, Result};
@@ -291,6 +292,8 @@ pub(in crate::tui) struct Startup<F> {
     pub terminal: Terminal,
     /// The binary being watched for an update made by someone else, if it can be.
     pub exe_watch: Option<ExeWatch>,
+    /// How to ask for the latest release, when a check may be due; `None` asks nothing.
+    pub update_check: Option<UpdateCheck>,
 }
 
 /// Runs the TUI until the user leaves.
@@ -306,6 +309,7 @@ pub(in crate::tui) fn event_loop<F: FnOnce(Sender<BgMsg>)>(
         theme,
         terminal,
         exe_watch,
+        update_check,
     } = startup;
     // Sooner than the first wait for keys.
     worker.send_due(app);
@@ -324,6 +328,7 @@ pub(in crate::tui) fn event_loop<F: FnOnce(Sender<BgMsg>)>(
         colour_check: COLOUR_CHECK,
         late: LateReply::default(),
         exe_watch,
+        update_check,
         focused: false,
     };
     while !app.session().quitting() {
@@ -400,6 +405,8 @@ struct LoopState<F> {
     late: LateReply,
     /// The binary this nudo runs from, watched for being replaced.
     exe_watch: Option<ExeWatch>,
+    /// How to ask for the latest release.
+    update_check: Option<UpdateCheck>,
     /// The focus came back and the binary has not been looked at since.
     focused: bool,
 }
@@ -591,6 +598,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             self.recolour(io, app, !refocused);
         }
         self.watch_exe();
+        self.check_for_update(app);
         self.redraw |= worker.send_due(app);
         let (changed, reload) = app.open_resumed();
         self.redraw |= changed;
@@ -637,6 +645,16 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
                 nudo_core::VERSION,
                 self.background.sender(),
             );
+        }
+    }
+
+    /// Starts the check for a newer version when one is due and none is on its way: on the
+    /// first turn, and again every two hours while the TUI stays open (ADR 2026-12-18).
+    fn check_for_update(&mut self, app: &mut App) {
+        if let Some(check) = &self.update_check
+            && app.start_update_check(check.now())
+        {
+            check.start(self.background.sender());
         }
     }
 

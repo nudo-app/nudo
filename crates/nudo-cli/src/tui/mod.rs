@@ -38,6 +38,7 @@ use runtime::exe_watch::ExeWatch;
 use runtime::load::Load;
 use runtime::msg::Background;
 use runtime::terminal_ground::{self, TerminalGround};
+use runtime::update_check::UpdateCheck;
 use runtime::worker::Worker;
 pub use runtime::worker::{FindHome, Home, ResolvePlace};
 use runtime::{follow, live, opener, settings, state, terminal_colours, update_check};
@@ -115,13 +116,6 @@ pub fn run(
     let background = Background::channel();
     let mut worker = Worker::spawn(client.clone(), background.sender()).with_places(places);
     worker.start(find_home);
-    if app.update().is_due(update_check::unix_now()) {
-        update_check::spawn(
-            crate::latest_release::fetch_latest,
-            update_check::unix_now,
-            background.sender(),
-        );
-    }
     if let Some(file) = follow {
         follow::spawn(file, background.sender());
     }
@@ -157,6 +151,7 @@ pub fn run(
                 theme: loaded,
                 terminal: Terminal { detected, ground },
                 exe_watch: ExeWatch::of_this_nudo(),
+                update_check: Some(UpdateCheck::github()),
             },
         )
     };

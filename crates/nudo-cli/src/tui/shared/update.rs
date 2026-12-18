@@ -8,8 +8,8 @@
 use crate::install_channel::Channel;
 use crate::latest_release::{clean, is_newer};
 
-/// How long a check stays good, in seconds: at most one request a day.
-pub const EVERY_SECS: i64 = 24 * 60 * 60;
+/// How long a check stays good, in seconds: at most one request every two hours.
+pub const EVERY_SECS: i64 = 2 * 60 * 60;
 
 /// The installer to run again, for the dist installer channel.
 const INSTALLER_SH: &str =
@@ -34,6 +34,8 @@ pub struct Update {
     /// How this `nudo` was installed, whether or not checking is on, for the versions
     /// dialog: `None` when it is not known.
     installed_by: Option<Channel>,
+    /// Whether a request is on its way. Not kept in `tui.json`.
+    asking: bool,
 }
 
 impl Update {
@@ -46,6 +48,7 @@ impl Update {
             channel: channel.filter(|c| *c != Channel::Unknown),
             nudod: false,
             installed_by: channel.filter(|c| *c != Channel::Unknown),
+            asking: false,
         }
     }
 
@@ -73,16 +76,25 @@ impl Update {
         self.checked_at
     }
 
-    /// Whether to ask GitHub now: checking is on and the last answer is a day old, or
+    /// Whether to ask GitHub now: checking is on and the last answer is two hours old, or
     /// from the future (the clock was set back).
     pub fn is_due(&self, now: i64) -> bool {
         self.channel.is_some()
             && (now < self.checked_at || now.saturating_sub(self.checked_at) >= EVERY_SECS)
     }
 
+    /// Whether to start a request now: it is [due](Self::is_due) and none is on its way.
+    /// When it is, the request counts as on its way until [`record`](Self::record).
+    pub fn start(&mut self, now: i64) -> bool {
+        let start = self.is_due(now) && !self.asking;
+        self.asking |= start;
+        start
+    }
+
     /// Keeps what a check found: the new latest version, or, when it failed, the old one
-    /// with the time, so that the next try is a day away either way.
+    /// with the time, so that the next try is two hours away either way.
     pub fn record(&mut self, found: Option<String>, at: i64) {
+        self.asking = false;
         if let Some(latest) = found {
             self.latest = latest;
         }
@@ -162,12 +174,32 @@ mod tests {
     }
 
     #[test]
-    fn a_check_is_due_once_a_day() {
+    fn a_check_is_due_every_two_hours() {
         let known = update("", 1_000);
         assert!(!known.is_due(1_000));
         assert!(!known.is_due(1_000 + EVERY_SECS - 1));
         assert!(known.is_due(1_000 + EVERY_SECS));
         assert!(update("", 0).is_due(EVERY_SECS), "never asked");
+        assert_eq!(EVERY_SECS, 7_200);
+    }
+
+    #[test]
+    fn a_check_on_its_way_is_not_started_again() {
+        let mut known = update("", 1_000);
+        let due = 1_000 + EVERY_SECS;
+        assert!(!known.start(due - 1), "not due yet");
+        assert!(known.start(due));
+        assert!(!known.start(due + 1), "already on its way");
+        known.record(None, due + 5);
+        assert!(!known.start(due + 6), "just asked");
+        assert!(known.start(due + 5 + EVERY_SECS), "due again");
+    }
+
+    #[test]
+    fn nothing_starts_with_the_check_off() {
+        let mut off = Update::new(String::new(), 0, None);
+        assert!(!off.start(i64::MAX));
+        assert!(!off.start(i64::MAX), "and it stays off");
     }
 
     #[test]
@@ -184,7 +216,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_check_keeps_the_latest_and_waits_a_day() {
+    fn a_failed_check_keeps_the_latest_and_waits_two_hours() {
         let mut known = update("0.4.0", 10);
         known.record(None, 500);
         assert_eq!((known.latest(), known.checked_at()), ("0.4.0", 500));

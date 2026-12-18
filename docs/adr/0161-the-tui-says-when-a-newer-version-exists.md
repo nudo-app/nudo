@@ -1,6 +1,6 @@
 # 0161. The TUI says when a newer version exists
 
-- Status: Accepted, amended by 0167
+- Status: Accepted, amended by 0167 and by [2026-12-18-the-tui-checks-for-a-newer-version-every-two-hours](2026-12-18-the-tui-checks-for-a-newer-version-every-two-hours.md)
 - Date: 2026-12-15
 
 ## Context

@@ -413,6 +413,8 @@ pub(super) struct Session {
     background: Background,
     /// Sends to the loop as a thread in the background does, such as `--follow`'s.
     pub(super) to_loop: Sender<BgMsg>,
+    /// How the loop asks for the latest release; none unless a test sets it.
+    pub(super) update_check: Option<crate::tui::runtime::update_check::UpdateCheck>,
 }
 
 pub(super) fn session(titles: &[&str]) -> Session {
@@ -446,6 +448,7 @@ pub(super) fn session(titles: &[&str]) -> Session {
         live_started: Rc::default(),
         to_loop: background.sender(),
         background,
+        update_check: None,
     }
 }
 
@@ -478,6 +481,7 @@ impl Session {
             live_events,
             live_started,
             background,
+            update_check,
             ..
         } = self;
         let mut io = FakeIo::new(script);
@@ -506,6 +510,7 @@ impl Session {
                     ground: nudo_core::config::Background::Terminal,
                 },
                 exe_watch: None,
+                update_check,
             },
         );
         assert_eq!(io.script.len(), 1, "the loop ended before its script");

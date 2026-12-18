@@ -1,6 +1,6 @@
 //! What the latest release of nudo is, and how versions compare (ADR 0161, ADR 0167).
 //!
-//! The TUI asks for it in the background, at most once a day (`tui/runtime/update_check.rs`);
+//! The TUI asks for it in the background, at most every two hours while it is open (`tui/runtime/update_check.rs`);
 //! `nudo upgrade` asks for it when it is run, with no such limit. Any failure is silence
 //! (`None`): no network, a rate limit (403), a 404 or a body that is not what was expected.
 

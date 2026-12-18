@@ -49,7 +49,7 @@
 
 - Your tasks live in one SQLite file, on your machine or on a server you run. No account, no cloud service in between.
 - Local mode listens only on `127.0.0.1`. A remote server is yours, reached over your tailnet or behind your own HTTPS proxy.
-- No telemetry. The only request nudo makes on its own is a check for a new release on GitHub, at most once a day and from the terminal UI only, which sends none of your data, and you can [turn it off](/docs/configuration.md).
+- No telemetry. The only request nudo makes on its own is a check for a new release on GitHub, at most every two hours while the terminal UI is open, and from it only, which sends none of your data, and you can [turn it off](/docs/configuration.md).
 - Leave whenever you want: `nudo export` writes everything as JSON, backups are plain SQLite files, and the code is AGPL.
 
 ## Choose how to use it
