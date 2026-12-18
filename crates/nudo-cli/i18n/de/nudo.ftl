@@ -768,7 +768,7 @@ news-0-4-1-1-body = `nudo uninstall` stoppt den lokalen Server und entfernt nudo
 news-0-4-2-1-title = Das Seitenpanel legt das Projekt an
 news-0-4-2-1-body = Das Seitenpanel (`nudo --follow`, das Panel des Herdr-Mods) legt jetzt das Projekt eines Git-Repos an und öffnet es, wenn es noch keines hat – wie ein einfaches `nudo` dort.
 news-0-4-2-2-title = Ein ruhigerer Start außerhalb eines Projekts
-news-0-4-2-2-body = Außerhalb eines Projekts startet nudo im Posteingang (`nudo -a` öffnet weiterhin Alle). Neue Nutzer ohne Aufgaben bekommen eine Begrüßung im Posteingang und in einem leeren Projekt, und die Seitenleiste zeigt „Keine Projekte“, wenn es keine gibt.
+news-0-4-2-2-body = Außerhalb eines Projekts startet nudo im Eingang (`nudo -a` öffnet weiterhin Alle). Neue Nutzer ohne Aufgaben bekommen eine Begrüßung im Eingang und in einem leeren Projekt, und die Seitenleiste zeigt „Keine Projekte“, wenn es keine gibt.
 
 tui-versions-heading = Versionen
 tui-versions-hint = esc schließen
