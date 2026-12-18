@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use nudo_core::project::ProjectIdentity;
 
+use ratatui::buffer::Cell;
+
 use super::*;
 use crate::tui::app::LoadState;
 
@@ -25,6 +27,11 @@ fn said(screen: &str) -> String {
     lines.collect::<Vec<_>>().join(" ")
 }
 
+/// A message as the list draws it: the backticks of its code are not shown.
+fn plain(text: &str) -> String {
+    text.replace('`', "")
+}
+
 fn inbox(f: &Fixture) -> View {
     View::Project(f.app.inbox().unwrap())
 }
@@ -33,7 +40,7 @@ fn inbox(f: &Fixture) -> View {
 fn the_empty_inbox_welcomes_a_user_with_no_task_anywhere() {
     let mut f = empty_at(inbox);
     let screen = f.screen();
-    assert_eq!(said(&screen), fl!("tui-welcome-inbox"), "{screen}");
+    assert_eq!(said(&screen), plain(&fl!("tui-welcome-inbox")), "{screen}");
 }
 
 #[test]
@@ -41,7 +48,11 @@ fn a_tui_that_follows_says_a_terminal_in_a_repo_opens_its_project() {
     let mut f = empty_at(inbox);
     f.app.set_following(true);
     let screen = f.screen();
-    assert_eq!(said(&screen), fl!("tui-welcome-inbox-follow"), "{screen}");
+    assert_eq!(
+        said(&screen),
+        plain(&fl!("tui-welcome-inbox-follow")),
+        "{screen}"
+    );
 }
 
 #[test]
@@ -73,7 +84,7 @@ fn a_completed_task_does_not_count() {
     let mut done = task("done", f.other, None, None);
     done.completed_at = Some(local_noon(TODAY));
     set_tasks(&mut f.app, vec![done]);
-    assert_eq!(said(&f.screen()), fl!("tui-welcome-inbox"));
+    assert_eq!(said(&f.screen()), plain(&fl!("tui-welcome-inbox")));
 }
 
 #[test]
@@ -129,4 +140,23 @@ fn moving_with_follow_to_a_directory_that_is_no_project_leaves_the_inbox() {
     assert_eq!(f.app.open_followed(), (false, None));
     assert_eq!(f.app.list().view(), View::Project(inbox_id));
     assert_eq!(f.app.session().home_project(), None);
+}
+
+#[test]
+fn the_commands_of_the_welcome_are_code_without_their_backticks() {
+    let mut f = empty_at(inbox);
+    let screen = f.screen();
+    let shown = said(&screen);
+    assert!(shown.contains("run nudo init in a folder"), "{shown}");
+    assert!(!shown.contains('`'), "{shown}");
+    let theme = f.app.chrome().theme();
+    let mut terminal = Terminal::new(TestBackend::new(400, 30)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let buffer = terminal.backend().buffer();
+    let at = buffer
+        .content()
+        .windows("nudo init".len())
+        .position(|cells| cells.iter().map(Cell::symbol).collect::<String>() == "nudo init")
+        .expect("the command is drawn");
+    assert_eq!(buffer.content()[at].fg, theme.code_style().fg.unwrap());
 }
