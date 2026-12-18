@@ -87,6 +87,10 @@ pub struct VersionsDrawn {
     pub command: Option<Rect>,
     /// Rows of the command scrolled out of sight above.
     pub hidden: usize,
+    /// The rows of text, without the padding at the sides.
+    pub text: Rect,
+    /// Every row of the popup, wrapped for this width.
+    pub total: usize,
 }
 
 /// The rows of the dialog, and which of them are the command.
@@ -198,6 +202,12 @@ impl Versions {
         Outcome::Consumed
     }
 
+    /// Scrolls so that `line` is the first visible row, as dragging its scrollbar does,
+    /// within `[0, last]`.
+    pub fn scroll_to(&mut self, line: usize) {
+        self.scroll.offset = line.min(self.scroll.last);
+    }
+
     /// Takes in how far the frame that drew it scrolled it.
     pub fn drawn(&mut self, scroll: HelpScroll) {
         self.scroll = scroll;
@@ -253,6 +263,7 @@ impl Versions {
                 ..text
             })
         });
+        let total = lines.len();
         Paragraph::new(lines)
             .scroll((to_u16(offset), 0))
             .render(text, buf);
@@ -261,6 +272,8 @@ impl Versions {
             popup,
             command,
             hidden,
+            text,
+            total,
         }
     }
 

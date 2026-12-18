@@ -72,11 +72,12 @@ impl App {
                 self.leave_list_scrolled();
             }
             ScrollPanel::Detail => self.set_detail_scroll(line),
-            ScrollPanel::Help => {
-                if let Modal::Help(help) = &mut self.modal {
-                    help.scroll_to(line);
-                }
-            }
+            ScrollPanel::Popup => match &mut self.modal {
+                Modal::Help(help) => help.scroll_to(line),
+                Modal::News(news) => news.scroll_to(line),
+                Modal::Versions(versions) => versions.scroll_to(line),
+                _ => {}
+            },
         }
     }
 

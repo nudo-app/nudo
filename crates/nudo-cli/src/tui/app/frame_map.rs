@@ -247,6 +247,17 @@ impl FrameMap {
         }
     }
 
+    /// How far the help, the news or the versions popup is scrolled, when it was drawn.
+    #[cfg(test)]
+    pub fn popup_scroll(&self) -> Option<HelpScroll> {
+        match self.popup.as_ref()?.scroll? {
+            PopupScroll::Help(scroll)
+            | PopupScroll::News(scroll)
+            | PopupScroll::Versions(scroll, _) => Some(scroll),
+            PopupScroll::Picker(_) => None,
+        }
+    }
+
     /// First visible row of the picker, when it was drawn.
     #[cfg(test)]
     pub fn picker_scroll(&self) -> Option<usize> {
@@ -279,8 +290,9 @@ pub enum ScrollPanel {
     Sidebar,
     List,
     Detail,
-    /// The help popup, which has no panel behind it: its bar is in the popup's last column.
-    Help,
+    /// The popup that scrolls (the help, the news or the versions), which has no panel behind
+    /// it: its bar is in the popup's last column.
+    Popup,
 }
 
 /// A scrollbar on screen: which panel it scrolls, where its track is and what is in it.

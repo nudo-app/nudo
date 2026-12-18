@@ -6,9 +6,10 @@ use nudo_core::api::API_VERSION;
 use nudo_core::model::ProjectPath;
 
 use super::screens::{assert_screen, standard};
+use super::scrollbar_drag::{self, on_track};
 use super::*;
 use crate::install_channel::Channel;
-use crate::tui::app::frame_map::HeaderButton;
+use crate::tui::app::frame_map::{HeaderButton, PanelScroll, ScrollPanel};
 use crate::tui::shared::update::Update;
 
 fn knowing(latest: &str) -> Update {
@@ -314,4 +315,94 @@ fn nothing_of_the_list_shows_through_the_dialog() {
         screen.lines().nth(text_row).unwrap().contains("ask."),
         "{screen}"
     );
+}
+
+/// The versions with an update on a window too short for them, with the scrollbar drawn.
+fn short_versions() -> (Fixture, PanelScroll) {
+    let mut f = standard(100, 9);
+    f.app.set_update(knowing("99.0.0"));
+    f.press(KeyCode::Char('v'));
+    f.screen();
+    let bar = scrollbar_drag::bar(&f.app, ScrollPanel::Popup);
+    (f, bar)
+}
+
+fn versions_offset(f: &Fixture) -> usize {
+    f.app
+        .frame_map()
+        .popup_scroll()
+        .expect("the versions")
+        .offset
+}
+
+#[test]
+fn dragging_the_scrollbar_scrolls_the_versions_and_keeps_them_open() {
+    let (mut f, bar) = short_versions();
+    let popup = f.app.frame_map().popup.as_ref().expect("a popup").area;
+    assert_eq!(bar.track.x, popup.right() - 1, "the popup's last column");
+    assert_eq!(versions_offset(&f), 0);
+    let grab = bar.thumb_len() - 1;
+
+    scrollbar_drag::down(&mut f.app, on_track(bar, grab));
+    assert!(f.app.dragging().is_some());
+    assert_eq!(
+        versions_offset(&f),
+        0,
+        "a press on the thumb does not move it"
+    );
+    scrollbar_drag::drag(&mut f.app, on_track(bar, grab + 1));
+    f.screen();
+    assert_eq!(versions_offset(&f), bar.top_for(1));
+    assert!(is_versions(&f));
+    scrollbar_drag::up(&mut f.app, on_track(bar, grab + 1));
+    assert_eq!(f.app.dragging(), None);
+    assert!(is_versions(&f));
+}
+
+#[test]
+fn a_press_on_the_versions_track_off_the_thumb_jumps_to_the_end() {
+    let (mut f, bar) = short_versions();
+    let row = usize::from(bar.track.height) - 1;
+    scrollbar_drag::down(&mut f.app, on_track(bar, row));
+    f.screen();
+    let scroll = f.app.frame_map().popup_scroll().expect("the versions");
+    assert!(scroll.offset > 0);
+    assert_eq!(
+        scroll.offset, scroll.last,
+        "the bottom of the track is the end"
+    );
+    assert!(is_versions(&f));
+}
+
+#[test]
+fn versions_that_fit_have_no_scrollbar() {
+    let mut f = standard(100, 40);
+    f.press(KeyCode::Char('v'));
+    f.screen();
+    assert!(f.app.frame_map().scrollbar(ScrollPanel::Popup).is_none());
+}
+
+#[test]
+fn in_a_short_window_a_click_on_the_command_still_copies_it() {
+    let (mut f, _) = short_versions();
+    f.press(KeyCode::End);
+    f.screen();
+    let command = f
+        .app
+        .frame_map()
+        .popup
+        .as_ref()
+        .unwrap()
+        .rows
+        .expect("the command");
+    click(&mut f.app, (command.x, command.y));
+    f.app.handle_mouse(
+        mouse(
+            MouseEventKind::Up(MouseButton::Left),
+            (command.x, command.y),
+        ),
+        Instant::now(),
+    );
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("nudo upgrade"));
+    assert!(is_versions(&f));
 }

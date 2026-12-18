@@ -2,7 +2,9 @@
 //! version, joined when versions were skipped, shown again with `w`, and remembered once read.
 
 use super::screens::{assert_screen, standard};
+use super::scrollbar_drag::{self, on_track};
 use super::*;
+use crate::tui::app::frame_map::{PanelScroll, ScrollPanel};
 use crate::tui::shared::news::{Note, Release};
 
 const FASTER: Note = Note {
@@ -225,4 +227,63 @@ fn the_notes_of_several_versions() {
         "the notes of two skipped versions, newest first, each under its number",
         &mut f,
     );
+}
+
+/// The news open on a window too short for them, with the scrollbar the frame drew.
+fn long_news() -> (Fixture, PanelScroll) {
+    let mut f = Fixture::standard().with_size(70, 14).build();
+    f.app.set_news_seen("0.7.0".into());
+    f.app.start_news(TABLE, "0.9.0", true);
+    f.screen();
+    let bar = scrollbar_drag::bar(&f.app, ScrollPanel::Popup);
+    (f, bar)
+}
+
+fn news_offset(f: &Fixture) -> usize {
+    f.app.frame_map().popup_scroll().expect("the news").offset
+}
+
+#[test]
+fn dragging_the_scrollbar_scrolls_the_news_and_keeps_them_open() {
+    let (mut f, bar) = long_news();
+    let popup = f.app.frame_map().popup.as_ref().expect("a popup").area;
+    assert_eq!(bar.track.x, popup.right() - 1, "the popup's last column");
+    assert_eq!(news_offset(&f), 0);
+    let grab = bar.thumb_len() - 1;
+
+    assert_eq!(scrollbar_drag::down(&mut f.app, on_track(bar, grab)), None);
+    assert!(f.app.dragging().is_some());
+    assert_eq!(news_offset(&f), 0, "a press on the thumb does not move it");
+    scrollbar_drag::drag(&mut f.app, on_track(bar, grab + 2));
+    f.screen();
+    assert_eq!(news_offset(&f), bar.top_for(2));
+    assert!(is_news(&f));
+    scrollbar_drag::up(&mut f.app, on_track(bar, grab + 2));
+    assert_eq!(f.app.dragging(), None);
+    assert!(is_news(&f));
+    assert_eq!(f.app.news_seen(), "0.7.0", "it is not read yet");
+}
+
+#[test]
+fn a_press_on_the_news_track_off_the_thumb_jumps_to_the_end() {
+    let (mut f, bar) = long_news();
+    let row = usize::from(bar.track.height) - 1;
+    scrollbar_drag::down(&mut f.app, on_track(bar, row));
+    f.screen();
+    let scroll = f.app.frame_map().popup_scroll().expect("the news");
+    assert!(scroll.offset > 0);
+    assert_eq!(
+        scroll.offset, scroll.last,
+        "the bottom of the track is the end"
+    );
+    assert!(is_news(&f));
+}
+
+#[test]
+fn news_that_fit_have_no_scrollbar() {
+    let mut f = Fixture::standard().with_size(100, 40).build();
+    f.app.set_news_seen("0.8.1".into());
+    f.app.start_news(TABLE, "0.9.0", true);
+    f.screen();
+    assert!(f.app.frame_map().scrollbar(ScrollPanel::Popup).is_none());
 }

@@ -1,4 +1,4 @@
-//! The popup open over the panels: the help or a picker, drawn after the panels are dimmed.
+//! The popup open over the panels: the help, the news, the versions or a picker, drawn after the panels are dimmed.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -6,6 +6,7 @@ use ratatui::layout::Rect;
 use super::panel::PanelScrollbar;
 use crate::tui::app::frame_map::{FrameMap, PopupDrawn, PopupScroll, ScrollPanel};
 use crate::tui::app::{App, Modal};
+use crate::tui::shared::theme::Theme;
 
 /// Draws the popup `app` has open over `screen`, if any, and returns where it drew it and
 /// how far it scrolled, into `map`. `preview` is the room a picker that previews its choice
@@ -27,14 +28,14 @@ pub(super) fn draw_popup(
     map.popup = match app.modal() {
         Modal::Help(help) => {
             let drawn = help.render(screen, frame.buffer_mut(), theme);
-            let bar = PanelScrollbar {
-                panel: ScrollPanel::Help,
-                total: drawn.total,
-                top: drawn.scroll.offset,
-                thick: true,
-            };
-            map.scrollbars
-                .extend(bar.render(drawn.popup, drawn.text, frame.buffer_mut(), theme));
+            popup_scrollbar(
+                map,
+                frame,
+                theme,
+                (drawn.popup, drawn.text),
+                drawn.total,
+                drawn.scroll.offset,
+            );
             Some(PopupDrawn {
                 scroll: Some(PopupScroll::Help(drawn.scroll)),
                 ..base(drawn.popup, 0)
@@ -42,6 +43,14 @@ pub(super) fn draw_popup(
         }
         Modal::News(news) => {
             let drawn = news.render(screen, frame.buffer_mut(), theme);
+            popup_scrollbar(
+                map,
+                frame,
+                theme,
+                (drawn.popup, drawn.text),
+                drawn.total,
+                drawn.scroll.offset,
+            );
             Some(PopupDrawn {
                 scroll: Some(PopupScroll::News(drawn.scroll)),
                 ..base(drawn.popup, 0)
@@ -49,6 +58,14 @@ pub(super) fn draw_popup(
         }
         Modal::Versions(versions) => {
             let drawn = versions.render(screen, frame.buffer_mut(), theme);
+            popup_scrollbar(
+                map,
+                frame,
+                theme,
+                (drawn.popup, drawn.text),
+                drawn.total,
+                drawn.scroll.offset,
+            );
             Some(PopupDrawn {
                 rows: drawn.command,
                 scroll: Some(PopupScroll::Versions(drawn.scroll, drawn.hidden)),
@@ -77,4 +94,25 @@ pub(super) fn draw_popup(
         }
         _ => None,
     };
+}
+
+/// Draws the thick scrollbar of a popup whose `total` rows scroll from row `top`, in its last
+/// column, and records its track in `map`. `(popup, text)` are the popup and the rows of its
+/// text. It shows only when the rows overflow.
+fn popup_scrollbar(
+    map: &mut FrameMap,
+    frame: &mut Frame,
+    theme: Theme,
+    (popup, text): (Rect, Rect),
+    total: usize,
+    top: usize,
+) {
+    let bar = PanelScrollbar {
+        panel: ScrollPanel::Popup,
+        total,
+        top,
+        thick: true,
+    };
+    map.scrollbars
+        .extend(bar.render(popup, text, frame.buffer_mut(), theme));
 }
