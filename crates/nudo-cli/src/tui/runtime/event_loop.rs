@@ -602,6 +602,11 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         if reload.is_some() {
             worker.reload();
         }
+        if worker.resolves_places()
+            && let Some(identity) = app.place_to_ask()
+        {
+            worker.place(identity);
+        }
         if worker.take_failed() {
             self.queue.write_failed(app);
         }

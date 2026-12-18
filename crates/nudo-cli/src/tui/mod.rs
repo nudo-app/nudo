@@ -38,8 +38,8 @@ use runtime::exe_watch::ExeWatch;
 use runtime::load::Load;
 use runtime::msg::Background;
 use runtime::terminal_ground::{self, TerminalGround};
-pub use runtime::worker::FindHome;
 use runtime::worker::Worker;
+pub use runtime::worker::{FindHome, Home, ResolvePlace};
 use runtime::{follow, live, opener, settings, state, terminal_colours, update_check};
 #[cfg(test)]
 use shared::effect::Effect;
@@ -49,12 +49,14 @@ use shared::resume::Resume;
 use shared::theme::{TerminalAnswer, Theme};
 use shared::update::Update;
 
+/// `places`: creates the project of a git repo that has none, for `follow`.
 /// `follow`: a file where another program writes the directory the user is at; see
 /// [`follow`].
 pub fn run(
     client: &Client,
     config: &Config,
     find_home: FindHome,
+    places: Option<ResolvePlace>,
     all: bool,
     follow: Option<PathBuf>,
 ) -> Result<()> {
@@ -104,7 +106,7 @@ pub fn run(
     let keyboard = KeyboardEnhancement::enable();
     restore_only_on_main(std::thread::current().id(), noted.clone());
     let background = Background::channel();
-    let mut worker = Worker::spawn(client.clone(), background.sender());
+    let mut worker = Worker::spawn(client.clone(), background.sender()).with_places(places);
     worker.start(find_home);
     if app.update().is_due(update_check::unix_now()) {
         update_check::spawn(

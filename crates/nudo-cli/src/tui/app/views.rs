@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use nudo_core::model::{ProjectId, ProjectKind, ProjectPath};
 use nudo_core::project::ProjectIdentity;
 
+use super::session::Followed;
 use super::{App, Focus, Input, InputKind, Modal};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::resume::{Resume, ResumeView};
@@ -242,22 +243,78 @@ impl App {
     /// waits for the data and for whatever is being typed or asked; a place that is no
     /// project leaves the view as it is. The project followed also becomes the home
     /// project: the ▸ marker, `0`, and the project new tasks go to from the global views.
-    /// Returns whether there is something to redraw (the view or the home changed), and
-    /// what the view change needs.
+    /// A git repo with no project waits for [`Self::place_to_ask`] and
+    /// [`Self::place_resolved`]. Returns whether there is something to redraw (the view or
+    /// the home changed), and what the view change needs.
     pub fn open_followed(&mut self) -> (bool, Option<Effect>) {
         if !self.session.is_ready() || self.modal != Modal::None {
             return (false, None);
         }
-        let Some(identity) = self.session.take_followed() else {
-            return (false, None);
+        let id = match self.session.followed() {
+            Some(Followed::Place(identity)) => match self.data.project_of(identity) {
+                Some(id) => id,
+                None => {
+                    // Only a git repo gets a project of its own; anything else is no place.
+                    if identity.kind != ProjectKind::Git {
+                        self.session.set_followed(None);
+                    }
+                    return (false, None);
+                }
+            },
+            Some(Followed::Created(id)) if self.data.has_project(*id) => *id,
+            _ => return (false, None),
         };
-        let Some(id) = self.data.project_of(&identity) else {
-            return (false, None);
-        };
+        self.session.set_followed(None);
         let home_moved = self.session.home_project() != Some(id);
         self.session.set_home(Some(id));
         let changed = self.set_view(View::Project(id));
         (changed || home_moved, self.view_changed(changed))
+    }
+
+    /// The place followed that is a git repo no project has, once, when the data is in and
+    /// nothing is being typed or asked: its project is to be created.
+    pub fn place_to_ask(&mut self) -> Option<ProjectIdentity> {
+        if !self.session.is_ready() || self.modal != Modal::None {
+            return None;
+        }
+        let Some(Followed::Place(identity)) = self.session.followed() else {
+            return None;
+        };
+        if identity.kind != ProjectKind::Git || self.data.project_of(identity).is_some() {
+            return None;
+        }
+        let identity = identity.clone();
+        self.session
+            .set_followed(Some(Followed::Asking(identity.clone())));
+        Some(identity)
+    }
+
+    /// The answer about the project of `identity`. It counts only while that is still the
+    /// place followed; otherwise the user moved on, and the project stays created, as if
+    /// `nudo` had been run there. Returns whether the data has to be reloaded to show it.
+    pub fn place_resolved(
+        &mut self,
+        identity: &ProjectIdentity,
+        result: std::result::Result<Option<ProjectId>, String>,
+    ) -> bool {
+        if self.session.followed() != Some(&Followed::Asking(identity.clone())) {
+            return false;
+        }
+        match result {
+            Ok(Some(id)) => {
+                self.session.set_followed(Some(Followed::Created(id)));
+                true
+            }
+            Ok(None) => {
+                self.session.set_followed(None);
+                false
+            }
+            Err(why) => {
+                self.session.set_followed(None);
+                self.set_status(why, true);
+                false
+            }
+        }
     }
 
     /// Where the TUI is, for the one that replaces it after an update (ADR 0167): the view

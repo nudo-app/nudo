@@ -145,3 +145,113 @@ fn with_every_completed_task_shown_the_new_view_reloads() {
     f.app.follow(place("other", &[], "/x"));
     assert_eq!(f.app.open_followed(), (true, Some(Effect::Reload)));
 }
+
+fn dir_place(root: &str) -> ProjectIdentity {
+    ProjectIdentity {
+        kind: ProjectKind::Dir,
+        ..place(root, &[], root)
+    }
+}
+
+#[test]
+fn an_unknown_git_repo_is_asked_for_once_and_waits_for_the_answer() {
+    let mut f = fixture();
+    let new = place("example.com/me/new", &[], "/x/new");
+    f.app.follow(new.clone());
+    assert_eq!(f.app.open_followed(), (false, None));
+    assert_eq!(f.app.place_to_ask(), Some(new.clone()));
+    assert_eq!(f.app.place_to_ask(), None, "once");
+    assert_eq!(f.app.open_followed(), (false, None));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+}
+
+#[test]
+fn it_does_not_ask_while_loading_or_typing() {
+    let mut f = fixture();
+    f.app.follow(place("example.com/me/new", &[], "/x/new"));
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert_eq!(f.app.place_to_ask(), None);
+    f.app.handle_key(key(KeyCode::Esc));
+    f.app.set_load_state(LoadState::Loading);
+    assert_eq!(f.app.place_to_ask(), None);
+    f.app.set_load_state(LoadState::Ready);
+    assert!(f.app.place_to_ask().is_some());
+}
+
+#[test]
+fn a_known_place_or_a_directory_is_never_asked_for() {
+    let mut f = fixture();
+    f.app.follow(place("other", &[], "/x"));
+    assert_eq!(f.app.place_to_ask(), None);
+    f.app.follow(dir_place("/Users/me/notes"));
+    assert_eq!(f.app.place_to_ask(), None);
+    assert_eq!(f.app.open_followed(), (false, None));
+    // Dropped: nothing is left to ask.
+    assert_eq!(f.app.place_to_ask(), None);
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+}
+
+#[test]
+fn the_project_created_opens_once_the_data_has_it_and_becomes_home() {
+    let mut f = fixture();
+    let new = place("example.com/me/new", &[], "/x/new");
+    f.app.follow(new.clone());
+    f.app.place_to_ask();
+    assert!(f.app.place_resolved(&new, Ok(Some(f.other))), "reload");
+    // The project is in the data of the fixture, as after the reload.
+    assert_eq!(f.app.open_followed(), (true, None));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
+    assert_eq!(f.app.session().home_project(), Some(f.other));
+    f.app.handle_key(key(KeyCode::Char('1')));
+    assert_eq!(super::input::add_project(&mut f.app), Some(f.other));
+    assert_eq!(f.app.open_followed(), (false, None), "once");
+}
+
+#[test]
+fn the_project_created_waits_for_the_reload_to_bring_it() {
+    let mut f = fixture();
+    let new = place("example.com/me/new", &[], "/x/new");
+    f.app.follow(new.clone());
+    f.app.place_to_ask();
+    let unknown = ProjectId::from_uuid(uuid::Uuid::from_u128(0xdead));
+    assert!(f.app.place_resolved(&new, Ok(Some(unknown))));
+    assert_eq!(f.app.open_followed(), (false, None));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+}
+
+#[test]
+fn an_answer_for_a_place_left_behind_is_ignored() {
+    let mut f = fixture();
+    let new = place("example.com/me/new", &[], "/x/new");
+    f.app.follow(new.clone());
+    f.app.place_to_ask();
+    f.app.follow(place("other", &[], "/x"));
+    assert!(!f.app.place_resolved(&new, Ok(Some(f.nudo))));
+    assert_eq!(f.app.open_followed(), (true, None));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
+}
+
+#[test]
+fn a_failed_creation_tells_once_and_leaves_the_view_alone() {
+    let mut f = fixture();
+    let new = place("example.com/me/new", &[], "/x/new");
+    f.app.follow(new.clone());
+    f.app.place_to_ask();
+    assert!(!f.app.place_resolved(&new, Err("server down".into())));
+    let status = f.app.chrome().status().expect("a notice");
+    assert_eq!((status.text.as_str(), status.error), ("server down", true));
+    assert_eq!(f.app.place_to_ask(), None, "no retry");
+    assert_eq!(f.app.open_followed(), (false, None));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+}
+
+#[test]
+fn no_project_answered_leaves_the_view_alone() {
+    let mut f = fixture();
+    let new = place("example.com/me/new", &[], "/x/new");
+    f.app.follow(new.clone());
+    f.app.place_to_ask();
+    assert!(!f.app.place_resolved(&new, Ok(None)));
+    assert!(f.app.chrome().status().is_none());
+    assert_eq!(f.app.open_followed(), (false, None));
+}
