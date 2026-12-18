@@ -1152,3 +1152,33 @@ fn reloaded_settings_turn_the_key_hints_off() {
     ]);
     assert!(ran.result.is_ok(), "{:?}", ran.result);
 }
+
+#[test]
+fn a_check_for_a_newer_version_is_started_once_while_it_is_on_its_way() {
+    use crate::install_channel::Channel;
+    use crate::tui::runtime::update_check::UpdateCheck;
+    use crate::tui::shared::update::Update;
+
+    let mut s = session(&["buy milk"]);
+    s.app
+        .set_update(Update::new(String::new(), 1_000, Some(Channel::Homebrew)));
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = asked.clone();
+    s.update_check = Some(UpdateCheck::new(
+        move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            // Longer than several turns of the loop, which wakes every 200 ms at most.
+            std::thread::sleep(Duration::from_millis(700));
+            Some("99.9.9".into())
+        },
+        || 1_900_000_000,
+    ));
+    let ran = s.run(vec![
+        shows("↑ v99.9.9"),
+        pause(Duration::from_millis(500)),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    assert_eq!(ran.app.update().checked_at(), 1_900_000_000);
+}

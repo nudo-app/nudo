@@ -1,12 +1,51 @@
 //! Asks GitHub for the latest release of nudo, on a thread of its own, and sends the answer
 //! through the TUI's one background channel (ADR 0161).
 //!
-//! What to ask and when is decided before: [`Update::is_due`](crate::tui::shared::update::Update::is_due).
-//! The request and the clock are handed in, so that a test never reaches the network. Any
+//! What to ask and when is decided before: [`Update::start`](crate::tui::shared::update::Update::start),
+//! which the loop asks on every turn: a TUI that stays open asks again when it is due. The
+//! request and the clock are handed in, so that a test never reaches the network. Any
 //! failure is silence: no network, a rate limit (403), a 404 or a body that is not what was
-//! expected all leave the answer empty, and the next try is a day away.
+//! expected all leave the answer empty, and the next try is two hours away.
 
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
+
+/// What the loop needs to ask for the latest release: the request and the clock, which a
+/// test replaces so that it never reaches the network.
+#[derive(Clone)]
+pub struct UpdateCheck {
+    fetch: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+    now: Arc<dyn Fn() -> i64 + Send + Sync>,
+}
+
+impl UpdateCheck {
+    /// Asks `fetch` for the latest version, by the clock `now`.
+    pub fn new(
+        fetch: impl Fn() -> Option<String> + Send + Sync + 'static,
+        now: impl Fn() -> i64 + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            fetch: Arc::new(fetch),
+            now: Arc::new(now),
+        }
+    }
+
+    /// GitHub's latest release, by the system clock.
+    pub fn github() -> Self {
+        Self::new(crate::latest_release::fetch_latest, unix_now)
+    }
+
+    /// The clock.
+    pub fn now(&self) -> i64 {
+        (self.now)()
+    }
+
+    /// Starts a request on a thread of its own; see [`spawn`].
+    pub fn start<T: From<Checked> + Send + 'static>(&self, sender: Sender<T>) {
+        let (fetch, now) = (self.fetch.clone(), self.now.clone());
+        spawn(move || fetch(), move || now(), sender);
+    }
+}
 
 /// The environment variable that turns the check off, whatever the config says.
 pub const OPT_OUT: &str = "NUDO_NO_UPDATE_CHECK";

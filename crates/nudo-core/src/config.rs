@@ -104,7 +104,7 @@ pub const KEYS: &[Key] = &[
         owner: Owner::Client,
         env: "NUDO_UPDATE_CHECK",
         default: Some("true"),
-        help: "let the TUI ask GitHub, at most once a day, whether there is a newer version",
+        help: "let the TUI ask GitHub, at most every two hours, whether there is a newer version",
     },
     Key {
         name: "lang",

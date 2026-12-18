@@ -20,6 +20,12 @@ impl App {
         self.update = update;
     }
 
+    /// Whether to start a check now, and marks it as on its way when so; see
+    /// [`Update::start`].
+    pub fn start_update_check(&mut self, now: i64) -> bool {
+        self.update.start(now)
+    }
+
     /// Keeps what a check found; see [`Update::record`].
     pub fn record_update(&mut self, found: Option<String>, at: i64) {
         self.update.record(found, at);
