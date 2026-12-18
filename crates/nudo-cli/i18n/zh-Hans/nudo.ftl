@@ -399,6 +399,9 @@ tui-section-more = 另有 { $count } 项
 ## TUI: list
 
 tui-empty-list = 这里空空如也。按 a 添加任务。
+tui-welcome-inbox = 还没有任务。项目汇集一个 git 仓库或文件夹的任务：在 git 仓库中打开 `nudo` 会自动创建项目，或在文件夹中运行 `nudo init`。在此之前，按 a 可向收件箱添加任务。
+tui-welcome-inbox-follow = 还没有任务。项目汇集一个 git 仓库或文件夹的任务：把焦点移到 git 仓库中的终端，它的项目就会在这里打开，或在文件夹中运行 `nudo init`。在此之前，按 a 可向收件箱添加任务。
+tui-welcome-project = 这是 { $name } 项目：这个仓库或文件夹的任务都放在这里。按 a 添加第一个任务。
 tui-empty-factory = 工厂里空空如也。
 tui-empty-search = 没有任务符合搜索条件。
 tui-loading = 正在加载…
@@ -766,6 +769,7 @@ tui-hint-search-projects = 搜索项目
 tui-search-hint = enter 保留 · esc 清除 · ↑↓ 结果
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter 打开 · esc 关闭 · ↑↓ 选择
+tui-sidebar-no-projects = 没有项目
 tui-hint-help = 帮助
 tui-hint-reply = 回复
 tui-hint-reorder = 重新排序

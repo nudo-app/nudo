@@ -411,6 +411,9 @@ tui-section-more = { $count } weitere
 ## TUI: list
 
 tui-empty-list = Nichts hier. Drücke a, um eine Aufgabe hinzuzufügen.
+tui-welcome-inbox = Noch keine Aufgaben. Ein Projekt sammelt die Aufgaben eines Git-Repos oder eines Ordners: Öffne `nudo` in einem Git-Repo, dann wird es automatisch angelegt, oder führe `nudo init` in einem Ordner aus. Bis dahin fügt a Aufgaben zum Eingang hinzu.
+tui-welcome-inbox-follow = Noch keine Aufgaben. Ein Projekt sammelt die Aufgaben eines Git-Repos oder eines Ordners: Fokussiere ein Terminal in einem Git-Repo, dann öffnet sich sein Projekt hier, oder führe `nudo init` in einem Ordner aus. Bis dahin fügt a Aufgaben zum Eingang hinzu.
+tui-welcome-project = Dies ist das Projekt { $name }: Hier landen die Aufgaben dieses Repos oder Ordners. Drücke a, um die erste hinzuzufügen.
 tui-empty-factory = Nichts in der Fabrik.
 tui-empty-search = Keine Aufgabe passt zur Suche.
 tui-loading = Wird geladen…
@@ -804,6 +807,7 @@ tui-hint-search-projects = Projekte suchen
 tui-search-hint = enter behalten · esc löschen · ↑↓ Treffer
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter öffnen · esc schließen · ↑↓ wählen
+tui-sidebar-no-projects = Keine Projekte
 tui-hint-help = Hilfe
 tui-hint-reply = antworten
 tui-hint-reorder = umsortieren

@@ -199,6 +199,7 @@ mod tests {
             selected: selected.unwrap_or(0),
             show_selection: selected.is_some(),
             narrowed_by: crate::tui::view::list::Narrowed::Nothing,
+            welcome: None,
             free: false,
             selection: None,
             draft: None,

@@ -49,6 +49,15 @@ use shared::resume::Resume;
 use shared::theme::{TerminalAnswer, Theme};
 use shared::update::Update;
 
+/// What the TUI starts on besides the project: every project with `--all`, and what the
+/// welcome says depends on whether it follows the terminal in focus.
+fn start_view(app: &mut App, all: bool, following: bool) {
+    if all {
+        app.open_view(View::All);
+    }
+    app.set_following(following);
+}
+
 /// `places`: creates the project of a git repo that has none, for `follow`.
 /// `follow`: a file where another program writes the directory the user is at; see
 /// [`follow`].
@@ -66,9 +75,7 @@ pub fn run(
         Local::now().date_naive(),
         server_label(config.server()),
     );
-    if all {
-        app.open_view(View::All);
-    }
+    start_view(&mut app, all, follow.is_some());
     app.set_load_state(LoadState::Loading);
     // After an update this is the TUI that replaced the one that was open: back to its view.
     if let Some(at) = runtime::resume::take(std::env::var_os(runtime::resume::ENV).as_deref()) {

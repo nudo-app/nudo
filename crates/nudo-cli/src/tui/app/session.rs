@@ -53,6 +53,8 @@ pub struct Session {
     drafts: Drafts,
     /// Where the TUI that updated itself was, waiting for the data to open it again.
     resume: Option<Resume>,
+    /// Whether the TUI follows the terminal in focus (`--follow`), which the welcome says.
+    following: bool,
 }
 
 impl Session {
@@ -65,6 +67,7 @@ impl Session {
             followed: None,
             drafts: Drafts::default(),
             resume: None,
+            following: false,
         }
     }
 
@@ -138,6 +141,14 @@ impl Session {
     /// The user moved to another place.
     pub(super) fn follow(&mut self, identity: ProjectIdentity) {
         self.followed = Some(Followed::Place(identity));
+    }
+
+    pub(super) fn set_following(&mut self, following: bool) {
+        self.following = following;
+    }
+
+    pub fn following(&self) -> bool {
+        self.following
     }
 
     pub(super) fn followed(&self) -> Option<&Followed> {

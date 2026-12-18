@@ -4,7 +4,7 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::Style;
-use ratatui::text::{Line, Span};
+use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
     Block, BorderType, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState,
     StatefulWidget, Widget, Wrap,
@@ -461,6 +461,11 @@ pub(super) fn nav_button(nav: Nav, icons: bool, row: Rect, buf: &mut Buffer, the
 /// Draws `text` in the middle of `area`, horizontally and vertically. It wraps in a narrow
 /// area instead of being cut; if it is taller than the area it starts at the top and is clipped.
 pub(in crate::tui) fn centered_text(area: Rect, text: String, style: Style, buf: &mut Buffer) {
+    centered_line(area, Text::from(text), style, buf);
+}
+
+/// Like [`centered_text`] for styled text.
+pub(in crate::tui) fn centered_line(area: Rect, text: Text<'_>, style: Style, buf: &mut Buffer) {
     let paragraph = Paragraph::new(text)
         .style(style)
         .alignment(Alignment::Center)

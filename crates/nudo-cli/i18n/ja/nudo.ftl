@@ -399,6 +399,9 @@ tui-section-more = ほか { $count } 件
 ## TUI: list
 
 tui-empty-list = ここには何もありません。a でタスクを追加できます。
+tui-welcome-inbox = まだタスクはありません。プロジェクトは、git リポジトリやフォルダーのタスクをまとめます。git リポジトリ内で `nudo` を開くと自動で作成されます。フォルダーでは `nudo init` を実行してください。それまでは、a で受信箱にタスクを追加できます。
+tui-welcome-inbox-follow = まだタスクはありません。プロジェクトは、git リポジトリやフォルダーのタスクをまとめます。git リポジトリ内のターミナルにフォーカスすると、そのプロジェクトがここに開きます。フォルダーでは `nudo init` を実行してください。それまでは、a で受信箱にタスクを追加できます。
+tui-welcome-project = ここは { $name } のプロジェクトです。このリポジトリまたはフォルダーのタスクがここに入ります。a で最初のタスクを追加しましょう。
 tui-empty-factory = ファクトリーには何もありません。
 tui-empty-search = 検索に一致するタスクはありません。
 tui-loading = 読み込み中…
@@ -766,6 +769,7 @@ tui-hint-search-projects = プロジェクトを検索
 tui-search-hint = enter で保持 · esc で消去 · ↑↓ で結果を移動
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter で開く · esc で閉じる · ↑↓ で選択
+tui-sidebar-no-projects = プロジェクトなし
 tui-hint-help = ヘルプ
 tui-hint-reply = 返信
 tui-hint-reorder = 並べ替え

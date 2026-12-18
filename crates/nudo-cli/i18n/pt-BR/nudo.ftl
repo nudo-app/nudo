@@ -409,7 +409,10 @@ tui-section-more = mais { $count }
 
 ## TUI: list
 
-tui-empty-list = Nada aqui. Pressione a para adicionar uma tarefa.
+tui-empty-list = Nada aqui. Pressione “a” para adicionar uma tarefa.
+tui-welcome-inbox = Ainda não há tarefas. Um projeto reúne as tarefas de um repositório git ou de uma pasta: abra o `nudo` dentro de um repositório git e ele é criado sozinho, ou execute `nudo init` em uma pasta. Enquanto isso, pressione “a” para adicionar tarefas à caixa de entrada.
+tui-welcome-inbox-follow = Ainda não há tarefas. Um projeto reúne as tarefas de um repositório git ou de uma pasta: foque um terminal em um repositório git e o projeto dele abre aqui, ou execute `nudo init` em uma pasta. Enquanto isso, pressione “a” para adicionar tarefas à caixa de entrada.
+tui-welcome-project = Este é o projeto { $name }: as tarefas deste repositório ou pasta ficam aqui. Pressione “a” para adicionar a primeira.
 tui-empty-factory = Nada na fábrica.
 tui-empty-search = Nenhuma tarefa corresponde à busca.
 tui-loading = Carregando…
@@ -811,6 +814,7 @@ tui-hint-search-projects = buscar projetos
 tui-search-hint = enter manter · esc limpar · ↑↓ resultados
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter abrir · esc fechar · ↑↓ escolher
+tui-sidebar-no-projects = Sem projetos
 tui-hint-help = ajuda
 tui-hint-reply = responder
 tui-hint-reorder = reordenar

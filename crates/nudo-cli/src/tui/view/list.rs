@@ -10,7 +10,7 @@ use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 use super::add_row::{self, DraftLayout};
 use super::panel::{
-    PanelProps, PanelScrollbar, bar_against_frame, button_on_frame, centered_text, gap_owner, panel,
+    PanelProps, PanelScrollbar, bar_against_frame, button_on_frame, centered_line, gap_owner, panel,
 };
 use super::row_layout::{ListItem, ListRows, RowContext};
 use super::task_row::row_text_and_title;
@@ -20,6 +20,20 @@ use crate::tui::app::frame_map::{DraftDrawn, ListDrawn, Nav, PanelMap, PanelScro
 use crate::tui::app::select::{DetailText, ListText, Selection, TextRow};
 use crate::tui::app::{DraftRow, LoadState, Row};
 use crate::tui::shared::text::to_u16;
+use crate::tui::shared::theme::Theme;
+
+/// `text` with the spans between backticks in the code style of the markdown, without the
+/// backticks. The catalogs write the commands of the welcome that way.
+fn with_code(text: &str, theme: Theme) -> Line<'static> {
+    let spans = text.split('`').enumerate().map(|(i, part)| {
+        if i % 2 == 1 {
+            Span::styled(part.to_string(), theme.code_style())
+        } else {
+            Span::raw(part.to_string())
+        }
+    });
+    Line::from(spans.collect::<Vec<_>>())
+}
 
 /// What the list is, for the text it centers when it has no rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +58,8 @@ pub(in crate::tui) struct TaskList<'a> {
     pub show_selection: bool,
     /// What narrows the list, for what an empty one says.
     pub narrowed_by: Narrowed,
+    /// What the list says in place of [`Narrowed::Nothing`]'s empty text, for a new user.
+    pub welcome: Option<String>,
     /// The mouse scrolled the list: it stays where it is, only kept from passing the end,
     /// instead of scrolling to the selection.
     pub free: bool,
@@ -106,7 +122,7 @@ impl<'a> TaskList<'a> {
             message.render(at, buf);
             Rendered::default()
         } else if let Some(text) = self.empty_text() {
-            centered_text(area, text, theme.dim(), buf);
+            centered_line(area, with_code(&text, theme).into(), theme.dim(), buf);
             Rendered::default()
         } else {
             self.render_rows(outer, area, buf, top)
@@ -164,7 +180,10 @@ impl<'a> TaskList<'a> {
             fl!("tui-loading")
         } else {
             match self.narrowed_by {
-                Narrowed::Nothing => fl!("tui-empty-list"),
+                Narrowed::Nothing => self
+                    .welcome
+                    .clone()
+                    .unwrap_or_else(|| fl!("tui-empty-list")),
                 Narrowed::Search => fl!("tui-empty-search"),
                 Narrowed::Factory => fl!("tui-empty-factory"),
             }
@@ -486,6 +505,7 @@ mod tests {
             selected: 3,
             show_selection: true,
             narrowed_by: Narrowed::Nothing,
+            welcome: None,
             free: false,
             selection: None,
             draft: None,

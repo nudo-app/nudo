@@ -321,7 +321,7 @@ impl App {
         self.chrome.set_work(pending, writing, now);
     }
 
-    /// The project of the starting directory, for [`Self::go_home`]. Under `--follow`,
+    /// The project of the starting directory, for [`Self::go_home_or_inbox`]. Under `--follow`,
     /// [`Self::open_followed`] replaces it with the project followed.
     pub fn set_home(&mut self, id: ProjectId) {
         self.session.set_home(Some(id));
@@ -337,14 +337,27 @@ impl App {
         self.session.quit();
     }
 
-    /// Opens the project to start on, once there is data to name it; an explicit `--all`
-    /// stays.
-    pub fn go_home(&mut self) {
-        if let Some(id) = self.session.home_project()
-            && self.list.view() != View::All
-        {
-            self.set_view(View::Project(id));
+    /// Opens the view to start on, once there is data to name it: the project of the
+    /// starting directory, or the inbox when there is none. An explicit `--all` stays. The
+    /// inbox is only the view it starts on: the home project stays as it is. Returns what
+    /// the view change needs.
+    pub fn go_home_or_inbox(&mut self) -> Option<Effect> {
+        if self.list.view() == View::All {
+            return None;
         }
+        let id = self.session.home_project().or_else(|| self.inbox())?;
+        let changed = self.set_view(View::Project(id));
+        self.view_changed(changed)
+    }
+
+    /// Marks that the TUI follows the terminal in focus (`--follow`).
+    pub fn set_following(&mut self, following: bool) {
+        self.session.set_following(following);
+    }
+
+    /// Whether any task is open, in the inbox or in any project.
+    pub fn has_open_task(&self) -> bool {
+        self.data.tasks().iter().any(|task| !task.is_completed())
     }
 
     /// Whether the key does anything before the first data has come.

@@ -75,7 +75,13 @@ impl Fake {
 
     /// Before the first data, with the home being found.
     fn starting() -> Self {
+        Self::starting_in(fixture())
+    }
+
+    /// Before the first data, of the app `f`.
+    fn starting_in(f: Fixture) -> Self {
         let mut w = Self::new();
+        w.f = f;
         w.f.app.set_load_state(LoadState::Loading);
         w.worker.start(Arc::new(|_| Ok(None)));
         w.poll();
@@ -1516,6 +1522,61 @@ fn the_all_view_is_kept_when_the_home_is_found() {
     w.answer_load();
     assert_eq!(w.f.app.list().view(), View::All);
     assert_eq!(w.f.app.session().home_project(), Some(other));
+}
+
+/// The data the app has, at the start of the TUI outside any project: no home, on Today.
+fn starting_outside_a_project() -> Fake {
+    let f = Fixture::standard().without_home().build();
+    assert_eq!(f.app.list().view(), View::Today);
+    Fake::starting_in(f)
+}
+
+#[test]
+fn outside_a_project_the_first_load_opens_the_inbox_and_keeps_no_home() {
+    let mut w = starting_outside_a_project();
+    w.answer(Response::Home(Ok(None)));
+    assert_eq!(w.f.app.list().view(), View::Today, "no data to name it yet");
+    w.answer_load();
+    let inbox = w.f.app.inbox().unwrap();
+    assert_eq!(w.f.app.list().view(), View::Project(inbox));
+    assert_eq!(w.f.app.session().home_project(), None);
+}
+
+#[test]
+fn the_all_view_is_kept_outside_a_project_too() {
+    let mut w = starting_outside_a_project();
+    w.f.app.open_view(View::All);
+    w.answer(Response::Home(Ok(None)));
+    w.answer_load();
+    assert_eq!(w.f.app.list().view(), View::All);
+}
+
+#[test]
+fn a_place_followed_with_the_first_load_wins_over_the_inbox() {
+    let mut w = starting_outside_a_project();
+    w.f.app.follow(nudo_core::project::ProjectIdentity {
+        key: "other".into(),
+        aliases: Vec::new(),
+        name: "other".into(),
+        kind: ProjectKind::Git,
+        root: "/somewhere/other".into(),
+    });
+    w.answer(Response::Home(Ok(None)));
+    w.answer_load();
+    let inbox = w.f.app.inbox().unwrap();
+    assert_eq!(w.f.app.list().view(), View::Project(inbox));
+    assert!(w.f.app.open_followed().0);
+    assert_eq!(w.f.app.list().view(), View::Project(w.f.other));
+    assert_eq!(w.f.app.session().home_project(), Some(w.f.other));
+}
+
+#[test]
+fn a_home_project_gone_from_the_first_load_starts_on_the_inbox() {
+    let mut w = Fake::starting();
+    w.answer(Response::Home(Ok(Some(ProjectId::now_v7()))));
+    w.answer_load();
+    let inbox = w.f.app.inbox().unwrap();
+    assert_eq!(w.f.app.list().view(), View::Project(inbox));
 }
 
 #[test]
