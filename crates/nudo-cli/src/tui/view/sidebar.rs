@@ -171,6 +171,20 @@ impl SidebarView {
         (caret, rest)
     }
 
+    /// What follows the inbox: a separator before the projects, or, when there are none,
+    /// a dimmed line that says so instead of leaving the space empty.
+    fn below_inbox(&self, text: &mut Vec<Line<'static>>, separator: Line<'static>) {
+        // The three smart views and the inbox are all there is.
+        let no_projects = self.entries.len() == 4;
+        if no_projects || self.entries.len() > 4 {
+            text.push(separator);
+        }
+        if no_projects {
+            let none = format!("  {}", fl!("tui-sidebar-no-projects"));
+            text.push(Line::styled(none, self.theme.dim()));
+        }
+    }
+
     /// The logo, the version, the connection and a separator, always: a short sidebar
     /// scrolls rather than hide them; then the smart views, the inbox and the projects, a
     /// separator after the smart views and another after the inbox. With a search that has text,
@@ -208,8 +222,8 @@ impl SidebarView {
                 });
             }
             text.push(entry_line(entry, is_current, width, self.theme));
-            if grouped && i == 3 && self.entries.len() > 4 {
-                text.push(separator());
+            if grouped && i == 3 {
+                self.below_inbox(&mut text, separator());
             }
         }
         if !grouped && self.entries.is_empty() {
@@ -433,6 +447,35 @@ mod tests {
 
     fn reveal(first: usize, line: usize) -> Reveal {
         Reveal { first, line }
+    }
+
+    fn drawn(sidebar: SidebarView) -> String {
+        let area = Rect::new(0, 0, 30, 20);
+        let mut buf = Buffer::empty(area);
+        sidebar.render(area, &mut buf, &mut Scroll::default());
+        (0..area.height).map(|y| row(&buf, y) + "\n").collect()
+    }
+
+    #[test]
+    fn the_sidebar_says_there_are_no_projects_below_the_inbox() {
+        let none = fl!("tui-sidebar-no-projects");
+        let screen = drawn(sidebar(0, View::Today));
+        assert!(screen.contains(&none), "{screen}");
+        let lines: Vec<&str> = screen.lines().collect();
+        let at = lines.iter().position(|l| l.contains(&none)).unwrap();
+        assert!(lines[at - 1].contains('─'));
+        assert!(lines[at - 2].contains("Inbox"));
+        assert!(!drawn(sidebar(1, View::Today)).contains(&none));
+    }
+
+    #[test]
+    fn a_search_that_has_text_shows_no_line_about_projects() {
+        let mut view = sidebar(0, View::Today);
+        view.search = Some(SidebarSearchProps {
+            text: "x".into(),
+            cursor: 1,
+        });
+        assert!(!drawn(view).contains(&fl!("tui-sidebar-no-projects")));
     }
 
     #[test]

@@ -44,6 +44,8 @@ pub(in crate::tui) struct TaskList<'a> {
     pub show_selection: bool,
     /// What narrows the list, for what an empty one says.
     pub narrowed_by: Narrowed,
+    /// What the list says in place of [`Narrowed::Nothing`]'s empty text, for a new user.
+    pub welcome: Option<String>,
     /// The mouse scrolled the list: it stays where it is, only kept from passing the end,
     /// instead of scrolling to the selection.
     pub free: bool,
@@ -164,7 +166,10 @@ impl<'a> TaskList<'a> {
             fl!("tui-loading")
         } else {
             match self.narrowed_by {
-                Narrowed::Nothing => fl!("tui-empty-list"),
+                Narrowed::Nothing => self
+                    .welcome
+                    .clone()
+                    .unwrap_or_else(|| fl!("tui-empty-list")),
                 Narrowed::Search => fl!("tui-empty-search"),
                 Narrowed::Factory => fl!("tui-empty-factory"),
             }
@@ -486,6 +491,7 @@ mod tests {
             selected: 3,
             show_selection: true,
             narrowed_by: Narrowed::Nothing,
+            welcome: None,
             free: false,
             selection: None,
             draft: None,

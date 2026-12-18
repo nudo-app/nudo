@@ -195,20 +195,48 @@ fn draw_sidebar(app: &App, framed: bool, map: &mut FrameMap, area: Rect, buf: &m
     map.scrollbars.extend(drawn.scrollbar);
 }
 
+/// What an empty project says to a user with no open task anywhere: what a project is and
+/// how to start, in the inbox; and what the project is, in any other. Nothing in the global
+/// views, which no project owns.
+fn welcome(app: &App) -> Option<String> {
+    let View::Project(id) = app.list().view() else {
+        return None;
+    };
+    if app.has_open_task() {
+        return None;
+    }
+    Some(if app.view_is_inbox(View::Project(id)) {
+        if app.session().following() {
+            fl!("tui-welcome-inbox-follow")
+        } else {
+            fl!("tui-welcome-inbox")
+        }
+    } else {
+        fl!(
+            "tui-welcome-project",
+            name = app.project_name(id).into_owned()
+        )
+    })
+}
+
 /// The list in `area`, and where it drew its rows, its button and its scrollbar.
 fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: &mut Buffer) {
     let draft = app.list_draft();
+    let narrowed_by = match (app.search_active(), app.list().factory()) {
+        (true, _) => Narrowed::Search,
+        (false, true) => Narrowed::Factory,
+        (false, false) => Narrowed::Nothing,
+    };
     let list = TaskList {
         load: app.session().load_state(),
         rows: app.rows(),
         context: row_context(app),
         selected: app.list().selected(),
         show_selection: app.has_selection() && draft.is_none(),
-        narrowed_by: match (app.search_active(), app.list().factory()) {
-            (true, _) => Narrowed::Search,
-            (false, true) => Narrowed::Factory,
-            (false, false) => Narrowed::Nothing,
-        },
+        narrowed_by,
+        welcome: (narrowed_by == Narrowed::Nothing)
+            .then(|| welcome(app))
+            .flatten(),
         free: app.scroll().list_free,
         selection: app.list_selection(),
         draft,

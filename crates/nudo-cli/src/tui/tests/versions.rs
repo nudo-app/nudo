@@ -282,7 +282,9 @@ fn the_copied_notice_is_not_dimmed_under_the_dialog() {
 #[test]
 fn nothing_of_the_list_shows_through_the_dialog() {
     let mut f = standard(120, 30);
-    set_tasks(&mut f.app, Vec::new());
+    // A task elsewhere, so that the empty project has no welcome.
+    let elsewhere = task("elsewhere", f.other, None, None);
+    set_tasks(&mut f.app, vec![elsewhere]);
     let before = f.screen();
     let empty = fl!("tui-empty-list");
     let text_row = before.lines().position(|r| r.contains(&empty)).unwrap();

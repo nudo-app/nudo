@@ -345,5 +345,6 @@ mod update_notice;
 mod upgrading;
 mod versions;
 mod waiting;
+mod welcome;
 mod wheel;
 mod worker;

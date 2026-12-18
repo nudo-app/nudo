@@ -417,6 +417,9 @@ tui-section-more = ещё { $count }
 ## TUI: list
 
 tui-empty-list = Здесь пусто. Нажмите a, чтобы добавить задачу.
+tui-welcome-inbox = Задач пока нет. Проект объединяет задачи репозитория git или папки: откройте `nudo` внутри репозитория git, и проект создастся сам, или выполните `nudo init` в папке. А пока a добавляет задачи во входящие.
+tui-welcome-inbox-follow = Задач пока нет. Проект объединяет задачи репозитория git или папки: переведите фокус на терминал в репозитории git, и его проект откроется здесь, или выполните `nudo init` в папке. А пока a добавляет задачи во входящие.
+tui-welcome-project = Это проект { $name }: здесь будут задачи этого репозитория или папки. Нажмите a, чтобы добавить первую.
 tui-empty-factory = На фабрике ничего нет.
 tui-empty-search = Нет задач, соответствующих поиску.
 tui-loading = Загрузка…
@@ -826,6 +829,7 @@ tui-hint-search-projects = поиск проектов
 tui-search-hint = enter оставить · esc очистить · ↑↓ результаты
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter открыть · esc закрыть · ↑↓ выбрать
+tui-sidebar-no-projects = Нет проектов
 tui-hint-help = справка
 tui-hint-reply = ответить
 tui-hint-reorder = упорядочить

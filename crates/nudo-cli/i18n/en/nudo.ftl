@@ -771,6 +771,12 @@ tui-section-more = { $count } more
 # Centered in the task list when the view has no tasks. `a` is the key that adds one, and
 # stays.
 tui-empty-list = Nothing here. Press a to add a task.
+# Centered in the empty inbox when there is no open task anywhere: what a project is, how one is made, and that `a` adds to the inbox. `nudo` and `nudo init` are commands, and `a` is a key: they stay.
+tui-welcome-inbox = No tasks yet. A project gathers the tasks of a git repo or a folder: open `nudo` inside a git repo and it creates one, or run `nudo init` in a folder. Meanwhile, press a to add tasks to the inbox.
+# The same as `tui-welcome-inbox` for a TUI that follows the terminal in focus (`--follow`), where a project opens by focusing a terminal in a git repo. `nudo init` is a command and `a` is a key: they stay.
+tui-welcome-inbox-follow = No tasks yet. A project gathers the tasks of a git repo or a folder: focus a terminal in a git repo and its project opens here, or run `nudo init` in a folder. Meanwhile, press a to add tasks to the inbox.
+# Centered in an empty project when there is no open task anywhere. `$name` is the project's name. `a` is the key that adds a task, and stays.
+tui-welcome-project = This is the project of { $name }: the tasks of this repo or folder go here. Press a to add the first one.
 # Centered in the task list when the factory view has no tasks. It adds none, so it does
 # not say to press a.
 tui-empty-factory = Nothing in the factory.
@@ -1541,6 +1547,8 @@ tui-hint-search-projects = search projects
 tui-search-hint = enter keep · esc clear · ↑↓ results
 # Footer hints while the sidebar's search is typed: `enter` opens the project highlighted, `esc` closes the search, the arrows choose. Items are split on " · ", and each into its key and what it does on its first space.
 tui-sidebar-search-hint = enter open · esc close · ↑↓ choose
+# Dimmed in the sidebar, below the inbox, when there are no projects.
+tui-sidebar-no-projects = No projects
 # Footer hint on `?`: open the help popup.
 # Fits: 15 cells.
 tui-hint-help = help

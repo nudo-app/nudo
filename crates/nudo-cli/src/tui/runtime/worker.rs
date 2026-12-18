@@ -607,10 +607,11 @@ impl Worker {
         }
         match result {
             Ok(loaded) => {
-                if !app.session().is_ready() {
-                    app.go_home();
-                }
+                let first = !app.session().is_ready();
                 loaded.apply(app);
+                if first && app.go_home_or_inbox().is_some() {
+                    self.want(ReloadWanted::Auto);
+                }
                 app.set_load_state(LoadState::Ready);
                 app.apply_changes(generation, Instant::now());
                 if let Some(after) = self.write.take_reloading() {
