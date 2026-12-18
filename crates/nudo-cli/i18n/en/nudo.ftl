@@ -1453,6 +1453,14 @@ news-0-4-0-3-body = `-` brings the due date forward one day, the counterpart of 
 news-0-4-1-1-title = `nudo uninstall` takes nudo away
 # Release notes popup, version 0.4.1, note 1: the line or two under its title.
 news-0-4-1-1-body = `nudo uninstall` stops the local server and removes nudo and nudod the way they were installed. Your tasks stay unless you add `--purge`; `--dry-run` shows what it would do.
+# Release notes popup, version 0.4.2, note 1: the bold title of the change.
+news-0-4-2-1-title = The side panel creates the project
+# Release notes popup, version 0.4.2, note 1: the line or two under its title.
+news-0-4-2-1-body = The side panel (`nudo --follow`, the Herdr mod's panel) now creates and opens the project of a git repo that has none yet, like plain `nudo` does there.
+# Release notes popup, version 0.4.2, note 2: the bold title of the change.
+news-0-4-2-2-title = A calmer start outside a project
+# Release notes popup, version 0.4.2, note 2: the line or two under its title.
+news-0-4-2-2-body = Outside any project, nudo starts on the inbox (`nudo -a` still opens All). A new user with no tasks gets a welcome in the inbox and in an empty project, and the sidebar says "No projects" when there are none.
 
 # Heading of the versions dialog, opened with `v` or from the header.
 tui-versions-heading = Versions

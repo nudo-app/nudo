@@ -2,6 +2,16 @@
 
 The English copy of the release notes the TUI shows (`w`). A test keeps it identical to them; see [docs/release.md](docs/release.md).
 
+## v0.4.2
+
+**The side panel creates the project**
+
+The side panel (`nudo --follow`, the Herdr mod's panel) now creates and opens the project of a git repo that has none yet, like plain `nudo` does there.
+
+**A calmer start outside a project**
+
+Outside any project, nudo starts on the inbox (`nudo -a` still opens All). A new user with no tasks gets a welcome in the inbox and in an empty project, and the sidebar says "No projects" when there are none.
+
 ## v0.4.1
 
 **`nudo uninstall` takes nudo away**

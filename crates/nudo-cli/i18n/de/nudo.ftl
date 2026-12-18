@@ -765,6 +765,10 @@ news-0-4-0-3-title = `-` zieht die Fälligkeit um einen Tag vor
 news-0-4-0-3-body = `-` zieht die Fälligkeit um einen Tag vor, das Gegenstück zu `+`, auch wenn die Aufgabe dadurch überfällig wird. Zurück geht es jetzt mit `'` statt `-`.
 news-0-4-1-1-title = `nudo uninstall` entfernt nudo
 news-0-4-1-1-body = `nudo uninstall` stoppt den lokalen Server und entfernt nudo und nudod auf dem Weg, auf dem sie installiert wurden. Deine Aufgaben bleiben, außer du fügst `--purge` hinzu; `--dry-run` zeigt, was es tun würde.
+news-0-4-2-1-title = Das Seitenpanel legt das Projekt an
+news-0-4-2-1-body = Das Seitenpanel (`nudo --follow`, das Panel des Herdr-Mods) legt jetzt das Projekt eines Git-Repos an und öffnet es, wenn es noch keines hat – wie ein einfaches `nudo` dort.
+news-0-4-2-2-title = Ein ruhigerer Start außerhalb eines Projekts
+news-0-4-2-2-body = Außerhalb eines Projekts startet nudo im Posteingang (`nudo -a` öffnet weiterhin Alle). Neue Nutzer ohne Aufgaben bekommen eine Begrüßung im Posteingang und in einem leeren Projekt, und die Seitenleiste zeigt „Keine Projekte“, wenn es keine gibt.
 
 tui-versions-heading = Versionen
 tui-versions-hint = esc schließen

@@ -727,6 +727,10 @@ news-0-4-0-3-title = `-` 将截止日期提前一天
 news-0-4-0-3-body = `-` 将截止日期提前一天，与 `+` 相反，即使任务因此逾期也一样。返回操作由 `-` 改为 `'`。
 news-0-4-1-1-title = `nudo uninstall` 移除 nudo
 news-0-4-1-1-body = `nudo uninstall` 会停止本地服务器，并按安装时的方式移除 nudo 和 nudod。除非加上 `--purge`，你的任务会保留；`--dry-run` 会显示它将执行的操作。
+news-0-4-2-1-title = 侧边栏面板会创建项目
+news-0-4-2-1-body = 侧边栏面板（`nudo --follow`，Herdr 模组的面板）现在会为尚无项目的 git 仓库创建并打开项目，与在那里直接运行 `nudo` 一样。
+news-0-4-2-2-title = 在项目之外启动更从容
+news-0-4-2-2-body = 在任何项目之外，nudo 会从收件箱启动（`nudo -a` 仍打开全部）。没有任务的新用户会在收件箱和空项目中看到欢迎信息;没有项目时，侧边栏显示“无项目”。
 
 tui-versions-heading = 版本
 tui-versions-hint = esc 关闭

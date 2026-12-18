@@ -772,6 +772,10 @@ news-0-4-0-3-title = `-` adianta o vencimento em um dia
 news-0-4-0-3-body = `-` adianta o vencimento em um dia, o oposto de `+`, mesmo que a tarefa fique atrasada. Para voltar, `-` passa a ser `'`.
 news-0-4-1-1-title = `nudo uninstall` remove o nudo
 news-0-4-1-1-body = `nudo uninstall` para o servidor local e remove o nudo e o nudod pelo mesmo caminho em que foram instalados. Suas tarefas ficam, a menos que você adicione `--purge`; `--dry-run` mostra o que ele faria.
+news-0-4-2-1-title = O painel lateral cria o projeto
+news-0-4-2-1-body = O painel lateral (`nudo --follow`, o do mod do Herdr) agora cria e abre o projeto de um repositório git que ainda não tem nenhum, como o `nudo` simples faz ali.
+news-0-4-2-2-title = Um início mais tranquilo fora de um projeto
+news-0-4-2-2-body = Fora de qualquer projeto, o nudo começa na caixa de entrada (`nudo -a` continua abrindo Todas). Um usuário novo sem tarefas recebe uma boas-vindas na caixa de entrada e em um projeto vazio, e a barra lateral diz “Sem projetos” quando não há nenhum.
 
 tui-versions-heading = Versões
 tui-versions-hint = esc fechar
