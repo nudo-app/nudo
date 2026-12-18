@@ -27,6 +27,17 @@ impl LoadState {
     }
 }
 
+/// Where the place `--follow` moved to last has got to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Followed {
+    /// Waiting to be opened, or to be asked about when it is a git repo no project has.
+    Place(ProjectIdentity),
+    /// The project of this place is being found or created.
+    Asking(ProjectIdentity),
+    /// Created: it opens once the data has it.
+    Created(ProjectId),
+}
+
 pub struct Session {
     load_state: LoadState,
     quit: bool,
@@ -37,7 +48,7 @@ pub struct Session {
     /// global views.
     home_project: Option<ProjectId>,
     /// The place `--follow` moved to last, waiting for data and for nothing being typed.
-    followed: Option<ProjectIdentity>,
+    followed: Option<Followed>,
     /// The text of the notes and comment inputs closed with `esc` or whose write failed.
     drafts: Drafts,
     /// Where the TUI that updated itself was, waiting for the data to open it again.
@@ -126,7 +137,15 @@ impl Session {
 
     /// The user moved to another place.
     pub(super) fn follow(&mut self, identity: ProjectIdentity) {
-        self.followed = Some(identity);
+        self.followed = Some(Followed::Place(identity));
+    }
+
+    pub(super) fn followed(&self) -> Option<&Followed> {
+        self.followed.as_ref()
+    }
+
+    pub(super) fn set_followed(&mut self, followed: Option<Followed>) {
+        self.followed = followed;
     }
 
     /// Where to go back to once the data is in.
@@ -140,7 +159,8 @@ impl Session {
     }
 
     /// The place followed last, which is opened once.
-    pub(super) fn take_followed(&mut self) -> Option<ProjectIdentity> {
+    #[cfg(test)]
+    pub(super) fn take_followed(&mut self) -> Option<Followed> {
         self.followed.take()
     }
 }
@@ -215,7 +235,7 @@ mod tests {
             kind: nudo_core::model::ProjectKind::Dir,
             root: "/srv/nudo".into(),
         });
-        assert!(session.take_followed().is_some());
+        assert!(matches!(session.take_followed(), Some(Followed::Place(_))));
         assert!(session.take_followed().is_none());
     }
 }

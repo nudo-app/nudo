@@ -41,6 +41,7 @@ pub(super) const HEIGHT: u16 = 31;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Sent {
     FindHome,
+    Place,
     Load,
     Effect,
     Search,
@@ -52,6 +53,7 @@ impl Sent {
     fn of(request: &Request) -> Self {
         match request {
             Request::FindHome(_) => Self::FindHome,
+            Request::Place(..) => Self::Place,
             Request::Load { .. } => Self::Load,
             Request::Effect(_) => Self::Effect,
             Request::Search(_) => Self::Search,

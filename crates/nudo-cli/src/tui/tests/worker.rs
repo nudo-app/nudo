@@ -2755,3 +2755,61 @@ fn the_toggle_target_is_a_task_with_nothing_open_over_the_panels() {
     f.app.set_focus(Focus::Sidebar);
     assert_eq!(f.app.toggle_target(space), None);
 }
+
+#[test]
+fn a_place_is_asked_to_the_closure_on_the_thread_and_comes_back_with_its_answer() {
+    const WAIT: Duration = Duration::from_secs(5);
+    let identity = nudo_core::project::ProjectIdentity {
+        key: "example.com/me/repo".into(),
+        aliases: Vec::new(),
+        name: "repo".into(),
+        kind: nudo_core::model::ProjectKind::Git,
+        root: "/somewhere/repo".into(),
+    };
+    let (answers, responses) = mpsc::channel::<Response>();
+    let worker = Worker::spawn(nudod(), answers);
+    assert!(!worker.resolves_places());
+    worker.place(identity.clone());
+    assert!(
+        responses.recv_timeout(Duration::from_millis(200)).is_err(),
+        "nothing resolves places"
+    );
+    let worker = worker.with_places(Some(Arc::new(|_, asked| Err(asked.name.clone()))));
+    assert!(worker.resolves_places());
+    worker.place(identity.clone());
+    match responses.recv_timeout(WAIT) {
+        Ok(Response::Place(asked, Err(why))) => {
+            assert_eq!(asked, identity);
+            assert_eq!(why, "repo");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_answer_about_a_place_reloads_only_when_it_is_still_the_place_followed() {
+    let mut w = Fake::new();
+    let identity = nudo_core::project::ProjectIdentity {
+        key: "example.com/me/new".into(),
+        aliases: Vec::new(),
+        name: "new".into(),
+        kind: nudo_core::model::ProjectKind::Git,
+        root: "/somewhere/new".into(),
+    };
+    w.f.app.follow(identity.clone());
+    assert_eq!(w.f.app.place_to_ask(), Some(identity.clone()));
+    let created = w.f.other;
+    assert!(!w.worker.pending());
+    // The user moved on meanwhile: the project stays created, nothing more.
+    let moved = nudo_core::project::ProjectIdentity {
+        key: "elsewhere".into(),
+        ..identity.clone()
+    };
+    w.f.app.follow(moved);
+    w.answer(Response::Place(identity.clone(), Ok(Some(created))));
+    assert!(!w.worker.pending());
+    w.f.app.follow(identity.clone());
+    assert_eq!(w.f.app.place_to_ask(), Some(identity.clone()));
+    w.answer(Response::Place(identity, Ok(Some(created))));
+    assert!(w.worker.pending(), "the reload shows the new project");
+}

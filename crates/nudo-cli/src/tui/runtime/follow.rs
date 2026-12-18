@@ -1,10 +1,12 @@
 //! `--follow FILE`: another program (a terminal multiplexer, say) writes a directory to
 //! FILE whenever its user moves to another place, and the TUI opens the project of that
-//! directory, if there is one.
+//! directory; a git repo without a project gets one (see
+//! [`crate::tui::ResolvePlace`]).
 //!
 //! The file is read every [`POLL`] on a thread of its own, which also resolves the
 //! identity of the directory: that runs `git`, too slow for the thread that draws. It sends
-//! the identity through the TUI's one background channel. Only changes count: a file that
+//! the identity through the TUI's one background channel. It never talks to the server: the
+//! worker thread does, when the project has to be created. Only changes count: a file that
 //! keeps the same directory never takes the user back to it after they moved to another
 //! view.
 
@@ -18,8 +20,8 @@ const POLL: Duration = Duration::from_millis(250);
 
 /// Starts following `file`, sending the identities through `sender` until nobody listens.
 /// Its first directory counts as a change too, so the TUI opens on the place the user is
-/// at. A missing or empty file means nowhere; a directory that is no project (or no longer
-/// exists) sends nothing.
+/// at. A missing or empty file means nowhere; a directory that no longer exists sends
+/// nothing.
 pub fn spawn<T: From<ProjectIdentity> + Send + 'static>(file: PathBuf, sender: Sender<T>) {
     std::thread::spawn(move || {
         let mut last = None;

@@ -39,6 +39,40 @@ use crate::output::stage::StageNames;
 use crate::output::{self, JsonLayout, JsonOutput, Render, Style};
 use crate::tui;
 
+/// What a [`Ctx`] needs besides its client, for the closures the TUI calls from its worker thread.
+struct Base {
+    json: bool,
+    dir: PathBuf,
+    today: NaiveDate,
+    server_is_local: bool,
+}
+
+impl Base {
+    fn ctx<'a>(&self, client: &'a Client) -> Ctx<'a> {
+        Ctx {
+            client,
+            json: self.json,
+            dir: self.dir.clone(),
+            today: self.today,
+            style: Style::detect(),
+            server_is_local: self.server_is_local,
+        }
+    }
+}
+
+/// What the TUI needs of a project looked up or created: its id, nothing when there is no
+/// project, or the error in words.
+fn home_of(result: Result<Project>) -> tui::Home {
+    match result {
+        Ok(project) => Ok(Some(project.id)),
+        Err(err) if err.code() == "no_project" => Ok(None),
+        Err(err) => Err(match err.hint() {
+            Some(hint) => format!("{}\n{hint}", err.localized()),
+            None => err.localized(),
+        }),
+    }
+}
+
 /// `nudo stop`: whether a local nudod was running and stopped.
 #[derive(Serialize)]
 pub(crate) struct Stopped {
@@ -96,33 +130,40 @@ impl Ctx<'_> {
             self.today,
             self.server_is_local,
         );
-        let find_home: tui::FindHome = Arc::new(move |client| {
-            let ctx = Ctx {
-                client,
-                json,
-                dir: dir.clone(),
-                today,
-                style: Style::detect(),
-                server_is_local,
-            };
-            match ctx.current_project() {
-                Ok(project) => Ok(Some(project.id)),
-                Err(err) if err.code() == "no_project" => Ok(None),
-                Err(err) => Err(match err.hint() {
-                    Some(hint) => format!("{}\n{hint}", err.localized()),
-                    None => err.localized(),
-                }),
-            }
+        let base = Arc::new(Base {
+            json,
+            dir,
+            today,
+            server_is_local,
+        });
+        let find_home: tui::FindHome = {
+            let base = Arc::clone(&base);
+            Arc::new(move |client| home_of(base.ctx(client).current_project()))
+        };
+        // Under `--follow`, a git repo without a project gets one, as in plain `nudo`.
+        let places = args.follow.is_some().then(|| -> tui::ResolvePlace {
+            Arc::new(move |client, identity| {
+                home_of(base.ctx(client).project_for(identity.clone()))
+            })
         });
         let follow = args.follow.clone();
-        tui::run(self.client, config, find_home, args.all, follow)
+        tui::run(self.client, config, find_home, places, args.all, follow)
+    }
+
+    /// The project of the current directory, created when it is a git repo without one.
+    fn current_project(&self) -> Result<Project> {
+        self.project_for(project::resolve(&self.dir)?)
     }
 
     /// A repo gets a new project wherever it goes when nothing knows it: a repo keyed by its
     /// path that moved, or one whose remote changed (a rename, another forge). Those must be
     /// caught before that happens, so it is resolved without creating anything first.
-    fn current_project(&self) -> Result<Project> {
-        let mut request = self.identity_request()?;
+    fn project_for(&self, identity: ProjectIdentity) -> Result<Project> {
+        let mut request = ResolveRequest {
+            identity,
+            machine: nudo_core::machine_name(),
+            create: true,
+        };
         let guarded = request.identity.kind == ProjectKind::Git;
         request.create = !guarded;
         match self.client.resolve(&request) {

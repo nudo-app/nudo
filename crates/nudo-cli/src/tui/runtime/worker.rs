@@ -48,6 +48,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use nudo_core::model::{ProjectId, Task, TaskId};
+use nudo_core::project::ProjectIdentity;
 
 use super::effect::EffectResult;
 use super::load::{self, Load, Loaded};
@@ -64,8 +65,12 @@ pub type Home = std::result::Result<Option<ProjectId>, String>;
 /// Finds the project to start on, if any, or says in words why it could not.
 pub type FindHome = Arc<dyn Fn(&Client) -> Home + Send + Sync>;
 
+/// Looks up the project of a place, creating it when it is a git repo without one.
+pub type ResolvePlace = Arc<dyn Fn(&Client, &ProjectIdentity) -> Home + Send + Sync>;
+
 pub(in crate::tui) enum Request {
     FindHome(FindHome),
+    Place(ResolvePlace, ProjectIdentity),
     /// `first` when the app has no data yet, so the server may need starting.
     Load {
         load: Load,
@@ -81,6 +86,8 @@ pub(in crate::tui) enum Request {
 #[derive(Debug)]
 pub(in crate::tui) enum Response {
     Home(Home),
+    /// The project of the place asked about.
+    Place(ProjectIdentity, Home),
     /// The answer to the reload of that generation.
     Loaded {
         generation: u64,
@@ -208,6 +215,8 @@ pub struct Worker {
     requests: Sender<Request>,
     /// What comes before the first load, until it has worked.
     find_home: Option<FindHome>,
+    /// What creates the project of a place followed, under `--follow`.
+    places: Option<ResolvePlace>,
     thread: ThreadState,
     reload: ReloadState,
     wanted: ReloadWanted,
@@ -259,6 +268,7 @@ impl Worker {
         let worker = Self {
             requests,
             find_home: None,
+            places: None,
             thread: ThreadState::Starting,
             reload: ReloadState::Idle,
             wanted: ReloadWanted::No,
@@ -278,6 +288,28 @@ impl Worker {
     pub fn start(&mut self, find_home: FindHome) {
         self.find_home = Some(find_home);
         self.want(ReloadWanted::Auto);
+    }
+
+    /// A worker that also creates the project of a place followed, if anything does.
+    pub fn with_places(mut self, places: Option<ResolvePlace>) -> Self {
+        self.places = places;
+        self
+    }
+
+    /// Whether places can be asked about.
+    pub fn resolves_places(&self) -> bool {
+        self.places.is_some()
+    }
+
+    /// Asks for the project of `identity`, created if it is a git repo without one. It goes
+    /// after what the thread is doing, as the writes do. The answer is dropped when the
+    /// worker is gone, as the thread's end tells the app.
+    pub fn place(&self, identity: ProjectIdentity) {
+        if let Some(places) = &self.places {
+            let _ = self
+                .requests
+                .send(Request::Place(Arc::clone(places), identity));
+        }
     }
 
     /// Asks for a reload.
@@ -498,6 +530,12 @@ impl Worker {
     pub fn receive(&mut self, response: Response, app: &mut App) -> bool {
         match response {
             Response::Home(result) => self.found_home(result, app),
+            Response::Place(identity, result) => {
+                // The server does not announce a new project: the reload shows it.
+                if app.place_resolved(&identity, result) {
+                    self.want(ReloadWanted::Auto);
+                }
+            }
             Response::Loaded { generation, result } => self.loaded(generation, *result, app),
             Response::Done(result) => self.done(*result, app),
             Response::Found(search, result) => {
@@ -641,6 +679,9 @@ pub(in crate::tui) fn serve<T: From<Response>>(
                 // A retry is a chance for a server that could not start before.
                 client.may_start_again();
                 Response::Home(find_home(client))
+            }
+            Request::Place(resolve, identity) => {
+                Response::Place(identity.clone(), resolve(client, &identity))
             }
             Request::Load {
                 load,
