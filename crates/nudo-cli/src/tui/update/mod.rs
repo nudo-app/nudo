@@ -29,6 +29,7 @@ pub(in crate::tui) mod delete_question;
 mod detail;
 mod edit_row;
 mod list;
+mod marked;
 mod modal;
 mod mouse;
 mod mouse_list;
@@ -279,11 +280,13 @@ fn by_focus(app: &mut App, action: Option<Action>) -> Option<Effect> {
     app.dismiss();
     let action = action?;
     let selected = Selected::of(app);
+    // Only the list marks a range: `shift` on an arrow is the arrow elsewhere.
     match app.focus() {
-        Focus::Sidebar => sidebar::key(app, action, selected),
+        Focus::Sidebar => sidebar::key(app, action.plain(), selected),
         Focus::Detail => match app.open_task().cloned() {
             Some(open) => detail::key(app, action, open),
-            None => list::key(app, action, selected),
+            // Nothing to mark in: the arrows.
+            None => list::key(app, action.plain(), selected),
         },
         Focus::List => list::key(app, action, selected),
     }

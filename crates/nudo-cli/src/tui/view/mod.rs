@@ -67,6 +67,7 @@ pub(in crate::tui) mod markdown;
 mod markdown_cache;
 mod markdown_code;
 mod markdown_table;
+mod marked;
 pub(in crate::tui) mod panel;
 mod panels;
 mod pills;
@@ -273,6 +274,7 @@ pub(in crate::tui) fn draw_detail(
         subtasks: all,
         draft,
         highlighted: app.detail().item().filter(|_| draft.is_none()),
+        marked: app.marked().to_vec(),
         picked: app.detail().picked(),
         refs: app.open_task_refs(task),
         unloaded: detail_deps::unloaded(app, task),
@@ -421,6 +423,10 @@ impl TaskSource for App {
         Self::is_highlighted(self, id)
     }
 
+    fn is_marked(&self, id: TaskId) -> bool {
+        Self::is_marked(self, id)
+    }
+
     fn stage_def(&self, project: ProjectId, stage: StageId) -> Option<&StageDef> {
         self.data().stage_def(project, stage)
     }
@@ -441,6 +447,7 @@ fn footer_props(app: &App) -> FooterProps<'_> {
             )
         }),
         key_hints: app.chrome().key_hints(),
+        marked: app.marked().len(),
         theme: app.chrome().theme(),
     }
 }

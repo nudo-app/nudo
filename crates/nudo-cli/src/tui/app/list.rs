@@ -27,6 +27,7 @@ mod draft;
 mod factory;
 mod folds;
 mod grouped;
+mod marked;
 mod siblings;
 
 /// The next page loads when the selection gets this close to the end of the list.
@@ -160,6 +161,8 @@ pub struct ListView {
     /// The last click on a row of the list, a subtask or the open task's text, and when,
     /// to tell a double click.
     last_click: Option<(Instant, ClickTarget)>,
+    /// The range of tasks marked to act on together, if any.
+    marked: Option<marked::Marked>,
 }
 
 impl ListView {
@@ -178,6 +181,7 @@ impl ListView {
             selected: 0,
             unselected: false,
             last_click: None,
+            marked: None,
         }
     }
 
@@ -263,6 +267,7 @@ impl ListView {
     pub(super) fn set_view(&mut self, view: View, data: &Data) -> (bool, RowsChanged) {
         let changed = self.view != view;
         self.view = view;
+        self.marked = None;
         let rows = self.refresh(data);
         self.select_first_task();
         (changed, rows)
@@ -328,6 +333,7 @@ impl ListView {
         let (rows, lone) = self.build_rows(data);
         let old = std::mem::replace(&mut self.rows, rows);
         self.lone = lone;
+        self.prune_marked(data);
         let at = |row: &Row| self.rows.iter().position(|r| r.same(row));
         // Gone, the selection goes to the next task that is still there: with the header
         // of a lone section gone too, the row it held can be another one.

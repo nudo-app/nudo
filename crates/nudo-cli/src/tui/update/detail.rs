@@ -17,6 +17,16 @@ use crate::tui::update::delete_question;
 /// comments, then scroll it.
 pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     let line = app.detail_scroll()?;
+    // As in the list, a range of subtasks lives while the keys that grow it and `m` follow
+    // one another; any other action ends it, and `esc` only that.
+    let ranging = matches!(action, Action::SelectDown | Action::SelectUp | Action::Move);
+    if !ranging && app.clear_marked() && action == Action::Back {
+        return None;
+    }
+    // With no subtask highlighted there is nothing to mark from: they are the arrows.
+    if matches!(action, Action::SelectDown | Action::SelectUp) && app.detail_subtask().is_none() {
+        return key(app, action.plain(), open);
+    }
     if let_go_of_the_link(app, action) {
         return None;
     }
@@ -29,6 +39,9 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
             open_highlighted_subtask(app);
         }
         Action::FollowLink => return app.follow_chosen_link(),
+        Action::SelectDown | Action::SelectUp => {
+            app.extend_marked_subtasks(action == Action::SelectDown);
+        }
         Action::MoveDown => {
             let step = down(line, &Items::of(app, &open));
             apply(app, step);

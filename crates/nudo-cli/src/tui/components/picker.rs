@@ -57,6 +57,8 @@ impl Destination {
 pub enum Purpose {
     /// Move the task to the destination.
     Move { id: TaskId, title: String },
+    /// Move the tasks of a range, together, to the destination.
+    MoveMany { ids: Vec<TaskId> },
     /// Make the task depend on the task chosen.
     DependOn { id: TaskId, title: String },
     /// Move the open tasks of the stage being deleted to the stage chosen, or to none, and
@@ -108,10 +110,10 @@ impl Entry {
     /// tells a task from a project; the query is matched against all of it.
     fn new(purpose: &Purpose, target: Destination, name: &str) -> Self {
         let shown = match (purpose, target) {
-            (Purpose::Move { .. }, Destination::Parent(_)) => {
+            (Purpose::Move { .. } | Purpose::MoveMany { .. }, Destination::Parent(_)) => {
                 fl!("tui-picker-parent", title = name)
             }
-            (Purpose::Move { .. }, Destination::Project(_)) => {
+            (Purpose::Move { .. } | Purpose::MoveMany { .. }, Destination::Project(_)) => {
                 fl!("tui-picker-project", name = name)
             }
             (Purpose::DependOn { .. }, Destination::Task(id)) => {
@@ -357,6 +359,10 @@ impl Picker {
                     "tui-picker-move-title",
                     title = truncate(title, room.saturating_sub(12))
                 ),
+                fl!("tui-picker-move-hint"),
+            ),
+            Purpose::MoveMany { ids } => (
+                fl!("tui-picker-move-many-title", count = ids.len()),
                 fl!("tui-picker-move-hint"),
             ),
             Purpose::StageTasks { name, .. } => (

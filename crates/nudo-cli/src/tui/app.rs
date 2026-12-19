@@ -53,6 +53,7 @@ mod label_filter;
 mod links;
 mod list;
 mod local_paths;
+mod marked;
 mod maximize;
 mod modal;
 mod news;
@@ -217,6 +218,9 @@ impl App {
             || (focus == Focus::Sidebar && self.any_maximized());
         if !keeps {
             self.unmaximize();
+        }
+        if focus != self.focus {
+            self.list.clear_marked();
         }
         self.focus = focus;
     }

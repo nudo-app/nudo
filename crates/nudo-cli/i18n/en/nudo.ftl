@@ -1168,6 +1168,8 @@ tui-undo-reparent = parent change
 tui-undo-due = due date
 # What `u` took back: the change of a task's labels, as in `Undone: labels`.
 tui-undo-labels = labels
+# What `u` took back: several changes made at once, as in `Undone: 3 changes`; `$count` is how many.
+tui-undo-many = { $count } changes
 # Footer notice when `u` is pressed and nothing can be taken back.
 tui-nothing-to-undo = Nothing to undo
 
@@ -1179,6 +1181,10 @@ tui-task-reopened = Reopened: { $title }
 tui-task-added = Added { $id }
 # Footer notice after moving a task; `$project` is the destination project's name.
 tui-task-moved = Moved to { $project }
+# Footer while a range of tasks is marked; `$count` is how many. The keys are not translated.
+tui-selection-count = { $count } tasks selected · m move · esc clear
+# Footer notice after moving a range of tasks; `$count` is how many.
+tui-tasks-moved-many = Moved { $count } tasks
 # Footer notice after making a task a subtask; `$parent` is the parent's title, in quotes.
 tui-task-nested = Now a subtask of “{ $parent }”
 # Footer notice after making a subtask a top-level task.
@@ -1348,6 +1354,8 @@ tui-picker-move-title = Move “{ $title }”
 # Foot of the move picker. Items are split on ` · `, each into its key and what it does on its
 # first space, so keep both. The key names are not translated.
 tui-picker-move-hint = enter move · esc cancel
+# Title of the picker that moves a range of tasks; `$count` is how many.
+tui-picker-move-many-title = Move { $count } tasks
 # Title of the picker that sets the theme (Settings tab).
 tui-picker-theme-title = Theme
 # Foot of the theme picker; same format as `tui-picker-move-hint`.
@@ -1620,6 +1628,8 @@ tui-help-comment = Add a comment
 tui-help-reply = Reply to a comment
 # Help popup: `m` opens the move picker, to move a task under another task or to a project.
 tui-help-move-task = Move to a task or project
+# Help popup: `shift+↑` and `shift+↓` mark a range of sibling tasks, which `m` moves together.
+tui-help-select-range = Mark a range of tasks
 # Help popup: `D` opens the picker that adds a dependency.
 tui-help-depend = Depend on another task
 # Help popup: `L` opens the label picker of a task; `l` also does in the open task.

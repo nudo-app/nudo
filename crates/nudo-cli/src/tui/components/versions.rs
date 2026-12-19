@@ -188,7 +188,7 @@ impl Versions {
             };
         }
         let HelpScroll { offset: line, last } = self.scroll;
-        let line = match keymap::action(key) {
+        let line = match keymap::action(key).map(Action::plain) {
             Some(Action::MoveDown) => line + 1,
             Some(Action::MoveUp) => line.saturating_sub(1),
             Some(Action::PageDown) => line + PAGE_LINES,

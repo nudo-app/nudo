@@ -4,6 +4,7 @@
 use nudo_core::config::Density;
 use nudo_core::model::Task;
 use ratatui::layout::Rect;
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
@@ -14,16 +15,18 @@ use super::detail_margin::{Edge, tab_edges};
 use super::detail_paint;
 use super::detail_section::{SECTION_LEAD, section_header};
 use super::footer_chips::Look;
-use super::panel::{dashed_rule, gap_owner, half_line};
+use super::panel::{dashed_rule, gap_owner};
 use super::pills::stage_in;
 use super::row_layout::{ids_width, row_marks};
 use super::task_row::{check_and_title, marks_style, title_spans};
 use super::{detail_comments, detail_labels};
 use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::DraftDrawn;
+use crate::tui::components::with_selection_bar;
 use crate::tui::shared::markdown_inline;
 use crate::tui::shared::text::Join;
 use crate::tui::shared::text::wrap_spans_spaced_hanging;
+use crate::tui::shared::theme::Theme;
 
 /// A line of the subtasks: what it shows, the subtask it shows if any, and the one a click on
 /// it selects. They differ on the gaps, which show none but belong to one.
@@ -95,8 +98,6 @@ impl DetailPane<'_> {
             .collect();
         let comfortable = self.density == Density::Comfortable;
         let item = |sub: Option<&&Task>| sub.map(|sub| DetailItem::Subtask(sub.id));
-        let highlighted =
-            |sub: Option<&&Task>| item(sub).is_some() && item(sub) == self.highlighted;
         let owner = |above: Option<&&Task>, below: Option<&&Task>| {
             gap_owner(item(above), item(below), self.highlighted)
         };
@@ -129,8 +130,8 @@ impl DetailPane<'_> {
         // A line under the last one, always, so that highlighting it moves nothing below.
         if comfortable {
             let last = self.subtasks.last();
-            let below = if highlighted(last) {
-                half_line(width, false, self.theme)
+            let below = if self.covered(self.subtasks.len().checked_sub(1)) {
+                edge_line(width, false, self.theme)
             } else {
                 Line::raw("")
             };
@@ -139,18 +140,25 @@ impl DetailPane<'_> {
         (lines, draft)
     }
 
-    /// The line above subtask `i`, in the comfortable density: half a line around the
-    /// highlighted one, a blank line under the header, else a faint rule. `after_draft`
-    /// when the draft is right above it, which then stands for the subtask above.
-    fn gap_before(&self, i: usize, after_draft: bool, width: usize) -> Line<'static> {
-        let highlighted = |at: Option<usize>| {
-            let item = at.and_then(|at| self.subtasks.get(at));
-            item.is_some_and(|sub| self.highlighted == Some(DetailItem::Subtask(sub.id)))
+    /// Whether the selection covers subtask `i`: it is the highlighted one or it is marked.
+    fn covered(&self, i: Option<usize>) -> bool {
+        let Some(sub) = i.and_then(|i| self.subtasks.get(i)) else {
+            return false;
         };
+        self.highlighted == Some(DetailItem::Subtask(sub.id)) || self.marked.contains(&sub.id)
+    }
+
+    /// The line above subtask `i`, in the comfortable density: half a line around a
+    /// highlighted or marked one, a whole line of the selection's colour with the bar
+    /// between two of them so that a range is one block, a blank line under the header,
+    /// else a faint rule. `after_draft` when the draft is right above it, which then
+    /// stands for the subtask above.
+    fn gap_before(&self, i: usize, after_draft: bool, width: usize) -> Line<'static> {
         let previous = i.checked_sub(1);
-        match (highlighted(Some(i)), highlighted(previous)) {
-            (true, _) => half_line(width, true, self.theme),
-            (_, true) if !after_draft => half_line(width, false, self.theme),
+        match (self.covered(Some(i)), self.covered(previous)) {
+            (true, true) if !after_draft => solid_line(width, self.theme),
+            (true, _) => edge_line(width, true, self.theme),
+            (_, true) if !after_draft => edge_line(width, false, self.theme),
             _ if i == 0 && !after_draft => Line::raw(""),
             _ => dashed_rule(width, self.theme),
         }
@@ -279,6 +287,7 @@ impl DetailPane<'_> {
     fn subtask_rows(&self, sub: &Task, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
         let item = Some(DetailItem::Subtask(sub.id));
         let selected = self.highlighted == item;
+        let marked = !selected && self.marked.contains(&sub.id);
         let def = stage_in(self.stages, sub.stage);
         let (check, title_style) = check_and_title(sub, def, self.theme, self.blink);
         let title = markdown_inline::inline(&sub.title, self.theme);
@@ -335,6 +344,8 @@ impl DetailPane<'_> {
             .map(|(line, join)| {
                 let line = if selected {
                     selected_line(line, width, self.theme)
+                } else if marked {
+                    marked_line(line, width, self.theme)
                 } else {
                     line
                 };
@@ -342,6 +353,42 @@ impl DetailPane<'_> {
             })
             .collect()
     }
+}
+
+/// A line of a marked subtask: the selection's bar and background only, padded to the full
+/// width, as the list colours its marked rows; the highlighted one is bold besides.
+fn marked_line(line: Line<'static>, width: usize, theme: Theme) -> Line<'static> {
+    let mut text = with_selection_bar(line.into(), theme);
+    let line = text.lines.remove(0);
+    let pad = width.saturating_sub(line.width());
+    let mut line = line.style(Style::new().bg(theme.selection_bg()));
+    line.push_span(Span::raw(" ".repeat(pad)));
+    line
+}
+
+/// A line of which the selection takes the upper (`above`) or the lower half, at the end of
+/// a block of covered subtasks. The first column takes only the quarter next to the bar.
+fn edge_line(width: usize, above: bool, theme: Theme) -> Line<'static> {
+    let (quarter, half) = if above {
+        ("▗", "▄")
+    } else {
+        ("▝", "▀")
+    };
+    let style = Style::new().fg(theme.selection_bg());
+    Line::from(vec![
+        Span::styled(quarter, style),
+        Span::styled(half.repeat(width.saturating_sub(1)), style),
+    ])
+}
+
+/// A whole line between two covered subtasks: the selection's background, and the bar in
+/// the first column, so that it runs through the block.
+fn solid_line(width: usize, theme: Theme) -> Line<'static> {
+    let color = theme.selection_bg();
+    Line::from(vec![
+        Span::styled("▌", Style::new().fg(theme.accent()).bg(color)),
+        Span::styled(" ".repeat(width.saturating_sub(1)), Style::new().bg(color)),
+    ])
 }
 
 /// The columns a row of a subtask's title takes.

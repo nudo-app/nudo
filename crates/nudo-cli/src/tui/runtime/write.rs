@@ -224,6 +224,10 @@ pub fn finish(
     if let Some(feedback) = &result.feedback {
         app.set_status(feedback_text(feedback), false);
     }
+    // What was done stays, with its undo; the error says why the rest was not.
+    if let Some(why) = &result.failed {
+        app.set_status(reason(why, writes), true);
+    }
     // An effect that only read leaves the data as it was, unless it found nothing to ask
     // about and deleted the project.
     if !writes && left_project.is_none() {
@@ -365,6 +369,10 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::LabelsSaved => undoable(fl!("tui-labels-saved")),
         Feedback::LabelRemoved(name) => undoable(fl!("tui-label-removed", name = name.as_str())),
         Feedback::Moved(project) => undoable(fl!("tui-task-moved", project = project.as_str())),
+        Feedback::MovedMany(count) => undoable(fl!(
+            "tui-tasks-moved-many",
+            count = i64::try_from(*count).unwrap_or(i64::MAX)
+        )),
         Feedback::Nested(parent) => undoable(fl!("tui-task-nested", parent = parent.as_str())),
         Feedback::Unnested => undoable(fl!("tui-task-unnested")),
         Feedback::Deleted => undoable(fl!("tui-task-deleted")),

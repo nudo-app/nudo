@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use chrono::NaiveDate;
 use nudo_core::config::Density;
-use nudo_core::model::{CommentId, StageDef, Task};
+use nudo_core::model::{CommentId, StageDef, Task, TaskId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::Style;
@@ -64,6 +64,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub draft: Option<&'a Input>,
     /// The subtask, the comment or the link the keys act on.
     pub highlighted: Option<DetailItem>,
+    /// The subtasks marked to act on together.
+    pub marked: Vec<TaskId>,
     /// The option picked for an open question, not sent yet.
     pub picked: Option<(CommentId, usize)>,
     /// The highlight has just moved to a comment or a link: scroll it into sight.
@@ -379,6 +381,7 @@ mod tests {
             subtasks,
             draft: None,
             highlighted: None,
+            marked: Vec::new(),
             picked: None,
             reveal: false,
             refs: TaskRefs::default(),

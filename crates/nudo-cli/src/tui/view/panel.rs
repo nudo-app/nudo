@@ -62,19 +62,6 @@ pub(super) fn dashed_rule(width: usize, theme: Theme) -> Line<'static> {
     Line::styled(rule, Style::new().fg(theme.separator()))
 }
 
-/// A line of which the selection takes the upper (`above`) or lower half, in the
-/// selection's colour and without the bar. The first column takes only the bar's right
-/// half, so the background never reaches past the bar.
-pub(super) fn half_line(width: usize, above: bool, theme: Theme) -> Line<'static> {
-    let (first, half) = if above {
-        ("▗", "▄")
-    } else {
-        ("▝", "▀")
-    };
-    let line = format!("{first}{}", half.repeat(width.saturating_sub(1)));
-    Line::styled(line, Style::new().fg(theme.selection_bg()))
-}
-
 /// What a click on a gap line between two tasks selects, in the list and in the detail:
 /// the `selected` one when the line is the half below it (it is the one `above`), else the
 /// task `below`, which is none before a header or past the last.
