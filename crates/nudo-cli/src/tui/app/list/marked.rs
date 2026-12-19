@@ -120,6 +120,14 @@ impl ListView {
             return false;
         };
         let (from, to) = (anchor.min(target), anchor.max(target));
+        // The keys stop at a section header, so a click does not go past one either.
+        if self.rows[from..=to]
+            .iter()
+            .any(|row| matches!(row, Row::Section { .. }))
+        {
+            self.marked = (marked.ids.len() > 1).then_some(marked);
+            return false;
+        }
         let ids: Vec<TaskId> = self.rows[from..=to]
             .iter()
             .filter_map(|row| match row {
