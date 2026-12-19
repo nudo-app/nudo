@@ -19,6 +19,7 @@ rust-version = "1.95"
 axum = "0.8.9"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
 clap = { version = "4.6.7", features = ["derive", "env"] }
+futures-util = { version = "0.3.34", default-features = false }
 # Exact versions: nudo-core has no stable API, so the crates that use it move together.
 nudo-core = { path = "crates/nudo-core", version = "=0.4.2" }
 nudod = { path = "crates/nudod", version = "=0.4.2" }

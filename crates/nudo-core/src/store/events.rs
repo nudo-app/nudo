@@ -236,6 +236,10 @@ pub struct ReplayPage {
     /// the last. It is the end of the groups that were read, not the cursor of the last
     /// event: a group that is omitted (see [`Store::replay`]) is read too.
     pub next: Option<u64>,
+    /// True when the log no longer has everything after `after` (it was pruned while the
+    /// replay went on): the page is empty and what was lost is not known, so the client
+    /// must reload.
+    pub pruned: bool,
 }
 
 impl Store {
@@ -276,6 +280,18 @@ impl Store {
     pub fn replay(&self, since: u64, after: u64, upto: u64, limit: usize) -> Result<ReplayPage> {
         let to_i64 = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
         let limit_rows = i64::try_from(limit).unwrap_or(i64::MAX);
+        // The log is pruned from its oldest end, and a `seq` is never reused, so it has all
+        // that is after `after` if it still holds the row that follows it.
+        let oldest: Option<i64> = self
+            .conn
+            .query_row("SELECT MIN(seq) FROM events", [], |r| r.get(0))?;
+        if oldest.is_none_or(|oldest| oldest > to_i64(after).saturating_add(1)) {
+            return Ok(ReplayPage {
+                events: Vec::new(),
+                next: None,
+                pruned: true,
+            });
+        }
         let mut stmt = self.conn.prepare_cached(
             "SELECT g.kind, e.project_id, e.task_id, e.comment_id, g.created, g.last, e.tag
              FROM (
@@ -320,7 +336,11 @@ impl Store {
                 events.push((cursor, event));
             }
         }
-        Ok(ReplayPage { events, next })
+        Ok(ReplayPage {
+            events,
+            next,
+            pruned: false,
+        })
     }
 
     /// The event of a group of rows, from the current state; `None` if there is nothing to say.
@@ -588,5 +608,28 @@ mod tests {
         let page = store.replay(250, 250, 251, 100).unwrap();
         assert_eq!(page.events.len(), 1);
         assert_eq!(page.next, None);
+    }
+
+    #[test]
+    fn a_replay_that_the_log_was_pruned_under_says_so() {
+        let mut store = Store::open_in_memory().unwrap();
+        store
+            .log_events(&(0..5).map(|_| deleted()).collect::<Vec<_>>())
+            .unwrap();
+        assert!(!store.replay(0, 0, 5, 100).unwrap().pruned);
+        // Rows 1 to 3 are pruned while a replay of the gap after 0 is at its start...
+        store
+            .conn
+            .execute("DELETE FROM events WHERE seq <= 3", [])
+            .unwrap();
+        let page = store.replay(0, 0, 5, 100).unwrap();
+        assert!(page.pruned && page.events.is_empty() && page.next.is_none());
+        // ...but one that is past them is not affected.
+        let page = store.replay(0, 3, 5, 100).unwrap();
+        assert!(!page.pruned);
+        assert_eq!(page.events.len(), 2);
+        // An empty log has nothing after any position either.
+        store.conn.execute("DELETE FROM events", []).unwrap();
+        assert!(store.replay(0, 3, 5, 100).unwrap().pruned);
     }
 }

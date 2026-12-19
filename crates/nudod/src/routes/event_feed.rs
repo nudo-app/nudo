@@ -17,7 +17,7 @@ const PAGE: usize = 100;
 
 /// Where a stream starts.
 pub(super) enum Start {
-    /// No `Last-Event-ID`: live events only, as before the log existed.
+    /// No `Last-Event-ID`: live events only.
     Live,
     /// A cursor the log has: replay what came after it.
     Resume(Cursor),
@@ -67,7 +67,8 @@ pub(super) async fn open(
         last: None,
     };
     match start {
-        Start::Live => {}
+        // Covered from the head on, so a lag before the first event is caught up from the log.
+        Start::Live => feed.last = head,
         Start::Resume(cursor) => {
             let valid = store
                 .check_cursor(cursor)
@@ -135,6 +136,10 @@ impl Feed {
             store.replay(replay.since, replay.after, replay.upto, PAGE)
         };
         match page {
+            Ok(page) if page.pruned => {
+                tracing::warn!("events: the log was pruned during a replay, sending resync");
+                self.resync(Some(replay.end));
+            }
             Ok(page) => {
                 self.queue.extend(
                     page.events

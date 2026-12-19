@@ -329,3 +329,21 @@ async fn the_replay_says_what_is_now_true_of_what_changed() {
     assert_eq!(comments.len(), 1, "{names:?}");
     assert_eq!(comments[0].data["comment"]["id"], kept["id"]);
 }
+
+#[tokio::test]
+async fn a_stream_without_a_cursor_that_lags_before_its_first_event_catches_up() {
+    let app = app();
+    let project = inbox(&app).await;
+    add(&app, &project, "earlier").await;
+    let mut stream = Stream::open(&app, None).await;
+    for n in 0..300 {
+        add(&app, &project, &format!("task {n}")).await;
+    }
+    let caught_up = stream.take(300).await;
+    let titles: Vec<&str> = caught_up.iter().map(Message::title).collect();
+    let expected: Vec<String> = (0..300).map(|n| format!("task {n}")).collect();
+    assert_eq!(
+        titles, expected,
+        "no resync, and nothing from before it opened"
+    );
+}
