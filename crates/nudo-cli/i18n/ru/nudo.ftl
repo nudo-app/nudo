@@ -393,6 +393,7 @@ watch-labels-changed = метки проекта { $id } изменены
 watch-comment = комментарий к { $id } от { $author }: { $body }
 watch-resync = resync: возможно, часть событий пропущена
 watch-lost = соединение потеряно ({ $reason }); повторная попытка
+watch-since-unsupported = сервер не может продолжить с курсора; начинаем заново, возможно, часть событий пропущена
 watch-err-connect = не удаётся следить за событиями: { $reason }
 
 ## TUI: views and sections

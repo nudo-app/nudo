@@ -161,6 +161,8 @@ enum Step {
     Print(String),
     /// Write this warning to stderr.
     Warn(String),
+    /// Write this warning to stderr, and then this line to stdout.
+    WarnThenPrint(String, String),
     /// Stop, with this failure.
     Stop(Offline),
 }
@@ -178,12 +180,27 @@ fn connection_error(offline: &Offline) -> Error {
     }
 }
 
+/// Where the streams of a watch are: whether the next one has a gap before it, which only
+/// a server that resumes streams can fill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Start {
+    /// Nothing was open yet, and no cursor was given: no gap.
+    Fresh,
+    /// Nothing was open yet, and the first stream was asked to start after a cursor
+    /// (`--since`), which a server that keeps no log cannot do.
+    Since,
+    /// A stream was open: the next one follows a gap.
+    Running,
+}
+
 /// Turns the feeds of the stream into [`Step`]s.
 struct Watcher {
     filter: Filter,
     json: bool,
     /// Whether a stream was ever open: a connection after that is a reconnection.
     connected_before: bool,
+    /// Whether the next stream has a gap before it.
+    start: Start,
     /// Why the connection is down, once the reader has been told.
     offline: Option<Offline>,
 }
@@ -194,8 +211,17 @@ impl Watcher {
             filter,
             json,
             connected_before: false,
+            start: Start::Fresh,
             offline: None,
         }
+    }
+
+    /// Says that the first stream was asked to start after a cursor.
+    fn since(mut self, given: bool) -> Self {
+        if given {
+            self.start = Start::Since;
+        }
+        self
     }
 
     /// The line of `event`: its envelope as compact JSON, or its text.
@@ -209,16 +235,13 @@ impl Watcher {
 
     fn on(&mut self, feed: Feed) -> Step {
         match feed {
-            Feed::Opened | Feed::Unreadable => Step::Skip,
+            Feed::Unreadable => Step::Skip,
             Feed::Connected => {
                 self.offline = None;
-                // What happened while the stream was down is lost: tell the reader to look.
-                if std::mem::replace(&mut self.connected_before, true) {
-                    Step::Print(self.line(&Event::Resync.into()))
-                } else {
-                    Step::Skip
-                }
+                self.connected_before = true;
+                Step::Skip
             }
+            Feed::Opened { resumed } => self.opened(resumed),
             Feed::Event(envelope) => {
                 let envelope = *envelope;
                 if self.filter.admits(&envelope.event) {
@@ -228,6 +251,23 @@ impl Watcher {
                 }
             }
             Feed::Disconnected(offline) => self.disconnected(offline),
+        }
+    }
+
+    /// A stream is open. If it resumed, what was missed comes down it. If not, what happened
+    /// while there was none is lost (also for a stream that only replaced an old one):
+    /// tell the reader to look. The first stream has no gap, unless it was asked to start
+    /// after a cursor that the server cannot honour.
+    fn opened(&mut self, resumed: bool) -> Step {
+        let start = std::mem::replace(&mut self.start, Start::Running);
+        if resumed || start == Start::Fresh {
+            return Step::Skip;
+        }
+        let resync = self.line(&Event::Resync.into());
+        if start == Start::Running || self.json {
+            Step::Print(resync)
+        } else {
+            Step::WarnThenPrint(fl!("watch-since-unsupported"), resync)
         }
     }
 
@@ -270,6 +310,10 @@ fn drain(
                 let _ = writeln!(err, "{text}");
                 Ok(())
             }
+            Step::WarnThenPrint(text, line) => {
+                let _ = writeln!(err, "{text}");
+                writeln!(out, "{line}").and_then(|()| out.flush())
+            }
             Step::Stop(offline) => return Err(connection_error(&offline)),
         };
         match written {
@@ -304,16 +348,18 @@ impl Ctx<'_> {
             self.client.health()?;
         }
         let scope = self.watch_scope(args)?;
-        let mut watcher = Watcher::new(Filter::new(args, scope), self.json);
+        let mut watcher =
+            Watcher::new(Filter::new(args, scope), self.json).since(args.since.is_some());
         let interrupted = interrupted_flag();
         let (tx, feeds) = mpsc::channel();
-        let (server, token) = (
+        let (server, token, since) = (
             config.server().to_string(),
             config.token().map(String::from),
+            args.since.clone(),
         );
         // The thread ends with the process: it may be blocked reading when the watch ends.
         std::thread::spawn(move || {
-            events::follow_server(server, token, |feed| tx.send(feed).is_ok());
+            events::follow_server(server, token, since, |feed| tx.send(feed).is_ok());
         });
         let (mut out, mut err) = (io::stdout().lock(), io::stderr().lock());
         drain(&feeds, &mut watcher, (&mut out, &mut err), &interrupted)
@@ -588,6 +634,7 @@ mod tests {
             task: Vec::new(),
             author: vec![" a ".into(), String::new()],
             not_author: vec!["b\n".into()],
+            since: None,
         };
         let f = Filter::new(&args, Scope::All);
         assert_eq!(f.authors, ["a", ""]);
@@ -691,32 +738,76 @@ mod tests {
             task: task_in(project_id(), None),
         };
         assert_eq!(w.on(Feed::Event(envelope(updated))), Step::Skip);
-        assert_eq!(w.on(Feed::Opened), Step::Skip);
+        assert_eq!(w.on(Feed::Opened { resumed: false }), Step::Skip);
         assert_eq!(w.on(Feed::Unreadable), Step::Skip);
     }
 
+    const NEW: Feed = Feed::Opened { resumed: false };
+    const RESUMED: Feed = Feed::Opened { resumed: true };
+
     #[test]
-    fn the_first_connection_is_quiet_and_the_next_ones_say_resync() {
+    fn the_first_stream_is_quiet_and_the_next_ones_that_did_not_resume_say_resync() {
+        let resync = Step::Print(describe(&Event::Resync));
         let mut w = watcher(false);
         assert_eq!(w.on(Feed::Connected), Step::Skip);
+        assert_eq!(w.on(NEW), Step::Skip);
         assert!(matches!(
             w.on(Feed::Disconnected(Offline::Dropped)),
             Step::Warn(_)
         ));
-        assert_eq!(w.on(Feed::Connected), Step::Print(describe(&Event::Resync)));
-        assert!(matches!(
-            w.on(Feed::Disconnected(Offline::Dropped)),
-            Step::Warn(_)
-        ));
-        assert_eq!(w.on(Feed::Connected), Step::Print(describe(&Event::Resync)));
+        assert_eq!(w.on(Feed::Connected), Step::Skip);
+        assert_eq!(w.on(NEW), resync);
+        // A renewal has no `Connected`, and says it just the same.
+        assert_eq!(w.on(NEW), resync);
         // As JSON, the envelope of a resync.
         let mut json = watcher(true);
         json.on(Feed::Connected);
+        json.on(NEW);
         json.on(Feed::Disconnected(Offline::Dropped));
+        json.on(Feed::Connected);
+        assert_eq!(json.on(NEW), Step::Print(r#"{"type":"resync"}"#.into()));
+    }
+
+    #[test]
+    fn a_stream_that_resumed_says_nothing() {
+        let mut w = watcher(false);
+        w.on(Feed::Connected);
+        w.on(NEW);
+        w.on(Feed::Disconnected(Offline::Dropped));
+        w.on(Feed::Connected);
+        assert_eq!(w.on(RESUMED), Step::Skip);
+        assert_eq!(w.on(RESUMED), Step::Skip);
+    }
+
+    #[test]
+    fn since_is_quiet_when_resumed_and_warns_when_the_server_cannot() {
+        let mut w = watcher(false).since(true);
+        w.on(Feed::Connected);
+        assert_eq!(w.on(RESUMED), Step::Skip);
+        let mut old = watcher(false).since(true);
+        old.on(Feed::Connected);
         assert_eq!(
-            json.on(Feed::Connected),
-            Step::Print(r#"{"type":"resync"}"#.into())
+            old.on(NEW),
+            Step::WarnThenPrint(fl!("watch-since-unsupported"), describe(&Event::Resync))
         );
+        // Once: the next streams are plain reconnections.
+        assert_eq!(old.on(NEW), Step::Print(describe(&Event::Resync)));
+        // As JSON there is no warning.
+        let mut json = watcher(true).since(true);
+        json.on(Feed::Connected);
+        assert_eq!(json.on(NEW), Step::Print(r#"{"type":"resync"}"#.into()));
+    }
+
+    #[test]
+    fn json_lines_carry_the_cursor_of_their_event() {
+        let task = task_in(project_id(), None);
+        let mut sent = envelope(comment_on(&task, "me", "x"));
+        sent.cursor = Some("12.ab".into());
+        let Step::Print(line) = watcher(true).on(Feed::Event(sent)) else {
+            panic!("a line");
+        };
+        let value: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(value["cursor"], "12.ab");
     }
 
     #[test]
@@ -805,10 +896,11 @@ mod tests {
         let (done, out, err) = drained(
             vec![
                 Feed::Connected,
-                Feed::Opened,
+                NEW,
                 comment("one"),
                 Feed::Disconnected(Offline::Dropped),
                 Feed::Connected,
+                NEW,
                 comment("two"),
             ],
             false,

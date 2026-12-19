@@ -79,8 +79,10 @@ pub enum Feed {
     /// a stream that reached [`STREAM_MAX_AGE`] is replaced by the next one.
     Connected,
     /// A stream was opened: the first one, one after a failure or one that replaced an old
-    /// one. Whatever changed while there was none is missing: this is the cue to reload.
-    Opened,
+    /// one. Unless it `resumed`, whatever changed while there was none is missing: this is
+    /// the cue to reload. A stream resumes when a cursor was sent and the server says it
+    /// keeps a log ([`api::RESUMABLE_HEADER`]): what was missed then comes down the stream.
+    Opened { resumed: bool },
     /// The connection is down, and why. It is tried again after a pause, unless the reason is
     /// final.
     Disconnected(Offline),
@@ -139,7 +141,12 @@ type Stream = Box<dyn Read + Send>;
 /// Follows the `/events` stream of `server` until `emit` says to stop, by returning `false`,
 /// or the server says the session is revoked: it blocks the thread that calls it. See
 /// [`follow`].
-pub(crate) fn follow_server(server: String, token: Option<String>, emit: impl FnMut(Feed) -> bool) {
+pub(crate) fn follow_server(
+    server: String,
+    token: Option<String>,
+    since: Option<String>,
+    emit: impl FnMut(Feed) -> bool,
+) {
     let limits = Limits {
         silence: SILENCE_LIMIT,
         max_age: STREAM_MAX_AGE,
@@ -152,6 +159,7 @@ pub(crate) fn follow_server(server: String, token: Option<String>, emit: impl Fn
     follow(
         connector(server, token, limits.max_age),
         limits,
+        since,
         pause,
         emit,
     );
@@ -165,13 +173,17 @@ fn jittered(pause: Duration, random: u64) -> Duration {
     pause.mul_f64(0.8 + 0.4 * unit)
 }
 
-/// Opens the `/events` stream of `server`, each time it is called. The stream is cut
-/// `max_age` after the call.
+/// An open stream, and whether the server resumes streams (it sent
+/// [`api::RESUMABLE_HEADER`]).
+type Opening = (Stream, bool);
+
+/// Opens the `/events` stream of `server`, each time it is called, after the event whose
+/// cursor it is given, if any. The stream is cut `max_age` after the call.
 fn connector(
     server: String,
     token: Option<String>,
     max_age: Duration,
-) -> impl FnMut() -> Result<Stream, Offline> {
+) -> impl FnMut(Option<&str>) -> Result<Opening, Offline> {
     // The body has no idle timeout (ureq has none): `read_stream` watches the silence, and
     // `max_age` is what ends a read that stays blocked after it gave up.
     let agent: Agent = Agent::config_builder()
@@ -181,12 +193,15 @@ fn connector(
         .timeout_recv_body(Some(max_age))
         .build()
         .into();
-    move || {
+    move |last_event_id| {
         let mut request = agent
             .get(format!("{server}/events"))
             .header("Accept", "text/event-stream");
         if let Some(token) = &token {
             request = request.header("Authorization", format!("Bearer {token}"));
+        }
+        if let Some(cursor) = last_event_id {
+            request = request.header("Last-Event-ID", cursor);
         }
         match request.call() {
             Err(e) if is_unreachable(&e) => Err(Offline::Unreachable),
@@ -199,7 +214,10 @@ fn connector(
                     Err(reason_for(status))
                 }
             }
-            Ok(response) => Ok(Box::new(response.into_body().into_reader())),
+            Ok(response) => {
+                let resumable = response.headers().contains_key(api::RESUMABLE_HEADER);
+                Ok((Box::new(response.into_body().into_reader()), resumable))
+            }
         }
     }
 }
@@ -231,37 +249,46 @@ impl Backoff {
 /// Follows the stream that `connect` opens, and opens it again whenever it fails or ends,
 /// after `pause`-ing for the [`Backoff`] of the reason. A stream that reaches
 /// `limits.max_age` is opened again at once, as if nothing had happened, but for a
-/// reload. A stream with no line for `limits.silence` is taken as dead. Each thing that
+/// reload, or not even that when the server resumes it. Each time, it asks to go on after
+/// the last cursor it saw, or after `since` before any. A stream with no line for `limits.silence` is taken as dead. Each thing that
 /// happens goes to `emit` as a [`Feed`], and it returns `false` once nobody wants more:
 /// that ends this, and so does the server saying the session is revoked, which does not
 /// pass.
 fn follow(
-    mut connect: impl FnMut() -> Result<Stream, Offline>,
+    mut connect: impl FnMut(Option<&str>) -> Result<Opening, Offline>,
     limits: Limits,
+    since: Option<String>,
     mut pause: impl FnMut(Duration),
     mut emit: impl FnMut(Feed) -> bool,
 ) {
     let mut backoff = Backoff::default();
+    // The last event seen, which is where to go on from.
+    let mut cursor = since;
     // Whether the reader still thinks it is connected: the last stream was only renewed.
     let mut renewing = false;
     loop {
         let opened = Instant::now();
-        let reason = match connect() {
+        let reason = match connect(cursor.as_deref()) {
             Err(reason) => {
                 renewing = false;
                 reason
             }
-            Ok(stream) => {
+            Ok((stream, resumable)) => {
+                let resumed = cursor.is_some() && resumable;
                 if !renewing && !emit(Feed::Connected) {
                     return;
                 }
                 renewing = false;
                 // Changes made while we were offline, or in the gap of a renewal, are
-                // for the reader to pick up.
-                if !emit(Feed::Opened) {
+                // for the reader to pick up, unless the stream brings them.
+                if !emit(Feed::Opened { resumed }) {
                     return;
                 }
-                let (end, brought_lines) = read_stream(stream, (limits, opened), &mut emit);
+                let mut remembering = |feed: Feed| {
+                    remember(&mut cursor, &feed);
+                    emit(feed)
+                };
+                let (end, brought_lines) = read_stream(stream, (limits, opened), &mut remembering);
                 if brought_lines {
                     backoff.reset();
                 }
@@ -281,6 +308,15 @@ fn follow(
             return;
         }
         pause(wait);
+    }
+}
+
+/// Keeps the cursor of `feed` in `cursor`, if it is an event that has one.
+fn remember(cursor: &mut Option<String>, feed: &Feed) {
+    if let Feed::Event(envelope) = feed
+        && let Some(seen) = &envelope.cursor
+    {
+        *cursor = Some(seen.clone());
     }
 }
 
@@ -650,6 +686,13 @@ mod tests {
         pauses: Receiver<Duration>,
         gate: Sender<()>,
         thread: std::thread::JoinHandle<()>,
+        /// The cursor each connection was asked to go on from.
+        sent: Receiver<Option<String>>,
+    }
+
+    /// Streams of a server that keeps no log.
+    fn unresumable(script: Vec<Result<Stream, Offline>>) -> Vec<Result<Opening, Offline>> {
+        script.into_iter().map(|r| r.map(|s| (s, false))).collect()
     }
 
     fn following(script: Vec<Result<Stream, Offline>>, silence: Duration) -> Following {
@@ -658,11 +701,21 @@ mod tests {
     }
 
     fn following_within(script: Vec<Result<Stream, Offline>>, limits: Limits) -> Following {
+        following_from(unresumable(script), limits, None)
+    }
+
+    fn following_from(
+        script: Vec<Result<Opening, Offline>>,
+        limits: Limits,
+        since: Option<String>,
+    ) -> Following {
+        let (sent_tx, sent) = mpsc::channel();
         let (tx, events) = mpsc::channel();
         let (paused, pauses) = mpsc::channel();
         let (gate, closed) = mpsc::channel::<()>();
         let mut script = script.into_iter();
-        let connect = move || {
+        let connect = move |cursor: Option<&str>| {
+            let _ = sent_tx.send(cursor.map(String::from));
             script.next().unwrap_or_else(|| {
                 let _ = closed.recv();
                 Err(Offline::Unreachable)
@@ -670,13 +723,14 @@ mod tests {
         };
         let pause = move |time| paused.send(time).unwrap();
         let thread = std::thread::spawn(move || {
-            follow(connect, limits, pause, |feed| tx.send(feed).is_ok());
+            follow(connect, limits, since, pause, |feed| tx.send(feed).is_ok());
         });
         Following {
             events,
             pauses,
             gate,
             thread,
+            sent,
         }
     }
 
@@ -698,7 +752,10 @@ mod tests {
         }
     }
 
-    use Feed::{Connected, Disconnected, Opened};
+    use Feed::{Connected, Disconnected};
+
+    const OPENED: Feed = Feed::Opened { resumed: false };
+    const RESUMED: Feed = Feed::Opened { resumed: true };
 
     #[test]
     fn a_stream_brings_its_events_and_is_opened_again_once_it_ends() {
@@ -711,10 +768,10 @@ mod tests {
         let f = following(vec![Ok(text(&body)), Ok(text(""))], WAIT);
         let created = Feed::Event(Box::new(deleted.into()));
         let dropped = Disconnected(Offline::Dropped);
-        assert_eq!(f.next(4), [Connected, Opened, created, dropped.clone()]);
+        assert_eq!(f.next(4), [Connected, OPENED, created, dropped.clone()]);
         assert_eq!(f.pause(), RETRY);
         // With a cue to reload for what changed while it was closed.
-        assert_eq!(f.next(3), [Connected, Opened, dropped]);
+        assert_eq!(f.next(3), [Connected, OPENED, dropped]);
         assert_eq!(f.pause(), 2 * RETRY);
         f.stop();
     }
@@ -781,7 +838,7 @@ mod tests {
             f.next(4),
             [
                 Connected,
-                Opened,
+                OPENED,
                 Feed::Unreadable,
                 Disconnected(Offline::Dropped)
             ]
@@ -798,7 +855,7 @@ mod tests {
         for pause in [RETRY, 2 * RETRY, 4 * RETRY] {
             assert_eq!(
                 f.next(3),
-                [Connected, Opened, Disconnected(Offline::Dropped)]
+                [Connected, OPENED, Disconnected(Offline::Dropped)]
             );
             assert_eq!(f.pause(), pause);
         }
@@ -826,7 +883,7 @@ mod tests {
         let (line, live) = piped();
         let f = following_within(vec![Ok(old), Ok(live)], limits);
         // No `Connected` the second time, and no `Disconnected` in between.
-        assert_eq!(f.next(3), [Connected, Opened, Opened]);
+        assert_eq!(f.next(3), [Connected, OPENED, OPENED]);
         // A pause would have been sent before the second `Opened`.
         assert!(matches!(f.pauses.try_recv(), Err(TryRecvError::Empty)));
         drop(line);
@@ -850,7 +907,7 @@ mod tests {
         let f = following(vec![Ok(text("")), Err(Offline::Revoked)], WAIT);
         assert_eq!(
             f.next(3),
-            [Connected, Opened, Disconnected(Offline::Dropped)]
+            [Connected, OPENED, Disconnected(Offline::Dropped)]
         );
         assert_eq!(f.pause(), RETRY);
         assert_eq!(f.next(1), [Disconnected(Offline::Revoked)]);
@@ -872,10 +929,10 @@ mod tests {
         let f = following(vec![Ok(silent), Ok(text(""))], Duration::from_millis(20));
         assert_eq!(
             f.next(3),
-            [Connected, Opened, Disconnected(Offline::Dropped)]
+            [Connected, OPENED, Disconnected(Offline::Dropped)]
         );
         assert_eq!(f.pause(), RETRY);
-        assert_eq!(f.next(2), [Connected, Opened]);
+        assert_eq!(f.next(2), [Connected, OPENED]);
         f.stop();
     }
 
@@ -890,7 +947,7 @@ mod tests {
             ..
         } = following(vec![Ok(stream)], WAIT);
         let first: Vec<_> = (0..2).map(|_| events.recv_timeout(WAIT).unwrap()).collect();
-        assert_eq!(first, [Connected, Opened]);
+        assert_eq!(first, [Connected, OPENED]);
         drop(events);
         line.send("event: resync".into()).unwrap();
         line.send(String::new()).unwrap();
@@ -902,19 +959,22 @@ mod tests {
         drop(events);
         let no_pause = |_| panic!("nobody listens");
         let mut opened = 0;
-        let connect = || {
+        let connect = |_: Option<&str>| {
             opened += 1;
-            Ok(text(""))
+            Ok((text(""), false))
         };
         let limits = Limits {
             silence: WAIT,
             max_age: WAIT,
         };
-        follow(connect, limits, no_pause, |feed| tx.send(feed).is_ok());
+        follow(connect, limits, None, no_pause, |feed| {
+            tx.send(feed).is_ok()
+        });
         assert_eq!(opened, 1);
         follow(
-            || Err(Offline::Unreachable),
+            |_| Err(Offline::Unreachable),
             limits,
+            None,
             no_pause,
             |feed| tx.send(feed).is_ok(),
         );
@@ -929,7 +989,7 @@ mod tests {
         ] {
             let (server, heads) = one_reply(status(line));
             assert_eq!(
-                connector(server, None, STREAM_MAX_AGE)().err(),
+                connector(server, None, STREAM_MAX_AGE)(None).err(),
                 Some(reason),
                 "{line}"
             );
@@ -959,7 +1019,7 @@ mod tests {
         ] {
             let (server, _heads) = one_reply(body.clone());
             assert_eq!(
-                connector(server, None, STREAM_MAX_AGE)().err(),
+                connector(server, None, STREAM_MAX_AGE)(None).err(),
                 Some(reason),
                 "{body}"
             );
@@ -969,11 +1029,11 @@ mod tests {
     #[test]
     fn the_connector_reaches_a_server_mounted_under_a_path() {
         let client = crate::client::tests::nudod_under("/nudo");
-        assert!(connector(client.server().to_string(), None, STREAM_MAX_AGE)().is_ok());
+        assert!(connector(client.server().to_string(), None, STREAM_MAX_AGE)(None).is_ok());
         // Outside the prefix there is no stream.
         let bare = client.server().trim_end_matches("/nudo").to_string();
         assert!(matches!(
-            connector(bare, None, STREAM_MAX_AGE)(),
+            connector(bare, None, STREAM_MAX_AGE)(None),
             Err(Offline::Status(404))
         ));
     }
@@ -984,7 +1044,7 @@ mod tests {
         let server = format!("http://{}", listener.local_addr().unwrap());
         drop(listener);
         assert_eq!(
-            connector(server, None, STREAM_MAX_AGE)().err(),
+            connector(server, None, STREAM_MAX_AGE)(None).err(),
             Some(Offline::Unreachable)
         );
     }
@@ -1005,7 +1065,7 @@ mod tests {
             }
             conn.write_all(b"not http\r\n\r\n").unwrap();
         });
-        match connector(server, None, STREAM_MAX_AGE)().err() {
+        match connector(server, None, STREAM_MAX_AGE)(None).err() {
             Some(Offline::Transport(reason)) => assert!(!reason.is_empty()),
             other => panic!("{other:?}"),
         }
@@ -1015,7 +1075,8 @@ mod tests {
     fn the_connector_opens_the_stream_with_the_token() {
         let body = "event: resync\ndata: {}\n\n";
         let (server, heads) = one_reply(stream_of(body));
-        let mut stream = connector(server, Some("secret".into()), STREAM_MAX_AGE)().unwrap();
+        let (mut stream, _) =
+            connector(server, Some("secret".into()), STREAM_MAX_AGE)(None).unwrap();
         let mut read = String::new();
         stream.read_to_string(&mut read).unwrap();
         assert_eq!(read, body);
@@ -1042,11 +1103,138 @@ mod tests {
             // The stream stays open, with nothing to read, until the test is over.
             let _ = held.recv();
         });
-        let mut stream = connector(server, None, Duration::from_millis(200))().unwrap();
+        let (mut stream, _) = connector(server, None, Duration::from_millis(200))(None).unwrap();
         let started = Instant::now();
         assert!(stream.read_to_string(&mut String::new()).is_err());
         assert!(started.elapsed() < WAIT, "{:?}", started.elapsed());
         drop(release);
+    }
+
+    /// An event of the server with this cursor, as the stream says it.
+    fn logged(cursor: &str) -> String {
+        let envelope = api::EventEnvelope {
+            cursor: Some(cursor.into()),
+            ..api::Event::LabelsChanged {
+                project_id: nudo_core::model::ProjectId::now_v7(),
+            }
+            .into()
+        };
+        let data = serde_json::to_string(&envelope).unwrap();
+        format!("event: labels_changed\nid: {cursor}\ndata: {data}\n\n")
+    }
+
+    fn resumable(body: &str) -> Opening {
+        (text(body), true)
+    }
+
+    fn limits_of(max_age: Duration) -> Limits {
+        Limits {
+            silence: WAIT,
+            max_age,
+        }
+    }
+
+    #[test]
+    fn a_reconnection_goes_on_after_the_last_cursor_seen() {
+        let script = vec![
+            Ok(resumable(&logged("1.a"))),
+            Ok(resumable(&format!("{}{}", logged("2.a"), logged("3.a")))),
+            Ok(resumable("")),
+        ];
+        let f = following_from(script, limits_of(WAIT), None);
+        // The first connection has no cursor, so it cannot resume; the next ones do.
+        assert_eq!(f.next(1), [Connected]);
+        assert_eq!(f.next(1), [OPENED]);
+        assert_eq!(f.next(2).len(), 2);
+        assert_eq!(f.pause(), RETRY);
+        assert_eq!(f.next(2), [Connected, RESUMED]);
+        assert_eq!(f.next(3).len(), 3);
+        assert_eq!(f.pause(), RETRY);
+        assert_eq!(f.next(2), [Connected, RESUMED]);
+        let sent: Vec<_> = (0..3).map(|_| f.sent.recv_timeout(WAIT).unwrap()).collect();
+        assert_eq!(sent, [None, Some("1.a".into()), Some("3.a".into())]);
+        f.stop();
+    }
+
+    #[test]
+    fn a_renewal_goes_on_after_the_last_cursor_seen() {
+        let old: Stream = Box::new(std::io::Read::chain(
+            std::io::Cursor::new(logged("5.a").into_bytes()),
+            EndsAfter(Duration::from_millis(60)),
+        ));
+        let (line, live) = piped();
+        let script = vec![Ok((old, true)), Ok((live, true))];
+        let f = following_from(script, limits_of(Duration::from_millis(20)), None);
+        assert_eq!(f.next(1), [Connected]);
+        assert_eq!(f.next(1), [OPENED]);
+        assert!(matches!(f.next(1)[0], Feed::Event(_)));
+        // No `Connected` and no pause: the stream is renewed and resumed.
+        assert_eq!(f.next(1), [RESUMED]);
+        assert!(matches!(f.pauses.try_recv(), Err(TryRecvError::Empty)));
+        let sent: Vec<_> = (0..2).map(|_| f.sent.recv_timeout(WAIT).unwrap()).collect();
+        assert_eq!(sent, [None, Some("5.a".into())]);
+        drop(line);
+        f.stop();
+    }
+
+    #[test]
+    fn a_stream_resumes_only_if_the_server_says_so() {
+        let since = Some("9.a".to_string());
+        // An old server sends no header: what it was asked for does not count.
+        let f = following_from(
+            unresumable(vec![Ok(text(""))]),
+            limits_of(WAIT),
+            since.clone(),
+        );
+        assert_eq!(f.next(2), [Connected, OPENED]);
+        assert_eq!(f.sent.recv_timeout(WAIT).unwrap(), since);
+        f.stop();
+        // A new one, asked for nothing, has nothing to resume.
+        let f = following_from(vec![Ok(resumable(""))], limits_of(WAIT), None);
+        assert_eq!(f.next(2), [Connected, OPENED]);
+        f.stop();
+        // A new one, asked for a cursor, resumes.
+        let f = following_from(vec![Ok(resumable(""))], limits_of(WAIT), since);
+        assert_eq!(f.next(2), [Connected, RESUMED]);
+        f.stop();
+    }
+
+    #[test]
+    fn a_resync_does_not_forget_the_cursor() {
+        let script = vec![
+            Ok(resumable(&logged("4.a"))),
+            Ok(resumable("event: resync\ndata: {\"type\":\"resync\"}\n\n")),
+            Ok(resumable("")),
+        ];
+        let f = following_from(script, limits_of(WAIT), None);
+        f.next(1 + 1 + 2);
+        f.pause();
+        f.next(2 + 2);
+        f.pause();
+        f.next(2);
+        let sent: Vec<_> = (0..3).map(|_| f.sent.recv_timeout(WAIT).unwrap()).collect();
+        assert_eq!(sent, [None, Some("4.a".into()), Some("4.a".into())]);
+        f.stop();
+    }
+
+    #[test]
+    fn the_connector_sends_the_cursor_and_reads_the_resumable_header() {
+        let reply = |header: &str| {
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n{header}content-length: 0\r\n\r\n"
+            );
+            one_reply(head)
+        };
+        let (server, heads) = reply("nudo-events-resumable: 1\r\n");
+        let (_stream, resumable) = connector(server, None, STREAM_MAX_AGE)(Some("7.x")).unwrap();
+        assert!(resumable);
+        let head = heads.recv_timeout(WAIT).unwrap();
+        assert!(head.contains("last-event-id: 7.x\r\n"), "{head}");
+        let (server, heads) = reply("");
+        let (_stream, resumable) = connector(server, None, STREAM_MAX_AGE)(None).unwrap();
+        assert!(!resumable);
+        let head = heads.recv_timeout(WAIT).unwrap();
+        assert!(!head.contains("last-event-id"), "{head}");
     }
 
     #[test]
@@ -1054,13 +1242,13 @@ mod tests {
         let body = "event: resync\ndata: {\"type\":\"resync\"}\n\n";
         let (server, _heads) = one_reply(stream_of(body));
         let mut got = Vec::new();
-        follow_server(server, None, |feed| {
+        follow_server(server, None, None, |feed| {
             let ends = matches!(feed, Feed::Disconnected(_));
             got.push(feed);
             !ends
         });
         let resync = Feed::Event(Box::new(envelope(api::Event::Resync)));
         let dropped = Feed::Disconnected(Offline::Dropped);
-        assert_eq!(got, [Feed::Connected, Feed::Opened, resync, dropped]);
+        assert_eq!(got, [Feed::Connected, OPENED, resync, dropped]);
     }
 }
