@@ -7,7 +7,7 @@ use nudo_core::api::Anchor;
 use nudo_core::model::{LinkKind, LinkState, ProjectId, StageId, Task, TaskId};
 use nudo_core::remote::item_reference;
 
-use super::Selected;
+use super::{Selected, marked};
 use crate::i18n::stage_label;
 use crate::tui::app::drafts::DraftKey;
 use crate::tui::app::{
@@ -26,7 +26,20 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
     // Spelled out, the variants of most arms would not fit a line.
     use Action::*;
     let Selected { row, task } = selected;
+    // The range lives while the keys that grow it and `m` follow one another: any other
+    // action ends it, and `esc` only that.
+    if !matches!(action, SelectDown | SelectUp | Move) && app.clear_marked() && action == Back {
+        return None;
+    }
     match action {
+        SelectDown | SelectUp => {
+            app.extend_marked(action == SelectDown);
+            None
+        }
+        Move if !app.marked().is_empty() => {
+            marked::start_move(app);
+            None
+        }
         MoveDown | MoveUp | PageDown | PageUp | Top | Bottom => {
             move_selection(app, action);
             None
@@ -449,7 +462,10 @@ fn start_depend(app: &mut App, task: Task) {
 
 /// The projects that `keep` keeps, in sidebar order, with the names to show in the
 /// picker.
-fn picker_targets(app: &App, keep: impl Fn(ProjectId) -> bool) -> Vec<(ProjectId, String)> {
+pub(super) fn picker_targets(
+    app: &App,
+    keep: impl Fn(ProjectId) -> bool,
+) -> Vec<(ProjectId, String)> {
     app.views()
         .into_iter()
         .filter_map(|view| match view {

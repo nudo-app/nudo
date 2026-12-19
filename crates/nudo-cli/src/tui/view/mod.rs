@@ -67,6 +67,7 @@ pub(in crate::tui) mod markdown;
 mod markdown_cache;
 mod markdown_code;
 mod markdown_table;
+mod marked;
 pub(in crate::tui) mod panel;
 mod panels;
 mod pills;
@@ -421,6 +422,10 @@ impl TaskSource for App {
         Self::is_highlighted(self, id)
     }
 
+    fn is_marked(&self, id: TaskId) -> bool {
+        Self::is_marked(self, id)
+    }
+
     fn stage_def(&self, project: ProjectId, stage: StageId) -> Option<&StageDef> {
         self.data().stage_def(project, stage)
     }
@@ -441,6 +446,7 @@ fn footer_props(app: &App) -> FooterProps<'_> {
             )
         }),
         key_hints: app.chrome().key_hints(),
+        marked: app.marked().len(),
         theme: app.chrome().theme(),
     }
 }
