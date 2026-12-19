@@ -1166,6 +1166,8 @@ tui-undo-reparent = parent change
 tui-undo-due = due date
 # What `u` took back: the change of a task's labels, as in `Undone: labels`.
 tui-undo-labels = labels
+# What `u` took back: several changes made at once, as in `Undone: 3 changes`; `$count` is how many.
+tui-undo-many = { $count } changes
 # Footer notice when `u` is pressed and nothing can be taken back.
 tui-nothing-to-undo = Nothing to undo
 
@@ -1177,12 +1179,32 @@ tui-task-reopened = Reopened: { $title }
 tui-task-added = Added { $id }
 # Footer notice after moving a task; `$project` is the destination project's name.
 tui-task-moved = Moved to { $project }
+# Footer while a range of tasks is marked; `$count` is how many. The keys are not translated.
+tui-selection-count = { $count } tasks selected · m move · del delete · esc clear
+# Footer notice after moving a range of tasks; `$count` is how many.
+tui-tasks-moved-many = Moved { $count } tasks
 # Footer notice after making a task a subtask; `$parent` is the parent's title, in quotes.
 tui-task-nested = Now a subtask of “{ $parent }”
 # Footer notice after making a subtask a top-level task.
 tui-task-unnested = Now a top-level task
 # Footer notice after deleting a task.
 tui-task-deleted = Deleted
+# Asked before deleting a range of marked tasks, with no subtasks to count; `$count` is
+# how many tasks.
+tui-confirm-delete-tasks = Delete { $count } tasks? y/n
+# The same question when they have subtasks; `$count` is how many tasks and `$subtasks` is
+# the `tui-tasks-subtasks` message.
+tui-confirm-delete-tasks-subtasks = Delete { $count } tasks and { $subtasks }? y/n
+# What goes with a range of tasks in the question above, e.g. `their 5 subtasks (2 open, 3
+# completed)`; `$parts` lists the counts as `tui-count-open` and `tui-count-completed`.
+# `$total` is how many subtasks they have.
+tui-tasks-subtasks =
+    their { $total } { $total ->
+        [one] subtask
+       *[other] subtasks
+    } ({ $parts })
+# Footer notice after deleting a range of tasks; `$count` is how many.
+tui-tasks-deleted-many = Deleted { $count } tasks
 # Footer notice after renaming a project; `$name` is the new name.
 tui-project-renamed = Renamed to { $name }
 # Footer notice after deleting a project; `$name` is its name.
@@ -1346,6 +1368,8 @@ tui-picker-move-title = Move “{ $title }”
 # Foot of the move picker. Items are split on ` · `, each into its key and what it does on its
 # first space, so keep both. The key names are not translated.
 tui-picker-move-hint = enter move · esc cancel
+# Title of the picker that moves a range of tasks; `$count` is how many.
+tui-picker-move-many-title = Move { $count } tasks
 # Title of the picker that sets the theme (Settings tab).
 tui-picker-theme-title = Theme
 # Foot of the theme picker; same format as `tui-picker-move-hint`.
@@ -1618,6 +1642,8 @@ tui-help-comment = Add a comment
 tui-help-reply = Reply to a comment
 # Help popup: `m` opens the move picker, to move a task under another task or to a project.
 tui-help-move-task = Move to a task or project
+# Help popup: `shift+↑` and `shift+↓` mark a range of sibling tasks, which `m` moves together.
+tui-help-select-range = Mark a range of tasks
 # Help popup: `D` opens the picker that adds a dependency.
 tui-help-depend = Depend on another task
 # Help popup: `L` opens the label picker of a task; `l` also does in the open task.

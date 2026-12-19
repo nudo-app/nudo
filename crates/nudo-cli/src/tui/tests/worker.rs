@@ -1987,6 +1987,13 @@ fn all_effects() -> Vec<Effect> {
             name: None,
             before: None,
         },
+        Effect::MoveMany {
+            tasks: vec![(id, None)],
+            to: crate::tui::shared::effect::MoveTo::Parent {
+                id: None,
+                name: None,
+            },
+        },
         Effect::AskLabels { id, project },
         Effect::AskProjectLabels { project: None },
         Effect::SetLabels {
@@ -2007,7 +2014,9 @@ fn all_effects() -> Vec<Effect> {
             id,
             title: "x".into(),
         },
+        Effect::AskDeleteTasks { ids: vec![id] },
         Effect::Delete(id),
+        Effect::DeleteMany(vec![id]),
         Effect::AddComment {
             id,
             author: String::new(),
@@ -2090,12 +2099,15 @@ fn all_effects() -> Vec<Effect> {
             | Effect::SetNotes { .. }
             | Effect::Move { .. }
             | Effect::Reparent { .. }
+            | Effect::MoveMany { .. }
             | Effect::AskLabels { .. }
             | Effect::AskProjectLabels { .. }
             | Effect::SetLabels { .. }
             | Effect::EditTask { .. }
             | Effect::AskDeleteTask { .. }
+            | Effect::AskDeleteTasks { .. }
             | Effect::Delete(_)
+            | Effect::DeleteMany(_)
             | Effect::AddComment { .. }
             | Effect::EditComment { .. }
             | Effect::DeleteComment(_)
@@ -2130,6 +2142,7 @@ fn only_effects_that_change_something_write() {
             Effect::Reload
                 | Effect::EditInEditor(_)
                 | Effect::AskDeleteTask { .. }
+                | Effect::AskDeleteTasks { .. }
                 | Effect::AskLabels { .. }
                 | Effect::AskProjectLabels { .. }
                 | Effect::AskDeleteProject { .. }

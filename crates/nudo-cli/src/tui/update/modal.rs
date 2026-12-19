@@ -187,7 +187,13 @@ pub(super) fn copy_picked(app: &mut App, copied: Copied) {
 /// A yes sends the question's effect, and a no or `Esc` closes it.
 fn confirm_key(app: &mut App, mut confirm: Confirm<Effect>, key: KeyEvent) -> Option<Effect> {
     match confirm.handle_key(key) {
-        Outcome::Submit(effect) => Some(effect),
+        Outcome::Submit(effect) => {
+            // The range is on its way out: what is left of it after a failure is not it.
+            if matches!(effect, Effect::DeleteMany(_)) {
+                app.clear_marked();
+            }
+            Some(effect)
+        }
         Outcome::Cancel => None,
         Outcome::Consumed | Outcome::Ignored => {
             app.open(Modal::Confirm(confirm));
@@ -231,6 +237,7 @@ fn chosen(app: &mut App, purpose: &Purpose, target: Destination) -> Option<Effec
             // Moving only offers places.
             Destination::Task(_) | Destination::Stage(_) | Destination::Theme(_) => None,
         },
+        Purpose::MoveMany { ids } => super::marked::move_many(app, ids, target),
         Purpose::DependOn { id, .. } => match target {
             Destination::Task(depends_on) => Some(Effect::AddDependency {
                 task: *id,

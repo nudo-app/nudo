@@ -616,15 +616,26 @@ tui-undo-move = movimento
 tui-undo-reparent = mudança de tarefa mãe
 tui-undo-due = vencimento
 tui-undo-labels = etiquetas
+tui-undo-many = { $count } alterações
 tui-nothing-to-undo = Nada para desfazer
 
 tui-task-done = Concluída: { $title }
 tui-task-reopened = Reaberta: { $title }
 tui-task-added = Adicionada { $id }
 tui-task-moved = Movida para { $project }
+tui-selection-count = { $count } tarefas selecionadas · m mover · del excluir · esc limpar
+tui-tasks-moved-many = { $count } tarefas movidas
 tui-task-nested = Agora é subtarefa de “{ $parent }”
 tui-task-unnested = Agora é uma tarefa de nível superior
 tui-task-deleted = Excluída
+tui-confirm-delete-tasks = Excluir { $count } tarefas? y/n
+tui-confirm-delete-tasks-subtasks = Excluir { $count } tarefas e { $subtasks }? y/n
+tui-tasks-subtasks =
+    { $total ->
+        [one] sua única subtarefa
+       *[other] suas { $total } subtarefas
+    } ({ $parts })
+tui-tasks-deleted-many = { $count } tarefas excluídas
 tui-project-renamed = Renomeado para { $name }
 tui-project-deleted = Excluído { $name }
 tui-delete-dropped = A exclusão de { $name } não foi iniciada: pressione del de novo
@@ -708,6 +719,7 @@ tui-editing-comment =
 tui-picker-no-match = Nenhum resultado
 tui-picker-move-title = Mover “{ $title }”
 tui-picker-move-hint = enter mover · esc cancelar
+tui-picker-move-many-title = Mover { $count } tarefas
 tui-picker-theme-title = Tema
 tui-picker-theme-hint = enter definir · esc restaurar
 tui-picker-theme-note = ◐ escuro · ◑ claro · sem marca: segue o terminal
@@ -847,6 +859,7 @@ tui-help-notes-editor = Notas no $EDITOR
 tui-help-comment = Adicionar um comentário
 tui-help-reply = Responder a um comentário
 tui-help-move-task = Mover para tarefa ou projeto
+tui-help-select-range = Marcar um intervalo de tarefas
 tui-help-depend = Depender de outra tarefa
 tui-help-labels = Adicionar/remover etiquetas (tarefa aberta: também l)
 tui-help-label-filter = Filtrar por etiquetas (esc remove)

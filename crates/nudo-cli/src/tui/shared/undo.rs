@@ -49,9 +49,30 @@ pub enum Undo {
         add: Vec<String>,
         remove: Vec<String>,
     },
+    /// Several changes made at once, which `u` takes back together, in the order they were
+    /// made.
+    Many(Vec<Self>),
 }
 
 impl Undo {
+    /// Whether it brings back deleted tasks: a deletion, or several of them at once.
+    pub fn deletes(&self) -> bool {
+        match self {
+            Self::Deleted { .. } => true,
+            Self::Many(entries) => entries.iter().all(Self::deletes),
+            _ => false,
+        }
+    }
+
+    /// The entry of changes made at once: none for none, the change itself for one.
+    pub fn many(mut entries: Vec<Self>) -> Option<Self> {
+        match entries.len() {
+            0 => None,
+            1 => entries.pop(),
+            _ => Some(Self::Many(entries)),
+        }
+    }
+
     /// The entry that puts `field` back from `after` to `before`, if the change moved it.
     /// Only the field the change asked for is compared: the copy on screen may be behind
     /// changes made elsewhere, and `u` must not revert those.
@@ -115,6 +136,7 @@ impl Undo {
             Self::Reparented { .. } => fl!("tui-undo-reparent"),
             Self::Due { .. } => fl!("tui-undo-due"),
             Self::Labels { .. } => fl!("tui-undo-labels"),
+            Self::Many(entries) => fl!("tui-undo-many", count = entries.len()),
         }
     }
 }

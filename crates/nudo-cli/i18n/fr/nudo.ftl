@@ -619,15 +619,26 @@ tui-undo-move = déplacement
 tui-undo-reparent = changement de tâche parente
 tui-undo-due = échéance
 tui-undo-labels = étiquettes
+tui-undo-many = { $count } modifications
 tui-nothing-to-undo = Rien à annuler
 
 tui-task-done = Terminée : { $title }
 tui-task-reopened = Rouverte : { $title }
 tui-task-added = Ajoutée { $id }
 tui-task-moved = Déplacée vers { $project }
+tui-selection-count = { $count } tâches sélectionnées · m déplacer · del supprimer · esc annuler
+tui-tasks-moved-many = { $count } tâches déplacées
 tui-task-nested = Désormais sous-tâche de « { $parent } »
 tui-task-unnested = Désormais une tâche de premier niveau
 tui-task-deleted = Supprimée
+tui-confirm-delete-tasks = Supprimer { $count } tâches ? y/n
+tui-confirm-delete-tasks-subtasks = Supprimer { $count } tâches et { $subtasks } ? y/n
+tui-tasks-subtasks =
+    { $total ->
+        [one] leur unique sous-tâche
+       *[other] leurs { $total } sous-tâches
+    } ({ $parts })
+tui-tasks-deleted-many = { $count } tâches supprimées
 tui-project-renamed = Renommé en { $name }
 tui-project-deleted = Supprimé { $name }
 tui-delete-dropped = Suppression de { $name } non lancée : appuyez de nouveau sur del
@@ -711,6 +722,7 @@ tui-editing-comment =
 tui-picker-no-match = Aucun résultat
 tui-picker-move-title = Déplacer « { $title } »
 tui-picker-move-hint = enter déplacer · esc annuler
+tui-picker-move-many-title = Déplacer { $count } tâches
 tui-picker-theme-title = Thème
 tui-picker-theme-hint = enter appliquer · esc rétablir
 tui-picker-theme-note = ◐ sombre · ◑ clair · sans marque : suit le terminal
@@ -850,6 +862,7 @@ tui-help-notes-editor = Notes dans $EDITOR
 tui-help-comment = Ajouter un commentaire
 tui-help-reply = Répondre à un commentaire
 tui-help-move-task = Déplacer vers tâche ou projet
+tui-help-select-range = Marquer une plage de tâches
 tui-help-depend = Dépendre d'une autre tâche
 tui-help-labels = Ajouter/retirer des étiquettes (tâche ouverte : aussi l)
 tui-help-label-filter = Filtrer par étiquettes (esc le retire)

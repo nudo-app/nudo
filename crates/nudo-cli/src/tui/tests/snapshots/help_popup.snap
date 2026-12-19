@@ -2,12 +2,12 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x60: the help popup over the list"
 ---
-| ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
-|                                                                                                    |
-|╭─────────  Keys                                                                     esc  ─────────╮|
-|│  ╭╮ ╷╷ ┌                                                                                         │|
-|│  ╵╵ ╰╯ └  Navigation                                                                             │|
-|│  vx.y.z   • Move between tasks and panels                             ↑ ↓ ← → | enter            │|
+| ⚙ nudo [g                                                                                today ✕   |
+|            Keys                                                                     esc            |
+|╭─────────                                                                                ─────────╮|
+|│  ╭╮ ╷╷ ┌  Navigation                                                                             │|
+|│  ╵╵ ╰╯ └  • Move between tasks and panels                             ↑ ↓ ← → | enter            │|
+|│  vx.y.z   • Mark a range of tasks                                               ⇧↑ ⇧↓            │|
 |│  ● host:  • Top / bottom                                                   home / end            │|
 |│─────────  • Next / previous link; enter follows it                              ] / [            │|
 |│  Today    • Back after following a link                                             '          ⏶ │|

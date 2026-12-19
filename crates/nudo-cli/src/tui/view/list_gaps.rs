@@ -27,7 +27,8 @@ pub(super) struct Tint {
 type Halves = (Option<Tint>, Option<Tint>);
 
 impl TaskList<'_> {
-    /// What colours row `i`: the selection, which wins, or the highlight of a task.
+    /// What colours row `i`: the selection, which wins, a task marked, or the highlight of a
+    /// task.
     pub(super) fn row_background(&self, i: usize) -> Option<Tint> {
         let theme = self.context.theme;
         if self.show_selection && self.selected == i {
@@ -35,6 +36,9 @@ impl TaskList<'_> {
                 color: theme.selection_bg(),
                 selected: true,
             });
+        }
+        if let Some(tint) = self.marked_tint(i) {
+            return Some(tint);
         }
         let Some(Row::Task { id, .. }) = self.rows.get(i) else {
             return None;

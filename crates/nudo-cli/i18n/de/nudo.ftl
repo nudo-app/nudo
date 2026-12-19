@@ -609,15 +609,26 @@ tui-undo-move = verschieben
 tui-undo-reparent = Änderung der übergeordneten Aufgabe
 tui-undo-due = Fälligkeit
 tui-undo-labels = Labels
+tui-undo-many = { $count } Änderungen
 tui-nothing-to-undo = Nichts rückgängig zu machen
 
 tui-task-done = Erledigt: { $title }
 tui-task-reopened = Wieder geöffnet: { $title }
 tui-task-added = { $id } hinzugefügt
 tui-task-moved = Verschoben nach { $project }
+tui-selection-count = { $count } Aufgaben ausgewählt · m verschieben · del löschen · esc aufheben
+tui-tasks-moved-many = { $count } Aufgaben verschoben
 tui-task-nested = Jetzt Teilaufgabe von „{ $parent }“
 tui-task-unnested = Jetzt eine Aufgabe der obersten Ebene
 tui-task-deleted = Gelöscht
+tui-confirm-delete-tasks = { $count } Aufgaben löschen? y/n
+tui-confirm-delete-tasks-subtasks = { $count } Aufgaben und { $subtasks } löschen? y/n
+tui-tasks-subtasks =
+    { $total ->
+        [one] ihre einzige Teilaufgabe
+       *[other] ihre { $total } Teilaufgaben
+    } ({ $parts })
+tui-tasks-deleted-many = { $count } Aufgaben gelöscht
 tui-project-renamed = Umbenannt in { $name }
 tui-project-deleted = { $name } gelöscht
 tui-delete-dropped = Löschen von { $name } nicht gestartet: del erneut drücken
@@ -701,6 +712,7 @@ tui-editing-comment =
 tui-picker-no-match = Keine Treffer
 tui-picker-move-title = „{ $title }“ verschieben
 tui-picker-move-hint = enter verschieben · esc abbrechen
+tui-picker-move-many-title = { $count } Aufgaben verschieben
 tui-picker-theme-title = Theme
 tui-picker-theme-hint = enter setzen · esc zurücksetzen
 tui-picker-theme-note = ◐ dunkel · ◑ hell · ohne Zeichen: folgt dem Terminal
@@ -840,6 +852,7 @@ tui-help-notes-editor = Notizen in $EDITOR
 tui-help-comment = Kommentar hinzufügen
 tui-help-reply = Auf einen Kommentar antworten
 tui-help-move-task = In Aufgabe/Projekt verschieben
+tui-help-select-range = Bereich von Aufgaben markieren
 tui-help-depend = Von Aufgabe abhängig machen
 tui-help-labels = Labels hinzufügen/entfernen (offene Aufgabe: auch l)
 tui-help-label-filter = Nach Labels filtern (esc hebt auf)

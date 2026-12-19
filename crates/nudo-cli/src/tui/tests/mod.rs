@@ -320,6 +320,7 @@ mod layout;
 mod links;
 mod list_clicks;
 mod loop_decisions;
+mod marking;
 mod mouse;
 mod moving;
 mod news;

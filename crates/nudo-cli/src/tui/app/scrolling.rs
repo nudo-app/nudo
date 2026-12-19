@@ -34,12 +34,14 @@ impl App {
     /// Selects row `i` of the list. The list scrolls as it did: a click leaves it where it
     /// is ([`Self::leave_list_scrolled`]).
     pub(in crate::tui) fn select_row(&mut self, i: usize) {
+        self.list.clear_marked();
         self.list.select_row(i);
     }
 
     /// Moves the selection to a task, if the current view shows it, and brings it into
     /// sight.
     pub fn select_task(&mut self, id: TaskId) {
+        self.list.clear_marked();
         if let Some(rows) = self.list.select_task(id, &self.data) {
             self.rows_changed(rows);
         }

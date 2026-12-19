@@ -32,6 +32,10 @@ pub(in crate::tui) trait TaskSource {
     fn project_name(&self, id: ProjectId) -> Cow<'_, str>;
     /// Whether a task changed elsewhere stands out.
     fn is_highlighted(&self, id: TaskId) -> bool;
+    /// Whether a task is marked, to act on it with others.
+    fn is_marked(&self, _id: TaskId) -> bool {
+        false
+    }
     /// What a project calls a stage and how it draws it, if it has it.
     fn stage_def(&self, project: ProjectId, stage: StageId) -> Option<&StageDef>;
 }
