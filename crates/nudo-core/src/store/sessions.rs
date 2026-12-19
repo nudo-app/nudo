@@ -266,7 +266,7 @@ impl Store {
     /// Writes when each session was last used, in one transaction. A session that is not
     /// there, or whose stored time is already later, is left as it is.
     pub fn record_session_use(&mut self, used: &[(Uuid, DateTime<Utc>)]) -> Result<()> {
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         {
             let mut stmt = tx.prepare(
                 "UPDATE sessions SET last_used_at = ?2

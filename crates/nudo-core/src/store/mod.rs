@@ -45,6 +45,7 @@ mod search;
 mod sessions;
 mod stages;
 mod tasks;
+mod tx;
 
 mod embedded {
     refinery::embed_migrations!("migrations");
@@ -176,46 +177,14 @@ impl Store {
     }
 
     /// The settings of every connection. `IMMEDIATE` goes first so that the migrations'
-    /// transaction and every `Connection::transaction` of the store take the write lock
-    /// when they begin, those added in the future included.
+    /// transaction and every `Connection::transaction` take the write lock when they
+    /// begin, those added in the future included. The store's own transactions go through
+    /// `immediate` and `tx`, which take it too.
     fn configure(conn: &mut Connection) -> Result<()> {
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.set_transaction_behavior(TransactionBehavior::Immediate);
         Ok(())
-    }
-
-    /// Runs `body` inside a `BEGIN IMMEDIATE` transaction, committing when it returns `Ok`.
-    ///
-    /// When this returns, the connection is never left inside a transaction: if `body` or
-    /// the `COMMIT` fails, the transaction is rolled back and that first error is returned
-    /// (a failed rollback is only logged). The same happens when `body` panics: the
-    /// transaction is rolled back and the panic then goes on. It exists because the bodies
-    /// call `&mut self` methods, which a `rusqlite::Transaction` borrowing the connection
-    /// would not allow.
-    pub(crate) fn immediate<T>(&mut self, body: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
-        self.conn.execute_batch("BEGIN IMMEDIATE")?;
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body(self)));
-        match outcome {
-            Ok(result) => result
-                .and_then(|value| {
-                    self.conn.execute_batch("COMMIT")?;
-                    Ok(value)
-                })
-                .inspect_err(|_| self.rollback_quietly()),
-            Err(payload) => {
-                self.rollback_quietly();
-                std::panic::resume_unwind(payload)
-            }
-        }
-    }
-
-    /// Rolls back the open transaction, only logging a failure so that the caller keeps
-    /// the error (or panic) that made the rollback necessary.
-    fn rollback_quietly(&self) {
-        if let Err(err) = self.conn.execute_batch("ROLLBACK") {
-            tracing::warn!("rollback of a failed transaction: {err}");
-        }
     }
 }
 

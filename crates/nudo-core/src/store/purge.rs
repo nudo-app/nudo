@@ -15,7 +15,7 @@ impl Store {
     /// its subtasks, and a subtask can't be restored under a deleted parent), but the guard
     /// keeps the statement safe. The search index is cleaned by the `tasks_fts` trigger.
     pub fn purge_deleted_tasks(&mut self, before: DateTime<Utc>) -> Result<usize> {
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         // `before` is bound as a `DateTime`, so it has the same text form as `deleted_at`
         // and the string comparison orders them correctly.
         let purged = tx.execute(

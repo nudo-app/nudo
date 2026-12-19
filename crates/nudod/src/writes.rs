@@ -341,6 +341,10 @@ impl Writer {
     /// Runs `write` under the store lock and, if it succeeds, sends the events that
     /// `announce` makes of its result before the lock is released, so events go out in the
     /// order of their commits. A failed write sends nothing.
+    ///
+    /// `write` and `announce` run in a single store transaction, and the events are sent
+    /// once it has committed. Whatever is logged with the events is committed or rolled
+    /// back with the write.
     async fn write_announced<T, E: IntoIterator<Item = Event>>(
         &self,
         write: impl FnOnce(&mut Store) -> nudo_core::Result<T> + Send,
@@ -348,8 +352,12 @@ impl Writer {
     ) -> nudo_core::Result<T> {
         self.state
             .write_unannounced(|store| {
-                let written = write(store)?;
-                for event in announce(&written) {
+                let (written, events) = store.immediate(|store| {
+                    let written = write(store)?;
+                    let events: Vec<Event> = announce(&written).into_iter().collect();
+                    Ok((written, events))
+                })?;
+                for event in events {
                     self.emit(event);
                 }
                 Ok(written)

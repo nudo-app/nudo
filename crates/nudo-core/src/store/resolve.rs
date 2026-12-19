@@ -64,7 +64,7 @@ impl Store {
         }
 
         let now = Utc::now();
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
 
         let here = project_at_path(&tx, machine, &path)?;
         let project = match owner_by_keys(&tx, identity, here)? {
@@ -132,7 +132,7 @@ impl Store {
 
         let root = &identity.root;
         let path = root.to_string_lossy();
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
 
         let project = match project_at_path(&tx, machine, &path)? {
             Some(id) => {
@@ -213,7 +213,7 @@ impl Store {
         from: &str,
         to: &str,
     ) -> Result<Project> {
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         let project = get_project_in(&tx, project_id)?;
         refuse_inbox(&project, "have paths")?;
 
@@ -274,7 +274,7 @@ impl Store {
         if identity.kind != ProjectKind::Git {
             return Err(Error::Invalid("only a git repo has a key to follow".into()));
         }
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         let project = get_project_in(&tx, id)?;
         refuse_inbox(&project, "change its key")?;
         if project.kind != ProjectKind::Git {

@@ -5,7 +5,7 @@
 //! Nothing here is reachable over HTTP: a transport calls [`Store::apply_remote_state`].
 
 use chrono::{DateTime, Utc};
-use rusqlite::{Transaction, params};
+use rusqlite::{Connection, params};
 
 use super::{COMPLETE_COLUMNS, Store};
 use crate::Result;
@@ -38,7 +38,7 @@ impl Store {
         state: LinkState,
         at: DateTime<Utc>,
     ) -> Result<Vec<Task>> {
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         let rows: Vec<Heard> = {
             let mut stmt = tx.prepare(
                 "SELECT id, task_id, state, state_at FROM task_links
@@ -103,7 +103,7 @@ struct Heard {
 
 /// Completes the live task if the rule says so, and `link` remembers it did.
 fn complete(
-    tx: &Transaction,
+    tx: &Connection,
     task: TaskId,
     link: LinkId,
     at: DateTime<Utc>,
@@ -143,7 +143,7 @@ fn complete(
 }
 
 /// Reopens the live task if a live link stored the completion that it still has.
-fn reopen(tx: &Transaction, task: TaskId, now: DateTime<Utc>) -> Result<bool> {
+fn reopen(tx: &Connection, task: TaskId, now: DateTime<Utc>) -> Result<bool> {
     let deleted: bool = tx.query_row(
         "SELECT deleted_at IS NOT NULL FROM tasks WHERE id = ?1",
         params![task],
