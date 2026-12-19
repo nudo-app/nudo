@@ -19,6 +19,7 @@ use super::text_selection;
 use crate::tui::app::frame_map::{DraftDrawn, ListDrawn, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, ListText, Selection, TextRow};
 use crate::tui::app::{DraftRow, LoadState, Row};
+use crate::tui::components::with_selection_bar;
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
 
@@ -455,7 +456,12 @@ impl<'a> TaskList<'a> {
         };
         let row = &self.rows[i];
         let selected = self.show_selection && self.selected == i;
-        let (text, title) = row_text_and_title(rows, row, item.section, (selected, self.branch(i)));
+        let (mut text, title) =
+            row_text_and_title(rows, row, item.section, (selected, self.branch(i)));
+        // A marked row has the bar too, and the background alone.
+        if !selected && self.marked_tint(i).is_some() {
+            text = with_selection_bar(text, theme);
+        }
         debug_assert_eq!(text.height(), item.height, "row {i} was measured wrong");
         // The selection has its own background, which wins. Both are the item's style,
         // under the spans, so a pill keeps its own.

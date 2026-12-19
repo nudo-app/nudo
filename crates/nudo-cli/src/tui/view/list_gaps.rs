@@ -21,6 +21,9 @@ use crate::tui::shared::theme::Theme;
 pub(super) struct Tint {
     pub(super) color: Color,
     pub(super) selected: bool,
+    /// Its row has the selection bar: the selected one and the marked ones. Between two of
+    /// them the bar runs through the gap.
+    pub(super) bar: bool,
 }
 
 /// The tint of the task above and of the one below a line, as the halves it takes.
@@ -35,6 +38,7 @@ impl TaskList<'_> {
             return Some(Tint {
                 color: theme.selection_bg(),
                 selected: true,
+                bar: true,
             });
         }
         if let Some(tint) = self.marked_tint(i) {
@@ -49,6 +53,7 @@ impl TaskList<'_> {
         Some(Tint {
             color: theme.highlight().bg?,
             selected: false,
+            bar: false,
         })
     }
 
@@ -124,7 +129,7 @@ impl TaskList<'_> {
 /// the trunk of a subtask tree (`trunk`), the line goes through the third column in the
 /// dim colour over the normal background, so the band has a notch there.
 fn half_line(width: usize, halves: Halves, trunk: bool, theme: Theme) -> Line<'static> {
-    let first = first_cell(halves);
+    let first = first_cell(halves, theme);
     let (symbol, style) = cell(halves);
     let rest = |n: usize| Span::styled(symbol.repeat(n), style);
     if !(trunk && width > 3) {
@@ -148,12 +153,14 @@ fn cell((above, below): Halves) -> (&'static str, Style) {
     }
 }
 
-/// The first column: like the others, but a selected neighbour takes only its quarter
-/// (`solid_bars` empties it on its way to the terminal, so the band starts after the bar).
-fn first_cell(halves: Halves) -> Span<'static> {
+/// The first column: like the others, but a neighbour with the bar takes only its quarter
+/// (`solid_bars` empties it on its way to the terminal, so the band starts after the bar),
+/// and between two of them the bar itself goes on.
+fn first_cell(halves: Halves, theme: Theme) -> Span<'static> {
     match halves {
-        (Some(a), _) if a.selected => Span::styled("▝", Style::new().fg(a.color)),
-        (_, Some(b)) if b.selected => Span::styled("▗", Style::new().fg(b.color)),
+        (Some(a), Some(b)) if a.bar && b.bar => Span::styled("▌", Style::new().fg(theme.accent())),
+        (Some(a), _) if a.bar => Span::styled("▝", Style::new().fg(a.color)),
+        (_, Some(b)) if b.bar => Span::styled("▗", Style::new().fg(b.color)),
         _ => {
             let (symbol, style) = cell(halves);
             Span::styled(symbol, style)
@@ -299,6 +306,7 @@ mod tests {
         let lit = Tint {
             color: highlight(),
             selected: false,
+            bar: false,
         };
         let theme = Theme::default();
         let line = half_line(20, (None, Some(lit)), true, theme);

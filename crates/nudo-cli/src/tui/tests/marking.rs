@@ -701,7 +701,7 @@ fn m_moves_the_marked_subtasks_from_the_detail() {
 }
 
 #[test]
-fn marked_subtasks_in_the_detail_are_one_block_of_equal_rows_and_the_bar_tells_the_cursor() {
+fn marked_subtasks_in_the_detail_are_one_block_of_equal_rows_with_the_bar_all_through() {
     let (mut f, _, _) = with_subtasks();
     f.app.set_density(nudo_core::config::Density::Comfortable);
     shift_down(&mut f.app);
@@ -730,20 +730,47 @@ fn marked_subtasks_in_the_detail_are_one_block_of_equal_rows_and_the_bar_tells_t
         let line = screen.lines().nth(usize::from(y)).unwrap();
         assert!(!line.contains('╌'), "{line}");
     }
-    // The marked rows are coloured as the list's: the background alone, not the cursor's
-    // bold, and the half lines at the ends take the whole first column except next to the
-    // cursor, where they leave the bar's.
+    // The marked rows are coloured as the list's: the background, not the cursor's bold.
     assert!(!buf[(x, first)].modifier.contains(Modifier::BOLD));
-    // (The frame fills the column of the half lines next to the bar's margin, whichever
-    // end holds the cursor, so no corner is notched.)
+    // The bar runs in the margin through every row and gap of the block, the cursor's
+    // included, and stops with the half lines at both ends.
+    for y in first..=last {
+        assert_eq!(buf[(x - 4, y)].symbol(), "▐", "row {y} of\n{screen}");
+    }
+    assert_eq!(buf[(x - 4, first - 1)].symbol(), " ", "{screen}");
+    assert_eq!(buf[(x - 4, last + 1)].symbol(), " ", "{screen}");
     assert_eq!(buf[(x - 3, first - 1)].symbol(), "▄", "{screen}");
     assert_eq!(buf[(x - 3, last + 1)].symbol(), "▀", "{screen}");
-    assert_eq!(buf[(x - 3, first - 1)].fg, selection, "{screen}");
-    assert_eq!(buf[(x - 4, first - 1)].symbol(), " ", "{screen}");
-    // Only the cursor's row has the bar.
-    let bar = |y: u16| (0..x).any(|column| matches!(buf[(column, y)].symbol(), "▌" | "▐"));
-    assert!(
-        !bar(rows[0].1) && !bar(rows[1].1) && bar(rows[2].1),
-        "{screen}"
-    );
+}
+
+#[test]
+fn a_marked_range_in_the_list_has_the_bar_through_every_row_and_gap() {
+    let (mut f, [alpha, ..]) = flat();
+    f.app.set_density(nudo_core::config::Density::Comfortable);
+    select(&mut f.app, alpha);
+    shift_down(&mut f.app);
+    shift_down(&mut f.app);
+    assert_eq!(f.app.marked().len(), 3);
+
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let buf = terminal.backend().buffer();
+    let screen = buffer_text(buf);
+    let (x, first) = spot(&screen, "alpha");
+    let last = spot(&screen, "charlie").1;
+    let selection = Theme::default().selection_bg();
+    // The bar's column is the one left of the text's, where the cursor's row has it.
+    let bar = (0..x)
+        .find(|column| buf[(*column, last)].symbol() == "▐")
+        .unwrap_or_else(|| panic!("no bar on the cursor's row of\n{screen}"));
+    for y in first..=last {
+        assert_eq!(buf[(bar, y)].symbol(), "▐", "row {y} of\n{screen}");
+        assert_eq!(buf[(x, y)].bg, selection, "row {y} of\n{screen}");
+    }
+    // The half lines at the ends leave the frame's line whole.
+    assert_eq!(buf[(bar, first - 1)].symbol(), "│", "{screen}");
+    assert_eq!(buf[(bar, last + 1)].symbol(), "│", "{screen}");
+    // The tasks outside the range have none.
+    let delta = spot(&screen, "delta").1;
+    assert_ne!(buf[(bar, delta)].symbol(), "▐", "{screen}");
 }
