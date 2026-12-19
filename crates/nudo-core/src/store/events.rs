@@ -292,8 +292,8 @@ mod tests {
 
     #[test]
     fn a_cursor_survives_reopening_the_database() {
-        let dir = tempfile_dir();
-        let path = dir.join("nudo.db");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nudo.db");
         let cursor = {
             let mut store = Store::open(&path).unwrap();
             store.log_events(&[deleted()]).unwrap()[0].unwrap()
@@ -302,13 +302,8 @@ mod tests {
         assert!(store.check_cursor(cursor).unwrap());
         let next = store.log_events(&[deleted()]).unwrap()[0].unwrap();
         assert_eq!(next.seq, cursor.seq + 1);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    fn tempfile_dir() -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("nudo-events-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+        // Windows cannot remove a directory with an open database in it.
+        drop(store);
     }
 
     #[test]
