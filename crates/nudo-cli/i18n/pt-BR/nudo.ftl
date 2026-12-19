@@ -624,11 +624,19 @@ tui-task-done = Concluída: { $title }
 tui-task-reopened = Reaberta: { $title }
 tui-task-added = Adicionada { $id }
 tui-task-moved = Movida para { $project }
-tui-selection-count = { $count } tarefas selecionadas · m mover · esc limpar
+tui-selection-count = { $count } tarefas selecionadas · m mover · del excluir · esc limpar
 tui-tasks-moved-many = { $count } tarefas movidas
 tui-task-nested = Agora é subtarefa de “{ $parent }”
 tui-task-unnested = Agora é uma tarefa de nível superior
 tui-task-deleted = Excluída
+tui-confirm-delete-tasks = Excluir { $count } tarefas? y/n
+tui-confirm-delete-tasks-subtasks = Excluir { $count } tarefas e { $subtasks }? y/n
+tui-tasks-subtasks =
+    { $total ->
+        [one] sua única subtarefa
+       *[other] suas { $total } subtarefas
+    } ({ $parts })
+tui-tasks-deleted-many = { $count } tarefas excluídas
 tui-project-renamed = Renomeado para { $name }
 tui-project-deleted = Excluído { $name }
 tui-delete-dropped = A exclusão de { $name } não foi iniciada: pressione del de novo

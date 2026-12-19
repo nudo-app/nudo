@@ -1,9 +1,10 @@
-//! The range of tasks marked in the list: growing it with `shift+↑`/`shift+↓`, and moving the
-//! whole range with `m`. The state is in `app::list::marked`; `update/list.rs` only sends the
+//! The range of tasks marked in the list: growing it with `shift+↑`/`shift+↓`, and moving or
+//! deleting the whole range with `m` and `del`. The state is in `app::list::marked`; `update/list.rs` only sends the
 //! keys here when there is a range.
 
 use nudo_core::model::{Task, TaskId};
 
+use super::delete_question;
 use super::list::picker_targets;
 use crate::tui::app::{App, Modal};
 use crate::tui::components::picker::{Destination, Picker, Purpose};
@@ -80,4 +81,18 @@ pub(super) fn move_many(app: &mut App, ids: &[TaskId], target: Destination) -> O
     let tasks = ids.iter().map(|id| (*id, app.task(*id).cloned())).collect();
     app.clear_marked();
     Some(Effect::MoveMany { tasks, to })
+}
+
+/// `del` with a range: one question for all of them. Subtasks have none of their own, so it
+/// is asked at once; top-level tasks are counted on the server first, for what goes with
+/// them. Once deleted, `u` brings them all back.
+pub(super) fn delete(app: &mut App) -> Option<Effect> {
+    let tasks: Vec<&Task> = app.marked().iter().filter_map(|id| app.task(*id)).collect();
+    let ids: Vec<TaskId> = tasks.iter().map(|task| task.id).collect();
+    // They are siblings: all subtasks or all top-level.
+    if tasks.first()?.parent_id.is_some() {
+        app.ask(delete_question::tasks(ids, 0, 0));
+        return None;
+    }
+    Some(Effect::AskDeleteTasks { ids })
 }

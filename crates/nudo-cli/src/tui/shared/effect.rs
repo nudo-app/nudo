@@ -182,6 +182,14 @@ pub enum Effect {
         title: String,
     },
     Delete(TaskId),
+    /// Counts the subtasks of the tasks of a marked range, to ask once before deleting them
+    /// together. They are top-level tasks, in list order.
+    AskDeleteTasks {
+        ids: Vec<TaskId>,
+    },
+    /// Deletes the tasks of a marked range, one call each, in list order. One `u` brings
+    /// them all back.
+    DeleteMany(Vec<TaskId>),
     /// Adds a comment to the task. `u` does not take it back.
     AddComment {
         id: TaskId,
@@ -301,6 +309,7 @@ impl Effect {
             | Self::Relaunch
             | Self::AskDeleteProject { .. }
             | Self::AskDeleteTask { .. }
+            | Self::AskDeleteTasks { .. }
             | Self::AskLabels { .. }
             | Self::AskProjectLabels { .. }
             | Self::SaveSetting { .. }
@@ -321,6 +330,7 @@ impl Effect {
             | Self::Move { .. }
             | Self::Reparent { .. }
             | Self::MoveMany { .. }
+            | Self::DeleteMany(_)
             | Self::Delete(_)
             | Self::AddComment { .. }
             | Self::EditComment { .. }

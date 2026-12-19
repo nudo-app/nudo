@@ -26,9 +26,12 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
     // Spelled out, the variants of most arms would not fit a line.
     use Action::*;
     let Selected { row, task } = selected;
-    // The range lives while the keys that grow it and `m` follow one another: any other
+    // The range lives while the keys that grow it, `m` and `del` follow one another: any other
     // action ends it, and `esc` only that.
-    if !matches!(action, SelectDown | SelectUp | Move) && app.clear_marked() && action == Back {
+    if !matches!(action, SelectDown | SelectUp | Move | Delete)
+        && app.clear_marked()
+        && action == Back
+    {
         return None;
     }
     match action {
@@ -36,6 +39,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             app.extend_marked(action == SelectDown);
             None
         }
+        Delete if !app.marked().is_empty() => marked::delete(app),
         Move if !app.marked().is_empty() => {
             marked::start_move(app);
             None
