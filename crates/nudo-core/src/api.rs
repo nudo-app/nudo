@@ -37,6 +37,13 @@ pub const SESSION_HEADER: &str = "nudo-session-id";
 /// Lowercase, like [`CLIENT_HEADER`].
 pub const RESUMABLE_HEADER: &str = "nudo-events-resumable";
 
+/// Response header of `GET /events` with the cursor of the newest event in the log when the
+/// stream opened (written `Nudo-Events-Cursor` in the docs), `<seq>.<tag>` like
+/// [`EventEnvelope::cursor`]; absent when the log is empty. A client that has no cursor yet
+/// resumes after it, so that a stream that sees no event is still resumable.
+/// Lowercase, like [`CLIENT_HEADER`].
+pub const CURSOR_HEADER: &str = "nudo-events-cursor";
+
 /// Answer of `GET /health`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]

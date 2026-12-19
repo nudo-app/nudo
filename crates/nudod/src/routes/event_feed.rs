@@ -48,10 +48,13 @@ struct Feed {
 /// starts, so that no event falls between the replay and the live part: every write
 /// commits, logs and sends under the store lock, so what is in the log at this point is
 /// replayed, and whatever comes after arrives on the channel.
+///
+/// Also gives the newest event of the log at that point: the stream is complete up to it
+/// once what it replays has been sent.
 pub(super) async fn open(
     state: &AppState,
     start: Start,
-) -> impl Stream<Item = EventEnvelope> + use<> {
+) -> (Option<Cursor>, impl Stream<Item = EventEnvelope> + use<>) {
     let store = state.store().await;
     let rx = state.events.subscribe();
     let head = store
@@ -90,7 +93,7 @@ pub(super) async fn open(
         Start::Resync => feed.resync(head),
     }
     drop(store);
-    stream::unfold(feed, Feed::next)
+    (head, stream::unfold(feed, Feed::next))
 }
 
 impl Feed {
