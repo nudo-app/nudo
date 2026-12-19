@@ -47,7 +47,7 @@ Trusted publishing can only be configured on a crate that exists, so the first p
 
 ## Homebrew tap
 
-Once the GitHub Release exists, the `publish-homebrew-formula` job of `release.yml` pushes `nudo.rb` and `nudod.rb` to `nudo-app/homebrew-tap` (ADR 0158). Users run `brew trust nudo-app/tap` and `brew install nudo-app/tap/nudo nudo-app/tap/nudod`. The job does not run for pre-releases or on pull requests. If the token expires or the push fails, only this job fails: the Release and the installers are already out, the crates job runs in parallel and is not affected, and the job can be re-run once the cause is fixed.
+Once the GitHub Release exists, the `publish-homebrew-formula` job of `release.yml` pushes `nudo.rb` and `nudod.rb` to `nudo-app/homebrew-tap` (ADR 0158). Users run `brew install nudo-app/tap/nudo nudo-app/tap/nudod`. The job does not run for pre-releases or on pull requests. If the token expires or the push fails, only this job fails: the Release and the installers are already out, the crates job runs in parallel and is not affected, and the job can be re-run once the cause is fixed.
 
 One-time setup, by the maintainer:
 

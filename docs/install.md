@@ -6,12 +6,15 @@ Prebuilt binaries exist for macOS and Linux, on arm64 and x86_64, and for Window
 
 ## Homebrew
 
-On macOS and Linux, from the [nudo tap](https://github.com/nudo-app/homebrew-tap). Homebrew 7 loads formulae only from taps you trust, so trust it first (skip that line if your Homebrew has no `brew trust`):
+On macOS and Linux, from the [nudo tap](https://github.com/nudo-app/homebrew-tap).
 
 ```sh
-brew trust nudo-app/tap
 brew install nudo-app/tap/nudo nudo-app/tap/nudod
 ```
+
+Homebrew 7 trusts third-party formulae one by one: the first install asks once for each (press `y`) and remembers the answer, so `brew upgrade` and `nudo upgrade` keep working. Use the full names (`nudo-app/tap/nudo`): Homebrew does not load a short name from a tap it does not trust. To trust the whole tap instead, run `brew trust nudo-app/tap` before installing. Older Homebrew has no trust step.
+
+In scripts and CI, with no terminal to ask, the same command installs both formulae without a prompt and remembers the trust too.
 
 Update with `nudo upgrade`, or `brew upgrade`.
 
