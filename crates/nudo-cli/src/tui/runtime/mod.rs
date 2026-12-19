@@ -16,6 +16,7 @@ pub(in crate::tui) mod label_edits;
 pub(in crate::tui) mod late_reply;
 pub(in crate::tui) mod live;
 pub(in crate::tui) mod load;
+pub(in crate::tui) mod many;
 pub(in crate::tui) mod msg;
 pub(in crate::tui) mod notes;
 pub(in crate::tui) mod opener;

@@ -1987,6 +1987,13 @@ fn all_effects() -> Vec<Effect> {
             name: None,
             before: None,
         },
+        Effect::MoveMany {
+            tasks: vec![(id, None)],
+            to: crate::tui::shared::effect::MoveTo::Parent {
+                id: None,
+                name: None,
+            },
+        },
         Effect::AskLabels { id, project },
         Effect::AskProjectLabels { project: None },
         Effect::SetLabels {
@@ -2090,6 +2097,7 @@ fn all_effects() -> Vec<Effect> {
             | Effect::SetNotes { .. }
             | Effect::Move { .. }
             | Effect::Reparent { .. }
+            | Effect::MoveMany { .. }
             | Effect::AskLabels { .. }
             | Effect::AskProjectLabels { .. }
             | Effect::SetLabels { .. }
