@@ -10,8 +10,9 @@ use chrono::Utc;
 use rusqlite::{OptionalExtension, params};
 
 use super::Store;
-use crate::Result;
 use crate::api::Event;
+use crate::model::{CommentId, ProjectId, TaskId};
+use crate::{Error, Result};
 
 /// How many events the log keeps, at most.
 pub const EVENT_LOG_MAX_ROWS: u64 = 10_000;
@@ -226,6 +227,194 @@ impl Store {
     }
 }
 
+/// A page of [`Store::replay`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReplayPage {
+    /// The events of the page, oldest first, each with the cursor of the last row of its group.
+    pub events: Vec<(Cursor, Event)>,
+    /// Where the next page starts (the `after` to ask it with), or `None` when this one was
+    /// the last. It is the end of the groups that were read, not the cursor of the last
+    /// event: a group that is omitted (see [`Store::replay`]) is read too.
+    pub next: Option<u64>,
+    /// True when the log no longer has everything after `after` (it was pruned while the
+    /// replay went on): the page is empty and what was lost is not known, so the client
+    /// must reload.
+    pub pruned: bool,
+}
+
+impl Store {
+    /// The cursor of the newest event in the log, or `None` if it is empty.
+    pub fn event_head(&self) -> Result<Option<Cursor>> {
+        let head: Option<(i64, i64)> = self
+            .conn
+            .query_row(
+                "SELECT seq, tag FROM events ORDER BY seq DESC LIMIT 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        Ok(head.map(|(seq, tag)| Cursor {
+            seq: u64::try_from(seq).expect("an AUTOINCREMENT seq is positive"),
+            tag: u32::try_from(tag).expect("a tag is written from a u32"),
+        }))
+    }
+
+    /// What changed in the log after `since` up to `upto`, summarised: one event per entity
+    /// (a task, a comment, a project, the labels of a project), rebuilt from its current
+    /// state and not from what each write did. A page holds the `limit` groups whose last
+    /// row is after `after` (`since` for the first page, then the `next` of the previous
+    /// one), oldest last row first, so a gap of any size is read in pages.
+    ///
+    /// - a task that is deleted or gone comes as `task_deleted`; one created within the gap
+    ///   as `task_created`; any other as `task_updated`;
+    /// - a comment that exists comes as `comment_added`, withdrawn or not; one that no
+    ///   longer exists, or whose task was deleted, is omitted;
+    /// - a project that exists comes as `project_updated` (there is no `project_created`),
+    ///   one that no longer exists as `project_deleted`;
+    /// - the labels of a project as `labels_changed`.
+    ///
+    /// The events carry no session, and they use the current state: one may already show a
+    /// write after `upto`, which then arrives live as well. Events are idempotent. Nor is
+    /// the order between entities kept (a `comment_added` may come before the
+    /// `task_updated` of the same write).
+    pub fn replay(&self, since: u64, after: u64, upto: u64, limit: usize) -> Result<ReplayPage> {
+        let to_i64 = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+        let limit_rows = i64::try_from(limit).unwrap_or(i64::MAX);
+        // The log is pruned from its oldest end, and a `seq` is never reused, so it has all
+        // that is after `after` if it still holds the row that follows it.
+        let oldest: Option<i64> = self
+            .conn
+            .query_row("SELECT MIN(seq) FROM events", [], |r| r.get(0))?;
+        if oldest.is_none_or(|oldest| oldest > to_i64(after).saturating_add(1)) {
+            return Ok(ReplayPage {
+                events: Vec::new(),
+                next: None,
+                pruned: true,
+            });
+        }
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT g.kind, e.project_id, e.task_id, e.comment_id, g.created, g.last, e.tag
+             FROM (
+                 SELECT kind, MAX(seq) AS last, MAX(created) AS created, project_id
+                 FROM events
+                 WHERE seq > ?1 AND seq <= ?3
+                 GROUP BY kind, CASE kind WHEN 'task' THEN task_id WHEN 'comment' THEN comment_id ELSE project_id END
+                 HAVING MAX(seq) > ?2
+                 ORDER BY last
+                 LIMIT ?4
+             ) g JOIN events e ON e.seq = g.last
+             ORDER BY g.last",
+        )?;
+        let groups = stmt
+            .query_map(
+                params![to_i64(since), to_i64(after), to_i64(upto), limit_rows],
+                |r| {
+                    Ok(Group {
+                        kind: r.get(0)?,
+                        project_id: r.get(1)?,
+                        task_id: r.get(2)?,
+                        comment_id: r.get(3)?,
+                        created: r.get(4)?,
+                        last: r.get(5)?,
+                        tag: r.get(6)?,
+                    })
+                },
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let next = if groups.len() == limit {
+            groups.last().map(|g| g.last.unsigned_abs())
+        } else {
+            None
+        };
+        let mut events = Vec::with_capacity(groups.len());
+        for group in &groups {
+            let cursor = Cursor {
+                seq: group.last.unsigned_abs(),
+                tag: u32::try_from(group.tag).unwrap_or_default(),
+            };
+            if let Some(event) = self.rebuild(group)? {
+                events.push((cursor, event));
+            }
+        }
+        Ok(ReplayPage {
+            events,
+            next,
+            pruned: false,
+        })
+    }
+
+    /// The event of a group of rows, from the current state; `None` if there is nothing to say.
+    fn rebuild(&self, group: &Group) -> Result<Option<Event>> {
+        let project_id = group.project_id.parse::<ProjectId>().ok();
+        match (group.kind.as_str(), project_id) {
+            ("task", Some(project_id)) => self.rebuild_task(group, project_id),
+            ("comment", _) => self.rebuild_comment(group),
+            ("project", Some(id)) => Ok(Some(match missing(self.project(id))? {
+                Some(project) => Event::ProjectUpdated { project },
+                None => Event::ProjectDeleted { id },
+            })),
+            ("labels", Some(project_id)) => Ok(Some(Event::LabelsChanged { project_id })),
+            _ => Ok(None),
+        }
+    }
+
+    fn rebuild_task(&self, group: &Group, project_id: ProjectId) -> Result<Option<Event>> {
+        let Some(id) = group
+            .task_id
+            .as_deref()
+            .and_then(|id| id.parse::<TaskId>().ok())
+        else {
+            return Ok(None);
+        };
+        Ok(Some(match missing(self.task(id))? {
+            Some(task) if task.deleted_at.is_none() && group.created => Event::TaskCreated { task },
+            Some(task) if task.deleted_at.is_none() => Event::TaskUpdated { task },
+            _ => Event::TaskDeleted { id, project_id },
+        }))
+    }
+
+    fn rebuild_comment(&self, group: &Group) -> Result<Option<Event>> {
+        let Some(id) = group
+            .comment_id
+            .as_deref()
+            .and_then(|id| id.parse::<CommentId>().ok())
+        else {
+            return Ok(None);
+        };
+        let Some(comment) = missing(self.comment(id))? else {
+            return Ok(None);
+        };
+        Ok(missing(self.task(comment.task_id))?
+            .filter(|task| task.deleted_at.is_none())
+            .map(|task| Event::CommentAdded {
+                comment,
+                project_id: task.project_id,
+                parent_id: task.parent_id,
+            }))
+    }
+}
+
+/// `None` for a lookup that found nothing.
+fn missing<T>(found: Result<T>) -> Result<Option<T>> {
+    match found {
+        Ok(value) => Ok(Some(value)),
+        Err(Error::NotFound { .. }) => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+/// The rows of one entity in a gap, as [`Store::replay`] reads them: `project_id`, the ids and
+/// `tag` are those of the last row.
+struct Group {
+    kind: String,
+    project_id: String,
+    task_id: Option<String>,
+    comment_id: Option<String>,
+    created: bool,
+    last: i64,
+    tag: i64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,5 +575,61 @@ mod tests {
         assert_eq!(count(&store), 1, "only the recent event is left");
         assert!(!store.check_cursor(old).unwrap());
         assert!(store.check_cursor(recent).unwrap());
+    }
+
+    #[test]
+    fn a_gap_is_replayed_in_pages_with_one_event_per_entity() {
+        let mut store = Store::open_in_memory().unwrap();
+        assert_eq!(store.event_head().unwrap(), None);
+        let task = deleted();
+        let mut events: Vec<Event> = (0..249).map(|_| deleted()).collect();
+        // The same task three times in the gap makes one event.
+        events.extend([task.clone(), task.clone(), task]);
+        let cursors = store.log_events(&events).unwrap();
+        let head = *cursors.last().unwrap().as_ref().unwrap();
+        assert_eq!(store.event_head().unwrap(), Some(head));
+
+        let (mut after, mut sizes, mut seen) = (0, Vec::new(), Vec::new());
+        loop {
+            let page = store.replay(0, after, head.seq, 100).unwrap();
+            sizes.push(page.events.len());
+            seen.extend(page.events.into_iter().map(|(cursor, _)| cursor.seq));
+            match page.next {
+                Some(next) => after = next,
+                None => break,
+            }
+        }
+        assert_eq!(sizes, [100, 100, 50]);
+        assert_eq!(seen.len(), 250);
+        assert!(seen.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(*seen.last().unwrap(), head.seq);
+
+        // Only what is after `since`, and only up to `upto`.
+        let page = store.replay(250, 250, 251, 100).unwrap();
+        assert_eq!(page.events.len(), 1);
+        assert_eq!(page.next, None);
+    }
+
+    #[test]
+    fn a_replay_that_the_log_was_pruned_under_says_so() {
+        let mut store = Store::open_in_memory().unwrap();
+        store
+            .log_events(&(0..5).map(|_| deleted()).collect::<Vec<_>>())
+            .unwrap();
+        assert!(!store.replay(0, 0, 5, 100).unwrap().pruned);
+        // Rows 1 to 3 are pruned while a replay of the gap after 0 is at its start...
+        store
+            .conn
+            .execute("DELETE FROM events WHERE seq <= 3", [])
+            .unwrap();
+        let page = store.replay(0, 0, 5, 100).unwrap();
+        assert!(page.pruned && page.events.is_empty() && page.next.is_none());
+        // ...but one that is past them is not affected.
+        let page = store.replay(0, 3, 5, 100).unwrap();
+        assert!(!page.pruned);
+        assert_eq!(page.events.len(), 2);
+        // An empty log has nothing after any position either.
+        store.conn.execute("DELETE FROM events", []).unwrap();
+        assert!(store.replay(0, 3, 5, 100).unwrap().pruned);
     }
 }

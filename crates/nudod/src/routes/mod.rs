@@ -3,6 +3,7 @@
 pub(crate) mod comments;
 pub(crate) mod dependencies;
 pub(crate) mod devices;
+mod event_feed;
 pub(crate) mod events;
 pub(crate) mod labels;
 pub(crate) mod links;

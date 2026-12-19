@@ -7,22 +7,40 @@
 use std::convert::Infallible;
 
 use axum::extract::{Extension, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use axum::response::IntoResponse;
 use axum::response::sse::{self, Sse};
-use nudo_core::store::Session;
+use nudo_core::api::RESUMABLE_HEADER;
+use nudo_core::store::{Cursor, Session};
+use tokio_stream::StreamExt;
 use tokio_stream::wrappers::{BroadcastStream, WatchStream};
-use tokio_stream::{Stream, StreamExt};
 
 use nudo_core::api::EventEnvelope;
 
+use super::event_feed::{self, Start};
 use crate::{AppState, Event};
+
+/// Where the stream starts, by the `Last-Event-ID` of the request: a header that is not a
+/// cursor is one the log does not have.
+fn start(headers: &HeaderMap) -> Start {
+    match headers.get("last-event-id") {
+        None => Start::Live,
+        Some(value) => value
+            .to_str()
+            .ok()
+            .and_then(|text| text.parse::<Cursor>().ok())
+            .map_or(Start::Resync, Start::Resume),
+    }
+}
 
 pub(crate) async fn events(
     State(state): State<AppState>,
     session: Option<Extension<Session>>,
-) -> Sse<impl Stream<Item = Result<sse::Event, Infallible>>> {
+    headers: HeaderMap,
+) -> impl IntoResponse {
     let mine = session.map(|Extension(session)| session.id);
-    let events = BroadcastStream::new(state.events.subscribe())
-        .map(|received| Some(received.unwrap_or_else(|_| EventEnvelope::from(Event::Resync))));
+    // Subscribed in the same step as the replay is planned: see [`event_feed::open`].
+    let events = event_feed::open(&state, start(&headers)).await.map(Some);
     // `None` marks the end of the stream: shutdown, or the revocation of this session.
     let stop = WatchStream::new(state.shutdown.subscribe())
         .filter(|stop| *stop)
@@ -58,8 +76,15 @@ pub(crate) async fn events(
         .merge(sessions_on)
         .merge(tokio_stream::iter(already))
         .map_while(|envelope| envelope)
-        .map(|envelope| Ok(sse_event(&envelope)));
-    Sse::new(stream).keep_alive(sse::KeepAlive::default())
+        .map(|envelope| Ok::<_, Infallible>(sse_event(&envelope)));
+    let resumable = (
+        HeaderName::from_static(RESUMABLE_HEADER),
+        HeaderValue::from_static("1"),
+    );
+    (
+        [resumable],
+        Sse::new(stream).keep_alive(sse::KeepAlive::default()),
+    )
 }
 
 /// The SSE message for an envelope, with its cursor as the `id:` when it has one. Serialising one can't fail today; if it ever does, the
