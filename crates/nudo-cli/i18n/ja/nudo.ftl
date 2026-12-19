@@ -375,6 +375,7 @@ watch-labels-changed = プロジェクト { $id } のラベルが変わりまし
 watch-comment = { $id } への { $author } のコメント：{ $body }
 watch-resync = resync：イベントを取りこぼした可能性があります
 watch-lost = 接続が切れました（{ $reason }）。再試行します
+watch-since-unsupported = サーバーはカーソルからの再開に対応していません。最初からやり直すため、イベントを取りこぼした可能性があります
 watch-err-connect = イベントを追跡できません：{ $reason }
 
 ## TUI: views and sections

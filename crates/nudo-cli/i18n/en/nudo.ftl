@@ -731,6 +731,8 @@ watch-comment = comment on { $id } by { $author }: { $body }
 watch-resync = resync: events may have been missed
 # `nudo watch`, to stderr: the connection dropped and is retried; `$reason` says why.
 watch-lost = connection lost ({ $reason }); trying again
+# `nudo watch --since`, to stderr: the server keeps no event log, so it cannot start after the cursor and the watch starts over.
+watch-since-unsupported = the server cannot resume from a cursor; starting over, events may have been missed
 # `nudo watch` failed to connect, or lost its session; `$reason` says why.
 watch-err-connect = cannot follow the events: { $reason }
 

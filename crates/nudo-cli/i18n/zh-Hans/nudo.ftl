@@ -375,6 +375,7 @@ watch-labels-changed = 项目 { $id } 的标签已更改
 watch-comment = { $author } 对 { $id } 的评论：{ $body }
 watch-resync = resync：可能错过了部分事件
 watch-lost = 连接已断开（{ $reason }）；正在重试
+watch-since-unsupported = 服务器无法从游标处继续；将重新开始，可能错过了部分事件
 watch-err-connect = 无法跟踪事件：{ $reason }
 
 ## TUI: views and sections

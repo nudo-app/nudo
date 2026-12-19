@@ -472,6 +472,10 @@ pub(crate) struct WatchArgs {
     /// Skip comments by this author, matched exactly; "" is no author. Repeat it for more.
     #[arg(long, value_name = "AUTHOR", requires = "comments")]
     pub(crate) not_author: Vec<String>,
+    /// Start after the event with this cursor (the `cursor` of a line of `--json`), so that
+    /// what happened since is not lost. An unknown or pruned cursor prints `resync`.
+    #[arg(long, value_name = "CURSOR")]
+    pub(crate) since: Option<String>,
 }
 
 #[derive(Args)]

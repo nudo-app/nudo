@@ -32,7 +32,9 @@ pub enum LiveEvent {
 fn adapt(feed: Feed, own: Uuid) -> Option<LiveEvent> {
     match feed {
         Feed::Connected => Some(LiveEvent::Connected),
-        Feed::Opened | Feed::Unreadable => Some(LiveEvent::Changed),
+        // A stream that resumed brings what was missed, event by event.
+        Feed::Opened { resumed: true } => None,
+        Feed::Opened { resumed: false } | Feed::Unreadable => Some(LiveEvent::Changed),
         Feed::Disconnected(reason) => Some(LiveEvent::Disconnected(reason)),
         Feed::Event(envelope) => parse_event(*envelope, own),
     }
@@ -66,7 +68,7 @@ pub fn spawn<T: From<LiveEvent> + Send + 'static>(
     tx: Sender<T>,
 ) {
     std::thread::spawn(move || {
-        events::follow_server(server, token, |feed| match adapt(feed, own) {
+        events::follow_server(server, token, None, |feed| match adapt(feed, own) {
             Some(event) => tx.send(event.into()).is_ok(),
             None => true,
         });
@@ -247,7 +249,9 @@ mod tests {
     #[test]
     fn the_connection_comes_through_as_it_is() {
         assert_eq!(adapt(Feed::Connected, own()), Some(LiveEvent::Connected));
-        assert_eq!(adapt(Feed::Opened, own()), Some(LiveEvent::Changed));
+        let opened = |resumed| adapt(Feed::Opened { resumed }, own());
+        assert_eq!(opened(false), Some(LiveEvent::Changed));
+        assert_eq!(opened(true), None);
         let down = Feed::Disconnected(Offline::Dropped);
         assert_eq!(
             adapt(down, own()),

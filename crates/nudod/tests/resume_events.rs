@@ -11,7 +11,7 @@ use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use nudo_core::Store;
-use nudo_core::api::{CLIENT_HEADER, RESUMABLE_HEADER};
+use nudo_core::api::{CLIENT_HEADER, CURSOR_HEADER, RESUMABLE_HEADER};
 use nudod::{AppState, router};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -154,6 +154,26 @@ async fn the_stream_says_it_resumes() {
     assert_eq!(stream.headers[RESUMABLE_HEADER], "1");
     let stream = Stream::open(&app, Some("nonsense")).await;
     assert_eq!(stream.headers[RESUMABLE_HEADER], "1");
+}
+
+#[tokio::test]
+async fn the_stream_says_where_the_log_is_when_it_opens() {
+    let app = app();
+    // Nothing is logged yet.
+    let stream = Stream::open(&app, None).await;
+    assert!(!stream.headers.contains_key(CURSOR_HEADER));
+    let project = inbox(&app).await;
+    let first = cursor_now(&app, &project).await;
+    for last_event_id in [None, Some(first.as_str()), Some("nonsense")] {
+        let stream = Stream::open(&app, last_event_id).await;
+        assert_eq!(stream.headers[CURSOR_HEADER], first.as_str());
+    }
+    add(&app, &project, "newer").await;
+    let mut live = Stream::open(&app, Some(&first)).await;
+    let newer = live.next().await.id.unwrap();
+    assert_ne!(newer, first);
+    let stream = Stream::open(&app, None).await;
+    assert_eq!(stream.headers[CURSOR_HEADER], newer.as_str());
 }
 
 #[tokio::test]

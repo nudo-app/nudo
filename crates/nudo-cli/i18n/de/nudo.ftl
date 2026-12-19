@@ -387,6 +387,7 @@ watch-labels-changed = Labels von Projekt { $id } geändert
 watch-comment = Kommentar zu { $id } von { $author }: { $body }
 watch-resync = resync: Ereignisse könnten verpasst worden sein
 watch-lost = Verbindung verloren ({ $reason }); neuer Versuch
+watch-since-unsupported = Der Server kann nicht ab einem Cursor fortsetzen; es geht von vorn los, Ereignisse könnten verpasst worden sein
 watch-err-connect = die Ereignisse können nicht verfolgt werden: { $reason }
 
 ## TUI: views and sections

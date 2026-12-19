@@ -10,7 +10,7 @@ use axum::extract::{Extension, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue};
 use axum::response::IntoResponse;
 use axum::response::sse::{self, Sse};
-use nudo_core::api::RESUMABLE_HEADER;
+use nudo_core::api::{CURSOR_HEADER, RESUMABLE_HEADER};
 use nudo_core::store::{Cursor, Session};
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::{BroadcastStream, WatchStream};
@@ -40,7 +40,8 @@ pub(crate) async fn events(
 ) -> impl IntoResponse {
     let mine = session.map(|Extension(session)| session.id);
     // Subscribed in the same step as the replay is planned: see [`event_feed::open`].
-    let events = event_feed::open(&state, start(&headers)).await.map(Some);
+    let (head, events) = event_feed::open(&state, start(&headers)).await;
+    let events = events.map(Some);
     // `None` marks the end of the stream: shutdown, or the revocation of this session.
     let stop = WatchStream::new(state.shutdown.subscribe())
         .filter(|stop| *stop)
@@ -77,12 +78,17 @@ pub(crate) async fn events(
         .merge(tokio_stream::iter(already))
         .map_while(|envelope| envelope)
         .map(|envelope| Ok::<_, Infallible>(sse_event(&envelope)));
-    let resumable = (
+    let mut response_headers = HeaderMap::new();
+    response_headers.insert(
         HeaderName::from_static(RESUMABLE_HEADER),
         HeaderValue::from_static("1"),
     );
+    // Where a client that has no cursor goes on from; none when the log is empty.
+    if let Some(Ok(value)) = head.map(|head| HeaderValue::from_str(&head.to_string())) {
+        response_headers.insert(HeaderName::from_static(CURSOR_HEADER), value);
+    }
     (
-        [resumable],
+        response_headers,
         Sse::new(stream).keep_alive(sse::KeepAlive::default()),
     )
 }
