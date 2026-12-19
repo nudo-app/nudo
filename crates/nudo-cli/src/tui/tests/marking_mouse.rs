@@ -120,3 +120,14 @@ fn a_plain_click_clears_it() {
     assert_eq!(f.app.marked(), []);
     assert_eq!(on(&f.app), "delta");
 }
+
+#[test]
+fn a_click_with_a_modifier_in_another_section_changes_nothing() {
+    let mut f = fixture();
+    // `late one` is overdue and `due today` is today's: two sections.
+    select(&mut f.app, f.late);
+    let screen = f.screen();
+    click_with(&mut f.app, spot(&screen, "due today"), KeyModifiers::SHIFT);
+    assert_eq!(f.app.marked(), []);
+    assert_eq!(on(&f.app), "late one");
+}
