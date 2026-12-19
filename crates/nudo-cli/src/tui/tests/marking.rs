@@ -699,3 +699,41 @@ fn m_moves_the_marked_subtasks_from_the_detail() {
     assert_eq!(f.app.marked(), []);
     let _ = mother;
 }
+
+#[test]
+fn marked_subtasks_in_the_detail_are_one_block_of_equal_rows_and_the_bar_tells_the_cursor() {
+    let (mut f, _, _) = with_subtasks();
+    f.app.set_density(nudo_core::config::Density::Comfortable);
+    shift_down(&mut f.app);
+    shift_down(&mut f.app);
+    assert_eq!(f.app.marked().len(), 3);
+    assert_eq!(
+        f.app.detail_subtask().map(|t| t.title.clone()),
+        Some("subthree".into())
+    );
+
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let buf = terminal.backend().buffer();
+    let screen = buffer_text(buf);
+    let selection = Theme::default().selection_bg();
+    let rows: Vec<(u16, u16)> = ["subone", "subtwo", "subthree"]
+        .iter()
+        .map(|title| spot(&screen, title))
+        .collect();
+    let (x, first, last) = (rows[0].0, rows[0].1, rows[2].1);
+    // The same distance from one to the next: no row is taller than another.
+    assert_eq!(rows[1].1 - first, last - rows[1].1, "{screen}");
+    // From the first row to the last the background never stops, and no rule cuts it.
+    for y in first..=last {
+        assert_eq!(buf[(x, y)].bg, selection, "row {y} of\n{screen}");
+        let line = screen.lines().nth(usize::from(y)).unwrap();
+        assert!(!line.contains('╌'), "{line}");
+    }
+    // Only the cursor's row has the bar.
+    let bar = |y: u16| (0..x).any(|column| matches!(buf[(column, y)].symbol(), "▌" | "▐"));
+    assert!(
+        !bar(rows[0].1) && !bar(rows[1].1) && bar(rows[2].1),
+        "{screen}"
+    );
+}
