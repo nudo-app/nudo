@@ -68,11 +68,10 @@ Install both binaries: `nudo` starts `nudod` by itself when nothing answers. Oth
 **Homebrew (macOS/Linux):**
 
 ```sh
-brew trust nudo-app/tap
 brew install nudo-app/tap/nudo nudo-app/tap/nudod
 ```
 
-> Homebrew 7 loads formulae only from taps you trust; skip the first line if your Homebrew has no `brew trust`.
+> Homebrew 7 asks once to trust each formula (press `y`) and remembers it. To skip the questions, run `brew trust nudo-app/tap` first.
 
 **Installer scripts (macOS/Linux):**
 
