@@ -5,7 +5,7 @@
     reason = "the tasks of a list are told by their first letters"
 )]
 
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 
 use super::undo::server;
 use super::*;
@@ -733,7 +733,6 @@ fn marked_subtasks_in_the_detail_are_one_block_of_equal_rows_and_the_bar_tells_t
     // The marked rows are coloured as the list's: the background alone, not the cursor's
     // bold, and the half lines at the ends take the whole first column except next to the
     // cursor, where they leave the bar's.
-    use ratatui::style::Modifier;
     assert!(!buf[(x, first)].modifier.contains(Modifier::BOLD));
     // (The frame fills the column of the half lines next to the bar's margin, whichever
     // end holds the cursor, so no corner is notched.)

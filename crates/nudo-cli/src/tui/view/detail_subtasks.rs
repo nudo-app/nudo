@@ -97,7 +97,6 @@ impl DetailPane<'_> {
             .collect();
         let comfortable = self.density == Density::Comfortable;
         let item = |sub: Option<&&Task>| sub.map(|sub| DetailItem::Subtask(sub.id));
-        let tinted = |at: Option<usize>| self.tint_of(at).is_some();
         let owner = |above: Option<&&Task>, below: Option<&&Task>| {
             gap_owner(item(above), item(below), self.highlighted)
         };
