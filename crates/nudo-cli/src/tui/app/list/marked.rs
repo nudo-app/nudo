@@ -64,30 +64,70 @@ impl ListView {
         self.marked.take().is_some()
     }
 
+    /// Takes the range, or starts one at the task selected. None when no task is selected.
+    fn take_marked(&mut self, data: &Data) -> Option<Marked> {
+        let &Row::Task { id, depth, .. } = self.selected_row()? else {
+            return None;
+        };
+        let task = data.task(id)?;
+        Some(match self.marked.take() {
+            Some(marked) if !marked.detail && self.position_of(marked.anchor).is_some() => marked,
+            _ => Marked::starting_at(task, depth, false),
+        })
+    }
+
     /// Moves the selection to the next sibling in the direction, skipping the subtasks shown
     /// under the tasks it passes, and makes the range run from the anchor to it: the range
     /// grows as the cursor goes away from the anchor and shrinks as it comes back. With no
     /// range, the task selected is the anchor. When no sibling follows, nothing moves.
     /// Returns whether the selection moved.
     pub(in crate::tui::app) fn extend_marked(&mut self, down: bool, data: &Data) -> bool {
-        let Some(&Row::Task { id, depth, .. }) = self.selected_row() else {
+        let Some(marked) = self.take_marked(data) else {
             return false;
         };
-        let Some(task) = data.task(id) else {
+        let Some(target) = self.next_sibling(&marked, down, data) else {
+            self.marked = (marked.ids.len() > 1).then_some(marked);
             return false;
         };
-        let marked = match self.marked.take() {
-            Some(marked) if !marked.detail && self.position_of(marked.anchor).is_some() => marked,
-            _ => Marked::starting_at(task, depth, false),
+        self.mark_through(marked, target, data)
+    }
+
+    /// Makes the range run from the anchor to the task at row `target`, as the keys would if
+    /// the cursor went there: the same rules, so a task that does not fit the range changes
+    /// nothing. With no range, the task selected is the anchor. Returns whether the selection
+    /// moved.
+    pub(in crate::tui::app) fn extend_marked_to(&mut self, target: usize, data: &Data) -> bool {
+        let Some(marked) = self.take_marked(data) else {
+            return false;
         };
-        let (Some(target), Some(anchor)) = (
-            self.next_sibling(&marked, down, data),
-            self.position_of(marked.anchor),
-        ) else {
+        let fits = match self.rows.get(target) {
+            Some(Row::Task { id, depth, .. }) if *depth == marked.depth => {
+                data.task(*id).is_some_and(|task| marked.fits(task))
+            }
+            _ => false,
+        };
+        if !fits {
+            self.marked = (marked.ids.len() > 1).then_some(marked);
+            return false;
+        }
+        self.mark_through(marked, target, data)
+    }
+
+    /// Marks the tasks of the range's level from its anchor to row `target`, and selects it.
+    fn mark_through(&mut self, marked: Marked, target: usize, data: &Data) -> bool {
+        let Some(anchor) = self.position_of(marked.anchor) else {
             self.marked = (marked.ids.len() > 1).then_some(marked);
             return false;
         };
         let (from, to) = (anchor.min(target), anchor.max(target));
+        // The keys stop at a section header, so a click does not go past one either.
+        if self.rows[from..=to]
+            .iter()
+            .any(|row| matches!(row, Row::Section { .. }))
+        {
+            self.marked = (marked.ids.len() > 1).then_some(marked);
+            return false;
+        }
         let ids: Vec<TaskId> = self.rows[from..=to]
             .iter()
             .filter_map(|row| match row {
