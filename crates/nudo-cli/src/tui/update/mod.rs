@@ -284,8 +284,9 @@ fn by_focus(app: &mut App, action: Option<Action>) -> Option<Effect> {
     match app.focus() {
         Focus::Sidebar => sidebar::key(app, action.plain(), selected),
         Focus::Detail => match app.open_task().cloned() {
-            Some(open) => detail::key(app, action.plain(), open),
-            None => list::key(app, action, selected),
+            Some(open) => detail::key(app, action, open),
+            // Nothing to mark in: the arrows.
+            None => list::key(app, action.plain(), selected),
         },
         Focus::List => list::key(app, action, selected),
     }

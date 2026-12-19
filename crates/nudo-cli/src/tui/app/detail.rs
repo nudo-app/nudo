@@ -304,6 +304,7 @@ impl App {
 
     /// Highlights an item of the open task that a click reached, without scrolling to it.
     pub(in crate::tui) fn highlight_clicked(&mut self, item: DetailItem) {
+        self.list.clear_marked();
         self.detail.highlight_in_sight(item);
     }
 

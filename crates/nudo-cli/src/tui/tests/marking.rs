@@ -589,3 +589,113 @@ fn undo_of_one_task_moved_is_the_plain_entry() {
         })
     );
 }
+
+/// `nudo` with a parent `mother` with four subtasks, `one` to `four`, open in the detail
+/// with the first highlighted.
+fn with_subtasks() -> (Fixture, TaskId, [TaskId; 4]) {
+    let mut f = fixture();
+    let mut mother = task("mother", f.nudo, Some("2026-10-24"), None);
+    mother.position = 1.0;
+    let mut subs: Vec<Task> = ["subone", "subtwo", "subthree", "subfour"]
+        .into_iter()
+        .map(|title| task(title, f.nudo, Some("2026-10-24"), Some(mother.id)))
+        .collect();
+    in_order(&mut subs);
+    let ids: Vec<TaskId> = subs.iter().map(|t| t.id).collect();
+    let mut tasks = vec![mother.clone()];
+    tasks.extend(subs);
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, mother.id);
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(ids[0]));
+    (f, mother.id, ids.try_into().unwrap())
+}
+
+#[test]
+fn shift_arrows_mark_a_range_in_the_detail_subtasks() {
+    let (mut f, _, [one, two, three, _]) = with_subtasks();
+    shift_down(&mut f.app);
+    assert_eq!(f.app.marked(), [one, two]);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(two));
+    shift_down(&mut f.app);
+    assert_eq!(f.app.marked(), [one, two, three]);
+    shift_up(&mut f.app);
+    assert_eq!(f.app.marked(), [one, two]);
+    shift_up(&mut f.app);
+    assert_eq!(f.app.marked(), []);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(one));
+    // The edge of the subtasks stops it.
+    shift_up(&mut f.app);
+    assert_eq!(f.app.marked(), []);
+
+    // They show: the marked ones with the selection's background, and the count.
+    shift_down(&mut f.app);
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let buf = terminal.backend().buffer();
+    let screen = buffer_text(buf);
+    assert!(screen.contains("2 tasks selected"), "{screen}");
+    let selection = Theme::default().selection_bg();
+    let background = |title: &str| {
+        let (x, y) = spot(&screen, title);
+        buf[(x, y)].bg
+    };
+    assert_eq!(background("subone"), selection);
+    assert_eq!(background("subtwo"), selection);
+    assert_ne!(background("subthree"), selection);
+}
+
+#[test]
+fn the_detail_range_clears_with_esc_the_plain_arrows_and_leaving() {
+    let (mut f, _, [_, two, ..]) = with_subtasks();
+    shift_down(&mut f.app);
+    f.app.handle_key(key(KeyCode::Esc));
+    assert_eq!(f.app.marked(), []);
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(two));
+
+    shift_down(&mut f.app);
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.marked(), []);
+
+    shift_down(&mut f.app);
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.marked(), []);
+}
+
+#[test]
+fn shift_arrows_with_no_subtask_highlighted_are_the_arrows() {
+    let (mut f, _, [one, ..]) = with_subtasks();
+    f.app.highlight_subtask(None);
+    shift_down(&mut f.app);
+    assert_eq!(f.app.marked(), []);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(one));
+    // With focus in the detail and no task open, the list is not marked either.
+    let (mut f, _, _) = with_subtasks();
+    f.app.close_detail();
+    f.app.set_focus(Focus::Detail);
+    shift_down(&mut f.app);
+    assert_eq!(f.app.marked(), []);
+}
+
+#[test]
+fn m_moves_the_marked_subtasks_from_the_detail() {
+    let (mut f, mother, [one, two, ..]) = with_subtasks();
+    shift_down(&mut f.app);
+    assert_eq!(pick(&mut f)[0], "No parent task");
+    let effect = f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(
+        effect,
+        Some(Effect::MoveMany {
+            tasks: [one, two].map(|id| (id, f.app.task(id).cloned())).to_vec(),
+            to: MoveTo::Parent {
+                id: None,
+                name: None
+            },
+        })
+    );
+    assert_eq!(f.app.marked(), []);
+    let _ = mother;
+}

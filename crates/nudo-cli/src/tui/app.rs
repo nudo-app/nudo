@@ -219,7 +219,7 @@ impl App {
         if !keeps {
             self.unmaximize();
         }
-        if focus != Focus::List {
+        if focus != self.focus {
             self.list.clear_marked();
         }
         self.focus = focus;

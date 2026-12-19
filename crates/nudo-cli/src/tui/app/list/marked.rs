@@ -22,10 +22,13 @@ pub(super) struct Marked {
     completed: bool,
     /// The indent of their rows.
     depth: u8,
+    /// They are the subtasks of the open task, marked in its detail: the rows of the list
+    /// have nothing to do with them.
+    detail: bool,
 }
 
 impl Marked {
-    fn starting_at(task: &Task, depth: u8) -> Self {
+    fn starting_at(task: &Task, depth: u8, detail: bool) -> Self {
         Self {
             anchor: task.id,
             ids: vec![task.id],
@@ -33,6 +36,7 @@ impl Marked {
             project: task.project_id,
             completed: task.is_completed(),
             depth,
+            detail,
         }
     }
 
@@ -73,8 +77,8 @@ impl ListView {
             return false;
         };
         let marked = match self.marked.take() {
-            Some(marked) if self.position_of(marked.anchor).is_some() => marked,
-            _ => Marked::starting_at(task, depth),
+            Some(marked) if !marked.detail && self.position_of(marked.anchor).is_some() => marked,
+            _ => Marked::starting_at(task, depth, false),
         };
         let (Some(target), Some(anchor)) = (
             self.next_sibling(&marked, down, data),
@@ -95,6 +99,47 @@ impl ListView {
         self.marked = (ids.len() > 1).then_some(Marked { ids, ..marked });
         self.select_row(target);
         true
+    }
+
+    /// As [`Self::extend_marked`], among the `siblings` the detail lists as the subtasks of
+    /// the open task, in order, with `cursor` the one highlighted. Returns the subtask to
+    /// highlight when the range moved.
+    pub(in crate::tui::app) fn extend_marked_among(
+        &mut self,
+        siblings: &[TaskId],
+        cursor: TaskId,
+        down: bool,
+        data: &Data,
+    ) -> Option<TaskId> {
+        let at = siblings.iter().position(|id| *id == cursor)?;
+        let task = data.task(cursor)?;
+        let marked = match self.marked.take() {
+            Some(marked) if marked.detail && siblings.contains(&marked.anchor) => marked,
+            _ => Marked::starting_at(task, 0, true),
+        };
+        let next = if down {
+            at.checked_add(1)
+        } else {
+            at.checked_sub(1)
+        };
+        let target = next.filter(|next| {
+            siblings
+                .get(*next)
+                .and_then(|id| data.task(*id))
+                .is_some_and(|task| marked.fits(task))
+        });
+        let anchor = siblings.iter().position(|id| *id == marked.anchor);
+        let (Some(target), Some(anchor)) = (target, anchor) else {
+            self.marked = (marked.ids.len() > 1).then_some(marked);
+            return None;
+        };
+        let ids: Vec<TaskId> = siblings[anchor.min(target)..=anchor.max(target)]
+            .iter()
+            .copied()
+            .filter(|id| data.task(*id).is_some_and(|task| marked.fits(task)))
+            .collect();
+        self.marked = (ids.len() > 1).then_some(Marked { ids, ..marked });
+        Some(siblings[target])
     }
 
     /// The row of the next sibling of the range from the selection, in the direction.
@@ -126,7 +171,8 @@ impl ListView {
         let rows = &self.rows;
         let siblings = marked.clone();
         marked.ids.retain(|id| {
-            let shown = rows.iter().any(
+            let shown = siblings.detail
+                || rows.iter().any(
                 |row| matches!(row, Row::Task { id: t, depth, .. } if t == id && *depth == siblings.depth),
             );
             shown && data.task(*id).is_some_and(|task| siblings.fits(task))

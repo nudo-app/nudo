@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::add_row::{self, DraftLayout};
-use super::detail::{DetailLine, DetailPane, selected_line};
+use super::detail::{DetailLine, DetailPane, selected_line, selected_line_without_bar};
 use super::detail_labels::SubtaskPills;
 use super::detail_margin::{Edge, tab_edges};
 use super::detail_paint;
@@ -279,6 +279,7 @@ impl DetailPane<'_> {
     fn subtask_rows(&self, sub: &Task, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
         let item = Some(DetailItem::Subtask(sub.id));
         let selected = self.highlighted == item;
+        let marked = !selected && self.marked.contains(&sub.id);
         let def = stage_in(self.stages, sub.stage);
         let (check, title_style) = check_and_title(sub, def, self.theme, self.blink);
         let title = markdown_inline::inline(&sub.title, self.theme);
@@ -335,6 +336,8 @@ impl DetailPane<'_> {
             .map(|(line, join)| {
                 let line = if selected {
                     selected_line(line, width, self.theme)
+                } else if marked {
+                    selected_line_without_bar(line, width, self.theme)
                 } else {
                     line
                 };

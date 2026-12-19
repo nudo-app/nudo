@@ -274,6 +274,7 @@ pub(in crate::tui) fn draw_detail(
         subtasks: all,
         draft,
         highlighted: app.detail().item().filter(|_| draft.is_none()),
+        marked: app.marked().to_vec(),
         picked: app.detail().picked(),
         refs: app.open_task_refs(task),
         unloaded: detail_deps::unloaded(app, task),
