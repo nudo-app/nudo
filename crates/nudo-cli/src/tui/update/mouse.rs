@@ -94,7 +94,7 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
     match event.kind {
         MouseEventKind::ScrollDown => wheel(app, &map, at, true),
         MouseEventKind::ScrollUp => wheel(app, &map, at, false),
-        MouseEventKind::Down(MouseButton::Left) => press(app, &map, at, now),
+        MouseEventKind::Down(MouseButton::Left) => press(app, &map, at, now, event.modifiers),
         MouseEventKind::Drag(MouseButton::Left) => drag(app, &map, at),
         MouseEventKind::Up(MouseButton::Left) if app.dragging().is_some() => {
             app.end_drag();
@@ -235,7 +235,13 @@ fn wheel(app: &mut App, map: &FrameMap, at: Position, down: bool) -> Option<Effe
 /// A press of the left button ends the text selected in the detail, the footer message and
 /// the drag of a scrollbar, and acts on the scrollbar, the button or the panel under it.
 /// Off a scrollbar, it takes the highlight off a comment or subtask it is not on.
-fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Effect> {
+fn press(
+    app: &mut App,
+    map: &FrameMap,
+    at: Position,
+    now: Instant,
+    modifiers: KeyModifiers,
+) -> Option<Effect> {
     app.end_drag();
     app.clear_text_selection();
     // Only a click on a row of the list, a subtask or the open task's text keeps it
@@ -268,6 +274,9 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
     match under(map, at)? {
         Under::Sidebar(sidebar) => press_sidebar(app, sidebar, at),
         Under::List(list) => {
+            if !modifiers.is_empty() && mouse_list::extend_range(app, list, at) {
+                return None;
+            }
             press_list(app, map, list, click);
             mouse_list::anchor_in_list(app, map, at);
             None

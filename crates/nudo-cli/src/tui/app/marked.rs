@@ -23,6 +23,14 @@ impl App {
         }
     }
 
+    /// Extends the range from its anchor to the task at row `i`, for a click with a modifier,
+    /// and brings the selection into sight. A task that cannot join the range changes nothing.
+    pub(in crate::tui) fn extend_marked_to(&mut self, i: usize) {
+        if self.list.extend_marked_to(i, &self.data) {
+            self.follow_selection();
+        }
+    }
+
     /// Forgets the range. Returns whether there was one.
     pub(in crate::tui) fn clear_marked(&mut self) -> bool {
         self.list.clear_marked()
