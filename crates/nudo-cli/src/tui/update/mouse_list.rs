@@ -5,9 +5,25 @@
 
 use ratatui::layout::Position;
 
-use crate::tui::app::App;
-use crate::tui::app::frame_map::FrameMap;
+use crate::tui::app::frame_map::{FrameMap, PanelMap};
 use crate::tui::app::select::{Selection, TextPanel};
+use crate::tui::app::{App, Focus, Row};
+
+/// A click with a modifier held (shift, alt or ctrl: the terminal keeps some for itself, so
+/// any of them counts) on a task of the list extends the range of marked tasks to it, with the
+/// rules of `shift+↑`/`shift+↓`; it neither opens the task nor starts selecting its text.
+/// Returns whether the click was on a task: on anything else it is a plain click.
+pub(super) fn extend_range(app: &mut App, list: &PanelMap<usize>, at: Position) -> bool {
+    let Some(i) = list.line_at(at).filter(|i| *i < app.rows().len()) else {
+        return false;
+    };
+    if !matches!(app.rows()[i], Row::Task { .. }) {
+        return false;
+    }
+    app.set_focus(Focus::List);
+    app.extend_marked_to(i);
+    true
+}
 
 /// A press on the id or the title of a task of the list marks where a drag would start
 /// selecting. The press has already selected the task and done what a click does.
