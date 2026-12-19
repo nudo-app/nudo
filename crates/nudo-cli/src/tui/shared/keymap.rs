@@ -45,6 +45,10 @@ actions! {
     FollowLink,
     MoveDown,
     MoveUp,
+    /// Marks the task below, or takes the last one off the range, with `shift+↓`.
+    SelectDown,
+    /// Marks the task above, or takes the last one off the range, with `shift+↑`.
+    SelectUp,
     PageDown,
     PageUp,
     Top,
@@ -215,6 +219,9 @@ impl Binding {
 pub const BINDINGS: &[Binding] = &[
     bind(&[Down], MoveDown, Writes::No).help("↑ ↓ ← → | enter", || fl!("tui-help-move")),
     bind(&[Up], MoveUp, Writes::No),
+    // Chosen by [`action`] from the arrows with `shift`, not by a key of its own.
+    bind(&[], SelectDown, Writes::No).help("⇧↑ ⇧↓", || fl!("tui-help-select-range")),
+    bind(&[], SelectUp, Writes::No),
     bind(&[KeyCode::PageDown], PageDown, Writes::No),
     bind(&[KeyCode::PageUp], PageUp, Writes::No),
     bind(&[Left], FocusLeft, Writes::No),
@@ -332,10 +339,19 @@ pub const HINTS: &[Action] = &[
 ];
 
 /// The action bound to a key, if any. Modifiers are ignored, but for `ctrl+p`, which opens
-/// the help as in other programs, unlisted, and not the dashboard as `p` does.
+/// the help as in other programs, unlisted, and not the dashboard as `p` does, and for
+/// `shift` on the up and down arrows, which mark a range of tasks: where that means
+/// nothing, [`Action::plain`] gives the plain arrow back.
 pub fn action(key: KeyEvent) -> Option<Action> {
     if key.code == Char('p') && key.modifiers.contains(KeyModifiers::CONTROL) {
         return Some(Help);
+    }
+    if key.modifiers.contains(KeyModifiers::SHIFT) {
+        match key.code {
+            Down => return Some(SelectDown),
+            Up => return Some(SelectUp),
+            _ => {}
+        }
     }
     BINDINGS
         .iter()
@@ -355,7 +371,7 @@ pub struct HelpGroup {
 pub const HELP: &[HelpGroup] = &[
     HelpGroup {
         title: || fl!("tui-help-group-navigation"),
-        actions: &[MoveDown, Top, NextLink, GoBack],
+        actions: &[MoveDown, SelectDown, Top, NextLink, GoBack],
     },
     HelpGroup {
         title: || fl!("tui-help-group-views"),
@@ -434,7 +450,20 @@ impl Action {
     /// Whether the action moves the selection, which may bring it close enough to the
     /// end of the list to load more completed tasks.
     pub fn moves(self) -> bool {
-        matches!(self, MoveDown | MoveUp | PageDown | PageUp | Bottom)
+        matches!(
+            self,
+            MoveDown | MoveUp | SelectDown | SelectUp | PageDown | PageUp | Bottom
+        )
+    }
+
+    /// The action where marking a range means nothing: `shift+↓` and `shift+↑` are the
+    /// plain arrows there.
+    pub fn plain(self) -> Self {
+        match self {
+            SelectDown => MoveDown,
+            SelectUp => MoveUp,
+            other => other,
+        }
     }
 
     /// Whether, with a subtask highlighted in the open task, the action targets it.

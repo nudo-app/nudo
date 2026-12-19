@@ -37,6 +37,8 @@ pub(in crate::tui) struct FooterProps<'a> {
     pub dashboard_hints: Option<Vec<(&'static str, String)>>,
     /// Show the main view's keys when nothing else takes the footer (`tui.key_hints`).
     pub key_hints: bool,
+    /// How many tasks of the list are marked: with a range, its count takes the footer.
+    pub marked: usize,
     pub theme: Theme,
 }
 
@@ -105,41 +107,7 @@ impl Footer {
             }
             Modal::Confirm(confirm) => plain(confirm.lines(text_width, max_rows, props.theme)),
             Modal::SetUpFactory(confirm) => plain(confirm.lines(text_width, max_rows, props.theme)),
-            _ => plain(match props.status {
-                Some(Status { text, error, .. }) => {
-                    let color = if *error {
-                        props.theme.danger()
-                    } else {
-                        props.theme.success()
-                    };
-                    status_lines(text, text_width, max_rows, color)
-                }
-                // The keys do nothing yet.
-                None if !props.ready => Vec::new(),
-                None if props.slow_write => status_lines(
-                    &fl!("tui-saving"),
-                    text_width,
-                    max_rows,
-                    props.theme.warning(),
-                ),
-                // The search typed in the header or the sidebar takes every key but these.
-                None if props.modal.typed_in_place() => {
-                    text_hints(width, max_rows, &props.modal.typed_hint(), props.theme)
-                }
-                None => match &props.dashboard_hints {
-                    // `?` does nothing in the dashboard yet, so no `? help` there.
-                    Some(keys) => hints(width, max_rows, keys.clone(), false, props.theme),
-                    // The main view's keys are switched off: the footer takes no row.
-                    None if !props.key_hints => Vec::new(),
-                    None => hints(
-                        width,
-                        max_rows,
-                        footer_hints(props.hints),
-                        true,
-                        props.theme,
-                    ),
-                },
-            }),
+            _ => plain(idle_lines(props, width, max_rows)),
         }
     }
 
@@ -172,6 +140,53 @@ impl Footer {
     pub(in crate::tui) fn input_area(&self, area: Rect) -> Option<Rect> {
         let (first, count) = self.input_rows?;
         Some(Rect::new(area.x, area.y + first, area.width, count).intersection(area))
+    }
+}
+
+/// What the footer says when no input or question takes it: a message, the count of the range
+/// marked, or the keys.
+fn idle_lines(props: &FooterProps, width: u16, max_rows: usize) -> Vec<Line<'static>> {
+    let text_width = (width as usize).saturating_sub(2);
+    match props.status {
+        Some(Status { text, error, .. }) => {
+            let color = if *error {
+                props.theme.danger()
+            } else {
+                props.theme.success()
+            };
+            status_lines(text, text_width, max_rows, color)
+        }
+        // The keys do nothing yet.
+        None if !props.ready => Vec::new(),
+        None if props.slow_write => status_lines(
+            &fl!("tui-saving"),
+            text_width,
+            max_rows,
+            props.theme.warning(),
+        ),
+        None if props.marked > 1 && props.dashboard_hints.is_none() => status_lines(
+            &fl!("tui-selection-count", count = props.marked),
+            text_width,
+            max_rows,
+            props.theme.accent(),
+        ),
+        // The search typed in the header or the sidebar takes every key but these.
+        None if props.modal.typed_in_place() => {
+            text_hints(width, max_rows, &props.modal.typed_hint(), props.theme)
+        }
+        None => match &props.dashboard_hints {
+            // `?` does nothing in the dashboard yet, so no `? help` there.
+            Some(keys) => hints(width, max_rows, keys.clone(), false, props.theme),
+            // The main view's keys are switched off: the footer takes no row.
+            None if !props.key_hints => Vec::new(),
+            None => hints(
+                width,
+                max_rows,
+                footer_hints(props.hints),
+                true,
+                props.theme,
+            ),
+        },
     }
 }
 
@@ -362,6 +377,7 @@ mod tests {
             hints: IDLE,
             dashboard_hints: None,
             key_hints: true,
+            marked: 0,
             theme: Theme::default(),
         }
     }

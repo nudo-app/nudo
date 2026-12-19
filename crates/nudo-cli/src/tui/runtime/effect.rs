@@ -36,13 +36,16 @@ pub enum Select {
 
 /// What an [`Effect`] that worked leaves for the app. It holds no text: the main thread
 /// puts it into words when it shows it ([`super::write::finish`]).
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default)]
 pub struct EffectResult {
     /// What to tell in the footer.
     pub feedback: Option<Feedback>,
     /// What `u` will revert.
     pub undo: Option<Undo>,
     pub select: Option<Select>,
+    /// Why the effect stopped after changing some of what it was asked to: what it did is
+    /// in the rest of the result, and this is told as an error on top of it.
+    pub failed: Option<Error>,
     /// Ask before deleting a project with tasks, or a task.
     pub confirm_delete: Option<ConfirmDelete>,
     /// Choose the labels of a task among these.
@@ -106,6 +109,8 @@ pub enum Feedback {
     LabelRemoved(String),
     /// Moved to the project of this name.
     Moved(String),
+    /// This many tasks were moved, in one go.
+    MovedMany(usize),
     /// Made a subtask of the task of this title.
     Nested(String),
     /// Taken out of its parent, to the top level.
@@ -223,6 +228,7 @@ impl Effect {
                 name,
                 before,
             } => reparent(client, id, parent, name, before),
+            Self::MoveMany { tasks, to } => super::many::move_many(client, tasks, &to),
             Self::AskLabels { id, project } => ask_labels(client, id, project),
             Self::AskProjectLabels { project } => ask_project_labels(client, project),
             Self::SetLabels {
@@ -368,7 +374,7 @@ fn set_due(
     })
 }
 
-fn move_to(
+pub(super) fn move_to(
     client: &Client,
     id: TaskId,
     project: ProjectId,
@@ -383,7 +389,7 @@ fn move_to(
     })
 }
 
-fn reparent(
+pub(super) fn reparent(
     client: &Client,
     id: TaskId,
     parent: Option<TaskId>,
@@ -560,6 +566,7 @@ pub(in crate::tui) fn reverted(client: &Client, entry: &Undo) -> Result<Task> {
             patch.add_labels.clone_from(add);
             patch.remove_labels.clone_from(remove);
         }),
+        Undo::Many(ref entries) => super::many::reverted_many(client, entries),
     }
 }
 

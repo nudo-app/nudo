@@ -231,6 +231,7 @@ fn chosen(app: &mut App, purpose: &Purpose, target: Destination) -> Option<Effec
             // Moving only offers places.
             Destination::Task(_) | Destination::Stage(_) | Destination::Theme(_) => None,
         },
+        Purpose::MoveMany { ids } => super::marked::move_many(app, ids, target),
         Purpose::DependOn { id, .. } => match target {
             Destination::Task(depends_on) => Some(Effect::AddDependency {
                 task: *id,

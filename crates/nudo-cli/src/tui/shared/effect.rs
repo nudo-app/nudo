@@ -46,6 +46,19 @@ impl DueChange {
     }
 }
 
+/// Where a range of tasks goes, with the name to tell it by.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MoveTo {
+    /// To another project.
+    Project { id: ProjectId, name: String },
+    /// Under a task, or out to the top level of their project with `None`.
+    Parent {
+        id: Option<TaskId>,
+        /// The title of the parent, for the message.
+        name: Option<String>,
+    },
+}
+
 /// Work the TUI asks of the outside world, with everything it needs read from the app
 /// when it was made. The input queue carries out `Reload` and `EditInEditor` itself, and
 /// the event loop `Upgrade` and `Relaunch`; every other variant goes to the worker, which runs it through
@@ -123,6 +136,13 @@ pub enum Effect {
         name: Option<String>,
         /// The task as the app had it, as for `SetDone`.
         before: Option<Task>,
+    },
+    /// Moves the tasks of a range, in the order given, which they keep at the destination.
+    /// It stops at the first that fails. `u` takes all back at once ([`Undo::Many`]).
+    MoveMany {
+        /// Each task with the task as the app had it, as for `SetDone`.
+        tasks: Vec<(TaskId, Option<Task>)>,
+        to: MoveTo,
     },
     /// Lists the labels of the task's project, to choose the task's.
     AskLabels {
@@ -300,6 +320,7 @@ impl Effect {
             | Self::SetNotes { .. }
             | Self::Move { .. }
             | Self::Reparent { .. }
+            | Self::MoveMany { .. }
             | Self::Delete(_)
             | Self::AddComment { .. }
             | Self::EditComment { .. }
