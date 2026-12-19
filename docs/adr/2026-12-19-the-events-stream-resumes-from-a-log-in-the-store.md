@@ -23,7 +23,8 @@ Every event that a write announces is stored in the table `events` of the databa
 ## Consequences
 
 - RAM holds nothing per tenant: one page per connection plus the shared broadcast. The log is bounded by rows and by age.
-- This record is built in steps. Built: the table, the cursor, the logging inside the transaction of each write, `EventEnvelope.cursor` and the SSE `id:`. Not built yet: the replay with `Last-Event-ID` and the `Nudo-Events-Resumable` header (so `RESUMABLE_HEADER` is defined and nothing sends it), and the client that sends the cursor, which also fixes `nudo watch` at the renewal of the stream.
+- This record is built in steps. Built: the table, the cursor, the logging inside the transaction of each write, `EventEnvelope.cursor` and the SSE `id:`, and the replay with `Last-Event-ID` with the `Nudo-Events-Resumable` header. Not built yet: the client that sends the cursor, which also fixes `nudo watch` at the renewal of the stream.
+- **A subscriber that falls behind** (the broadcast channel keeps 256 events) is caught up from the log, from the newest event its stream sent or covered, instead of getting `resync`; it gets `resync` only if that event was pruned, or if the stream had sent none (it opened without `Last-Event-ID` and nothing has come yet). A stream that is resumed from an invalid cursor sends `resync` and then goes on from the newest event of the log.
 - An event of the log has no content, so a replay can only say that something changed and what it is now. A change that is undone in the gap is announced anyway.
 - A backup restored over a database with clients attached makes their cursors invalid: they reload once, which is what they did before.
 - Several replicas would need the database and a way to notify them to be shared; that belongs to the hub's own decision, not to this one.

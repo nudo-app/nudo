@@ -13,7 +13,7 @@ use std::path::Path;
 use chrono::NaiveDate;
 use rusqlite::{Connection, OpenFlags, Row, TransactionBehavior};
 
-pub use self::events::{Cursor, EVENT_LOG_MAX_AGE, EVENT_LOG_MAX_ROWS, InvalidCursor};
+pub use self::events::{Cursor, EVENT_LOG_MAX_AGE, EVENT_LOG_MAX_ROWS, InvalidCursor, ReplayPage};
 pub use self::labels::LabelEdit;
 pub use self::links::Linked;
 pub use self::pairings::{NewPairing, PairedSession};

@@ -99,6 +99,18 @@ impl Store {
         Ok(comment)
     }
 
+    /// The comment with this ID, whether its task was deleted or not.
+    pub(super) fn comment(&self, id: CommentId) -> Result<Comment> {
+        self.conn
+            .query_row(
+                &format!("SELECT {COMMENT_COLS} FROM comments c WHERE c.id = ?1"),
+                params![id],
+                comment_from_row,
+            )
+            .optional()?
+            .ok_or_else(|| Error::not_found(Entity::Comment, id))
+    }
+
     /// The comment whose full ID is `reference`, or whose ID starts or ends with it, as
     /// [`Self::find_task`] finds tasks. Comments of deleted tasks are not found.
     pub fn find_comment(&self, reference: &str) -> Result<Comment> {
