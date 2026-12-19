@@ -45,6 +45,22 @@ pub fn task(id: TaskId, title: String, open: u64, completed: u64) -> Confirm<Eff
     )
 }
 
+/// Whether to delete the tasks of a marked range together, naming the subtasks that go with
+/// them when they have any.
+pub fn tasks(ids: Vec<TaskId>, open: u64, completed: u64) -> Confirm<Effect> {
+    let count = i64::try_from(ids.len()).unwrap_or(i64::MAX);
+    let question = if open + completed > 0 {
+        fl!(
+            "tui-confirm-delete-tasks-subtasks",
+            count = count,
+            subtasks = tasks_subtasks(open, completed)
+        )
+    } else {
+        fl!("tui-confirm-delete-tasks", count = count)
+    };
+    Confirm::plain(question, Effect::DeleteMany(ids))
+}
+
 /// Whether to delete `comment` for good, named by the start of its first line.
 pub fn comment(comment: &Comment) -> Confirm<Effect> {
     let first = comment.body_md.lines().find(|l| !l.trim().is_empty());
@@ -77,6 +93,16 @@ fn task_subtasks(open: u64, completed: u64) -> String {
     let total = open + completed;
     fl!(
         "tui-task-subtasks",
+        total = total,
+        parts = crate::i18n::count_parts(open, completed)
+    )
+}
+
+/// What goes with a range of tasks: `their 5 subtasks (2 open, 3 completed)`.
+fn tasks_subtasks(open: u64, completed: u64) -> String {
+    let total = open + completed;
+    fl!(
+        "tui-tasks-subtasks",
         total = total,
         parts = crate::i18n::count_parts(open, completed)
     )
@@ -119,6 +145,24 @@ mod tests {
         assert_eq!(task_subtasks(1, 0), "its 1 subtask (1 open)");
         assert_eq!(task_subtasks(0, 1), "its 1 subtask (1 completed)");
         assert_eq!(task_subtasks(1, 2), "its 3 subtasks (1 open, 2 completed)");
+    }
+
+    #[test]
+    fn the_range_question_counts_the_tasks_and_their_subtasks() {
+        let ids: Vec<TaskId> = (1..=3)
+            .map(|n| TaskId::from_uuid(uuid::Uuid::from_u128(n)))
+            .collect();
+        let mut alone = tasks(ids.clone(), 0, 0);
+        assert_eq!(text(&alone), "Delete 3 tasks? y/n");
+        assert_eq!(
+            yes(&mut alone),
+            Outcome::Submit(Effect::DeleteMany(ids.clone()))
+        );
+        let with_subtasks = tasks(ids, 2, 3);
+        assert_eq!(
+            text(&with_subtasks),
+            "Delete 3 tasks and their 5 subtasks (2 open, 3 completed)? y/n"
+        );
     }
 
     #[test]

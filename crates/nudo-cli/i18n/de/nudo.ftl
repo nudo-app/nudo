@@ -616,11 +616,19 @@ tui-task-done = Erledigt: { $title }
 tui-task-reopened = Wieder geöffnet: { $title }
 tui-task-added = { $id } hinzugefügt
 tui-task-moved = Verschoben nach { $project }
-tui-selection-count = { $count } Aufgaben ausgewählt · m verschieben · esc aufheben
+tui-selection-count = { $count } Aufgaben ausgewählt · m verschieben · del löschen · esc aufheben
 tui-tasks-moved-many = { $count } Aufgaben verschoben
 tui-task-nested = Jetzt Teilaufgabe von „{ $parent }“
 tui-task-unnested = Jetzt eine Aufgabe der obersten Ebene
 tui-task-deleted = Gelöscht
+tui-confirm-delete-tasks = { $count } Aufgaben löschen? y/n
+tui-confirm-delete-tasks-subtasks = { $count } Aufgaben und { $subtasks } löschen? y/n
+tui-tasks-subtasks =
+    { $total ->
+        [one] ihre einzige Teilaufgabe
+       *[other] ihre { $total } Teilaufgaben
+    } ({ $parts })
+tui-tasks-deleted-many = { $count } Aufgaben gelöscht
 tui-project-renamed = Umbenannt in { $name }
 tui-project-deleted = { $name } gelöscht
 tui-delete-dropped = Löschen von { $name } nicht gestartet: del erneut drücken

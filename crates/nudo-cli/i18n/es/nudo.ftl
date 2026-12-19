@@ -626,11 +626,19 @@ tui-task-done = Completada: { $title }
 tui-task-reopened = Reabierta: { $title }
 tui-task-added = Añadida { $id }
 tui-task-moved = Movida a { $project }
-tui-selection-count = { $count } tareas seleccionadas · m mover · esc quitar
+tui-selection-count = { $count } tareas seleccionadas · m mover · del borrar · esc quitar
 tui-tasks-moved-many = { $count } tareas movidas
 tui-task-nested = Ahora es subtarea de «{ $parent }»
 tui-task-unnested = Ahora es una tarea de primer nivel
 tui-task-deleted = Borrada
+tui-confirm-delete-tasks = ¿Borrar { $count } tareas? y/n
+tui-confirm-delete-tasks-subtasks = ¿Borrar { $count } tareas y { $subtasks }? y/n
+tui-tasks-subtasks =
+    { $total ->
+        [one] su única subtarea
+       *[other] sus { $total } subtareas
+    } ({ $parts })
+tui-tasks-deleted-many = { $count } tareas borradas
 tui-project-renamed = Renombrado a { $name }
 tui-project-deleted = Borrado { $name }
 tui-delete-dropped = No se inició el borrado de { $name }: pulsa del otra vez

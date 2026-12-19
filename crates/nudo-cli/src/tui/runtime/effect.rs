@@ -9,8 +9,8 @@
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest, SetStages};
 use nudo_core::model::{
-    CommentId, Completion, Label, NewTask, ProjectId, Rgb, StageId, StatusFilter, Task, TaskFilter,
-    TaskId, TaskPatch, short_id,
+    CommentId, Completion, Label, NewTask, ProjectId, Rgb, StageId, Task, TaskId, TaskPatch,
+    short_id,
 };
 
 use super::comments::{delete_comment, edit_comment};
@@ -111,6 +111,8 @@ pub enum Feedback {
     Moved(String),
     /// This many tasks were moved, in one go.
     MovedMany(usize),
+    /// This many tasks were deleted, in one go.
+    DeletedMany(usize),
     /// Made a subtask of the task of this title.
     Nested(String),
     /// Taken out of its parent, to the top level.
@@ -171,9 +173,11 @@ pub struct ProjectLabels {
 }
 
 /// What a [`ConfirmDelete`] is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Deleting {
     Task(TaskId),
+    /// The tasks of a marked range, which `name` counts.
+    Tasks(Vec<TaskId>),
     Project(ProjectId),
 }
 
@@ -252,7 +256,12 @@ impl Effect {
                 before,
             ),
             Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title),
+            Self::AskDeleteTasks { ids } => {
+                let name = ids.len().to_string();
+                ask_delete(client, Deleting::Tasks(ids), name)
+            }
             Self::Delete(id) => delete(client, id),
+            Self::DeleteMany(ids) => super::many::delete_many(client, ids),
             Self::AddComment {
                 id,
                 author,
@@ -527,7 +536,7 @@ fn reorder(client: &Client, id: TaskId, anchor: Anchor) -> Result<EffectResult> 
 fn revert(client: &Client, entry: Undo, last: bool) -> Result<EffectResult> {
     let task = reverted(client, &entry)?;
     Ok(EffectResult {
-        select: matches!(entry, Undo::Deleted { .. }).then_some(Select::Added(task.id)),
+        select: entry.deletes().then_some(Select::Added(task.id)),
         ..feedback(Feedback::Undone {
             what: entry,
             more: !last,
@@ -616,22 +625,7 @@ fn edit(client: &Client, id: TaskId, set: impl FnOnce(&mut TaskPatch)) -> Result
 /// ones are loaded here. A task is always asked about; a project with no task just goes, as
 /// there is nothing to lose.
 fn ask_delete(client: &Client, what: Deleting, name: String) -> Result<EffectResult> {
-    let total = |status| {
-        let filter = match what {
-            Deleting::Task(id) => TaskFilter {
-                parent_id: Some(id),
-                status,
-                ..Default::default()
-            },
-            Deleting::Project(id) => TaskFilter {
-                project_id: Some(id),
-                status,
-                ..Default::default()
-            },
-        };
-        client.count_tasks(&filter).map(|count| count.total)
-    };
-    let (open, completed) = (total(StatusFilter::Open)?, total(StatusFilter::Completed)?);
+    let (open, completed) = super::many::counted(client, &what)?;
     if let Deleting::Project(id) = what
         && open + completed == 0
     {

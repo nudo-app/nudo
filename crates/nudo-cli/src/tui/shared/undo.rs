@@ -55,6 +55,15 @@ pub enum Undo {
 }
 
 impl Undo {
+    /// Whether it brings back deleted tasks: a deletion, or several of them at once.
+    pub fn deletes(&self) -> bool {
+        match self {
+            Self::Deleted { .. } => true,
+            Self::Many(entries) => entries.iter().all(Self::deletes),
+            _ => false,
+        }
+    }
+
     /// The entry of changes made at once: none for none, the change itself for one.
     pub fn many(mut entries: Vec<Self>) -> Option<Self> {
         match entries.len() {

@@ -15,6 +15,8 @@ use crate::tui::shared::effect::MoveTo;
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::theme::Theme;
 use crate::tui::shared::undo::Undo;
+use crate::tui::update::delete_question;
+use nudo_core::model::NewTask;
 
 fn shift(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::SHIFT)
@@ -588,4 +590,201 @@ fn undo_of_one_task_moved_is_the_plain_entry() {
             project: s.project.id
         })
     );
+}
+
+/// `p` with the subtasks `s1`, `s2` and `s3`, then `q`, all due next week.
+fn with_subtasks() -> (Fixture, [TaskId; 3]) {
+    let mut f = fixture();
+    let n = f.nudo;
+    let p = task("p", n, Some("2026-10-24"), None);
+    let subtasks: Vec<Task> = ["s1", "s2", "s3"]
+        .into_iter()
+        .map(|title| task(title, n, Some("2026-10-24"), Some(p.id)))
+        .collect();
+    let ids: Vec<TaskId> = subtasks.iter().map(|t| t.id).collect();
+    let mut tasks = vec![p];
+    tasks.extend(subtasks);
+    in_order(&mut tasks);
+    set_tasks(&mut f.app, tasks);
+    (f, ids.try_into().unwrap())
+}
+
+#[test]
+fn delete_on_marked_subtasks_asks_once_with_the_count() {
+    let (mut f, [s1, s2, _]) = with_subtasks();
+    select(&mut f.app, s1);
+    shift_down(&mut f.app);
+    assert_eq!(f.app.marked(), [s1, s2]);
+
+    // A subtask has none of its own, so there is nothing to count: it asks at once.
+    assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
+    assert_eq!(
+        *f.app.modal(),
+        Modal::Confirm(delete_question::tasks(vec![s1, s2], 0, 0))
+    );
+    // The range waits for the answer, and goes with a yes.
+    assert_eq!(f.app.marked(), [s1, s2]);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('y'))),
+        Some(Effect::DeleteMany(vec![s1, s2]))
+    );
+    assert_eq!(f.app.marked(), []);
+}
+
+#[test]
+fn a_no_keeps_the_range_and_deletes_nothing() {
+    let (mut f, [s1, s2, _]) = with_subtasks();
+    select(&mut f.app, s1);
+    shift_down(&mut f.app);
+    f.app.handle_key(key(KeyCode::Backspace));
+    assert!(matches!(f.app.modal(), Modal::Confirm(_)));
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
+    assert_eq!(*f.app.modal(), Modal::None);
+    assert_eq!(f.app.marked(), [s1, s2]);
+}
+
+/// A server with the top-level tasks `a`, `b` and `c`; `a` has two open subtasks and `b` one
+/// open and one completed.
+fn parents() -> (super::undo::Server, [Task; 3]) {
+    let s = server();
+    let [a, b, c] = ["a", "b", "c"].map(|title| s.add(title));
+    let sub = |parent: &Task, title: &str| {
+        s.client
+            .add_task(&NewTask {
+                project_id: s.project.id,
+                parent_id: Some(parent.id),
+                title: title.into(),
+                ..Default::default()
+            })
+            .unwrap()
+    };
+    sub(&a, "a1");
+    sub(&a, "a2");
+    sub(&b, "b1");
+    let done = sub(&b, "b2");
+    s.client.complete(done.id, None).unwrap();
+    (s, [a, b, c])
+}
+
+/// An app over the server, in the view of all the tasks.
+fn in_all(s: &super::undo::Server) -> App {
+    let mut app = super::undo::session(s);
+    app.handle_key(key(KeyCode::Char('3')));
+    app
+}
+
+#[test]
+fn delete_on_marked_parents_asks_with_the_summed_subtasks() {
+    let (s, [a, b, _]) = parents();
+    let mut app = in_all(&s);
+    // The view lists the newest first: `b` and then `a`, with their subtasks unfolded in
+    // between, which the range skips.
+    select(&mut app, b.id);
+    shift_down(&mut app);
+    assert_eq!(app.marked(), [b.id, a.id]);
+
+    // The subtasks are counted on the server, which the key asks for.
+    let ids = vec![b.id, a.id];
+    let Some(effect) = app.handle_key(key(KeyCode::Delete)) else {
+        panic!("the subtasks are counted first")
+    };
+    assert_eq!(effect, Effect::AskDeleteTasks { ids: ids.clone() });
+    assert_eq!(*app.modal(), Modal::None);
+    super::undo::run(&s, &mut app, |_| effect);
+    assert_eq!(
+        *app.modal(),
+        Modal::Confirm(delete_question::tasks(ids.clone(), 3, 1))
+    );
+    assert_eq!(app.marked(), [b.id, a.id]);
+}
+
+/// What the worker counts under the tasks, open and completed.
+fn counts(s: &super::undo::Server, ids: &[TaskId]) -> (u64, u64) {
+    let result = Effect::AskDeleteTasks { ids: ids.to_vec() }
+        .run(&s.client)
+        .unwrap();
+    let confirm = result.confirm_delete.expect("a question to ask");
+    (confirm.open, confirm.completed)
+}
+
+#[test]
+fn deleting_a_range_deletes_each_in_order_and_one_u_restores_all() {
+    let (s, [a, b, c]) = parents();
+    let mut app = in_all(&s);
+    select(&mut app, c.id);
+    shift_down(&mut app);
+    shift_down(&mut app);
+    assert_eq!(app.marked(), [c.id, b.id, a.id]);
+
+    let ids = vec![c.id, b.id, a.id];
+    super::undo::run(&s, &mut app, |_| Effect::DeleteMany(ids.clone()));
+    for id in &ids {
+        assert_eq!(
+            s.client.task(&id.to_string()).unwrap_err().code(),
+            "not_found"
+        );
+    }
+    // One entry for the three, and the subtasks went with their parents.
+    assert_eq!(
+        app.session().undo(),
+        [Undo::Many(vec![
+            Undo::Deleted { id: c.id },
+            Undo::Deleted { id: b.id },
+            Undo::Deleted { id: a.id },
+        ])]
+    );
+    assert_eq!(
+        super::undo::status(&app),
+        ("Deleted 3 tasks, u to undo", false)
+    );
+    assert_eq!(titles(&app), [] as [&str; 0]);
+
+    // One `u` brings them back, with their subtasks, in the order they had, and the first
+    // is the selected one.
+    super::undo::press_u(&s, &mut app);
+    assert_eq!(app.session().undo(), []);
+    for id in &ids {
+        assert!(s.client.task(&id.to_string()).is_ok());
+    }
+    assert_eq!(
+        titles(&app),
+        ["c", "b", "  b1", "  b2", "a", "  a1", "  a2"]
+    );
+    assert_eq!(on(&app), "c");
+    assert_eq!(counts(&s, &ids), (3, 1));
+}
+
+#[test]
+fn a_failed_delete_stops_and_keeps_the_undo_of_the_ones_deleted() {
+    let s = server();
+    let (t0, t1, t2) = (s.add("t0"), s.add("t1"), s.add("t2"));
+    let gone = TaskId::now_v7();
+    let effect = Effect::DeleteMany(vec![t0.id, t1.id, gone, t2.id]);
+    let result = effect.clone().run(&s.client).unwrap();
+    let failed = result.failed.as_ref().expect("the delete failed");
+    assert_eq!(failed.code(), "not_found");
+    assert!(result.feedback.is_none());
+    assert_eq!(
+        result.undo,
+        Some(Undo::Many(vec![
+            Undo::Deleted { id: t0.id },
+            Undo::Deleted { id: t1.id },
+        ]))
+    );
+    // The ones before are deleted, and the one after it was not tried.
+    assert!(s.client.task(&t0.id.to_string()).is_err());
+    assert!(s.client.task(&t1.id.to_string()).is_err());
+    assert!(s.client.task(&t2.id.to_string()).is_ok());
+
+    // The app keeps the undo, tells why it stopped, and reloads what was done.
+    let mut f = fixture();
+    let pending = write::begin(&mut f.app, &effect);
+    let after = write::finish(&mut f.app, &pending, Ok(result), true);
+    assert!(after.is_some());
+    assert_eq!(f.app.session().undo().len(), 1);
+    assert!(f.app.chrome().status().unwrap().error);
+
+    // Nothing deleted: it fails as a single delete would, with nothing to undo.
+    let none = Effect::DeleteMany(vec![gone]);
+    assert_eq!(none.run(&s.client).unwrap_err().code(), "not_found");
 }

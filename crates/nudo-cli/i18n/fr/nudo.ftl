@@ -626,11 +626,19 @@ tui-task-done = Terminée : { $title }
 tui-task-reopened = Rouverte : { $title }
 tui-task-added = Ajoutée { $id }
 tui-task-moved = Déplacée vers { $project }
-tui-selection-count = { $count } tâches sélectionnées · m déplacer · esc annuler
+tui-selection-count = { $count } tâches sélectionnées · m déplacer · del supprimer · esc annuler
 tui-tasks-moved-many = { $count } tâches déplacées
 tui-task-nested = Désormais sous-tâche de « { $parent } »
 tui-task-unnested = Désormais une tâche de premier niveau
 tui-task-deleted = Supprimée
+tui-confirm-delete-tasks = Supprimer { $count } tâches ? y/n
+tui-confirm-delete-tasks-subtasks = Supprimer { $count } tâches et { $subtasks } ? y/n
+tui-tasks-subtasks =
+    { $total ->
+        [one] leur unique sous-tâche
+       *[other] leurs { $total } sous-tâches
+    } ({ $parts })
+tui-tasks-deleted-many = { $count } tâches supprimées
 tui-project-renamed = Renommé en { $name }
 tui-project-deleted = Supprimé { $name }
 tui-delete-dropped = Suppression de { $name } non lancée : appuyez de nouveau sur del

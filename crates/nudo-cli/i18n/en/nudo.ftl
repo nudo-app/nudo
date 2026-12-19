@@ -1180,7 +1180,7 @@ tui-task-added = Added { $id }
 # Footer notice after moving a task; `$project` is the destination project's name.
 tui-task-moved = Moved to { $project }
 # Footer while a range of tasks is marked; `$count` is how many. The keys are not translated.
-tui-selection-count = { $count } tasks selected · m move · esc clear
+tui-selection-count = { $count } tasks selected · m move · del delete · esc clear
 # Footer notice after moving a range of tasks; `$count` is how many.
 tui-tasks-moved-many = Moved { $count } tasks
 # Footer notice after making a task a subtask; `$parent` is the parent's title, in quotes.
@@ -1189,6 +1189,22 @@ tui-task-nested = Now a subtask of “{ $parent }”
 tui-task-unnested = Now a top-level task
 # Footer notice after deleting a task.
 tui-task-deleted = Deleted
+# Asked before deleting a range of marked tasks, with no subtasks to count; `$count` is
+# how many tasks.
+tui-confirm-delete-tasks = Delete { $count } tasks? y/n
+# The same question when they have subtasks; `$count` is how many tasks and `$subtasks` is
+# the `tui-tasks-subtasks` message.
+tui-confirm-delete-tasks-subtasks = Delete { $count } tasks and { $subtasks }? y/n
+# What goes with a range of tasks in the question above, e.g. `their 5 subtasks (2 open, 3
+# completed)`; `$parts` lists the counts as `tui-count-open` and `tui-count-completed`.
+# `$total` is how many subtasks they have.
+tui-tasks-subtasks =
+    their { $total } { $total ->
+        [one] subtask
+       *[other] subtasks
+    } ({ $parts })
+# Footer notice after deleting a range of tasks; `$count` is how many.
+tui-tasks-deleted-many = Deleted { $count } tasks
 # Footer notice after renaming a project; `$name` is the new name.
 tui-project-renamed = Renamed to { $name }
 # Footer notice after deleting a project; `$name` is its name.

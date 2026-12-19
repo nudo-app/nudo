@@ -634,11 +634,33 @@ tui-task-done = Выполнено: { $title }
 tui-task-reopened = Возобновлено: { $title }
 tui-task-added = Добавлено { $id }
 tui-task-moved = Перемещено в { $project }
-tui-selection-count = Выбрано задач: { $count } · m переместить · esc снять
+tui-selection-count = Выбрано задач: { $count } · m переместить · del удалить · esc снять
 tui-tasks-moved-many = Перемещено задач: { $count }
 tui-task-nested = Теперь подзадача «{ $parent }»
 tui-task-unnested = Теперь задача верхнего уровня
 tui-task-deleted = Удалено
+tui-confirm-delete-tasks =
+    Удалить { $count } { $count ->
+        [one] задачу
+        [few] задачи
+        [many] задач
+       *[other] задачи
+    }? y/n
+tui-confirm-delete-tasks-subtasks =
+    Удалить { $count } { $count ->
+        [one] задачу
+        [few] задачи
+        [many] задач
+       *[other] задачи
+    } и { $subtasks }? y/n
+tui-tasks-subtasks =
+    { $total ->
+        [one] их { $total } подзадачу
+        [few] их { $total } подзадачи
+        [many] их { $total } подзадач
+       *[other] их { $total } подзадачи
+    } ({ $parts })
+tui-tasks-deleted-many = Удалено задач: { $count }
 tui-project-renamed = Переименовано в { $name }
 tui-project-deleted = Удалён { $name }
 tui-delete-dropped = Удаление { $name } не начато: нажмите del ещё раз
