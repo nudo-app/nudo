@@ -1761,6 +1761,45 @@ async fn events_stream_task_changes() {
 }
 
 #[tokio::test]
+async fn an_event_carries_its_cursor_as_the_sse_id_and_in_its_data() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = res.into_body();
+
+    let first = add(&app, &project_id, "first", None).await;
+    let second = add(&app, &project_id, "second", None).await;
+
+    let mut cursors = Vec::new();
+    for title in ["first", "second"] {
+        let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
+            .await
+            .expect("an event within 2s")
+            .unwrap()
+            .unwrap();
+        let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+        let id = text
+            .lines()
+            .find_map(|line| line.strip_prefix("id: "))
+            .unwrap_or_else(|| panic!("an id line in {text}"));
+        let data = text
+            .lines()
+            .find_map(|line| line.strip_prefix("data: "))
+            .expect("a data line");
+        let envelope: nudod::EventEnvelope = serde_json::from_str(data).unwrap();
+        assert!(text.contains(&format!(r#""title":"{title}""#)), "{text}");
+        assert_eq!(envelope.cursor.as_deref(), Some(id), "{text}");
+        cursors.push(id.parse::<nudo_core::store::Cursor>().unwrap());
+    }
+    assert_eq!(cursors[1].seq, cursors[0].seq + 1);
+    assert_ne!(first["id"], second["id"]);
+}
+
+#[tokio::test]
 async fn deleting_a_project_removes_it_and_tells_subscribers() {
     let app = app(None);
     let project_id = project(&app).await;

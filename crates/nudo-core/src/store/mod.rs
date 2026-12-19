@@ -13,6 +13,7 @@ use std::path::Path;
 use chrono::NaiveDate;
 use rusqlite::{Connection, OpenFlags, Row, TransactionBehavior};
 
+pub use self::events::{Cursor, EVENT_LOG_MAX_AGE, EVENT_LOG_MAX_ROWS, InvalidCursor};
 pub use self::labels::LabelEdit;
 pub use self::links::Linked;
 pub use self::pairings::{NewPairing, PairedSession};
@@ -31,6 +32,7 @@ use crate::{Entity, Error, Result, TextField};
 mod comments;
 mod completions;
 mod dependencies;
+mod events;
 mod ids;
 mod labels;
 mod link_sync;
@@ -482,7 +484,7 @@ mod tests {
         let Err(Error::SchemaVersion { database, .. }) = Store::open_existing(&path) else {
             panic!("an older database was expected to be refused");
         };
-        assert_eq!(database, None);
+        assert_eq!(database, Some(1));
 
         conn.execute(
             "INSERT INTO refinery_schema_history VALUES (9999, 'future', '2026-01-01T00:00:00Z', '1')",

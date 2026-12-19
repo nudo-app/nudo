@@ -1,6 +1,6 @@
 # 0100. Adding a comment announces a `comment_added` event
 
-- Status: Accepted; amends [0030](0030-task-comments.md) and [0026](0026-full-reloads-with-sse-notices.md)
+- Status: Accepted; amends [0030](0030-task-comments.md) and [0026](0026-full-reloads-with-sse-notices.md); qualified by [2026-12-19-the-events-stream-resumes-from-a-log-in-the-store](2026-12-19-the-events-stream-resumes-from-a-log-in-the-store.md)
 - Date: 2026-12-09
 
 ## Context

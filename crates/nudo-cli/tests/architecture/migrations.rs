@@ -9,7 +9,10 @@ const MIGRATIONS_DIR: &str = "crates/nudo-core/migrations";
 
 /// Every applied migration and the [`fnv1a`] hash of its bytes. A new migration adds its
 /// line (the test prints it); a line never changes and is never removed.
-const MIGRATIONS: &[(&str, &str)] = &[("V1__init.sql", "c7db424a03d0d16b")];
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("V1__init.sql", "c7db424a03d0d16b"),
+    ("V2__events.sql", "4dc19e3c25ae2d91"),
+];
 
 /// FNV-1a, 64 bits, in hex, of `bytes` without `\r`, so that a checkout with CRLF line
 /// endings hashes the same. Not cryptographic: it catches edits, not attacks.

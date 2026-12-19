@@ -21,7 +21,7 @@ use nudo_core::api::{AddComment, EventEnvelope, SESSION_HEADER, SetStages, Updat
 use nudo_core::model::{
     Comment, CommentId, InitOutcome, LabelId, NewComment, Project, ProjectId, Task, TaskId,
 };
-use nudo_core::store::{Added, LabelEdit, StagesSet};
+use nudo_core::store::{Added, Cursor, LabelEdit, StagesSet};
 use uuid::Uuid;
 
 use crate::{AppState, Event};
@@ -342,9 +342,9 @@ impl Writer {
     /// `announce` makes of its result before the lock is released, so events go out in the
     /// order of their commits. A failed write sends nothing.
     ///
-    /// `write` and `announce` run in a single store transaction, and the events are sent
-    /// once it has committed. Whatever is logged with the events is committed or rolled
-    /// back with the write.
+    /// `write`, `announce` and the logging of the events (which gives each its cursor) run
+    /// in a single store transaction, and the events are sent once it has committed: the
+    /// log never has an event that was not written, nor lacks one that was sent.
     async fn write_announced<T, E: IntoIterator<Item = Event>>(
         &self,
         write: impl FnOnce(&mut Store) -> nudo_core::Result<T> + Send,
@@ -352,27 +352,30 @@ impl Writer {
     ) -> nudo_core::Result<T> {
         self.state
             .write_unannounced(|store| {
-                let (written, events) = store.immediate(|store| {
+                let (written, events, cursors) = store.immediate(|store| {
                     let written = write(store)?;
                     let events: Vec<Event> = announce(&written).into_iter().collect();
-                    Ok((written, events))
+                    let cursors = store.log_events(&events)?;
+                    Ok((written, events, cursors))
                 })?;
-                for event in events {
-                    self.emit(event);
+                for (event, cursor) in events.into_iter().zip(cursors) {
+                    self.emit(event, cursor);
                 }
                 Ok(written)
             })
             .await
     }
 
-    /// Sends `event` to every `/events` subscriber, with the session of the request. Only
+    /// Sends `event` to every `/events` subscriber, with the session of the request and its
+    /// cursor in the event log. Only
     /// [`Writer::write_announced`] calls it, under the store lock, so events leave the
     /// server only through here and in commit order. `broadcast::Sender::send` is
     /// synchronous and never touches the store, so holding the lock here can't deadlock.
-    fn emit(&self, event: Event) {
+    fn emit(&self, event: Event, cursor: Option<Cursor>) {
         let envelope = EventEnvelope {
             event,
             session_id: self.session,
+            cursor: cursor.map(|cursor| cursor.to_string()),
         };
         // No subscribers is not an error.
         let _ = self.state.events.send(envelope);

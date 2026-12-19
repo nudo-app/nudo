@@ -13,11 +13,15 @@ part 'event_envelope.freezed.dart';
 abstract class EventEnvelope with _$EventEnvelope {
   const EventEnvelope._();
 
-  const factory EventEnvelope({required Event event, String? sessionId}) = _EventEnvelope;
+  const factory EventEnvelope({required Event event, String? cursor, String? sessionId}) =
+      _EventEnvelope;
 
   /// Reads the event from the same map, which also carries the other keys.
-  factory EventEnvelope.fromJson(Map<String, dynamic> json) =>
-      EventEnvelope(event: Event.fromJson(json), sessionId: json['session_id'] as String?);
+  factory EventEnvelope.fromJson(Map<String, dynamic> json) => EventEnvelope(
+    event: Event.fromJson(json),
+    cursor: json['cursor'] as String?,
+    sessionId: json['session_id'] as String?,
+  );
 
-  Map<String, dynamic> toJson() => {...event.toJson(), 'session_id': ?sessionId};
+  Map<String, dynamic> toJson() => {...event.toJson(), 'cursor': ?cursor, 'session_id': ?sessionId};
 }

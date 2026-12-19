@@ -31,6 +31,12 @@ pub const CLIENT_HEADER: &str = "nudo-client";
 /// Lowercase, like [`CLIENT_HEADER`].
 pub const SESSION_HEADER: &str = "nudo-session-id";
 
+/// Response header of `GET /events` that says the server resumes a stream from the
+/// `Last-Event-ID` of the request (written `Nudo-Events-Resumable` in the docs). A server
+/// that does not send it keeps no log, and a client that reconnects must reload.
+/// Lowercase, like [`CLIENT_HEADER`].
+pub const RESUMABLE_HEADER: &str = "nudo-events-resumable";
+
 /// Answer of `GET /health`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
@@ -565,7 +571,7 @@ impl Event {
 /// ```
 ///
 /// An older client reads it as a plain [`Event`], which ignores the extra key; an older
-/// server's data reads as an envelope without a session.
+/// server's data reads as an envelope without a session or a cursor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct EventEnvelope {
@@ -573,6 +579,11 @@ pub struct EventEnvelope {
     pub event: Event,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<Uuid>,
+    /// Where the event is in the server's event log, `<seq>.<tag>`: what a client sends back
+    /// as `Last-Event-ID` to resume the stream after it. The same as the SSE `id:`. An event
+    /// that was not logged, such as `resync`, has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
 }
 
 impl From<Event> for EventEnvelope {
@@ -580,6 +591,7 @@ impl From<Event> for EventEnvelope {
         Self {
             event,
             session_id: None,
+            cursor: None,
         }
     }
 }
@@ -694,10 +706,15 @@ mod tests {
     #[test]
     fn envelopes_round_trip_with_and_without_a_session() {
         for event in events() {
-            for session_id in [None, Some(Uuid::now_v7())] {
+            for (session_id, cursor) in [
+                (None, None),
+                (Some(Uuid::now_v7()), None),
+                (Some(Uuid::now_v7()), Some("42.7".to_owned())),
+            ] {
                 let envelope = EventEnvelope {
                     event: event.clone(),
                     session_id,
+                    cursor,
                 };
                 let json = serde_json::to_value(&envelope).unwrap();
                 assert_eq!(json["type"], event.name());
@@ -713,15 +730,18 @@ mod tests {
         for event in events() {
             let plain = serde_json::to_value(&event).unwrap();
             let without = serde_json::to_value(EventEnvelope::from(event.clone())).unwrap();
-            assert_eq!(without, plain, "no session_id key without a session");
+            assert_eq!(without, plain, "no session_id or cursor key without them");
 
             let envelope = EventEnvelope {
                 event,
                 session_id: Some(session),
+                cursor: Some("42.7".to_owned()),
             };
             let mut with = serde_json::to_value(&envelope).unwrap();
             assert_eq!(with["session_id"], json!(session));
+            assert_eq!(with["cursor"], json!("42.7"));
             with.as_object_mut().unwrap().remove("session_id");
+            with.as_object_mut().unwrap().remove("cursor");
             assert_eq!(with, plain);
         }
     }
@@ -734,6 +754,7 @@ mod tests {
             let envelope = EventEnvelope {
                 event: event.clone(),
                 session_id: Some(session),
+                cursor: Some("42.7".to_owned()),
             };
             let new = serde_json::to_string(&envelope).unwrap();
             assert_eq!(serde_json::from_str::<Event>(&new).unwrap(), event);

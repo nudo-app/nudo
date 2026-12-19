@@ -612,6 +612,7 @@ mod tests {
         Box::new(EventEnvelope {
             event,
             session_id: Some(Uuid::now_v7()),
+            cursor: None,
         })
     }
 
