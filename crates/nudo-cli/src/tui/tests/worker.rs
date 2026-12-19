@@ -2014,7 +2014,9 @@ fn all_effects() -> Vec<Effect> {
             id,
             title: "x".into(),
         },
+        Effect::AskDeleteTasks { ids: vec![id] },
         Effect::Delete(id),
+        Effect::DeleteMany(vec![id]),
         Effect::AddComment {
             id,
             author: String::new(),
@@ -2103,7 +2105,9 @@ fn all_effects() -> Vec<Effect> {
             | Effect::SetLabels { .. }
             | Effect::EditTask { .. }
             | Effect::AskDeleteTask { .. }
+            | Effect::AskDeleteTasks { .. }
             | Effect::Delete(_)
+            | Effect::DeleteMany(_)
             | Effect::AddComment { .. }
             | Effect::EditComment { .. }
             | Effect::DeleteComment(_)
@@ -2138,6 +2142,7 @@ fn only_effects_that_change_something_write() {
             Effect::Reload
                 | Effect::EditInEditor(_)
                 | Effect::AskDeleteTask { .. }
+                | Effect::AskDeleteTasks { .. }
                 | Effect::AskLabels { .. }
                 | Effect::AskProjectLabels { .. }
                 | Effect::AskDeleteProject { .. }

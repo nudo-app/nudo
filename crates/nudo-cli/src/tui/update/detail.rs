@@ -17,9 +17,12 @@ use crate::tui::update::delete_question;
 /// comments, then scroll it.
 pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     let line = app.detail_scroll()?;
-    // As in the list, a range of subtasks lives while the keys that grow it and `m` follow
-    // one another; any other action ends it, and `esc` only that.
-    let ranging = matches!(action, Action::SelectDown | Action::SelectUp | Action::Move);
+    // As in the list, a range of subtasks lives while the keys that grow it, `m` and `del`
+    // follow one another; any other action ends it, and `esc` only that.
+    let ranging = matches!(
+        action,
+        Action::SelectDown | Action::SelectUp | Action::Move | Action::Delete
+    );
     if !ranging && app.clear_marked() && action == Action::Back {
         return None;
     }
@@ -29,6 +32,9 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     }
     if let_go_of_the_link(app, action) {
         return None;
+    }
+    if action == Action::Delete && !app.marked().is_empty() {
+        return super::marked::delete(app);
     }
     match action {
         Action::NextLink | Action::PrevLink => app.step_link(action == Action::NextLink),

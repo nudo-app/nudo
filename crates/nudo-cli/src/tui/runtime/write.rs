@@ -317,6 +317,7 @@ fn question(confirm: ConfirmDelete) -> Confirm<Effect> {
     } = confirm;
     match what {
         Deleting::Task(id) => delete_question::task(id, name, open, completed),
+        Deleting::Tasks(ids) => delete_question::tasks(ids, open, completed),
         Deleting::Project(id) => delete_question::project(id, name, open, completed),
     }
 }
@@ -376,6 +377,10 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::Nested(parent) => undoable(fl!("tui-task-nested", parent = parent.as_str())),
         Feedback::Unnested => undoable(fl!("tui-task-unnested")),
         Feedback::Deleted => undoable(fl!("tui-task-deleted")),
+        Feedback::DeletedMany(count) => undoable(fl!(
+            "tui-tasks-deleted-many",
+            count = i64::try_from(*count).unwrap_or(i64::MAX)
+        )),
         Feedback::Undone { what, more: false } => fl!("tui-undone", what = what.label()),
         Feedback::Undone { what, more: true } => fl!("tui-undone-more", what = what.label()),
         Feedback::ProjectRenamed(name) => fl!("tui-project-renamed", name = name.as_str()),
