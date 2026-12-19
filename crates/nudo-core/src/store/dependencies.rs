@@ -26,7 +26,7 @@ impl Store {
         if task == depends_on {
             return Err(Error::Invalid("a task cannot depend on itself".into()));
         }
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         if reaches(&tx, depends_on, task)? {
             return Err(Error::DependencyCycle { task, depends_on });
         }

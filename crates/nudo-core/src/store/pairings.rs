@@ -54,7 +54,7 @@ impl Store {
         let device_name = check_device_name(device_name)?;
         let expires_at = now + TimeDelta::minutes(PAIRING_CODE_MINUTES);
         let code = random_code();
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         tx.execute(
             "DELETE FROM pairings WHERE used_at IS NOT NULL OR expires_at <= ?1",
             [now],

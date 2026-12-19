@@ -254,7 +254,7 @@ impl Store {
                 moved: Vec::new(),
             });
         }
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         for id in &gone {
             if set.moves.contains_key(id) {
                 continue;

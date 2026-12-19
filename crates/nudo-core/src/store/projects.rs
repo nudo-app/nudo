@@ -75,7 +75,7 @@ impl Store {
     /// a deleted task this is for good: its key is free again, so a git repo gets a new,
     /// empty project the next time it is resolved. The inbox can't be deleted.
     pub fn delete_project(&mut self, id: ProjectId) -> Result<()> {
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         if get_project_in(&tx, id)?.kind == ProjectKind::Inbox {
             return Err(Error::Invalid("the inbox can't be deleted".into()));
         }

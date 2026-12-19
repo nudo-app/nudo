@@ -2,7 +2,7 @@
 //! restoring them. Their labels are read and written through `labels`.
 
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Timelike, Utc};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::labels::{carry_labels, clean_label_names, label_ids, labels_change, set_task_labels};
 use super::notes::{
@@ -116,7 +116,7 @@ impl Store {
         let now = Utc::now();
         check_due_time(new.due_date, new.due_time)?;
         check_stage(&self.conn, new.project_id, new.stage)?;
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         let position = next_position(&tx, new.project_id, new.parent_id)?;
         tx.execute(
             "INSERT INTO tasks (id, project_id, parent_id, title, notes_md, due_date, position,
@@ -318,7 +318,7 @@ impl Store {
         }
 
         let now = Utc::now();
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         if let Some(project) = target {
             move_to_project(&tx, id, project, now)?;
         }
@@ -445,7 +445,7 @@ impl Store {
             ));
         }
 
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         let mut siblings: Vec<(TaskId, f64)> = {
             let mut stmt = tx.prepare(
                 "SELECT id, position FROM tasks
@@ -649,7 +649,7 @@ fn patched_task(
 /// written when they change, so a patch that leaves them alone does not rebuild the
 /// search index.
 fn write_changed_fields(
-    tx: &Transaction,
+    tx: &Connection,
     id: TaskId,
     task: &Task,
     changed: &Changed,

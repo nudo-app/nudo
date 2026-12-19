@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 
 use chrono::{DateTime, Utc};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 
 use super::{Store, check_text, clean_author};
 use crate::model::{MAX_NOTES_CHARS, NotesVersion, Task, TaskId, notes_hash};
@@ -62,7 +62,7 @@ pub(super) const NOTES_VERSIONS_KEPT: u32 = 20;
 /// putting a version back. Numbers go up by one from the highest the task had, so a pruned
 /// number is never reused.
 pub(super) fn record_replaced_notes(
-    tx: &Transaction,
+    tx: &Connection,
     task: &Task,
     changed: bool,
     author: &str,

@@ -92,7 +92,7 @@ impl Store {
     /// Deletes a label and takes it off every task that has it, trashed ones too (ADR 0144).
     pub fn delete_label(&mut self, id: LabelId) -> Result<LabelEdit> {
         let label = self.label(id)?;
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         let ids = live_task_ids(&tx, id)?;
         tx.execute("DELETE FROM labels WHERE id = ?1", params![id])?;
         tx.commit()?;

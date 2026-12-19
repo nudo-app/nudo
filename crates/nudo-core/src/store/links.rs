@@ -57,7 +57,7 @@ impl Store {
         let item = parse_item_url(url, service.as_deref())?;
         let name = name.as_deref().map(clean_name).transpose()?;
         let project = self.live_task(task)?.project_id;
-        let tx = self.conn.transaction()?;
+        let tx = self.tx()?;
         let existing: Option<(LinkId, bool)> = tx
             .query_row(
                 "SELECT id, detached_at IS NOT NULL FROM task_links
