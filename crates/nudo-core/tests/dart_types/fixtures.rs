@@ -437,7 +437,7 @@ fn events() -> Vec<(String, Value)> {
     ];
     let mut out = Vec::new();
     for (name, body) in bodies {
-        let enveloped = merged(&body, &json!({ "session_id": session }));
+        let enveloped = merged(&body, &json!({ "session_id": session, "cursor": "42.7" }));
         out.push((format!("event_{name}"), exact::<Event>(body.clone())));
         out.push((
             format!("event_envelope_{name}"),
@@ -454,7 +454,10 @@ fn events() -> Vec<(String, Value)> {
         "unknown_event".to_string(),
         entry("Event", mystery.clone(), true),
     ));
-    let enveloped = merged(&mystery, &json!({ "session_id": session }));
+    let enveloped = merged(
+        &mystery,
+        &json!({ "session_id": session, "cursor": "42.7" }),
+    );
     out.push((
         "unknown_event_envelope".to_string(),
         entry("EventEnvelope", enveloped, true),

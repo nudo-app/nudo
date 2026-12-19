@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$EventEnvelope {
 
- Event get event; String? get sessionId;
+ Event get event; String? get cursor; String? get sessionId;
 /// Create a copy of EventEnvelope
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $EventEnvelopeCopyWith<EventEnvelope> get copyWith => _$EventEnvelopeCopyWithImp
 @override
 bool operator ==(Object other) {
   final _this = this as EventEnvelope;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is EventEnvelope&&(identical(other.event, _this.event) || other.event == _this.event)&&(identical(other.sessionId, _this.sessionId) || other.sessionId == _this.sessionId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is EventEnvelope&&(identical(other.event, _this.event) || other.event == _this.event)&&(identical(other.cursor, _this.cursor) || other.cursor == _this.cursor)&&(identical(other.sessionId, _this.sessionId) || other.sessionId == _this.sessionId));
 }
 
 
 @override
 int get hashCode {
   final _this = this as EventEnvelope;
-  return Object.hash(runtimeType,_this.event,_this.sessionId);
+  return Object.hash(runtimeType,_this.event,_this.cursor,_this.sessionId);
 }
 
 @override
 String toString() {
   final _this = this as EventEnvelope;
-  return 'EventEnvelope(event: ${_this.event}, sessionId: ${_this.sessionId})';
+  return 'EventEnvelope(event: ${_this.event}, cursor: ${_this.cursor}, sessionId: ${_this.sessionId})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $EventEnvelopeCopyWith<$Res>  {
   factory $EventEnvelopeCopyWith(EventEnvelope value, $Res Function(EventEnvelope) _then) = _$EventEnvelopeCopyWithImpl;
 @useResult
 $Res call({
- Event event, String? sessionId
+ Event event, String? cursor, String? sessionId
 });
 
 
@@ -68,10 +68,11 @@ class _$EventEnvelopeCopyWithImpl<$Res>
 
 /// Create a copy of EventEnvelope
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? event = null,Object? sessionId = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? event = null,Object? cursor = freezed,Object? sessionId = freezed,}) {
   return _then(EventEnvelope(
 event: null == event ? _self.event : event // ignore: cast_nullable_to_non_nullable
-as Event,sessionId: freezed == sessionId ? _self.sessionId : sessionId // ignore: cast_nullable_to_non_nullable
+as Event,cursor: freezed == cursor ? _self.cursor : cursor // ignore: cast_nullable_to_non_nullable
+as String?,sessionId: freezed == sessionId ? _self.sessionId : sessionId // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -166,10 +167,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Event event,  String? sessionId)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Event event,  String? cursor,  String? sessionId)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _EventEnvelope() when $default != null:
-return $default(_that.event,_that.sessionId);case _:
+return $default(_that.event,_that.cursor,_that.sessionId);case _:
   return orElse();
 
 }
@@ -187,10 +188,10 @@ return $default(_that.event,_that.sessionId);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Event event,  String? sessionId)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Event event,  String? cursor,  String? sessionId)  $default,) {final _that = this;
 switch (_that) {
 case _EventEnvelope():
-return $default(_that.event,_that.sessionId);case _:
+return $default(_that.event,_that.cursor,_that.sessionId);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -207,10 +208,10 @@ return $default(_that.event,_that.sessionId);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Event event,  String? sessionId)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Event event,  String? cursor,  String? sessionId)?  $default,) {final _that = this;
 switch (_that) {
 case _EventEnvelope() when $default != null:
-return $default(_that.event,_that.sessionId);case _:
+return $default(_that.event,_that.cursor,_that.sessionId);case _:
   return null;
 
 }
@@ -222,10 +223,11 @@ return $default(_that.event,_that.sessionId);case _:
 
 
 class _EventEnvelope extends EventEnvelope {
-  const _EventEnvelope({required this.event, this.sessionId}): super._();
+  const _EventEnvelope({required this.event, this.cursor, this.sessionId}): super._();
   
 
 @override final  Event event;
+@override final  String? cursor;
 @override final  String? sessionId;
 
 /// Create a copy of EventEnvelope
@@ -238,18 +240,18 @@ _$EventEnvelopeCopyWith<_EventEnvelope> get copyWith => __$EventEnvelopeCopyWith
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _EventEnvelope&&(identical(other.event, event) || other.event == event)&&(identical(other.sessionId, sessionId) || other.sessionId == sessionId));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _EventEnvelope&&(identical(other.event, event) || other.event == event)&&(identical(other.cursor, cursor) || other.cursor == cursor)&&(identical(other.sessionId, sessionId) || other.sessionId == sessionId));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,event,sessionId);
+    return Object.hash(runtimeType,event,cursor,sessionId);
 }
 
 @override
 String toString() {
-    return 'EventEnvelope(event: $event, sessionId: $sessionId)';
+    return 'EventEnvelope(event: $event, cursor: $cursor, sessionId: $sessionId)';
 }
 
 
@@ -260,7 +262,7 @@ abstract mixin class _$EventEnvelopeCopyWith<$Res> implements $EventEnvelopeCopy
   factory _$EventEnvelopeCopyWith(_EventEnvelope value, $Res Function(_EventEnvelope) _then) = __$EventEnvelopeCopyWithImpl;
 @override @useResult
 $Res call({
- Event event, String? sessionId
+ Event event, String? cursor, String? sessionId
 });
 
 
@@ -277,10 +279,11 @@ class __$EventEnvelopeCopyWithImpl<$Res>
 
 /// Create a copy of EventEnvelope
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? event = null,Object? sessionId = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? event = null,Object? cursor = freezed,Object? sessionId = freezed,}) {
   return _then(_EventEnvelope(
 event: null == event ? _self.event : event // ignore: cast_nullable_to_non_nullable
-as Event,sessionId: freezed == sessionId ? _self.sessionId : sessionId // ignore: cast_nullable_to_non_nullable
+as Event,cursor: freezed == cursor ? _self.cursor : cursor // ignore: cast_nullable_to_non_nullable
+as String?,sessionId: freezed == sessionId ? _self.sessionId : sessionId // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }

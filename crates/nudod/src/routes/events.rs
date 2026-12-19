@@ -1,7 +1,8 @@
 //! `GET /events`: the server-sent events stream of changes, which ends on shutdown, when
 //! the session that opened it is revoked, and, for a stream opened without a session, when
 //! the server starts requiring sessions (the first pairing). The `data` of each message is an
-//! [`EventEnvelope`], with the session of the write that caused it when that write sent one.
+//! [`EventEnvelope`], with the session of the write that caused it when that write sent one, and the
+//! cursor of the event in the log, which is also the SSE `id:`.
 
 use std::convert::Infallible;
 
@@ -61,13 +62,20 @@ pub(crate) async fn events(
     Sse::new(stream).keep_alive(sse::KeepAlive::default())
 }
 
-/// The SSE message for an envelope. Serialising one can't fail today; if it ever does, the
+/// The SSE message for an envelope, with its cursor as the `id:` when it has one. Serialising one can't fail today; if it ever does, the
 /// client gets a `resync` instead of a broken message, and the log gets the error.
 fn sse_event(envelope: &EventEnvelope) -> sse::Event {
     match serde_json::to_string(envelope) {
-        Ok(data) => sse::Event::default()
-            .event(envelope.event.name())
-            .data(data),
+        Ok(data) => {
+            let message = sse::Event::default()
+                .event(envelope.event.name())
+                .data(data);
+            // The `id:` is what a client sends back as `Last-Event-ID` to resume.
+            match &envelope.cursor {
+                Some(cursor) => message.id(cursor),
+                None => message,
+            }
+        }
         Err(err) => {
             tracing::error!("could not serialise an event, sending resync: {err}");
             let resync = EventEnvelope::from(Event::Resync);

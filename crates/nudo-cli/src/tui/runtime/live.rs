@@ -120,6 +120,7 @@ mod tests {
         let envelope = api::EventEnvelope {
             event: event.clone(),
             session_id: by,
+            cursor: None,
         };
         adapt(Feed::Event(Box::new(envelope)), own())
     }
@@ -259,6 +260,7 @@ mod tests {
         let own_event = api::EventEnvelope {
             event: api::Event::Resync,
             session_id: Some(own()),
+            cursor: None,
         };
         let own_event = serde_json::to_string(&own_event).unwrap();
         let body = format!("event: resync\ndata: {own_event}\n\nevent: resync\ndata: {{}}\n\n");

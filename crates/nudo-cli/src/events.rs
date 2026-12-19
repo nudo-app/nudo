@@ -511,6 +511,7 @@ mod tests {
         let sent = api::EventEnvelope {
             event: api::Event::Resync,
             session_id: session,
+            cursor: None,
         };
         let mut parser = Parser::default();
         assert_eq!(parser.line("event: resync"), None);

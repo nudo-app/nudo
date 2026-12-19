@@ -1,6 +1,6 @@
 # 0101. `nudo` follows `/events` through a shared reader
 
-- Status: Accepted; amends [0018](0018-shared-api-types-no-client-crate.md)
+- Status: Accepted; amends [0018](0018-shared-api-types-no-client-crate.md); amended by [2026-12-19-the-events-stream-resumes-from-a-log-in-the-store](2026-12-19-the-events-stream-resumes-from-a-log-in-the-store.md)
 - Date: 2026-12-09
 
 ## Context
