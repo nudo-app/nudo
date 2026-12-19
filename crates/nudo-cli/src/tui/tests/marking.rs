@@ -730,6 +730,17 @@ fn marked_subtasks_in_the_detail_are_one_block_of_equal_rows_and_the_bar_tells_t
         let line = screen.lines().nth(usize::from(y)).unwrap();
         assert!(!line.contains('╌'), "{line}");
     }
+    // The marked rows are coloured as the list's: the background alone, not the cursor's
+    // bold, and the half lines at the ends take the whole first column except next to the
+    // cursor, where they leave the bar's.
+    use ratatui::style::Modifier;
+    assert!(!buf[(x, first)].modifier.contains(Modifier::BOLD));
+    // (The frame fills the column of the half lines next to the bar's margin, whichever
+    // end holds the cursor, so no corner is notched.)
+    assert_eq!(buf[(x - 3, first - 1)].symbol(), "▄", "{screen}");
+    assert_eq!(buf[(x - 3, last + 1)].symbol(), "▀", "{screen}");
+    assert_eq!(buf[(x - 3, first - 1)].fg, selection, "{screen}");
+    assert_eq!(buf[(x - 4, first - 1)].symbol(), " ", "{screen}");
     // Only the cursor's row has the bar.
     let bar = |y: u16| (0..x).any(|column| matches!(buf[(column, y)].symbol(), "▌" | "▐"));
     assert!(

@@ -9,13 +9,13 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::add_row::{self, DraftLayout};
-use super::detail::{DetailLine, DetailPane, selected_line, selected_line_without_bar};
+use super::detail::{DetailLine, DetailPane, selected_line};
 use super::detail_labels::SubtaskPills;
 use super::detail_margin::{Edge, tab_edges};
 use super::detail_paint;
 use super::detail_section::{SECTION_LEAD, section_header};
 use super::footer_chips::Look;
-use super::panel::{dashed_rule, gap_owner, half_line};
+use super::panel::{dashed_rule, gap_owner};
 use super::pills::stage_in;
 use super::row_layout::{ids_width, row_marks};
 use super::task_row::{check_and_title, marks_style, title_spans};
@@ -130,8 +130,8 @@ impl DetailPane<'_> {
         // A line under the last one, always, so that highlighting it moves nothing below.
         if comfortable {
             let last = self.subtasks.last();
-            let below = if tinted(self.subtasks.len().checked_sub(1)) {
-                half_line(width, false, self.theme)
+            let below = if let Some(cursor) = self.tint_of(self.subtasks.len().checked_sub(1)) {
+                edge_line(width, (false, cursor), self.theme)
             } else {
                 Line::raw("")
             };
@@ -162,8 +162,8 @@ impl DetailPane<'_> {
             (Some(below), Some(above)) if !after_draft => {
                 solid_line(width, (above, below), self.theme)
             }
-            (Some(_), _) => half_line(width, true, self.theme),
-            (_, Some(_)) if !after_draft => half_line(width, false, self.theme),
+            (Some(cursor), _) => edge_line(width, (true, cursor), self.theme),
+            (_, Some(cursor)) if !after_draft => edge_line(width, (false, cursor), self.theme),
             _ if i == 0 && !after_draft => Line::raw(""),
             _ => dashed_rule(width, self.theme),
         }
@@ -350,7 +350,7 @@ impl DetailPane<'_> {
                 let line = if selected {
                     selected_line(line, width, self.theme)
                 } else if marked {
-                    selected_line_without_bar(line, width, self.theme)
+                    marked_line(line, width, self.theme)
                 } else {
                     line
                 };
@@ -358,6 +358,33 @@ impl DetailPane<'_> {
             })
             .collect()
     }
+}
+
+/// A line of a marked subtask that has no bar: the selection's background only, padded to
+/// the full width, as the list colours its marked rows.
+fn marked_line(line: Line<'static>, width: usize, theme: Theme) -> Line<'static> {
+    let pad = width.saturating_sub(line.width());
+    let mut line = line.style(Style::new().bg(theme.selection_bg()));
+    line.push_span(Span::raw(" ".repeat(pad)));
+    line
+}
+
+/// A line of which the selection takes the upper (`above`) or the lower half, at the end of
+/// a block of covered subtasks. The first column takes only the quarter next to the bar when
+/// the neighbour is the highlighted one (`cursor`), and the whole half otherwise, as the
+/// list's `first_cell` does.
+fn edge_line(width: usize, (above, cursor): (bool, bool), theme: Theme) -> Line<'static> {
+    let (quarter, half) = if above {
+        ("▗", "▄")
+    } else {
+        ("▝", "▀")
+    };
+    let style = Style::new().fg(theme.selection_bg());
+    let first = if cursor { quarter } else { half };
+    Line::from(vec![
+        Span::styled(first, style),
+        Span::styled(half.repeat(width.saturating_sub(1)), style),
+    ])
 }
 
 /// A whole line between two subtasks that the selection covers, `(above, below)` saying
