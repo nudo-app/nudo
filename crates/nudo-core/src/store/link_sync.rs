@@ -164,7 +164,9 @@ fn reopen(tx: &Connection, task: TaskId, now: DateTime<Utc>) -> Result<bool> {
         return Ok(false);
     }
     tx.execute(
-        "UPDATE tasks SET completed_at = NULL, completed_from = NULL, updated_at = ?2 WHERE id = ?1",
+        "UPDATE tasks SET completed_at = NULL, completed_from = NULL, completed_by = NULL,
+                updated_at = ?2
+         WHERE id = ?1",
         params![task, now],
     )?;
     tx.execute(

@@ -54,6 +54,8 @@ pub(in crate::tui) fn task(
         stage: None,
         completed_from: None,
         stage_entered_at: None,
+        created_by: None,
+        completed_by: None,
         id: TaskId::now_v7(),
         project_id: project,
         parent_id: parent,

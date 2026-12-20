@@ -12,6 +12,7 @@ use std::path::Path;
 
 use chrono::NaiveDate;
 use rusqlite::{Connection, OpenFlags, Row, TransactionBehavior};
+use uuid::Uuid;
 
 pub use self::access::Role;
 pub use self::events::{Cursor, EVENT_LOG_MAX_AGE, EVENT_LOG_MAX_ROWS, InvalidCursor, ReplayPage};
@@ -113,11 +114,11 @@ type SqlArgs = Vec<Box<dyn rusqlite::ToSql>>;
 /// Qualified with `t.`, so queries select them `FROM tasks t`.
 const TASK_COLS: &str = "t.id, t.project_id, t.parent_id, t.title, t.notes_md, t.due_date, \
                          t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at, t.due_time, t.stage, t.completed_from, \
-                         t.stage_entered_at";
+                         t.stage_entered_at, t.created_by, t.completed_by";
 
 /// How many columns [`TASK_COLS`] has: a query that selects something after them reads it at
 /// this index.
-const TASK_COL_COUNT: usize = 15;
+const TASK_COL_COUNT: usize = 17;
 
 /// The database. Its connection starts every `Connection::transaction` as `IMMEDIATE`
 /// (see [`Store::init`]), so a transaction that reads and then writes takes the write lock
@@ -198,6 +199,21 @@ impl Store {
     }
 }
 
+/// The user ID in column `index`, if it has one.
+pub(super) fn user_from_row(r: &Row, index: usize) -> rusqlite::Result<Option<Uuid>> {
+    r.get::<_, Option<String>>(index)?
+        .map(|text| {
+            Uuid::parse_str(&text).map_err(|e| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    index,
+                    rusqlite::types::Type::Text,
+                    Box::new(e),
+                )
+            })
+        })
+        .transpose()
+}
+
 fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
     Ok(Task {
         id: r.get(0)?,
@@ -215,6 +231,8 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
         stage: r.get(12)?,
         completed_from: r.get(13)?,
         stage_entered_at: r.get(14)?,
+        created_by: user_from_row(r, 15)?,
+        completed_by: user_from_row(r, 16)?,
         labels: Vec::new(),
         comments: Vec::new(),
         links: Vec::new(),
@@ -492,6 +510,45 @@ mod tests {
     }
 
     #[test]
+    fn v4_gives_the_work_that_exists_to_the_admin() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        Store::configure(&mut conn).unwrap();
+        super::embedded::migrations::runner()
+            .set_target(refinery::Target::Version(3))
+            .run(&mut conn)
+            .unwrap();
+        let admin: String = conn
+            .query_row("SELECT id FROM users WHERE is_admin = 1", [], |r| r.get(0))
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO projects (id, owner_id, key, name, kind, created_at, updated_at)
+                 VALUES ('p1', (SELECT id FROM users WHERE is_admin = 1), 'k', 'k', 'dir',
+                         '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z');
+             INSERT INTO tasks (id, project_id, title, position, created_at, updated_at, completed_at)
+                 VALUES ('open', 'p1', 'a', 1.0, '2026-02-02T00:00:00Z', '2026-02-02T00:00:00Z', NULL),
+                        ('done', 'p1', 'b', 2.0, '2026-02-02T00:00:00Z', '2026-02-02T00:00:00Z',
+                         '2026-02-03T00:00:00Z');
+             INSERT INTO comments (id, task_id, body_md, author, created_at)
+                 VALUES ('c1', 'open', 'hi', 'x', '2026-02-02T00:00:00Z');",
+        )
+        .unwrap();
+        super::embedded::migrations::runner()
+            .run(&mut conn)
+            .unwrap();
+
+        let by = |sql: &str| -> Option<String> { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        let admin = Some(admin);
+        assert_eq!(by("SELECT created_by FROM tasks WHERE id = 'open'"), admin);
+        assert_eq!(by("SELECT created_by FROM tasks WHERE id = 'done'"), admin);
+        assert_eq!(by("SELECT completed_by FROM tasks WHERE id = 'open'"), None);
+        assert_eq!(
+            by("SELECT completed_by FROM tasks WHERE id = 'done'"),
+            admin
+        );
+        assert_eq!(by("SELECT created_by FROM comments WHERE id = 'c1'"), admin);
+    }
+
+    #[test]
     fn v3_gives_every_project_to_the_admin() {
         let mut conn = v2_database();
         conn.execute_batch(
@@ -625,7 +682,7 @@ mod tests {
         let Err(Error::SchemaVersion { database, .. }) = Store::open_existing(&path) else {
             panic!("an older database was expected to be refused");
         };
-        assert_eq!(database, Some(2));
+        assert_eq!(database, Some(3));
 
         conn.execute(
             "INSERT INTO refinery_schema_history VALUES (9999, 'future', '2026-01-01T00:00:00Z', '1')",

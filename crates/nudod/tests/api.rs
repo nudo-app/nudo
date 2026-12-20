@@ -4963,3 +4963,37 @@ async fn editing_a_label_announces_its_tasks_and_a_change_of_nothing_announces_n
     let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["labels_changed"]);
 }
+
+#[tokio::test]
+async fn the_server_records_the_acting_user_on_what_it_writes() {
+    let app = app(None);
+    let project = project(&app).await;
+    let task = add(&app, &project, "authored", None).await;
+    let id = task["id"].as_str().unwrap();
+    let creator = task["created_by"]
+        .as_str()
+        .expect("a created task has a creator");
+    assert!(task["completed_by"].is_null());
+
+    let (status, comment) = call(
+        &app,
+        "POST",
+        &format!("/tasks/{id}/comments"),
+        Some(json!({ "body_md": "noted", "author": "someone" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(comment["created_by"], creator);
+    assert_eq!(comment["author"], "someone");
+
+    let (status, done) = call(&app, "POST", &format!("/tasks/{id}/complete"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        (&done["created_by"], &done["completed_by"]),
+        (&json!(creator), &json!(creator))
+    );
+
+    let (_, reopened) = call(&app, "POST", &format!("/tasks/{id}/uncomplete"), None).await;
+    assert!(reopened["completed_by"].is_null());
+    assert_eq!(reopened["created_by"], creator);
+}
