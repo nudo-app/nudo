@@ -119,27 +119,33 @@ impl Store {
         if get_project_in(&tx, id)?.kind == ProjectKind::Inbox {
             return Err(Error::Invalid("the inbox can't be deleted".into()));
         }
-        // A subtask is always in its parent's project, and foreign keys are checked at the
-        // end of the statement, so parents and subtasks can go in the same one.
-        // Their labels go with them, through the `task_labels` cascade.
-        tx.execute("DELETE FROM tasks WHERE project_id = ?1", params![id])?;
-        tx.execute("DELETE FROM labels WHERE project_id = ?1", params![id])?;
-        tx.execute(
-            "DELETE FROM project_stages WHERE project_id = ?1",
-            params![id],
-        )?;
-        tx.execute(
-            "DELETE FROM project_paths WHERE project_id = ?1",
-            params![id],
-        )?;
-        tx.execute(
-            "DELETE FROM project_keys WHERE project_id = ?1",
-            params![id],
-        )?;
-        tx.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
+        delete_project_rows(&tx, id)?;
         tx.commit()?;
         Ok(())
     }
+}
+
+/// Deletes the project `id` with everything that belongs to it.
+pub(super) fn delete_project_rows(conn: &Connection, id: ProjectId) -> Result<()> {
+    // A subtask is always in its parent's project, and foreign keys are checked at the
+    // end of the statement, so parents and subtasks can go in the same one.
+    // Their labels go with them, through the `task_labels` cascade.
+    conn.execute("DELETE FROM tasks WHERE project_id = ?1", params![id])?;
+    conn.execute("DELETE FROM labels WHERE project_id = ?1", params![id])?;
+    conn.execute(
+        "DELETE FROM project_stages WHERE project_id = ?1",
+        params![id],
+    )?;
+    conn.execute(
+        "DELETE FROM project_paths WHERE project_id = ?1",
+        params![id],
+    )?;
+    conn.execute(
+        "DELETE FROM project_keys WHERE project_id = ?1",
+        params![id],
+    )?;
+    conn.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
+    Ok(())
 }
 
 /// Creates a project owned by `owner`, who is its first member.

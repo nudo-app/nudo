@@ -4,7 +4,9 @@ use chrono::{DateTime, Utc};
 use rusqlite::params;
 
 use super::Store;
+use super::projects::delete_project_rows;
 use crate::Result;
+use crate::model::ProjectId;
 
 impl Store {
     /// Removes for good the tasks deleted before `before`. Returns how many were removed.
@@ -29,6 +31,31 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(purged)
+    }
+
+    /// Removes for good the projects of removed users that have no tasks left, the inbox
+    /// included. Returns how many were removed.
+    ///
+    /// Removing a user sends their private projects to the trash with their tasks, so a
+    /// project goes once the purge of tasks has taken the last of them. A project that still
+    /// has a member is never touched, though a removed user's can't have one.
+    pub fn purge_removed_users_projects(&mut self) -> Result<usize> {
+        let tx = self.tx()?;
+        let mut stmt = tx.prepare(
+            "SELECT p.id FROM projects p JOIN users u ON u.id = p.owner_id
+             WHERE u.removed_at IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.project_id = p.id)
+               AND NOT EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id)",
+        )?;
+        let ids = stmt
+            .query_map([], |r| r.get::<_, ProjectId>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        drop(stmt);
+        for id in &ids {
+            delete_project_rows(&tx, *id)?;
+        }
+        tx.commit()?;
+        Ok(ids.len())
     }
 
     /// Rebuilds the database file to give free pages back to the file system. In WAL mode
