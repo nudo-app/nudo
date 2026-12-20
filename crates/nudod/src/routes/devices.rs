@@ -83,9 +83,15 @@ pub(crate) async fn pair(
 ) -> ApiResult<impl IntoResponse> {
     let Some(paired) = state
         .write_unannounced(|store| {
-            let paired = store.redeem_pairing(&body.code, Utc::now())?;
+            let paired =
+                store.redeem_pairing_as(&body.code, body.device_name.as_deref(), Utc::now())?;
             if let Some(paired) = &paired {
                 state.cache_session(hash_token(&paired.token), paired.session.clone());
+                if paired.invited {
+                    // Under the store lock, as the rule of the function asks: no event
+                    // reaches the new user with a set that does not know them.
+                    state.membership_changed(paired.session.user_id);
+                }
             }
             Ok::<_, nudo_core::Error>(paired)
         })
@@ -95,7 +101,14 @@ pub(crate) async fn pair(
         return Err(ApiError::InvalidCode);
     };
     state.require_sessions();
-    tracing::info!("paired the device {:?}", paired.session.device_name);
+    if paired.invited {
+        tracing::info!(
+            "added the user of the device {:?}",
+            paired.session.device_name
+        );
+    } else {
+        tracing::info!("paired the device {:?}", paired.session.device_name);
+    }
     // The answer holds a token that is shown once: no cache may keep it.
     Ok((
         [(header::CACHE_CONTROL, "no-store")],

@@ -39,7 +39,7 @@ pub(crate) async fn shutdown(
 }
 
 /// What only the admin does: the server and its backups are the instance's, not a user's.
-fn require_admin(state: &AppState, actor: uuid::Uuid) -> ApiResult<()> {
+pub(crate) fn require_admin(state: &AppState, actor: uuid::Uuid) -> ApiResult<()> {
     if actor == state.admin() {
         Ok(())
     } else {

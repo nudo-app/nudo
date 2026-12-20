@@ -208,3 +208,74 @@ fn it_refuses_a_database_newer_than_itself() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("server's version"), "{stderr}");
 }
+
+fn user_add(db: &Path, token: Option<&str>, args: &[&str]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_nudod"));
+    command
+        .env_remove("NUDO_TOKEN")
+        .env_remove("NUDO_DB")
+        .arg("--db")
+        .arg(db)
+        .args(["user", "add"])
+        .args(args);
+    if let Some(token) = token {
+        command.env("NUDO_TOKEN", token);
+    }
+    command.output().unwrap()
+}
+
+#[test]
+fn user_add_prints_an_invitation_that_creates_the_user_when_redeemed() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    let out = user_add(
+        &db,
+        Some("secret"),
+        &["ana", "--url", "https://nudo.example"],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = stdout(&out);
+    assert!(text.contains("valid once for 24 hours"), "{text}");
+    let code = printed_code(&text);
+    assert!(
+        text.contains(&format!("nudo login https://nudo.example {code}")),
+        "{text}"
+    );
+    assert!(text.contains("QR code"), "{text}");
+
+    let mut store = Store::open(&db).unwrap();
+    assert_eq!(
+        store.users().unwrap().len(),
+        1,
+        "nobody exists until it is redeemed"
+    );
+    let paired = store.redeem_pairing(&code, Utc::now()).unwrap().unwrap();
+    assert!(paired.invited);
+    assert_eq!(paired.session.device_name, "ana");
+    let names: Vec<_> = store.users().unwrap().into_iter().map(|u| u.name).collect();
+    assert_eq!(names, ["admin", "ana"]);
+}
+
+#[test]
+fn user_add_refuses_a_taken_name_and_an_open_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    let out = user_add(&db, None, &["ana"]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("requires no session"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let out = user_add(&db, Some("secret"), &["Admin"]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("already exists"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

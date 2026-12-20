@@ -38,7 +38,8 @@ impl AppState {
     /// - [`AppState::purge_once`], which removes tasks that were announced when deleted;
     /// - the device routes (creating a pairing, redeeming one, revoking a device), which
     ///   announce nothing on `/events`: revoking ends the streams of the session through
-    ///   its own channel (see `AppState::revoke_device`).
+    ///   its own channel (see `AppState::revoke_device`);
+    /// - `POST /users/invitations`, which only writes a code: a user is born when it is redeemed.
     ///
     /// All of them wake the backup loop; [`AppState::write_unpublished_blocking`] does not.
     pub(crate) async fn write_unannounced<T>(

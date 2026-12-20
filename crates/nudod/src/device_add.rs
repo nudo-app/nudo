@@ -1,9 +1,10 @@
-//! `nudod device add`: a pairing code created in the database without starting the server.
+//! `nudod device add` and `nudod user add`: a pairing code or an invitation created in the
+//! database without starting the server.
 
 use nudo_core::Store;
-use nudo_core::api::{PAIRING_CODE_MINUTES, PairLink};
+use nudo_core::api::{INVITATION_CODE_HOURS, PAIRING_CODE_MINUTES, PairLink};
 
-use crate::cli::AddDevice;
+use crate::cli::{AddDevice, AddUser};
 
 /// `nudod device add`: creates a pairing code in the database at `db` and tells how to use
 /// it on `out`. `has_token` is whether this process has a `NUDO_TOKEN`.
@@ -16,8 +17,52 @@ pub(crate) fn device_add(
     add: &AddDevice,
     out: &mut impl std::io::Write,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let (mut store, url) = open_for_code(db, has_token, add.url.as_deref())?;
+    let pairing = store.create_pairing(&add.name, chrono::Utc::now())?;
+    show_code(
+        out,
+        &format!(
+            "Pairing code for {:?}, valid once for {PAIRING_CODE_MINUTES} minutes",
+            add.name.trim()
+        ),
+        url,
+        &pairing.code,
+    )
+}
+
+/// `nudod user add`: creates an invitation for a new user called `add.name` in the database
+/// at `db`, and tells how to redeem it on `out`. The user exists once someone redeems it. The
+/// same refusals as [`device_add`], and one more: a name a user already has.
+pub(crate) fn user_add(
+    db: &std::path::Path,
+    has_token: bool,
+    add: &AddUser,
+    out: &mut impl std::io::Write,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let (mut store, url) = open_for_code(db, has_token, add.url.as_deref())?;
+    let invitation = store
+        .create_invitation(&add.name, chrono::Utc::now())
+        .map_err(|e| e.to_string())?;
+    show_code(
+        out,
+        &format!(
+            "Invitation for the user {:?}, valid once for {INVITATION_CODE_HOURS} hours",
+            add.name.trim()
+        ),
+        url,
+        &invitation.code,
+    )
+}
+
+/// The database at `db`, open, and `url` as `nudo login` takes it, for a command that
+/// creates a code.
+fn open_for_code<'a>(
+    db: &std::path::Path,
+    has_token: bool,
+    url: Option<&'a str>,
+) -> Result<(Store, Option<&'a str>), Box<dyn std::error::Error>> {
     // Checked first: a code must not be created for a URL that is then refused.
-    let url = add.url.as_deref().map(public_url).transpose()?;
+    let url = url.map(public_url).transpose()?;
     // A mistyped path would create an empty database and print a code no server accepts.
     if !db.is_file() {
         return Err(format!(
@@ -26,7 +71,7 @@ pub(crate) fn device_add(
         )
         .into());
     }
-    let mut store = Store::open_existing(db).map_err(|e| open_failure(db, &e))?;
+    let store = Store::open_existing(db).map_err(|e| open_failure(db, &e))?;
     if !has_token && store.session_count()? == 0 {
         return Err(
             "this server requires no session (no NUDO_TOKEN and no devices), so there \
@@ -34,18 +79,23 @@ pub(crate) fn device_add(
                 .into(),
         );
     }
-    let pairing = store.create_pairing(&add.name, chrono::Utc::now())?;
+    Ok((store, url))
+}
+
+/// Says how to use `code`, with its QR when the address is known.
+fn show_code(
+    out: &mut impl std::io::Write,
+    title: &str,
+    url: Option<&str>,
+    code: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     let server = url.unwrap_or("<server-url>");
     writeln!(
         out,
-        "Pairing code for {:?}, valid once for {PAIRING_CODE_MINUTES} minutes:\n\n    {}\n\n\
-         On the new device, run:\n\n    nudo login {server} {}",
-        add.name.trim(),
-        pairing.code,
-        pairing.code,
+        "{title}:\n\n    {code}\n\nOn the new device, run:\n\n    nudo login {server} {code}"
     )?;
     if let Some(url) = url {
-        let link = PairLink::new(url, &pairing.code).to_uri();
+        let link = PairLink::new(url, code).to_uri();
         if let Some(qr) = qr(&link) {
             writeln!(out, "\nOr scan this QR code with the nudo app:\n\n{qr}")?;
         }
