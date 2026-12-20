@@ -138,6 +138,8 @@ fn seeded_task(i: usize) -> Task {
         stage: None,
         completed_from: None,
         stage_entered_at: None,
+        created_by: None,
+        completed_by: None,
         id: task_id(i),
         project_id: project,
         parent_id: (i % 10 == 9).then(|| task_id(i - 7)),

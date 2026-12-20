@@ -154,6 +154,8 @@ mod tests {
             stage: None,
             completed_from: None,
             stage_entered_at: None,
+            created_by: None,
+            completed_by: None,
             id: TaskId::from_uuid(Uuid::from_u128(1)),
             project_id: ProjectId::from_uuid(Uuid::from_u128(2)),
             parent_id: None,

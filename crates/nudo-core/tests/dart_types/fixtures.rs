@@ -90,7 +90,7 @@ fn comment() -> Value {
     json!({
         "id": id(3), "short_id": short(3), "task_id": id(10), "body_md": "Seen **twice**",
         "author": "Opus 5.5", "created_at": T1, "kind": "question", "options": ["yes", "no"],
-        "reply_to": id(5), "withdrawn_at": T1,
+        "reply_to": id(5), "withdrawn_at": T1, "created_by": id(7),
     })
 }
 
@@ -123,7 +123,7 @@ fn bare_task() -> Value {
     json!({
         "id": id(10), "short_id": short(10), "project_id": id(1), "parent_id": null,
         "title": "Write it", "notes_md": "", "notes_hash": notes_hash(""),"due_date": null, "due_time": null,
-        "stage": null, "completed_from": null, "stage_entered_at": null, "completed_at": null, "position": 1.0, "created_at": T0, "updated_at": T0,
+        "stage": null, "completed_from": null, "stage_entered_at": null, "created_by": null, "completed_by": null, "completed_at": null, "position": 1.0, "created_at": T0, "updated_at": T0,
         "deleted_at": null, "labels": [], "comments": [], "links": [], "depends_on": [],
         "blocks": [], "blocked": false,
     })
@@ -134,7 +134,7 @@ fn full_task() -> Value {
         "id": id(11), "short_id": short(11), "project_id": id(1), "parent_id": id(10),
         "title": "Ship it", "notes_md": "- one\n- two",
         "notes_hash": notes_hash("- one\n- two"),"due_date": "2026-12-01",
-        "due_time": "09:30:00", "stage": "on-review", "completed_from": "ci", "stage_entered_at": T1, "completed_at": T1, "position": 2.5, "created_at": T0,
+        "due_time": "09:30:00", "stage": "on-review", "completed_from": "ci", "stage_entered_at": T1, "created_by": id(7), "completed_by": id(8), "completed_at": T1, "position": 2.5, "created_at": T0,
         "updated_at": T1, "deleted_at": T1, "labels": [label()], "comments": [comment()],
         "links": [link("pull_request", "merged")], "depends_on": [task_ref(12, &json!(null))],
         "blocks": [task_ref(13, &json!(T1))], "blocked": false,
