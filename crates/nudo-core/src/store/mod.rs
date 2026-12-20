@@ -53,6 +53,7 @@ mod stages;
 mod task_queries;
 mod tasks;
 mod tx;
+mod users;
 
 mod embedded {
     refinery::embed_migrations!("migrations");

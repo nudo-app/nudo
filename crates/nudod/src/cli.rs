@@ -99,6 +99,31 @@ enum ServerCommand {
         #[command(subcommand)]
         command: DeviceCommand,
     },
+    /// Manage the users of this server.
+    User {
+        #[command(subcommand)]
+        command: UserCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum UserCommand {
+    /// Create a single-use invitation for a new user, from the machine the database is on.
+    ///
+    /// Like `device add`, it needs no session. The user exists once someone redeems the code
+    /// within 24 hours; until then a new invitation for the same name replaces it.
+    Add(AddUser),
+}
+
+#[derive(ClapArgs)]
+pub(crate) struct AddUser {
+    /// What the new user will be called.
+    pub(crate) name: String,
+
+    /// The address the new user reaches this server at, to print the exact command to run
+    /// there.
+    #[arg(long, value_name = "URL")]
+    pub(crate) url: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -179,13 +204,18 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_ansi(std::io::stdout().is_terminal())
         .init();
     let args = Args::parse();
-    if let Some(ServerCommand::Device {
-        command: DeviceCommand::Add(add),
-    }) = &args.command
-    {
+    if let Some(command) = &args.command {
         let db = resolve_db(&args)?;
         let has_token = args.token.as_deref().is_some_and(|t| !t.is_empty());
-        return crate::device_add::device_add(&db, has_token, add, &mut std::io::stdout().lock());
+        let out = &mut std::io::stdout().lock();
+        return match command {
+            ServerCommand::Device {
+                command: DeviceCommand::Add(add),
+            } => crate::device_add::device_add(&db, has_token, add, out),
+            ServerCommand::User {
+                command: UserCommand::Add(add),
+            } => crate::device_add::user_add(&db, has_token, add, out),
+        };
     }
     if args.health_check {
         let mut addr = listen_addr(&args.listen)?;
@@ -639,6 +669,20 @@ mod tests {
         assert_eq!(add.name, "phone");
         assert_eq!(add.url.as_deref(), Some("https://x"));
         assert!(Args::try_parse_from(["nudod"]).unwrap().command.is_none());
+    }
+
+    #[test]
+    fn user_add_parses_a_name_and_an_optional_url() {
+        let args =
+            Args::try_parse_from(["nudod", "user", "add", "ana", "--url", "https://x"]).unwrap();
+        let Some(ServerCommand::User {
+            command: UserCommand::Add(add),
+        }) = args.command
+        else {
+            panic!("a user command was expected");
+        };
+        assert_eq!(add.name, "ana");
+        assert_eq!(add.url.as_deref(), Some("https://x"));
     }
 
     #[test]

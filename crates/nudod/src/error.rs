@@ -117,6 +117,7 @@ fn core_parts(err: &Error) -> Parts {
         | Error::PathTaken { .. }
         | Error::ProjectExists { .. }
         | Error::LabelExists { .. }
+        | Error::UserNameTaken { .. }
         | Error::DependencyCycle { .. }
         | Error::OpenQuestions { .. }
         | Error::StageInUse { .. }
@@ -307,6 +308,7 @@ mod tests {
             Error::PathTaken { .. } => (StatusCode::CONFLICT, "path_taken"),
             Error::ProjectExists { .. } => (StatusCode::CONFLICT, "project_exists"),
             Error::LabelExists { .. } => (StatusCode::CONFLICT, "label_exists"),
+            Error::UserNameTaken { .. } => (StatusCode::CONFLICT, "name_taken"),
             Error::DependencyCycle { .. } => (StatusCode::CONFLICT, "dependency_cycle"),
             Error::OpenQuestions { .. } => (StatusCode::CONFLICT, "open_questions"),
             Error::StageInUse { .. } => (StatusCode::CONFLICT, "stage_in_use"),
@@ -355,6 +357,7 @@ mod tests {
                 name: "n".into(),
             },
             Error::LabelExists { name: "n".into() },
+            Error::UserNameTaken { name: "n".into() },
             Error::DependencyCycle {
                 task: TaskId::now_v7(),
                 depends_on: TaskId::now_v7(),

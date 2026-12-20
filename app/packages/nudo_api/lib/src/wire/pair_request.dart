@@ -12,6 +12,10 @@ abstract class PairRequest with _$PairRequest {
   const factory PairRequest({
     /// As typed: it is normalised before it is looked up.
     required String code,
+
+    /// What the first device of an invited user is called; their name when absent. A code for
+    /// a device has its name already, and ignores this.
+    @JsonKey(name: 'device_name', includeIfNull: false) String? deviceName,
   }) = _PairRequest;
 
   factory PairRequest.fromJson(Map<String, dynamic> json) => _$PairRequestFromJson(json);

@@ -5,10 +5,10 @@ use std::collections::BTreeSet;
 
 use nudo_core::api::{
     AddComment, AddDependency, AddLink, CompletionHistory, CompletionSlot, CompletionsQuery,
-    CreatePairing, Device, EditComment, ErrorBody, Event, EventEnvelope, Health, LabelsQuery,
-    LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
+    CreateInvitation, CreatePairing, Device, EditComment, ErrorBody, Event, EventEnvelope, Health,
+    LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
     ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
-    ResolveRequest, SearchQuery, SetStages, UpdateLabel,
+    ResolveRequest, SearchQuery, SetStages, UpdateLabel, User,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -142,6 +142,8 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<CreatePairing>(json!({ "device_name": "phone" })),
         from_json::<Pairing>(json!({ "code": "ABCD-EFGH", "expires_at": time })),
         from_json::<PairRequest>(json!({ "code": "ABCD-EFGH" })),
+        from_json::<CreateInvitation>(json!({ "name": "ana" })),
+        from_json::<User>(json!({ "id": id, "name": "ana" })),
         from_json::<Paired>(json!({ "token": "nudo_x", "device": "phone" })),
         from_json::<Device>(json!({ "id": id, "device_name": "phone", "created_at": time })),
         from_query::<LinkQuery>("url=https%3A%2F%2Fgithub.com%2Fo%2Fr%2Fissues%2F1"),

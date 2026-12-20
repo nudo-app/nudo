@@ -333,6 +333,12 @@ cli-device-revoked-as-named = Revoked device { $id }
 cli-device-revoked-current = This was the device you are using. To get access again, create a code on the server with `nudod device add` and pair this device.
 # `nudo device add`: `$name` is the device name and `$when` the local date and time the code stops working.
 cli-pairing-code = Pairing code for { $name }, valid once until { $when }:
+# `nudo user invite`: `$name` is the name of the new user and `$when` the local date and time the code stops working.
+cli-invitation-code = Invitation for { $name }, valid once until { $when }:
+# `nudo user ls`: the mark on the admin.
+cli-user-admin = admin
+# `nudo device ls` on a server with several users: heads the list; `$name` is the user of the session that asks.
+cli-devices-of = Sessions of { $name }:
 # `nudo device add`: heading of the command to type on the new device, printed on the next
 # line.
 cli-pairing-login = On the new device, run:

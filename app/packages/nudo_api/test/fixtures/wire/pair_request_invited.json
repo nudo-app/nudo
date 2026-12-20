@@ -1,0 +1,8 @@
+{
+  "json": {
+    "code": "ABCD-EFGH",
+    "device_name": "Ana's phone"
+  },
+  "type": "PairRequest",
+  "unknown": false
+}

@@ -60,7 +60,7 @@ fn world() -> World {
     }
 }
 
-/// Adds a second user straight to the database: nothing in the API creates one yet.
+/// Adds a second user straight to the database, with an id the test knows.
 fn insert_user(path: &Path, id: Uuid) {
     let conn = rusqlite::Connection::open(path).unwrap();
     conn.execute(

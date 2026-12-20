@@ -179,6 +179,7 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Remote(args)) => ctx.remote(args),
         Some(Command::Dep(args)) => ctx.dep(args),
         Some(Command::Device(args)) => ctx.device(args),
+        Some(Command::User(args)) => ctx.user(args),
         Some(Command::Watch(args)) => ctx.watch(args, config),
     }
 }

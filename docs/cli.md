@@ -93,6 +93,8 @@ nudo device add laptop                           # a single-use code, as text an
 nudo login https://nudo.example/nudo ABCD-EFGH   # on the new device: pair it with the server (asks for the code if it is missing); saves `server` and the token in that URL's `[[remote]]` entry
 nudo device ls                                   # the devices with access to the server
 nudo device revoke <name or id>                  # cut a device off at once
+nudo user invite ana                             # admin only: a single-use code, good for 24 hours, as text and as a QR, that creates the user `ana` when it is redeemed with `nudo login` or the app
+nudo user ls                                     # the users of the server, the admin first
 ```
 
 ## Settings, themes and the TUI

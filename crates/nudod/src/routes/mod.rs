@@ -10,3 +10,4 @@ pub(crate) mod links;
 pub(crate) mod projects;
 pub(crate) mod server;
 pub(crate) mod tasks;
+pub(crate) mod users;

@@ -10,10 +10,10 @@ use chrono::{DateTime, NaiveDate, Utc};
 use nudo_core::api::{
     API_VERSION_LABEL_EDIT, API_VERSION_NOTES_EXTEND, API_VERSION_NOTES_HISTORY,
     API_VERSION_NOTES_PRECONDITION, API_VERSION_QUESTIONS, AddComment, AddDependency, AddLink,
-    CompletionHistory, CompletionsQuery, CreatePairing, Device, EditComment, Health, LabelsQuery,
-    LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
-    ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
-    ResolveRequest, SearchQuery, SetStages, UpdateLabel,
+    CompletionHistory, CompletionsQuery, CreateInvitation, CreatePairing, Device, EditComment,
+    Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired,
+    Pairing, ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest,
+    ReorderRequest, ResolveRequest, SearchQuery, SetStages, UpdateLabel, User,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -535,6 +535,28 @@ impl Client {
         self.delete(&format!("/devices/{}", path_segment(device)))
     }
 
+    /// The user of the session that asks: the admin on a server that requires no session.
+    pub fn me(&self) -> Result<User> {
+        self.get("/me")
+    }
+
+    /// Every user of the server who is not removed, the admin first.
+    pub fn users(&self) -> Result<Vec<User>> {
+        self.get("/users")
+    }
+
+    /// A single-use code, good for 24 hours, that creates the user `name` when it is
+    /// redeemed. Only the admin: 403 `forbidden` for another user and 403 `auth_disabled`
+    /// from a server that requires no session; 409 `name_taken` if a user has the name.
+    pub fn invite_user(&self, name: &str) -> Result<Pairing> {
+        self.post(
+            "/users/invitations",
+            &CreateInvitation {
+                name: name.to_string(),
+            },
+        )
+    }
+
     /// A single-use code that pairs a new device called `device_name`. Needs a session:
     /// 403 `auth_disabled` from a server that requires none.
     pub fn create_pairing(&self, device_name: &str) -> Result<Pairing> {
@@ -547,12 +569,16 @@ impl Client {
     }
 
     /// Redeems a pairing code, which needs no session, for the token of a new device's
-    /// session. 400 `invalid_code` for a code that is wrong, expired or used.
-    pub fn pair(&self, code: &str) -> Result<Paired> {
+    /// session. 400 `invalid_code` for a code that is wrong, expired or used. The code of an
+    /// invitation creates its user, and `device_name` is what their first device is called
+    /// (their name when `None`); a code for a device has its name already. 409 `name_taken`
+    /// if the invited name was taken since.
+    pub fn pair(&self, code: &str, device_name: Option<&str>) -> Result<Paired> {
         self.post(
             "/pair",
             &PairRequest {
                 code: code.to_string(),
+                device_name: device_name.map(str::to_string),
             },
         )
     }

@@ -3,7 +3,9 @@
 //! lists the devices that are not revoked and `revoke` cuts one off.
 
 use chrono::{DateTime, Local, Utc};
-use nudo_core::api::{API_VERSION_DEVICES, Device, PairLink, normalize_pairing_code};
+use nudo_core::api::{
+    API_VERSION_DEVICES, API_VERSION_USERS, Device, PairLink, normalize_pairing_code,
+};
 use nudo_core::model::SHORT_ID_LEN;
 use nudo_core::text::escape_line;
 use serde::Serialize;
@@ -70,7 +72,31 @@ impl Ctx<'_> {
 
     fn device_ls(&self) -> Result<()> {
         let devices = self.client.devices()?;
-        self.emit(&devices, || device_list(&devices, &self.style))
+        // With more than one user on the server, say whose sessions these are.
+        let owner = self.session_owner();
+        self.emit(&devices, || {
+            let list = device_list(&devices, &self.style);
+            match &owner {
+                Some(name) => format!(
+                    "{}\n{list}",
+                    self.style.dim(&fl!(
+                        "cli-devices-of",
+                        name = escape_line(name).into_owned()
+                    ))
+                ),
+                None => list,
+            }
+        })
+    }
+
+    /// The name of the user of this client's session, when the server has several users.
+    /// `None` on a server with one, which is how it has always been, and on one that does not
+    /// know users.
+    fn session_owner(&self) -> Option<String> {
+        self.client.require_api_version(API_VERSION_USERS).ok()?;
+        (self.client.users().ok()?.len() > 1)
+            .then(|| self.client.me().ok().map(|me| me.name))
+            .flatten()
     }
 
     fn device_revoke(&self, reference: &str) -> Result<()> {
@@ -94,18 +120,31 @@ impl Ctx<'_> {
 /// `nudo device add`: the code, the line to run on the new device and the QR code of the
 /// link, or why there is none: a server on loopback cannot be reached from another device.
 fn pairing_text(pairing: &PairingOutput, server: &str, style: &Style) -> String {
-    let mut out = fl!(
+    let headline = fl!(
         "cli-pairing-code",
         name = escape_line(&pairing.device_name).into_owned(),
         when = when(pairing.expires_at)
     );
-    out.push_str(&format!("\n\n    {}\n\n", style.bold(&pairing.code)));
+    code_text(headline, &pairing.code, &pairing.link, server, style)
+}
+
+/// What `nudo device add` and `nudo user invite` print about a code: `headline`, the code,
+/// the line to run on the new device and the QR code of `link`, or why there is none.
+pub(super) fn code_text(
+    headline: String,
+    code: &str,
+    link: &str,
+    server: &str,
+    style: &Style,
+) -> String {
+    let mut out = headline;
+    out.push_str(&format!("\n\n    {}\n\n", style.bold(code)));
     out.push_str(&fl!("cli-pairing-login"));
-    let code = normalize_pairing_code(&pairing.code);
+    let code = normalize_pairing_code(code);
     out.push_str(&format!("\n\n    nudo login {server} {code}\n\n"));
     if is_loopback(server) {
         out.push_str(&fl!("cli-pairing-loopback", server = server));
-    } else if let Some(qr) = qr::render(&pairing.link) {
+    } else if let Some(qr) = qr::render(link) {
         out.push_str(&fl!("cli-pairing-scan"));
         out.push_str("\n\n");
         out.push_str(qr.trim_end());
@@ -235,7 +274,7 @@ fn device_table(devices: &[&Device], style: &Style) -> String {
     table.render()
 }
 
-fn when(at: DateTime<Utc>) -> String {
+pub(super) fn when(at: DateTime<Utc>) -> String {
     at.with_timezone(&Local)
         .format("%Y-%m-%d %H:%M")
         .to_string()

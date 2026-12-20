@@ -81,7 +81,7 @@ use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::compression::CompressionLayer;
 
 use crate::routes::{
-    comments, dependencies, devices, events, labels, links, projects, server, tasks,
+    comments, dependencies, devices, events, labels, links, projects, server, tasks, users,
 };
 
 #[derive(Clone)]
@@ -309,6 +309,9 @@ pub fn router(state: AppState) -> Router {
         .route("/devices", get(devices::list_devices))
         .route("/devices/{id}", delete(devices::revoke_device))
         .route("/devices/pairings", post(devices::create_pairing))
+        .route("/me", get(users::me))
+        .route("/users", get(users::list_users))
+        .route("/users/invitations", post(users::invite_user))
         .route("/shutdown", post(server::shutdown))
         .route(
             "/backup",
