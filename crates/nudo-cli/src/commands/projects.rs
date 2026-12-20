@@ -446,7 +446,11 @@ impl Ctx<'_> {
 }
 
 /// Asks `question` on `out` and reads one line of `input`: only `y` or `yes` is a yes.
-fn confirm(input: &mut impl BufRead, out: &mut impl Write, question: &str) -> Result<bool> {
+pub(super) fn confirm(
+    input: &mut impl BufRead,
+    out: &mut impl Write,
+    question: &str,
+) -> Result<bool> {
     let io = |e: io::Error| Error::Io(e.to_string());
     write!(out, "{question} ").map_err(io)?;
     out.flush().map_err(io)?;

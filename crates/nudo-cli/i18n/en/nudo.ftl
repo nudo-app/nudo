@@ -377,6 +377,11 @@ cli-not-running = nudod is not running at { $server }
 cli-usage-all-alone = --all goes alone or with `tui`; for a listing use `nudo ls --all`
 # Error of `--dir`: `$path` is the directory given, which is in no project.
 cli-no-project-at = no project at '{ $path }'
+# Asked on stderr before the TUI opens in a plain directory that is in no project; `$path` is that
+# directory. The answers taken are `y` and `yes` in every language, so `[y/N]` stays.
+cli-offer-init =
+    There is no project in { $path }.
+    Create a project in this folder? [y/N]
 ## Errors nudod reports by code
 # Same wording as nudod's English text. `$what` is the missing thing, such as `task 1a2b`.
 error-not-found = not found: { $what }

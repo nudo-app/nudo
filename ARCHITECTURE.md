@@ -383,7 +383,7 @@ A one-off exception to a lint is an `#[expect(clippy::…, reason)]` at the site
 
 | Term | Meaning | In the code |
 |---|---|---|
-| Project | What tasks belong to: a whole git repo, a directory after `nudo init`, or the Inbox. | `model::Project`, `ProjectKind::{Git, Dir, Inbox}` |
+| Project | What tasks belong to: a whole git repo, a directory after `nudo init` (or after accepting the question the TUI asks when it opens in one), or the Inbox. | `model::Project`, `ProjectKind::{Git, Dir, Inbox}` |
 | Key | A project's stable identity: the normalized remote URL (`forgejo/xleon/foo`; on Azure DevOps, Launchpad and Gerrit clone hosts the forge's repo path, [0095](docs/adr/0095-project-keys-use-the-forges-repo-path.md)), or the absolute path of a directory or a repo without a remote. | `projects.key`, `project_keys` |
 | Identity | What the client resolves for a directory and sends: key, other keys (remotes), name, kind and root. | `project::ProjectIdentity` |
 | Path, machine | Where a project lives on one machine, named by its hostname. Paths are per machine. | `project_paths`, `machine_name()` |

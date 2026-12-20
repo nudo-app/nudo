@@ -202,6 +202,9 @@ cli-stopped = nudod arrêté sur { $server }
 cli-not-running = nudod ne tourne pas sur { $server }
 cli-usage-all-alone = --all s'utilise seul ou avec `tui` ; pour une liste, utilisez `nudo ls --all`
 cli-no-project-at = aucun projet dans '{ $path }'
+cli-offer-init =
+    Aucun projet dans { $path }.
+    Créer un projet dans ce dossier ? [y/N]
 ## Errors nudod reports by code
 error-not-found = introuvable : { $what }
 error-not-found-task = tâche introuvable : { $reference }
