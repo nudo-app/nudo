@@ -9,8 +9,8 @@ use super::{Render, task_line_under};
 use crate::commands::standup::Standup;
 
 /// `nudo standup`: the Yesterday, Today and Tomorrow sections, each with its date and its
-/// tasks, the title in colour. On a Monday the first one is Friday and a Weekend section follows it. With
-/// `projects`, every task starts with its project's name in brackets.
+/// tasks, the title in colour. On a Monday the first one is Friday and a Weekend section
+/// follows it. With `projects`, every task starts with its project's name in brackets.
 pub fn standup(
     s: &Standup,
     projects: Option<&HashMap<ProjectId, String>>,
