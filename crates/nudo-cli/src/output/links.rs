@@ -7,7 +7,9 @@ use nudo_core::text::escape_line;
 use crate::output::Style;
 
 /// A link on one line: its short ID, what it is, its name if it has one, its URL, its state
-/// if it is known and the remote title if there is one.
+/// if it is known and the remote title if there is one. In colour, the state is painted by
+/// what it means: open in the success colour, merged in the accent one, closed in the
+/// danger one and deleted dimmed.
 pub fn link_line(link: &TaskLink, style: &Style) -> String {
     let kind = match link.kind {
         LinkKind::Issue => fl!("cli-link-kind-issue"),
@@ -16,10 +18,10 @@ pub fn link_line(link: &TaskLink, style: &Style) -> String {
         LinkKind::Unknown => String::new(),
     };
     let state = match link.state {
-        LinkState::Open => fl!("cli-link-state-open"),
-        LinkState::Closed => fl!("cli-link-state-closed"),
-        LinkState::Merged => fl!("cli-link-state-merged"),
-        LinkState::Deleted => fl!("cli-link-state-deleted"),
+        LinkState::Open => style.success(&fl!("cli-link-state-open")),
+        LinkState::Closed => style.danger(&fl!("cli-link-state-closed")),
+        LinkState::Merged => style.accent(&fl!("cli-link-state-merged")),
+        LinkState::Deleted => style.dim(&fl!("cli-link-state-deleted")),
         LinkState::Unknown => String::new(),
     };
     let mut parts = vec![
@@ -107,6 +109,28 @@ mod tests {
             state,
             name: String::new(),
         }
+    }
+
+    #[test]
+    fn the_state_of_a_link_is_painted_by_what_it_means() {
+        let style = Style::coloured();
+        let open = link_line(&link(1, LinkState::Open, ""), &style);
+        let closed = link_line(&link(1, LinkState::Closed, ""), &style);
+        assert!(
+            open.contains("m\x1b[0m") || open.contains("open\x1b[0m"),
+            "{open:?}"
+        );
+        assert!(
+            open.contains("m open\x1b[0m") || open.contains("mopen\x1b[0m"),
+            "{open:?}"
+        );
+        assert!(closed.contains("mclosed\x1b[0m"), "{closed:?}");
+        let colour = |line: &str, word: &str| {
+            let end = line.find(word).unwrap();
+            line[line[..end].rfind('\x1b').unwrap()..end].to_string()
+        };
+        assert_ne!(colour(&open, "open"), colour(&closed, "closed"));
+        assert!(!link_line(&link(1, LinkState::Open, ""), &Style::plain()).contains('\x1b'));
     }
 
     #[test]
