@@ -1,0 +1,9 @@
+---
+source: crates/nudo-cli/src/output.rs
+expression: visible(&block)
+---
+␛[2mabc123␛[0m  ␛[38;2;187;221;58mDiego␛[0m␛[2m · 2026-11-12 09:10␛[0m
+  an ␛[3midea␛[0m\u{1b}[2J
+
+  ␛[90m1. ␛[0mfirst
+  ␛[90m2. ␛[0msecond

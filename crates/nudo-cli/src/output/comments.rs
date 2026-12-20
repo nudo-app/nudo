@@ -8,6 +8,7 @@ use chrono::TimeZone;
 use nudo_core::model::{Comment, CommentId, CommentKind, Task, short_id};
 use nudo_core::text::{escape_line, escape_notes};
 
+use crate::output::ansi::markdown_block;
 use crate::output::{Style, done_label};
 
 /// `nudo comment ls`: each comment as [`comment_block`] shows it, a blank line between
@@ -101,23 +102,34 @@ where
     Tz::Offset: std::fmt::Display,
 {
     let when = done_label(comment.created_at, tz);
-    let header = if comment.author.is_empty() {
-        format!("{}  {when}", comment.short_id())
+    let id = style.dim(&comment.short_id());
+    let mut out = if comment.author.is_empty() {
+        format!("{id}  {}", style.dim(&when))
     } else {
-        let author = escape_line(&comment.author);
-        format!("{}  {author} \u{b7} {when}", comment.short_id())
+        let author = style.accent(&escape_line(&comment.author));
+        format!("{id}  {author}{}", style.dim(&format!(" \u{b7} {when}")))
     };
-    let mut out = style.dim(&header);
     if let Some(parent) = &comment.reply_to {
         out.push_str("\n  ");
         out.push_str(&style.dim(&reply_line(siblings, parent)));
     }
-    for line in escape_notes(comment.body_md.trim_end()).lines() {
+    // With colour the body is rendered Markdown, as in the TUI; without, the text as written.
+    let body = match markdown_block(&comment.body_md, 2, style) {
+        Some(lines) => lines,
+        None => escape_notes(comment.body_md.trim_end())
+            .lines()
+            .map(|l| {
+                if l.is_empty() {
+                    String::new()
+                } else {
+                    format!("  {l}")
+                }
+            })
+            .collect(),
+    };
+    for line in body {
         out.push('\n');
-        if !line.is_empty() {
-            out.push_str("  ");
-            out.push_str(line);
-        }
+        out.push_str(&line);
     }
     if comment.kind == CommentKind::Question {
         for (n, option) in comment.options.iter().enumerate() {

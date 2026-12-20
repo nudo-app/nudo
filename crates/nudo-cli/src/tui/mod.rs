@@ -31,12 +31,32 @@ use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use app::frame_map::FrameMap;
 use app::{App, LoadState, View};
+use ratatui::text::Line;
 use runtime::editor::{edit_in_editor, pop_keyboard, push_keyboard};
 use runtime::event_loop::{Io, Startup, Terminal, event_loop};
 use runtime::exe_watch::ExeWatch;
 #[cfg(test)]
 use runtime::load::Load;
 use runtime::msg::Background;
+use view::markdown::render_rows;
+
+/// `md` as Markdown lines no wider than `width`, drawn with the colours of `styles`, for
+/// the CLI's `show` and `comment ls`. Links are shown as text, with nothing to open.
+pub(crate) fn markdown_lines(
+    md: &str,
+    width: usize,
+    styles: &crate::theme::Styles,
+    light: bool,
+    truecolor: bool,
+) -> Vec<Line<'static>> {
+    let theme = shared::theme::Theme::for_styles(styles, light, truecolor);
+    let refs = shared::links::TaskRefs::default();
+    render_rows(md, width, theme, &refs)
+        .rows
+        .into_iter()
+        .map(|(line, _)| line)
+        .collect()
+}
 use runtime::terminal_ground::{self, TerminalGround};
 use runtime::update_check::UpdateCheck;
 use runtime::worker::Worker;
