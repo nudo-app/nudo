@@ -20,6 +20,7 @@ mod output;
 mod qr;
 mod report;
 mod skill;
+mod terminal_colours;
 mod terminal_font;
 mod theme;
 mod tui;
@@ -95,7 +96,11 @@ fn run(cli: &Cli) -> Result<()> {
         json: cli.json,
         dir,
         today: Local::now().date_naive(),
-        style: Style::detect(),
+        style: if matches!(cli.command, None | Some(Command::Tui(_))) {
+            Style::detect_without_asking(&config, cli.json)
+        } else {
+            Style::detect(&config, cli.json)
+        },
         server_is_local: autostart::is_local(config.server()),
     };
     dispatch(cli, &config, &client, &ctx)
