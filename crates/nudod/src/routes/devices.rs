@@ -17,18 +17,23 @@ use crate::AppState;
 use crate::attempts::Surface;
 use crate::client_ip::Client;
 use crate::error::{ApiError, ApiResult};
-use crate::extract::{ApiJson, ApiPath};
+use crate::extract::{Actor, ApiJson, ApiPath};
 
 /// The devices with a session that is not revoked, the one that asks marked as `current`.
 /// Refused in open mode (403 `auth_disabled`), where there are no devices.
 pub(crate) async fn list_devices(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     session: Option<Extension<Session>>,
 ) -> ApiResult<Json<Vec<Device>>> {
     if !state.session_required() {
         return Err(ApiError::AuthDisabled);
     }
-    Ok(Json(state.devices(session.map(|Extension(s)| s.id)).await?))
+    Ok(Json(
+        state
+            .devices(actor, session.map(|Extension(s)| s.id))
+            .await?,
+    ))
 }
 
 /// Revokes a device, given by its ID or a fragment of it, and cuts its `/events` streams.
@@ -36,12 +41,13 @@ pub(crate) async fn list_devices(
 /// again keeps the time it was revoked at.
 pub(crate) async fn revoke_device(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<StatusCode> {
     if !state.session_required() {
         return Err(ApiError::AuthDisabled);
     }
-    state.revoke_device(&reference).await?;
+    state.revoke_device(actor, &reference).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -49,13 +55,14 @@ pub(crate) async fn revoke_device(
 /// (403 `auth_disabled`): sessions are born only on a protected server (R2).
 pub(crate) async fn create_pairing(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiJson(body): ApiJson<CreatePairing>,
 ) -> ApiResult<(StatusCode, Json<Pairing>)> {
     if !state.session_required() {
         return Err(ApiError::AuthDisabled);
     }
     let pairing = state
-        .write_unannounced(|store| store.create_pairing(&body.device_name, Utc::now()))
+        .write_unannounced(|store| store.create_pairing_for(actor, &body.device_name, Utc::now()))
         .await?;
     Ok((
         StatusCode::CREATED,

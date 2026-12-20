@@ -19,11 +19,12 @@ use axum::http::request::Parts;
 use nudo_core::Store;
 use nudo_core::api::{AddComment, EventEnvelope, SESSION_HEADER, SetStages, UpdateLabel};
 use nudo_core::model::{
-    Comment, CommentId, InitOutcome, LabelId, NewComment, Project, ProjectId, Task, TaskId,
+    Comment, CommentId, InitOutcome, LabelId, NewComment, NewTask, Project, ProjectId, Task, TaskId,
 };
-use nudo_core::store::{Added, Cursor, LabelEdit, StagesSet};
+use nudo_core::store::{Added, Cursor, LabelEdit, Role, StagesSet};
 use uuid::Uuid;
 
+use crate::extract::acting_user;
 use crate::{AppState, Event};
 
 /// What a write route writes through. Extracted from the request like `State`.
@@ -35,6 +36,9 @@ pub(crate) struct Writer {
     state: AppState,
     /// The session that sent the request, echoed in the events it causes.
     session: Option<Uuid>,
+    /// The user the request acts for: everything it reads or writes goes through what they
+    /// can reach.
+    actor: Uuid,
 }
 
 impl FromRequestParts<AppState> for Writer {
@@ -48,6 +52,7 @@ impl FromRequestParts<AppState> for Writer {
         std::future::ready(Ok(Self {
             state: state.clone(),
             session: session_id(&parts.headers),
+            actor: acting_user(parts, state),
         }))
     }
 }
@@ -61,6 +66,11 @@ fn session_id(headers: &HeaderMap) -> Option<Uuid> {
 }
 
 impl Writer {
+    /// The user the request acts for.
+    pub(crate) const fn actor(&self) -> Uuid {
+        self.actor
+    }
+
     /// Changes an existing task, given by its full ID or a short fragment of it, and
     /// announces the task that `write` returns as `task_updated`.
     pub(crate) async fn write_task(
@@ -68,9 +78,10 @@ impl Writer {
         reference: &str,
         write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<Task> + Send,
     ) -> nudo_core::Result<Task> {
+        let actor = self.actor;
         self.write_announced(
             |store| {
-                let id = task_id(store, reference)?;
+                let id = task_id(store, actor, reference)?;
                 write(store, id)
             },
             |task| [Event::TaskUpdated { task: task.clone() }],
@@ -87,10 +98,11 @@ impl Writer {
         reference: &str,
         write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<T> + Send,
     ) -> nudo_core::Result<T> {
+        let actor = self.actor;
         let (_, written) = self
             .write_announced(
                 |store| {
-                    let id = task_id(store, reference)?;
+                    let id = task_id(store, actor, reference)?;
                     let written = write(store, id)?;
                     Ok((store.task(id)?, written))
                 },
@@ -110,10 +122,14 @@ impl Writer {
         depends_on: &str,
         write: impl FnOnce(&mut Store, TaskId, TaskId) -> nudo_core::Result<T> + Send,
     ) -> nudo_core::Result<(T, Task)> {
+        let actor = self.actor;
         let (written, dependent, _) = self
             .write_announced(
                 |store| {
-                    let (task, depends_on) = (task_id(store, task)?, task_id(store, depends_on)?);
+                    let (task, depends_on) = (
+                        task_id(store, actor, task)?,
+                        task_id(store, actor, depends_on)?,
+                    );
                     let written = write(store, task, depends_on)?;
                     Ok((written, store.task(task)?, store.task(depends_on)?))
                 },
@@ -141,14 +157,15 @@ impl Writer {
         reference: &str,
         body: &AddComment,
     ) -> nudo_core::Result<Comment> {
+        let actor = self.actor;
         let (comment, _) = self
             .write_announced(
                 |store| {
-                    let id = task_id(store, reference)?;
+                    let id = task_id(store, actor, reference)?;
                     let reply_to = body
                         .reply_to
                         .as_deref()
-                        .map(|reply| comment_id(store, reply))
+                        .map(|reply| comment_id(store, actor, reply))
                         .transpose()?;
                     let comment = store.add_comment(
                         id,
@@ -180,9 +197,10 @@ impl Writer {
     /// Deletes a comment, given by its full ID or a short fragment of it, for good, and
     /// announces its task as `task_updated`.
     pub(crate) async fn delete_comment(&self, reference: &str) -> nudo_core::Result<()> {
+        let actor = self.actor;
         self.write_announced(
             |store| {
-                let id = comment_id(store, reference)?;
+                let id = comment_id(store, actor, reference)?;
                 let task = store.delete_comment(id)?;
                 store.task(task)
             },
@@ -195,10 +213,11 @@ impl Writer {
     /// Withdraws a question, given by its full ID or a short fragment of it, and announces
     /// its task as `task_updated` (ADR 0103).
     pub(crate) async fn withdraw_comment(&self, reference: &str) -> nudo_core::Result<Comment> {
+        let actor = self.actor;
         let (comment, _) = self
             .write_announced(
                 |store| {
-                    let id = comment_id(store, reference)?;
+                    let id = comment_id(store, actor, reference)?;
                     let comment = store.withdraw_comment(id)?;
                     let task = store.task(comment.task_id)?;
                     Ok((comment, task))
@@ -216,10 +235,11 @@ impl Writer {
         reference: &str,
         body: &str,
     ) -> nudo_core::Result<Comment> {
+        let actor = self.actor;
         let (comment, _) = self
             .write_announced(
                 |store| {
-                    let id = comment_id(store, reference)?;
+                    let id = comment_id(store, actor, reference)?;
                     let comment = store.edit_comment(id, body)?;
                     let task = store.task(comment.task_id)?;
                     Ok((comment, task))
@@ -230,36 +250,61 @@ impl Writer {
         Ok(comment)
     }
 
-    /// Writes a task that clients don't have yet, a new one or one back from the trash,
-    /// and announces it as `task_created`.
-    pub(crate) async fn create_task(
-        &self,
-        write: impl FnOnce(&mut Store) -> nudo_core::Result<Task> + Send,
-    ) -> nudo_core::Result<Task> {
-        self.write_announced(write, |task| [Event::TaskCreated { task: task.clone() }])
-            .await
+    /// Brings a task back from the trash and announces it as `task_created`.
+    pub(crate) async fn restore_task(&self, id: TaskId) -> nudo_core::Result<Task> {
+        let actor = self.actor;
+        self.write_announced(
+            |store| {
+                store.check_task_access(actor, id)?;
+                store.restore_task(id)
+            },
+            |task| [Event::TaskCreated { task: task.clone() }],
+        )
+        .await
     }
 
     /// Adds a task, possibly with a client-chosen id (ADR 0068), and announces it as
-    /// `task_created` only when it was created: a repeated id announces nothing.
-    pub(crate) async fn add_task(
-        &self,
-        write: impl FnOnce(&mut Store) -> nudo_core::Result<Added> + Send,
-    ) -> nudo_core::Result<Added> {
-        self.write_announced(write, |added| {
-            added.created.then(|| Event::TaskCreated {
-                task: added.task.clone(),
-            })
-        })
+    /// `task_created` only when it was created: a repeated id announces nothing. The actor
+    /// must reach the project, and the parent if there is one. An id that is taken by a task
+    /// they can't reach is not found, as it would be for any other thing of someone else.
+    pub(crate) async fn add_task(&self, new: &NewTask) -> nudo_core::Result<Added> {
+        let actor = self.actor;
+        self.write_announced(
+            |store| {
+                store.check_access(actor, new.project_id)?;
+                if let Some(parent) = new.parent_id {
+                    store.check_task_access(actor, parent)?;
+                }
+                if let Some(id) = new.id {
+                    match store.check_task_access(actor, id) {
+                        Ok(_) => {}
+                        // Free, or someone else's: only a free id may be taken.
+                        Err(err @ nudo_core::Error::NotFound { .. }) => {
+                            if store.task(id).is_ok() {
+                                return Err(err);
+                            }
+                        }
+                        Err(err) => return Err(err),
+                    }
+                }
+                store.create_task(new)
+            },
+            |added| {
+                added.created.then(|| Event::TaskCreated {
+                    task: added.task.clone(),
+                })
+            },
+        )
         .await
     }
 
     /// Deletes a task, given as in [`Writer::write_task`], with its subtasks, and announces
     /// it as `task_deleted`.
     pub(crate) async fn delete_task(&self, reference: &str) -> nudo_core::Result<()> {
+        let actor = self.actor;
         self.write_announced(
             |store| {
-                let id = task_id(store, reference)?;
+                let id = task_id(store, actor, reference)?;
                 let task = store.live_task(id)?;
                 store.delete_task(id)?;
                 Ok(task)
@@ -275,17 +320,35 @@ impl Writer {
         Ok(())
     }
 
+    /// Refuses, with 404 if the actor can't reach `project` and with 403 `forbidden` if they
+    /// are only an editor of it, what only its owner may do: `what` says what, to finish
+    /// "only the owner can ".
+    pub(crate) async fn require_owner(
+        &self,
+        project: ProjectId,
+        what: &'static str,
+    ) -> Result<(), crate::ApiError> {
+        match self.state.store().await.check_access(self.actor, project)? {
+            Role::Owner => Ok(()),
+            Role::Editor => Err(crate::ApiError::Forbidden(what)),
+        }
+    }
+
     /// Changes a project and announces the project that `write` returns as
-    /// `project_updated`.
+    /// `project_updated`. `write` gets the actor, to give to the store call.
     pub(crate) async fn write_project<T: WrittenProject>(
         &self,
-        write: impl FnOnce(&mut Store) -> nudo_core::Result<T> + Send,
+        write: impl FnOnce(&mut Store, Uuid) -> nudo_core::Result<T> + Send,
     ) -> nudo_core::Result<T> {
-        self.write_announced(write, |written| {
-            [Event::ProjectUpdated {
-                project: written.project().clone(),
-            }]
-        })
+        let actor = self.actor;
+        self.write_announced(
+            move |store| write(store, actor),
+            |written| {
+                [Event::ProjectUpdated {
+                    project: written.project().clone(),
+                }]
+            },
+        )
         .await
     }
 
@@ -296,8 +359,12 @@ impl Writer {
         id: ProjectId,
         set: &SetStages,
     ) -> nudo_core::Result<StagesSet> {
+        let actor = self.actor;
         self.write_announced(
-            |store| store.set_stages(id, set),
+            |store| {
+                store.check_access(actor, id)?;
+                store.set_stages(id, set)
+            },
             |done| {
                 let project = Event::ProjectUpdated {
                     project: done.project.clone(),
@@ -319,20 +386,38 @@ impl Writer {
         id: LabelId,
         patch: &UpdateLabel,
     ) -> nudo_core::Result<LabelEdit> {
-        self.write_announced(|store| store.update_label(id, patch), label_events)
-            .await
+        let actor = self.actor;
+        self.write_announced(
+            |store| {
+                store.check_label_access(actor, id)?;
+                store.update_label(id, patch)
+            },
+            label_events,
+        )
+        .await
     }
 
     /// Deletes a label and announces like [`Writer::update_label`] (ADR 0144).
     pub(crate) async fn delete_label(&self, id: LabelId) -> nudo_core::Result<LabelEdit> {
-        self.write_announced(|store| store.delete_label(id), label_events)
-            .await
+        let actor = self.actor;
+        self.write_announced(
+            |store| {
+                store.check_label_access(actor, id)?;
+                store.delete_label(id)
+            },
+            label_events,
+        )
+        .await
     }
 
     /// Deletes a project and all its tasks, and announces it as `project_deleted`.
     pub(crate) async fn delete_project(&self, id: ProjectId) -> nudo_core::Result<()> {
+        let actor = self.actor;
         self.write_announced(
-            |store| store.delete_project(id),
+            |store| {
+                store.check_access(actor, id)?;
+                store.delete_project(id)
+            },
             |()| [Event::ProjectDeleted { id }],
         )
         .await
@@ -416,18 +501,26 @@ impl WrittenProject for InitOutcome {
 }
 
 /// A comment, like a task, can be addressed by its full UUID or by a short fragment of it.
-fn comment_id(store: &Store, reference: &str) -> nudo_core::Result<CommentId> {
+/// A comment of a project that `actor` can reach.
+fn comment_id(store: &Store, actor: Uuid, reference: &str) -> nudo_core::Result<CommentId> {
     match reference.parse::<CommentId>() {
-        Ok(id) => Ok(id),
-        Err(_) => Ok(store.find_comment(reference)?.id),
+        Ok(id) => {
+            store.check_comment_access(actor, id)?;
+            Ok(id)
+        }
+        Err(_) => Ok(store.find_comment_for(actor, reference)?.id),
     }
 }
 
-/// A task can be addressed by its full UUID or by a short fragment of it.
-pub(crate) fn task_id(store: &Store, reference: &str) -> nudo_core::Result<TaskId> {
+/// A task can be addressed by its full UUID or by a short fragment of it. It is one of a
+/// project that `actor` can reach: any other is not found.
+pub(crate) fn task_id(store: &Store, actor: Uuid, reference: &str) -> nudo_core::Result<TaskId> {
     match reference.parse::<TaskId>() {
-        Ok(id) => Ok(id),
-        Err(_) => Ok(store.find_task(reference)?.id),
+        Ok(id) => {
+            store.check_task_access(actor, id)?;
+            Ok(id)
+        }
+        Err(_) => Ok(store.find_task_for(actor, reference)?.id),
     }
 }
 
@@ -459,9 +552,10 @@ mod tests {
         let writer = Writer {
             state: state.clone(),
             session: None,
+            actor: state.admin(),
         };
         writer
-            .write_project(|store| {
+            .write_project(|store, _| {
                 Ok(Probe {
                     state: state.clone(),
                     project: store.inbox()?,

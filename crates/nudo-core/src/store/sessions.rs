@@ -153,8 +153,19 @@ impl Store {
         token_hash: &TokenHash,
         from_env: bool,
     ) -> Result<Session> {
+        let admin = self.ensure_admin()?;
+        self.add_session_for(admin, device_name, token_hash, from_env)
+    }
+
+    /// Like [`Self::add_session`], a session of `user`.
+    pub fn add_session_for(
+        &mut self,
+        user_id: Uuid,
+        device_name: &str,
+        token_hash: &TokenHash,
+        from_env: bool,
+    ) -> Result<Session> {
         let device_name = check_device_name(device_name)?;
-        let user_id = self.ensure_admin()?;
         let session = Session {
             id: Uuid::now_v7(),
             user_id,
@@ -228,10 +239,22 @@ impl Store {
     /// [`Self::find_task`] finds tasks, revoked or not: revoking one twice is not an error.
     /// A fragment that matches several sessions is [`Error::Ambiguous`].
     pub fn find_session(&self, reference: &str) -> Result<Session> {
+        self.find_session_scoped(None, reference)
+    }
+
+    /// Like [`Self::find_session`], among the sessions of `user`: another user's session is
+    /// not found, and never ambiguous with one of theirs.
+    pub fn find_session_of(&self, user: Uuid, reference: &str) -> Result<Session> {
+        self.find_session_scoped(Some(user), reference)
+    }
+
+    fn find_session_scoped(&self, viewer: Option<Uuid>, reference: &str) -> Result<Session> {
         let fragment = reference.trim().to_lowercase();
+        let viewer = viewer.map(|user| user.to_string());
         if let Ok(id) = fragment.parse::<Uuid>() {
             return self
                 .session(id)?
+                .filter(|s| viewer.as_ref().is_none_or(|u| *u == s.user_id.to_string()))
                 .ok_or_else(|| Error::not_found(Entity::Device, id));
         }
         if !super::is_id_fragment(&fragment) {
@@ -239,22 +262,37 @@ impl Store {
         }
         // Only hex digits and `-` get here, so `LIKE` sees no `%` or `_` from the user.
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {SESSION_COLS} FROM sessions WHERE id LIKE ?1 || '%' OR id LIKE '%' || ?1
+            "SELECT {SESSION_COLS} FROM sessions
+             WHERE (id LIKE ?1 || '%' OR id LIKE '%' || ?1) AND (?2 IS NULL OR user_id = ?2)
              LIMIT 2"
         ))?;
         let found = stmt
-            .query_map([&fragment], session_from_row)?
+            .query_map(params![fragment, viewer], session_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         super::single(found, Entity::Device, &fragment)
     }
 
     /// The sessions that are not revoked, oldest first.
     pub fn active_sessions(&self) -> Result<Vec<Session>> {
+        self.active_sessions_scoped(None)
+    }
+
+    /// The sessions of `user` that are not revoked, oldest first.
+    pub fn active_sessions_of(&self, user: Uuid) -> Result<Vec<Session>> {
+        self.active_sessions_scoped(Some(user))
+    }
+
+    fn active_sessions_scoped(&self, viewer: Option<Uuid>) -> Result<Vec<Session>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {SESSION_COLS} FROM sessions WHERE revoked_at IS NULL ORDER BY created_at, id"
+            "SELECT {SESSION_COLS} FROM sessions
+             WHERE revoked_at IS NULL AND (?1 IS NULL OR user_id = ?1)
+             ORDER BY created_at, id"
         ))?;
         let sessions = stmt
-            .query_map([], session_from_row)?
+            .query_map(
+                params![viewer.map(|user| user.to_string())],
+                session_from_row,
+            )?
             .collect::<rusqlite::Result<_>>()?;
         Ok(sessions)
     }

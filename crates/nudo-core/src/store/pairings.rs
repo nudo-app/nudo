@@ -51,6 +51,17 @@ impl Store {
     /// [`PAIRING_CODE_MINUTES`] from `now`. Codes that expired or were used are deleted on
     /// the way.
     pub fn create_pairing(&mut self, device_name: &str, now: DateTime<Utc>) -> Result<NewPairing> {
+        let admin = self.ensure_admin()?;
+        self.create_pairing_for(admin, device_name, now)
+    }
+
+    /// Like [`Self::create_pairing`] for `user`: redeeming the code creates a session of theirs.
+    pub fn create_pairing_for(
+        &mut self,
+        user: Uuid,
+        device_name: &str,
+        now: DateTime<Utc>,
+    ) -> Result<NewPairing> {
         let device_name = check_device_name(device_name)?;
         let expires_at = now + TimeDelta::minutes(PAIRING_CODE_MINUTES);
         let code = random_code();
@@ -60,14 +71,15 @@ impl Store {
             [now],
         )?;
         tx.execute(
-            "INSERT INTO pairings (id, code_hash, device_name, created_at, expires_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO pairings (id, code_hash, device_name, created_at, expires_at, user_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 Uuid::now_v7().to_string(),
                 hash_code(&code).as_slice(),
                 device_name,
                 now,
-                expires_at
+                expires_at,
+                user.to_string()
             ],
         )?;
         tx.commit()?;
@@ -103,17 +115,24 @@ impl Store {
         if claimed == 0 {
             return Ok(None);
         }
-        let device_name: String = self
+        let (device_name, user): (String, Option<String>) = self
             .conn
             .query_row(
-                "SELECT device_name FROM pairings WHERE code_hash = ?1",
+                "SELECT device_name, user_id FROM pairings WHERE code_hash = ?1",
                 [hash.as_slice()],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?
             .ok_or_else(|| Error::Corrupt("a pairing vanished while it was redeemed".into()))?;
+        // A code made before the pairings had a user belongs to the admin.
+        let user = match user {
+            Some(user) => user
+                .parse()
+                .map_err(|_| Error::Corrupt(format!("user id {user:?} is not a UUID")))?,
+            None => self.ensure_admin()?,
+        };
         let token = generate_token();
-        let session = self.add_session(&device_name, &hash_token(&token), false)?;
+        let session = self.add_session_for(user, &device_name, &hash_token(&token), false)?;
         Ok(Some(PairedSession { token, session }))
     }
 }

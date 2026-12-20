@@ -10,14 +10,11 @@ use super::notes::{
 };
 use super::stages::{check_stage, patch_stage, project_stages};
 use super::{
-    COMPLETE_COLUMNS, SqlArgs, Store, TASK_COLS, attach_details, check_text, is_id_fragment,
-    json_ids, set_stage_sql, single, task_conditions, task_from_row,
+    COMPLETE_COLUMNS, Store, TASK_COLS, attach_details, check_text, json_ids, set_stage_sql,
+    task_from_row,
 };
 use crate::api::Anchor;
-use crate::model::{
-    MAX_TITLE_CHARS, NewTask, ProjectId, StatusFilter, Task, TaskCount, TaskFilter, TaskId,
-    TaskPatch,
-};
+use crate::model::{MAX_TITLE_CHARS, NewTask, ProjectId, Task, TaskId, TaskPatch};
 use crate::text::forbidden_in_line;
 use crate::{Entity, Error, Rejection, Result, TextField};
 
@@ -167,69 +164,6 @@ impl Store {
             return Err(Error::not_found(Entity::Task, id));
         }
         Ok(task)
-    }
-
-    /// Non-deleted task whose ID starts or ends with `fragment`, for short IDs in the CLI
-    /// (see [`crate::model::short_id`] for the form shown to users).
-    pub fn find_task(&self, fragment: &str) -> Result<Task> {
-        let fragment = fragment.trim().to_lowercase();
-        if !is_id_fragment(&fragment) {
-            return Err(Error::invalid_id(fragment));
-        }
-        let mut stmt = self.conn.prepare(&format!(
-            "SELECT {TASK_COLS} FROM tasks t
-             WHERE t.deleted_at IS NULL AND (t.id LIKE ?1 || '%' OR t.id LIKE '%' || ?1)
-             LIMIT 2"
-        ))?;
-        let found = stmt
-            .query_map(params![fragment], task_from_row)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        let mut task = single(found, Entity::Task, &fragment)?;
-        attach_details(&self.conn, std::slice::from_mut(&mut task))?;
-        Ok(task)
-    }
-
-    /// Non-deleted tasks matching the filter, in manual order. Parents and subtasks come
-    /// mixed; callers group them by `parent_id`.
-    pub fn list_tasks(&self, filter: &TaskFilter) -> Result<Vec<Task>> {
-        let mut args = SqlArgs::new();
-        let conditions = task_conditions(filter, &mut args)?;
-        let mut sql = format!("SELECT {TASK_COLS} FROM tasks t WHERE {conditions}");
-        sql += if filter.status == StatusFilter::Completed {
-            " ORDER BY t.completed_at DESC, t.id DESC"
-        } else {
-            " ORDER BY t.project_id, t.position, t.id"
-        };
-        if let Some(limit) = filter.limit {
-            args.push(Box::new(i64::try_from(limit).unwrap_or(i64::MAX)));
-            sql += &format!(" LIMIT ?{}", args.len());
-        }
-
-        let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), task_from_row)?;
-        let mut tasks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-        attach_details(&self.conn, &mut tasks)?;
-        Ok(tasks)
-    }
-
-    /// Tasks matching a filter (its `limit` aside), per project.
-    pub fn count_tasks(&self, filter: &TaskFilter) -> Result<TaskCount> {
-        let mut args = SqlArgs::new();
-        let conditions = task_conditions(filter, &mut args)?;
-        let sql = format!(
-            "SELECT t.project_id, count(*) FROM tasks t WHERE {conditions} GROUP BY t.project_id"
-        );
-        let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), |r| {
-            Ok((r.get::<_, ProjectId>(0)?, r.get::<_, u64>(1)?))
-        })?;
-        let mut count = TaskCount::default();
-        for row in rows {
-            let (project, n) = row?;
-            count.total += n;
-            count.by_project.insert(project, n);
-        }
-        Ok(count)
     }
 
     /// Checks that `parent` can take a subtask in `project`: it is a live, top-level task
@@ -717,7 +651,7 @@ mod tests {
 
     use super::super::testing::{store_with_factory, store_with_task};
     use super::*;
-    use crate::model::{MAX_NOTES_CHARS, StageId, TaskId};
+    use crate::model::{MAX_NOTES_CHARS, StageId, TaskFilter, TaskId};
 
     #[test]
     fn position_between_takes_the_midpoint_or_one_past_an_end() {

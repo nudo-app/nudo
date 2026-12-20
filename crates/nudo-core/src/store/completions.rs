@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use rusqlite::params;
+use uuid::Uuid;
 
 use super::Store;
 use crate::Result;
@@ -54,6 +55,25 @@ impl Store {
                AND completed_at IS NOT NULL AND (?1 IS NULL OR completed_at >= ?1)",
         )?;
         let times = stmt.query_map(params![since], |row| row.get::<_, DateTime<Utc>>(0))?;
+        slots(times)
+    }
+
+    /// Like [`Store::all_completion_history`], with the tasks of the projects `user` can
+    /// reach.
+    pub fn all_completion_history_for(
+        &self,
+        user: Uuid,
+        since: Option<DateTime<Utc>>,
+    ) -> Result<CompletionHistory> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT completed_at FROM tasks
+             WHERE deleted_at IS NULL
+               AND completed_at IS NOT NULL AND (?1 IS NULL OR completed_at >= ?1)
+               AND project_id IN (SELECT project_id FROM project_members WHERE user_id = ?2)",
+        )?;
+        let times = stmt.query_map(params![since, user.to_string()], |row| {
+            row.get::<_, DateTime<Utc>>(0)
+        })?;
         slots(times)
     }
 }

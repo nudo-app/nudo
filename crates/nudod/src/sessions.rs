@@ -56,6 +56,11 @@ pub(crate) type SessionCache = HashMap<TokenHash, Session>;
 pub(crate) type SessionUse = HashMap<Uuid, DateTime<Utc>>;
 
 impl AppState {
+    /// The admin: who acts for the requests of an open server.
+    pub(crate) const fn admin(&self) -> Uuid {
+        self.admin
+    }
+
     /// Whether requests need a bearer that resolves to a session (ADR 0048, R1): there is a
     /// `NUDO_TOKEN`, or the database has a session, revoked ones included. Otherwise the
     /// server is in open mode and `cross_site` protects it.
@@ -91,11 +96,15 @@ impl AppState {
         Ok(session)
     }
 
-    /// The devices whose session is not revoked, oldest first, with `current` set on the one
-    /// of `current`. Each `last_used_at` is the later of the one the database has and the
-    /// one not yet flushed to it.
-    pub(crate) async fn devices(&self, current: Option<Uuid>) -> Result<Vec<Device>, ApiError> {
-        let sessions = self.store().await.active_sessions()?;
+    /// The devices of `user` whose session is not revoked, oldest first, with `current` set
+    /// on the one of `current`. Each `last_used_at` is the later of the one the database has
+    /// and the one not yet flushed to it.
+    pub(crate) async fn devices(
+        &self,
+        user: Uuid,
+        current: Option<Uuid>,
+    ) -> Result<Vec<Device>, ApiError> {
+        let sessions = self.store().await.active_sessions_of(user)?;
         let pending = self.session_use();
         Ok(sessions
             .into_iter()
@@ -109,13 +118,13 @@ impl AppState {
             .collect())
     }
 
-    /// Revokes the session that `reference`, a full ID or a fragment of one, names, and
-    /// ends its `/events` streams. Revoking one that already was is not an error. The
+    /// Revokes the session of `user` that `reference`, a full ID or a fragment of one, names,
+    /// and ends its `/events` streams. A session of someone else is not found. Revoking one that already was is not an error. The
     /// session's id goes out while the store is still locked, so a stream that opens
     /// concurrently either sees the revocation in the store or hears of it.
-    pub(crate) async fn revoke_device(&self, reference: &str) -> Result<(), ApiError> {
+    pub(crate) async fn revoke_device(&self, user: Uuid, reference: &str) -> Result<(), ApiError> {
         self.write_unannounced(|store| {
-            let session = store.find_session(reference)?;
+            let session = store.find_session_of(user, reference)?;
             if store.revoke_session(session.id)? {
                 if let Some(revoked) = store.session(session.id)? {
                     let mut cache = self.session_cache_mut();
@@ -380,7 +389,10 @@ mod tests {
     async fn a_revoked_session_is_refused_at_once() {
         let (state, token) = state_with_session();
         let id = state.authenticate(&token).unwrap().id;
-        state.revoke_device(&id.to_string()).await.unwrap();
+        state
+            .revoke_device(state.admin(), &id.to_string())
+            .await
+            .unwrap();
         assert!(matches!(
             state.authenticate(&token),
             Err(ApiError::SessionRevoked)
@@ -393,7 +405,10 @@ mod tests {
         let db = dir.path().join("nudo.db");
         let first = AppState::new(Store::open(&db).unwrap(), Some("secret".into()));
         let id = first.authenticate("secret").unwrap().id;
-        first.revoke_device(&id.to_string()).await.unwrap();
+        first
+            .revoke_device(first.admin(), &id.to_string())
+            .await
+            .unwrap();
         drop(first);
         let second = AppState::new(Store::open(&db).unwrap(), None);
         assert!(second.session_required());

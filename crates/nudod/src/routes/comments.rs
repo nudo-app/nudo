@@ -12,7 +12,7 @@ use nudo_core::model::Comment;
 
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{ApiJson, ApiPath};
+use crate::extract::{Actor, ApiJson, ApiPath};
 use crate::writes::Writer;
 
 /// Adds a comment to the task, given by its full ID or a fragment of it.
@@ -28,9 +28,12 @@ pub(crate) async fn add_comment(
 /// The comment given by its full ID or a fragment of it, on a live task.
 pub(crate) async fn get_comment(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Comment>> {
-    Ok(Json(state.store().await.find_comment(&reference)?))
+    Ok(Json(
+        state.store().await.find_comment_for(actor, &reference)?,
+    ))
 }
 
 /// Replaces the body of a comment, given by its full ID or a fragment of it, and returns

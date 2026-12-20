@@ -4,14 +4,22 @@
 use std::path::Path;
 
 use chrono::Utc;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 
-use super::projects::{get_project_in, insert_project, query_project, truncate_name};
+use uuid::Uuid;
+
+use super::access::{Role, accessible_sql, role_in};
+use super::paths::{
+    claim_path, nearest_project_path, paths_below, project_at_path, project_by_any_key,
+    project_by_key, refuse_inside_repo, refuse_path_taken, remove_own_path, upsert_path,
+};
+use super::projects::{get_project_in, insert_project, truncate_name};
+use super::sessions::ensure_admin_in;
 use super::{INBOX_KEY, Store, check_text};
 use crate::model::{InitOutcome, Project, ProjectId, ProjectKind, ProjectPath};
 use crate::project::ProjectIdentity;
 use crate::text::forbidden_in_line;
-use crate::{Entity, Error, Result, TextField};
+use crate::{Error, Result, TextField};
 
 impl Store {
     /// Returns the project that `identity` belongs to on `machine`.
@@ -33,7 +41,19 @@ impl Store {
         identity: &ProjectIdentity,
         machine: &str,
     ) -> Result<Project> {
-        self.resolve(identity, machine, true)
+        let admin = ensure_admin_in(&self.conn)?;
+        self.resolve_project_for(admin, identity, machine)
+    }
+
+    /// Like [`Store::resolve_project`] for `user`: their paths and the keys of the projects
+    /// they can reach decide, and a project that is created is theirs.
+    pub fn resolve_project_for(
+        &mut self,
+        user: Uuid,
+        identity: &ProjectIdentity,
+        machine: &str,
+    ) -> Result<Project> {
+        self.resolve(user, identity, machine, true)
     }
 
     /// Like [`Store::resolve_project`], but a git repo with no project yet fails with
@@ -44,11 +64,23 @@ impl Store {
         identity: &ProjectIdentity,
         machine: &str,
     ) -> Result<Project> {
-        self.resolve(identity, machine, false)
+        let admin = ensure_admin_in(&self.conn)?;
+        self.resolve_existing_project_for(admin, identity, machine)
+    }
+
+    /// Like [`Store::resolve_existing_project`] for `user`.
+    pub fn resolve_existing_project_for(
+        &mut self,
+        user: Uuid,
+        identity: &ProjectIdentity,
+        machine: &str,
+    ) -> Result<Project> {
+        self.resolve(user, identity, machine, false)
     }
 
     fn resolve(
         &mut self,
+        user: Uuid,
         identity: &ProjectIdentity,
         machine: &str,
         create: bool,
@@ -57,7 +89,7 @@ impl Store {
         refuse_inbox_keys(identity)?;
         let path = identity.root.to_string_lossy();
         if identity.kind != ProjectKind::Git {
-            return match nearest_project_path(&self.conn, machine, &identity.root)? {
+            return match nearest_project_path(&self.conn, user, machine, &identity.root)? {
                 Some((id, _)) => self.project(id),
                 None => Err(Error::NoProject(path.into_owned())),
             };
@@ -66,11 +98,16 @@ impl Store {
         let now = Utc::now();
         let tx = self.tx()?;
 
-        let here = project_at_path(&tx, machine, &path)?;
-        let project = match owner_by_keys(&tx, identity, here)? {
+        let here = project_at_path(&tx, user, machine, &path)?;
+        let project = match owner_by_keys(&tx, user, identity, here)? {
             // A directory project that became a repo without a remote keeps its key.
+            // Only its owner changes what it is; an editor takes it as it is.
             Some(project) if project.kind != identity.kind => {
-                set_kind(&tx, &project, identity.kind)?
+                if role_in(&tx, user, project.id)? == Role::Owner {
+                    set_kind(&tx, &project, identity.kind)?
+                } else {
+                    project
+                }
             }
             Some(project) => project,
             // The name stays: the directory is the same, and it may have been renamed.
@@ -78,22 +115,24 @@ impl Store {
                 Some(id) => {
                     let old = get_project_in(&tx, id)?;
                     refuse_inbox(&old, "become a repo")?;
-                    keep_old_key_as_alias(&tx, &old)?;
-                    tx.execute(
-                        "UPDATE projects SET key = ?2, kind = ?3, updated_at = ?4
-                         WHERE id = ?1",
-                        params![id, identity.key, identity.kind.as_str(), now],
-                    )?;
+                    if role_in(&tx, user, id)? == Role::Owner {
+                        keep_old_key_as_alias(&tx, &old)?;
+                        tx.execute(
+                            "UPDATE projects SET key = ?2, kind = ?3, updated_at = ?4
+                             WHERE id = ?1",
+                            params![id, identity.key, identity.kind.as_str(), now],
+                        )?;
+                    }
                     get_project_in(&tx, id)?
                 }
                 None if create => {
-                    insert_project(&tx, &identity.key, &identity.name, identity.kind, now)?
+                    insert_project(&tx, user, &identity.key, &identity.name, identity.kind, now)?
                 }
                 None => return Err(Error::NoProject(path.into_owned())),
             },
         };
 
-        record_path_and_aliases(&tx, machine, &path, project.id, identity)?;
+        record_path_and_aliases(&tx, user, machine, &path, project.id, identity)?;
         tx.commit()?;
         Ok(project)
     }
@@ -112,12 +151,24 @@ impl Store {
         identity: &ProjectIdentity,
         machine: &str,
     ) -> Result<InitOutcome> {
+        let admin = ensure_admin_in(&self.conn)?;
+        self.init_project_for(admin, identity, machine)
+    }
+
+    /// Like [`Store::init_project`] for `user`.
+    pub fn init_project_for(
+        &mut self,
+        user: Uuid,
+        identity: &ProjectIdentity,
+        machine: &str,
+    ) -> Result<InitOutcome> {
         refuse_unknown_kind(identity)?;
         refuse_inbox_keys(identity)?;
         if identity.kind == ProjectKind::Git {
-            let project = self.resolve_project(identity, machine)?;
+            let project = self.resolve_project_for(user, identity, machine)?;
             let nested_paths = paths_below(
                 &self.conn,
+                user,
                 machine,
                 &identity.root,
                 project.id,
@@ -134,41 +185,44 @@ impl Store {
         let path = root.to_string_lossy();
         let tx = self.tx()?;
 
-        let project = match project_at_path(&tx, machine, &path)? {
+        let project = match project_at_path(&tx, user, machine, &path)? {
             Some(id) => {
                 let project = get_project_in(&tx, id)?;
                 // A repo keyed by this path is gone if the directory no longer is one.
-                if project.kind == ProjectKind::Git && project.key == path {
+                if project.kind == ProjectKind::Git
+                    && project.key == path
+                    && role_in(&tx, user, id)? == Role::Owner
+                {
                     set_kind(&tx, &project, identity.kind)?
                 } else {
                     project
                 }
             }
             None => {
-                if let Some(existing) = query_project(&tx, "WHERE key = ?1", params![identity.key])?
-                {
+                if let Some(existing) = project_by_key(&tx, user, &identity.key)? {
                     return Err(Error::ProjectExists {
                         key: existing.key,
                         name: existing.name,
                     });
                 }
-                refuse_inside_repo(&tx, machine, root)?;
+                refuse_inside_repo(&tx, user, machine, root)?;
                 let project = insert_project(
                     &tx,
+                    user,
                     &identity.key,
                     &identity.name,
                     identity.kind,
                     Utc::now(),
                 )?;
-                upsert_path(&tx, machine, &path, project.id)?;
+                upsert_path(&tx, user, machine, &path, project.id)?;
                 project
             }
         };
 
-        let nested_paths = paths_below(&tx, machine, root, project.id, None)?;
+        let nested_paths = paths_below(&tx, user, machine, root, project.id, None)?;
 
         let parent = match root.parent() {
-            Some(dir) => nearest_project_path(&tx, machine, dir)?,
+            Some(dir) => nearest_project_path(&tx, user, machine, dir)?,
             None => None,
         };
         let parent = parent
@@ -193,9 +247,22 @@ impl Store {
         machine: &str,
         path: &str,
     ) -> Result<Project> {
+        let admin = ensure_admin_in(&self.conn)?;
+        self.link_path_for(admin, project_id, machine, path)
+    }
+
+    /// Like [`Store::link_path`] for `user`, who must reach the project: the path is theirs.
+    pub fn link_path_for(
+        &mut self,
+        user: Uuid,
+        project_id: ProjectId,
+        machine: &str,
+        path: &str,
+    ) -> Result<Project> {
+        role_in(&self.conn, user, project_id)?;
         let project = self.project(project_id)?;
         refuse_inbox(&project, "have paths")?;
-        claim_path(&self.conn, machine, path, &project)?;
+        claim_path(&self.conn, user, machine, path, &project)?;
         Ok(project)
     }
 
@@ -213,22 +280,42 @@ impl Store {
         from: &str,
         to: &str,
     ) -> Result<Project> {
+        let admin = ensure_admin_in(&self.conn)?;
+        self.move_project_for(admin, project_id, machine, from, to)
+    }
+
+    /// Like [`Store::move_project`] for `user`, who must reach the project: the paths are
+    /// theirs. The key and the name follow the move only when `user` owns the project; for
+    /// an editor only their own path moves.
+    pub fn move_project_for(
+        &mut self,
+        user: Uuid,
+        project_id: ProjectId,
+        machine: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Project> {
         let tx = self.tx()?;
+        let role = role_in(&tx, user, project_id)?;
         let project = get_project_in(&tx, project_id)?;
         refuse_inbox(&project, "have paths")?;
 
         if from == to {
             return Err(Error::Invalid(format!("project is already at '{to}'")));
         }
-        remove_own_path(&tx, machine, from, project_id)?;
-        claim_path(&tx, machine, to, &project)?;
+        remove_own_path(&tx, user, machine, from, project_id)?;
+        claim_path(&tx, user, machine, to, &project)?;
+        if role != Role::Owner {
+            tx.commit()?;
+            return Ok(project);
+        }
 
         let key_moves = project.key == from;
         if key_moves {
             refuse_inbox_key(to)?;
         }
         if key_moves
-            && let Some(owner) = query_project(&tx, "WHERE key = ?1", params![to])?
+            && let Some(owner) = project_by_key(&tx, user, to)?
             && owner.id != project_id
         {
             return Err(Error::PathTaken {
@@ -269,12 +356,29 @@ impl Store {
         machine: &str,
         from: Option<&str>,
     ) -> Result<Project> {
+        let admin = ensure_admin_in(&self.conn)?;
+        self.rekey_project_for(admin, id, identity, machine, from)
+    }
+
+    /// Like [`Store::rekey_project`] for `user`, who must reach the project and own it:
+    /// the keys clash among the projects they can reach.
+    pub fn rekey_project_for(
+        &mut self,
+        user: Uuid,
+        id: ProjectId,
+        identity: &ProjectIdentity,
+        machine: &str,
+        from: Option<&str>,
+    ) -> Result<Project> {
         refuse_unknown_kind(identity)?;
         refuse_inbox_keys(identity)?;
         if identity.kind != ProjectKind::Git {
             return Err(Error::Invalid("only a git repo has a key to follow".into()));
         }
         let tx = self.tx()?;
+        if role_in(&tx, user, id)? != Role::Owner {
+            return Err(Error::Invalid("only the owner can change the key".into()));
+        }
         let project = get_project_in(&tx, id)?;
         refuse_inbox(&project, "change its key")?;
         if project.kind != ProjectKind::Git {
@@ -283,7 +387,7 @@ impl Store {
             ));
         }
         for key in identity_keys(identity) {
-            if let Some(owner) = project_by_any_key(&tx, key)? {
+            if let Some(owner) = project_by_any_key(&tx, user, key)? {
                 return Err(Error::ProjectExists {
                     key: key.clone(),
                     name: owner.name,
@@ -291,9 +395,9 @@ impl Store {
             }
         }
         let root = identity.root.to_string_lossy();
-        refuse_path_taken(&tx, machine, &root, id)?;
+        refuse_path_taken(&tx, user, machine, &root, id)?;
         if let Some(from) = from {
-            remove_own_path(&tx, machine, from, id)?;
+            remove_own_path(&tx, user, machine, from, id)?;
         }
 
         keep_old_key_as_alias(&tx, &project)?;
@@ -301,7 +405,14 @@ impl Store {
         let new = last_segment(&identity.key).unwrap_or_else(|| identity.name.clone());
         let name = followed_name(project.name, last_segment(&project.key), Some(new))?;
         set_key_and_name(&tx, id, &identity.key, &name)?;
-        record_path_and_aliases(&tx, machine, &identity.root.to_string_lossy(), id, identity)?;
+        record_path_and_aliases(
+            &tx,
+            user,
+            machine,
+            &identity.root.to_string_lossy(),
+            id,
+            identity,
+        )?;
         let project = get_project_in(&tx, id)?;
         tx.commit()?;
         Ok(project)
@@ -309,10 +420,19 @@ impl Store {
 
     /// Every project path on `machine`.
     pub fn project_paths(&self, machine: &str) -> Result<Vec<ProjectPath>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT project_id, path FROM project_paths WHERE machine = ?1 ORDER BY path",
-        )?;
-        let rows = stmt.query_map(params![machine], |r| {
+        let admin = ensure_admin_in(&self.conn)?;
+        self.project_paths_for(admin, machine)
+    }
+
+    /// Like [`Store::project_paths`], the paths `user` has, of the projects they can reach.
+    pub fn project_paths_for(&self, user: Uuid, machine: &str) -> Result<Vec<ProjectPath>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT project_id, path FROM project_paths
+             WHERE user_id = ?2 AND machine = ?1 AND project_id IN {}
+             ORDER BY path",
+            accessible_sql(2)
+        ))?;
+        let rows = stmt.query_map(params![machine, user.to_string()], |r| {
             Ok(ProjectPath {
                 project_id: r.get(0)?,
                 path: r.get(1)?,
@@ -320,44 +440,6 @@ impl Store {
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
-}
-
-/// Fails with [`Error::PathTaken`] if `path` on `machine` belongs to a project other than `project`.
-fn refuse_path_taken(
-    conn: &Connection,
-    machine: &str,
-    path: &str,
-    project: ProjectId,
-) -> Result<()> {
-    match project_at_path(conn, machine, path)? {
-        Some(owner) if owner != project => Err(Error::PathTaken {
-            path: path.to_string(),
-            name: get_project_in(conn, owner)?.name,
-        }),
-        _ => Ok(()),
-    }
-}
-
-/// Makes `path` a path of `project`: refuses one that is another project's, or a directory
-/// project's inside a git repo.
-fn claim_path(conn: &Connection, machine: &str, path: &str, project: &Project) -> Result<()> {
-    refuse_path_taken(conn, machine, path, project.id)?;
-    if project.kind == ProjectKind::Dir {
-        refuse_inside_repo(conn, machine, Path::new(path))?;
-    }
-    upsert_path(conn, machine, path, project.id)
-}
-
-/// Stops `path` being a path of `project`; not found if it was not one of its own.
-fn remove_own_path(conn: &Connection, machine: &str, path: &str, project: ProjectId) -> Result<()> {
-    if project_at_path(conn, machine, path)? != Some(project) {
-        return Err(Error::not_found(Entity::ProjectPath, path));
-    }
-    conn.execute(
-        "DELETE FROM project_paths WHERE machine = ?1 AND path = ?2",
-        params![machine, path],
-    )?;
-    Ok(())
 }
 
 /// The name after what it was derived from changed from `old` to `new`: a name equal to
@@ -377,18 +459,6 @@ fn set_key_and_name(conn: &Connection, id: ProjectId, key: &str, name: &str) -> 
     conn.execute(
         "UPDATE projects SET key = ?2, name = ?3, updated_at = ?4 WHERE id = ?1",
         params![id, key, name, Utc::now()],
-    )?;
-    Ok(())
-}
-
-/// Skips no-op updates so that resolving a known project doesn't count as a change for backups.
-fn upsert_path(conn: &Connection, machine: &str, path: &str, project_id: ProjectId) -> Result<()> {
-    conn.execute(
-        "INSERT INTO project_paths (user_id, machine, path, project_id)
-         VALUES ((SELECT owner_id FROM projects WHERE id = ?3), ?1, ?2, ?3)
-         ON CONFLICT (user_id, machine, path) DO UPDATE SET project_id = excluded.project_id
-         WHERE project_paths.project_id IS NOT excluded.project_id",
-        params![machine, path, project_id],
     )?;
     Ok(())
 }
@@ -422,31 +492,6 @@ fn refuse_inbox(project: &Project, what: &str) -> Result<()> {
     Ok(())
 }
 
-fn project_at_path(conn: &Connection, machine: &str, path: &str) -> Result<Option<ProjectId>> {
-    Ok(conn
-        .query_row(
-            "SELECT project_id FROM project_paths WHERE machine = ?1 AND path = ?2",
-            params![machine, path],
-            |r| r.get(0),
-        )
-        .optional()?)
-}
-
-/// The project registered at `path` or the closest directory above it, with that path.
-fn nearest_project_path(
-    conn: &Connection,
-    machine: &str,
-    path: &Path,
-) -> Result<Option<(ProjectId, String)>> {
-    for candidate in path.ancestors() {
-        let candidate = candidate.to_string_lossy();
-        if let Some(id) = project_at_path(conn, machine, &candidate)? {
-            return Ok(Some((id, candidate.into_owned())));
-        }
-    }
-    Ok(None)
-}
-
 fn set_kind(conn: &Connection, project: &Project, kind: ProjectKind) -> Result<Project> {
     refuse_inbox(project, "change its type")?;
     conn.execute(
@@ -456,78 +501,18 @@ fn set_kind(conn: &Connection, project: &Project, kind: ProjectKind) -> Result<P
     get_project_in(conn, project.id)
 }
 
-/// Paths below `root` that belong to other projects, optionally of one kind only.
-fn paths_below(
-    conn: &Connection,
-    machine: &str,
-    root: &Path,
-    project_id: ProjectId,
-    kind: Option<ProjectKind>,
-) -> Result<Vec<String>> {
-    let path = root.to_string_lossy();
-    let prefix = below_prefix(&path);
-    let paths = conn
-        .prepare(
-            "SELECT pp.path FROM project_paths pp
-             JOIN projects p ON p.id = pp.project_id
-             WHERE pp.machine = ?1 AND substr(pp.path, 1, length(?2)) = ?2
-               AND pp.project_id <> ?3 AND (?4 IS NULL OR p.kind = ?4)
-             ORDER BY pp.path",
-        )?
-        .query_map(
-            params![machine, prefix, project_id, kind.map(ProjectKind::as_str)],
-            |r| r.get(0),
-        )?
-        .collect::<rusqlite::Result<Vec<String>>>()?;
-    Ok(paths)
-}
-
-/// What a path below `path` starts with: `path` and a separator, the one the stored paths
-/// use. A Windows path has `\\` and no `/`; anything else is a Unix path, whose last
-/// component may end in a literal backslash.
-fn below_prefix(path: &str) -> String {
-    let separator = if path.contains('\\') && !path.contains('/') {
-        '\\'
-    } else {
-        '/'
-    };
-    if path.ends_with(separator) {
-        path.to_string()
-    } else {
-        format!("{path}{separator}")
-    }
-}
-
-/// Fails if a git repo project contains `path`, however far up.
-fn refuse_inside_repo(conn: &Connection, machine: &str, path: &Path) -> Result<()> {
-    for candidate in path.ancestors().skip(1) {
-        let candidate = candidate.to_string_lossy();
-        let Some(id) = project_at_path(conn, machine, &candidate)? else {
-            continue;
-        };
-        let owner = get_project_in(conn, id)?;
-        if owner.kind == ProjectKind::Git {
-            return Err(Error::NestedProject {
-                path: path.to_string_lossy().into_owned(),
-                ancestor: candidate.into_owned(),
-                name: owner.name,
-            });
-        }
-    }
-    Ok(())
-}
-
 /// The project that one of `identity`'s keys belongs to, as its own key or as an alias.
 /// When the keys belong to several projects, the one at this path (`here`) wins;
 /// otherwise the owner of the first key in [`identity_keys`] order.
 fn owner_by_keys(
     conn: &Connection,
+    user: Uuid,
     identity: &ProjectIdentity,
     here: Option<ProjectId>,
 ) -> Result<Option<Project>> {
     let mut owners = Vec::new();
     for key in identity_keys(identity) {
-        owners.extend(project_by_any_key(conn, key)?);
+        owners.extend(project_by_any_key(conn, user, key)?);
     }
     Ok(match owners.iter().position(|p| Some(p.id) == here) {
         Some(at_this_path) => Some(owners.swap_remove(at_this_path)),
@@ -540,12 +525,13 @@ fn owner_by_keys(
 /// identity's free keys as aliases of `project`.
 fn record_path_and_aliases(
     conn: &Connection,
+    user: Uuid,
     machine: &str,
     path: &str,
     project: ProjectId,
     identity: &ProjectIdentity,
 ) -> Result<()> {
-    match project_at_path(conn, machine, path)? {
+    match project_at_path(conn, user, machine, path)? {
         Some(existing)
             if existing != project && get_project_in(conn, existing)?.kind == ProjectKind::Dir =>
         {
@@ -557,14 +543,19 @@ fn record_path_and_aliases(
                 "path belongs to a directory project; not re-pointing it to the repo's project"
             );
         }
-        _ => upsert_path(conn, machine, path, project)?,
+        _ => upsert_path(conn, user, machine, path, project)?,
+    }
+    // Only the owner adds aliases: they are keys of the owner's projects.
+    if role_in(conn, user, project)? != Role::Owner {
+        return Ok(());
     }
     for key in identity_keys(identity) {
         // Its own key is not an alias, and a key of another project stays with it.
         conn.execute(
             "INSERT OR IGNORE INTO project_keys (owner_id, key, project_id)
-             SELECT owner_id, ?1, id FROM projects
-             WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM projects WHERE key = ?1)",
+             SELECT p.owner_id, ?1, p.id FROM projects p
+             WHERE p.id = ?2
+               AND NOT EXISTS (SELECT 1 FROM projects o WHERE o.owner_id = p.owner_id AND o.key = ?1)",
             params![key, project],
         )?;
     }
@@ -596,18 +587,9 @@ fn identity_keys(identity: &ProjectIdentity) -> impl Iterator<Item = &String> {
     std::iter::once(&identity.key).chain(&identity.aliases)
 }
 
-/// The project a key belongs to, as its own or as an alias.
-pub(super) fn project_by_any_key(conn: &Connection, key: &str) -> Result<Option<Project>> {
-    query_project(
-        conn,
-        "WHERE key = ?1 OR id = (SELECT project_id FROM project_keys WHERE key = ?1)",
-        params![key],
-    )
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{below_prefix, followed_name, is_path_key};
+    use super::{followed_name, is_path_key};
 
     #[test]
     fn path_keys_are_told_from_remote_keys_on_any_platform() {
@@ -617,16 +599,6 @@ mod tests {
         for remote in ["forgejo.example.com/xleon/foo", ""] {
             assert!(!is_path_key(remote), "{remote:?}");
         }
-    }
-
-    #[test]
-    fn what_is_below_a_path_starts_with_its_own_separator() {
-        assert_eq!(below_prefix("/x"), "/x/");
-        assert_eq!(below_prefix("/x/"), "/x/");
-        assert_eq!(below_prefix(r"C:\repos\a"), r"C:\repos\a\");
-        assert_eq!(below_prefix(r"C:\repos\a\"), r"C:\repos\a\");
-        // A Unix path whose last component ends in a backslash gets a `/` as before.
-        assert_eq!(below_prefix(r"/w\"), r"/w\/");
     }
 
     #[test]

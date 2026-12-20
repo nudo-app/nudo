@@ -3,7 +3,6 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use nudo_core::Store;
 use nudo_core::api::{
     CompletionHistory, CompletionsQuery, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery,
     ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ResolveRequest, SetStages,
@@ -12,14 +11,17 @@ use nudo_core::model::{InitOutcome, Project, ProjectId, ProjectPath, ProjectSumm
 
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{ApiJson, ApiPath, ApiQuery};
+use crate::extract::{Actor, ApiJson, ApiPath, ApiQuery};
 use crate::writes::Writer;
 
 pub(crate) async fn list_projects(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiQuery(query): ApiQuery<ProjectsQuery>,
 ) -> ApiResult<Json<Vec<ProjectSummary>>> {
-    Ok(Json(state.store().await.list_projects(query.today)?))
+    Ok(Json(
+        state.store().await.list_projects_for(actor, query.today)?,
+    ))
 }
 
 /// Project for an identity resolved by a client. Git repos are created on demand, unless
@@ -28,14 +30,15 @@ pub(crate) async fn list_projects(
 /// or adds a path alias: other clients see them at their next reload.
 pub(crate) async fn resolve_project(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiJson(req): ApiJson<ResolveRequest>,
 ) -> ApiResult<Json<Project>> {
     let project = state
         .write_unannounced(|store| {
             if req.create {
-                store.resolve_project(&req.identity, &req.machine)
+                store.resolve_project_for(actor, &req.identity, &req.machine)
             } else {
-                store.resolve_existing_project(&req.identity, &req.machine)
+                store.resolve_existing_project_for(actor, &req.identity, &req.machine)
             }
         })
         .await?;
@@ -49,15 +52,22 @@ pub(crate) async fn init_project(
     ApiJson(req): ApiJson<ResolveRequest>,
 ) -> ApiResult<Json<InitOutcome>> {
     let outcome = writer
-        .write_project(|store| store.init_project(&req.identity, &req.machine))
+        .write_project(|store, actor| store.init_project_for(actor, &req.identity, &req.machine))
         .await?;
     Ok(Json(outcome))
 }
 
 /// The inbox, created the first time it is asked for. That creation is not announced on
 /// `/events`.
-pub(crate) async fn inbox(State(state): State<AppState>) -> ApiResult<Json<Project>> {
-    Ok(Json(state.write_unannounced(Store::inbox).await?))
+pub(crate) async fn inbox(
+    State(state): State<AppState>,
+    Actor(actor): Actor,
+) -> ApiResult<Json<Project>> {
+    Ok(Json(
+        state
+            .write_unannounced(|store| store.inbox_for(actor))
+            .await?,
+    ))
 }
 
 /// Adds a path to a project (409 `path_taken` if another project has it, `nested_project`
@@ -69,7 +79,7 @@ pub(crate) async fn link_path(
 ) -> ApiResult<StatusCode> {
     let path = req.path.to_string_lossy();
     writer
-        .write_project(|store| store.link_path(id, &req.machine, &path))
+        .write_project(|store, actor| store.link_path_for(actor, id, &req.machine, &path))
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -83,7 +93,7 @@ pub(crate) async fn move_project(
 ) -> ApiResult<Json<Project>> {
     let (from, to) = (req.from.to_string_lossy(), req.to.to_string_lossy());
     let project = writer
-        .write_project(|store| store.move_project(id, &req.machine, &from, &to))
+        .write_project(|store, actor| store.move_project_for(actor, id, &req.machine, &from, &to))
         .await?;
     Ok(Json(project))
 }
@@ -97,9 +107,12 @@ pub(crate) async fn rekey_project(
     ApiJson(req): ApiJson<RekeyProjectRequest>,
 ) -> ApiResult<Json<Project>> {
     let from = req.from.as_ref().map(|p| p.to_string_lossy());
+    writer
+        .require_owner(id, "only the owner of a project can change its key")
+        .await?;
     let project = writer
-        .write_project(|store| {
-            store.rekey_project(id, &req.identity, &req.machine, from.as_deref())
+        .write_project(|store, actor| {
+            store.rekey_project_for(actor, id, &req.identity, &req.machine, from.as_deref())
         })
         .await?;
     Ok(Json(project))
@@ -111,8 +124,14 @@ pub(crate) async fn rename_project(
     ApiPath(id): ApiPath<ProjectId>,
     ApiJson(req): ApiJson<RenameProjectRequest>,
 ) -> ApiResult<Json<Project>> {
+    writer
+        .require_owner(id, "only the owner of a project can rename it")
+        .await?;
     let project = writer
-        .write_project(|store| store.rename_project(id, &req.name))
+        .write_project(|store, actor| {
+            store.check_access(actor, id)?;
+            store.rename_project(id, &req.name)
+        })
         .await?;
     Ok(Json(project))
 }
@@ -127,6 +146,9 @@ pub(crate) async fn set_stages(
     ApiPath(id): ApiPath<ProjectId>,
     ApiJson(req): ApiJson<SetStages>,
 ) -> ApiResult<Json<Project>> {
+    writer
+        .require_owner(id, "only the owner of a project can change its stages")
+        .await?;
     let set = writer.set_stages(id, &req).await?;
     Ok(Json(set.project))
 }
@@ -136,6 +158,9 @@ pub(crate) async fn delete_project(
     writer: Writer,
     ApiPath(id): ApiPath<ProjectId>,
 ) -> ApiResult<StatusCode> {
+    writer
+        .require_owner(id, "only the owner of a project can delete it")
+        .await?;
     writer.delete_project(id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -143,21 +168,26 @@ pub(crate) async fn delete_project(
 /// A project's completions in UTC quarter hours (404 if it does not exist, ADR 0088).
 pub(crate) async fn completions(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiPath(id): ApiPath<ProjectId>,
     ApiQuery(query): ApiQuery<CompletionsQuery>,
 ) -> ApiResult<Json<CompletionHistory>> {
     let store = state.store().await;
-    store.project(id)?;
+    store.check_access(actor, id)?;
     Ok(Json(store.completion_history(id, query.since)?))
 }
 
 /// The completions of every project together, in UTC quarter hours (ADR 0123).
 pub(crate) async fn all_completions(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiQuery(query): ApiQuery<CompletionsQuery>,
 ) -> ApiResult<Json<CompletionHistory>> {
     Ok(Json(
-        state.store().await.all_completion_history(query.since)?,
+        state
+            .store()
+            .await
+            .all_completion_history_for(actor, query.since)?,
     ))
 }
 
@@ -165,7 +195,13 @@ pub(crate) async fn all_completions(
 /// which paths are gone is up to the client.
 pub(crate) async fn project_paths(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiQuery(query): ApiQuery<ProjectPathsQuery>,
 ) -> ApiResult<Json<Vec<ProjectPath>>> {
-    Ok(Json(state.store().await.project_paths(&query.machine)?))
+    Ok(Json(
+        state
+            .store()
+            .await
+            .project_paths_for(actor, &query.machine)?,
+    ))
 }

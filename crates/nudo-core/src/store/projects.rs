@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use uuid::Uuid;
 
 use super::sessions::ensure_admin_in;
 use super::stages::{all_project_stages, project_stages, resolved};
@@ -15,7 +16,12 @@ const PROJECT_COLS: &str = "id, key, name, kind, created_at, updated_at, archive
 impl Store {
     /// The inbox, for tasks without a project. Created on first use.
     pub fn inbox(&mut self) -> Result<Project> {
-        let owner = ensure_admin_in(&self.conn)?;
+        let admin = ensure_admin_in(&self.conn)?;
+        self.inbox_for(admin)
+    }
+
+    /// The inbox of `user`: each user has their own.
+    pub fn inbox_for(&mut self, owner: Uuid) -> Result<Project> {
         if let Some(p) = query_project(
             &self.conn,
             "WHERE owner_id = ?1 AND key = ?2",
@@ -25,6 +31,7 @@ impl Store {
         }
         insert_project(
             &self.conn,
+            owner,
             INBOX_KEY,
             "Inbox",
             ProjectKind::Inbox,
@@ -43,8 +50,26 @@ impl Store {
     /// newest `updated_at` among their non-deleted tasks), then projects without open tasks
     /// by their newest completion, empty ones last. Ties go by name, then id.
     pub fn list_projects(&self, today: Option<NaiveDate>) -> Result<Vec<ProjectSummary>> {
+        self.list_projects_scoped(None, today)
+    }
+
+    /// Like [`Self::list_projects`], the projects `user` can reach.
+    pub fn list_projects_for(
+        &self,
+        user: Uuid,
+        today: Option<NaiveDate>,
+    ) -> Result<Vec<ProjectSummary>> {
+        self.list_projects_scoped(Some(user), today)
+    }
+
+    fn list_projects_scoped(
+        &self,
+        viewer: Option<Uuid>,
+        today: Option<NaiveDate>,
+    ) -> Result<Vec<ProjectSummary>> {
         let mut stmt = self.conn.prepare(&list_projects_sql())?;
-        let rows = stmt.query_map(params![today], |r| {
+        let viewer = viewer.map(|user| user.to_string());
+        let rows = stmt.query_map(params![today, viewer], |r| {
             Ok(ProjectSummary {
                 project: project_from_row(r)?,
                 open_tasks: r.get("open_tasks")?,
@@ -108,8 +133,10 @@ impl Store {
     }
 }
 
+/// Creates a project owned by `owner`, who is its first member.
 pub(super) fn insert_project(
     conn: &Connection,
+    owner: Uuid,
     key: &str,
     name: &str,
     kind: ProjectKind,
@@ -120,8 +147,7 @@ pub(super) fn insert_project(
     // characters can't.
     let name = truncate_name(name);
     check_text(name, TextField::ProjectName, forbidden_in_line)?;
-    // Until a second user can exist, the admin owns everything.
-    let owner = ensure_admin_in(conn)?.to_string();
+    let owner = owner.to_string();
     let id = ProjectId::now_v7();
     conn.execute(
         "INSERT INTO projects (id, owner_id, key, name, kind, created_at, updated_at)
@@ -152,6 +178,7 @@ fn list_projects_sql() -> String {
                      WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_completed
              FROM projects p
              WHERE archived_at IS NULL
+               AND (?2 IS NULL OR p.id IN (SELECT project_id FROM project_members WHERE user_id = ?2))
              ORDER BY kind = 'inbox' DESC,
                       open_tasks > 0 DESC,
                       CASE WHEN open_tasks > 0 THEN last_activity ELSE last_completed END DESC,
@@ -237,7 +264,10 @@ mod tests {
             .prepare(&format!("EXPLAIN QUERY PLAN {}", list_projects_sql()))
             .unwrap();
         let plan: Vec<String> = stmt
-            .query_map(params![Option::<NaiveDate>::None], |r| r.get("detail"))
+            .query_map(
+                params![Option::<NaiveDate>::None, Option::<String>::None],
+                |r| r.get("detail"),
+            )
             .unwrap()
             .collect::<rusqlite::Result<_>>()
             .unwrap();

@@ -1,12 +1,43 @@
 //! Extractors for JSON bodies, queries and paths. axum's own extractors reject with
 //! `text/plain`; these answer with an `ApiError` instead.
 
+use std::convert::Infallible;
+
 use axum::Json;
 use axum::extract::{FromRequest, FromRequestParts, OptionalFromRequest, Path, Query, Request};
 use axum::http::request::Parts;
+use nudo_core::store::Session;
 use serde::de::DeserializeOwned;
+use uuid::Uuid;
 
-use crate::ApiError;
+use crate::{ApiError, AppState};
+
+/// The user a request acts for: the owner of its session, and in open mode, where there
+/// are no sessions, the admin. Every route that touches data takes it, and the store
+/// checks what it may reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Actor(pub(crate) Uuid);
+
+/// The user of the session that [`crate::auth::authorize`] put in the request, or the admin
+/// when it put none.
+pub(crate) fn acting_user(parts: &Parts, state: &AppState) -> Uuid {
+    parts
+        .extensions
+        .get::<Session>()
+        .map_or_else(|| state.admin(), |session| session.user_id)
+}
+
+impl FromRequestParts<AppState> for Actor {
+    type Rejection = Infallible;
+
+    /// Ready at once: the session is already in the request.
+    fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> impl Future<Output = Result<Self, Infallible>> + Send {
+        std::future::ready(Ok(Self(acting_user(parts, state))))
+    }
+}
 
 pub(crate) struct ApiJson<T>(pub(crate) T);
 
