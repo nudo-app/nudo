@@ -586,10 +586,14 @@ cli-err-uninstall-remove = could not remove { $path }: { $reason }
 cli-err-uninstall-defer = could not schedule `{ $command }`: { $reason }
 # Error of `nudo uninstall` when a command fails; `$command` is the command, which stays as it is, and `$code` its exit code.
 cli-err-uninstall-step-failed = `{ $command }` failed with exit code { $code }; nothing else was removed
-# First line of a failure on stderr; `$message` is the error.
-cli-error-line = error: { $message }
-# Second line of a failure on stderr; `$hint` says how to fix it.
-cli-hint-line = hint: { $hint }
+# The word that starts the first line of a failure on stderr, painted when stderr is a terminal.
+cli-error-label = error
+# First line of a failure on stderr; `$label` is `cli-error-label` and `$message` the error.
+cli-error-line = { $label }: { $message }
+# The word that starts the second line of a failure on stderr, painted when stderr is a terminal.
+cli-hint-label = hint
+# Second line of a failure on stderr; `$label` is `cli-hint-label` and `$hint` says how to fix it.
+cli-hint-line = { $label }: { $hint }
 # Error: `$server` is nudod's address and `$reason` the system's explanation.
 cli-err-unreachable = cannot reach nudod at { $server }: { $reason }
 # Error: `$url` is the server address configured.

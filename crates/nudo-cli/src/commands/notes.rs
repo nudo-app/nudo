@@ -58,7 +58,7 @@ impl Ctx<'_> {
             .edit_task(reference, &patch)
             .map_err(|err| err.hint_if("notes_changed", &fl!("cli-hint-notes-restore-changed")))?;
         let stages = self.stage_names(std::slice::from_ref(&task))?;
-        self.emit(&task, || {
+        self.confirmed(&task, || {
             let line = output::task_line(&task, 0, &self.render(&stages));
             let restored = fl!("cli-notes-restored", seq = seq);
             format!("{line}\n{}", self.style.dim(&restored))

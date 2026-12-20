@@ -17,7 +17,7 @@ use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::install_channel::{self, Channel, Os};
 use crate::latest_release::{self, clean, is_newer, shown};
-use crate::output::{self, JsonLayout, JsonOutput};
+use crate::output::{self, JsonLayout, JsonOutput, Style};
 use crate::upgrade::plan::{self, Inputs, Step};
 use crate::upgrade::run::{self, Restart};
 use crate::upgrade::windows;
@@ -86,9 +86,15 @@ pub(crate) trait Host {
     fn server(&self) -> String;
 }
 
-pub(crate) fn run(args: &UpgradeArgs, config: &Config, client: &Client, json: bool) -> Result<()> {
+pub(crate) fn run(
+    args: &UpgradeArgs,
+    config: &Config,
+    client: &Client,
+    json: bool,
+    style: &Style,
+) -> Result<()> {
     let mut host = SystemHost::new(config, client);
-    let done = run_with(args, json, &mut host, &mut std::io::stdout().lock())?;
+    let done = run_with(args, json, style, &mut host, &mut std::io::stdout().lock())?;
     if done == Done::UpdateAvailable {
         // Not an error: there is nothing to report, only a code for a script to test.
         std::process::exit(1);
@@ -101,6 +107,7 @@ pub(crate) fn run(args: &UpgradeArgs, config: &Config, client: &Client, json: bo
 pub(crate) fn run_with(
     args: &UpgradeArgs,
     json: bool,
+    style: &Style,
     host: &mut impl Host,
     out: &mut impl Write,
 ) -> Result<Done> {
@@ -112,10 +119,17 @@ pub(crate) fn run_with(
     let channel = channel_name(host.channel());
     let steps = host.plan();
     if args.check {
-        return check(newer, channel, &latest, steps.as_deref(), json, out);
+        return check(
+            newer,
+            channel,
+            &latest,
+            steps.as_deref(),
+            (json, style),
+            out,
+        );
     }
     if !newer {
-        let text = fl!("cli-upgrade-up-to-date", current = shown(current));
+        let text = style.confirm(&fl!("cli-upgrade-up-to-date", current = shown(current)));
         let upgraded = Outcome::unchanged(channel, current, &latest);
         output::emit_to(out, json, &upgraded, || text)?;
         return Ok(Done::Finished);
@@ -132,7 +146,7 @@ pub(crate) fn run_with(
     let restart = host.restart()?;
     let summary = Outcome::new(channel, current, &latest, &restart);
     output::emit_to(out, json, &summary, || {
-        summary_text(&latest, &restart, host)
+        style.confirm(&summary_text(&latest, &restart, host))
     })?;
     Ok(Done::Finished)
 }
@@ -143,7 +157,7 @@ fn check(
     channel: &'static str,
     latest: &str,
     steps: Option<&[Step]>,
-    json: bool,
+    (json, style): (bool, &Style),
     out: &mut impl Write,
 ) -> Result<Done> {
     let checked = Checked {
@@ -157,7 +171,7 @@ fn check(
             .collect(),
         update_available: newer,
     };
-    output::emit_to(out, json, &checked, || check_text(&checked))?;
+    output::emit_to(out, json, &checked, || check_text(&checked, style))?;
     Ok(if newer {
         Done::UpdateAvailable
     } else {
@@ -165,9 +179,10 @@ fn check(
     })
 }
 
-fn check_text(checked: &Checked) -> String {
+fn check_text(checked: &Checked, style: &Style) -> String {
     if !checked.update_available {
-        return fl!("cli-upgrade-up-to-date", current = checked.current.as_str());
+        let text = fl!("cli-upgrade-up-to-date", current = checked.current.as_str());
+        return style.confirm(&text);
     }
     let mut text = fl!(
         "cli-upgrade-check-available",
@@ -175,6 +190,7 @@ fn check_text(checked: &Checked) -> String {
         latest = checked.latest.as_str(),
         channel = checked.channel
     );
+    text = style.update_available(&text);
     if checked.steps.is_empty() {
         text.push('\n');
         text.push_str(&fl!("cli-err-upgrade-unknown-channel"));

@@ -60,9 +60,32 @@ impl Style {
         Self::detect_with(config, json, false)
     }
 
+    /// The style of what goes to stderr (errors), which can come before the config loads or
+    /// when it does not parse: coloured when stderr is a terminal, there is no `NO_COLOR` and the
+    /// output is not `--json`,
+    /// with the theme `config` names or, without one, the default theme. It never asks the
+    /// terminal for its background, so a failure does not wait for it: the dark variant.
+    pub(crate) fn detect_stderr(config: Option<&Config>, json: bool) -> Self {
+        let no_color = std::env::var_os("NO_COLOR").is_some();
+        Self::resolve(
+            config,
+            paints(std::io::stderr().is_terminal(), no_color, json),
+            false,
+        )
+    }
+
     fn detect_with(config: &Config, json: bool, ask: bool) -> Self {
         let no_color = std::env::var_os("NO_COLOR").is_some();
-        if !paints(std::io::stdout().is_terminal(), no_color, json) {
+        Self::resolve(
+            Some(config),
+            paints(std::io::stdout().is_terminal(), no_color, json),
+            ask,
+        )
+    }
+
+    /// The style for a stream that `paint`s or not, with the theme of `config` if there is one.
+    fn resolve(config: Option<&Config>, paint: bool, ask: bool) -> Self {
+        if !paint {
             return Self { colours: None };
         }
         let light = ask
@@ -72,9 +95,12 @@ impl Style {
             );
         let dir = theme::user_dir();
         // A theme that does not load is the TUI's to report; here the default one stands in.
-        let styles = theme::load(dir.as_deref(), theme::Source::Name(config.tui_theme()))
+        let styles = config
+            .and_then(|config| {
+                theme::load(dir.as_deref(), theme::Source::Name(config.tui_theme())).ok()
+            })
             .map_or_else(
-                |_| *theme::default_styles(light),
+                || *theme::default_styles(light),
                 |loaded| *loaded.styles(light),
             );
         let mut style = Self::themed(&styles, terminal_colours::truecolor());
@@ -96,10 +122,15 @@ impl Style {
         }
     }
 
+    /// A style that paints nothing: the one of a value that is given its style later.
+    pub(crate) fn unpainted() -> Self {
+        Self { colours: None }
+    }
+
     /// No colours, for tests that compare text.
     #[cfg(test)]
     pub(crate) fn plain() -> Self {
-        Self { colours: None }
+        Self::unpainted()
     }
 
     /// The default dark theme in 256 colours, for tests of what the output looked like
@@ -227,6 +258,25 @@ impl Style {
         ))
     }
 
+    /// `line`, a confirmation that a command changed something, with a ✓ before it when this
+    /// style paints; as it is otherwise, so the plain text of a pipe or a script never changes.
+    pub(crate) fn confirm(&self, line: &str) -> String {
+        if self.is_colour() {
+            format!("{} {line}", self.success(symbols::CHECK))
+        } else {
+            line.to_string()
+        }
+    }
+
+    /// `line`, which says an update is available, with a ↑ before it when this style paints.
+    pub(crate) fn update_available(&self, line: &str) -> String {
+        if self.is_colour() {
+            format!("{} {line}", self.warning(symbols::UP))
+        } else {
+            line.to_string()
+        }
+    }
+
     /// The mark of a completed task: the default theme's dark `success`, in the 256-colour
     /// palette. The commands that already use it keep that colour until they take the
     /// configured one with [`Style::success`]. Unpainted if the theme's colour has no RGB value.
@@ -346,6 +396,32 @@ mod tests {
     fn the_done_mark_is_the_dark_success_of_the_default_theme() {
         assert_eq!(Style::coloured().done("◉"), "\x1b[38;5;41m◉\x1b[0m");
         assert_eq!(Style::plain().done("◉"), "◉");
+    }
+
+    #[test]
+    fn a_confirmation_gets_a_check_only_when_painting() {
+        assert_eq!(
+            Style::plain().confirm("Deleted ab12 title"),
+            "Deleted ab12 title"
+        );
+        assert_eq!(
+            dark(false).confirm("Deleted ab12 title"),
+            "\x1b[38;5;41m✓\x1b[0m Deleted ab12 title"
+        );
+        assert_eq!(Style::plain().update_available("v2 is out"), "v2 is out");
+        assert_eq!(
+            dark(false).update_available("v2 is out"),
+            format!("{} v2 is out", dark(false).warning("↑"))
+        );
+    }
+
+    #[test]
+    fn a_stream_paints_only_when_it_is_a_terminal_and_needs_no_config() {
+        assert!(!Style::resolve(None, false, false).is_colour());
+        // Without a config the default theme stands in.
+        let style = Style::resolve(None, true, false);
+        assert!(style.is_colour());
+        assert!(style.danger("a").starts_with("\x1b["));
     }
 
     /// Each role and symbol on its own line, the sample the review of this part prints.

@@ -383,7 +383,12 @@ pub fn comment_added(comment: &Comment, task: &Task, style: &Style) -> String {
 pub fn comments_deleted(deleted: &[String], style: &Style) -> String {
     let lines: Vec<String> = deleted
         .iter()
-        .map(|id| fl!("cli-comment-deleted", id = style.dim(&escape_line(id))))
+        .map(|id| {
+            style.confirm(&fl!(
+                "cli-comment-deleted",
+                id = style.dim(&escape_line(id))
+            ))
+        })
         .collect();
     lines.join("\n")
 }

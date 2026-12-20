@@ -92,7 +92,7 @@ impl Ctx<'_> {
             return Err(self.failed_after_saving(&mut io::stdout().lock(), &task, err));
         }
         let stages = self.stage_names(std::slice::from_ref(&task))?;
-        self.emit(&task, || output::task_line(&task, 0, &self.render(&stages)))
+        self.confirmed(&task, || output::task_line(&task, 0, &self.render(&stages)))
     }
 
     /// With `--project`, the task `edit` moves and the project it moves to. A subtask
@@ -286,7 +286,7 @@ impl Ctx<'_> {
         let moved_to = target
             .filter(|(before, project)| before.project_id != project.id)
             .map(|(_, project)| project);
-        self.emit(&task, || {
+        self.confirmed(&task, || {
             let line = output::task_line(&task, 0, &self.render(&stages));
             match moved_to {
                 Some(project) => {
@@ -361,7 +361,8 @@ impl Ctx<'_> {
                 .stage_names(std::slice::from_ref(task))
                 .unwrap_or_default();
             let _ = self.emit_to(out, task, || {
-                output::task_line(task, 0, &self.render(&stages))
+                self.style
+                    .confirm(&output::task_line(task, 0, &self.render(&stages)))
             });
         }
         err.with_applied(std::slice::from_ref(task))
@@ -427,7 +428,10 @@ impl Ctx<'_> {
         mut change: impl FnMut(Task, &[Task]) -> Result<Task>,
         line: impl Fn(&Task) -> String,
     ) -> Result<()> {
-        let lines = |tasks: &[Task]| tasks.iter().map(&line).collect::<Vec<_>>().join("\n");
+        let lines = |tasks: &[Task]| {
+            let confirmed = tasks.iter().map(|task| self.style.confirm(&line(task)));
+            confirmed.collect::<Vec<_>>().join("\n")
+        };
         let mut changed = Vec::new();
         for task in tasks {
             match change(task, &changed) {

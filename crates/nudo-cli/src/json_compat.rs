@@ -413,7 +413,10 @@ fn error_objects_keep_their_bytes() {
         ),
     ];
     for (err, legacy) in cases {
-        assert_eq!(Report::from(err).render(true), legacy);
+        assert_eq!(
+            Report::from(err).render(true, &crate::output::Style::plain()),
+            legacy
+        );
     }
 }
 
@@ -453,7 +456,7 @@ fn outputs_match_their_goldens() {
         message: "x".into(),
     };
     assert_eq!(
-        Report::from(err).render(true),
+        Report::from(err).render(true, &crate::output::Style::plain()),
         r#"{"code":"not_found","error":"x","hint":null}"#
     );
 
@@ -522,7 +525,7 @@ fn outputs_match_their_goldens() {
 
     // The applied tasks come first, sorted the same way.
     let err = Error::Invalid("bad".into()).with_applied(&[self::task(2, "t")]);
-    let body = Report::from(err).render(true);
+    let body = Report::from(err).render(true, &crate::output::Style::plain());
     assert!(
         body.starts_with(
             r#"{"applied":[{"blocked":false,"blocks":[],"comments":[],"completed_at":null,"#

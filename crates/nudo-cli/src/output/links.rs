@@ -84,7 +84,7 @@ pub fn link_added(link: &TaskLink, task: &Task, others: &[Task], style: &Style) 
 pub fn links_detached(detached: &[String], style: &Style) -> String {
     let lines: Vec<String> = detached
         .iter()
-        .map(|id| fl!("cli-link-detached", id = style.dim(&escape_line(id))))
+        .map(|id| style.confirm(&fl!("cli-link-detached", id = style.dim(&escape_line(id)))))
         .collect();
     lines.join("\n")
 }
