@@ -314,7 +314,7 @@ mod tests {
     /// A temporary directory outside any git repo, with the name the system gives it.
     fn plain_dir() -> (tempfile::TempDir, PathBuf) {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().canonicalize().unwrap();
+        let dir = project::canonicalize(tmp.path()).unwrap();
         (tmp, dir)
     }
 
