@@ -40,18 +40,18 @@ fn open_picker(app: &mut App, labels: &[(&str, &str)]) {
     let effect = app
         .handle_key(key(KeyCode::Char('L')))
         .expect("`L` asks for the labels");
-    let Effect::AskLabels { id, .. } = effect else {
+    let Effect::AskLabels { ids, .. } = &effect else {
         panic!("{effect:?}");
     };
     let pending = write::begin(app, &effect);
-    answer(app, &pending, id, labels);
+    answer(app, &pending, ids[0], labels);
 }
 
 /// Hands the app `labels` for the task `task`, as the worker answers an effect that asks
 /// for them, `pending` being what the app noted of it as it went out.
 fn answer(app: &mut App, pending: &PendingWrite, task: TaskId, labels: &[(&str, &str)]) {
     let choices = LabelChoices {
-        task,
+        tasks: vec![task],
         labels: labels
             .iter()
             .map(|(name, color)| ((*name).to_string(), rgb(color)))
@@ -71,14 +71,14 @@ fn shift_l_asks_for_the_labels_of_the_task_s_project() {
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('L'))),
         Some(Effect::AskLabels {
-            id: f.today,
+            ids: vec![f.today],
             project: f.nudo
         })
     );
     // Only listing them, it writes nothing, but it waits for the writes before it.
     assert!(
         !Effect::AskLabels {
-            id: f.today,
+            ids: vec![f.today],
             project: f.nudo
         }
         .writes()
@@ -96,7 +96,7 @@ fn shift_l_acts_on_the_highlighted_subtask_and_does_nothing_in_the_sidebar() {
     assert_eq!(
         f.press(KeyCode::Char('L')),
         Some(Effect::AskLabels {
-            id: f.child,
+            ids: vec![f.child],
             project: f.nudo
         })
     );
@@ -114,7 +114,7 @@ fn l_with_the_open_task_in_focus_chooses_its_labels() {
     assert_eq!(
         f.press(KeyCode::Char('l')),
         Some(Effect::AskLabels {
-            id: f.today,
+            ids: vec![f.today],
             project: f.nudo
         })
     );
@@ -135,7 +135,7 @@ fn l_on_the_open_task_acts_on_the_highlighted_subtask_as_shift_l_does() {
     assert_eq!(
         f.press(KeyCode::Char('l')),
         Some(Effect::AskLabels {
-            id: f.child,
+            ids: vec![f.child],
             project: f.nudo
         })
     );

@@ -10,13 +10,13 @@ use crate::error::Result;
 
 pub(super) fn ask_labels(
     client: &Client,
-    task: TaskId,
+    tasks: Vec<TaskId>,
     project: ProjectId,
 ) -> Result<EffectResult> {
     let labels = client.labels(project)?;
     Ok(EffectResult {
         pick_labels: Some(LabelChoices {
-            task,
+            tasks,
             labels: labels
                 .into_iter()
                 .map(|summary| (summary.label.name, summary.label.color))

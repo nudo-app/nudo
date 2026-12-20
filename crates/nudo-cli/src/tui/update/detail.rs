@@ -17,11 +17,16 @@ use crate::tui::update::delete_question;
 /// comments, then scroll it.
 pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     let line = app.detail_scroll()?;
-    // As in the list, a range of subtasks lives while the keys that grow it, `m` and `del`
-    // follow one another; any other action ends it, and `esc` only that.
+    // As in the list, a range of subtasks lives while the keys that grow it, `m`, `del`, `l`
+    // and `o` follow one another; any other action ends it, and `esc` only that.
     let ranging = matches!(
         action,
-        Action::SelectDown | Action::SelectUp | Action::Move | Action::Delete
+        Action::SelectDown
+            | Action::SelectUp
+            | Action::Move
+            | Action::Delete
+            | Action::EditLabels
+            | Action::ToggleOpen
     );
     if !ranging && app.clear_marked() && action == Action::Back {
         return None;

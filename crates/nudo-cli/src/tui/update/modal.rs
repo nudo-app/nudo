@@ -80,7 +80,16 @@ fn labels_key(app: &mut App, mut picker: LabelPicker, key: KeyEvent) -> Option<E
             app.set_label_filter(&picker.checked());
             None
         }
-        (Outcome::Submit(change), LabelPurpose::Task(_)) if change.is_empty() => None,
+        (Outcome::Submit(change), LabelPurpose::Task(_) | LabelPurpose::Tasks)
+            if change.is_empty() =>
+        {
+            None
+        }
+        (Outcome::Submit(LabelChange { add, remove }), LabelPurpose::Tasks) => {
+            // The range ends once its labels are sent; with `esc` it stays.
+            app.clear_marked();
+            Some(Effect::set_labels_many(app, picker.tasks(), add, remove))
+        }
         (Outcome::Submit(LabelChange { add, remove }), LabelPurpose::Task(id)) => {
             Some(Effect::set_labels(app, id, add, remove))
         }

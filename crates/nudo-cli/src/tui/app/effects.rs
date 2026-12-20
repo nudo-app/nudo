@@ -76,6 +76,20 @@ impl Effect {
         }
     }
 
+    /// Puts the labels `add` on the tasks `ids` of a range and takes `remove` off them.
+    pub fn set_labels_many(
+        app: &App,
+        ids: &[TaskId],
+        add: Vec<String>,
+        remove: Vec<String>,
+    ) -> Self {
+        Self::SetLabelsMany {
+            tasks: ids.iter().map(|id| (*id, app.task(*id).cloned())).collect(),
+            add,
+            remove,
+        }
+    }
+
     /// Writes what the row of the task `id` changed when it was edited in place.
     pub fn edit_task(
         app: &App,

@@ -2,9 +2,11 @@
 //! it, and taking back a change made to several ([`Undo::Many`]). The server has no route for a batch, so each task is one call,
 //! in list order; the one that fails stops the rest, and what was done stays done.
 
-use nudo_core::model::{StatusFilter, Task, TaskFilter, TaskId};
+use nudo_core::model::{StageId, StatusFilter, Task, TaskFilter, TaskId};
 
-use super::effect::{Deleting, EffectResult, Feedback, Select, move_to, reparent, reverted};
+use super::effect::{
+    Deleting, EffectResult, Feedback, Select, move_to, reparent, reverted, set_labels, set_stage,
+};
 use crate::client::Client;
 use crate::error::{Error, Result};
 use crate::tui::shared::effect::MoveTo;
@@ -54,6 +56,91 @@ pub(super) fn move_many(
         select,
         ..super::effect::feedback(Feedback::MovedMany(moved))
     })
+}
+
+/// Puts the labels `add` on each of `tasks` and takes `remove` off, in order, leaving their
+/// other labels as they are. A task the change would not touch (as the app had it) is
+/// skipped. When one fails after others were saved, the result holds the error with the undo
+/// of the ones done, which are still told and reloaded.
+pub(super) fn set_labels_many(
+    client: &Client,
+    tasks: Vec<(TaskId, Option<Task>)>,
+    add: &[String],
+    remove: &[String],
+) -> Result<EffectResult> {
+    let (mut undos, mut saved) = (Vec::new(), 0);
+    for (id, before) in tasks {
+        let has = |name: &String, task: &Task| {
+            task.labels
+                .iter()
+                .any(|l| l.name.eq_ignore_ascii_case(name))
+        };
+        let (add, remove): (Vec<String>, Vec<String>) = match &before {
+            Some(task) => (
+                add.iter().filter(|n| !has(n, task)).cloned().collect(),
+                remove.iter().filter(|n| has(n, task)).cloned().collect(),
+            ),
+            None => (add.to_vec(), remove.to_vec()),
+        };
+        if add.is_empty() && remove.is_empty() {
+            continue;
+        }
+        match set_labels(client, id, add, remove, before) {
+            Ok(done) => {
+                undos.extend(done.undo);
+                saved += 1;
+            }
+            // Nothing was saved: it fails as a single change would.
+            Err(error) if saved == 0 => return Err(error),
+            Err(error) => {
+                return Ok(EffectResult {
+                    undo: Undo::many(undos),
+                    failed: Some(error),
+                    ..EffectResult::default()
+                });
+            }
+        }
+    }
+    let feedback = (saved > 0).then_some(Feedback::LabelsSavedMany(saved));
+    Ok(EffectResult {
+        undo: Undo::many(undos),
+        feedback,
+        ..EffectResult::default()
+    })
+}
+
+/// Gives each of `tasks` its stage, in order, `skipped` more having been left out. The
+/// stage has no undo. When one fails after others were set, the result holds the error, and
+/// the ones done are still reloaded.
+pub(super) fn set_stage_many(
+    client: &Client,
+    tasks: Vec<(TaskId, Option<StageId>)>,
+    skipped: usize,
+) -> Result<EffectResult> {
+    let (mut opened, mut held, mut cleared) = (0, 0, 0);
+    for (id, stage) in tasks {
+        match set_stage(client, id, stage, None) {
+            Ok(_) => match stage {
+                Some(StageId::NEEDS_INPUT) => held += 1,
+                Some(_) => opened += 1,
+                None => cleared += 1,
+            },
+            // Nothing was set: it fails as a single change would.
+            Err(error) if opened + held + cleared == 0 => return Err(error),
+            Err(error) => {
+                return Ok(EffectResult {
+                    failed: Some(error),
+                    ..EffectResult::default()
+                });
+            }
+        }
+    }
+    Ok(super::effect::feedback(Feedback::StageSetMany {
+        opened,
+        held,
+        cleared,
+        skipped,
+    }))
 }
 
 /// Deletes `ids`, in order; the server takes the subtasks of each along. When one fails

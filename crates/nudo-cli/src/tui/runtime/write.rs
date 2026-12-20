@@ -9,7 +9,7 @@
 
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::Anchor;
-use nudo_core::model::{StageId, TaskId};
+use nudo_core::model::{StageId, Task, TaskId};
 
 use super::effect::{
     ConfirmDelete, Deleting, EffectResult, Feedback, LabelChoices, LabelEdit, Select,
@@ -299,11 +299,28 @@ fn ask_or_tell_dropped(app: &mut App, pending: &PendingWrite, confirm: ConfirmDe
 /// moved on, and `l` opens it again.
 fn pick_labels(app: &mut App, pending: &PendingWrite, choices: LabelChoices) {
     let free = *app.modal() == Modal::None && app.still_at(&pending.viewpoint);
-    let Some(task) = app.task(choices.task).filter(|_| free) else {
+    let tasks: Vec<&Task> = (choices.tasks.iter())
+        .filter_map(|id| app.task(*id))
+        .filter(|_| free)
+        .collect();
+    // One of them gone since it was asked: the user moved on.
+    if tasks.is_empty() || tasks.len() != choices.tasks.len() {
         return;
+    }
+    let picker = match tasks.as_slice() {
+        [task] => {
+            let has: Vec<String> = task.labels.iter().map(|l| l.name.clone()).collect();
+            LabelPicker::new(task.id, task.title.clone(), choices.labels, &has)
+        }
+        _ => {
+            let count = |name: &str| {
+                let has = |t: &Task| t.labels.iter().any(|l| l.name.eq_ignore_ascii_case(name));
+                tasks.iter().filter(|t| has(t)).count()
+            };
+            let title = fl!("tui-labels-title-many", count = tasks.len());
+            LabelPicker::many(choices.tasks.clone(), title, choices.labels.clone(), count)
+        }
     };
-    let has: Vec<String> = task.labels.iter().map(|l| l.name.clone()).collect();
-    let picker = LabelPicker::new(task.id, task.title.clone(), choices.labels, &has);
     app.open(Modal::Labels(picker));
 }
 
@@ -368,6 +385,11 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::DependencyAdded => fl!("tui-dependency-added"),
         Feedback::DependencyRemoved => fl!("tui-dependency-removed"),
         Feedback::LabelsSaved => undoable(fl!("tui-labels-saved")),
+        Feedback::LabelsSavedMany(count) => undoable(fl!(
+            "tui-labels-saved-many",
+            count = i64::try_from(*count).unwrap_or(i64::MAX)
+        )),
+        Feedback::StageSetMany { .. } => stage_many_text(feedback),
         Feedback::LabelRemoved(name) => undoable(fl!("tui-label-removed", name = name.as_str())),
         Feedback::Moved(project) => undoable(fl!("tui-task-moved", project = project.as_str())),
         Feedback::MovedMany(count) => undoable(fl!(
@@ -388,6 +410,35 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::LabelUpdated(name) => fl!("tui-label-updated", name = name.as_str()),
         Feedback::LabelDeleted(name) => fl!("tui-label-deleted", name = name.as_str()),
     }
+}
+
+/// What a range given a stage did: each stage reached that was, then the tasks left as they
+/// were.
+fn stage_many_text(feedback: &Feedback) -> String {
+    let Feedback::StageSetMany {
+        opened,
+        held,
+        cleared,
+        skipped,
+    } = feedback
+    else {
+        return String::new();
+    };
+    let count = |n: &usize| i64::try_from(*n).unwrap_or(i64::MAX);
+    let mut parts = Vec::new();
+    if *opened > 0 {
+        parts.push(fl!("tui-stage-open-set-many", count = count(opened)));
+    }
+    if *held > 0 {
+        parts.push(fl!("tui-stage-needs-input-set-many", count = count(held)));
+    }
+    if *cleared > 0 {
+        parts.push(fl!("tui-stage-open-cleared-many", count = count(cleared)));
+    }
+    if *skipped > 0 {
+        parts.push(fl!("tui-stage-skipped-many", count = count(skipped)));
+    }
+    parts.join(" · ")
 }
 
 /// Tells that the change can be taken back.
