@@ -194,6 +194,9 @@ cli-stopped = { $server } の nudod を停止しました
 cli-not-running = { $server } で nudod は動いていません
 cli-usage-all-alone = --all は単独か `tui` と一緒にのみ使えます。タスクを一覧するには `nudo ls --all` を使ってください
 cli-no-project-at = '{ $path }' にプロジェクトはありません
+cli-offer-init =
+    { $path } にプロジェクトはありません。
+    このフォルダーにプロジェクトを作成しますか? [y/N]
 ## Errors nudod reports by code
 error-not-found = 見つかりません：{ $what }
 error-not-found-task = タスクが見つかりません：{ $reference }

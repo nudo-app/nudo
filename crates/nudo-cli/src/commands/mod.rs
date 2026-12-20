@@ -19,7 +19,7 @@ pub(crate) mod upgrade;
 pub(crate) mod watch;
 
 use std::collections::HashMap;
-use std::io::Write;
+use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -31,12 +31,12 @@ use nudo_core::project::{self, ProjectIdentity};
 use serde::Serialize;
 
 use crate::autostart;
-use crate::cli::TuiArgs;
+use crate::cli::{InitArgs, TuiArgs};
 use crate::client::Client;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::output::stage::StageNames;
-use crate::output::{self, JsonLayout, JsonOutput, Render, Style};
+use crate::output::{self, JsonLayout, JsonOutput, Render, Style, shown_path};
 use crate::tui;
 
 /// What a [`Ctx`] needs besides its client, for the closures the TUI calls from its worker thread.
@@ -71,6 +71,12 @@ fn home_of(result: Result<Project>) -> tui::Home {
             None => err.localized(),
         }),
     }
+}
+
+/// Whether the TUI asks to make a project of a directory that is in none: a plain directory,
+/// not the home directory or the filesystem root, where a project would be a mistake.
+fn should_offer(kind: ProjectKind, root: &Path, home: Option<&Path>) -> bool {
+    kind == ProjectKind::Dir && root.parent().is_some() && home != Some(root)
 }
 
 /// `nudo stop`: whether a local nudod was running and stopped.
@@ -124,6 +130,15 @@ impl Ctx<'_> {
 
     /// The TUI starts on the project of the current directory, if there is one.
     pub(crate) fn tui(&self, config: &Config, args: &TuiArgs) -> Result<()> {
+        // Only a person at a terminal is asked, and only when the TUI opens on this directory.
+        if !self.json
+            && !args.all
+            && args.follow.is_none()
+            && std::io::stdin().is_terminal()
+            && std::io::stdout().is_terminal()
+        {
+            self.offer_init(&mut std::io::stdin().lock(), &mut std::io::stderr())?;
+        }
         let (json, dir, today, server_is_local) = (
             self.json,
             self.dir.clone(),
@@ -148,6 +163,28 @@ impl Ctx<'_> {
         });
         let follow = args.follow.clone();
         tui::run(self.client, config, find_home, places, args.all, follow)
+    }
+
+    /// Before the TUI opens on a plain directory that is in no project, asks whether to make
+    /// it one, and does what `nudo init` does on a yes. On a no, or when the question does not
+    /// apply, nothing changes and the TUI opens as it would have (ADR 2026-12-20).
+    fn offer_init(&self, input: &mut impl BufRead, out: &mut impl Write) -> Result<()> {
+        let identity = project::resolve(&self.dir)?;
+        let home = nudo_core::config::home().and_then(|h| h.canonicalize().ok());
+        if !should_offer(identity.kind, &identity.root, home.as_deref()) {
+            return Ok(());
+        }
+        // A project found, an error the TUI shows itself (a moved project comes with its hint
+        // to `nudo link`) or any other failure: no question.
+        match self.project_for(identity.clone()) {
+            Err(err) if err.code() == "no_project" && err.hint().is_none() => {}
+            _ => return Ok(()),
+        }
+        let question = fl!("cli-offer-init", path = shown_path(&identity.root));
+        if projects::confirm(input, out, &question)? {
+            self.init(&InitArgs { new: false })?;
+        }
+        Ok(())
     }
 
     /// The project of the current directory, created when it is a git repo without one.
@@ -253,4 +290,94 @@ pub(crate) fn stop(config: &Config, client: &Client, json: bool) -> Result<()> {
     output::emit(json, &Stopped { stopped }, || {
         output::stopped(stopped, config.server())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctx<'a>(client: &'a Client, dir: &Path) -> Ctx<'a> {
+        Ctx {
+            client,
+            json: false,
+            dir: dir.to_path_buf(),
+            today: NaiveDate::from_ymd_opt(2026, 12, 20).unwrap(),
+            style: Style::plain(),
+            server_is_local: true,
+        }
+    }
+
+    /// A temporary directory outside any git repo, with the name the system gives it.
+    fn plain_dir() -> (tempfile::TempDir, PathBuf) {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().canonicalize().unwrap();
+        (tmp, dir)
+    }
+
+    #[test]
+    fn only_a_plain_directory_that_is_not_home_or_root_is_offered_a_project() {
+        let dir = Path::new("/work/notes");
+        let home = Path::new("/home/me");
+        assert!(should_offer(ProjectKind::Dir, dir, Some(home)));
+        assert!(should_offer(ProjectKind::Dir, dir, None));
+        assert!(should_offer(
+            ProjectKind::Dir,
+            Path::new("/tmp"),
+            Some(home)
+        ));
+        assert!(!should_offer(ProjectKind::Dir, home, Some(home)));
+        assert!(!should_offer(ProjectKind::Dir, Path::new("/"), Some(home)));
+        assert!(!should_offer(ProjectKind::Git, dir, Some(home)));
+    }
+
+    #[test]
+    fn a_yes_makes_the_directory_a_project() {
+        let client = crate::client::tests::nudod();
+        let (_tmp, dir) = plain_dir();
+        let ctx = ctx(&client, &dir);
+        let mut out = Vec::new();
+        ctx.offer_init(&mut &b"y\n"[..], &mut out).unwrap();
+        let asked = String::from_utf8(out).unwrap();
+        assert!(
+            asked.contains("Create a project in this folder? [y/N]"),
+            "{asked}"
+        );
+        assert!(asked.contains(&dir.display().to_string()), "{asked}");
+        let project = ctx.current_project().unwrap();
+        assert_eq!(project.kind, ProjectKind::Dir);
+        // Once it is a project, nothing more is asked.
+        let mut out = Vec::new();
+        ctx.offer_init(&mut &b"y\n"[..], &mut out).unwrap();
+        assert!(out.is_empty(), "{out:?}");
+    }
+
+    #[test]
+    fn anything_but_a_yes_leaves_the_directory_without_a_project() {
+        let client = crate::client::tests::nudod();
+        let (_tmp, dir) = plain_dir();
+        let ctx = ctx(&client, &dir);
+        for answer in [&b"\n"[..], b"n\n", b""] {
+            let mut out = Vec::new();
+            ctx.offer_init(&mut &answer[..], &mut out).unwrap();
+            assert!(String::from_utf8_lossy(&out).contains("[y/N]"));
+            let err = ctx.current_project().unwrap_err();
+            assert_eq!(err.code(), "no_project");
+        }
+    }
+
+    #[test]
+    fn a_subdirectory_of_a_project_is_not_asked() {
+        let client = crate::client::tests::nudod();
+        let (_tmp, dir) = plain_dir();
+        ctx(&client, &dir)
+            .offer_init(&mut &b"y\n"[..], &mut Vec::new())
+            .unwrap();
+        let sub = dir.join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        let mut out = Vec::new();
+        ctx(&client, &sub)
+            .offer_init(&mut &b"y\n"[..], &mut out)
+            .unwrap();
+        assert!(out.is_empty(), "{out:?}");
+    }
 }
