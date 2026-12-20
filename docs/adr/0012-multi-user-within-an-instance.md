@@ -1,6 +1,6 @@
 # 0012. Multi-user within an instance
 
-- Status: Accepted (not implemented), amended by [0048](0048-devices-pair-with-a-single-use-code.md); refined by [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md)
+- Status: Accepted (not implemented), amended by [0048](0048-devices-pair-with-a-single-use-code.md) and [2026-12-20-users-join-an-instance-by-invitation](2026-12-20-users-join-an-instance-by-invitation.md); refined by [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md). The note about migration `V7` is void: the ownership migration is `V3__multi_user.sql`
 - Date: 2026-10-20
 
 ## Context
