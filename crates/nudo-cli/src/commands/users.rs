@@ -3,7 +3,7 @@
 //! who is on the server.
 
 use chrono::{DateTime, Utc};
-use nudo_core::api::{API_VERSION_USERS, PairLink, User};
+use nudo_core::api::{API_VERSION_REMOVE_USER, API_VERSION_USERS, PairLink, User};
 use nudo_core::model::SHORT_ID_LEN;
 use nudo_core::text::escape_line;
 use serde::Serialize;
@@ -28,12 +28,21 @@ pub(crate) struct InvitationOutput {
 
 impl JsonOutput for InvitationOutput {}
 
+/// `nudo user rm`: the user that was removed.
+#[derive(Serialize)]
+pub(crate) struct UserRemoved {
+    pub(crate) user: User,
+}
+
+impl JsonOutput for UserRemoved {}
+
 impl Ctx<'_> {
     pub(crate) fn user(&self, args: &UserArgs) -> Result<()> {
         self.client.require_api_version(API_VERSION_USERS)?;
         match &args.action {
             UserAction::Invite { name } => self.user_invite(name),
             UserAction::Ls => self.user_ls(),
+            UserAction::Rm { user } => self.user_rm(user),
         }
     }
 
@@ -54,6 +63,19 @@ impl Ctx<'_> {
                 when = when(out.expires_at)
             );
             code_text(headline, &out.code, &out.link, server, &self.style)
+        })
+    }
+
+    fn user_rm(&self, wanted: &str) -> Result<()> {
+        self.client.require_api_version(API_VERSION_REMOVE_USER)?;
+        let user = self.find_user(wanted)?;
+        self.client.remove_user(user.id)?;
+        let out = UserRemoved { user };
+        self.emit(&out, || {
+            fl!(
+                "cli-user-removed",
+                user = self.style.bold(&escape_line(&out.user.name))
+            )
         })
     }
 

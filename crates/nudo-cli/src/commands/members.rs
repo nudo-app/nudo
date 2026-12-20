@@ -115,7 +115,7 @@ impl Ctx<'_> {
 
     /// The user the person means: a name, ignoring case, or the end of an ID as `nudo user
     /// ls` shows it.
-    fn find_user(&self, wanted: &str) -> Result<User> {
+    pub(super) fn find_user(&self, wanted: &str) -> Result<User> {
         let users = self.client.users()?;
         let lower = wanted.trim().to_lowercase();
         let by_name: Vec<&User> = users
