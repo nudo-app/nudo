@@ -133,11 +133,13 @@ pub fn task_list(
     projects: Option<&HashMap<ProjectId, String>>,
     render: &Render,
 ) -> String {
-    task_list_with(tasks, projects, render, |_| None)
+    task_list_with(tasks, projects, render, &[], |_| None)
 }
 
-/// Like [`task_list`], with the matching excerpt of the notes under each task that has one.
+/// Like [`task_list`], with the matching excerpt of the notes under each task that has one
+/// and the words of `query` highlighted where they start a word of a title.
 pub fn search_results(
+    query: &str,
     hits: &[SearchHit],
     projects: Option<&HashMap<ProjectId, String>>,
     render: &Render,
@@ -147,17 +149,19 @@ pub fn search_results(
         .iter()
         .filter_map(|h| Some((h.task.id, h.snippet.as_deref()?)))
         .collect();
-    task_list_with(&tasks, projects, render, |task| {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    task_list_with(&tasks, projects, render, &words, |task| {
         snippets.get(&task.id).map(|s| snippet(s, render.style))
     })
 }
 
 /// [`task_list`], with the line `below` gives for a task, if any, shown under it and
-/// aligned with its title.
+/// aligned with its title, and the lowercase `words` highlighted in the titles.
 fn task_list_with(
     tasks: &[Task],
     projects: Option<&HashMap<ProjectId, String>>,
     render: &Render,
+    words: &[String],
     below: impl Fn(&Task) -> Option<String>,
 ) -> String {
     if tasks.is_empty() {
@@ -173,7 +177,7 @@ fn task_list_with(
             out.push(project_header(name, group.len(), render.style));
         }
         group_lines(group, &mut |task, depth| {
-            out.push(task_line(task, depth, render));
+            out.push(task_line_marked(task, None, depth, render, words));
             out.extend(below(task).map(|line| aligned_below(task, depth, &line)));
         });
     }
@@ -192,9 +196,14 @@ fn group_by_project(tasks: &[Task]) -> Vec<(ProjectId, Vec<&Task>)> {
     groups
 }
 
-/// The name of a project in bold, with how many tasks it has in a listing.
+/// The name of a project in bold and the accent colour, with how many tasks it has in a
+/// listing.
 fn project_header(name: &str, len: usize, style: &Style) -> String {
-    format!("{} {}", style.bold(name), style.dim(&len.to_string()))
+    format!(
+        "{} {}",
+        style.bold(&style.accent(name)),
+        style.dim(&len.to_string())
+    )
 }
 
 /// `line` under the line of `task`, aligned with its title: past the indent, the check
@@ -212,7 +221,7 @@ pub fn under_header(header: Option<&str>, list: String, style: &Style) -> String
     }
 }
 
-/// A notes excerpt, dimmed, with its `**bold**` matches in bold.
+/// A notes excerpt, dimmed, with its `**bold**` matches in bold and the accent colour.
 fn snippet(text: &str, style: &Style) -> String {
     escape_line(text)
         .split("**")
@@ -220,12 +229,58 @@ fn snippet(text: &str, style: &Style) -> String {
         .filter(|(_, part)| !part.is_empty())
         .map(|(i, part)| {
             if i % 2 == 1 {
-                style.bold(part)
+                style.bold(&style.accent(part))
             } else {
                 style.dim(part)
             }
         })
         .collect()
+}
+
+/// Which of `chars` are part of a match of one of the lowercase `words` at the start of a
+/// word. Lowercasing can change a char's length, so it works char by char.
+fn matched_chars(chars: &[char], words: &[String]) -> Vec<bool> {
+    let lower: Vec<char> = chars
+        .iter()
+        .map(|c| c.to_lowercase().next().unwrap_or(*c))
+        .collect();
+    let mut marked = vec![false; chars.len()];
+    for word in words.iter().filter(|w| !w.is_empty()) {
+        let word: Vec<char> = word.chars().collect();
+        for start in 0..lower.len() {
+            let starts_word = start == 0 || !lower[start - 1].is_alphanumeric();
+            if starts_word && lower[start..].starts_with(&word) {
+                marked[start..start + word.len()].fill(true);
+            }
+        }
+    }
+    marked
+}
+
+/// `text` with each of the lowercase `words` in bold and the accent colour where it starts a
+/// word, as the search matches (case-insensitive; accents are not folded). Unpainted
+/// without colour or `words`.
+fn highlight_words(text: &str, words: &[String], style: &Style) -> String {
+    if words.is_empty() || !style.is_colour() {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let marked = matched_chars(&chars, words);
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let j = (i..chars.len())
+            .find(|&j| marked[j] != marked[i])
+            .unwrap_or(chars.len());
+        let part: String = chars[i..j].iter().collect();
+        out += &if marked[i] {
+            style.bold(&style.accent(&part))
+        } else {
+            part
+        };
+        i = j;
+    }
+    out
 }
 
 pub fn task_line(task: &Task, depth: usize, render: &Render) -> String {
@@ -234,6 +289,18 @@ pub fn task_line(task: &Task, depth: usize, render: &Render) -> String {
 
 /// [`task_line`], with the title of the task's `parent`, dimmed, before its own.
 fn task_line_under(task: &Task, parent: Option<&str>, depth: usize, render: &Render) -> String {
+    task_line_marked(task, parent, depth, render, &[])
+}
+
+/// [`task_line_under`], with the lowercase `words` highlighted where they start a word of
+/// the title.
+fn task_line_marked(
+    task: &Task,
+    parent: Option<&str>,
+    depth: usize,
+    render: &Render,
+    words: &[String],
+) -> String {
     let Render {
         today,
         style,
@@ -244,7 +311,7 @@ fn task_line_under(task: &Task, parent: Option<&str>, depth: usize, render: &Ren
     let (check, mut title) = if task.is_completed() {
         (style.done("◉"), style.dim(&title))
     } else {
-        ("○".to_string(), title.into_owned())
+        ("○".to_string(), highlight_words(&title, words, style))
     };
     if let Some(parent) = parent {
         let parent = escape_line(parent);
@@ -332,8 +399,9 @@ pub fn stopped(stopped: bool, server: &str) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use crate::theme;
     use chrono::FixedOffset;
-    use nudo_core::model::{CommentId, LabelId, Rgb};
+    use nudo_core::model::{CommentId, LabelId, Rgb, StageDef, StageId};
 
     use uuid::Uuid;
 
@@ -632,8 +700,117 @@ pub(crate) mod tests {
             snippet("before **ma\u{1b}[2Jtch** after\u{7}", &plain()),
             "before ma\\u{1b}[2Jtch after\\u{7}"
         );
-        let bold = snippet("**ma\u{1b}tch**", &Style::coloured());
-        assert_eq!(bold, "\u{1b}[1mma\\u{1b}tch\u{1b}[0m");
+        let style = Style::coloured();
+        let bold = snippet("**ma\u{1b}tch**", &style);
+        assert_eq!(
+            bold,
+            format!("\u{1b}[1m{}\u{1b}[0m", style.accent("ma\\u{1b}tch"))
+        );
+    }
+
+    /// A project with the template stages, one of them (`ready`) with a colour of its own.
+    fn project_with_stages() -> Project {
+        let mut stages = [StageDef::MANDATORY.to_vec(), StageDef::TEMPLATE.to_vec()].concat();
+        let ready = stages.iter_mut().find(|s| s.id == StageId::READY).unwrap();
+        (ready.tone, ready.color) = (None, Rgb::new(1, 2, 3));
+        serde_json::from_value(serde_json::json!({
+            "id": "0190a8a0-0000-7000-8000-000000000001", "key": "k", "name": "n", "kind": "dir",
+            "created_at": "2026-11-09T00:00:00Z", "updated_at": "2026-11-09T00:00:00Z",
+            "stages": stages,
+        }))
+        .unwrap()
+    }
+
+    /// Tasks of a listing that cover every colour of it: overdue, today, a stage by tone and
+    /// one by colour, a done task and a subtask.
+    fn listing(project: &Project) -> Vec<Task> {
+        let task = |title: &str, due: Option<&str>, stage| Task {
+            // Fixed ids, so the snapshot does not change from run to run.
+            id: TaskId::from_uuid(Uuid::from_u128(title.len() as u128 + 0x00ab_c000)),
+            project_id: project.id,
+            due_date: due.map(|d| d.parse().unwrap()),
+            stage,
+            ..standup_task(title, project.id)
+        };
+        let mut done = task("shipped docker image", None, None);
+        done.completed_at = Some(Utc::now());
+        let parent = task("Docker setup", Some("2026-10-01"), Some(StageId::ON_REVIEW));
+        let mut child = task(
+            "pin Dockerfile base",
+            Some("2026-10-02"),
+            Some(StageId::READY),
+        );
+        child.parent_id = Some(parent.id);
+        vec![
+            parent,
+            child,
+            task("write docs", Some("2026-10-03"), None),
+            done,
+        ]
+    }
+
+    fn themed_render(today: NaiveDate, stages: &StageNames) -> Render<'_> {
+        Render {
+            today,
+            style: Box::leak(Box::new(Style::themed(theme::default_styles(false), true))),
+            stages,
+        }
+    }
+
+    #[test]
+    fn a_global_listing_paints_headers_dates_and_stages() {
+        let project = project_with_stages();
+        let tasks = listing(&project);
+        let names = StageNames::from_projects([&project]);
+        let today = NaiveDate::from_ymd_opt(2026, 10, 2).unwrap();
+        let projects = HashMap::from([(project.id, "nudo".to_string())]);
+
+        let plain = task_list(&tasks, Some(&projects), &render_with(today, Style::plain()));
+        assert!(plain.starts_with("nudo 4\n"), "{plain}");
+        assert!(plain.contains("| overdue 2026-10-01"), "{plain}");
+        assert!(plain.contains("| today"), "{plain}");
+        assert!(plain.contains("(in review)"), "{plain}");
+        insta::assert_snapshot!(task_list(
+            &tasks,
+            Some(&projects),
+            &themed_render(today, &names)
+        ));
+    }
+
+    #[test]
+    fn a_search_highlights_the_words_of_the_query_in_titles_and_notes() {
+        let project = project_with_stages();
+        let tasks = listing(&project);
+        let hits: Vec<SearchHit> = tasks
+            .into_iter()
+            .map(|task| SearchHit {
+                snippet: (task.title == "write docs").then(|| "…run **docker** build…".into()),
+                task,
+            })
+            .collect();
+        let names = StageNames::default();
+        let today = NaiveDate::from_ymd_opt(2026, 10, 2).unwrap();
+
+        let plain = search_results("DOCKER", &hits, None, &render_with(today, Style::plain()));
+        assert!(plain.contains("Docker setup"), "{plain}");
+        assert!(plain.contains("\n         …run docker build…\n"), "{plain}");
+        insta::assert_snapshot!(search_results(
+            "DOCKER",
+            &hits,
+            None,
+            &themed_render(today, &names)
+        ));
+    }
+
+    #[test]
+    fn words_are_highlighted_only_where_they_start_a_word() {
+        let style = Style::themed(theme::default_styles(false), true);
+        let words = vec!["doc".to_string(), "é".to_string()];
+        let out = highlight_words("Dockerfile in dedoc Éa", &words, &style);
+        assert_eq!(out.matches("\x1b[1m").count(), 2, "{out:?}");
+        assert!(out.contains("dedoc"), "{out:?}");
+        assert_eq!(highlight_words("Docker", &words, &Style::plain()), "Docker");
+        assert_eq!(highlight_words("Docker", &[], &style), "Docker");
     }
 
     #[test]

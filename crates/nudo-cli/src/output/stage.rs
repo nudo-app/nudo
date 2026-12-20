@@ -13,41 +13,63 @@ use crate::width::{display_width, pad_to_width};
 /// The visible name of each stage of each project, built once by a command from the
 /// projects it already has.
 #[derive(Default)]
-pub(crate) struct StageNames(HashMap<(ProjectId, StageId), String>);
+pub(crate) struct StageNames {
+    names: HashMap<(ProjectId, StageId), String>,
+    defs: HashMap<(ProjectId, StageId), StageDef>,
+}
 
 impl StageNames {
     pub(crate) fn from_projects<'a>(projects: impl IntoIterator<Item = &'a Project>) -> Self {
-        Self(
-            projects
-                .into_iter()
-                .flat_map(|project| {
-                    project.stage_defs().iter().map(|def| {
-                        (
-                            (project.id, def.id),
-                            crate::i18n::stage_label(def.id, Some(def)),
-                        )
-                    })
+        let defs: Vec<(ProjectId, &StageDef)> = projects
+            .into_iter()
+            .flat_map(|project| project.stage_defs().iter().map(|def| (project.id, def)))
+            .collect();
+        Self {
+            names: defs
+                .iter()
+                .map(|&(project, def)| {
+                    (
+                        (project, def.id),
+                        crate::i18n::stage_label(def.id, Some(def)),
+                    )
                 })
                 .collect(),
-        )
+            defs: defs
+                .iter()
+                .map(|&(project, def)| ((project, def.id), def.clone()))
+                .collect(),
+        }
     }
 
     /// The name of the stage of `task`, for its detail; `None` when it has none.
     pub(crate) fn name(&self, task: &Task) -> Option<String> {
         let stage = task.stage?;
         let name = self
-            .0
+            .names
             .get(&(task.project_id, stage))
             .cloned()
             .unwrap_or_else(|| crate::i18n::stage_label(stage, None));
         Some(escape_line(&name).into_owned())
     }
 
-    /// The stage of `task` for a list line, dimmed and after a space: ` (in review)`. Empty
-    /// when it has none.
+    /// `text` in the colour of the stage of `task`, as its project defines it. Dimmed when
+    /// the stage has no definition, as the TUI draws it plain; as it is when `task` has no stage.
+    pub(crate) fn paint(&self, task: &Task, text: &str, style: &Style) -> String {
+        let def = task
+            .stage
+            .and_then(|stage| self.defs.get(&(task.project_id, stage)));
+        match def {
+            Some(_) => style.stage_def(def, text),
+            None if task.stage.is_some() => style.dim(text),
+            None => text.to_string(),
+        }
+    }
+
+    /// The stage of `task` for a list line, in its colour and after a space: ` (in review)`.
+    /// Empty when it has none.
     pub(crate) fn mark(&self, task: &Task, style: &Style) -> String {
         self.name(task).map_or_else(String::new, |name| {
-            format!(" {}", style.dim(&format!("({name})")))
+            format!(" {}", self.paint(task, &format!("({name})"), style))
         })
     }
 }
