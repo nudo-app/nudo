@@ -10,7 +10,7 @@ use nudo_core::model::{Task, TaskLink};
 
 use crate::AppState;
 use crate::error::{ApiError, ApiResult};
-use crate::extract::{ApiJson, ApiPath, ApiQuery};
+use crate::extract::{Actor, ApiJson, ApiPath, ApiQuery};
 use crate::writes::Writer;
 
 /// Links a task, given by its full ID or a fragment of it, to an item. Answers 201 with
@@ -47,12 +47,13 @@ pub(crate) async fn delete_link(
 /// task has it. Kept for clients that predate [`tasks_for_url`].
 pub(crate) async fn task_for_url(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiQuery(query): ApiQuery<LinkQuery>,
 ) -> ApiResult<Json<Task>> {
     let task = state
         .store()
         .await
-        .tasks_for_url(&query.url, query.service.as_deref())?
+        .tasks_for_url_for(actor, &query.url, query.service.as_deref())?
         .into_iter()
         .next();
     task.map(Json).ok_or_else(|| {
@@ -67,11 +68,13 @@ pub(crate) async fn task_for_url(
 /// first: `[]` when there is none, never 404.
 pub(crate) async fn tasks_for_url(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiQuery(query): ApiQuery<LinkQuery>,
 ) -> ApiResult<Json<Vec<Task>>> {
-    let tasks = state
-        .store()
-        .await
-        .tasks_for_url(&query.url, query.service.as_deref())?;
+    let tasks =
+        state
+            .store()
+            .await
+            .tasks_for_url_for(actor, &query.url, query.service.as_deref())?;
     Ok(Json(tasks))
 }

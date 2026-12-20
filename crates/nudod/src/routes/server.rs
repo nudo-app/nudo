@@ -7,6 +7,7 @@ use nudo_core::api::{API_VERSION, Health};
 
 use crate::client_ip::Client;
 use crate::error::{ApiError, ApiResult};
+use crate::extract::Actor;
 use crate::{AppState, BackupError, BackupStatus};
 
 pub(crate) async fn health() -> Json<Health> {
@@ -23,8 +24,10 @@ pub(crate) async fn health() -> Json<Health> {
 /// server through one cannot stop it (ADR 0050).
 pub(crate) async fn shutdown(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     Extension(client): Extension<Client>,
 ) -> ApiResult<StatusCode> {
+    require_admin(&state, actor)?;
     if !client.ip.is_loopback() || client.forwarded {
         return Err(ApiError::Forbidden(
             "the server can only be stopped from its own machine",
@@ -35,7 +38,20 @@ pub(crate) async fn shutdown(
     Ok(StatusCode::ACCEPTED)
 }
 
-pub(crate) async fn backup_status(State(state): State<AppState>) -> ApiResult<Json<BackupStatus>> {
+/// What only the admin does: the server and its backups are the instance's, not a user's.
+fn require_admin(state: &AppState, actor: uuid::Uuid) -> ApiResult<()> {
+    if actor == state.admin() {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden("only the admin can do this"))
+    }
+}
+
+pub(crate) async fn backup_status(
+    State(state): State<AppState>,
+    Actor(actor): Actor,
+) -> ApiResult<Json<BackupStatus>> {
+    require_admin(&state, actor)?;
     // It reads the backup folder, so it runs on a blocking thread.
     let status = tokio::task::spawn_blocking(move || state.backup_status())
         .await
@@ -46,7 +62,9 @@ pub(crate) async fn backup_status(State(state): State<AppState>) -> ApiResult<Js
 /// Takes a snapshot right away, whether or not there are changes.
 pub(crate) async fn backup_now(
     State(state): State<AppState>,
+    Actor(actor): Actor,
 ) -> ApiResult<Json<nudo_core::backup::Snapshot>> {
+    require_admin(&state, actor)?;
     let snapshot = tokio::task::spawn_blocking(move || state.backup_now())
         .await
         .map_err(|e| BackupError::Join(e.to_string()))??;

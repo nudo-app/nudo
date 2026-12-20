@@ -4,35 +4,51 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use nudo_core::Store;
-use nudo_core::api::{ReorderRequest, SearchQuery};
+use nudo_core::api::{Anchor, ReorderRequest, SearchQuery};
 use nudo_core::model::{
     Completion, NewTask, NotesVersion, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskPatch,
 };
 
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{ApiJson, ApiPath, ApiQuery};
+use crate::extract::{Actor, ApiJson, ApiPath, ApiQuery};
 use crate::writes::{Writer, task_id};
 
+/// The tasks of the projects the actor can reach. A filter on a project they can't reach is
+/// not found.
 pub(crate) async fn list_tasks(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiQuery(filter): ApiQuery<TaskFilter>,
 ) -> ApiResult<Json<Vec<Task>>> {
-    Ok(Json(state.store().await.list_tasks(&filter)?))
+    let store = state.store().await;
+    check_filter(&store, actor, &filter)?;
+    Ok(Json(store.list_tasks_for(actor, &filter)?))
 }
 
 pub(crate) async fn count_tasks(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiQuery(filter): ApiQuery<TaskFilter>,
 ) -> ApiResult<Json<TaskCount>> {
-    Ok(Json(state.store().await.count_tasks(&filter)?))
+    let store = state.store().await;
+    check_filter(&store, actor, &filter)?;
+    Ok(Json(store.count_tasks_for(actor, &filter)?))
+}
+
+/// A filter that names a project is for a project the actor can reach.
+fn check_filter(store: &Store, actor: uuid::Uuid, filter: &TaskFilter) -> nudo_core::Result<()> {
+    if let Some(project) = filter.project_id {
+        store.check_access(actor, project)?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn add_task(
     writer: Writer,
     ApiJson(new): ApiJson<NewTask>,
 ) -> ApiResult<(StatusCode, Json<Task>)> {
-    let added = writer.add_task(|store| store.create_task(&new)).await?;
+    let added = writer.add_task(&new).await?;
     let status = if added.created {
         StatusCode::CREATED
     } else {
@@ -43,20 +59,22 @@ pub(crate) async fn add_task(
 
 pub(crate) async fn get_task(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Task>> {
     let store = state.store().await;
-    let id = task_id(&store, &reference)?;
+    let id = task_id(&store, actor, &reference)?;
     Ok(Json(store.live_task(id)?))
 }
 
 /// The versions of the notes that changes replaced, newest first (ADR 0116).
 pub(crate) async fn notes_history(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Vec<NotesVersion>>> {
     let store = state.store().await;
-    let id = task_id(&store, &reference)?;
+    let id = task_id(&store, actor, &reference)?;
     Ok(Json(store.notes_history(id)?))
 }
 
@@ -65,8 +83,18 @@ pub(crate) async fn update_task(
     ApiPath(reference): ApiPath<String>,
     ApiJson(patch): ApiJson<TaskPatch>,
 ) -> ApiResult<Json<Task>> {
+    let actor = writer.actor();
     let task = writer
-        .write_task(&reference, |store, id| store.update_task(id, patch))
+        .write_task(&reference, |store, id| {
+            // A task moves to a project, or under a parent, that the actor can reach.
+            if let Some(project) = patch.project_id {
+                store.check_access(actor, project)?;
+            }
+            if let Some(Some(parent)) = patch.parent_id {
+                store.check_task_access(actor, parent)?;
+            }
+            store.update_task(id, patch)
+        })
         .await?;
     Ok(Json(task))
 }
@@ -106,8 +134,13 @@ pub(crate) async fn reorder_task(
     ApiJson(request): ApiJson<ReorderRequest>,
 ) -> ApiResult<Json<Task>> {
     let anchor = request.anchor()?;
+    let actor = writer.actor();
     let task = writer
-        .write_task(&reference, |store, id| store.reorder_task(id, anchor))
+        .write_task(&reference, |store, id| {
+            let (Anchor::After(sibling) | Anchor::Before(sibling)) = anchor;
+            store.check_task_access(actor, sibling)?;
+            store.reorder_task(id, anchor)
+        })
         .await?;
     Ok(Json(task))
 }
@@ -122,7 +155,7 @@ pub(crate) async fn restore_task(
             id: reference.clone(),
         })
     })?;
-    let task = writer.create_task(|store| store.restore_task(id)).await?;
+    let task = writer.restore_task(id).await?;
     Ok(Json(task))
 }
 
@@ -136,8 +169,11 @@ pub(crate) async fn delete_task(
 
 pub(crate) async fn search(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     ApiQuery(query): ApiQuery<SearchQuery>,
     ApiQuery(filter): ApiQuery<TaskFilter>,
 ) -> ApiResult<Json<Vec<SearchHit>>> {
-    Ok(Json(state.store().await.search(&query.q, &filter)?))
+    let store = state.store().await;
+    check_filter(&store, actor, &filter)?;
+    Ok(Json(store.search_for(actor, &query.q, &filter)?))
 }
