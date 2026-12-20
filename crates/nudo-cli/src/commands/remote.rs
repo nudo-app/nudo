@@ -94,7 +94,7 @@ impl Ctx<'_> {
                 .map(|tasks| tasks.into_iter().filter(|t| t.id != task.id).collect())
                 .unwrap_or_default()
         };
-        self.emit(&link, || {
+        self.confirmed(&link, || {
             links::link_added(&link, &task, &others, &self.style)
         })
     }

@@ -59,7 +59,7 @@ impl Ctx<'_> {
             task: &updated,
             created,
         };
-        self.emit(&added, || {
+        self.confirmed(&added, || {
             deps::dependency_added(&waiting, &awaited, created, &self.style)
         })
     }
@@ -73,7 +73,7 @@ impl Ctx<'_> {
             task: waiting.id,
             depends_on: awaited.id,
         };
-        self.emit(&removed, || {
+        self.confirmed(&removed, || {
             deps::dependency_removed(&waiting, &awaited, &self.style)
         })
     }

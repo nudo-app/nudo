@@ -81,30 +81,44 @@ pub fn blocked_mark(task: &Task, style: &Style) -> String {
     }
 }
 
-fn dependency_line(task: &TaskRef, style: &Style) -> String {
+/// A task of a "Depends on" or "Blocks" block. What the task waits for and is not done is
+/// a blocker, whose open circle is in the warning colour; the tasks it blocks are dimmed.
+fn dependency_line(task: &TaskRef, blocker: bool, style: &Style) -> String {
     let title = escape_line(&task.title);
     let (check, title) = if task.is_completed() {
         (style.done("◉"), style.dim(&title))
+    } else if blocker {
+        (style.warning("○"), title.into_owned())
     } else {
-        ("○".to_string(), title.into_owned())
+        (style.dim("○"), style.dim(&title))
     };
     format!("  {check} {} {title}", style.dim(&task.short_id()))
 }
 
-fn block(heading: &str, tasks: &[TaskRef], style: &Style) -> Vec<String> {
+fn block(heading: &str, tasks: &[TaskRef], blocker: bool, style: &Style) -> Vec<String> {
     if tasks.is_empty() {
         return Vec::new();
     }
     let mut out = vec![String::new(), style.bold(heading)];
-    out.extend(tasks.iter().map(|t| dependency_line(t, style)));
+    out.extend(tasks.iter().map(|t| dependency_line(t, blocker, style)));
     out
 }
 
 /// The "Depends on" and "Blocks" blocks in `nudo show`, after the task's fields: a blank
 /// line, a heading and one indented line each. Nothing for the one that is empty.
 pub fn detail_dependencies(task: &Task, style: &Style) -> Vec<String> {
-    let mut out = block(&fl!("cli-depends-on-heading"), &task.depends_on, style);
-    out.extend(block(&fl!("cli-blocks-heading"), &task.blocks, style));
+    let mut out = block(
+        &fl!("cli-depends-on-heading"),
+        &task.depends_on,
+        true,
+        style,
+    );
+    out.extend(block(
+        &fl!("cli-blocks-heading"),
+        &task.blocks,
+        false,
+        style,
+    ));
     out
 }
 
@@ -181,6 +195,22 @@ mod tests {
                 "  ○ 000003 c",
             ]
         );
+    }
+
+    #[test]
+    fn an_open_blocker_is_warned_about_and_a_blocked_task_is_dimmed() {
+        let task = task(
+            1,
+            vec![task_ref(2, "b", false)],
+            vec![task_ref(3, "c", false)],
+        );
+        let lines = detail_dependencies(&task, &Style::coloured());
+        // The blocker's circle in the warning colour (yellow in the default theme).
+        assert!(lines[2].contains("\x1b[33m○\x1b[0m"), "{:?}", lines[2]);
+        assert!(lines[2].ends_with(" b"), "{:?}", lines[2]);
+        // What it blocks is dimmed, circle and title.
+        assert!(lines[5].contains("\x1b[2m○\x1b[0m"), "{:?}", lines[5]);
+        assert!(lines[5].ends_with("\x1b[2mc\x1b[0m"), "{:?}", lines[5]);
     }
 
     #[test]

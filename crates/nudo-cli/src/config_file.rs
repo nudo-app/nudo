@@ -52,11 +52,12 @@ fn read_text(path: &Path) -> Result<String> {
 }
 
 fn read(path: &Path) -> Result<DocumentMut> {
-    read_text(path)?.parse().map_err(|e: toml_edit::TomlError| {
+    let text = read_text(path)?;
+    text.parse().map_err(|e: toml_edit::TomlError| {
         config_err(fl!(
             "cli-config-invalid-file",
             path = path.display().to_string(),
-            reason = e.to_string()
+            reason = config::parse_error(&text, e.message(), e.span())
         ))
     })
 }
@@ -309,9 +310,9 @@ pub fn unset(key: &str) -> Result<bool> {
 }
 
 /// The file's path and contents, for `nudo config` with no arguments.
-pub fn show() -> Result<(PathBuf, String)> {
+pub fn show() -> Result<(PathBuf, DocumentMut)> {
     let path = path()?;
-    Ok((path.clone(), read(&path)?.to_string()))
+    Ok((path.clone(), read(&path)?))
 }
 
 /// Whether `key` is read by nudod (and so needs the server restarted to apply).
@@ -322,6 +323,17 @@ pub fn is_server_key(key: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unreadable_file_error_names_the_path_not_the_token() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "\"token\" = \"secret\" x\n").unwrap();
+        let message = read(&path).unwrap_err().to_string();
+        assert!(message.contains("config.toml"), "{message}");
+        assert!(message.contains("line 1"), "{message}");
+        assert!(!message.contains("secret"), "{message}");
+    }
 
     #[cfg(unix)]
     #[test]

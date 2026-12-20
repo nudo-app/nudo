@@ -25,7 +25,7 @@ impl Ctx<'_> {
                     color: None,
                 };
                 let renamed = self.client.update_label(old.id, &patch)?;
-                self.emit(&renamed, || {
+                self.confirmed(&renamed, || {
                     output::label_renamed(&old, &renamed, &self.style)
                 })
             }
@@ -36,14 +36,14 @@ impl Ctx<'_> {
                     color: Some(*color),
                 };
                 let recolored = self.client.update_label(old.id, &patch)?;
-                self.emit(&recolored, || {
+                self.confirmed(&recolored, || {
                     output::label_recolored(&recolored, &self.style)
                 })
             }
             Some(LabelsAction::Rm { name }) => {
                 let label = self.find_label(&project, name)?;
                 self.client.delete_label(label.id)?;
-                self.emit(&label, || output::label_deleted(&label, &self.style))
+                self.confirmed(&label, || output::label_deleted(&label, &self.style))
             }
         }
     }
