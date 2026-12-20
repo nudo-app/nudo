@@ -7,7 +7,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Utc};
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -107,28 +107,33 @@ pub(super) fn check_device_name(name: &str) -> Result<&str> {
     Ok(name)
 }
 
+/// The admin's id, creating the admin when there is none. The V3 migration creates it, so
+/// a database that is up to date always has it.
+pub(super) fn ensure_admin_in(conn: &Connection) -> Result<Uuid> {
+    let found: Option<String> = conn
+        .query_row(
+            "SELECT id FROM users WHERE is_admin = 1 ORDER BY created_at, id LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(id) = found {
+        return id
+            .parse()
+            .map_err(|_| Error::Corrupt(format!("user id {id:?} is not a UUID")));
+    }
+    let id = Uuid::now_v7();
+    conn.execute(
+        "INSERT INTO users (id, name, is_admin, created_at) VALUES (?1, ?2, 1, ?3)",
+        params![id.to_string(), ADMIN_NAME, Utc::now()],
+    )?;
+    Ok(id)
+}
+
 impl Store {
     /// The id of the admin, the only user: created the first time it is needed.
     pub fn ensure_admin(&mut self) -> Result<Uuid> {
-        let found: Option<String> = self
-            .conn
-            .query_row(
-                "SELECT id FROM users WHERE is_admin = 1 ORDER BY created_at, id LIMIT 1",
-                [],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if let Some(id) = found {
-            return id
-                .parse()
-                .map_err(|_| Error::Corrupt(format!("user id {id:?} is not a UUID")));
-        }
-        let id = Uuid::now_v7();
-        self.conn.execute(
-            "INSERT INTO users (id, name, is_admin, created_at) VALUES (?1, ?2, 1, ?3)",
-            params![id.to_string(), ADMIN_NAME, Utc::now()],
-        )?;
-        Ok(id)
+        ensure_admin_in(&self.conn)
     }
 
     /// How many sessions the database has, revoked ones included: when there is any,

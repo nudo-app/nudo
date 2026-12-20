@@ -3,6 +3,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use super::sessions::ensure_admin_in;
 use super::stages::{all_project_stages, project_stages, resolved};
 use super::{INBOX_KEY, Store, check_text, conversion_error};
 use crate::model::{MAX_PROJECT_NAME_CHARS, Project, ProjectId, ProjectKind, ProjectSummary};
@@ -14,7 +15,12 @@ const PROJECT_COLS: &str = "id, key, name, kind, created_at, updated_at, archive
 impl Store {
     /// The inbox, for tasks without a project. Created on first use.
     pub fn inbox(&mut self) -> Result<Project> {
-        if let Some(p) = query_project(&self.conn, "WHERE key = ?1", params![INBOX_KEY])? {
+        let owner = ensure_admin_in(&self.conn)?;
+        if let Some(p) = query_project(
+            &self.conn,
+            "WHERE owner_id = ?1 AND key = ?2",
+            params![owner.to_string(), INBOX_KEY],
+        )? {
             return Ok(p);
         }
         insert_project(
@@ -114,11 +120,18 @@ pub(super) fn insert_project(
     // characters can't.
     let name = truncate_name(name);
     check_text(name, TextField::ProjectName, forbidden_in_line)?;
+    // Until a second user can exist, the admin owns everything.
+    let owner = ensure_admin_in(conn)?.to_string();
     let id = ProjectId::now_v7();
     conn.execute(
-        "INSERT INTO projects (id, key, name, kind, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-        params![id, key, name, kind.as_str(), now],
+        "INSERT INTO projects (id, owner_id, key, name, kind, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+        params![id, owner, key, name, kind.as_str(), now],
+    )?;
+    conn.execute(
+        "INSERT INTO project_members (project_id, user_id, role, added_at)
+         VALUES (?1, ?2, 'owner', ?3)",
+        params![id, owner, now],
     )?;
     get_project_in(conn, id)
 }
