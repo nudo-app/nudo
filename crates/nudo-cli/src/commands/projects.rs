@@ -102,7 +102,7 @@ impl Ctx<'_> {
             }
             Err(err) => return Err(err),
         };
-        self.emit(&outcome, || {
+        self.confirmed(&outcome, || {
             output::project_initialized(&outcome, identity, &self.style)
         })
     }
@@ -140,7 +140,7 @@ impl Ctx<'_> {
             )?;
             let linked = self.find_project(&project.id.to_string())?;
             let parent = self.enclosing_project(&identity.root, linked.id);
-            self.emit(&linked, || {
+            self.confirmed(&linked, || {
                 let parent = parent.as_deref();
                 output::project_linked(&linked, &identity.root, parent, true, &self.style)
             })?;
@@ -157,7 +157,7 @@ impl Ctx<'_> {
             },
         )?;
         let parent = self.enclosing_project(&identity.root, moved.id);
-        self.emit(&moved, || {
+        self.confirmed(&moved, || {
             let parent = parent.as_deref();
             output::project_linked(&moved, &identity.root, parent, false, &self.style)
         })
@@ -206,7 +206,7 @@ impl Ctx<'_> {
             Err(err) => return Err(err),
         };
         let parent = self.enclosing_project(&identity.root, rekeyed.id);
-        self.emit(&rekeyed, || {
+        self.confirmed(&rekeyed, || {
             let parent = parent.as_deref();
             let linked =
                 output::project_linked(&rekeyed, &identity.root, parent, true, &self.style);
@@ -248,7 +248,7 @@ impl Ctx<'_> {
                 name: args.name.join(" "),
             },
         )?;
-        self.emit(&renamed, || {
+        self.confirmed(&renamed, || {
             output::project_renamed(&project, &renamed, &self.style)
         })
     }
@@ -398,7 +398,7 @@ impl Ctx<'_> {
             open_tasks,
             completed_tasks,
         };
-        self.emit(&deleted, || {
+        self.confirmed(&deleted, || {
             output::project_deleted(&deleted.project, &self.style)
         })
     }

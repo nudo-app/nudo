@@ -1,0 +1,9 @@
+---
+source: crates/nudo-cli/src/commands/watch.rs
+expression: lines
+---
+␛[2m09:30:00␛[0m ␛[38;5;41mtask ID created: write docs␛[0m
+␛[2m09:30:00␛[0m ␛[38;5;149mtask ID updated: write docs␛[0m
+␛[2m09:30:00␛[0m ␛[31mtask ID deleted␛[0m
+␛[2m09:30:00␛[0m ␛[38;5;149mcomment on ID by ana: looks good␛[0m
+␛[2m09:30:00␛[0m ␛[33mresync: events may have been missed␛[0m
