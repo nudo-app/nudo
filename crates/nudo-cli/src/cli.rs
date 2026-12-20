@@ -864,23 +864,26 @@ mod tests {
         let mut paths = Vec::new();
         command_paths(&Cli::command(), "", &mut paths);
         assert!(paths.len() > 30, "the walk found too few commands");
+        // Every command, nested or not, starts a line of its own: `nudo <path>`
+        // followed by the end of the line or a space (so `nudo stage` does not
+        // match `nudo stages`).
+        let starts_line = |path: &str| {
+            let head = format!("nudo {path}");
+            doc.lines().any(|l| {
+                matches!(
+                    l.trim_start().strip_prefix(head.as_str()),
+                    Some(rest) if rest.is_empty() || rest.starts_with(' ')
+                )
+            })
+        };
         let missing: Vec<&str> = paths
             .iter()
-            .filter(|path| {
-                // A top-level command needs its own `nudo <name>` example; a
-                // nested one may also appear after its parent's example
-                // ("also: remote rm …").
-                if path.contains(' ') {
-                    !doc.contains(path.as_str())
-                } else {
-                    !doc.contains(&format!("nudo {path}"))
-                }
-            })
+            .filter(|path| !starts_line(path))
             .map(String::as_str)
             .collect();
         assert!(
             missing.is_empty(),
-            "docs/cli.md does not mention these commands: {missing:?}"
+            "docs/cli.md has no line starting with these commands: {missing:?}"
         );
     }
 
