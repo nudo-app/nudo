@@ -34,26 +34,40 @@ nudo standup api web                             # only those projects (names or
 ## Projects, labels and stages
 
 ```sh
+nudo init                                        # make this directory a project (see Notes)
+nudo link <project>                              # this directory is that project (moved, or on another machine)
+nudo rename <name>                               # rename the current project; --project for another
 nudo projects                                    # --paths: also their paths on this machine
 nudo projects rm api                             # delete a project with all its tasks and labels, on every machine
 nudo edit ca7389 -l "type/bug" --unlabel ui      # labels of this project, created on first use; also add -l
 nudo labels                                      # this project's labels with their open tasks
-nudo labels rename ui frontend                   # rename a label on every task that has it; also: labels color ui ff8800, labels rm ui
+nudo labels rename ui frontend                   # rename a label on every task that has it
+nudo labels color ui ff8800                      # colour of a label
+nudo labels rm ui                                # delete a label from every task
 nudo stage ls                                    # this project's stages with their colours (`-p` for another project)
 nudo stage init                                  # add planning, ready, in-progress and on-review after the stages it has
-nudo stage add review                            # add a stage; also: stage edit review, stage rm review --to ready, stage mv review --after ready
+nudo stage add review                            # add a stage
+nudo stage edit review --tone accent             # rename or recolour a stage
+nudo stage rm review --to ready                  # delete a stage; --to moves its tasks (needed if it has any)
+nudo stage mv review --after ready               # reorder a stage; also --before
 ```
 
 ## Comments, notes, dependencies and links
 
 ```sh
-nudo comment add ca7389 "Wait for the release?"  # signed as --author, NUDO_AUTHOR, `author` in the config or your system name; also: comment ls ca7389, comment edit <comment> -- <text>, comment rm <comment>… (deleted for good)
+nudo comment add ca7389 "Wait for the release?"  # signed as --author, NUDO_AUTHOR, `author` in the config or your system name
+nudo comment ls ca7389                           # the comments of a task
+nudo comment edit <comment> -- <text>            # change a comment
+nudo comment rm <comment>…                       # delete comments for good
 nudo comment withdraw <comment>                  # withdraw a question so it no longer waits for an answer
-nudo notes history ca7389                        # the versions of the notes that edits replaced; also: notes history ca7389 <version>, notes restore ca7389 <version>
+nudo notes history ca7389                        # the versions of the notes that edits replaced; `notes history ca7389 <version>` shows one
+nudo notes restore ca7389 <version>              # bring back an old version of the notes
 nudo dep add ca7389 4f2e1b                       # ca7389 waits for 4f2e1b, and is blocked until it is done
 nudo dep rm ca7389 4f2e1b                        # it no longer waits for it
 nudo remote add ca7389 https://github.com/acme/app/pull/7  # link a task to an issue, PR or web page; --service for an unknown host
-nudo remote ls ca7389                            # also: remote rm ca7389 <link>…, remote find <url> (the tasks linked to it)
+nudo remote ls ca7389                            # the links of a task
+nudo remote rm ca7389 <link>…                    # unlink
+nudo remote find <url>                           # the tasks linked to a URL
 ```
 
 ## Agents and scripts
@@ -62,7 +76,11 @@ More in [agents.md](agents.md).
 
 ```sh
 nudo skill path                                  # where the nudo skill for AI agents is on disk (nudo writes it on every run); link it: ln -s "$(nudo skill path)" ~/.claude/skills/nudo
-nudo watch --comments                            # one line per event, for a script or an agent to react to; --comments for new comments only
+nudo watch                                       # one line per change to this project's tasks and projects, for a script or an agent to react to
+nudo watch -a                                    # every project; `-p api` for another one
+nudo watch --task ca7389                         # only that task and its subtasks; repeat it for more
+nudo watch --comments --not-author "Opus 5.5"    # new comments only; also --author
+nudo watch --json --since <cursor>               # resume after the last line's `cursor` without losing events; an unknown cursor prints `resync`
 ```
 
 ## Server and devices
@@ -71,9 +89,10 @@ More in [server.md](server.md).
 
 ```sh
 nudo stop                                        # stop the local server (it starts again on the next command)
-nudo device add laptop                          # a single-use code, as text and as a QR, to pair a new device; the server must require a token
-nudo login https://nudo.example/nudo ABCD-EFGH    # on the new device: pair it with the server (asks for the code if it is missing); saves `server` and the token in that URL's `[[remote]]` entry
-nudo device ls                                   # the devices with access to the server; also: device revoke <name or id> (cuts it off at once)
+nudo device add laptop                           # a single-use code, as text and as a QR, to pair a new device; the server must require a token
+nudo login https://nudo.example/nudo ABCD-EFGH   # on the new device: pair it with the server (asks for the code if it is missing); saves `server` and the token in that URL's `[[remote]]` entry
+nudo device ls                                   # the devices with access to the server
+nudo device revoke <name or id>                  # cut a device off at once
 ```
 
 ## Settings, themes and the TUI
@@ -81,8 +100,12 @@ nudo device ls                                   # the devices with access to th
 All settings in [configuration.md](configuration.md), the TUI in [tui.md](tui.md).
 
 ```sh
-nudo config set backup.dir ~/Dropbox/nudo        # change a setting; also: config get backup.dir, config unset backup.dir
-nudo theme list                                  # the themes of the TUI; also: theme check <file> (is a theme file valid?), theme show <name> (its background)
+nudo config set backup.dir ~/Dropbox/nudo        # change a setting
+nudo config get backup.dir                       # read a setting
+nudo config unset backup.dir                     # back to the default
+nudo theme list                                  # the themes of the TUI
+nudo theme check <file>                          # is a theme file valid?
+nudo theme show <name>                           # its background
 nudo tui                                         # open the terminal UI (what plain `nudo` does in a terminal)
 ```
 
