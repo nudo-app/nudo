@@ -745,6 +745,14 @@ news-0-4-2-1-title = 侧边栏面板会创建项目
 news-0-4-2-1-body = 侧边栏面板（`nudo --follow`，Herdr 模组的面板）现在会为尚无项目的 git 仓库创建并打开项目，与在那里直接运行 `nudo` 一样。
 news-0-4-2-2-title = 在项目之外启动更从容
 news-0-4-2-2-body = 在任何项目之外，nudo 会从收件箱启动（`nudo -a` 仍打开全部）。没有任务的新用户会在收件箱和空项目中看到欢迎信息；没有项目时，侧边栏显示“没有项目”。
+news-0-4-3-1-title = CLI 使用你的主题颜色
+news-0-4-3-1-body = `nudo ls`、`search`、`standup`、`show` 和其他列表使用 TUI 主题的颜色，带有表格、符号和 Markdown 备注，每次写入都以 ✓ 确认。在管道中、使用 `NO_COLOR` 或 `--json` 时，输出不变。`nudo config` 不再显示你的令牌。
+news-0-4-3-2-title = 一次标记多个任务
+news-0-4-3-2-body = `shift+↑` 和 `shift+↓`（或按住修饰键点击）可标记一段任务；`m` 一起移动它们，`del` 只需一次确认、一次撤销即可删除。
+news-0-4-3-3-title = 为新文件夹创建项目
+news-0-4-3-3-body = 在不属于任何项目的文件夹中打开 `nudo` 时，会像 `nudo init` 一样询问是否在此创建项目。
+news-0-4-3-4-title = `nudo watch` 从上次停下的地方继续
+news-0-4-3-4-body = `nudo watch --json --since <cursor>` 会从上次输出的事件之后继续，不丢失任何事件。
 
 tui-versions-heading = 版本
 tui-versions-hint = esc 关闭

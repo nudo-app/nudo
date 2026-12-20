@@ -797,6 +797,14 @@ news-0-4-2-1-title = El panel lateral crea el proyecto
 news-0-4-2-1-body = El panel lateral (`nudo --follow`, el del mod de Herdr) ahora crea y abre el proyecto de un repositorio git que aún no tiene ninguno, igual que `nudo` a secas.
 news-0-4-2-2-title = Un inicio más tranquilo fuera de un proyecto
 news-0-4-2-2-body = Fuera de cualquier proyecto, nudo arranca en la bandeja de entrada (`nudo -a` sigue abriendo Todas). Un usuario nuevo sin tareas recibe una bienvenida en la bandeja y en un proyecto vacío, y la barra lateral dice «Sin proyectos» cuando no hay ninguno.
+news-0-4-3-1-title = La CLI se viste con tu tema
+news-0-4-3-1-body = `nudo ls`, `search`, `standup`, `show` y los demás listados usan los colores del tema de la TUI, con tablas, símbolos y notas en Markdown, y cada escritura se confirma con ✓. En un pipe, con `NO_COLOR` o con `--json`, la salida no cambia. `nudo config` ya no muestra tu token.
+news-0-4-3-2-title = Marca varias tareas a la vez
+news-0-4-3-2-body = `shift+↑` y `shift+↓` (o un clic con una tecla modificadora) marcan un rango de tareas; `m` las mueve todas y `del` las borra con una sola pregunta y un solo deshacer.
+news-0-4-3-3-title = Un proyecto para una carpeta nueva
+news-0-4-3-3-body = Al abrir `nudo` en una carpeta que no está en ningún proyecto, pregunta si quieres crear uno allí, como hace `nudo init`.
+news-0-4-3-4-title = `nudo watch` sigue donde lo dejó
+news-0-4-3-4-body = `nudo watch --json --since <cursor>` continúa tras el último evento que mostró, sin perder ninguno.
 
 tui-versions-heading = Versiones
 tui-versions-hint = esc cerrar
