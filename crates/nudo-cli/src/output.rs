@@ -13,6 +13,7 @@ use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use nudo_core::model::{Comment, InitOutcome, Label, Project, ProjectId, SearchHit, Task, TaskId};
 use nudo_core::text::escape_line;
 use serde::Serialize;
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::error::{Error, Result};
 use crate::width::{display_width, pad_to_width};
@@ -237,24 +238,46 @@ fn snippet(text: &str, style: &Style) -> String {
         .collect()
 }
 
-/// Which of `chars` are part of a match of one of the lowercase `words` at the start of a
-/// word. Lowercasing can change a char's length, so it works char by char.
-fn matched_chars(chars: &[char], words: &[String]) -> Vec<bool> {
-    let lower: Vec<char> = chars
-        .iter()
-        .map(|c| c.to_lowercase().next().unwrap_or(*c))
-        .collect();
-    let mut marked = vec![false; chars.len()];
+/// Which of the `graphemes` are part of a match of one of the lowercase `words` at the start
+/// of a word. A match covers whole graphemes: one that ends inside a grapheme (`cafe` in
+/// `cafe` + U+0301) takes all of it, and a grapheme after a letter never starts a word.
+fn matched_graphemes(graphemes: &[&str], words: &[String]) -> Vec<bool> {
+    let lower: Vec<String> = graphemes.iter().map(|g| g.to_lowercase()).collect();
+    let mut marked = vec![false; graphemes.len()];
     for word in words.iter().filter(|w| !w.is_empty()) {
-        let word: Vec<char> = word.chars().collect();
-        for start in 0..lower.len() {
-            let starts_word = start == 0 || !lower[start - 1].is_alphanumeric();
-            if starts_word && lower[start..].starts_with(&word) {
-                marked[start..start + word.len()].fill(true);
+        for start in (0..graphemes.len()).filter(|&i| starts_word(graphemes, i)) {
+            if let Some(end) = match_end(&lower[start..], word) {
+                marked[start..start + end].fill(true);
             }
         }
     }
     marked
+}
+
+/// Whether the grapheme at `i` starts a word: the first, or one after a non-letter.
+fn starts_word(graphemes: &[&str], i: usize) -> bool {
+    i == 0
+        || !graphemes[i - 1]
+            .chars()
+            .next()
+            .is_some_and(char::is_alphanumeric)
+}
+
+/// How many of the lowercase `graphemes` the start of them that spells `word` covers, whole
+/// graphemes included; `None` when they do not start with it.
+fn match_end(graphemes: &[String], word: &str) -> Option<usize> {
+    if !graphemes.concat().starts_with(word) {
+        return None;
+    }
+    let len = word.chars().count();
+    let mut covered = 0;
+    graphemes
+        .iter()
+        .position(|g| {
+            covered += g.chars().count();
+            covered >= len
+        })
+        .map(|last| last + 1)
 }
 
 /// `text` with each of the lowercase `words` in bold and the accent colour where it starts a
@@ -264,15 +287,15 @@ fn highlight_words(text: &str, words: &[String], style: &Style) -> String {
     if words.is_empty() || !style.is_colour() {
         return text.to_string();
     }
-    let chars: Vec<char> = text.chars().collect();
-    let marked = matched_chars(&chars, words);
+    let graphemes: Vec<&str> = text.graphemes(true).collect();
+    let marked = matched_graphemes(&graphemes, words);
     let mut out = String::new();
     let mut i = 0;
-    while i < chars.len() {
-        let j = (i..chars.len())
+    while i < graphemes.len() {
+        let j = (i..graphemes.len())
             .find(|&j| marked[j] != marked[i])
-            .unwrap_or(chars.len());
-        let part: String = chars[i..j].iter().collect();
+            .unwrap_or(graphemes.len());
+        let part: String = graphemes[i..j].concat();
         out += &if marked[i] {
             style.bold(&style.accent(&part))
         } else {
@@ -811,6 +834,24 @@ pub(crate) mod tests {
         assert!(out.contains("dedoc"), "{out:?}");
         assert_eq!(highlight_words("Docker", &words, &Style::plain()), "Docker");
         assert_eq!(highlight_words("Docker", &[], &style), "Docker");
+    }
+
+    #[test]
+    fn a_highlight_never_splits_a_grapheme() {
+        let style = Style::themed(theme::default_styles(false), true);
+        let bold = |text: &str| style.bold(&style.accent(text));
+        let words = vec!["cafe".to_string()];
+        // The match ends before the combining accent: the whole grapheme is highlighted.
+        assert_eq!(
+            highlight_words("cafe\u{301} bar", &words, &style),
+            format!("{} bar", bold("cafe\u{301}"))
+        );
+        // A combining accent is not a word boundary: `cole` does not start a word.
+        let words = vec!["cole".to_string()];
+        assert_eq!(
+            highlight_words("e\u{301}cole", &words, &style),
+            "e\u{301}cole"
+        );
     }
 
     #[test]
