@@ -3,12 +3,14 @@
 //! behind (ADR of 2026-12-19). Nothing here holds more than one page and the shared
 //! broadcast: a page is read when the previous one was sent.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 use futures_util::stream::{self, Stream};
 use nudo_core::api::{Event, EventEnvelope};
+use nudo_core::model::ProjectId;
 use nudo_core::store::Cursor;
 use tokio::sync::broadcast::{self, error::RecvError};
+use uuid::Uuid;
 
 use crate::AppState;
 
@@ -37,6 +39,17 @@ struct Replay {
 struct Feed {
     state: AppState,
     rx: broadcast::Receiver<EventEnvelope>,
+    /// The users whose projects changed; see [`AppState::membership_changed`].
+    membership: broadcast::Receiver<Uuid>,
+    /// Whose stream this is, and the projects they reach: what is not in the set is neither
+    /// replayed nor sent live. Loaded when the stream opens, and again when their membership
+    /// changes. A project deleted while the stream is open stays in it, so its
+    /// `project_deleted` passes.
+    user: Uuid,
+    projects: HashSet<ProjectId>,
+    /// Projects seen live that the user did not reach when they were seen, so the store is
+    /// asked once and not on every event. Emptied whenever `projects` is read again.
+    denied: HashSet<ProjectId>,
     queue: VecDeque<EventEnvelope>,
     replay: Option<Replay>,
     /// The newest event of the log that this stream has sent or covered. Live events at or
@@ -53,10 +66,15 @@ struct Feed {
 /// once what it replays has been sent.
 pub(super) async fn open(
     state: &AppState,
+    user: Uuid,
     start: Start,
 ) -> (Option<Cursor>, impl Stream<Item = EventEnvelope> + use<>) {
     let store = state.store().await;
     let rx = state.events.subscribe();
+    // Subscribed before the set is read, under the same lock: a change of membership is
+    // committed under it, so it is either in the set or announced here.
+    let membership = state.membership.subscribe();
+    let projects = reached(&store, user);
     let head = store
         .event_head()
         .inspect_err(|err| tracing::error!("events: cannot read the log: {err}"))
@@ -65,6 +83,10 @@ pub(super) async fn open(
     let mut feed = Feed {
         state: state.clone(),
         rx,
+        membership,
+        user,
+        projects,
+        denied: HashSet::new(),
         queue: VecDeque::new(),
         replay: None,
         last: None,
@@ -96,6 +118,16 @@ pub(super) async fn open(
     (head, stream::unfold(feed, Feed::next))
 }
 
+/// The projects `user` reaches. If the store cannot say, none: a stream that shows nothing
+/// is better than one that shows what it should not.
+fn reached(store: &nudo_core::Store, user: Uuid) -> HashSet<ProjectId> {
+    store
+        .accessible_projects(user)
+        .inspect_err(|err| tracing::error!("events: cannot read the projects of a user: {err}"))
+        .map(|projects| projects.into_iter().map(|(id, _)| id).collect())
+        .unwrap_or_default()
+}
+
 impl Feed {
     fn resync(&mut self, head: Option<Cursor>) {
         self.queue.push_back(EventEnvelope::from(Event::Resync));
@@ -112,7 +144,20 @@ impl Feed {
                 self.read_page(replay).await;
                 continue;
             }
-            match self.rx.recv().await {
+            let received = tokio::select! {
+                // First, so that the new set is in place before an event it concerns.
+                biased;
+                changed = self.membership.recv() => {
+                    match changed {
+                        Ok(user) if user != self.user => {}
+                        // Or it lagged, and may have missed one of this user's.
+                        _ => self.reload().await,
+                    }
+                    continue;
+                }
+                received = self.rx.recv() => received,
+            };
+            match received {
                 Ok(envelope) => {
                     let cursor = envelope
                         .cursor
@@ -124,6 +169,12 @@ impl Feed {
                         }
                         self.last = Some(cursor);
                     }
+                    // Covered either way, so a later catching up does not read it again.
+                    if let Some(id) = envelope.event.project_id()
+                        && !self.reaches(id).await
+                    {
+                        continue;
+                    }
                     return Some((envelope, self));
                 }
                 Err(RecvError::Lagged(_)) => self.catch_up().await,
@@ -132,11 +183,60 @@ impl Feed {
         }
     }
 
+    /// Whether the user reaches `project`. Not in the set it may still be one made after the
+    /// set was read (the user's own, say), so the store is asked, and a yes goes in the set.
+    async fn reaches(&mut self, project: ProjectId) -> bool {
+        if self.projects.contains(&project) {
+            return true;
+        }
+        if self.denied.contains(&project) {
+            return false;
+        }
+        let reached = self.state.store().await.check_access(self.user, project);
+        match reached {
+            Ok(_) => {
+                self.projects.insert(project);
+                true
+            }
+            Err(err) => {
+                if !matches!(err, nudo_core::Error::NotFound { .. }) {
+                    tracing::error!("events: cannot check the access to a project: {err}");
+                }
+                self.denied.insert(project);
+                false
+            }
+        }
+    }
+
+    /// The projects of the user changed: what was queued or being replayed was chosen with
+    /// the old set, so it is dropped, the set is read again and the client resyncs, which
+    /// covers everything up to the head of the log. What comes after arrives live.
+    async fn reload(&mut self) {
+        let store = self.state.store().await;
+        self.projects = reached(&store, self.user);
+        self.denied.clear();
+        let head = store
+            .event_head()
+            .inspect_err(|err| tracing::error!("events: cannot read the log: {err}"))
+            .ok()
+            .flatten();
+        drop(store);
+        self.queue.clear();
+        self.replay = None;
+        self.resync(head);
+    }
+
     /// Queues the next page of `replay`, and keeps the replay if there is more.
     async fn read_page(&mut self, mut replay: Replay) {
         let page = {
             let store = self.state.store().await;
-            store.replay(replay.since, replay.after, replay.upto, PAGE)
+            store.replay_in(
+                replay.since,
+                replay.after,
+                replay.upto,
+                PAGE,
+                Some(&self.projects),
+            )
         };
         match page {
             Ok(page) if page.pruned => {
@@ -173,6 +273,9 @@ impl Feed {
     /// reload.
     async fn catch_up(&mut self) {
         let store = self.state.store().await;
+        // Projects made while it lagged are in the log it reads.
+        self.projects = reached(&store, self.user);
+        self.denied.clear();
         let head = store
             .event_head()
             .inspect_err(|err| tracing::error!("events: cannot read the log: {err}"))

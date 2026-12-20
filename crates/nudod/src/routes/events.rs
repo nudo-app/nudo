@@ -18,6 +18,7 @@ use tokio_stream::wrappers::{BroadcastStream, WatchStream};
 use nudo_core::api::EventEnvelope;
 
 use super::event_feed::{self, Start};
+use crate::extract::Actor;
 use crate::{AppState, Event};
 
 /// Where the stream starts, by the `Last-Event-ID` of the request: a header that is not a
@@ -35,12 +36,13 @@ fn start(headers: &HeaderMap) -> Start {
 
 pub(crate) async fn events(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     session: Option<Extension<Session>>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let mine = session.map(|Extension(session)| session.id);
     // Subscribed in the same step as the replay is planned: see [`event_feed::open`].
-    let (head, events) = event_feed::open(&state, start(&headers)).await;
+    let (head, events) = event_feed::open(&state, actor, start(&headers)).await;
     let events = events.map(Some);
     // `None` marks the end of the stream: shutdown, or the revocation of this session.
     let stop = WatchStream::new(state.shutdown.subscribe())
