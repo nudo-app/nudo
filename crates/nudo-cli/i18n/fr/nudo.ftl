@@ -175,6 +175,24 @@ cli-pairing-code = Code d'appairage pour { $name }, à usage unique, valable jus
 cli-invitation-code = Invitation pour { $name }, à usage unique, valable jusqu'au { $when } :
 # `nudo user ls`: the mark on the admin.
 cli-user-admin = admin
+# `nudo project share`: `$project` is the project, `$user` the user it was shared with and `$role` what they are on it.
+cli-project-shared = { $project } partagé avec { $user } en tant que { $role }
+# `nudo project share` for a user who was a member already: `$user` is the user and `$project` the project.
+cli-project-already-shared = { $user } est déjà membre de { $project }
+# `nudo project unshare`: `$user` is no longer a member of `$project`.
+cli-project-unshared = { $user } retiré de { $project }
+# `nudo projects`: the mark on a project with more than one member.
+cli-project-shared-mark = partagé
+# A user named on the command line (`nudo project share`) that the server does not have: `$name` is what was typed.
+cli-user-not-found = aucun utilisateur nommé '{ $name }'
+# A fragment of an ID on the command line that fits several users: `$name` is what was typed.
+cli-user-ambiguous = '{ $name }' correspond à plusieurs utilisateurs
+# Hint after a user that was not found: where to see the users.
+cli-hint-see-users = voir `nudo user ls`
+# What a user is on a project that they made (`nudo project members`, `nudo project share`).
+cli-role-owner = propriétaire
+# What a user is on a project that was shared with them.
+cli-role-editor = éditeur
 # `nudo device ls` on a server with several users: heads the list; `$name` is the user of the session that asks.
 cli-devices-of = Sessions de { $name } :
 cli-pairing-login = Sur le nouvel appareil, lancez :

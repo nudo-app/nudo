@@ -7,6 +7,7 @@ mod event_feed;
 pub(crate) mod events;
 pub(crate) mod labels;
 pub(crate) mod links;
+pub(crate) mod members;
 pub(crate) mod projects;
 pub(crate) mod server;
 pub(crate) mod tasks;

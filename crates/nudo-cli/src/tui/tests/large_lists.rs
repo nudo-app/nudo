@@ -88,6 +88,8 @@ fn seeded_projects() -> Vec<ProjectSummary> {
                     updated_at: noon(day(MADE)),
                     archived_at: None,
                     stages: Vec::new(),
+                    role: nudo_core::model::Role::Owner,
+                    shared: false,
                 },
                 open_tasks: 0,
                 overdue_tasks: 0,

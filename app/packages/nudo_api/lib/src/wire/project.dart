@@ -6,6 +6,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import '../wire_time.dart';
 import 'ids.dart';
 import 'project_kind.dart';
+import 'role.dart';
 import 'stage_def.dart';
 
 part 'project.freezed.dart';
@@ -21,6 +22,12 @@ abstract class Project with _$Project {
     @JsonKey(name: 'created_at') @UtcConverter() required DateTime createdAt,
     @JsonKey(name: 'updated_at') @UtcConverter() required DateTime updatedAt,
     @JsonKey(name: 'archived_at') @NullableUtcConverter() DateTime? archivedAt,
+
+    /// What the user who receives the project is on it.
+    @Default(Role.owner) Role role,
+
+    /// Whether the project has more than one member.
+    @Default(false) bool shared,
 
     /// The stages of the project, resolved: a server of level 12 always sends at least
     /// `open` and `needs-input`. See [`Project::stage_defs`].

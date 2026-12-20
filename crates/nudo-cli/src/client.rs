@@ -10,10 +10,11 @@ use chrono::{DateTime, NaiveDate, Utc};
 use nudo_core::api::{
     API_VERSION_LABEL_EDIT, API_VERSION_NOTES_EXTEND, API_VERSION_NOTES_HISTORY,
     API_VERSION_NOTES_PRECONDITION, API_VERSION_QUESTIONS, AddComment, AddDependency, AddLink,
-    CompletionHistory, CompletionsQuery, CreateInvitation, CreatePairing, Device, EditComment,
-    Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired,
-    Pairing, ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest,
-    ReorderRequest, ResolveRequest, SearchQuery, SetStages, UpdateLabel, User,
+    AddMember, CompletionHistory, CompletionsQuery, CreateInvitation, CreatePairing, Device,
+    EditComment, Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest,
+    Paired, Pairing, ProjectMember, ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest,
+    RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery, SetStages, UpdateLabel,
+    User,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -302,6 +303,24 @@ impl Client {
     /// Removes the project and all its tasks for good.
     pub fn delete_project(&self, id: ProjectId) -> Result<()> {
         self.delete(&format!("/projects/{id}"))
+    }
+
+    /// The members of the project, the owner first. 404 if the user can't reach it.
+    pub fn project_members(&self, id: ProjectId) -> Result<Vec<ProjectMember>> {
+        self.get(&format!("/projects/{id}/members"))
+    }
+
+    /// Shares the project with a user. Only its owner: 403 `forbidden` for an editor; 409
+    /// `key_taken` if the user reaches a project with its key. A user who is a member
+    /// already changes nothing.
+    pub fn add_project_member(&self, id: ProjectId, request: &AddMember) -> Result<ProjectMember> {
+        self.post(&format!("/projects/{id}/members"), request)
+    }
+
+    /// Removes a member of the project: the owner removes anyone, and a member removes
+    /// themself, which is leaving.
+    pub fn remove_project_member(&self, id: ProjectId, user: Uuid) -> Result<()> {
+        self.delete(&format!("/projects/{id}/members/{user}"))
     }
 
     pub fn tasks(&self, filter: &TaskFilter) -> Result<Vec<Task>> {

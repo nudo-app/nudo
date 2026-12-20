@@ -120,6 +120,11 @@ impl App {
         self.data.view_kind(view) == Some(ProjectKind::Inbox)
     }
 
+    /// Whether a view is a project that is shared, for its mark.
+    pub fn view_is_shared(&self, view: View) -> bool {
+        self.data.view_is_shared(view)
+    }
+
     pub fn view_title(&self, view: View) -> String {
         match view {
             View::Today => fl!("tui-view-today"),

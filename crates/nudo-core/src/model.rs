@@ -79,6 +79,40 @@ impl ProjectKind {
     }
 }
 
+/// What a user is on a project. An `Editor` reads and writes its tasks, comments, labels,
+/// links and dependencies; an `Owner` also renames, rekeys, changes the stages of, deletes
+/// and shares it.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Editor,
+    /// What a user is on a project they made, and what a client that does not know of roles
+    /// can assume.
+    #[default]
+    Owner,
+}
+
+impl Role {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Editor => "editor",
+            Self::Owner => "owner",
+        }
+    }
+
+    /// The role called `text`, if there is one.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "editor" => Some(Self::Editor),
+            "owner" => Some(Self::Owner),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct Project {
@@ -93,6 +127,12 @@ pub struct Project {
     /// `open` and `needs-input`. See [`Project::stage_defs`].
     #[serde(default)]
     pub stages: Vec<StageDef>,
+    /// What the user who receives the project is on it.
+    #[serde(default)]
+    pub role: Role,
+    /// Whether the project has more than one member.
+    #[serde(default)]
+    pub shared: bool,
 }
 
 /// A project with its number of open tasks, for listings. `overdue_tasks` counts the open
@@ -1225,6 +1265,8 @@ mod tests {
             updated_at: task.updated_at,
             archived_at: None,
             stages: Vec::new(),
+            role: Role::Owner,
+            shared: false,
         };
         let mut json = serde_json::to_value(&project).unwrap();
         json["kind"] = json!("cloud");

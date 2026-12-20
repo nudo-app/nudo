@@ -220,6 +220,33 @@ fn comment(ids: &Ids) -> Vec<(&'static str, String)> {
     vec![("{comment}", ids.comment.clone())]
 }
 
+/// The routes of the members of a project.
+fn member_rows() -> Vec<Row> {
+    let row = |method, path, fill, body| Row {
+        method,
+        path,
+        fill,
+        body,
+    };
+    vec![
+        row("GET", "/projects/{id}/members", id_is_project, none),
+        row("POST", "/projects/{id}/members", id_is_project, |_| {
+            Some(json!({ "user_id": Uuid::now_v7(), "role": "editor" }))
+        }),
+        row(
+            "DELETE",
+            "/projects/{id}/members/{user}",
+            |ids| {
+                vec![
+                    ("{id}", ids.project.clone()),
+                    ("{user}", Uuid::now_v7().to_string()),
+                ]
+            },
+            none,
+        ),
+    ]
+}
+
 fn rows() -> Vec<Row> {
     let row = |method, path, fill, body| Row {
         method,
@@ -315,6 +342,9 @@ fn rows() -> Vec<Row> {
             none,
         ),
     ]
+    .into_iter()
+    .chain(member_rows())
+    .collect()
 }
 
 /// The paths with a placeholder that `router` declares, read from its source.

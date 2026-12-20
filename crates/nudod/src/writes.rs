@@ -21,7 +21,7 @@ use nudo_core::api::{AddComment, EventEnvelope, SESSION_HEADER, SetStages, Updat
 use nudo_core::model::{
     Comment, CommentId, InitOutcome, LabelId, NewComment, NewTask, Project, ProjectId, Task, TaskId,
 };
-use nudo_core::store::{Added, Cursor, LabelEdit, Role, StagesSet};
+use nudo_core::store::{Added, Cursor, LabelEdit, MemberChange, Role, StagesSet};
 use uuid::Uuid;
 
 use crate::extract::acting_user;
@@ -343,7 +343,13 @@ impl Writer {
     ) -> nudo_core::Result<T> {
         let actor = self.actor;
         self.write_announced(
-            move |store| write(store, actor),
+            move |store| {
+                let mut written = write(store, actor)?;
+                // The project says what the actor is on it, not what the owner is.
+                let project = written.project_mut();
+                project.role = store.check_access(actor, project.id)?;
+                Ok(written)
+            },
             |written| {
                 [Event::ProjectUpdated {
                     project: written.project().clone(),
@@ -364,7 +370,9 @@ impl Writer {
         self.write_announced(
             |store| {
                 store.check_access(actor, id)?;
-                store.set_stages(id, set)
+                let mut done = store.set_stages(id, set)?;
+                done.project.role = store.check_access(actor, id)?;
+                Ok(done)
             },
             |done| {
                 let project = Event::ProjectUpdated {
@@ -407,6 +415,52 @@ impl Writer {
                 store.delete_label(id)
             },
             label_events,
+        )
+        .await
+    }
+
+    /// Shares a project with a user, and announces the project as `project_updated`, which
+    /// the members it already had receive. The new member's streams are told that the
+    /// projects they reach changed, so they resync. The owner check is made by the store in
+    /// the same write, so that nothing changes between it and the change. A user who was a
+    /// member already changes nothing and announces nothing.
+    pub(crate) async fn add_member(
+        &self,
+        project: ProjectId,
+        user: Uuid,
+        role: Role,
+    ) -> nudo_core::Result<MemberChange> {
+        let actor = self.actor;
+        self.write_announced(
+            |store| {
+                let change = store.add_member(actor, project, user, role)?;
+                if change.changed {
+                    // Under the lock, before any event of the change is sent.
+                    self.state.membership_changed(user);
+                }
+                Ok(change)
+            },
+            member_events,
+        )
+        .await
+    }
+
+    /// Removes a member of a project, or the actor leaves it, and announces the project as
+    /// `project_updated` to the members who are left. The streams of whoever lost access are
+    /// told before the lock is released, so that no event after this one reaches them.
+    pub(crate) async fn remove_member(
+        &self,
+        project: ProjectId,
+        user: Uuid,
+    ) -> nudo_core::Result<MemberChange> {
+        let actor = self.actor;
+        self.write_announced(
+            |store| {
+                let change = store.remove_member(actor, project, user)?;
+                self.state.membership_changed(user);
+                Ok(change)
+            },
+            member_events,
         )
         .await
     }
@@ -468,6 +522,17 @@ impl Writer {
     }
 }
 
+/// The events of a change of members: the project, which is not announced when nothing
+/// changed.
+fn member_events(change: &MemberChange) -> Vec<Event> {
+    if !change.changed {
+        return Vec::new();
+    }
+    vec![Event::ProjectUpdated {
+        project: change.project.clone(),
+    }]
+}
+
 /// The events of a label edit: its tasks, then the labels of the project. None if it
 /// changed nothing.
 fn label_events(edit: &LabelEdit) -> Vec<Event> {
@@ -487,10 +552,14 @@ fn label_events(edit: &LabelEdit) -> Vec<Event> {
 /// What a project write returns, holding the project to announce.
 pub(crate) trait WrittenProject {
     fn project(&self) -> &Project;
+    fn project_mut(&mut self) -> &mut Project;
 }
 
 impl WrittenProject for Project {
     fn project(&self) -> &Project {
+        self
+    }
+    fn project_mut(&mut self) -> &mut Project {
         self
     }
 }
@@ -498,6 +567,9 @@ impl WrittenProject for Project {
 impl WrittenProject for InitOutcome {
     fn project(&self) -> &Project {
         &self.project
+    }
+    fn project_mut(&mut self) -> &mut Project {
+        &mut self.project
     }
 }
 
@@ -543,6 +615,9 @@ mod tests {
                 "the event is made after the store lock was released"
             );
             &self.project
+        }
+        fn project_mut(&mut self) -> &mut Project {
+            &mut self.project
         }
     }
 

@@ -16,6 +16,8 @@ _ProjectSummary _$ProjectSummaryFromJson(Map<String, dynamic> json) => _ProjectS
   openTasks: (json['open_tasks'] as num).toInt(),
   archivedAt: const NullableUtcConverter().fromJson(json['archived_at'] as String?),
   overdueTasks: (json['overdue_tasks'] as num?)?.toInt() ?? 0,
+  role: $enumDecodeNullable(_$RoleEnumMap, json['role']) ?? Role.owner,
+  shared: json['shared'] as bool? ?? false,
   stages:
       (json['stages'] as List<dynamic>?)
           ?.map((e) => StageDef.fromJson(e as Map<String, dynamic>))
@@ -33,6 +35,8 @@ Map<String, dynamic> _$ProjectSummaryToJson(_ProjectSummary instance) => <String
   'open_tasks': instance.openTasks,
   'archived_at': const NullableUtcConverter().toJson(instance.archivedAt),
   'overdue_tasks': instance.overdueTasks,
+  'role': _$RoleEnumMap[instance.role]!,
+  'shared': instance.shared,
   'stages': instance.stages,
 };
 
@@ -42,3 +46,5 @@ const _$ProjectKindEnumMap = {
   ProjectKind.inbox: 'inbox',
   ProjectKind.unknown: 'unknown',
 };
+
+const _$RoleEnumMap = {Role.editor: 'editor', Role.owner: 'owner'};

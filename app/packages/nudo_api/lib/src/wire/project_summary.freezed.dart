@@ -16,7 +16,9 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$ProjectSummary {
 
-@ProjectIdConverter() ProjectId get id; String get key; String get name;@JsonKey(unknownEnumValue: ProjectKind.unknown) ProjectKind get kind;@JsonKey(name: 'created_at')@UtcConverter() DateTime get createdAt;@JsonKey(name: 'updated_at')@UtcConverter() DateTime get updatedAt;@JsonKey(name: 'open_tasks') int get openTasks;@JsonKey(name: 'archived_at')@NullableUtcConverter() DateTime? get archivedAt;@JsonKey(name: 'overdue_tasks') int get overdueTasks;/// The stages of the project, resolved: a server of level 12 always sends at least
+@ProjectIdConverter() ProjectId get id; String get key; String get name;@JsonKey(unknownEnumValue: ProjectKind.unknown) ProjectKind get kind;@JsonKey(name: 'created_at')@UtcConverter() DateTime get createdAt;@JsonKey(name: 'updated_at')@UtcConverter() DateTime get updatedAt;@JsonKey(name: 'open_tasks') int get openTasks;@JsonKey(name: 'archived_at')@NullableUtcConverter() DateTime? get archivedAt;@JsonKey(name: 'overdue_tasks') int get overdueTasks;/// What the user who receives the project is on it.
+ Role get role;/// Whether the project has more than one member.
+ bool get shared;/// The stages of the project, resolved: a server of level 12 always sends at least
 /// `open` and `needs-input`. See [`Project::stage_defs`].
  List<StageDef> get stages;
 /// Create a copy of ProjectSummary
@@ -32,20 +34,20 @@ $ProjectSummaryCopyWith<ProjectSummary> get copyWith => _$ProjectSummaryCopyWith
 @override
 bool operator ==(Object other) {
   final _this = this as ProjectSummary;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProjectSummary&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.key, _this.key) || other.key == _this.key)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.kind, _this.kind) || other.kind == _this.kind)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.updatedAt, _this.updatedAt) || other.updatedAt == _this.updatedAt)&&(identical(other.openTasks, _this.openTasks) || other.openTasks == _this.openTasks)&&(identical(other.archivedAt, _this.archivedAt) || other.archivedAt == _this.archivedAt)&&(identical(other.overdueTasks, _this.overdueTasks) || other.overdueTasks == _this.overdueTasks)&&const DeepCollectionEquality().equals(other.stages, _this.stages));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProjectSummary&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.key, _this.key) || other.key == _this.key)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.kind, _this.kind) || other.kind == _this.kind)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.updatedAt, _this.updatedAt) || other.updatedAt == _this.updatedAt)&&(identical(other.openTasks, _this.openTasks) || other.openTasks == _this.openTasks)&&(identical(other.archivedAt, _this.archivedAt) || other.archivedAt == _this.archivedAt)&&(identical(other.overdueTasks, _this.overdueTasks) || other.overdueTasks == _this.overdueTasks)&&(identical(other.role, _this.role) || other.role == _this.role)&&(identical(other.shared, _this.shared) || other.shared == _this.shared)&&const DeepCollectionEquality().equals(other.stages, _this.stages));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as ProjectSummary;
-  return Object.hash(runtimeType,_this.id,_this.key,_this.name,_this.kind,_this.createdAt,_this.updatedAt,_this.openTasks,_this.archivedAt,_this.overdueTasks,const DeepCollectionEquality().hash(_this.stages));
+  return Object.hash(runtimeType,_this.id,_this.key,_this.name,_this.kind,_this.createdAt,_this.updatedAt,_this.openTasks,_this.archivedAt,_this.overdueTasks,_this.role,_this.shared,const DeepCollectionEquality().hash(_this.stages));
 }
 
 @override
 String toString() {
   final _this = this as ProjectSummary;
-  return 'ProjectSummary(id: ${_this.id}, key: ${_this.key}, name: ${_this.name}, kind: ${_this.kind}, createdAt: ${_this.createdAt}, updatedAt: ${_this.updatedAt}, openTasks: ${_this.openTasks}, archivedAt: ${_this.archivedAt}, overdueTasks: ${_this.overdueTasks}, stages: ${_this.stages})';
+  return 'ProjectSummary(id: ${_this.id}, key: ${_this.key}, name: ${_this.name}, kind: ${_this.kind}, createdAt: ${_this.createdAt}, updatedAt: ${_this.updatedAt}, openTasks: ${_this.openTasks}, archivedAt: ${_this.archivedAt}, overdueTasks: ${_this.overdueTasks}, role: ${_this.role}, shared: ${_this.shared}, stages: ${_this.stages})';
 }
 
 
@@ -56,7 +58,7 @@ abstract mixin class $ProjectSummaryCopyWith<$Res>  {
   factory $ProjectSummaryCopyWith(ProjectSummary value, $Res Function(ProjectSummary) _then) = _$ProjectSummaryCopyWithImpl;
 @useResult
 $Res call({
-@ProjectIdConverter() ProjectId id, String key, String name,@JsonKey(unknownEnumValue: ProjectKind.unknown) ProjectKind kind,@JsonKey(name: 'created_at')@UtcConverter() DateTime createdAt,@JsonKey(name: 'updated_at')@UtcConverter() DateTime updatedAt,@JsonKey(name: 'open_tasks') int openTasks,@JsonKey(name: 'archived_at')@NullableUtcConverter() DateTime? archivedAt,@JsonKey(name: 'overdue_tasks') int overdueTasks, List<StageDef> stages
+@ProjectIdConverter() ProjectId id, String key, String name,@JsonKey(unknownEnumValue: ProjectKind.unknown) ProjectKind kind,@JsonKey(name: 'created_at')@UtcConverter() DateTime createdAt,@JsonKey(name: 'updated_at')@UtcConverter() DateTime updatedAt,@JsonKey(name: 'open_tasks') int openTasks,@JsonKey(name: 'archived_at')@NullableUtcConverter() DateTime? archivedAt,@JsonKey(name: 'overdue_tasks') int overdueTasks, Role role, bool shared, List<StageDef> stages
 });
 
 
@@ -73,7 +75,7 @@ class _$ProjectSummaryCopyWithImpl<$Res>
 
 /// Create a copy of ProjectSummary
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? key = null,Object? name = null,Object? kind = null,Object? createdAt = null,Object? updatedAt = null,Object? openTasks = null,Object? archivedAt = freezed,Object? overdueTasks = null,Object? stages = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? key = null,Object? name = null,Object? kind = null,Object? createdAt = null,Object? updatedAt = null,Object? openTasks = null,Object? archivedAt = freezed,Object? overdueTasks = null,Object? role = null,Object? shared = null,Object? stages = null,}) {
   return _then(ProjectSummary(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as ProjectId,key: null == key ? _self.key : key // ignore: cast_nullable_to_non_nullable
@@ -84,7 +86,9 @@ as DateTime,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore
 as DateTime,openTasks: null == openTasks ? _self.openTasks : openTasks // ignore: cast_nullable_to_non_nullable
 as int,archivedAt: freezed == archivedAt ? _self.archivedAt : archivedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,overdueTasks: null == overdueTasks ? _self.overdueTasks : overdueTasks // ignore: cast_nullable_to_non_nullable
-as int,stages: null == stages ? _self.stages : stages // ignore: cast_nullable_to_non_nullable
+as int,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
+as Role,shared: null == shared ? _self.shared : shared // ignore: cast_nullable_to_non_nullable
+as bool,stages: null == stages ? _self.stages : stages // ignore: cast_nullable_to_non_nullable
 as List<StageDef>,
   ));
 }
@@ -170,10 +174,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@ProjectIdConverter()  ProjectId id,  String key,  String name, @JsonKey(unknownEnumValue: ProjectKind.unknown)  ProjectKind kind, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt, @JsonKey(name: 'open_tasks')  int openTasks, @JsonKey(name: 'archived_at')@NullableUtcConverter()  DateTime? archivedAt, @JsonKey(name: 'overdue_tasks')  int overdueTasks,  List<StageDef> stages)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@ProjectIdConverter()  ProjectId id,  String key,  String name, @JsonKey(unknownEnumValue: ProjectKind.unknown)  ProjectKind kind, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt, @JsonKey(name: 'open_tasks')  int openTasks, @JsonKey(name: 'archived_at')@NullableUtcConverter()  DateTime? archivedAt, @JsonKey(name: 'overdue_tasks')  int overdueTasks,  Role role,  bool shared,  List<StageDef> stages)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ProjectSummary() when $default != null:
-return $default(_that.id,_that.key,_that.name,_that.kind,_that.createdAt,_that.updatedAt,_that.openTasks,_that.archivedAt,_that.overdueTasks,_that.stages);case _:
+return $default(_that.id,_that.key,_that.name,_that.kind,_that.createdAt,_that.updatedAt,_that.openTasks,_that.archivedAt,_that.overdueTasks,_that.role,_that.shared,_that.stages);case _:
   return orElse();
 
 }
@@ -191,10 +195,10 @@ return $default(_that.id,_that.key,_that.name,_that.kind,_that.createdAt,_that.u
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@ProjectIdConverter()  ProjectId id,  String key,  String name, @JsonKey(unknownEnumValue: ProjectKind.unknown)  ProjectKind kind, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt, @JsonKey(name: 'open_tasks')  int openTasks, @JsonKey(name: 'archived_at')@NullableUtcConverter()  DateTime? archivedAt, @JsonKey(name: 'overdue_tasks')  int overdueTasks,  List<StageDef> stages)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@ProjectIdConverter()  ProjectId id,  String key,  String name, @JsonKey(unknownEnumValue: ProjectKind.unknown)  ProjectKind kind, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt, @JsonKey(name: 'open_tasks')  int openTasks, @JsonKey(name: 'archived_at')@NullableUtcConverter()  DateTime? archivedAt, @JsonKey(name: 'overdue_tasks')  int overdueTasks,  Role role,  bool shared,  List<StageDef> stages)  $default,) {final _that = this;
 switch (_that) {
 case _ProjectSummary():
-return $default(_that.id,_that.key,_that.name,_that.kind,_that.createdAt,_that.updatedAt,_that.openTasks,_that.archivedAt,_that.overdueTasks,_that.stages);case _:
+return $default(_that.id,_that.key,_that.name,_that.kind,_that.createdAt,_that.updatedAt,_that.openTasks,_that.archivedAt,_that.overdueTasks,_that.role,_that.shared,_that.stages);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -211,10 +215,10 @@ return $default(_that.id,_that.key,_that.name,_that.kind,_that.createdAt,_that.u
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@ProjectIdConverter()  ProjectId id,  String key,  String name, @JsonKey(unknownEnumValue: ProjectKind.unknown)  ProjectKind kind, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt, @JsonKey(name: 'open_tasks')  int openTasks, @JsonKey(name: 'archived_at')@NullableUtcConverter()  DateTime? archivedAt, @JsonKey(name: 'overdue_tasks')  int overdueTasks,  List<StageDef> stages)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@ProjectIdConverter()  ProjectId id,  String key,  String name, @JsonKey(unknownEnumValue: ProjectKind.unknown)  ProjectKind kind, @JsonKey(name: 'created_at')@UtcConverter()  DateTime createdAt, @JsonKey(name: 'updated_at')@UtcConverter()  DateTime updatedAt, @JsonKey(name: 'open_tasks')  int openTasks, @JsonKey(name: 'archived_at')@NullableUtcConverter()  DateTime? archivedAt, @JsonKey(name: 'overdue_tasks')  int overdueTasks,  Role role,  bool shared,  List<StageDef> stages)?  $default,) {final _that = this;
 switch (_that) {
 case _ProjectSummary() when $default != null:
-return $default(_that.id,_that.key,_that.name,_that.kind,_that.createdAt,_that.updatedAt,_that.openTasks,_that.archivedAt,_that.overdueTasks,_that.stages);case _:
+return $default(_that.id,_that.key,_that.name,_that.kind,_that.createdAt,_that.updatedAt,_that.openTasks,_that.archivedAt,_that.overdueTasks,_that.role,_that.shared,_that.stages);case _:
   return null;
 
 }
@@ -226,7 +230,7 @@ return $default(_that.id,_that.key,_that.name,_that.kind,_that.createdAt,_that.u
 @JsonSerializable()
 
 class _ProjectSummary implements ProjectSummary {
-  const _ProjectSummary({@ProjectIdConverter() required this.id, required this.key, required this.name, @JsonKey(unknownEnumValue: ProjectKind.unknown) required this.kind, @JsonKey(name: 'created_at')@UtcConverter() required this.createdAt, @JsonKey(name: 'updated_at')@UtcConverter() required this.updatedAt, @JsonKey(name: 'open_tasks') required this.openTasks, @JsonKey(name: 'archived_at')@NullableUtcConverter() this.archivedAt, @JsonKey(name: 'overdue_tasks') this.overdueTasks = 0,  List<StageDef> stages = const <StageDef>[]}): _stages = stages;
+  const _ProjectSummary({@ProjectIdConverter() required this.id, required this.key, required this.name, @JsonKey(unknownEnumValue: ProjectKind.unknown) required this.kind, @JsonKey(name: 'created_at')@UtcConverter() required this.createdAt, @JsonKey(name: 'updated_at')@UtcConverter() required this.updatedAt, @JsonKey(name: 'open_tasks') required this.openTasks, @JsonKey(name: 'archived_at')@NullableUtcConverter() this.archivedAt, @JsonKey(name: 'overdue_tasks') this.overdueTasks = 0, this.role = Role.owner, this.shared = false,  List<StageDef> stages = const <StageDef>[]}): _stages = stages;
   factory _ProjectSummary.fromJson(Map<String, dynamic> json) => _$ProjectSummaryFromJson(json);
 
 @override@ProjectIdConverter() final  ProjectId id;
@@ -238,6 +242,10 @@ class _ProjectSummary implements ProjectSummary {
 @override@JsonKey(name: 'open_tasks') final  int openTasks;
 @override@JsonKey(name: 'archived_at')@NullableUtcConverter() final  DateTime? archivedAt;
 @override@JsonKey(name: 'overdue_tasks') final  int overdueTasks;
+/// What the user who receives the project is on it.
+@override@JsonKey() final  Role role;
+/// Whether the project has more than one member.
+@override@JsonKey() final  bool shared;
 /// The stages of the project, resolved: a server of level 12 always sends at least
 /// `open` and `needs-input`. See [`Project::stage_defs`].
  final  List<StageDef> _stages;
@@ -263,18 +271,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProjectSummary&&(identical(other.id, id) || other.id == id)&&(identical(other.key, key) || other.key == key)&&(identical(other.name, name) || other.name == name)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.openTasks, openTasks) || other.openTasks == openTasks)&&(identical(other.archivedAt, archivedAt) || other.archivedAt == archivedAt)&&(identical(other.overdueTasks, overdueTasks) || other.overdueTasks == overdueTasks)&&const DeepCollectionEquality().equals(other.stages, _stages));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProjectSummary&&(identical(other.id, id) || other.id == id)&&(identical(other.key, key) || other.key == key)&&(identical(other.name, name) || other.name == name)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.openTasks, openTasks) || other.openTasks == openTasks)&&(identical(other.archivedAt, archivedAt) || other.archivedAt == archivedAt)&&(identical(other.overdueTasks, overdueTasks) || other.overdueTasks == overdueTasks)&&(identical(other.role, role) || other.role == role)&&(identical(other.shared, shared) || other.shared == shared)&&const DeepCollectionEquality().equals(other.stages, _stages));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,key,name,kind,createdAt,updatedAt,openTasks,archivedAt,overdueTasks,const DeepCollectionEquality().hash(_stages));
+    return Object.hash(runtimeType,id,key,name,kind,createdAt,updatedAt,openTasks,archivedAt,overdueTasks,role,shared,const DeepCollectionEquality().hash(_stages));
 }
 
 @override
 String toString() {
-    return 'ProjectSummary(id: $id, key: $key, name: $name, kind: $kind, createdAt: $createdAt, updatedAt: $updatedAt, openTasks: $openTasks, archivedAt: $archivedAt, overdueTasks: $overdueTasks, stages: $stages)';
+    return 'ProjectSummary(id: $id, key: $key, name: $name, kind: $kind, createdAt: $createdAt, updatedAt: $updatedAt, openTasks: $openTasks, archivedAt: $archivedAt, overdueTasks: $overdueTasks, role: $role, shared: $shared, stages: $stages)';
 }
 
 
@@ -285,7 +293,7 @@ abstract mixin class _$ProjectSummaryCopyWith<$Res> implements $ProjectSummaryCo
   factory _$ProjectSummaryCopyWith(_ProjectSummary value, $Res Function(_ProjectSummary) _then) = __$ProjectSummaryCopyWithImpl;
 @override @useResult
 $Res call({
-@ProjectIdConverter() ProjectId id, String key, String name,@JsonKey(unknownEnumValue: ProjectKind.unknown) ProjectKind kind,@JsonKey(name: 'created_at')@UtcConverter() DateTime createdAt,@JsonKey(name: 'updated_at')@UtcConverter() DateTime updatedAt,@JsonKey(name: 'open_tasks') int openTasks,@JsonKey(name: 'archived_at')@NullableUtcConverter() DateTime? archivedAt,@JsonKey(name: 'overdue_tasks') int overdueTasks, List<StageDef> stages
+@ProjectIdConverter() ProjectId id, String key, String name,@JsonKey(unknownEnumValue: ProjectKind.unknown) ProjectKind kind,@JsonKey(name: 'created_at')@UtcConverter() DateTime createdAt,@JsonKey(name: 'updated_at')@UtcConverter() DateTime updatedAt,@JsonKey(name: 'open_tasks') int openTasks,@JsonKey(name: 'archived_at')@NullableUtcConverter() DateTime? archivedAt,@JsonKey(name: 'overdue_tasks') int overdueTasks, Role role, bool shared, List<StageDef> stages
 });
 
 
@@ -302,7 +310,7 @@ class __$ProjectSummaryCopyWithImpl<$Res>
 
 /// Create a copy of ProjectSummary
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? key = null,Object? name = null,Object? kind = null,Object? createdAt = null,Object? updatedAt = null,Object? openTasks = null,Object? archivedAt = freezed,Object? overdueTasks = null,Object? stages = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? key = null,Object? name = null,Object? kind = null,Object? createdAt = null,Object? updatedAt = null,Object? openTasks = null,Object? archivedAt = freezed,Object? overdueTasks = null,Object? role = null,Object? shared = null,Object? stages = null,}) {
   return _then(_ProjectSummary(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as ProjectId,key: null == key ? _self.key : key // ignore: cast_nullable_to_non_nullable
@@ -313,7 +321,9 @@ as DateTime,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore
 as DateTime,openTasks: null == openTasks ? _self.openTasks : openTasks // ignore: cast_nullable_to_non_nullable
 as int,archivedAt: freezed == archivedAt ? _self.archivedAt : archivedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,overdueTasks: null == overdueTasks ? _self.overdueTasks : overdueTasks // ignore: cast_nullable_to_non_nullable
-as int,stages: null == stages ? _self._stages : stages // ignore: cast_nullable_to_non_nullable
+as int,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
+as Role,shared: null == shared ? _self.shared : shared // ignore: cast_nullable_to_non_nullable
+as bool,stages: null == stages ? _self._stages : stages // ignore: cast_nullable_to_non_nullable
 as List<StageDef>,
   ));
 }

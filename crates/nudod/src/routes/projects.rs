@@ -35,11 +35,13 @@ pub(crate) async fn resolve_project(
 ) -> ApiResult<Json<Project>> {
     let project = state
         .write_unannounced(|store| {
-            if req.create {
+            let mut project = if req.create {
                 store.resolve_project_for(actor, &req.identity, &req.machine)
             } else {
                 store.resolve_existing_project_for(actor, &req.identity, &req.machine)
-            }
+            }?;
+            project.role = store.check_access(actor, project.id)?;
+            Ok::<_, nudo_core::Error>(project)
         })
         .await?;
     Ok(Json(project))

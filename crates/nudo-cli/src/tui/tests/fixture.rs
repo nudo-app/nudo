@@ -36,6 +36,8 @@ pub(in crate::tui) fn project(name: &str, kind: ProjectKind) -> ProjectSummary {
             updated_at: Utc::now(),
             archived_at: None,
             stages: Vec::new(),
+            role: nudo_core::model::Role::Owner,
+            shared: false,
         },
         open_tasks: 0,
         overdue_tasks: 0,

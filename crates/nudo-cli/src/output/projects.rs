@@ -33,15 +33,17 @@ pub fn project_table(rows: &[ProjectRow], show_paths: bool, style: &Style) -> St
             _ => name.to_string(),
         };
         let key = escape_line(&p.project.key);
-        let (key_text, key_painted) = if row.missing_path {
+        let (mut key_text, mut key_painted) = (key.to_string(), style.dim(&key));
+        if p.project.shared {
+            let shared = fl!("cli-project-shared-mark");
+            key_text = format!("{key_text}  {shared}");
+            key_painted = format!("{key_painted}  {}", style.dim(&shared));
+        }
+        if row.missing_path {
             let missing = fl!("cli-project-path-missing");
-            (
-                format!("{key}  {missing}"),
-                format!("{}  {}", style.dim(&key), style.warning(&missing)),
-            )
-        } else {
-            (key.to_string(), style.dim(&key))
-        };
+            key_text = format!("{key_text}  {missing}");
+            key_painted = format!("{key_painted}  {}", style.warning(&missing));
+        }
         table.row([
             Cell::painted(&name, painted),
             count_cell(p.open_tasks, style),
@@ -223,6 +225,8 @@ mod tests {
             updated_at: Utc::now(),
             archived_at: None,
             stages: Vec::new(),
+            role: nudo_core::model::Role::Owner,
+            shared: false,
         }
     }
 

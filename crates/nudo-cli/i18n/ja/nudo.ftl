@@ -167,6 +167,24 @@ cli-pairing-code = { $name } のペアリングコード（{ $when } まで 1 �
 cli-invitation-code = { $name } への招待（{ $when } まで 1 回だけ有効）：
 # `nudo user ls`: the mark on the admin.
 cli-user-admin = 管理者
+# `nudo project share`: `$project` is the project, `$user` the user it was shared with and `$role` what they are on it.
+cli-project-shared = { $project } を { $user } と { $role } として共有しました
+# `nudo project share` for a user who was a member already: `$user` is the user and `$project` the project.
+cli-project-already-shared = { $user } はすでに { $project } のメンバーです
+# `nudo project unshare`: `$user` is no longer a member of `$project`.
+cli-project-unshared = { $project } から { $user } を外しました
+# `nudo projects`: the mark on a project with more than one member.
+cli-project-shared-mark = 共有
+# A user named on the command line (`nudo project share`) that the server does not have: `$name` is what was typed.
+cli-user-not-found = '{ $name }' というユーザーはいません
+# A fragment of an ID on the command line that fits several users: `$name` is what was typed.
+cli-user-ambiguous = '{ $name }' に一致するユーザーが複数います
+# Hint after a user that was not found: where to see the users.
+cli-hint-see-users = `nudo user ls` を参照してください
+# What a user is on a project that they made (`nudo project members`, `nudo project share`).
+cli-role-owner = オーナー
+# What a user is on a project that was shared with them.
+cli-role-editor = 編集者
 # `nudo device ls` on a server with several users: heads the list; `$name` is the user of the session that asks.
 cli-devices-of = { $name } のセッション：
 cli-pairing-login = 新しいデバイスで次を実行してください：

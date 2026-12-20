@@ -383,14 +383,19 @@ fn sidebar(app: &App, framed: bool) -> SidebarView {
 }
 
 /// What goes before a view's name with `tui.icons` on: its icon, and nothing for a
-/// project, which has none.
+/// project, which has none unless it is shared (then a mark, with icons or without).
 fn view_icon(app: &App, view: View) -> String {
     let icon = match view {
+        // Without icons a shared project is still marked: it is the one thing that tells it.
+        View::Project(_) if !app.chrome().icons() && app.view_is_shared(view) => {
+            return "⇄ ".to_string();
+        }
         _ if !app.chrome().icons() => return String::new(),
         View::Today => icons::TODAY,
         View::Upcoming => icons::UPCOMING,
         View::All => icons::ALL,
         View::Project(_) if app.view_is_inbox(view) => icons::INBOX,
+        View::Project(_) if app.view_is_shared(view) => icons::SHARED,
         View::Project(_) => return String::new(),
     };
     format!("{icon} ")

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{ArgGroup, Args, Parser, Subcommand};
+use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use nudo_core::model::{Rgb, StageId, StageTone};
 
 /// Tasks anchored to each repo or directory.
@@ -97,6 +97,8 @@ pub(crate) enum Command {
     Device(DeviceArgs),
     /// The users of the server: invite one, or list who is on it.
     User(UserArgs),
+    /// Share the current project with a user, stop sharing it, or list who it is shared with.
+    Project(ProjectArgs),
     /// Pair this machine with a server using a code from `nudo device add`.
     Login(LoginArgs),
     /// Follow the server's events and print one line per event, for a script or an agent
@@ -614,6 +616,44 @@ pub(crate) enum UserAction {
     },
     /// List the users of the server, the admin first.
     Ls,
+}
+
+#[derive(Args)]
+pub(crate) struct ProjectArgs {
+    /// The project: its name or id, instead of the current one.
+    #[arg(short, long, global = true)]
+    pub(crate) project: Option<String>,
+
+    #[command(subcommand)]
+    pub(crate) action: ProjectAction,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum ProjectAction {
+    /// Share the project with a user, who then sees its tasks and can change them. Only
+    /// its owner can.
+    Share {
+        /// The user: their name or ID (`nudo user ls`).
+        user: String,
+        /// What the user will be on the project.
+        #[arg(long, value_enum, default_value_t = ShareRole::Editor)]
+        role: ShareRole,
+    },
+    /// Stop sharing the project with a user: its owner removes anyone, and a member can
+    /// remove themself to leave.
+    Unshare {
+        /// The user: their name or ID (`nudo user ls`).
+        user: String,
+    },
+    /// List who the project is shared with, its owner first.
+    Members,
+}
+
+/// The roles a project can be shared as.
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum ShareRole {
+    /// Reads and changes its tasks.
+    Editor,
 }
 
 #[derive(Args)]

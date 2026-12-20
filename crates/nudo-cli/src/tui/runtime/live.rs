@@ -144,6 +144,8 @@ mod tests {
             updated_at: task.updated_at,
             archived_at: None,
             stages: Vec::new(),
+            role: nudo_core::model::Role::Owner,
+            shared: false,
         };
         vec![
             api::Event::TaskCreated { task: task.clone() },

@@ -10,9 +10,9 @@
 use std::collections::BTreeMap;
 
 use nudo_core::api::{
-    AddComment, AddDependency, AddLink, CreateInvitation, CreatePairing, Device, EditComment,
-    ErrorBody, Event, EventEnvelope, Health, PairRequest, Paired, Pairing, RenameProjectRequest,
-    ReorderRequest, SetStages, UpdateLabel, User,
+    AddComment, AddDependency, AddLink, AddMember, CreateInvitation, CreatePairing, Device,
+    EditComment, ErrorBody, Event, EventEnvelope, Health, PairRequest, Paired, Pairing,
+    ProjectMember, RenameProjectRequest, ReorderRequest, SetStages, UpdateLabel, User,
 };
 use nudo_core::model::{
     Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit,
@@ -76,6 +76,7 @@ fn project(kind: &str) -> Value {
             { "id": "open", "name": null, "color": "5fffff", "color_light": "008787", "blink": false },
             { "id": "needs-input", "name": "Waiting", "color": "ff8787", "color_light": null, "blink": true },
         ],
+        "role": "owner", "shared": false,
     })
 }
 
@@ -187,6 +188,13 @@ fn projects() -> Vec<(&'static str, Value)> {
         ("project_git", exact::<Project>(project("git"))),
         ("project_dir", exact::<Project>(project("dir"))),
         ("project_inbox", exact::<Project>(project("inbox"))),
+        (
+            "project_shared_editor",
+            exact::<Project>(merged(
+                &project("git"),
+                &json!({ "role": "editor", "shared": true }),
+            )),
+        ),
         (
             "unknown_project_kind",
             unknown::<Project>(project("folder")),
@@ -387,6 +395,22 @@ fn server() -> Vec<(&'static str, Value)> {
         (
             "pair_request_invited",
             exact::<PairRequest>(json!({ "code": "ABCD-EFGH", "device_name": "Ana's phone" })),
+        ),
+        (
+            "project_member",
+            exact::<ProjectMember>(json!({
+                "user_id": "0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b",
+                "name": "ana",
+                "role": "editor",
+                "added_at": T1
+            })),
+        ),
+        (
+            "add_member",
+            exact::<AddMember>(json!({
+                "user_id": "0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b",
+                "role": "editor"
+            })),
         ),
         (
             "create_invitation",

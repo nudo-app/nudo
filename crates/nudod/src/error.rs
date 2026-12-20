@@ -116,12 +116,14 @@ fn core_parts(err: &Error) -> Parts {
         | Error::NestedProject { .. }
         | Error::PathTaken { .. }
         | Error::ProjectExists { .. }
+        | Error::KeyTaken { .. }
         | Error::LabelExists { .. }
         | Error::UserNameTaken { .. }
         | Error::DependencyCycle { .. }
         | Error::OpenQuestions { .. }
         | Error::StageInUse { .. }
         | Error::NotesChanged { .. } => StatusCode::CONFLICT,
+        Error::Forbidden(_) => StatusCode::FORBIDDEN,
         Error::Invalid(_) | Error::Rejected(_) | Error::ControlCharacter { .. } => {
             StatusCode::BAD_REQUEST
         }
@@ -307,6 +309,8 @@ mod tests {
             Error::NestedProject { .. } => (StatusCode::CONFLICT, "nested_project"),
             Error::PathTaken { .. } => (StatusCode::CONFLICT, "path_taken"),
             Error::ProjectExists { .. } => (StatusCode::CONFLICT, "project_exists"),
+            Error::KeyTaken { .. } => (StatusCode::CONFLICT, "key_taken"),
+            Error::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
             Error::LabelExists { .. } => (StatusCode::CONFLICT, "label_exists"),
             Error::UserNameTaken { .. } => (StatusCode::CONFLICT, "name_taken"),
             Error::DependencyCycle { .. } => (StatusCode::CONFLICT, "dependency_cycle"),
@@ -356,6 +360,8 @@ mod tests {
                 key: "k".into(),
                 name: "n".into(),
             },
+            Error::KeyTaken { key: "k".into() },
+            Error::Forbidden("only the owner can".into()),
             Error::LabelExists { name: "n".into() },
             Error::UserNameTaken { name: "n".into() },
             Error::DependencyCycle {

@@ -1,0 +1,500 @@
+//! Project members: the owner shares a project and removes a member, a member leaves, and
+//! what each of them reaches follows at once, on the routes and on an open `/events` stream.
+//! Requests go straight to the router, no sockets involved.
+
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::connect_info::MockConnectInfo;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use nudo_core::Store;
+use nudo_core::api::CLIENT_HEADER;
+use nudo_core::model::ProjectKind;
+use nudo_core::project::ProjectIdentity;
+use nudo_core::store::hash_token;
+use nudod::{AppState, router};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+const TOKEN_A: &str = "token-of-the-admin-0123456789abcdef";
+const TOKEN_B: &str = "token-of-the-second-user-0123456789";
+const TOKEN_C: &str = "token-of-the-third-user-0123456789a";
+
+/// The admin (A), who owns a project, and two more users (B and C), who have nothing.
+struct World {
+    app: Router,
+    admin: Uuid,
+    second: Uuid,
+    third: Uuid,
+    project: String,
+    _dir: tempfile::TempDir,
+}
+
+fn identity(key: &str) -> ProjectIdentity {
+    ProjectIdentity {
+        aliases: Vec::new(),
+        key: key.into(),
+        name: key.rsplit('/').next().unwrap().into(),
+        kind: ProjectKind::Git,
+        root: format!("/src/{key}").into(),
+    }
+}
+
+fn world() -> World {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("nudo.db");
+    let mut store = Store::open(&path).unwrap();
+    let admin = store.ensure_admin().unwrap();
+    let (second, third) = (Uuid::now_v7(), Uuid::now_v7());
+    let db = rusqlite::Connection::open(&path).unwrap();
+    for (user, name) in [(second, "second"), (third, "third")] {
+        db.execute(
+            "INSERT INTO users (id, name, is_admin, created_at)
+             VALUES (?1, ?2, 0, '2026-12-20T00:00:00Z')",
+            [user.to_string(), name.to_string()],
+        )
+        .unwrap();
+    }
+    for (user, device, token) in [
+        (admin, "a", TOKEN_A),
+        (second, "b", TOKEN_B),
+        (third, "c", TOKEN_C),
+    ] {
+        store
+            .add_session_for(user, device, &hash_token(token), false)
+            .unwrap();
+    }
+    let project = store
+        .resolve_project(&identity("forgejo/xleon/foo"), "laptop")
+        .unwrap()
+        .id
+        .to_string();
+    let state = AppState::new(store, None);
+    World {
+        app: router(state).layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 0)))),
+        admin,
+        second,
+        third,
+        project,
+        _dir: dir,
+    }
+}
+
+impl World {
+    async fn send(
+        &self,
+        method: &str,
+        uri: &str,
+        token: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(CLIENT_HEADER, "test")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"));
+        let body = match body {
+            Some(body) => {
+                req = req.header(header::CONTENT_TYPE, "application/json");
+                Body::from(body.to_string())
+            }
+            None => Body::empty(),
+        };
+        let res = self
+            .app
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, json)
+    }
+
+    async fn share(&self, token: &str, user: Uuid) -> (StatusCode, Value) {
+        let uri = format!("/projects/{}/members", self.project);
+        self.send(
+            "POST",
+            &uri,
+            token,
+            Some(json!({ "user_id": user, "role": "editor" })),
+        )
+        .await
+    }
+
+    async fn unshare(&self, token: &str, user: Uuid) -> (StatusCode, Value) {
+        let uri = format!("/projects/{}/members/{user}", self.project);
+        self.send("DELETE", &uri, token, None).await
+    }
+
+    async fn add_task(&self, token: &str, title: &str) -> StatusCode {
+        let body = json!({ "project_id": self.project, "title": title });
+        self.send("POST", "/tasks", token, Some(body)).await.0
+    }
+
+    /// The titles of the open tasks of the shared project that `token` gets, or the status
+    /// that refused it.
+    async fn titles(&self, token: &str) -> Result<Vec<String>, StatusCode> {
+        let uri = format!("/tasks?project_id={}", self.project);
+        let (status, tasks) = self.send("GET", &uri, token, None).await;
+        if status != StatusCode::OK {
+            return Err(status);
+        }
+        Ok(tasks
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["title"].as_str().unwrap().to_string())
+            .collect())
+    }
+
+    async fn project_ids(&self, token: &str) -> Vec<String> {
+        let (_, projects) = self.send("GET", "/projects", token, None).await;
+        projects
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["id"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    async fn open(&self, token: &str) -> Stream {
+        self.open_from(token, None).await
+    }
+
+    async fn open_from(&self, token: &str, last_event_id: Option<&str>) -> Stream {
+        let mut req = Request::get("/events")
+            .header(CLIENT_HEADER, "test")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"));
+        if let Some(id) = last_event_id {
+            req = req.header("last-event-id", id);
+        }
+        let req = req.body(Body::empty()).unwrap();
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        Stream {
+            body: res.into_body(),
+            buf: String::new(),
+        }
+    }
+}
+
+struct Stream {
+    body: Body,
+    buf: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Message {
+    name: String,
+    id: Option<String>,
+    data: Value,
+}
+
+impl Stream {
+    async fn next_within(&mut self, wait: Duration) -> Option<Message> {
+        loop {
+            while let Some(end) = self.buf.find("\n\n") {
+                let block: String = self.buf.drain(..end + 2).collect();
+                let field = |prefix| block.lines().find_map(|l| l.strip_prefix(prefix));
+                if let (Some(name), Some(data)) = (field("event: "), field("data: ")) {
+                    return Some(Message {
+                        name: name.to_string(),
+                        id: field("id: ").map(String::from),
+                        data: serde_json::from_str(data).unwrap(),
+                    });
+                }
+            }
+            let frame = tokio::time::timeout(wait, self.body.frame())
+                .await
+                .ok()?
+                .expect("the stream is still open")
+                .unwrap();
+            if let Ok(data) = frame.into_data() {
+                self.buf.push_str(std::str::from_utf8(&data).unwrap());
+            }
+        }
+    }
+
+    async fn next(&mut self) -> Message {
+        self.next_within(Duration::from_secs(5))
+            .await
+            .expect("a message within 5s")
+    }
+
+    async fn silent(&mut self) {
+        assert_eq!(self.next_within(Duration::from_millis(300)).await, None);
+    }
+}
+
+#[tokio::test]
+async fn a_member_sees_the_project_and_its_tasks() {
+    let w = world();
+    assert_eq!(w.add_task(TOKEN_A, "before").await, StatusCode::CREATED);
+    assert_eq!(w.titles(TOKEN_B).await, Err(StatusCode::NOT_FOUND));
+    assert!(!w.project_ids(TOKEN_B).await.contains(&w.project));
+
+    let (status, member) = w.share(TOKEN_A, w.second).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        (member["name"].as_str(), member["role"].as_str()),
+        (Some("second"), Some("editor"))
+    );
+
+    assert_eq!(w.titles(TOKEN_B).await, Ok(vec!["before".to_string()]));
+    assert!(w.project_ids(TOKEN_B).await.contains(&w.project));
+    // They write too, and the owner sees it.
+    assert_eq!(w.add_task(TOKEN_B, "from b").await, StatusCode::CREATED);
+    let mut titles = w.titles(TOKEN_A).await.unwrap();
+    titles.sort();
+    assert_eq!(titles, ["before", "from b"]);
+}
+
+#[tokio::test]
+async fn each_user_sees_their_role_and_that_the_project_is_shared() {
+    let w = world();
+    let role_of = |projects: &Value, project: &str| {
+        let found = projects
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == project)
+            .cloned();
+        found.map(|p| {
+            (
+                p["role"].as_str().unwrap().to_string(),
+                p["shared"].as_bool().unwrap(),
+            )
+        })
+    };
+    let (_, before) = w.send("GET", "/projects", TOKEN_A, None).await;
+    assert_eq!(role_of(&before, &w.project), Some(("owner".into(), false)));
+    w.share(TOKEN_A, w.second).await;
+    let (_, a) = w.send("GET", "/projects", TOKEN_A, None).await;
+    let (_, b) = w.send("GET", "/projects", TOKEN_B, None).await;
+    assert_eq!(role_of(&a, &w.project), Some(("owner".into(), true)));
+    assert_eq!(role_of(&b, &w.project), Some(("editor".into(), true)));
+}
+
+#[tokio::test]
+async fn members_are_listed_for_any_member_and_nobody_else() {
+    let w = world();
+    let uri = format!("/projects/{}/members", w.project);
+    w.share(TOKEN_A, w.second).await;
+    for token in [TOKEN_A, TOKEN_B] {
+        let (status, members) = w.send("GET", &uri, token, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let listed: Vec<_> = members
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| (m["user_id"].as_str().unwrap(), m["role"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (w.admin.to_string().as_str(), "owner"),
+                (w.second.to_string().as_str(), "editor")
+            ]
+        );
+    }
+    assert_eq!(
+        w.send("GET", &uri, TOKEN_C, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn sharing_is_for_the_owner_only() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    // An editor can't share, and says so; someone who can't reach it is told it isn't there.
+    let (status, body) = w.share(TOKEN_B, w.third).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::FORBIDDEN, Some("forbidden"))
+    );
+    assert_eq!(w.share(TOKEN_C, w.third).await.0, StatusCode::NOT_FOUND);
+    // Nor can an editor remove another member or the owner.
+    w.share(TOKEN_A, w.third).await;
+    assert_eq!(w.unshare(TOKEN_B, w.third).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(w.unshare(TOKEN_B, w.admin).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(w.titles(TOKEN_C).await, Ok(vec![]));
+}
+
+#[tokio::test]
+async fn sharing_again_changes_nothing_and_the_inbox_and_owners_are_refused() {
+    let w = world();
+    assert_eq!(w.share(TOKEN_A, w.second).await.0, StatusCode::CREATED);
+    assert_eq!(w.share(TOKEN_A, w.second).await.0, StatusCode::OK);
+    let uri = format!("/projects/{}/members", w.project);
+    let owner = json!({ "user_id": w.third, "role": "owner" });
+    assert_eq!(
+        w.send("POST", &uri, TOKEN_A, Some(owner)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let unknown = json!({ "user_id": Uuid::now_v7(), "role": "editor" });
+    assert_eq!(
+        w.send("POST", &uri, TOKEN_A, Some(unknown)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, inbox) = w.send("GET", "/projects/inbox", TOKEN_A, None).await;
+    let uri = format!("/projects/{}/members", inbox["id"].as_str().unwrap());
+    let body = json!({ "user_id": w.second, "role": "editor" });
+    assert_eq!(
+        w.send("POST", &uri, TOKEN_A, Some(body)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn a_project_is_not_shared_with_someone_who_reaches_another_with_its_key() {
+    let w = world();
+    // B has a project of their own with the same key.
+    let body = json!({
+        "key": "forgejo/xleon/foo", "name": "foo", "kind": "git",
+        "root": "/src/other-foo", "machine": "laptop",
+    });
+    assert_eq!(
+        w.send("POST", "/projects/resolve", TOKEN_B, Some(body))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (status, body) = w.share(TOKEN_A, w.second).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"].as_str(), Some("key_taken"));
+    assert_eq!(w.titles(TOKEN_B).await, Err(StatusCode::NOT_FOUND));
+}
+
+#[tokio::test]
+async fn a_member_can_leave_but_the_owner_cannot() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    assert_eq!(w.unshare(TOKEN_A, w.admin).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(w.unshare(TOKEN_B, w.second).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.titles(TOKEN_B).await, Err(StatusCode::NOT_FOUND));
+    assert_eq!(w.titles(TOKEN_A).await, Ok(vec![]));
+    // Leaving again: they no longer reach it.
+    assert_eq!(w.unshare(TOKEN_B, w.second).await.0, StatusCode::NOT_FOUND);
+    // The owner removing someone who is not a member.
+    assert_eq!(w.unshare(TOKEN_A, w.third).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_member_gets_the_project_live_on_events() {
+    let w = world();
+    let mut a = w.open(TOKEN_A).await;
+    let mut b = w.open(TOKEN_B).await;
+    w.add_task(TOKEN_A, "hidden").await;
+    assert_eq!(a.next().await.name, "task_created");
+    b.silent().await;
+
+    w.share(TOKEN_A, w.second).await;
+    // The owner hears that the project is shared now; the new member, to resync.
+    let updated = a.next().await;
+    assert_eq!(updated.name, "project_updated");
+    assert_eq!(updated.data["project"]["shared"], true);
+    assert_eq!(updated.data["project"]["role"], "owner");
+    assert_eq!(b.next().await.name, "resync");
+
+    w.add_task(TOKEN_A, "visible").await;
+    let seen = b.next().await;
+    assert_eq!(
+        (seen.name.as_str(), seen.data["task"]["title"].as_str()),
+        ("task_created", Some("visible"))
+    );
+    w.add_task(TOKEN_B, "from b").await;
+    assert_eq!(a.next().await.name, "task_created");
+    assert_eq!(a.next().await.data["task"]["title"], "from b");
+}
+
+#[tokio::test]
+async fn an_unshared_member_loses_access_at_once_including_on_an_open_stream() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let mut a = w.open(TOKEN_A).await;
+    let mut b = w.open(TOKEN_B).await;
+    w.add_task(TOKEN_A, "shared").await;
+    assert_eq!(a.next().await.name, "task_created");
+    assert_eq!(b.next().await.name, "task_created");
+
+    assert_eq!(w.unshare(TOKEN_A, w.second).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.titles(TOKEN_B).await, Err(StatusCode::NOT_FOUND));
+    assert!(!w.project_ids(TOKEN_B).await.contains(&w.project));
+    assert_eq!(w.add_task(TOKEN_B, "no").await, StatusCode::NOT_FOUND);
+
+    // The owner is told that the project is not shared any more.
+    let updated = a.next().await;
+    assert_eq!(updated.name, "project_updated");
+    assert_eq!(updated.data["project"]["shared"], false);
+    // The removed member's stream resyncs and then hears nothing of the project.
+    assert_eq!(b.next().await.name, "resync");
+    w.add_task(TOKEN_A, "after").await;
+    assert_eq!(a.next().await.data["task"]["title"], "after");
+    b.silent().await;
+}
+
+#[tokio::test]
+async fn a_member_who_leaves_stops_hearing_of_the_project() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let mut b = w.open(TOKEN_B).await;
+    assert_eq!(w.unshare(TOKEN_B, w.second).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(b.next().await.name, "resync");
+    w.add_task(TOKEN_A, "after").await;
+    b.silent().await;
+}
+
+/// The owner renames the project.
+async fn rename(w: &World, name: &str) {
+    let uri = format!("/projects/{}", w.project);
+    let (status, _) = w
+        .send("PATCH", &uri, TOKEN_A, Some(json!({ "name": name })))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn an_editor_hears_of_the_project_with_their_own_role_live_and_replayed() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let mut a = w.open(TOKEN_A).await;
+    let mut b = w.open(TOKEN_B).await;
+    w.add_task(TOKEN_A, "marker").await;
+    let cursor = a.next().await.id.unwrap();
+    assert_eq!(b.next().await.name, "task_created");
+    rename(&w, "renamed").await;
+    let live = b.next().await;
+    assert_eq!(live.name, "project_updated");
+    assert_eq!(live.data["project"]["role"], "editor");
+    assert_eq!(a.next().await.data["project"]["role"], "owner");
+
+    // Resuming from the marker replays the rename, and says editor as well.
+    let mut again = w.open_from(TOKEN_B, Some(&cursor)).await;
+    let replayed = again.next().await;
+    assert_eq!(replayed.name, "project_updated");
+    assert_eq!(replayed.data["project"]["role"], "editor");
+}
+
+#[tokio::test]
+async fn an_editor_gets_their_role_from_the_routes_that_answer_with_a_project() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let body = json!({
+        "key": "forgejo/xleon/foo", "name": "foo", "kind": "git",
+        "root": "/src/forgejo/xleon/foo", "machine": "laptop",
+    });
+    let (status, project) = w
+        .send("POST", "/projects/resolve", TOKEN_B, Some(body))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(project["id"], w.project.as_str());
+    assert_eq!(project["role"], "editor");
+    assert_eq!(project["shared"], true);
+}
