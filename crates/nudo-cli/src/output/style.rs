@@ -8,7 +8,7 @@
 
 use std::io::IsTerminal;
 
-use nudo_core::model::{Label, StageTone};
+use nudo_core::model::{Label, StageDef, StageTone};
 use nudo_core::text::escape_line;
 use ratatui::style::Color;
 
@@ -33,6 +33,8 @@ struct Colours {
     styles: Styles,
     /// The terminal shows 24-bit colour; otherwise the nearest of the 256.
     truecolor: bool,
+    /// The terminal has a light background, so a stage's own light colour applies.
+    light: bool,
 }
 
 /// Paints text for a terminal, or leaves it as it is.
@@ -75,7 +77,11 @@ impl Style {
                 |_| *theme::default_styles(light),
                 |loaded| *loaded.styles(light),
             );
-        Self::themed(&styles, terminal_colours::truecolor())
+        let mut style = Self::themed(&styles, terminal_colours::truecolor());
+        if let Some(colours) = style.colours.as_mut() {
+            colours.light = light;
+        }
+        style
     }
 
     /// A style that paints with `styles`, in 24-bit colour when `truecolor` and otherwise
@@ -85,6 +91,7 @@ impl Style {
             colours: Some(Colours {
                 styles: *styles,
                 truecolor,
+                light: false,
             }),
         }
     }
@@ -153,6 +160,29 @@ impl Style {
         self.role(text, |s| s.tones.get(tone))
     }
 
+    /// `text` in the colour a project's stage `def` has: that of its tone in the theme or,
+    /// with no tone, its own (the light one on a light terminal when it has one). Unpainted
+    /// for a stage with no definition.
+    pub(crate) fn stage_def(&self, def: Option<&StageDef>, text: &str) -> String {
+        let (Some(def), Some(colours)) = (def, self.colours) else {
+            return text.to_string();
+        };
+        if let Some(tone) = def.tone {
+            return self.stage(tone, text);
+        }
+        let rgb = match def.color_light {
+            Some(light) if colours.light => light,
+            _ => def.color,
+        };
+        let [r, g, b] = rgb.channels();
+        let ansi = if colours.truecolor {
+            format!("38;2;{r};{g};{b}")
+        } else {
+            format!("38;5;{}", theme::nearest_256(rgb))
+        };
+        self.paint(&ansi, text)
+    }
+
     /// `text` in the colour `pick` takes from the theme: unpainted when the style does not
     /// paint or the colour is the terminal's own (`Reset`).
     fn role(&self, text: &str, pick: impl FnOnce(&Styles) -> Color) -> String {
@@ -163,14 +193,6 @@ impl Style {
             Some(ansi) => self.paint(&ansi, text),
             None => text.to_string(),
         }
-    }
-
-    pub(super) fn red(&self, text: &str) -> String {
-        self.paint("31", text)
-    }
-
-    pub(super) fn yellow(&self, text: &str) -> String {
-        self.paint("33", text)
     }
 
     /// The mark of a completed task: the default theme's dark `success`, in the 256-colour

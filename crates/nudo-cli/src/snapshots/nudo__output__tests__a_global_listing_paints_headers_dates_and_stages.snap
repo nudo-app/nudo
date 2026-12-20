@@ -1,0 +1,9 @@
+---
+source: crates/nudo-cli/src/output.rs
+expression: "task_list(&tasks, Some(&projects), &themed_render(today, &names))"
+---
+[1m[38;2;187;221;58mnudo[0m[0m [2m4[0m
+○ [2mabc00c[0m Docker setup [38;2;255;135;215m(in review)[0m [2m|[0m [31moverdue 2026-10-01[0m
+    ○ [2mabc013[0m pin Dockerfile base [38;2;1;2;3m(ready)[0m [2m|[0m [33mtoday[0m
+○ [2mabc00a[0m write docs [2m|[0m tomorrow
+[38;5;41m◉[0m [2mabc014[0m [2mshipped docker image[0m

@@ -478,7 +478,8 @@ impl Ctx<'_> {
             None
         };
 
-        let hits = self.client.search(&args.query.join(" "), &filter)?;
+        let query = args.query.join(" ");
+        let hits = self.client.search(&query, &filter)?;
         let names = match header {
             Some(_) => None,
             None if self.json => None,
@@ -487,7 +488,7 @@ impl Ctx<'_> {
         let found: Vec<Task> = hits.iter().map(|hit| hit.task.clone()).collect();
         let stages = self.stage_names(&found)?;
         self.emit(&hits, || {
-            let list = output::search_results(&hits, names.as_ref(), &self.render(&stages));
+            let list = output::search_results(&query, &hits, names.as_ref(), &self.render(&stages));
             output::under_header(header.as_deref(), list, &self.style)
         })
     }
