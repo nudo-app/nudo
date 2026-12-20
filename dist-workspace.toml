@@ -34,7 +34,7 @@ x86_64-pc-windows-msvc = "windows-2025"
 # Every action of release.yml is pinned by commit SHA (ADR 0152 and 0155); the
 # tag each SHA was taken from is in the comment. Regenerate with `dist generate`.
 [dist.github-action-commits]
-"actions/checkout" = "d23441a48e516b6c34aea4fa41551a30e30af803" # v6
+"actions/checkout" = "3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
 "actions/download-artifact" = "9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8
 "actions/upload-artifact" = "cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7
 "swatinem/rust-cache" = "d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2
