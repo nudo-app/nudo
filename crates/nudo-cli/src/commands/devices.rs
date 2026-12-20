@@ -13,9 +13,9 @@ use super::Ctx;
 use crate::cli::{DeviceAction, DeviceArgs};
 use crate::client_settings::is_loopback;
 use crate::error::{Error, Result};
+use crate::output::table::{Cell, Table};
 use crate::output::{JsonOutput, Style};
 use crate::qr;
-use crate::width::{display_width, pad_to_width};
 
 /// `nudo device add`: a code that pairs a new device, and the link that carries it.
 #[derive(Serialize)]
@@ -145,10 +145,7 @@ fn pick<'a>(devices: &'a [Device], reference: &str, style: &Style) -> Result<Opt
         [] => Ok(None),
         [one] => Ok(Some(one)),
         several => {
-            let lines: Vec<String> = several
-                .iter()
-                .map(|d| device_line(d, name_width(several), style))
-                .collect();
+            let lines = device_table(several, style);
             let refused = Error::Refused {
                 code: "ambiguous",
                 message: fl!(
@@ -156,7 +153,10 @@ fn pick<'a>(devices: &'a [Device], reference: &str, style: &Style) -> Result<Opt
                     name = escape_line(reference).into_owned()
                 ),
             };
-            Err(refused.with_hint(fl!("cli-hint-device-choose", devices = lines.join("\n  "))))
+            Err(refused.with_hint(fl!(
+                "cli-hint-device-choose",
+                devices = lines.replace('\n', "\n  ")
+            )))
         }
     }
 }
@@ -185,47 +185,54 @@ fn device_error(err: Error, reference: &str) -> Error {
     }
 }
 
-fn name_width(devices: &[&Device]) -> usize {
-    devices
-        .iter()
-        .map(|d| display_width(&escape_line(&d.device_name)))
-        .max()
-        .unwrap_or(0)
-}
-
 /// `nudo device ls`: one line per device, or a note that there are none.
 fn device_list(devices: &[Device], style: &Style) -> String {
     if devices.is_empty() {
         return style.dim(&fl!("cli-no-devices"));
     }
     let refs: Vec<&Device> = devices.iter().collect();
-    let width = name_width(&refs);
-    let lines: Vec<String> = devices
-        .iter()
-        .map(|d| device_line(d, width, style))
-        .collect();
-    lines.join("\n")
+    device_table(&refs, style)
 }
 
-/// A device on one line: the end of its ID, which `revoke` takes, its name padded to
-/// `width`, when it was created and last used, and a mark if it is the current one.
-fn device_line(device: &Device, width: usize, style: &Style) -> String {
-    let id = device.id.to_string();
-    let name = pad_to_width(&escape_line(&device.device_name), width);
-    let last_used = match device.last_used_at {
-        Some(at) => fl!("cli-device-last-used", when = when(at)),
-        None => fl!("cli-device-never-used"),
-    };
-    let mut parts = vec![
-        style.dim(&id[id.len() - SHORT_ID_LEN..]),
-        name,
-        fl!("cli-device-created", when = when(device.created_at)),
-        last_used,
-    ];
-    if device.current {
-        parts.push(style.bold(&fl!("cli-device-current")));
+/// A device per line, lined up: the end of its ID, which `revoke` takes, its name, when it
+/// was created and last used, and a mark if it is the current one. In colour, the current
+/// device is highlighted and a device that was never used is dimmed.
+fn device_table(devices: &[&Device], style: &Style) -> String {
+    let mut table = Table::new(2);
+    for device in devices {
+        let id = device.id.to_string();
+        let short = &id[id.len() - SHORT_ID_LEN..];
+        let name = escape_line(&device.device_name);
+        let created = fl!("cli-device-created", when = when(device.created_at));
+        let (mut used, mut used_painted) = match device.last_used_at {
+            Some(at) => {
+                let text = fl!("cli-device-last-used", when = when(at));
+                (text.clone(), text)
+            }
+            None => {
+                let text = fl!("cli-device-never-used");
+                let painted = style.dim(&text);
+                (text, painted)
+            }
+        };
+        if device.current {
+            let mark = fl!("cli-device-current");
+            used.push_str(&format!("  {mark}"));
+            used_painted.push_str(&format!("  {}", style.accent(&style.bold(&mark))));
+        }
+        let name_painted = if device.current {
+            style.accent(&name)
+        } else {
+            name.to_string()
+        };
+        table.row([
+            Cell::painted(short, style.dim(short)),
+            Cell::painted(&name, name_painted),
+            Cell::new(&created),
+            Cell::painted(&used, used_painted),
+        ]);
     }
-    parts.join("  ")
+    table.render()
 }
 
 fn when(at: DateTime<Utc>) -> String {

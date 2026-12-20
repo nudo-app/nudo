@@ -32,6 +32,7 @@ pub(crate) mod stage;
 mod standup;
 mod style;
 pub(crate) mod table;
+pub(crate) mod theme;
 
 pub use backup::backup_report;
 pub use config::{config_changed, config_contents, config_value};
