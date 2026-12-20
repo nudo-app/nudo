@@ -592,10 +592,14 @@ cli-err-uninstall-remove = could not remove { $path }: { $reason }
 cli-err-uninstall-defer = could not schedule `{ $command }`: { $reason }
 # Error of `nudo uninstall` when a command fails; `$command` is the command, which stays as it is, and `$code` its exit code.
 cli-err-uninstall-step-failed = `{ $command }` failed with exit code { $code }; nothing else was removed
-# First line of a failure on stderr; `$message` is the error.
-cli-error-line = error: { $message }
-# Second line of a failure on stderr; `$hint` says how to fix it.
-cli-hint-line = hint: { $hint }
+# The word that starts the first line of a failure on stderr, painted when stderr is a terminal.
+cli-error-label = error
+# First line of a failure on stderr; `$label` is `cli-error-label` and `$message` the error.
+cli-error-line = { $label }: { $message }
+# The word that starts the second line of a failure on stderr, painted when stderr is a terminal.
+cli-hint-label = hint
+# Second line of a failure on stderr; `$label` is `cli-hint-label` and `$hint` says how to fix it.
+cli-hint-line = { $label }: { $hint }
 # Error: `$server` is nudod's address and `$reason` the system's explanation.
 cli-err-unreachable = cannot reach nudod at { $server }: { $reason }
 # Error: `$url` is the server address configured.
@@ -1498,6 +1502,22 @@ news-0-4-2-1-body = The side panel (`nudo --follow`, the Herdr mod's panel) now 
 news-0-4-2-2-title = A calmer start outside a project
 # Release notes popup, version 0.4.2, note 2: the line or two under its title.
 news-0-4-2-2-body = Outside any project, nudo starts on the inbox (`nudo -a` still opens All). A new user with no tasks gets a welcome in the inbox and in an empty project, and the sidebar says "No projects" when there are none.
+# Release notes popup, version 0.4.3, note 1: the bold title of the change.
+news-0-4-3-1-title = The CLI wears your theme
+# Release notes popup, version 0.4.3, note 1: the line or two under its title.
+news-0-4-3-1-body = `nudo ls`, `search`, `standup`, `show` and the other listings use the colours of your TUI theme, with tables, symbols and Markdown notes, and every write confirms with ✓. Piped, with `NO_COLOR` or with `--json`, the output does not change. `nudo config` no longer prints your token.
+# Release notes popup, version 0.4.3, note 2: the bold title of the change.
+news-0-4-3-2-title = Mark several tasks at once
+# Release notes popup, version 0.4.3, note 2: the line or two under its title.
+news-0-4-3-2-body = `shift+↑` and `shift+↓` (or a click with a modifier key) mark a range of tasks; `m` moves them all, and `del` deletes them with one question and one undo.
+# Release notes popup, version 0.4.3, note 3: the bold title of the change.
+news-0-4-3-3-title = A project for a new folder
+# Release notes popup, version 0.4.3, note 3: the line or two under its title.
+news-0-4-3-3-body = Opening `nudo` in a folder that is in no project asks whether to create one there, as `nudo init` does.
+# Release notes popup, version 0.4.3, note 4: the bold title of the change.
+news-0-4-3-4-title = `nudo watch` picks up where it left off
+# Release notes popup, version 0.4.3, note 4: the line or two under its title.
+news-0-4-3-4-body = `nudo watch --json --since <cursor>` carries on after the last event it printed, without losing any.
 
 # Heading of the versions dialog, opened with `v` or from the header.
 tui-versions-heading = Versions

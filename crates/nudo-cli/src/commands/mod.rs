@@ -112,6 +112,16 @@ impl Ctx<'_> {
         output::emit(self.json, value, human)
     }
 
+    /// [`Ctx::emit`] for what a command changed: with a coloured style, a ✓ before the first
+    /// line of the human rendering.
+    fn confirmed<T: JsonOutput + ?Sized>(
+        &self,
+        value: &T,
+        human: impl FnOnce() -> String,
+    ) -> Result<()> {
+        self.emit(value, || self.style.confirm(&human()))
+    }
+
     /// [`Ctx::emit`] into `w` instead of stdout.
     fn emit_to<T: JsonOutput + ?Sized>(
         &self,
@@ -292,10 +302,12 @@ fn keyed_by_path(identity: &ProjectIdentity) -> bool {
 }
 
 /// Not a `Ctx` method: stopping must never auto-start a server first.
-pub(crate) fn stop(config: &Config, client: &Client, json: bool) -> Result<()> {
+pub(crate) fn stop(config: &Config, client: &Client, json: bool, style: &Style) -> Result<()> {
     let stopped = autostart::stop_server(config, client)?;
     output::emit(json, &Stopped { stopped }, || {
-        output::stopped(stopped, config.server())
+        let text = output::stopped(stopped, config.server());
+        // Only stopping something changed anything.
+        if stopped { style.confirm(&text) } else { text }
     })
 }
 

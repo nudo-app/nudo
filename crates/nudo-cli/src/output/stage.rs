@@ -8,96 +8,107 @@ use nudo_core::model::{Project, ProjectId, StageDef, StageId, Task};
 use nudo_core::text::escape_line;
 
 use crate::output::Style;
-use crate::width::{display_width, pad_to_width};
+use crate::output::table::{Cell, Table};
 
 /// The visible name of each stage of each project, built once by a command from the
 /// projects it already has.
 #[derive(Default)]
-pub(crate) struct StageNames(HashMap<(ProjectId, StageId), String>);
+pub(crate) struct StageNames {
+    names: HashMap<(ProjectId, StageId), String>,
+    defs: HashMap<(ProjectId, StageId), StageDef>,
+}
 
 impl StageNames {
     pub(crate) fn from_projects<'a>(projects: impl IntoIterator<Item = &'a Project>) -> Self {
-        Self(
-            projects
-                .into_iter()
-                .flat_map(|project| {
-                    project.stage_defs().iter().map(|def| {
-                        (
-                            (project.id, def.id),
-                            crate::i18n::stage_label(def.id, Some(def)),
-                        )
-                    })
+        let defs: Vec<(ProjectId, &StageDef)> = projects
+            .into_iter()
+            .flat_map(|project| project.stage_defs().iter().map(|def| (project.id, def)))
+            .collect();
+        Self {
+            names: defs
+                .iter()
+                .map(|&(project, def)| {
+                    (
+                        (project, def.id),
+                        crate::i18n::stage_label(def.id, Some(def)),
+                    )
                 })
                 .collect(),
-        )
+            defs: defs
+                .iter()
+                .map(|&(project, def)| ((project, def.id), def.clone()))
+                .collect(),
+        }
     }
 
     /// The name of the stage of `task`, for its detail; `None` when it has none.
     pub(crate) fn name(&self, task: &Task) -> Option<String> {
         let stage = task.stage?;
         let name = self
-            .0
+            .names
             .get(&(task.project_id, stage))
             .cloned()
             .unwrap_or_else(|| crate::i18n::stage_label(stage, None));
         Some(escape_line(&name).into_owned())
     }
 
-    /// The stage of `task` for a list line, dimmed and after a space: ` (in review)`. Empty
-    /// when it has none.
+    /// `text` in the colour of the stage of `task`, as its project defines it. Dimmed when
+    /// the stage has no definition, as the TUI draws it plain; as it is when `task` has no stage.
+    pub(crate) fn paint(&self, task: &Task, text: &str, style: &Style) -> String {
+        let def = task
+            .stage
+            .and_then(|stage| self.defs.get(&(task.project_id, stage)));
+        match def {
+            Some(_) => style.stage_def(def, text),
+            None if task.stage.is_some() => style.dim(text),
+            None => text.to_string(),
+        }
+    }
+
+    /// The stage of `task` for a list line, in its colour and after a space: ` (in review)`.
+    /// Empty when it has none.
     pub(crate) fn mark(&self, task: &Task, style: &Style) -> String {
         self.name(task).map_or_else(String::new, |name| {
-            format!(" {}", style.dim(&format!("({name})")))
+            format!(" {}", self.paint(task, &format!("({name})"), style))
         })
     }
 }
 
 /// `nudo stage ls`: a row per stage with its id, name and colours, under a dimmed header.
+/// In colour, a stage's id, name and colour are painted with its own colour.
 pub(crate) fn stage_table(stages: &[StageDef], style: &Style) -> String {
-    let none = "-".to_string();
-    let mut rows = vec![[
-        fl!("cli-stage-col-id"),
-        fl!("cli-stage-col-name"),
-        fl!("cli-stage-col-color"),
-        fl!("cli-stage-col-light"),
-        String::new(),
-    ]];
-    rows.extend(stages.iter().map(|def| {
-        [
-            def.id.to_string(),
-            escape_line(&crate::i18n::stage_label(def.id, Some(def))).into_owned(),
-            // A stage that follows a tone shows its id, not the fallback it stores.
-            def.tone
-                .map_or_else(|| def.color.to_string(), |tone| tone.to_string()),
-            def.color_light
-                .map_or_else(|| none.clone(), |c| c.to_string()),
-            if def.blink {
-                fl!("cli-stage-blink")
-            } else {
-                String::new()
-            },
-        ]
-    }));
-    let widths: Vec<usize> = (0..4)
-        .map(|i| {
-            rows.iter()
-                .map(|row| display_width(&row[i]))
-                .max()
-                .unwrap_or(0)
-        })
-        .collect();
-    let line = |row: &[String; 5]| {
-        let cells: Vec<String> = (0..4).map(|i| pad_to_width(&row[i], widths[i])).collect();
-        format!("{}  {}", cells.join("  "), row[4])
-            .trim_end()
-            .to_string()
-    };
-    let mut lines = rows.iter().map(line);
-    let header = lines.next().unwrap_or_default();
-    std::iter::once(style.dim(&header))
-        .chain(lines)
-        .collect::<Vec<_>>()
-        .join("\n")
+    let header = |text: String| Cell::painted(&text, style.dim(&text));
+    let mut table = Table::new(2);
+    table.row([
+        header(fl!("cli-stage-col-id")),
+        header(fl!("cli-stage-col-name")),
+        header(fl!("cli-stage-col-color")),
+        header(fl!("cli-stage-col-light")),
+    ]);
+    for def in stages {
+        let sample = |text: String| {
+            let painted = style.stage_def(Some(def), &text);
+            Cell::painted(&text, painted)
+        };
+        // A stage that follows a tone shows its id, not the fallback it stores.
+        let dark = def
+            .tone
+            .map_or_else(|| def.color.to_string(), |tone| tone.to_string());
+        let light = def
+            .color_light
+            .map_or_else(|| "-".to_string(), |c| c.to_string());
+        let mut cells = vec![
+            sample(def.id.to_string()),
+            sample(escape_line(&crate::i18n::stage_label(def.id, Some(def))).into_owned()),
+            sample(dark),
+            Cell::new(&light),
+        ];
+        if def.blink {
+            cells.push(Cell::new(&fl!("cli-stage-blink")));
+        }
+        table.row(cells);
+    }
+    table.render()
 }
 
 #[cfg(test)]
@@ -127,6 +138,36 @@ mod tests {
             lines[6],
             "on-review    in review    magenta  -       blinks"
         );
+    }
+
+    #[test]
+    fn the_stage_table_paints_each_stage_with_its_colour_and_keeps_its_columns() {
+        let stages = [StageDef::MANDATORY.to_vec(), StageDef::TEMPLATE.to_vec()].concat();
+        let coloured = stage_table(&stages, &Style::coloured());
+        let strip = |line: &str| {
+            let mut out = String::new();
+            let mut skipping = false;
+            for c in line.chars() {
+                match (skipping, c) {
+                    (_, '\x1b') => skipping = true,
+                    (true, 'm') => skipping = false,
+                    (false, c) => out.push(c),
+                    _ => {}
+                }
+            }
+            out
+        };
+        let lines: Vec<&str> = coloured.lines().collect();
+        assert_eq!(
+            lines
+                .iter()
+                .map(|l| strip(l))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            stage_table(&stages, &plain())
+        );
+        assert!(lines[0].starts_with("\x1b[2mid"), "{coloured:?}");
+        assert!(lines[1].starts_with("\x1b[38;5;"), "{coloured:?}");
     }
 
     #[test]
