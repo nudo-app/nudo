@@ -23,9 +23,7 @@ abstract class Project with _$Project {
     @JsonKey(name: 'updated_at') @UtcConverter() required DateTime updatedAt,
     @JsonKey(name: 'archived_at') @NullableUtcConverter() DateTime? archivedAt,
 
-    /// What the user who asks is on the project. Lists and the events of a stream say it for
-    /// whoever receives them; other answers leave `owner`, which is what a project with a
-    /// single user always has.
+    /// What the user who receives the project is on it.
     @Default(Role.owner) Role role,
 
     /// Whether the project has more than one member.

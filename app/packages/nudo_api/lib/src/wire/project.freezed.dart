@@ -16,9 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Project {
 
-@ProjectIdConverter() ProjectId get id; String get key; String get name;@JsonKey(unknownEnumValue: ProjectKind.unknown) ProjectKind get kind;@JsonKey(name: 'created_at')@UtcConverter() DateTime get createdAt;@JsonKey(name: 'updated_at')@UtcConverter() DateTime get updatedAt;@JsonKey(name: 'archived_at')@NullableUtcConverter() DateTime? get archivedAt;/// What the user who asks is on the project. Lists and the events of a stream say it for
-/// whoever receives them; other answers leave `owner`, which is what a project with a
-/// single user always has.
+@ProjectIdConverter() ProjectId get id; String get key; String get name;@JsonKey(unknownEnumValue: ProjectKind.unknown) ProjectKind get kind;@JsonKey(name: 'created_at')@UtcConverter() DateTime get createdAt;@JsonKey(name: 'updated_at')@UtcConverter() DateTime get updatedAt;@JsonKey(name: 'archived_at')@NullableUtcConverter() DateTime? get archivedAt;/// What the user who receives the project is on it.
  Role get role;/// Whether the project has more than one member.
  bool get shared;/// The stages of the project, resolved: a server of level 12 always sends at least
 /// `open` and `needs-input`. See [`Project::stage_defs`].
@@ -240,9 +238,7 @@ class _Project implements Project {
 @override@JsonKey(name: 'created_at')@UtcConverter() final  DateTime createdAt;
 @override@JsonKey(name: 'updated_at')@UtcConverter() final  DateTime updatedAt;
 @override@JsonKey(name: 'archived_at')@NullableUtcConverter() final  DateTime? archivedAt;
-/// What the user who asks is on the project. Lists and the events of a stream say it for
-/// whoever receives them; other answers leave `owner`, which is what a project with a
-/// single user always has.
+/// What the user who receives the project is on it.
 @override@JsonKey() final  Role role;
 /// Whether the project has more than one member.
 @override@JsonKey() final  bool shared;

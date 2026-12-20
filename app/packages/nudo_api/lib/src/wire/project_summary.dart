@@ -27,9 +27,7 @@ abstract class ProjectSummary with _$ProjectSummary {
     @JsonKey(name: 'archived_at') @NullableUtcConverter() DateTime? archivedAt,
     @JsonKey(name: 'overdue_tasks') @Default(0) int overdueTasks,
 
-    /// What the user who asks is on the project. Lists and the events of a stream say it for
-    /// whoever receives them; other answers leave `owner`, which is what a project with a
-    /// single user always has.
+    /// What the user who receives the project is on it.
     @Default(Role.owner) Role role,
 
     /// Whether the project has more than one member.

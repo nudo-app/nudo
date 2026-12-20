@@ -126,9 +126,7 @@ pub struct Project {
     /// `open` and `needs-input`. See [`Project::stage_defs`].
     #[serde(default)]
     pub stages: Vec<StageDef>,
-    /// What the user who asks is on the project. Lists and the events of a stream say it for
-    /// whoever receives them; other answers leave `owner`, which is what a project with a
-    /// single user always has.
+    /// What the user who receives the project is on it.
     #[serde(default)]
     pub role: Role,
     /// Whether the project has more than one member.

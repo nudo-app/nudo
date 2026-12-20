@@ -164,11 +164,17 @@ impl World {
     }
 
     async fn open(&self, token: &str) -> Stream {
-        let req = Request::get("/events")
+        self.open_from(token, None).await
+    }
+
+    async fn open_from(&self, token: &str, last_event_id: Option<&str>) -> Stream {
+        let mut req = Request::get("/events")
             .header(CLIENT_HEADER, "test")
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .body(Body::empty())
-            .unwrap();
+            .header(header::AUTHORIZATION, format!("Bearer {token}"));
+        if let Some(id) = last_event_id {
+            req = req.header("last-event-id", id);
+        }
+        let req = req.body(Body::empty()).unwrap();
         let res = self.app.clone().oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
         Stream {
@@ -186,6 +192,7 @@ struct Stream {
 #[derive(Debug, Clone, PartialEq)]
 struct Message {
     name: String,
+    id: Option<String>,
     data: Value,
 }
 
@@ -198,6 +205,7 @@ impl Stream {
                 if let (Some(name), Some(data)) = (field("event: "), field("data: ")) {
                     return Some(Message {
                         name: name.to_string(),
+                        id: field("id: ").map(String::from),
                         data: serde_json::from_str(data).unwrap(),
                     });
                 }
@@ -441,4 +449,52 @@ async fn a_member_who_leaves_stops_hearing_of_the_project() {
     assert_eq!(b.next().await.name, "resync");
     w.add_task(TOKEN_A, "after").await;
     b.silent().await;
+}
+
+/// The owner renames the project.
+async fn rename(w: &World, name: &str) {
+    let uri = format!("/projects/{}", w.project);
+    let (status, _) = w
+        .send("PATCH", &uri, TOKEN_A, Some(json!({ "name": name })))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn an_editor_hears_of_the_project_with_their_own_role_live_and_replayed() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let mut a = w.open(TOKEN_A).await;
+    let mut b = w.open(TOKEN_B).await;
+    w.add_task(TOKEN_A, "marker").await;
+    let cursor = a.next().await.id.unwrap();
+    assert_eq!(b.next().await.name, "task_created");
+    rename(&w, "renamed").await;
+    let live = b.next().await;
+    assert_eq!(live.name, "project_updated");
+    assert_eq!(live.data["project"]["role"], "editor");
+    assert_eq!(a.next().await.data["project"]["role"], "owner");
+
+    // Resuming from the marker replays the rename, and says editor as well.
+    let mut again = w.open_from(TOKEN_B, Some(&cursor)).await;
+    let replayed = again.next().await;
+    assert_eq!(replayed.name, "project_updated");
+    assert_eq!(replayed.data["project"]["role"], "editor");
+}
+
+#[tokio::test]
+async fn an_editor_gets_their_role_from_the_routes_that_answer_with_a_project() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let body = json!({
+        "key": "forgejo/xleon/foo", "name": "foo", "kind": "git",
+        "root": "/src/forgejo/xleon/foo", "machine": "laptop",
+    });
+    let (status, project) = w
+        .send("POST", "/projects/resolve", TOKEN_B, Some(body))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(project["id"], w.project.as_str());
+    assert_eq!(project["role"], "editor");
+    assert_eq!(project["shared"], true);
 }

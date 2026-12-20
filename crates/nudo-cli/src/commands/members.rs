@@ -67,6 +67,11 @@ impl Ctx<'_> {
                 role,
             },
         )?;
+        // As it is now: `shared` was false before the first share.
+        let project = Project {
+            shared: true,
+            ..project
+        };
         let out = Shared {
             project,
             member,

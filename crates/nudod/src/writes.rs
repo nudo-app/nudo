@@ -342,7 +342,13 @@ impl Writer {
     ) -> nudo_core::Result<T> {
         let actor = self.actor;
         self.write_announced(
-            move |store| write(store, actor),
+            move |store| {
+                let mut written = write(store, actor)?;
+                // The project says what the actor is on it, not what the owner is.
+                let project = written.project_mut();
+                project.role = store.check_access(actor, project.id)?;
+                Ok(written)
+            },
             |written| {
                 [Event::ProjectUpdated {
                     project: written.project().clone(),
@@ -363,7 +369,9 @@ impl Writer {
         self.write_announced(
             |store| {
                 store.check_access(actor, id)?;
-                store.set_stages(id, set)
+                let mut done = store.set_stages(id, set)?;
+                done.project.role = store.check_access(actor, id)?;
+                Ok(done)
             },
             |done| {
                 let project = Event::ProjectUpdated {
@@ -543,10 +551,14 @@ fn label_events(edit: &LabelEdit) -> Vec<Event> {
 /// What a project write returns, holding the project to announce.
 pub(crate) trait WrittenProject {
     fn project(&self) -> &Project;
+    fn project_mut(&mut self) -> &mut Project;
 }
 
 impl WrittenProject for Project {
     fn project(&self) -> &Project {
+        self
+    }
+    fn project_mut(&mut self) -> &mut Project {
         self
     }
 }
@@ -554,6 +566,9 @@ impl WrittenProject for Project {
 impl WrittenProject for InitOutcome {
     fn project(&self) -> &Project {
         &self.project
+    }
+    fn project_mut(&mut self) -> &mut Project {
+        &mut self.project
     }
 }
 
@@ -599,6 +614,9 @@ mod tests {
                 "the event is made after the store lock was released"
             );
             &self.project
+        }
+        fn project_mut(&mut self) -> &mut Project {
+            &mut self.project
         }
     }
 
