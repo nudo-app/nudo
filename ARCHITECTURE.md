@@ -116,7 +116,7 @@ Each line comes from the module's own `//!` comment where it has one.
 
 - `main.rs`: calls `cli`.
 - `cli.rs`: the command line (database, listen address, token, backups, purge), in the library so tests can run it from their own binary.
-- `user_rm.rs`: `nudod user rm`, which removes a user in the database without starting the server (a running server must be restarted to forget their sessions).
+- `user_rm.rs`: `nudod user rm`, which removes a user in the database without starting the server (it refuses while a server answers on `--listen`, which would keep their sessions in memory; `nudo user rm` goes through the server).
 - `device_add.rs`: `nudod device add` and `nudod user add`, which create a pairing code or an invitation in the database without starting the server and never migrates it (the `--url` check, the QR of the link and why the database could not be opened).
 - `lib.rs`: `AppState`, `router()` with every route in one table and the status-code rules for new routes.
 - `writes.rs`: `Writer`, the extractor every write route writes through. Its helpers (`write_task`, `write_in_task`, `edit_comment`, `delete_comment`, `write_dependency` (announces both tasks of the pair), `create_task`, `delete_task`, `write_project`, `delete_project`, `add_member`, `remove_member` (they tell the streams of the user whose access changed, under the lock)) lock the store, run the route's store call and send the event that fits before releasing the lock; `Writer::emit` is where every event leaves the server.

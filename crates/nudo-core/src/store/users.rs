@@ -646,6 +646,48 @@ mod tests {
     }
 
     #[test]
+    fn a_removed_user_gets_no_new_device_and_a_pending_code_gives_no_session() {
+        let mut f = fixture();
+        let now = Utc::now();
+        let code = f
+            .store
+            .create_pairing_for(f.old, "tablet", now)
+            .unwrap()
+            .code;
+        f.store.remove_user(f.admin, f.old, now).unwrap();
+        let err = f.store.create_pairing_for(f.old, "phone", now).unwrap_err();
+        assert!(matches!(err, Error::NotFound { .. }), "{err:?}");
+        // The code made before the removal is deleted with it; one that slipped through
+        // would still not redeem.
+        assert!(f.store.redeem_pairing(&code, now).unwrap().is_none());
+        assert_eq!(f.store.active_sessions_of(f.old).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn a_code_that_outlives_the_removal_redeems_to_nothing() {
+        let mut f = fixture();
+        let now = Utc::now();
+        let code = f
+            .store
+            .create_pairing_for(f.old, "tablet", now)
+            .unwrap()
+            .code;
+        f.store
+            .conn
+            .execute(
+                "UPDATE users SET removed_at = ?2 WHERE id = ?1",
+                params![f.old.to_string(), now],
+            )
+            .unwrap();
+        assert!(f.store.redeem_pairing(&code, now).unwrap().is_none());
+        assert_eq!(f.store.active_sessions_of(f.old).unwrap().len(), 0);
+        assert!(
+            f.store.redeem_pairing(&code, now).unwrap().is_none(),
+            "burnt"
+        );
+    }
+
+    #[test]
     fn keys_move_with_the_owner_and_never_clash() {
         let mut f = fixture();
         let other = f
