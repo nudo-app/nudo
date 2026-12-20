@@ -95,6 +95,8 @@ pub(crate) enum Command {
     Dep(DepArgs),
     /// The devices with access to the server.
     Device(DeviceArgs),
+    /// The users of the server: invite one, or list who is on it.
+    User(UserArgs),
     /// Pair this machine with a server using a code from `nudo device add`.
     Login(LoginArgs),
     /// Follow the server's events and print one line per event, for a script or an agent
@@ -594,6 +596,24 @@ pub(crate) enum DeviceAction {
         /// The device: its name, or its ID or a fragment of it.
         device: String,
     },
+}
+
+#[derive(Args)]
+pub(crate) struct UserArgs {
+    #[command(subcommand)]
+    pub(crate) action: UserAction,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum UserAction {
+    /// Create a single-use code, good for 24 hours, that makes a new user, and show it as
+    /// text and as a QR code. Only the admin can.
+    Invite {
+        /// What the new user will be called.
+        name: String,
+    },
+    /// List the users of the server, the admin first.
+    Ls,
 }
 
 #[derive(Args)]

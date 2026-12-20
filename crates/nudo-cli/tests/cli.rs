@@ -3691,6 +3691,74 @@ fn device_ls_lists_the_devices_and_marks_this_one() {
 }
 
 #[test]
+fn user_invite_makes_a_code_that_creates_the_user_and_ls_lists_them() {
+    let env = guarded();
+    let dir = env.path("here");
+
+    let out = env.ok(&dir, &["user", "invite", "ana", "--json"]);
+    let invitation: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(invitation["user_name"], "ana");
+    let code = invitation["code"].as_str().unwrap().to_string();
+    assert!(
+        invitation["link"]
+            .as_str()
+            .unwrap()
+            .starts_with("nudo://pair?"),
+        "{out}"
+    );
+    assert!(invitation["expires_at"].is_string(), "{out}");
+    let text = env.ok(&dir, &["user", "invite", "bob"]);
+    assert!(text.contains("bob"), "{text}");
+    assert!(text.contains("nudo login "), "{text}");
+
+    // Nobody but the admin exists until a code is redeemed.
+    let ls = env.ok(&dir, &["user", "ls"]);
+    assert_eq!(ls.lines().count(), 1, "{ls}");
+    assert!(ls.contains("admin"), "{ls}");
+
+    let agent = ureq::Agent::new_with_defaults();
+    let paired: Value = agent
+        .post(format!("{}/pair", env.server))
+        .header(CLIENT_HEADER, "test")
+        .send_json(json!({ "code": code }))
+        .unwrap()
+        .body_mut()
+        .read_json()
+        .unwrap();
+    assert_eq!(paired["device"], "ana");
+
+    let ls = env.ok(&dir, &["user", "ls"]);
+    let lines: Vec<&str> = ls.lines().collect();
+    assert_eq!(lines.len(), 2, "{ls}");
+    assert!(lines[0].contains("admin"), "{ls}");
+    assert!(
+        lines[1].contains("ana") && !lines[1].contains("admin"),
+        "{ls}"
+    );
+    let json = env.ok(&dir, &["user", "ls", "--json"]);
+    let users = in_declaration_order::<Vec<nudo_core::api::User>>(&json);
+    assert_eq!(users.len(), 2);
+    assert!(users[0].is_admin && !users[1].is_admin);
+
+    // With two users, `device ls` says whose sessions it lists.
+    let devices = env.ok(&dir, &["device", "ls"]);
+    assert!(
+        devices.lines().next().unwrap().contains("admin"),
+        "{devices}"
+    );
+    let err = env.fails(&dir, &["user", "invite", "ANA"]);
+    assert!(err.contains("already exists"), "{err}");
+}
+
+#[test]
+fn user_invite_needs_a_server_that_requires_sessions() {
+    let env = Env::new();
+    let dir = env.path("here");
+    let err = env.fails(&dir, &["user", "invite", "ana"]);
+    assert!(err.contains("requires no session"), "{err}");
+}
+
+#[test]
 fn device_ls_needs_a_server_that_requires_sessions() {
     let env = Env::new();
     let dir = env.path("here");

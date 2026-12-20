@@ -7,8 +7,9 @@ part of 'pair_request.dart';
 // **************************************************************************
 
 _PairRequest _$PairRequestFromJson(Map<String, dynamic> json) =>
-    _PairRequest(code: json['code'] as String);
+    _PairRequest(code: json['code'] as String, deviceName: json['device_name'] as String?);
 
 Map<String, dynamic> _$PairRequestToJson(_PairRequest instance) => <String, dynamic>{
   'code': instance.code,
+  'device_name': ?instance.deviceName,
 };

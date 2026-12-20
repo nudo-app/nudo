@@ -10,9 +10,9 @@
 use std::collections::BTreeMap;
 
 use nudo_core::api::{
-    AddComment, AddDependency, AddLink, CreatePairing, Device, EditComment, ErrorBody, Event,
-    EventEnvelope, Health, PairRequest, Paired, Pairing, RenameProjectRequest, ReorderRequest,
-    SetStages, UpdateLabel,
+    AddComment, AddDependency, AddLink, CreateInvitation, CreatePairing, Device, EditComment,
+    ErrorBody, Event, EventEnvelope, Health, PairRequest, Paired, Pairing, RenameProjectRequest,
+    ReorderRequest, SetStages, UpdateLabel, User,
 };
 use nudo_core::model::{
     Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit,
@@ -383,6 +383,22 @@ fn server() -> Vec<(&'static str, Value)> {
         (
             "pair_request",
             exact::<PairRequest>(json!({ "code": "ABCD-EFGH" })),
+        ),
+        (
+            "pair_request_invited",
+            exact::<PairRequest>(json!({ "code": "ABCD-EFGH", "device_name": "Ana's phone" })),
+        ),
+        (
+            "create_invitation",
+            exact::<CreateInvitation>(json!({ "name": "ana" })),
+        ),
+        (
+            "user",
+            exact::<User>(json!({
+                "id": "0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b",
+                "name": "ana",
+                "is_admin": false
+            })),
         ),
         (
             "paired",

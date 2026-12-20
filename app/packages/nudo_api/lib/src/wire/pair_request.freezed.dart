@@ -17,7 +17,9 @@ T _$identity<T>(T value) => value;
 mixin _$PairRequest {
 
 /// As typed: it is normalised before it is looked up.
- String get code;
+ String get code;/// What the first device of an invited user is called; their name when absent. A code for
+/// a device has its name already, and ignores this.
+@JsonKey(name: 'device_name', includeIfNull: false) String? get deviceName;
 /// Create a copy of PairRequest
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -31,20 +33,20 @@ $PairRequestCopyWith<PairRequest> get copyWith => _$PairRequestCopyWithImpl<Pair
 @override
 bool operator ==(Object other) {
   final _this = this as PairRequest;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PairRequest&&(identical(other.code, _this.code) || other.code == _this.code));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PairRequest&&(identical(other.code, _this.code) || other.code == _this.code)&&(identical(other.deviceName, _this.deviceName) || other.deviceName == _this.deviceName));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as PairRequest;
-  return Object.hash(runtimeType,_this.code);
+  return Object.hash(runtimeType,_this.code,_this.deviceName);
 }
 
 @override
 String toString() {
   final _this = this as PairRequest;
-  return 'PairRequest(code: ${_this.code})';
+  return 'PairRequest(code: ${_this.code}, deviceName: ${_this.deviceName})';
 }
 
 
@@ -55,7 +57,7 @@ abstract mixin class $PairRequestCopyWith<$Res>  {
   factory $PairRequestCopyWith(PairRequest value, $Res Function(PairRequest) _then) = _$PairRequestCopyWithImpl;
 @useResult
 $Res call({
- String code
+ String code,@JsonKey(name: 'device_name', includeIfNull: false) String? deviceName
 });
 
 
@@ -72,10 +74,11 @@ class _$PairRequestCopyWithImpl<$Res>
 
 /// Create a copy of PairRequest
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? code = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? code = null,Object? deviceName = freezed,}) {
   return _then(PairRequest(
 code: null == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
-as String,
+as String,deviceName: freezed == deviceName ? _self.deviceName : deviceName // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
@@ -160,10 +163,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String code)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String code, @JsonKey(name: 'device_name', includeIfNull: false)  String? deviceName)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PairRequest() when $default != null:
-return $default(_that.code);case _:
+return $default(_that.code,_that.deviceName);case _:
   return orElse();
 
 }
@@ -181,10 +184,10 @@ return $default(_that.code);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String code)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String code, @JsonKey(name: 'device_name', includeIfNull: false)  String? deviceName)  $default,) {final _that = this;
 switch (_that) {
 case _PairRequest():
-return $default(_that.code);case _:
+return $default(_that.code,_that.deviceName);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -201,10 +204,10 @@ return $default(_that.code);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String code)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String code, @JsonKey(name: 'device_name', includeIfNull: false)  String? deviceName)?  $default,) {final _that = this;
 switch (_that) {
 case _PairRequest() when $default != null:
-return $default(_that.code);case _:
+return $default(_that.code,_that.deviceName);case _:
   return null;
 
 }
@@ -216,11 +219,14 @@ return $default(_that.code);case _:
 @JsonSerializable()
 
 class _PairRequest implements PairRequest {
-  const _PairRequest({required this.code});
+  const _PairRequest({required this.code, @JsonKey(name: 'device_name', includeIfNull: false) this.deviceName});
   factory _PairRequest.fromJson(Map<String, dynamic> json) => _$PairRequestFromJson(json);
 
 /// As typed: it is normalised before it is looked up.
 @override final  String code;
+/// What the first device of an invited user is called; their name when absent. A code for
+/// a device has its name already, and ignores this.
+@override@JsonKey(name: 'device_name', includeIfNull: false) final  String? deviceName;
 
 /// Create a copy of PairRequest
 /// with the given fields replaced by the non-null parameter values.
@@ -235,18 +241,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PairRequest&&(identical(other.code, code) || other.code == code));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PairRequest&&(identical(other.code, code) || other.code == code)&&(identical(other.deviceName, deviceName) || other.deviceName == deviceName));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,code);
+    return Object.hash(runtimeType,code,deviceName);
 }
 
 @override
 String toString() {
-    return 'PairRequest(code: $code)';
+    return 'PairRequest(code: $code, deviceName: $deviceName)';
 }
 
 
@@ -257,7 +263,7 @@ abstract mixin class _$PairRequestCopyWith<$Res> implements $PairRequestCopyWith
   factory _$PairRequestCopyWith(_PairRequest value, $Res Function(_PairRequest) _then) = __$PairRequestCopyWithImpl;
 @override @useResult
 $Res call({
- String code
+ String code,@JsonKey(name: 'device_name', includeIfNull: false) String? deviceName
 });
 
 
@@ -274,10 +280,11 @@ class __$PairRequestCopyWithImpl<$Res>
 
 /// Create a copy of PairRequest
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? code = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? code = null,Object? deviceName = freezed,}) {
   return _then(_PairRequest(
 code: null == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
-as String,
+as String,deviceName: freezed == deviceName ? _self.deviceName : deviceName // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

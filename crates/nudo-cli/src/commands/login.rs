@@ -42,7 +42,7 @@ pub(crate) fn run(args: &LoginArgs, config: &Config, json: bool) -> Result<()> {
             read_code(&mut stdin.lock(), prompt)?
         }
     };
-    let paired = client.pair(&code).map_err(|err| match err.code() {
+    let paired = client.pair(&code, None).map_err(|err| match err.code() {
         "invalid_code" => err.with_hint(fl!("cli-hint-login-invalid-code")),
         _ => err,
     })?;

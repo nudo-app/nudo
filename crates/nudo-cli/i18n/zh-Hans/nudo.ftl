@@ -163,6 +163,12 @@ cli-device-revoked-as-named = 已撤销设备 { $id }
 cli-device-revoked-current = 这是你正在使用的设备。要重新获得访问权限，请在服务器上用 `nudod device add` 创建配对码，并配对此设备。
 # `nudo device add`: `$name` is the device name and `$when` the local date and time the code stops working.
 cli-pairing-code = { $name } 的配对码，一次有效，截止 { $when }：
+# `nudo user invite`: `$name` is the name of the new user and `$when` the local date and time the code stops working.
+cli-invitation-code = { $name } 的邀请，一次有效，截止 { $when }：
+# `nudo user ls`: the mark on the admin.
+cli-user-admin = 管理员
+# `nudo device ls` on a server with several users: heads the list; `$name` is the user of the session that asks.
+cli-devices-of = { $name } 的会话：
 cli-pairing-login = 在新设备上运行：
 cli-pairing-scan = 或用 nudo 应用扫描此二维码：
 # `$server` is the URL this client uses for the server.

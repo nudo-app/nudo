@@ -163,6 +163,12 @@ cli-device-revoked-as-named = デバイス { $id } を取り消しました
 cli-device-revoked-current = 使用中のデバイスでした。再びアクセスするには、サーバーで `nudod device add` によりコードを作成し、このデバイスをペアリングしてください。
 # `nudo device add`: `$name` is the device name and `$when` the local date and time the code stops working.
 cli-pairing-code = { $name } のペアリングコード（{ $when } まで 1 回だけ有効）：
+# `nudo user invite`: `$name` is the name of the new user and `$when` the local date and time the code stops working.
+cli-invitation-code = { $name } への招待（{ $when } まで 1 回だけ有効）：
+# `nudo user ls`: the mark on the admin.
+cli-user-admin = 管理者
+# `nudo device ls` on a server with several users: heads the list; `$name` is the user of the session that asks.
+cli-devices-of = { $name } のセッション：
 cli-pairing-login = 新しいデバイスで次を実行してください：
 cli-pairing-scan = または nudo アプリでこの QR コードを読み取ってください：
 # `$server` is the URL this client uses for the server.
