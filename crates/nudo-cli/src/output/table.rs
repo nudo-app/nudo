@@ -17,7 +17,6 @@ pub(crate) struct Cell {
     printed: String,
 }
 
-#[allow(dead_code, reason = "used by the commands that follow in this series")]
 impl Cell {
     /// A cell of `text`, as it is.
     pub(crate) fn new(text: &str) -> Self {
@@ -41,7 +40,6 @@ pub(crate) struct Table {
     rows: Vec<Vec<Cell>>,
 }
 
-#[allow(dead_code, reason = "used by the commands that follow in this series")]
 impl Table {
     /// An empty table whose columns are `gap` spaces apart.
     pub(crate) fn new(gap: usize) -> Self {

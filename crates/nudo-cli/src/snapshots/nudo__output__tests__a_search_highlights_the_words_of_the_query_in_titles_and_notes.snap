@@ -1,0 +1,9 @@
+---
+source: crates/nudo-cli/src/output.rs
+expression: "search_results(\"DOCKER\", &hits, None, &themed_render(today, &names))"
+---
+○ [2mabc00c[0m [1m[38;2;187;221;58mDocker[0m[0m setup [2m(in review)[0m [2m|[0m [31moverdue 2026-10-01[0m
+    ○ [2mabc013[0m pin [1m[38;2;187;221;58mDocker[0m[0mfile base [2m(ready)[0m [2m|[0m [33mtoday[0m
+○ [2mabc00a[0m write docs [2m|[0m tomorrow
+         [2m…run [0m[1m[38;2;187;221;58mdocker[0m[0m[2m build…[0m
+[38;5;41m◉[0m [2mabc014[0m [2mshipped docker image[0m

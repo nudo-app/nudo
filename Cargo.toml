@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/nudo-core", "crates/nudod", "crates/nudo-cli"]
 
 [workspace.package]
-version = "0.4.2"
+version = "0.4.3"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/nudo-app/nudo"
@@ -21,8 +21,8 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 clap = { version = "4.6.7", features = ["derive", "env"] }
 futures-util = { version = "0.3.34", default-features = false }
 # Exact versions: nudo-core has no stable API, so the crates that use it move together.
-nudo-core = { path = "crates/nudo-core", version = "=0.4.2" }
-nudod = { path = "crates/nudod", version = "=0.4.2" }
+nudo-core = { path = "crates/nudo-core", version = "=0.4.3" }
+nudod = { path = "crates/nudod", version = "=0.4.3" }
 percent-encoding = "2.3.2"
 # Without its default features it pulls no image crate: only the unicode rendering is used.
 qrcode = { version = "0.15.0", default-features = false }

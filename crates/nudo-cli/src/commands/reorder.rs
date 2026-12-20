@@ -26,7 +26,7 @@ impl Ctx<'_> {
             ReorderRequest::after(anchor.id)
         };
         let updated = self.client.reorder(task.id, &request)?;
-        self.emit(&updated, || reordered(&updated, &anchor, before, self))
+        self.confirmed(&updated, || reordered(&updated, &anchor, before, self))
     }
 }
 
