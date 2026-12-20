@@ -5,6 +5,7 @@ pub(crate) mod deps;
 pub(crate) mod devices;
 pub(crate) mod labels;
 pub(crate) mod login;
+pub(crate) mod members;
 pub(crate) mod notes;
 pub(crate) mod projects;
 pub(crate) mod remote;

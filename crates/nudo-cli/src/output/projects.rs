@@ -30,12 +30,15 @@ pub fn project_table(rows: &[ProjectRow], show_paths: bool, style: &Style) -> St
     rows.iter()
         .map(|row| {
             let p = row.summary;
-            let line = format!(
+            let mut line = format!(
                 "{}  {:>3}  {}",
                 pad_to_width(&project_name(&p.project), width),
                 p.open_tasks,
                 style.dim(&escape_line(&p.project.key))
             );
+            if p.project.shared {
+                line = format!("{line}  {}", style.dim(&fl!("cli-project-shared-mark")));
+            }
             let mut lines = vec![if row.missing_path {
                 format!("{line}  {}", fl!("cli-project-path-missing"))
             } else {

@@ -167,6 +167,24 @@ cli-pairing-code = { $name } 的配对码，一次有效，截止 { $when }：
 cli-invitation-code = { $name } 的邀请，一次有效，截止 { $when }：
 # `nudo user ls`: the mark on the admin.
 cli-user-admin = 管理员
+# `nudo project share`: `$project` is the project, `$user` the user it was shared with and `$role` what they are on it.
+cli-project-shared = 已将 { $project } 以{ $role }身份共享给 { $user }
+# `nudo project share` for a user who was a member already: `$user` is the user and `$project` the project.
+cli-project-already-shared = { $user } 已是 { $project } 的成员
+# `nudo project unshare`: `$user` is no longer a member of `$project`.
+cli-project-unshared = 已将 { $user } 从 { $project } 中移除
+# `nudo projects`: the mark on a project with more than one member.
+cli-project-shared-mark = 共享
+# A user named on the command line (`nudo project share`) that the server does not have: `$name` is what was typed.
+cli-user-not-found = 没有名为“{ $name }”的用户
+# A fragment of an ID on the command line that fits several users: `$name` is what was typed.
+cli-user-ambiguous = “{ $name }”匹配多个用户
+# Hint after a user that was not found: where to see the users.
+cli-hint-see-users = 参见 `nudo user ls`
+# What a user is on a project that they made (`nudo project members`, `nudo project share`).
+cli-role-owner = 所有者
+# What a user is on a project that was shared with them.
+cli-role-editor = 编辑者
 # `nudo device ls` on a server with several users: heads the list; `$name` is the user of the session that asks.
 cli-devices-of = { $name } 的会话：
 cli-pairing-login = 在新设备上运行：

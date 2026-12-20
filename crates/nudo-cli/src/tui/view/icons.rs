@@ -65,5 +65,7 @@ pub const EDIT: &str = "\u{f040}";
 pub const DELETE: &str = "\u{f014}";
 /// Curved arrow (`nf-fa-reply`), the button that replies to a comment.
 pub const REPLY: &str = "\u{f112}";
+/// Two people (`nf-fa-users`), before the name of a project that is shared.
+pub const SHARED: &str = "\u{f0c0}";
 /// Warning sign (`nf-fa-warning`), overdue.
 pub const OVERDUE: &str = "\u{f071}";

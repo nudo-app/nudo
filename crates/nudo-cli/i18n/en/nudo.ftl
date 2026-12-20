@@ -337,6 +337,24 @@ cli-pairing-code = Pairing code for { $name }, valid once until { $when }:
 cli-invitation-code = Invitation for { $name }, valid once until { $when }:
 # `nudo user ls`: the mark on the admin.
 cli-user-admin = admin
+# `nudo project share`: `$project` is the project, `$user` the user it was shared with and `$role` what they are on it.
+cli-project-shared = Shared { $project } with { $user } as { $role }
+# `nudo project share` for a user who was a member already: `$user` is the user and `$project` the project.
+cli-project-already-shared = { $user } is already a member of { $project }
+# `nudo project unshare`: `$user` is no longer a member of `$project`.
+cli-project-unshared = Removed { $user } from { $project }
+# `nudo projects`: the mark on a project with more than one member.
+cli-project-shared-mark = shared
+# A user named on the command line (`nudo project share`) that the server does not have: `$name` is what was typed.
+cli-user-not-found = no user named '{ $name }'
+# A fragment of an ID on the command line that fits several users: `$name` is what was typed.
+cli-user-ambiguous = '{ $name }' matches several users
+# Hint after a user that was not found: where to see the users.
+cli-hint-see-users = see `nudo user ls`
+# What a user is on a project that they made (`nudo project members`, `nudo project share`).
+cli-role-owner = owner
+# What a user is on a project that was shared with them.
+cli-role-editor = editor
 # `nudo device ls` on a server with several users: heads the list; `$name` is the user of the session that asks.
 cli-devices-of = Sessions of { $name }:
 # `nudo device add`: heading of the command to type on the new device, printed on the next

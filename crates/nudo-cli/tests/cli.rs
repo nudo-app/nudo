@@ -3750,6 +3750,75 @@ fn user_invite_makes_a_code_that_creates_the_user_and_ls_lists_them() {
     assert!(err.contains("already exists"), "{err}");
 }
 
+/// Creates the user `name` through an invitation, as `nudo login` will redeem it.
+fn add_user(env: &Env, dir: &std::path::Path, name: &str) {
+    let out = env.ok(dir, &["user", "invite", name, "--json"]);
+    let invitation: Value = serde_json::from_str(&out).unwrap();
+    ureq::Agent::new_with_defaults()
+        .post(format!("{}/pair", env.server))
+        .header(CLIENT_HEADER, "test")
+        .send_json(json!({ "code": invitation["code"] }))
+        .unwrap();
+}
+
+#[test]
+fn project_share_unshare_and_members() {
+    let env = guarded();
+    let dir = env.path("here");
+    env.ok(&dir, &["init"]);
+    add_user(&env, &dir, "ana");
+
+    let members = env.ok(&dir, &["project", "members"]);
+    assert_eq!(members.lines().count(), 1, "{members}");
+    assert!(members.contains("owner"), "{members}");
+    assert!(!env.ok(&dir, &["projects"]).contains("shared"));
+
+    let shared = env.ok(&dir, &["project", "share", "ANA"]);
+    assert!(
+        shared.contains("ana") && shared.contains("editor"),
+        "{shared}"
+    );
+    let again = env.ok(&dir, &["project", "share", "ana", "--role", "editor"]);
+    assert!(again.contains("already a member"), "{again}");
+
+    let members = env.ok(&dir, &["project", "members"]);
+    let lines: Vec<&str> = members.lines().collect();
+    assert_eq!(lines.len(), 2, "{members}");
+    assert!(
+        lines[0].contains("owner") && lines[1].contains("ana"),
+        "{members}"
+    );
+    assert!(lines[1].contains("editor"), "{members}");
+    let json = env.ok(&dir, &["project", "members", "--json"]);
+    let listed = in_declaration_order::<Vec<nudo_core::api::ProjectMember>>(&json);
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[1].role, nudo_core::model::Role::Editor);
+    assert!(env.ok(&dir, &["projects"]).contains("shared"));
+
+    // A name that is no user, and the fragment of an ID that is.
+    let err = env.fails(&dir, &["project", "share", "nobody"]);
+    assert!(err.contains("no user named 'nobody'"), "{err}");
+    let users = env.ok(&dir, &["user", "ls", "--json"]);
+    let ana = in_declaration_order::<Vec<nudo_core::api::User>>(&users)[1]
+        .id
+        .to_string();
+    let out = env.ok(
+        &dir,
+        &["project", "unshare", &ana[ana.len() - 8..], "--json"],
+    );
+    let removed: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(removed["user"]["name"], "ana");
+    assert_eq!(env.ok(&dir, &["project", "members"]).lines().count(), 1);
+    assert!(!env.ok(&dir, &["projects"]).contains("shared"));
+
+    // The owner can't leave their own project.
+    let admin = in_declaration_order::<Vec<nudo_core::api::User>>(&users)[0]
+        .name
+        .clone();
+    let err = env.fails(&dir, &["project", "unshare", &admin]);
+    assert!(err.contains("without deleting it"), "{err}");
+}
+
 #[test]
 fn user_invite_needs_a_server_that_requires_sessions() {
     let env = Env::new();

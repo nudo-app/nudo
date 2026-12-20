@@ -273,6 +273,16 @@ impl Data {
             .map(|p| p.project.kind)
     }
 
+    /// Whether the project of a view has more than one member.
+    pub(super) fn view_is_shared(&self, view: View) -> bool {
+        let View::Project(id) = view else {
+            return false;
+        };
+        self.projects
+            .iter()
+            .any(|p| p.project.id == id && p.project.shared)
+    }
+
     /// Where the project of a view is on this machine, for the header.
     pub(super) fn view_path(&self, view: View) -> Option<&str> {
         match view {
