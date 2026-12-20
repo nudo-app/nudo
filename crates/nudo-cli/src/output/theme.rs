@@ -10,7 +10,7 @@ const SWATCH: &str = "██";
 
 /// The roles of `styles`' palette as coloured blocks (accent, text, dim, danger, warning,
 /// success) on one line; `None` when `style` does not paint, so plain output has no sample.
-/// A role that has the terminal's own colour is left out: it has none to show.
+/// A role that has the terminal's own colour is shown in it, so every role keeps its place.
 pub(crate) fn palette_sample(styles: &Styles, style: &Style) -> Option<String> {
     if !style.is_colour() {
         return None;
@@ -25,14 +25,16 @@ pub(crate) fn palette_sample(styles: &Styles, style: &Style) -> Option<String> {
         palette.success,
     ]
     .into_iter()
-    .filter_map(|color| swatch(color, style))
+    .map(|color| swatch(color, style))
     .collect();
     Some(blocks.join(" "))
 }
 
-fn swatch(color: Color, style: &Style) -> Option<String> {
-    let params = style.colour_params(color, false)?;
-    Some(format!("\x1b[{params}m{SWATCH}\x1b[0m"))
+fn swatch(color: Color, style: &Style) -> String {
+    match style.colour_params(color, false) {
+        Some(params) => format!("\x1b[{params}m{SWATCH}\x1b[0m"),
+        None => SWATCH.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -50,8 +52,8 @@ mod tests {
     fn the_sample_has_a_block_for_each_colour_the_palette_sets() {
         let styles = theme::default_styles(false);
         let sample = palette_sample(styles, &Style::themed(styles, false)).unwrap();
-        // The default theme's text is the terminal's own, which has no colour to show.
-        assert_eq!(sample.matches(SWATCH).count(), 5, "{sample:?}");
+        // The default theme's text is the terminal's own: its block has no colour, but a place.
+        assert_eq!(sample.matches(SWATCH).count(), 6, "{sample:?}");
         assert!(sample.starts_with("\x1b[38;5;"), "{sample:?}");
     }
 }
