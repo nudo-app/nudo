@@ -297,6 +297,31 @@ mod tests {
     }
 
     #[test]
+    fn the_parent_of_an_init_says_the_role_of_the_editor() {
+        let (mut store, owner, b, _, _) = fixture();
+        let dir = |key: &str, root: &str| ProjectIdentity {
+            aliases: Vec::new(),
+            key: key.into(),
+            name: key.into(),
+            kind: ProjectKind::Dir,
+            root: root.into(),
+        };
+        let parent = store
+            .init_project_for(owner, &dir("/work", "/work"), "laptop")
+            .unwrap()
+            .project;
+        store.add_member(owner, parent.id, b, Role::Editor).unwrap();
+        store
+            .link_path_for(b, parent.id, "laptop", "/work")
+            .unwrap();
+        let outcome = store
+            .init_project_for(b, &dir("/work/sub", "/work/sub"), "laptop")
+            .unwrap();
+        let seen = outcome.parent.unwrap();
+        assert_eq!((seen.id, seen.role), (parent.id, Role::Editor));
+    }
+
+    #[test]
     fn the_inbox_an_owner_role_and_a_stranger_are_refused() {
         let (mut store, owner, b, _, project) = fixture();
         let inbox = store.inbox_for(owner).unwrap().id;

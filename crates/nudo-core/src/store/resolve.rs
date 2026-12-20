@@ -227,7 +227,13 @@ impl Store {
         };
         let parent = parent
             .filter(|(id, _)| *id != project.id)
-            .map(|(id, _)| get_project_in(&tx, id))
+            .map(|(id, _)| {
+                // The parent says what the user is on it, as the project does.
+                Ok::<_, Error>(Project {
+                    role: role_in(&tx, user, id)?,
+                    ..get_project_in(&tx, id)?
+                })
+            })
             .transpose()?;
 
         tx.commit()?;
