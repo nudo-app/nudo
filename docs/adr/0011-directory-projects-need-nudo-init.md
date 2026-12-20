@@ -1,6 +1,6 @@
 # 0011. Directories without git become projects with nudo init
 
-- Status: Accepted; the nesting rule is superseded by [0017](0017-nested-directory-projects.md)
+- Status: Accepted; the nesting rule is superseded by [0017](0017-nested-directory-projects.md); amended by [the TUI offers nudo init](2026-12-20-the-tui-offers-nudo-init-in-a-directory-without-a-project.md)
 - Date: 2026-10-19
 
 ## Context
