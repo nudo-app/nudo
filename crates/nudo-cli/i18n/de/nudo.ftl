@@ -787,6 +787,14 @@ news-0-4-2-1-title = Das Seitenpanel legt das Projekt an
 news-0-4-2-1-body = Das Seitenpanel (`nudo --follow`, das Panel des Herdr-Mods) legt jetzt das Projekt eines Git-Repos an und öffnet es, wenn es noch keines hat – wie ein einfaches `nudo` dort.
 news-0-4-2-2-title = Ein ruhigerer Start außerhalb eines Projekts
 news-0-4-2-2-body = Außerhalb eines Projekts startet nudo im Eingang (`nudo -a` öffnet weiterhin Alle). Neue Nutzer ohne Aufgaben bekommen eine Begrüßung im Eingang und in einem leeren Projekt, und die Seitenleiste zeigt „Keine Projekte“, wenn es keine gibt.
+news-0-4-3-1-title = Die CLI trägt dein Theme
+news-0-4-3-1-body = `nudo ls`, `search`, `standup`, `show` und die anderen Listen nutzen die Farben deines TUI-Themes, mit Tabellen, Symbolen und Notizen in Markdown, und jede Änderung wird mit ✓ bestätigt. In einer Pipe, mit `NO_COLOR` oder mit `--json` bleibt die Ausgabe gleich. `nudo config` zeigt dein Token nicht mehr an.
+news-0-4-3-2-title = Mehrere Aufgaben auf einmal markieren
+news-0-4-3-2-body = `shift+↑` und `shift+↓` (oder ein Klick mit einer Zusatztaste) markieren einen Bereich von Aufgaben; `m` verschiebt sie alle, und `del` löscht sie mit einer einzigen Rückfrage und einem einzigen Rückgängig.
+news-0-4-3-3-title = Ein Projekt für einen neuen Ordner
+news-0-4-3-3-body = Wenn du `nudo` in einem Ordner öffnest, der zu keinem Projekt gehört, fragt es, ob dort eines angelegt werden soll, wie es `nudo init` tut.
+news-0-4-3-4-title = `nudo watch` macht weiter, wo es aufgehört hat
+news-0-4-3-4-body = `nudo watch --json --since <cursor>` setzt nach dem zuletzt ausgegebenen Ereignis fort, ohne eines zu verlieren.
 
 tui-versions-heading = Versionen
 tui-versions-hint = esc schließen

@@ -797,6 +797,14 @@ news-0-4-2-1-title = Le panneau latéral crée le projet
 news-0-4-2-1-body = Le panneau latéral (`nudo --follow`, celui du mod Herdr) crée et ouvre désormais le projet d'un dépôt git qui n'en a pas encore, comme `nudo` seul.
 news-0-4-2-2-title = Un démarrage plus calme hors d'un projet
 news-0-4-2-2-body = Hors de tout projet, nudo démarre sur la boîte de réception (`nudo -a` ouvre toujours Toutes). Un nouvel utilisateur sans tâches reçoit un message de bienvenue dans la boîte de réception et dans un projet vide, et la barre latérale indique « Aucun projet » quand il n'y en a pas.
+news-0-4-3-1-title = La CLI prend les couleurs de votre thème
+news-0-4-3-1-body = `nudo ls`, `search`, `standup`, `show` et les autres listes utilisent les couleurs du thème de la TUI, avec des tableaux, des symboles et des notes en Markdown, et chaque écriture se confirme par ✓. Dans un pipe, avec `NO_COLOR` ou avec `--json`, la sortie ne change pas. `nudo config` n'affiche plus votre jeton.
+news-0-4-3-2-title = Marquer plusieurs tâches à la fois
+news-0-4-3-2-body = `shift+↑` et `shift+↓` (ou un clic avec une touche de modification) marquent une plage de tâches ; `m` les déplace toutes et `del` les supprime avec une seule question et une seule annulation.
+news-0-4-3-3-title = Un projet pour un nouveau dossier
+news-0-4-3-3-body = Ouvrir `nudo` dans un dossier qui n'appartient à aucun projet propose d'en créer un, comme le fait `nudo init`.
+news-0-4-3-4-title = `nudo watch` reprend là où il s'était arrêté
+news-0-4-3-4-body = `nudo watch --json --since <cursor>` reprend après le dernier événement affiché, sans en perdre aucun.
 
 tui-versions-heading = Versions
 tui-versions-hint = esc fermer
