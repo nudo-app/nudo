@@ -38,6 +38,18 @@ use runtime::exe_watch::ExeWatch;
 #[cfg(test)]
 use runtime::load::Load;
 use runtime::msg::Background;
+use runtime::terminal_ground::{self, TerminalGround};
+use runtime::update_check::UpdateCheck;
+use runtime::worker::Worker;
+pub use runtime::worker::{FindHome, Home, ResolvePlace};
+use runtime::{follow, live, opener, settings, state, terminal_colours, update_check};
+#[cfg(test)]
+use shared::effect::Effect;
+use shared::effect::InEditor;
+use shared::links::OpenUrl;
+use shared::resume::Resume;
+use shared::theme::{TerminalAnswer, Theme};
+use shared::update::Update;
 use view::markdown::render_rows;
 
 /// `md` as Markdown lines no wider than `width`, drawn with the colours of `styles`, for
@@ -57,18 +69,6 @@ pub(crate) fn markdown_lines(
         .map(|(line, _)| line)
         .collect()
 }
-use runtime::terminal_ground::{self, TerminalGround};
-use runtime::update_check::UpdateCheck;
-use runtime::worker::Worker;
-pub use runtime::worker::{FindHome, Home, ResolvePlace};
-use runtime::{follow, live, opener, settings, state, terminal_colours, update_check};
-#[cfg(test)]
-use shared::effect::Effect;
-use shared::effect::InEditor;
-use shared::links::OpenUrl;
-use shared::resume::Resume;
-use shared::theme::{TerminalAnswer, Theme};
-use shared::update::Update;
 
 /// What the TUI starts on besides the project: every project with `--all`, and what the
 /// welcome says depends on whether it follows the terminal in focus.

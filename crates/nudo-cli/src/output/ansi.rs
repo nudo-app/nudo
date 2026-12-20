@@ -44,17 +44,19 @@ const MODIFIERS: [(Modifier, &str); 6] = [
     (Modifier::CROSSED_OUT, "9"),
 ];
 
-/// `line` as one string: each span in its own colours and modifiers (the line's style under
+/// `line` as one string, each span's text escaped (the Markdown parser decodes character
+/// references such as `&#27;` into control characters, which must not reach the terminal): each span in its own colours and modifiers (the line's style under
 /// the span's), reset after it. A span with no style is left bare.
 pub(crate) fn line_ansi(line: &Line<'_>, style: &Style) -> String {
     let mut out = String::new();
     for span in &line.spans {
         let cell = line.style.patch(span.style);
         let params = params(&cell, style);
+        let text = escape_notes(&span.content);
         if params.is_empty() {
-            out.push_str(&span.content);
+            out.push_str(&text);
         } else {
-            out.push_str(&format!("\x1b[{params}m{}\x1b[0m", span.content));
+            out.push_str(&format!("\x1b[{params}m{text}\x1b[0m"));
         }
     }
     out
@@ -97,6 +99,33 @@ mod tests {
             line_ansi(&line, &style),
             "plain \x1b[1;3;38;2;1;2;3mbold\x1b[0m\x1b[31;48;2;4;5;6m code\x1b[0m"
         );
+    }
+
+    #[test]
+    fn decoded_control_characters_never_reach_the_terminal() {
+        let style = Style::themed(theme::default_styles(false), true);
+        for md in [
+            "a &#27;[2J b",
+            "x &#x1b;]0;pwned&#7; y",
+            "<span>&#27;[5m</span>",
+        ] {
+            let lines = markdown_block(md, 0, &style).unwrap().join("\n");
+            let bare = lines.replace("\x1b[0m", "");
+            assert!(!lines.contains('\u{7}'), "{lines:?}");
+            // The only escapes left are the converter's own SGR sequences.
+            assert!(
+                bare.split('\x1b')
+                    .skip(1)
+                    .all(|r| r.starts_with('[') && r.contains('m')),
+                "{lines:?}"
+            );
+            assert!(
+                !lines.contains("\x1b[2J")
+                    && !lines.contains("\x1b]")
+                    && !lines.contains("\x1b[5m"),
+                "{lines:?}"
+            );
+        }
     }
 
     #[test]

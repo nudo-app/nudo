@@ -608,7 +608,7 @@ pub(crate) mod tests {
     fn a_coloured_comment_has_its_author_highlighted_and_its_body_rendered() {
         let style = Style::themed(crate::theme::default_styles(false), true);
         let mut c = comment(0x00ab_c123, "an *idea*\u{1b}[2J\n\n1. first\n2. second");
-        c.author = "Diego".into();
+        c.author = "Ana".into();
         let block = comment_block(&c, &[], &Utc, &style);
         assert!(!block.contains("\x1b[2J"), "{block:?}");
         insta::assert_snapshot!(visible(&block));
