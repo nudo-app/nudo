@@ -14,11 +14,14 @@ use nudo_core::api::{API_VERSION_COMMENT_EVENTS, Event, EventEnvelope};
 use nudo_core::model::{Comment, ProjectId, TaskId, short_id};
 use nudo_core::text::escape_line;
 
+use chrono::Local;
+
 use super::Ctx;
 use crate::cli::WatchArgs;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::events::{self, Feed, Offline};
+use crate::output::Style;
 
 /// How often the wait for the next event looks at whether it was interrupted.
 const POLL: Duration = Duration::from_millis(100);
@@ -152,6 +155,23 @@ fn describe(event: &Event) -> String {
     }
 }
 
+/// The line of `event` for a terminal: its text in the colour of what happened (a creation is
+/// success, a deletion danger, an update or a comment accent, a resync a warning), after the
+/// time `at` it arrived, dimmed. With a plain style it is [`describe`]'s text, as it is.
+fn describe_styled(event: &Event, at: &str, style: &Style) -> String {
+    let text = describe(event);
+    if !style.is_colour() {
+        return text;
+    }
+    let text = match event {
+        Event::TaskCreated { .. } => style.success(&text),
+        Event::TaskDeleted { .. } | Event::ProjectDeleted { .. } => style.danger(&text),
+        Event::Resync => style.warning(&text),
+        _ => style.accent(&text),
+    };
+    format!("{} {text}", style.dim(at))
+}
+
 /// What to do about one thing the stream said.
 #[derive(Debug, PartialEq)]
 enum Step {
@@ -203,6 +223,8 @@ struct Watcher {
     start: Start,
     /// Why the connection is down, once the reader has been told.
     offline: Option<Offline>,
+    /// Paints the lines of a terminal; a plain one leaves them as they are.
+    style: Style,
 }
 
 impl Watcher {
@@ -213,7 +235,14 @@ impl Watcher {
             connected_before: false,
             start: Start::Fresh,
             offline: None,
+            style: Style::unpainted(),
         }
+    }
+
+    /// Paints the lines of events with `style`.
+    fn styled(mut self, style: Style) -> Self {
+        self.style = style;
+        self
     }
 
     /// Says that the first stream was asked to start after a cursor.
@@ -229,7 +258,8 @@ impl Watcher {
         if self.json {
             serde_json::to_string(envelope).unwrap_or_default()
         } else {
-            describe(&envelope.event)
+            let at = Local::now().format("%H:%M:%S").to_string();
+            describe_styled(&envelope.event, &at, &self.style)
         }
     }
 
@@ -348,8 +378,9 @@ impl Ctx<'_> {
             self.client.health()?;
         }
         let scope = self.watch_scope(args)?;
-        let mut watcher =
-            Watcher::new(Filter::new(args, scope), self.json).since(args.since.is_some());
+        let mut watcher = Watcher::new(Filter::new(args, scope), self.json)
+            .since(args.since.is_some())
+            .styled(self.style.clone());
         let interrupted = interrupted_flag();
         let (tx, feeds) = mpsc::channel();
         let (server, token, since) = (
@@ -649,6 +680,38 @@ mod tests {
         assert_eq!(first_line("first  \nsecond"), "first…");
         assert_eq!(first_line("first\n\n\nlast"), "first…");
         assert_eq!(first_line(""), "");
+    }
+
+    #[test]
+    fn a_terminal_gets_each_event_in_its_colour_after_its_time() {
+        let style = Style::themed(crate::theme::default_styles(false), false);
+        let mut task = task_in(project_id(), None);
+        task.title = "write docs".into();
+        let events = [
+            Event::TaskCreated { task: task.clone() },
+            Event::TaskUpdated { task: task.clone() },
+            Event::TaskDeleted {
+                id: task.id,
+                project_id: task.project_id,
+            },
+            comment_on(&task, "ana", "looks good"),
+            Event::Resync,
+        ];
+        let lines: Vec<String> = events
+            .iter()
+            .map(|event| describe_styled(event, "09:30:00", &style).replace('\x1b', "␛"))
+            .collect();
+        let lines = lines.join("\n").replace(&short_id(&task.id), "ID");
+        insta::assert_snapshot!(lines);
+    }
+
+    #[test]
+    fn without_a_terminal_an_event_is_its_text_alone() {
+        let event = Event::Resync;
+        assert_eq!(
+            describe_styled(&event, "09:30:00", &Style::plain()),
+            describe(&event)
+        );
     }
 
     fn watcher(json: bool) -> Watcher {

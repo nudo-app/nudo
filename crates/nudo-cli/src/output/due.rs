@@ -26,12 +26,12 @@ pub(super) fn due_label(
 ) -> String {
     let tomorrow = today.checked_add_days(Days::new(1));
     if due < today {
-        style.red(&with_time(
+        style.danger(&with_time(
             fl!("cli-due-overdue", date = due.to_string()),
             time,
         ))
     } else if due == today {
-        style.yellow(&with_time(fl!("cli-due-today"), time))
+        style.warning(&with_time(fl!("cli-due-today"), time))
     } else if Some(due) == tomorrow {
         with_time(fl!("cli-due-tomorrow"), time)
     } else {

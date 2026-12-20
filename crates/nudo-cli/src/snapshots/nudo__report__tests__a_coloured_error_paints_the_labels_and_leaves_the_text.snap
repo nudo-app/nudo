@@ -1,0 +1,7 @@
+---
+source: crates/nudo-cli/src/report.rs
+expression: "text.replace('\\x1b', \"␛\")"
+---
+␛[31m␛[1merror␛[0m␛[0m: no task 'a\u{1b}[2Jb'
+␛[38;5;149m␛[1mhint␛[0m␛[0m: try:
+  nudo ls

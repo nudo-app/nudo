@@ -9,7 +9,9 @@ use nudo_core::model::Rgb;
 use crate::cli::{ThemeAction, ThemeArgs};
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
-use crate::output::{self, JsonLayout, JsonOutput};
+use crate::output::table::{Cell, Table};
+use crate::output::theme::palette_sample;
+use crate::output::{self, JsonLayout, JsonOutput, Style};
 use crate::theme::{self, Entry, Source};
 
 /// `nudo theme check`: the file that was checked, which is valid or the command fails.
@@ -44,17 +46,18 @@ impl JsonOutput for Shown {
 pub(crate) fn run(args: &ThemeArgs, config: &Config, json: bool) -> Result<()> {
     let dir = theme::user_dir();
     match &args.action {
-        ThemeAction::List => list(dir.as_deref(), json),
+        ThemeAction::List => list(dir.as_deref(), &Style::detect(config, json), json),
         ThemeAction::Check { file } => check(dir.as_deref(), file, json),
         ThemeAction::Show { name } => show(
             dir.as_deref(),
             name.as_deref().unwrap_or(config.tui_theme()),
+            &Style::detect(config, json),
             json,
         ),
     }
 }
 
-fn list(dir: Option<&Path>, json: bool) -> Result<()> {
+fn list(dir: Option<&Path>, style: &Style, json: bool) -> Result<()> {
     let entries = theme::list(dir).map_err(|e| {
         let shown = dir.map_or_else(String::new, |d| d.display().to_string());
         Error::Io(fl!(
@@ -64,7 +67,17 @@ fn list(dir: Option<&Path>, json: bool) -> Result<()> {
         ))
     })?;
     output::emit(json, &entries, || {
-        entries.iter().map(line).collect::<Vec<_>>().join("\n")
+        let mut table = Table::new(2);
+        for entry in &entries {
+            let text = line(entry);
+            let sample = theme::load(dir, Source::Name(&entry.name))
+                .ok()
+                .and_then(|loaded| palette_sample(loaded.styles(false), style));
+            let mut cells = vec![Cell::new(&text)];
+            cells.extend(sample.map(|sample| Cell::painted("", sample)));
+            table.row(cells);
+        }
+        table.render()
     })
 }
 
@@ -99,7 +112,7 @@ fn check(dir: Option<&Path>, file: &Path, json: bool) -> Result<()> {
 
 /// Loads the theme by name, as the TUI does, and tells its background: what an outside
 /// program needs to match the TUI's, without opening it.
-fn show(dir: Option<&Path>, name: &str, json: bool) -> Result<()> {
+fn show(dir: Option<&Path>, name: &str, style: &Style, json: bool) -> Result<()> {
     let loaded = theme::load(dir, Source::Name(name)).map_err(|e| Error::Config(e.to_string()))?;
     // Loading went through, so the folder was readable enough to find the theme; a listing that
     // fails now just leaves the theme as embedded.
@@ -115,7 +128,21 @@ fn show(dir: Option<&Path>, name: &str, json: bool) -> Result<()> {
         background: canvas.map(|c| c.color),
         light: canvas.map(theme::Canvas::is_light),
     };
-    output::emit(json, &shown, || match canvas {
+    let sample = palette_sample(
+        loaded.styles(canvas.is_some_and(theme::Canvas::is_light)),
+        style,
+    );
+    output::emit(json, &shown, || {
+        let text = show_text(name, canvas);
+        match &sample {
+            Some(sample) => format!("{text}\n{sample}"),
+            None => text,
+        }
+    })
+}
+
+fn show_text(name: &str, canvas: Option<theme::Canvas>) -> String {
+    match canvas {
         Some(canvas) => {
             let mode = if canvas.is_light() {
                 fl!("cli-theme-mode-light")
@@ -130,5 +157,5 @@ fn show(dir: Option<&Path>, name: &str, json: bool) -> Result<()> {
             )
         }
         None => fl!("cli-theme-show-none", name = name),
-    })
+    }
 }

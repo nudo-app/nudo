@@ -78,7 +78,7 @@ fn args(check: bool, yes: bool) -> UpgradeArgs {
 
 fn run(host: &mut Fake, args: &UpgradeArgs, json: bool) -> (Result<Done>, String) {
     let mut out = Vec::new();
-    let done = run_with(args, json, host, &mut out);
+    let done = run_with(args, json, &Style::plain(), host, &mut out);
     (done, String::from_utf8(out).unwrap())
 }
 

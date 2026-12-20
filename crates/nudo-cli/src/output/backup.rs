@@ -25,11 +25,11 @@ pub fn backup_report(report: &BackupReport, style: &Style) -> String {
     };
     let mut out = Vec::new();
     if let Some(snapshot) = &report.snapshot {
-        out.push(fl!(
+        out.push(style.confirm(&fl!(
             "cli-backup-saved",
             path = show(&snapshot.path),
             size = human_size(snapshot.size)
-        ));
+        )));
     }
     let labels = [
         fl!("cli-backup-folder"),

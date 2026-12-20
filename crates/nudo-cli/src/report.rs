@@ -6,7 +6,7 @@ use nudo_core::text::escape_notes;
 use serde::Serialize;
 
 use crate::error::Error;
-use crate::output::{JsonLayout, JsonOutput, render_json};
+use crate::output::{JsonLayout, JsonOutput, Style, render_json};
 
 /// A failed command's error, ready to print. Only `main` makes one.
 pub(crate) struct Report {
@@ -98,19 +98,21 @@ impl Report {
     }
 
     /// What to print on stderr: the JSON object with `json`, otherwise the error and its
-    /// hint, each on its own line.
-    pub(crate) fn render(&self, json: bool) -> String {
+    /// hint, each on its own line, their labels painted by `style`.
+    pub(crate) fn render(&self, json: bool, style: &Style) -> String {
         if json {
             return render_json(&self.body());
         }
         // Errors and hints may quote user text (a title, a name, a path). Hints may span
         // lines, so line breaks stay.
         let message = escape_notes(&self.shown);
-        let mut out = fl!("cli-error-line", message = message.as_ref());
+        let label = style.danger(&style.bold(&fl!("cli-error-label")));
+        let mut out = fl!("cli-error-line", label = label, message = message.as_ref());
         if let Some(hint) = &self.hint {
             let hint = escape_notes(hint);
             out.push('\n');
-            out.push_str(&fl!("cli-hint-line", hint = hint.as_ref()));
+            let label = style.accent(&style.bold(&fl!("cli-hint-label")));
+            out.push_str(&fl!("cli-hint-line", label = label, hint = hint.as_ref()));
         }
         out
     }
@@ -125,6 +127,7 @@ mod tests {
 
     use super::Report;
     use crate::error::Error;
+    use crate::output::Style;
 
     fn task(title: &str) -> Task {
         Task {
@@ -152,7 +155,7 @@ mod tests {
     }
 
     fn json(err: Error) -> Value {
-        serde_json::from_str(&Report::from(err).render(true)).unwrap()
+        serde_json::from_str(&Report::from(err).render(true, &Style::plain())).unwrap()
     }
 
     fn refused(message: &str) -> Error {
@@ -172,7 +175,7 @@ mod tests {
         };
         let report = Report::from(err);
         assert_eq!(report.shown, "not found: task 1a2b");
-        let body: Value = serde_json::from_str(&report.render(true)).unwrap();
+        let body: Value = serde_json::from_str(&report.render(true, &Style::plain())).unwrap();
         assert_eq!(body["error"], "not found: task 1a2b");
         assert_eq!(body["code"], "not_found");
         assert!(body["hint"].is_null());
@@ -221,12 +224,37 @@ mod tests {
     }
 
     #[test]
+    fn a_coloured_error_paints_the_labels_and_leaves_the_text() {
+        let style = Style::themed(crate::theme::default_styles(false), false);
+        let err = refused("no task 'a\u{1b}[2Jb'").with_hint("try:\n  nudo ls");
+        let text = Report::from(err).render(false, &style);
+        insta::assert_snapshot!(text.replace('\x1b', "␛"));
+        assert_eq!(
+            text.matches('\x1b').count(),
+            8,
+            "only the two labels are painted, each in bold and a colour: {text:?}"
+        );
+    }
+
+    #[test]
+    fn a_plain_error_is_the_same_text_as_before() {
+        let err = refused("gone").with_hint("try again");
+        assert_eq!(
+            Report::from(err).render(false, &Style::plain()),
+            "error: gone\nhint: try again"
+        );
+    }
+
+    #[test]
     fn text_is_the_error_then_the_hint_with_control_characters_escaped() {
         let err = refused("no task 'a\u{1b}[2Jb'").with_hint("try:\n  nudo ls");
         assert_eq!(
-            Report::from(err).render(false),
+            Report::from(err).render(false, &Style::plain()),
             "error: no task 'a\\u{1b}[2Jb'\nhint: try:\n  nudo ls"
         );
-        assert_eq!(Report::from(refused("gone")).render(false), "error: gone");
+        assert_eq!(
+            Report::from(refused("gone")).render(false, &Style::plain()),
+            "error: gone"
+        );
     }
 }
