@@ -134,6 +134,8 @@ mod tests {
             stage: None,
             completed_from: None,
             stage_entered_at: None,
+            created_by: None,
+            completed_by: None,
             id: TaskId::now_v7(),
             project_id: ProjectId::now_v7(),
             parent_id: None,

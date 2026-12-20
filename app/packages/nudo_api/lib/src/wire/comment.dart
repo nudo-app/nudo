@@ -22,6 +22,7 @@ abstract class Comment with _$Comment {
     @JsonKey(name: 'created_at') @UtcConverter() required DateTime createdAt,
     @JsonKey(unknownEnumValue: CommentKind.unknown) required CommentKind kind,
     required List<String> options,
+    @JsonKey(name: 'created_by') String? createdBy,
     @JsonKey(name: 'reply_to') @NullableCommentIdConverter() CommentId? replyTo,
     @JsonKey(name: 'withdrawn_at') @NullableUtcConverter() DateTime? withdrawnAt,
   }) = _Comment;

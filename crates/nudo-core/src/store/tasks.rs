@@ -3,6 +3,7 @@
 
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Timelike, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
+use uuid::Uuid;
 
 use super::labels::{carry_labels, clean_label_names, label_ids, labels_change, set_task_labels};
 use super::notes::{
@@ -86,6 +87,12 @@ impl Store {
     /// (`created: false`), without comparing content, validating or writing. A task already
     /// purged is created again. An id that is not a UUID v7 is rejected with `invalid_id`.
     pub fn create_task(&mut self, new: &NewTask) -> Result<Added> {
+        self.create_task_by(new, None)
+    }
+
+    /// [`Self::create_task`] for a task created by the user `by`, if anyone: the server
+    /// records who created it in shared projects.
+    pub fn create_task_by(&mut self, new: &NewTask, by: Option<Uuid>) -> Result<Added> {
         if let Some(id) = new.id {
             match self.task(id) {
                 Ok(task) => {
@@ -117,9 +124,9 @@ impl Store {
         let position = next_position(&tx, new.project_id, new.parent_id)?;
         tx.execute(
             "INSERT INTO tasks (id, project_id, parent_id, title, notes_md, due_date, position,
-                                created_at, updated_at, due_time, stage, stage_entered_at)
+                                created_at, updated_at, due_time, stage, stage_entered_at, created_by)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10,
-                     CASE WHEN ?10 IS NULL THEN NULL ELSE ?8 END)",
+                     CASE WHEN ?10 IS NULL THEN NULL ELSE ?8 END, ?11)",
             params![
                 id,
                 new.project_id,
@@ -130,7 +137,8 @@ impl Store {
                 position,
                 now,
                 new.due_time,
-                new.stage
+                new.stage,
+                by.map(|user| user.to_string())
             ],
         )?;
         let labels = label_ids(&tx, new.project_id, &labels, true, now)?;
@@ -313,15 +321,22 @@ impl Store {
 
     /// Marks a task as done. Subtasks are left alone: a task may be closed with open subtasks.
     pub fn complete_task(&mut self, id: TaskId) -> Result<Task> {
+        self.complete_task_by(id, None)
+    }
+
+    /// [`Self::complete_task`] by the user `by`, if anyone. A task that is already done keeps
+    /// its completion, and who made it.
+    pub fn complete_task_by(&mut self, id: TaskId, by: Option<Uuid>) -> Result<Task> {
         self.live_task(id)?;
         let now = Utc::now();
         self.conn.execute(
             &format!(
-                "UPDATE tasks SET {COMPLETE_COLUMNS}, completed_at = coalesce(completed_at, ?2),
-                     updated_at = ?2
+                "UPDATE tasks SET {COMPLETE_COLUMNS}, updated_at = ?2,
+                     completed_by = CASE WHEN completed_at IS NULL THEN ?3 ELSE completed_by END,
+                     completed_at = coalesce(completed_at, ?2)
                  WHERE id = ?1"
             ),
-            params![id, now],
+            params![id, now, by.map(|user| user.to_string())],
         )?;
         self.task(id)
     }
@@ -329,15 +344,26 @@ impl Store {
     /// Marks a task as done at a given time in the past, replacing any earlier completion time.
     /// A time slightly ahead of the server's clock is clamped to now.
     pub fn complete_task_at(&mut self, id: TaskId, at: DateTime<Utc>) -> Result<Task> {
+        self.complete_task_at_by(id, at, None)
+    }
+
+    /// [`Self::complete_task_at`] by the user `by`, if anyone.
+    pub fn complete_task_at_by(
+        &mut self,
+        id: TaskId,
+        at: DateTime<Utc>,
+        by: Option<Uuid>,
+    ) -> Result<Task> {
         self.live_task(id)?;
         let now = Utc::now();
         let at = completion_time(at, now)?;
         self.conn.execute(
             &format!(
-                "UPDATE tasks SET {COMPLETE_COLUMNS}, completed_at = ?2, updated_at = ?3
+                "UPDATE tasks SET {COMPLETE_COLUMNS}, completed_at = ?2, updated_at = ?3,
+                     completed_by = ?4
                  WHERE id = ?1"
             ),
-            params![id, at, now],
+            params![id, at, now, by.map(|user| user.to_string())],
         )?;
         self.task(id)
     }
@@ -348,7 +374,9 @@ impl Store {
         self.live_task(id)?;
         self.immediate(|store| {
             store.conn.execute(
-                "UPDATE tasks SET completed_at = NULL, completed_from = NULL, updated_at = ?2 WHERE id = ?1",
+                "UPDATE tasks SET completed_at = NULL, completed_from = NULL, completed_by = NULL,
+                     updated_at = ?2
+                 WHERE id = ?1",
                 params![id, Utc::now()],
             )?;
             store.hold_for_questions(id)
@@ -651,7 +679,84 @@ mod tests {
 
     use super::super::testing::{store_with_factory, store_with_task};
     use super::*;
-    use crate::model::{MAX_NOTES_CHARS, StageId, TaskFilter, TaskId};
+    use crate::model::{MAX_NOTES_CHARS, NewComment, StageId, TaskFilter, TaskId};
+
+    /// A user put in the database by hand: nothing else creates one here.
+    fn user(store: &Store, name: &str) -> Uuid {
+        let id = Uuid::now_v7();
+        store
+            .conn
+            .execute(
+                "INSERT INTO users (id, name, is_admin, created_at)
+                 VALUES (?1, ?2, 0, '2026-12-20T00:00:00Z')",
+                params![id.to_string(), name],
+            )
+            .unwrap();
+        id
+    }
+
+    #[test]
+    fn a_task_records_who_created_and_who_completed_it() {
+        let (mut store, project_task) = store_with_task("seed");
+        let project = store.task(project_task).unwrap().project_id;
+        let (ana, bo) = (user(&store, "ana"), user(&store, "bo"));
+        let new = NewTask {
+            project_id: project,
+            title: "shared".into(),
+            ..NewTask::default()
+        };
+        let created = store.create_task_by(&new, Some(ana)).unwrap().task;
+        assert_eq!(
+            (created.created_by, created.completed_by),
+            (Some(ana), None)
+        );
+
+        let done = store.complete_task_by(created.id, Some(bo)).unwrap();
+        assert_eq!((done.created_by, done.completed_by), (Some(ana), Some(bo)));
+
+        // Completing again keeps the first completion, and who made it.
+        let again = store.complete_task_by(created.id, Some(ana)).unwrap();
+        assert_eq!(again.completed_by, Some(bo));
+
+        // A completion at a given time replaces it, and the author with it.
+        let moved = store
+            .complete_task_at_by(created.id, Utc::now(), Some(ana))
+            .unwrap();
+        assert_eq!(moved.completed_by, Some(ana));
+
+        let reopened = store.uncomplete_task(created.id).unwrap();
+        assert_eq!(
+            (reopened.created_by, reopened.completed_by),
+            (Some(ana), None)
+        );
+    }
+
+    #[test]
+    fn work_nobody_did_through_the_server_has_no_author() {
+        let (mut store, task) = store_with_task("plain");
+        let done = store.complete_task(task).unwrap();
+        assert_eq!((done.created_by, done.completed_by), (None, None));
+    }
+
+    #[test]
+    fn a_comment_records_who_wrote_it() {
+        let (mut store, task) = store_with_task("talk");
+        let ana = user(&store, "ana");
+        let new = NewComment {
+            body_md: "hello".into(),
+            author: "Ana".into(),
+            ..NewComment::default()
+        };
+        let written = store.add_comment_by(task, &new, Some(ana)).unwrap();
+        assert_eq!(written.created_by, Some(ana));
+        let read = store.task(task).unwrap().comments;
+        assert_eq!(
+            (read[0].created_by, read[0].author.as_str()),
+            (Some(ana), "Ana")
+        );
+        let anonymous = store.add_comment(task, &new).unwrap();
+        assert_eq!(anonymous.created_by, None);
+    }
 
     #[test]
     fn position_between_takes_the_midpoint_or_one_past_an_end() {
