@@ -175,6 +175,8 @@ cli-project-already-shared = { $user } 已是 { $project } 的成员
 cli-project-unshared = 已将 { $user } 从 { $project } 中移除
 # `nudo projects`: the mark on a project with more than one member.
 cli-project-shared-mark = 共享
+# `nudo user rm`: `$user` is the user that was removed.
+cli-user-removed = 已移除用户 { $user }：其共享项目转交给最早加入的其他成员，其余内容将被清除
 # A user named on the command line (`nudo project share`) that the server does not have: `$name` is what was typed.
 cli-user-not-found = 没有名为“{ $name }”的用户
 # A fragment of an ID on the command line that fits several users: `$name` is what was typed.

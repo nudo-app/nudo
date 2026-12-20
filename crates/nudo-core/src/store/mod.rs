@@ -26,6 +26,7 @@ pub use self::sessions::{
 };
 pub use self::stages::StagesSet;
 pub use self::tasks::Added;
+pub use self::users::UserRemoval;
 use crate::model::{
     DueFilter, MAX_AUTHOR_CHARS, SearchHit, StageId, StatusFilter, Task, TaskFilter, is_id_fragment,
 };

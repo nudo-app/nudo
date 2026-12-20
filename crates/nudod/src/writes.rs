@@ -21,7 +21,7 @@ use nudo_core::api::{AddComment, EventEnvelope, SESSION_HEADER, SetStages, Updat
 use nudo_core::model::{
     Comment, CommentId, InitOutcome, LabelId, NewComment, NewTask, Project, ProjectId, Task, TaskId,
 };
-use nudo_core::store::{Added, Cursor, LabelEdit, MemberChange, Role, StagesSet};
+use nudo_core::store::{Added, Cursor, LabelEdit, MemberChange, Role, StagesSet, UserRemoval};
 use uuid::Uuid;
 
 use crate::extract::acting_user;
@@ -461,6 +461,43 @@ impl Writer {
                 Ok(change)
             },
             member_events,
+        )
+        .await
+    }
+
+    /// Removes a user (see [`Store::remove_user`]) and announces `project_updated` for each
+    /// project that goes on without them, which its members receive. Under the store lock,
+    /// before it is released and so before any later event goes out, the sessions of the user
+    /// are noted as revoked (which ends their streams) and the streams of everyone whose
+    /// access changed are told to resync.
+    pub(crate) async fn remove_user(&self, user: Uuid) -> nudo_core::Result<UserRemoval> {
+        let actor = self.actor;
+        self.write_announced(
+            |store| {
+                let removal = store.remove_user(actor, user, chrono::Utc::now())?;
+                self.state.sessions_revoked(store, &removal.sessions)?;
+                self.state.membership_changed(user);
+                for &member in &removal.affected {
+                    self.state.membership_changed(member);
+                }
+                tracing::info!(
+                    "removed the user {:?}: {} sessions revoked, {} projects handed on, {} trashed",
+                    removal.user.name,
+                    removal.sessions.len(),
+                    removal.projects.len(),
+                    removal.trashed_projects
+                );
+                Ok(removal)
+            },
+            |removal| {
+                removal
+                    .projects
+                    .iter()
+                    .map(|project| Event::ProjectUpdated {
+                        project: project.clone(),
+                    })
+                    .collect::<Vec<_>>()
+            },
         )
         .await
     }

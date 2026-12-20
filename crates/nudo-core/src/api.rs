@@ -100,11 +100,16 @@ pub struct Health {
 /// - 22: a project has a `role` (what the user who asks is on it) and `shared`, and
 ///   `GET`/`POST /projects/{id}/members` and `DELETE /projects/{id}/members/{user}` list,
 ///   add and remove its members.
-pub const API_VERSION: u32 = 22;
+/// - 23: `DELETE /users/{id}` removes a user (admin only).
+pub const API_VERSION: u32 = 23;
 
 /// The API level that project members need: a server below it has no
 /// `/projects/{id}/members`, so `nudo project share`, `unshare` and `members` refuse it.
 pub const API_VERSION_MEMBERS: u32 = 22;
+
+/// The API level that removing a user needs: a server below it has no `DELETE /users/{id}`,
+/// so `nudo user rm` refuses it.
+pub const API_VERSION_REMOVE_USER: u32 = 23;
 
 /// The API level that users need: a server below it has no `GET /me`, `GET /users` or
 /// `POST /users/invitations`, so `nudo user` refuses it.

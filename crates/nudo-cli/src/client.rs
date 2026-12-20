@@ -564,6 +564,12 @@ impl Client {
         self.get("/users")
     }
 
+    /// Removes a user. Only the admin: 403 `forbidden` for another user, 404 if the user
+    /// is not there (or was removed already) and 400 for the admin themself.
+    pub fn remove_user(&self, id: Uuid) -> Result<()> {
+        self.delete(&format!("/users/{id}"))
+    }
+
     /// A single-use code, good for 24 hours, that creates the user `name` when it is
     /// redeemed. Only the admin: 403 `forbidden` for another user and 403 `auth_disabled`
     /// from a server that requires no session; 409 `name_taken` if a user has the name.

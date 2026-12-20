@@ -279,3 +279,119 @@ fn user_add_refuses_a_taken_name_and_an_open_server() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+fn user_rm(db: &Path, name: &str) -> Output {
+    // Nothing listens on port 1.
+    user_rm_on(db, name, "127.0.0.1:1")
+}
+
+fn user_rm_on(db: &Path, name: &str, listen: &str) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_nudod"))
+        .env_remove("NUDO_TOKEN")
+        .env_remove("NUDO_DB")
+        .env_remove("NUDO_LISTEN")
+        .arg("--db")
+        .arg(db)
+        .args(["--listen", listen])
+        .args(["user", "rm", name])
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn user_rm_removes_the_user_and_frees_the_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    let mut store = Store::open(&db).unwrap();
+    let invitation = store.create_invitation("ana", Utc::now()).unwrap();
+    let paired = store
+        .redeem_pairing(&invitation.code, Utc::now())
+        .unwrap()
+        .unwrap();
+    let inbox = store.inbox_for(paired.session.user_id).unwrap();
+    drop(store);
+
+    let out = user_rm(&db, " ANA ");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = stdout(&out);
+    assert!(text.contains("1 sessions revoked"), "{text}");
+    assert!(text.contains("1 private ones"), "{text}");
+
+    let store = Store::open(&db).unwrap();
+    let names: Vec<_> = store.users().unwrap().into_iter().map(|u| u.name).collect();
+    assert_eq!(names, ["admin"]);
+    assert_eq!(
+        store
+            .active_sessions_of(paired.session.user_id)
+            .unwrap()
+            .len(),
+        0
+    );
+    // The inbox waits for the purge, with no members.
+    assert!(store.project(inbox.id).is_ok());
+    assert_eq!(
+        store
+            .accessible_projects(paired.session.user_id)
+            .unwrap()
+            .len(),
+        0
+    );
+}
+
+#[test]
+fn user_rm_refuses_the_admin_a_stranger_and_a_missing_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    for (name, wanted) in [
+        ("admin", "can't remove themself"),
+        ("nobody", "no user called"),
+    ] {
+        let out = user_rm(&db, name);
+        assert!(!out.status.success());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains(wanted), "{stderr}");
+    }
+    let out = user_rm(&dir.path().join("missing.db"), "ana");
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no database"));
+}
+
+#[test]
+fn user_rm_refuses_while_a_server_answers_and_removes_nothing() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = [0u8; 256];
+        let _ = stream.read(&mut request);
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+            .unwrap();
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    let mut store = Store::open(&db).unwrap();
+    let invitation = store.create_invitation("ana", Utc::now()).unwrap();
+    store
+        .redeem_pairing(&invitation.code, Utc::now())
+        .unwrap()
+        .unwrap();
+    drop(store);
+
+    let out = user_rm_on(&db, "ana", &addr);
+    server.join().unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("a server is running") && stderr.contains("nudo user rm"),
+        "{stderr}"
+    );
+    let store = Store::open(&db).unwrap();
+    assert_eq!(store.users().unwrap().len(), 2, "nobody was removed");
+}

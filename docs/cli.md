@@ -95,6 +95,7 @@ nudo device ls                                   # the devices with access to th
 nudo device revoke <name or id>                  # cut a device off at once
 nudo user invite ana                             # admin only: a single-use code, good for 24 hours, as text and as a QR, that creates the user `ana` when it is redeemed with `nudo login` or the app
 nudo user ls                                     # the users of the server, the admin first
+nudo user rm ana                                 # admin only, and it can't be undone: revokes the sessions of `ana`, passes the shared projects they own to the oldest other member and sends their private ones to the trash; the name becomes free
 nudo project share ana                           # share the current project with the user `ana`, who becomes an editor of it (owner only; `-p` names another project)
 nudo project unshare ana                         # stop sharing it with `ana`: the owner removes anyone, and a member can remove themself to leave
 nudo project members                             # who the project is shared with, its owner first

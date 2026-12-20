@@ -358,7 +358,9 @@ fn declared_paths() -> Vec<String> {
         let after = &rest[open + 1..];
         let Some(close) = after.find('"') else { break };
         let path = &after[..close];
-        if path.contains('{') && !paths.iter().any(|p| p == path) {
+        // A user is not one of the things a user owns: removing one is for the admin and
+        // refuses anyone else with 403, which `user_removal.rs` checks.
+        if path.contains('{') && path != "/users/{id}" && !paths.iter().any(|p| p == path) {
             paths.push(path.to_string());
         }
         rest = &after[close..];

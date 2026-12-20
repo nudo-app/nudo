@@ -616,6 +616,15 @@ pub(crate) enum UserAction {
     },
     /// List the users of the server, the admin first.
     Ls,
+    /// Remove a user, by name or by the end of their ID. Only the admin can, and it can't be
+    /// undone: their sessions are revoked, the shared projects they own pass to the oldest
+    /// other member and their private ones, the inbox included, go to the trash and are
+    /// purged later. What they wrote in shared projects stays.
+    Rm {
+        /// The user: their name, ignoring case, or the end of their ID as `nudo user ls`
+        /// shows it.
+        user: String,
+    },
 }
 
 #[derive(Args)]

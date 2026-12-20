@@ -11,7 +11,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use nudo_core::Error;
 use nudo_core::api::Device;
-use nudo_core::store::{Session, TokenHash, hash_token};
+use nudo_core::store::{Session, Store, TokenHash, hash_token};
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -126,19 +126,34 @@ impl AppState {
         self.write_unannounced(|store| {
             let session = store.find_session_of(user, reference)?;
             if store.revoke_session(session.id)? {
-                if let Some(revoked) = store.session(session.id)? {
-                    let mut cache = self.session_cache_mut();
-                    if let Some(cached) = cache.values_mut().find(|s| s.id == revoked.id) {
-                        *cached = revoked;
-                    }
-                }
+                self.sessions_revoked(store, &[session.id])?;
                 tracing::info!("revoked the device {:?}", session.device_name);
-                // No stream open is not an error.
-                let _ = self.revoked.send(session.id);
             }
             Ok(())
         })
         .await
+    }
+
+    /// Notes in the cache that the sessions `ids`, which the store has revoked, are revoked,
+    /// and ends their `/events` streams. Call it under the store lock, before it is released,
+    /// so a stream that opens concurrently either sees the revocation in the store or hears
+    /// of it.
+    ///
+    /// # Errors
+    ///
+    /// If the database cannot be read.
+    pub(crate) fn sessions_revoked(&self, store: &Store, ids: &[Uuid]) -> Result<(), Error> {
+        for &id in ids {
+            if let Some(revoked) = store.session(id)? {
+                let mut cache = self.session_cache_mut();
+                if let Some(cached) = cache.values_mut().find(|s| s.id == revoked.id) {
+                    *cached = revoked;
+                }
+            }
+            // No stream open is not an error.
+            let _ = self.revoked.send(id);
+        }
+        Ok(())
     }
 
     /// Notes in the cache the session a pairing created. Call it while the store is locked.

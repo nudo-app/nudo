@@ -12,8 +12,9 @@ use nudo_core::api::{CreateInvitation, Pairing, User};
 
 use crate::AppState;
 use crate::error::{ApiError, ApiResult};
-use crate::extract::{Actor, ApiJson};
+use crate::extract::{Actor, ApiJson, ApiPath};
 use crate::routes::server::require_admin;
+use crate::writes::Writer;
 
 /// The user of the session that asks. In open mode that is the admin.
 pub(crate) async fn me(
@@ -55,4 +56,18 @@ pub(crate) async fn invite_user(
             expires_at: invitation.expires_at,
         }),
     ))
+}
+
+/// Removes a user, for the admin only (403 `forbidden` for another user). 404 if the user
+/// does not exist or was removed already, 400 if the admin removes themself. Their sessions
+/// are revoked, the shared projects they owned pass to the oldest other member and the
+/// private ones go to the trash, and their name is free (see `Store::remove_user`). 204.
+pub(crate) async fn remove_user(
+    State(state): State<AppState>,
+    writer: Writer,
+    ApiPath(id): ApiPath<uuid::Uuid>,
+) -> ApiResult<StatusCode> {
+    require_admin(&state, writer.actor())?;
+    writer.remove_user(id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

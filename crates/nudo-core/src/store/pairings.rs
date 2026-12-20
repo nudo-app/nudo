@@ -59,6 +59,10 @@ impl Store {
     }
 
     /// Like [`Self::create_pairing`] for `user`: redeeming the code creates a session of theirs.
+    ///
+    /// # Errors
+    ///
+    /// Not found (a user) if `user` does not exist or was removed.
     pub fn create_pairing_for(
         &mut self,
         user: Uuid,
@@ -69,6 +73,15 @@ impl Store {
         let expires_at = now + TimeDelta::minutes(PAIRING_CODE_MINUTES);
         let code = random_code();
         let tx = self.tx()?;
+        // A removed user has no devices to add, and the code would give them a session.
+        let active: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND removed_at IS NULL)",
+            [user.to_string()],
+            |r| r.get(0),
+        )?;
+        if !active {
+            return Err(Error::not_found(crate::Entity::User, user));
+        }
         tx.execute(
             "DELETE FROM pairings WHERE used_at IS NOT NULL OR expires_at <= ?1",
             [now],
@@ -161,6 +174,15 @@ impl Store {
                 None => self.ensure_admin()?,
             }
         };
+        let active: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND removed_at IS NULL)",
+            [user.to_string()],
+            |r| r.get(0),
+        )?;
+        if !active {
+            // The code of a user who was removed since: burnt, and no session comes of it.
+            return Ok(None);
+        }
         let token = generate_token();
         let session = self.add_session_for(user, &device_name, &hash_token(&token), false)?;
         Ok(Some(PairedSession {

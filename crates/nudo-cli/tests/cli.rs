@@ -3762,6 +3762,33 @@ fn add_user(env: &Env, dir: &std::path::Path, name: &str) {
 }
 
 #[test]
+fn user_rm_removes_a_user_by_name_or_id_and_refuses_the_admin() {
+    let env = guarded();
+    let dir = env.path("here");
+    add_user(&env, &dir, "ana");
+    add_user(&env, &dir, "bob");
+    let ls = env.ok(&dir, &["user", "ls"]);
+    assert_eq!(ls.lines().count(), 3, "{ls}");
+
+    let text = env.ok(&dir, &["user", "rm", "ANA"]);
+    assert!(text.contains("ana"), "{text}");
+    let json = env.ok(&dir, &["user", "rm", "bob", "--json"]);
+    assert_eq!(
+        serde_json::from_str::<Value>(&json).unwrap()["user"]["name"],
+        "bob"
+    );
+    let ls = env.ok(&dir, &["user", "ls"]);
+    assert_eq!(ls.lines().count(), 1, "{ls}");
+
+    let err = env.fails(&dir, &["user", "rm", "ana"]);
+    assert!(err.contains("no user named"), "{err}");
+    let err = env.fails(&dir, &["user", "rm", "admin"]);
+    assert!(err.contains("themself"), "{err}");
+    // The name is free again.
+    env.ok(&dir, &["user", "invite", "ana"]);
+}
+
+#[test]
 fn project_share_unshare_and_members() {
     let env = guarded();
     let dir = env.path("here");

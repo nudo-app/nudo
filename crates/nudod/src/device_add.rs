@@ -138,7 +138,7 @@ fn qr(link: &str) -> Option<String> {
 
 /// Why the database could not be opened, in words: a locked one is usually a migration of
 /// the running server.
-fn open_failure(db: &std::path::Path, err: &nudo_core::Error) -> String {
+pub(crate) fn open_failure(db: &std::path::Path, err: &nudo_core::Error) -> String {
     if let nudo_core::Error::SchemaVersion { database, expected } = err {
         let older = database.is_none_or(|v| v < *expected);
         let advice = if older {

@@ -113,6 +113,18 @@ enum UserCommand {
     /// Like `device add`, it needs no session. The user exists once someone redeems the code
     /// within 24 hours; until then a new invitation for the same name replaces it.
     Add(AddUser),
+    /// Remove a user from the database, from the machine it is on, with no session. It can't
+    /// be undone: their sessions are revoked, the shared projects they own pass to the oldest
+    /// other member and their private ones go to the trash. It refuses to run while a server
+    /// answers on `--listen`, which would keep the sessions in memory: use `nudo user rm`
+    /// then, or stop the server first.
+    Rm(RemoveUser),
+}
+
+#[derive(ClapArgs)]
+pub(crate) struct RemoveUser {
+    /// The name of the user to remove.
+    pub(crate) name: String,
 }
 
 #[derive(ClapArgs)]
@@ -215,6 +227,9 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             ServerCommand::User {
                 command: UserCommand::Add(add),
             } => crate::device_add::user_add(&db, has_token, add, out),
+            ServerCommand::User {
+                command: UserCommand::Rm(rm),
+            } => crate::user_rm::user_rm(&db, rm, server_answers(&args.listen), out),
         };
     }
     if args.health_check {
@@ -525,6 +540,18 @@ fn listen_addr(listen: &str) -> Result<SocketAddr, Box<dyn std::error::Error>> {
         .trim()
         .parse()?;
     Ok(SocketAddr::new(ip, port.parse()?))
+}
+
+/// Whether a server answers on `listen`, as `--health-check` asks it. An address that can't
+/// be worked out counts as no server.
+fn server_answers(listen: &str) -> bool {
+    let Ok(mut addr) = listen_addr(listen) else {
+        return false;
+    };
+    if addr.ip().is_unspecified() {
+        addr.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
+    }
+    probe(addr, Duration::from_secs(1))
 }
 
 /// Asks the server at `addr` for `/health`. True if it answers 200 within `timeout`.

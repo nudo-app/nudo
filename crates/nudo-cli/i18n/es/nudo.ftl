@@ -185,6 +185,8 @@ cli-project-already-shared = { $user } ya es miembro de { $project }
 cli-project-unshared = { $user } ya no está en { $project }
 # `nudo projects`: the mark on a project with more than one member.
 cli-project-shared-mark = compartido
+# `nudo user rm`: `$user` is the user that was removed.
+cli-user-removed = Usuario { $user } eliminado: sus proyectos compartidos pasaron al miembro más antiguo y el resto se purgará
 # A user named on the command line (`nudo project share`) that the server does not have: `$name` is what was typed.
 cli-user-not-found = no hay ningún usuario llamado '{ $name }'
 # A fragment of an ID on the command line that fits several users: `$name` is what was typed.
