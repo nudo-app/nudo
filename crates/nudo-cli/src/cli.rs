@@ -841,6 +841,49 @@ mod tests {
         Cli::command().debug_assert();
     }
 
+    /// Every command that is not hidden, nested ones included, as the words
+    /// that follow `nudo` (`add`, `stage init`…).
+    fn command_paths(cmd: &clap::Command, prefix: &str, out: &mut Vec<String>) {
+        for sub in cmd.get_subcommands() {
+            if sub.is_hide_set() || sub.get_name() == "help" {
+                continue;
+            }
+            let path = if prefix.is_empty() {
+                sub.get_name().to_owned()
+            } else {
+                format!("{prefix} {}", sub.get_name())
+            };
+            command_paths(sub, &path, out);
+            out.push(path);
+        }
+    }
+
+    #[test]
+    fn cheat_sheet_covers_every_command() {
+        let doc = include_str!("../../../docs/cli.md");
+        let mut paths = Vec::new();
+        command_paths(&Cli::command(), "", &mut paths);
+        assert!(paths.len() > 30, "the walk found too few commands");
+        let missing: Vec<&str> = paths
+            .iter()
+            .filter(|path| {
+                // A top-level command needs its own `nudo <name>` example; a
+                // nested one may also appear after its parent's example
+                // ("also: remote rm …").
+                if path.contains(' ') {
+                    !doc.contains(path.as_str())
+                } else {
+                    !doc.contains(&format!("nudo {path}"))
+                }
+            })
+            .map(String::as_str)
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "docs/cli.md does not mention these commands: {missing:?}"
+        );
+    }
+
     fn comment_action(args: &[&str]) -> CommentAction {
         let mut argv = vec!["nudo", "comment"];
         argv.extend_from_slice(args);
