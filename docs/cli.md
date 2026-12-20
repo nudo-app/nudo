@@ -16,7 +16,7 @@ nudo undo ca7389                                 # mark it as not done again
 nudo edit ca7389 --due friday --notes "…"        # --title, --due, --no-due, --notes
 nudo edit ca7389 --parent 4f2e1b                 # make it a subtask; --no-parent moves it back to the top level
 nudo edit ca7389 --project api                   # move it, with its subtasks, to another project (name or id)
-nudo reorder ca7389 --before 4f2e1b              # place it right before (or --after) a sibling; J/K in the TUI
+nudo reorder ca7389 --before 4f2e1b              # place it right before (or --after) a sibling; j/k in the TUI
 nudo rm ca7389                                   # delete it with its subtasks (several ids at once work too)
 nudo search docker                               # every project, open and completed
 nudo search docker --here --open                 # this project's open tasks; also --done
@@ -38,10 +38,10 @@ nudo projects                                    # --paths: also their paths on 
 nudo projects rm api                             # delete a project with all its tasks and labels, on every machine
 nudo edit ca7389 -l "type/bug" --unlabel ui      # labels of this project, created on first use; also add -l
 nudo labels                                      # this project's labels with their open tasks
-nudo labels rename ui frontend                   # rename a label on every task that has it; also: labels color ui #ff8800, labels rm ui
+nudo labels rename ui frontend                   # rename a label on every task that has it; also: labels color ui ff8800, labels rm ui
 nudo stage ls                                    # this project's stages with their colours (`-p` for another project)
 nudo stage init                                  # add planning, ready, in-progress and on-review after the stages it has
-nudo stage add review                            # add a stage; also: stage edit review, stage rm review --to done, stage mv review --after ready
+nudo stage add review                            # add a stage; also: stage edit review, stage rm review --to ready, stage mv review --after ready
 ```
 
 ## Comments, notes, dependencies and links
