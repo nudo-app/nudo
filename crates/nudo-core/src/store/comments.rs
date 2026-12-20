@@ -12,7 +12,9 @@ use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use uuid::Uuid;
 
-use super::{Store, TaskSlot, check_text, clean_author, is_id_fragment, json_ids, single};
+use super::{
+    Store, TaskSlot, check_text, clean_author, is_id_fragment, json_ids, single, user_from_row,
+};
 use crate::model::{
     Comment, CommentId, CommentKind, MAX_COMMENT_CHARS, MAX_OPTION_CHARS, MAX_OPTIONS, NewComment,
     TaskId,
@@ -21,7 +23,7 @@ use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
 use crate::{Entity, Error, Rejection, Result, TextField};
 
 /// Qualified with `c.`, so queries select them `FROM comments c`.
-pub(super) const COMMENT_COLS: &str = "c.id, c.task_id, c.body_md, c.created_at, c.author, c.kind, c.options, c.reply_to, c.withdrawn_at";
+pub(super) const COMMENT_COLS: &str = "c.id, c.task_id, c.body_md, c.created_at, c.author, c.kind, c.options, c.reply_to, c.withdrawn_at, c.created_by";
 
 impl Store {
     /// Adds a note by `author` to a task that is not deleted: [`Self::add_comment`] for the
@@ -45,6 +47,17 @@ impl Store {
     /// A comment with options is a question, and a question moves its task to
     /// `needs-input`; a reply names a comment of the same task (ADR 0103).
     pub fn add_comment(&mut self, task: TaskId, new: &NewComment) -> Result<Comment> {
+        self.add_comment_by(task, new, None)
+    }
+
+    /// [`Self::add_comment`] for a comment written by the user `by`, if anyone: the server
+    /// records who wrote it in shared projects.
+    pub fn add_comment_by(
+        &mut self,
+        task: TaskId,
+        new: &NewComment,
+        by: Option<Uuid>,
+    ) -> Result<Comment> {
         let author = clean_author(&new.author)?;
         let body = clean_comment_body(&new.body_md)?;
         let options = clean_options(&new.options)?;
@@ -72,12 +85,14 @@ impl Store {
             options,
             reply_to: new.reply_to,
             withdrawn_at: None,
+            created_by: by,
         };
         self.immediate(|store| {
             let before = store.task(task)?.open_questions().len();
             store.conn.execute(
-                "INSERT INTO comments (id, task_id, body_md, author, created_at, kind, options, reply_to)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                "INSERT INTO comments (id, task_id, body_md, author, created_at, kind, options, reply_to,
+                                      created_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     comment.id,
                     comment.task_id,
@@ -87,6 +102,7 @@ impl Store {
                     comment.kind.as_str(),
                     serde_json::to_string(&comment.options).expect("strings serialize"),
                     comment.reply_to,
+                    comment.created_by.map(|user| user.to_string()),
                 ],
             )?;
             if comment.kind == CommentKind::Question {
@@ -302,6 +318,7 @@ pub(super) fn comment_from_row(r: &Row) -> rusqlite::Result<Comment> {
         })?,
         reply_to: r.get(7)?,
         withdrawn_at: r.get(8)?,
+        created_by: user_from_row(r, 9)?,
     })
 }
 

@@ -106,10 +106,11 @@ pub(crate) async fn complete_task(
     body: Option<ApiJson<Completion>>,
 ) -> ApiResult<Json<Task>> {
     let at = body.and_then(|ApiJson(c)| c.completed_at);
+    let actor = writer.actor();
     let task = writer
         .write_task(&reference, |store, id| match at {
-            Some(at) => store.complete_task_at(id, at),
-            None => store.complete_task(id),
+            Some(at) => store.complete_task_at_by(id, at, Some(actor)),
+            None => store.complete_task_by(id, Some(actor)),
         })
         .await?;
     Ok(Json(task))

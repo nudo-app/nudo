@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use super::{CommentId, Task, TaskId, short_id};
 
@@ -75,6 +76,10 @@ pub struct Comment {
     /// server's comments.
     #[serde(default)]
     pub withdrawn_at: Option<DateTime<Utc>>,
+    /// The user who wrote it; null for a comment nobody wrote through the server. Missing
+    /// from an older server's comments. `author` stays the name the client gave.
+    #[serde(default)]
+    pub created_by: Option<Uuid>,
 }
 
 impl Comment {
@@ -159,6 +164,7 @@ struct CommentWire<'a> {
     options: &'a [String],
     reply_to: &'a Option<CommentId>,
     withdrawn_at: &'a Option<DateTime<Utc>>,
+    created_by: &'a Option<Uuid>,
 }
 
 impl Serialize for Comment {
@@ -174,6 +180,7 @@ impl Serialize for Comment {
             options: &self.options,
             reply_to: &self.reply_to,
             withdrawn_at: &self.withdrawn_at,
+            created_by: &self.created_by,
         }
         .serialize(serializer)
     }

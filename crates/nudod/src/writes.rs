@@ -167,7 +167,7 @@ impl Writer {
                         .as_deref()
                         .map(|reply| comment_id(store, actor, reply))
                         .transpose()?;
-                    let comment = store.add_comment(
+                    let comment = store.add_comment_by(
                         id,
                         &NewComment {
                             body_md: body.body_md.clone(),
@@ -176,6 +176,7 @@ impl Writer {
                             options: body.options.clone(),
                             reply_to,
                         },
+                        Some(actor),
                     )?;
                     Ok((comment, store.task(id)?))
                 },
@@ -287,7 +288,7 @@ impl Writer {
                         Err(err) => return Err(err),
                     }
                 }
-                store.create_task(new)
+                store.create_task_by(new, Some(actor))
             },
             |added| {
                 added.created.then(|| Event::TaskCreated {

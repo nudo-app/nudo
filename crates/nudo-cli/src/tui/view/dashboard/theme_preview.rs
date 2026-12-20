@@ -136,6 +136,8 @@ fn task(n: u128, title: String, due: Option<NaiveDate>) -> Task {
         stage: None,
         completed_from: None,
         stage_entered_at: None,
+        created_by: None,
+        completed_by: None,
         id: TaskId::from_uuid(Uuid::from_u128(n)),
         project_id: ProjectId::from_uuid(Uuid::from_u128(1000)),
         parent_id: None,

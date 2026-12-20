@@ -198,7 +198,7 @@ void main() {
         body.add(utf8.encode(taskEvent('task_created', session: other)));
         async.elapse(Duration.zero);
         expect(events.map(describe), ['changed', 'created:000010']);
-      }, policy: const EventsPolicy(maxLineBytes: 600));
+      }, policy: const EventsPolicy(maxLineBytes: 800));
     });
 
     test('a stream that closes is opened again after 3 s, with a reload', () {

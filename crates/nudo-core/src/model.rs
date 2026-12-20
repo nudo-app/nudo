@@ -3,6 +3,7 @@ use std::fmt;
 
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 mod comment;
 mod dependencies;
@@ -260,6 +261,14 @@ pub struct Task {
     /// tasks.
     #[serde(default)]
     pub stage_entered_at: Option<DateTime<Utc>>,
+    /// The user who created it, null for a task nobody created through the server (one
+    /// that came from a forge sync). Missing from an older server's tasks.
+    #[serde(default)]
+    pub created_by: Option<Uuid>,
+    /// The user who completed it; null while it is open, and for a completion nobody made
+    /// through the server. Cleared when it is reopened. Missing from an older server's tasks.
+    #[serde(default)]
+    pub completed_by: Option<Uuid>,
     pub completed_at: Option<DateTime<Utc>>,
     pub position: f64,
     pub created_at: DateTime<Utc>,
@@ -322,6 +331,8 @@ struct TaskWire<'a> {
     stage: &'a Option<StageId>,
     completed_from: &'a Option<StageId>,
     stage_entered_at: &'a Option<DateTime<Utc>>,
+    created_by: &'a Option<Uuid>,
+    completed_by: &'a Option<Uuid>,
     completed_at: &'a Option<DateTime<Utc>>,
     position: f64,
     created_at: &'a DateTime<Utc>,
@@ -350,6 +361,8 @@ impl Serialize for Task {
             stage: &self.stage,
             completed_from: &self.completed_from,
             stage_entered_at: &self.stage_entered_at,
+            created_by: &self.created_by,
+            completed_by: &self.completed_by,
             completed_at: &self.completed_at,
             position: self.position,
             created_at: &self.created_at,
@@ -715,6 +728,8 @@ mod tests {
             stage: None,
             completed_from: None,
             stage_entered_at: None,
+            created_by: None,
+            completed_by: None,
             id: TaskId::from_uuid(Uuid::from_u128(1)),
             project_id: ProjectId::from_uuid(Uuid::from_u128(2)),
             parent_id: Some(TaskId::from_uuid(Uuid::from_u128(3))),
@@ -784,6 +799,16 @@ mod tests {
     }
 
     #[test]
+    fn an_older_servers_task_has_no_authors() {
+        let mut json = serde_json::to_value(fixed_task()).unwrap();
+        let object = json.as_object_mut().unwrap();
+        object.remove("created_by");
+        object.remove("completed_by");
+        let task: Task = serde_json::from_value(json).unwrap();
+        assert_eq!((task.created_by, task.completed_by), (None, None));
+    }
+
+    #[test]
     fn a_task_keeps_its_wire_form() {
         let task = fixed_task();
         let json = serde_json::to_value(&task).unwrap();
@@ -802,6 +827,8 @@ mod tests {
                 "stage": null,
                 "completed_from": null,
                 "stage_entered_at": null,
+                "created_by": null,
+                "completed_by": null,
                 "completed_at": "2026-11-09T07:15:00Z",
                 "position": 1.5,
                 "created_at": "2026-11-08T10:00:00Z",
@@ -825,6 +852,7 @@ mod tests {
                     "options": [],
                     "reply_to": null,
                     "withdrawn_at": null,
+                    "created_by": null,
                 }],
                 "links": [{
                     "id": "00000000-0000-0000-0000-000000000006",
@@ -1035,6 +1063,8 @@ mod tests {
             stage: None,
             completed_from: None,
             stage_entered_at: None,
+            created_by: None,
+            completed_by: None,
             id: TaskId::now_v7(),
             project_id: ProjectId::now_v7(),
             parent_id: None,
