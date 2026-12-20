@@ -4,11 +4,12 @@
 use std::collections::BTreeSet;
 
 use nudo_core::api::{
-    AddComment, AddDependency, AddLink, CompletionHistory, CompletionSlot, CompletionsQuery,
-    CreateInvitation, CreatePairing, Device, EditComment, ErrorBody, Event, EventEnvelope, Health,
-    LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
-    ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
-    ResolveRequest, SearchQuery, SetStages, UpdateLabel, User,
+    AddComment, AddDependency, AddLink, AddMember, CompletionHistory, CompletionSlot,
+    CompletionsQuery, CreateInvitation, CreatePairing, Device, EditComment, ErrorBody, Event,
+    EventEnvelope, Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest,
+    PairRequest, Paired, Pairing, ProjectMember, ProjectPathsQuery, ProjectsQuery,
+    RekeyProjectRequest, RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
+    SetStages, UpdateLabel, User,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -40,6 +41,7 @@ const WIRE_FILES: &[&str] = &[
 /// Wire types with no fields to default: unit enums, and newtypes such as an ID.
 const FIELDLESS: &[&str] = &[
     "ProjectKind",
+    "Role",
     "StatusFilter",
     "DueFilter",
     "TaskId",
@@ -144,6 +146,10 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<PairRequest>(json!({ "code": "ABCD-EFGH" })),
         from_json::<CreateInvitation>(json!({ "name": "ana" })),
         from_json::<User>(json!({ "id": id, "name": "ana" })),
+        from_json::<AddMember>(json!({ "user_id": id })),
+        from_json::<ProjectMember>(
+            json!({ "user_id": id, "name": "ana", "role": "editor", "added_at": time }),
+        ),
         from_json::<Paired>(json!({ "token": "nudo_x", "device": "phone" })),
         from_json::<Device>(json!({ "id": id, "device_name": "phone", "created_at": time })),
         from_query::<LinkQuery>("url=https%3A%2F%2Fgithub.com%2Fo%2Fr%2Fissues%2F1"),

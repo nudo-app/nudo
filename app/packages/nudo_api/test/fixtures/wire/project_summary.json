@@ -8,6 +8,8 @@
     "name": "nudo",
     "open_tasks": 4,
     "overdue_tasks": 1,
+    "role": "owner",
+    "shared": false,
     "stages": [
       {
         "blink": false,

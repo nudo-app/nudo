@@ -207,6 +207,8 @@ mod tests {
             updated_at: Utc::now(),
             archived_at: None,
             stages: Vec::new(),
+            role: nudo_core::model::Role::Owner,
+            shared: false,
         }
     }
 

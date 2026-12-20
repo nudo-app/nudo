@@ -20,6 +20,8 @@ pub enum Entity {
     ProjectPath,
     /// A task's dependency on another task.
     Dependency,
+    /// A user of the instance.
+    User,
 }
 
 impl Entity {
@@ -34,6 +36,7 @@ impl Entity {
             Self::Label => "label",
             Self::ProjectPath => "project_path",
             Self::Dependency => "dependency",
+            Self::User => "user",
         }
     }
 }
@@ -240,6 +243,15 @@ pub enum Error {
     #[error("a project named '{name}' already has key '{key}' (it has no path on this machine)")]
     ProjectExists { key: String, name: String },
 
+    /// The user who would receive a project already reaches one with its key; projects are
+    /// never merged (ADR 0012).
+    #[error("the user already has a project with key '{key}'")]
+    KeyTaken { key: String },
+
+    /// The user can reach what they asked for, but what they asked is only for another role.
+    #[error("{0}")]
+    Forbidden(String),
+
     /// Another label of the project already has the name, ignoring ASCII case; labels are
     /// never merged (ADR 0144).
     #[error("a label named '{name}' already exists in this project")]
@@ -383,6 +395,8 @@ impl Error {
             Self::NestedProject { .. } => "nested_project",
             Self::PathTaken { .. } => "path_taken",
             Self::ProjectExists { .. } => "project_exists",
+            Self::KeyTaken { .. } => "key_taken",
+            Self::Forbidden(_) => "forbidden",
             Self::LabelExists { .. } => "label_exists",
             Self::UserNameTaken { .. } => "name_taken",
             Self::DependencyCycle { .. } => "dependency_cycle",
@@ -728,6 +742,7 @@ mod tests {
             (Entity::Label, "label"),
             (Entity::ProjectPath, "project_path"),
             (Entity::Dependency, "dependency"),
+            (Entity::User, "user"),
         ];
         for (entity, name) in names {
             assert_eq!(entity.as_str(), name);

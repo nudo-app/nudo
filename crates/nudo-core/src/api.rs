@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::model::{
-    Comment, CommentKind, Project, ProjectId, Rgb, StageDef, StageId, Task, TaskId,
+    Comment, CommentKind, Project, ProjectId, Rgb, Role, StageDef, StageId, Task, TaskId,
 };
 use crate::project::ProjectIdentity;
 
@@ -97,7 +97,14 @@ pub struct Health {
 /// - 21: `GET /me`, `GET /users` and `POST /users/invitations` (an admin invites a user with
 ///   a code that works for 24 hours), and `POST /pair` takes a `device_name` for the first
 ///   device of an invited user (ADR 2026-12-20, users join an instance by invitation).
-pub const API_VERSION: u32 = 21;
+/// - 22: a project has a `role` (what the user who asks is on it) and `shared`, and
+///   `GET`/`POST /projects/{id}/members` and `DELETE /projects/{id}/members/{user}` list,
+///   add and remove its members.
+pub const API_VERSION: u32 = 22;
+
+/// The API level that project members need: a server below it has no
+/// `/projects/{id}/members`, so `nudo project share`, `unshare` and `members` refuse it.
+pub const API_VERSION_MEMBERS: u32 = 22;
 
 /// The API level that users need: a server below it has no `GET /me`, `GET /users` or
 /// `POST /users/invitations`, so `nudo user` refuses it.
@@ -266,6 +273,30 @@ pub struct PairRequest {
 pub struct CreateInvitation {
     /// What the user will be called once they redeem the code.
     pub name: String,
+}
+
+/// An element of the answer of `GET /projects/{id}/members`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct ProjectMember {
+    pub user_id: Uuid,
+    pub name: String,
+    pub role: Role,
+    pub added_at: DateTime<Utc>,
+}
+
+/// Body of `POST /projects/{id}/members`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct AddMember {
+    pub user_id: Uuid,
+    /// What the user will be on the project. Only `editor`: a project has one owner.
+    #[serde(default = "editor")]
+    pub role: Role,
+}
+
+const fn editor() -> Role {
+    Role::Editor
 }
 
 /// Answer of `GET /me` and an element of the answer of `GET /users`.
@@ -713,6 +744,8 @@ mod tests {
             updated_at: Utc::now(),
             archived_at: None,
             stages: Vec::new(),
+            role: Role::Owner,
+            shared: false,
         }
     }
 

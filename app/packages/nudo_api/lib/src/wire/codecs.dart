@@ -17,6 +17,7 @@ final Map<String, WireCodec> wireCodecs = {
     toJson: (value) => (value as AddDependency).toJson(),
   ),
   'AddLink': (fromJson: AddLink.fromJson, toJson: (value) => (value as AddLink).toJson()),
+  'AddMember': (fromJson: AddMember.fromJson, toJson: (value) => (value as AddMember).toJson()),
   'Comment': (fromJson: Comment.fromJson, toJson: (value) => (value as Comment).toJson()),
   'Completion': (fromJson: Completion.fromJson, toJson: (value) => (value as Completion).toJson()),
   'CreateInvitation': (
@@ -52,6 +53,10 @@ final Map<String, WireCodec> wireCodecs = {
   'Paired': (fromJson: Paired.fromJson, toJson: (value) => (value as Paired).toJson()),
   'Pairing': (fromJson: Pairing.fromJson, toJson: (value) => (value as Pairing).toJson()),
   'Project': (fromJson: Project.fromJson, toJson: (value) => (value as Project).toJson()),
+  'ProjectMember': (
+    fromJson: ProjectMember.fromJson,
+    toJson: (value) => (value as ProjectMember).toJson(),
+  ),
   'ProjectSummary': (
     fromJson: ProjectSummary.fromJson,
     toJson: (value) => (value as ProjectSummary).toJson(),

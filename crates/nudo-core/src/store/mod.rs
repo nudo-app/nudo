@@ -17,6 +17,7 @@ pub use self::access::Role;
 pub use self::events::{Cursor, EVENT_LOG_MAX_AGE, EVENT_LOG_MAX_ROWS, InvalidCursor, ReplayPage};
 pub use self::labels::LabelEdit;
 pub use self::links::Linked;
+pub use self::members::MemberChange;
 pub use self::pairings::{NewPairing, PairedSession};
 pub use self::sessions::{
     ENV_TOKEN_DEVICE, MAX_DEVICE_NAME_CHARS, Session, TOKEN_PREFIX, TokenHash, generate_token,
@@ -39,6 +40,7 @@ mod ids;
 mod labels;
 mod link_sync;
 mod links;
+mod members;
 mod notes;
 mod pairings;
 mod paths;

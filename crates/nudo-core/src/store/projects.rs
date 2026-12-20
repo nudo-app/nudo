@@ -7,11 +7,15 @@ use uuid::Uuid;
 use super::sessions::ensure_admin_in;
 use super::stages::{all_project_stages, project_stages, resolved};
 use super::{INBOX_KEY, Store, check_text, conversion_error};
-use crate::model::{MAX_PROJECT_NAME_CHARS, Project, ProjectId, ProjectKind, ProjectSummary};
+use crate::model::{MAX_PROJECT_NAME_CHARS, Project, ProjectId, ProjectKind, ProjectSummary, Role};
 use crate::text::forbidden_in_line;
 use crate::{Entity, Error, Result, TextField};
 
-const PROJECT_COLS: &str = "id, key, name, kind, created_at, updated_at, archived_at";
+// `shared` counts the members of the project in a subquery whose `id`, which
+// `project_members` has no column for, is the one of the project the query is about, with or
+// without an alias.
+const PROJECT_COLS: &str = "id, key, name, kind, created_at, updated_at, archived_at,
+    (SELECT count(*) > 1 FROM project_members m WHERE m.project_id = id) AS shared";
 
 impl Store {
     /// The inbox, for tasks without a project. Created on first use.
@@ -70,8 +74,13 @@ impl Store {
         let mut stmt = self.conn.prepare(&list_projects_sql())?;
         let viewer = viewer.map(|user| user.to_string());
         let rows = stmt.query_map(params![today, viewer], |r| {
+            let mut project = project_from_row(r)?;
+            let role: Option<String> = r.get("role")?;
+            if let Some(role) = role.as_deref().and_then(Role::parse) {
+                project.role = role;
+            }
             Ok(ProjectSummary {
-                project: project_from_row(r)?,
+                project,
                 open_tasks: r.get("open_tasks")?,
                 overdue_tasks: r.get("overdue_tasks")?,
             })
@@ -175,7 +184,9 @@ fn list_projects_sql() -> String {
                     (SELECT max(t.updated_at) FROM tasks t
                      WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_activity,
                     (SELECT max(t.completed_at) FROM tasks t
-                     WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_completed
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_completed,
+                    (SELECT role FROM project_members
+                     WHERE project_id = p.id AND user_id = ?2) AS role
              FROM projects p
              WHERE archived_at IS NULL
                AND (?2 IS NULL OR p.id IN (SELECT project_id FROM project_members WHERE user_id = ?2))
@@ -232,6 +243,9 @@ fn project_from_row(r: &Row) -> rusqlite::Result<Project> {
         updated_at: r.get(5)?,
         archived_at: r.get(6)?,
         stages: Vec::new(),
+        // The role is the viewer's, which only the queries that have one fill in.
+        role: Role::default(),
+        shared: r.get(7)?,
     })
 }
 

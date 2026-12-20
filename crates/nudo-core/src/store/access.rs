@@ -10,34 +10,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
 use super::Store;
+pub use crate::model::Role;
 use crate::model::{CommentId, LabelId, ProjectId, TaskId};
 use crate::{Entity, Error, Result};
-
-/// What a user is on a project. An `Editor` reads and writes its tasks, comments, labels,
-/// links and dependencies; an `Owner` also renames, rekeys, changes the stages of, deletes
-/// and shares it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Role {
-    Editor,
-    Owner,
-}
-
-impl Role {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Editor => "editor",
-            Self::Owner => "owner",
-        }
-    }
-
-    fn parse(text: &str) -> Result<Self> {
-        match text {
-            "editor" => Ok(Self::Editor),
-            "owner" => Ok(Self::Owner),
-            other => Err(Error::Corrupt(format!("role {other:?} is not known"))),
-        }
-    }
-}
 
 /// SQL, to follow `<column> IN`, for the ids of the projects that the user bound to `?n`
 /// can reach.
@@ -55,9 +30,14 @@ pub(super) fn role_in(conn: &Connection, user: Uuid, project: ProjectId) -> Resu
         )
         .optional()?;
     match role {
-        Some(role) => Role::parse(&role),
+        Some(role) => parse_role(&role),
         None => Err(Error::not_found(Entity::Project, project)),
     }
+}
+
+/// The role stored as `text`.
+pub(super) fn parse_role(text: &str) -> Result<Role> {
+    Role::parse(text).ok_or_else(|| Error::Corrupt(format!("role {text:?} is not known")))
 }
 
 impl Store {
@@ -72,7 +52,7 @@ impl Store {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         rows.into_iter()
-            .map(|(project, role)| Ok((project, Role::parse(&role)?)))
+            .map(|(project, role)| Ok((project, parse_role(&role)?)))
             .collect()
     }
 

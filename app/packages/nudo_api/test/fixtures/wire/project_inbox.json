@@ -6,6 +6,8 @@
     "key": "github:github.com/o/nudo",
     "kind": "inbox",
     "name": "nudo",
+    "role": "owner",
+    "shared": false,
     "stages": [
       {
         "blink": false,
