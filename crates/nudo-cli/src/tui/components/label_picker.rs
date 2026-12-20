@@ -37,15 +37,37 @@ impl LabelChange {
     }
 }
 
+/// How many of the tasks the picker is for had a label when it opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Had {
+    None,
+    Some,
+    All,
+}
+
+impl Had {
+    /// `count` of `total` tasks have it.
+    fn of(count: usize, total: usize) -> Self {
+        match count {
+            0 => Self::None,
+            n if n >= total => Self::All,
+            _ => Self::Some,
+        }
+    }
+}
+
 /// A label the picker lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Choice {
     name: String,
     /// `None` for a label created here, whose color the server picks once it is saved.
     color: Option<Rgb>,
-    /// Whether the task had it when the picker opened.
-    had: bool,
+    /// Whether the tasks had it when the picker opened.
+    had: Had,
     checked: bool,
+    /// Left as it is on the tasks that have it, and not put on the others: only for a label
+    /// that some of the tasks had, until it is toggled.
+    partial: bool,
 }
 
 /// What the picker chooses labels for.
@@ -53,11 +75,26 @@ struct Choice {
 pub enum LabelPurpose {
     /// The labels of a task, which `enter` saves.
     Task(TaskId),
+    /// The labels of the tasks of a marked range, which `enter` saves on each. The tasks
+    /// are in [`LabelPicker::tasks`].
+    Tasks,
     /// The labels the list is filtered by, which only change what the screen shows.
     Filter,
     /// The labels of a task being added, which `enter` hands back to the new-task input:
     /// nothing is written, and a label created here exists once the task is saved.
     Draft,
+}
+
+impl Choice {
+    /// What `space` does: checks or unchecks it, and for a label that only some tasks had,
+    /// goes round partial, checked and unchecked.
+    fn cycle(&mut self) {
+        match (self.had, self.checked, self.partial) {
+            (Had::Some, false, true) => (self.checked, self.partial) = (true, false),
+            (Had::Some, false, false) => (self.checked, self.partial) = (false, true),
+            _ => self.checked = !self.checked,
+        }
+    }
 }
 
 /// A row of the popup: a label, or the one that creates a label of the name typed.
@@ -72,6 +109,8 @@ enum Row {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LabelPicker {
     purpose: LabelPurpose,
+    /// The tasks of a [`LabelPurpose::Tasks`] picker, in list order; empty otherwise.
+    tasks: Vec<TaskId>,
     title: String,
     choices: Vec<Choice>,
     query: String,
@@ -92,27 +131,49 @@ impl LabelPicker {
     /// task has (`has`, matched ignoring ASCII case, as the server does) checked, nothing
     /// typed and nothing selected until an arrow selects a row.
     pub fn new(task: TaskId, title: String, labels: Vec<(String, Rgb)>, has: &[String]) -> Self {
-        Self::with_purpose(LabelPurpose::Task(task), title, labels, has)
+        Self::with_purpose(LabelPurpose::Task(task), title, labels, 1, |name| {
+            usize::from(has.iter().any(|h| h.eq_ignore_ascii_case(name)))
+        })
+    }
+
+    /// A picker of the labels of the `tasks` of a range together, over `labels`. `count` says
+    /// how many of the tasks have each label (matched ignoring ASCII case): one that only
+    /// some have starts partial, shown with a dash, and changes nothing until it is toggled.
+    pub fn many(
+        tasks: Vec<TaskId>,
+        title: String,
+        labels: Vec<(String, Rgb)>,
+        count: impl Fn(&str) -> usize,
+    ) -> Self {
+        let total = tasks.len();
+        let mut picker = Self::with_purpose(LabelPurpose::Tasks, title, labels, total, count);
+        picker.tasks = tasks;
+        picker
     }
 
     /// A picker of the labels to filter the list by, over `labels`, with those of the
     /// `active` filter checked.
     pub fn filter(labels: Vec<(String, Rgb)>, active: &[String]) -> Self {
-        Self::with_purpose(LabelPurpose::Filter, String::new(), labels, active)
+        Self::with_purpose(LabelPurpose::Filter, String::new(), labels, 1, |name| {
+            usize::from(active.iter().any(|a| a.eq_ignore_ascii_case(name)))
+        })
     }
 
     /// A picker of the labels of a task being added, titled with the prompt's `title`, over
     /// `labels`, with those `chosen` checked. A chosen name that is not among them was
     /// created in an earlier visit: it is listed too, without a color.
     pub fn draft(title: String, labels: Vec<(String, Rgb)>, chosen: &[String]) -> Self {
-        let mut picker = Self::with_purpose(LabelPurpose::Draft, title, labels, chosen);
+        let mut picker = Self::with_purpose(LabelPurpose::Draft, title, labels, 1, |name| {
+            usize::from(chosen.iter().any(|c| c.eq_ignore_ascii_case(name)))
+        });
         for name in chosen {
             if !picker.choices.iter().any(|c| c.name == *name) {
                 picker.choices.push(Choice {
                     name: name.clone(),
                     color: None,
-                    had: false,
+                    had: Had::None,
                     checked: true,
+                    partial: false,
                 });
             }
         }
@@ -123,22 +184,25 @@ impl LabelPicker {
         purpose: LabelPurpose,
         title: String,
         labels: Vec<(String, Rgb)>,
-        has: &[String],
+        total: usize,
+        count: impl Fn(&str) -> usize,
     ) -> Self {
         let choices = labels
             .into_iter()
             .map(|(name, color)| {
-                let had = has.iter().any(|h| h.eq_ignore_ascii_case(&name));
+                let had = Had::of(count(&name), total);
                 Choice {
                     name,
                     color: Some(color),
                     had,
-                    checked: had,
+                    checked: had == Had::All,
+                    partial: had == Had::Some,
                 }
             })
             .collect();
         Self {
             purpose,
+            tasks: Vec::new(),
             title,
             choices,
             query: String::new(),
@@ -154,6 +218,11 @@ impl LabelPicker {
         self.purpose
     }
 
+    /// The tasks of a picker of a range, in list order.
+    pub fn tasks(&self) -> &[TaskId] {
+        &self.tasks
+    }
+
     /// The names of the labels checked, in the order they are listed.
     pub fn checked(&self) -> Vec<String> {
         self.choices
@@ -166,7 +235,8 @@ impl LabelPicker {
     /// Whether the key would write: `enter` saves a task's labels, while a filter only
     /// changes what the screen shows.
     pub fn may_write(&self, key: KeyEvent) -> bool {
-        key.code == KeyCode::Enter && matches!(self.purpose, LabelPurpose::Task(_))
+        key.code == KeyCode::Enter
+            && matches!(self.purpose, LabelPurpose::Task(_) | LabelPurpose::Tasks)
     }
 
     #[cfg(test)]
@@ -183,19 +253,21 @@ impl LabelPicker {
             .map(|row| match row {
                 Row::Label(i) => {
                     let choice = &self.choices[i];
-                    format!(
-                        "[{}] {}",
-                        if choice.checked { 'x' } else { ' ' },
-                        choice.name
-                    )
+                    let mark = match (choice.checked, choice.partial) {
+                        (true, _) => 'x',
+                        (false, true) => '-',
+                        (false, false) => ' ',
+                    };
+                    format!("[{mark}] {}", choice.name)
                 }
                 Row::Create => format!("+ {}", self.query.trim()),
             })
             .collect()
     }
 
-    /// The labels to put on and to take off, from what is checked now and what the task
-    /// had.
+    /// The labels to put on and to take off, from what is checked now and what the tasks
+    /// had: a label is put on when checked and not all had it, and taken off when unchecked
+    /// and any had it. A partial one changes nothing.
     pub fn change(&self) -> LabelChange {
         let names = |keep: fn(&Choice) -> bool| {
             self.choices
@@ -205,8 +277,8 @@ impl LabelPicker {
                 .collect()
         };
         LabelChange {
-            add: names(|c| c.checked && !c.had),
-            remove: names(|c| c.had && !c.checked),
+            add: names(|c| c.checked && c.had != Had::All),
+            remove: names(|c| !c.checked && !c.partial && c.had != Had::None),
         }
     }
 
@@ -355,14 +427,15 @@ impl LabelPicker {
     /// shows every label again, with the new one selected.
     fn toggle(&mut self, row: Row) {
         match row {
-            Row::Label(i) => self.choices[i].checked = !self.choices[i].checked,
+            Row::Label(i) => self.choices[i].cycle(),
             Row::Create => {
                 let name = self.query.trim().to_string();
                 self.choices.push(Choice {
                     name,
                     color: None,
-                    had: false,
+                    had: Had::None,
                     checked: true,
+                    partial: false,
                 });
                 self.query.clear();
                 self.selected = self.choices.len() - 1;
@@ -439,7 +512,9 @@ impl LabelPicker {
         if rows.is_empty() && list.height > 0 {
             let empty = match self.purpose {
                 _ if !self.query.is_empty() => fl!("tui-picker-no-match"),
-                LabelPurpose::Task(_) | LabelPurpose::Draft => fl!("tui-labels-none"),
+                LabelPurpose::Task(_) | LabelPurpose::Tasks | LabelPurpose::Draft => {
+                    fl!("tui-labels-none")
+                }
                 LabelPurpose::Filter => fl!("tui-label-filter-none"),
             };
             Paragraph::new(Line::styled(truncate(&empty, room), theme.dim()))
@@ -480,7 +555,7 @@ impl LabelPicker {
     /// whether `space` toggles.
     fn texts(&self, toggles: bool) -> (String, Option<String>, String) {
         match self.purpose {
-            LabelPurpose::Task(_) | LabelPurpose::Draft => (
+            LabelPurpose::Task(_) | LabelPurpose::Tasks | LabelPurpose::Draft => (
                 fl!("tui-labels-heading"),
                 Some(self.title.clone()),
                 match (self.purpose, toggles) {
@@ -508,7 +583,11 @@ impl LabelPicker {
         match row {
             Row::Label(i) => {
                 let choice = &self.choices[i];
-                let check = if choice.checked { "✓ " } else { "  " };
+                let check = match (choice.checked, choice.partial) {
+                    (true, _) => "✓ ",
+                    (false, true) => "– ",
+                    (false, false) => "  ",
+                };
                 let (bg, fg) = choice
                     .color
                     .map_or_else(|| theme.plain_label_pill(), |c| theme.label_pill(c));
@@ -574,6 +653,69 @@ mod tests {
             add: names(add),
             remove: names(remove),
         }
+    }
+
+    /// A picker of labels `a`, `b`, `c` and `d` for three tasks: `a` on all of them, `b` on
+    /// two, `c` on one and `d` on none.
+    fn many_picker() -> LabelPicker {
+        let labels = ["a", "b", "c", "d"]
+            .map(|n| (n.to_string(), Rgb::new(0xd9, 0x3f, 0x0b)))
+            .to_vec();
+        let tasks = vec![TaskId::now_v7(), TaskId::now_v7(), TaskId::now_v7()];
+        let count = |name: &str| match name {
+            "a" => 3,
+            "b" => 2,
+            "c" => 1,
+            _ => 0,
+        };
+        LabelPicker::many(tasks, "3 tasks".into(), labels, count)
+    }
+
+    #[test]
+    fn a_label_only_some_tasks_have_is_partial_and_changes_nothing() {
+        let picker = many_picker();
+        assert_eq!(picker.shown(), ["[x] a", "[-] b", "[-] c", "[ ] d"]);
+        assert_eq!(picker.purpose(), LabelPurpose::Tasks);
+        assert_eq!(picker.tasks().len(), 3);
+        assert_eq!(picker.change(), LabelChange::default());
+    }
+
+    #[test]
+    fn space_cycles_a_partial_label_through_checked_and_unchecked() {
+        let mut picker = many_picker();
+        press(&mut picker, KeyCode::Down);
+        press(&mut picker, KeyCode::Down);
+        let at = |picker: &LabelPicker| picker.shown()[1].clone();
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            seen.push((at(&picker), picker.change()));
+            press(&mut picker, KeyCode::Char(' '));
+        }
+        assert_eq!(
+            seen,
+            [
+                ("[-] b".to_string(), change(&[], &[])),
+                ("[x] b".to_string(), change(&["b"], &[])),
+                ("[ ] b".to_string(), change(&[], &["b"])),
+                ("[-] b".to_string(), change(&[], &[])),
+            ]
+        );
+    }
+
+    #[test]
+    fn labels_that_all_or_none_have_toggle_as_for_one_task() {
+        let mut picker = many_picker();
+        // Unchecking the one all have takes it off; checking the one none has puts it on.
+        press(&mut picker, KeyCode::Down);
+        press(&mut picker, KeyCode::Char(' '));
+        press(&mut picker, KeyCode::End);
+        press(&mut picker, KeyCode::Char(' '));
+        assert_eq!(picker.change(), change(&["d"], &["a"]));
+        // Back as they were, nothing changes.
+        press(&mut picker, KeyCode::Char(' '));
+        press(&mut picker, KeyCode::Home);
+        press(&mut picker, KeyCode::Char(' '));
+        assert_eq!(picker.change(), LabelChange::default());
     }
 
     /// A hint of the catalog as the popup's foot draws it, a wide gap for each `·`.

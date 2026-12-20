@@ -16,6 +16,7 @@ use nudo_core::model::{
 use super::comments::{delete_comment, edit_comment};
 use super::dependencies::{add_dependency, remove_dependency};
 use super::label_choices::{ask_labels, ask_project_labels};
+use super::{label_edits, many};
 use crate::client::Client;
 use crate::error::{Error, Result};
 use crate::tui::shared::effect::{DueChange, DueTime, Effect};
@@ -105,6 +106,16 @@ pub enum Feedback {
     DependencyAdded,
     DependencyRemoved,
     LabelsSaved,
+    /// Labels were put on or taken off this many tasks, in one go.
+    LabelsSavedMany(usize),
+    /// A range was given a stage, in one go: this many to `open`, this many back to
+    /// `needs-input`, and this many with no stage any more, leaving `skipped` as they were.
+    StageSetMany {
+        opened: usize,
+        held: usize,
+        cleared: usize,
+        skipped: usize,
+    },
     /// The label of this name was taken off the task, and nothing else changed.
     LabelRemoved(String),
     /// Moved to the project of this name.
@@ -158,7 +169,8 @@ pub struct ConfirmDelete {
 /// The labels of a task's project, to choose the task's among them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LabelChoices {
-    pub task: TaskId,
+    /// The tasks the labels are for: one, or those of a range, in list order.
+    pub tasks: Vec<TaskId>,
     /// Every label of the project, in the server's order (by name), with its color.
     pub labels: Vec<(String, Rgb)>,
 }
@@ -232,8 +244,8 @@ impl Effect {
                 name,
                 before,
             } => reparent(client, id, parent, name, before),
-            Self::MoveMany { tasks, to } => super::many::move_many(client, tasks, &to),
-            Self::AskLabels { id, project } => ask_labels(client, id, project),
+            Self::MoveMany { tasks, to } => many::move_many(client, tasks, &to),
+            Self::AskLabels { ids, project } => ask_labels(client, ids, project),
             Self::AskProjectLabels { project } => ask_project_labels(client, project),
             Self::SetLabels {
                 id,
@@ -241,6 +253,10 @@ impl Effect {
                 remove,
                 before,
             } => set_labels(client, id, add, remove, before),
+            Self::SetLabelsMany { tasks, add, remove } => {
+                many::set_labels_many(client, tasks, &add, &remove)
+            }
+            Self::SetStageMany { tasks, skipped } => many::set_stage_many(client, tasks, skipped),
             Self::EditTask {
                 id,
                 title,
@@ -256,12 +272,9 @@ impl Effect {
                 before,
             ),
             Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title),
-            Self::AskDeleteTasks { ids } => {
-                let name = ids.len().to_string();
-                ask_delete(client, Deleting::Tasks(ids), name)
-            }
+            Self::AskDeleteTasks { ids } => ask_delete_tasks(client, ids),
             Self::Delete(id) => delete(client, id),
-            Self::DeleteMany(ids) => super::many::delete_many(client, ids),
+            Self::DeleteMany(ids) => many::delete_many(client, ids),
             Self::AddComment {
                 id,
                 author,
@@ -280,10 +293,8 @@ impl Effect {
             Self::Undo { entry, last } => revert(client, entry, last),
             Self::RenameProject(id, name) => rename_project(client, id, name),
             Self::SetStages { project, set } => set_stages(client, project, &set),
-            Self::UpdateLabel { id, name, patch } => {
-                super::label_edits::update(client, id, name, &patch)
-            }
-            Self::DeleteLabel { id, name } => super::label_edits::delete(client, id, name),
+            Self::UpdateLabel { id, name, patch } => label_edits::update(client, id, name, &patch),
+            Self::DeleteLabel { id, name } => label_edits::delete(client, id, name),
             Self::AskDeleteProject { id, name } => ask_delete(client, Deleting::Project(id), name),
             Self::DeleteProject { id, name } => delete_project(client, id, name),
             Self::SaveSetting { key, value } => super::settings::save_setting(key, &value),
@@ -302,7 +313,7 @@ fn set_title(client: &Client, id: TaskId, title: String) -> Result<EffectResult>
     Ok(EffectResult::default())
 }
 
-fn set_stage(
+pub(super) fn set_stage(
     client: &Client,
     id: TaskId,
     stage: Option<StageId>,
@@ -444,7 +455,7 @@ pub(in crate::tui) fn ensure_reparented(asked: Option<TaskId>, task: &Task) -> R
     }
 }
 
-fn set_labels(
+pub(super) fn set_labels(
     client: &Client,
     id: TaskId,
     add: Vec<String>,
@@ -624,6 +635,11 @@ fn edit(client: &Client, id: TaskId, set: impl FnOnce(&mut TaskPatch)) -> Result
 /// tasks that go with it. They are counted on the server, as only part of the completed
 /// ones are loaded here. A task is always asked about; a project with no task just goes, as
 /// there is nothing to lose.
+fn ask_delete_tasks(client: &Client, ids: Vec<TaskId>) -> Result<EffectResult> {
+    let name = ids.len().to_string();
+    ask_delete(client, Deleting::Tasks(ids), name)
+}
+
 fn ask_delete(client: &Client, what: Deleting, name: String) -> Result<EffectResult> {
     let (open, completed) = super::many::counted(client, &what)?;
     if let Deleting::Project(id) = what

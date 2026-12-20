@@ -4,11 +4,9 @@
 use std::time::Instant;
 
 use nudo_core::api::Anchor;
-use nudo_core::model::{LinkKind, LinkState, ProjectId, StageId, Task, TaskId};
-use nudo_core::remote::item_reference;
+use nudo_core::model::{ProjectId, StageId, Task, TaskId};
 
 use super::{Selected, marked};
-use crate::i18n::stage_label;
 use crate::tui::app::drafts::DraftKey;
 use crate::tui::app::{
     AddDraft, AddPlace, App, CompletedFilter, Focus, Input, InputKind, Modal, Row, SectionKey, View,
@@ -26,10 +24,12 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
     // Spelled out, the variants of most arms would not fit a line.
     use Action::*;
     let Selected { row, task } = selected;
-    // The range lives while the keys that grow it, `m` and `del` follow one another: any other
-    // action ends it, and `esc` only that.
-    if !matches!(action, SelectDown | SelectUp | Move | Delete)
-        && app.clear_marked()
+    // The range lives while the keys that grow it, `m`, `del`, `l` and `o` follow one another:
+    // any other action ends it, and `esc` only that.
+    if !matches!(
+        action,
+        SelectDown | SelectUp | Move | Delete | EditLabels | ToggleOpen
+    ) && app.clear_marked()
         && action == Back
     {
         return None;
@@ -52,6 +52,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             open_view(app, action)
         }
         ToggleDone => toggle_done(app, row, task),
+        ToggleOpen if !app.marked().is_empty() => marked::toggle_open(app),
         ToggleOpen => toggle_open(app, row, task),
         Fold => {
             fold(app, row, task);
@@ -75,8 +76,9 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             start_depend(app, task?);
             None
         }
+        EditLabels if !app.marked().is_empty() => marked::edit_labels(app),
         EditLabels => task.map(|task| Effect::AskLabels {
-            id: task.id,
+            ids: vec![task.id],
             project: task.project_id,
         }),
         FilterLabels => {
@@ -185,34 +187,10 @@ fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Ef
         (Some(Row::Section { .. }), _) | (_, None) => return None,
         (_, Some(task)) => task,
     };
-    let mut issue = None;
-    let stage = match task.stage {
-        _ if task.is_completed() => {
-            app.set_status(fl!("tui-error-open-completed"), true);
-            return None;
-        }
-        None if !task.open_questions().is_empty() => Some(StageId::NEEDS_INPUT),
-        None => Some(StageId::OPEN),
-        Some(StageId::OPEN | StageId::NEEDS_INPUT) => None,
-        Some(StageId::READY) => {
-            issue = task
-                .links
-                .iter()
-                .find(|l| {
-                    l.kind == LinkKind::Issue
-                        && matches!(l.state, LinkState::Open | LinkState::Unknown)
-                })
-                .map(|l| item_reference(l).unwrap_or_else(|| l.url.clone()));
-            Some(StageId::OPEN)
-        }
-        Some(other) => {
-            app.set_status(
-                fl!(
-                    "tui-error-open-in-stage",
-                    stage = stage_label(other, app.data().stage_def(task.project_id, other))
-                ),
-                true,
-            );
+    let (stage, issue) = match marked::open_target(app, &task) {
+        Ok(target) => target,
+        Err(why) => {
+            app.set_status(why, true);
             return None;
         }
     };

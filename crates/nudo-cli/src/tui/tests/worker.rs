@@ -1994,7 +1994,19 @@ fn all_effects() -> Vec<Effect> {
                 name: None,
             },
         },
-        Effect::AskLabels { id, project },
+        Effect::AskLabels {
+            ids: vec![id],
+            project,
+        },
+        Effect::SetLabelsMany {
+            tasks: vec![(id, None)],
+            add: vec!["x".into()],
+            remove: Vec::new(),
+        },
+        Effect::SetStageMany {
+            tasks: vec![(id, None)],
+            skipped: 0,
+        },
         Effect::AskProjectLabels { project: None },
         Effect::SetLabels {
             id,
@@ -2103,6 +2115,8 @@ fn all_effects() -> Vec<Effect> {
             | Effect::AskLabels { .. }
             | Effect::AskProjectLabels { .. }
             | Effect::SetLabels { .. }
+            | Effect::SetLabelsMany { .. }
+            | Effect::SetStageMany { .. }
             | Effect::EditTask { .. }
             | Effect::AskDeleteTask { .. }
             | Effect::AskDeleteTasks { .. }

@@ -22,7 +22,7 @@ fn shift(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::SHIFT)
 }
 
-fn shift_down(app: &mut App) {
+pub(super) fn shift_down(app: &mut App) {
     assert_eq!(app.handle_key(shift(KeyCode::Down)), None);
 }
 
@@ -31,7 +31,7 @@ fn shift_up(app: &mut App) {
 }
 
 /// `nudo` with four top-level tasks due next week, `alpha` to `delta` from the top of the list.
-fn flat() -> (Fixture, [TaskId; 4]) {
+pub(super) fn flat() -> (Fixture, [TaskId; 4]) {
     let mut f = fixture();
     let mut tasks: Vec<Task> = (f.app.data().tasks().iter())
         .filter(|t| t.project_id != f.nudo)

@@ -100,6 +100,13 @@ pub enum Effect {
         /// goes back to `open`: the footer names it, and the write goes ahead.
         issue: Option<String>,
     },
+    /// Sets the stage of each task of a range, in list order, which stops at the first that
+    /// fails. `u` does not undo it: `o` does. `skipped` tasks were left as they were, and the
+    /// footer says so.
+    SetStageMany {
+        tasks: Vec<(TaskId, Option<StageId>)>,
+        skipped: usize,
+    },
     /// `None` clears the date, and the time with it.
     SetDue {
         id: TaskId,
@@ -144,9 +151,10 @@ pub enum Effect {
         tasks: Vec<(TaskId, Option<Task>)>,
         to: MoveTo,
     },
-    /// Lists the labels of the task's project, to choose the task's.
+    /// Lists the labels of the project of the tasks, to choose theirs: one task, or the
+    /// tasks of a range, in list order.
     AskLabels {
-        id: TaskId,
+        ids: Vec<TaskId>,
         project: ProjectId,
     },
     /// Lists the labels of a project, with how many open tasks carry each, for the buttons
@@ -162,6 +170,15 @@ pub enum Effect {
         remove: Vec<String>,
         /// The task as the app had it, as for `SetDone`.
         before: Option<Task>,
+    },
+    /// Puts the labels `add` on each task of a range and takes `remove` off, by name, in
+    /// list order, leaving their other labels as they are. It stops at the first that fails.
+    /// `u` takes back what was done at once ([`Undo::Many`]).
+    SetLabelsMany {
+        /// Each task with the task as the app had it, as for `SetDone`.
+        tasks: Vec<(TaskId, Option<Task>)>,
+        add: Vec<String>,
+        remove: Vec<String>,
     },
     /// What a task edited in its own row of the list changed, in one write:
     /// only what differs from the task is set.
@@ -321,10 +338,12 @@ impl Effect {
             | Self::RestartLocalServer => false,
             Self::SetDone { .. }
             | Self::SetLabels { .. }
+            | Self::SetLabelsMany { .. }
             | Self::EditTask { .. }
             | Self::Add { .. }
             | Self::SetTitle(..)
             | Self::SetStage { .. }
+            | Self::SetStageMany { .. }
             | Self::SetDue { .. }
             | Self::SetNotes { .. }
             | Self::Move { .. }

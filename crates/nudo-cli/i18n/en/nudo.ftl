@@ -1194,6 +1194,18 @@ tui-task-moved = Moved to { $project }
 tui-selection-count = { $count } tasks selected · m move · del delete · esc clear
 # Footer notice after moving a range of tasks; `$count` is how many.
 tui-tasks-moved-many = Moved { $count } tasks
+# Subtitle of the label picker opened over a range of marked tasks; `$count` is how many.
+tui-labels-title-many = { $count } tasks
+# Footer notice after saving labels on a range of marked tasks; `$count` is how many.
+tui-labels-saved-many = Labels saved on { $count } tasks
+# Footer notice after `o` hands a range of tasks to agents; `$count` is how many.
+tui-stage-open-set-many = { $count } handed to agents (open)
+# Footer notice after `o` on a range sends tasks back to needs-input because they have open questions; `$count` is how many.
+tui-stage-needs-input-set-many = { $count } back in needs-input: they have open questions
+# Footer notice after `o` takes a range of tasks back from agents; `$count` is how many.
+tui-stage-open-cleared-many = { $count } taken back from agents
+# Footer notice after `o` on a range left tasks out (completed, or in another stage); `$count` is how many.
+tui-stage-skipped-many = { $count } left as they were
 # Footer notice after making a task a subtask; `$parent` is the parent's title, in quotes.
 tui-task-nested = Now a subtask of “{ $parent }”
 # Footer notice after making a subtask a top-level task.
