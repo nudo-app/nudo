@@ -12,6 +12,7 @@ const MIGRATIONS_DIR: &str = "crates/nudo-core/migrations";
 const MIGRATIONS: &[(&str, &str)] = &[
     ("V1__init.sql", "c7db424a03d0d16b"),
     ("V2__events.sql", "4dc19e3c25ae2d91"),
+    ("V3__multi_user.sql", "89853d7fea2668d9"),
 ];
 
 /// FNV-1a, 64 bits, in hex, of `bytes` without `\r`, so that a checkout with CRLF line

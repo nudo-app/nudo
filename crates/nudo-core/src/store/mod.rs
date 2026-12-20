@@ -460,6 +460,127 @@ mod tests {
         );
     }
 
+    /// A database as V2 left it, migrated by the current schema.
+    fn v2_database() -> rusqlite::Connection {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        Store::configure(&mut conn).unwrap();
+        super::embedded::migrations::runner()
+            .set_target(refinery::Target::Version(2))
+            .run(&mut conn)
+            .unwrap();
+        conn
+    }
+
+    #[test]
+    fn v3_gives_every_project_to_the_admin() {
+        let mut conn = v2_database();
+        conn.execute_batch(
+            "INSERT INTO users (id, name, is_admin, created_at)
+                 VALUES ('0192a000-0000-7000-8000-000000000001', 'boss', 1, '2026-01-01T00:00:00Z');
+             INSERT INTO projects (id, key, name, kind, created_at, updated_at) VALUES
+                 ('p1', 'github.com/a/b', 'b', 'git', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z'),
+                 ('p2', '/work/c', 'c', 'dir', '2026-03-01T00:00:00Z', '2026-03-01T00:00:00Z'),
+                 ('p3', 'inbox', 'Inbox', 'inbox', '2026-04-01T00:00:00Z', '2026-04-01T00:00:00Z');
+             INSERT INTO project_paths (machine, path, project_id) VALUES ('m', '/work/b', 'p1');
+             INSERT INTO project_keys (key, project_id) VALUES ('github.com/a/old', 'p1');
+             INSERT INTO project_remotes (source, project_id) VALUES ('forge/a/b', 'p1');
+             INSERT INTO tasks (id, project_id, title, position, created_at, updated_at)
+                 VALUES ('t1', 'p1', 'a task', 1.0, '2026-02-02T00:00:00Z', '2026-02-02T00:00:00Z');",
+        )
+        .unwrap();
+        super::embedded::migrations::runner()
+            .run(&mut conn)
+            .unwrap();
+
+        let admin = "0192a000-0000-7000-8000-000000000001";
+        let owners: Vec<(String, String)> = conn
+            .prepare("SELECT id, owner_id FROM projects ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(owners.len(), 3);
+        assert!(owners.iter().all(|(_, owner)| owner == admin));
+        let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(
+            one("SELECT user_id FROM project_paths WHERE project_id = 'p1'"),
+            admin
+        );
+        assert_eq!(
+            one("SELECT owner_id FROM project_keys WHERE project_id = 'p1'"),
+            admin
+        );
+        assert_eq!(one("SELECT project_id FROM project_remotes"), "p1");
+        assert_eq!(one("SELECT project_id FROM tasks"), "p1");
+        let members: Vec<(String, String, String, String)> = conn
+            .prepare("SELECT project_id, user_id, role, added_at FROM project_members ORDER BY project_id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            members,
+            [
+                ("p1", "2026-02-01T00:00:00Z"),
+                ("p2", "2026-03-01T00:00:00Z"),
+                ("p3", "2026-04-01T00:00:00Z"),
+            ]
+            .map(|(p, at)| (p.into(), admin.into(), "owner".into(), at.into()))
+        );
+        let users: i64 = conn
+            .query_row("SELECT count(*) FROM users", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(users, 1);
+        let violations: i64 = conn
+            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(violations, 0);
+    }
+
+    #[test]
+    fn v3_creates_the_admin_of_an_empty_database() {
+        let mut conn = v2_database();
+        super::embedded::migrations::runner()
+            .run(&mut conn)
+            .unwrap();
+        let (name, is_admin, id): (String, bool, String) = conn
+            .query_row("SELECT name, is_admin, id FROM users", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!((name.as_str(), is_admin), ("admin", true));
+        let id: uuid::Uuid = id.parse().unwrap();
+        assert_eq!(id.get_version_num(), 7);
+        let violations: i64 = conn
+            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(violations, 0);
+    }
+
+    #[test]
+    fn a_new_project_is_owned_and_has_its_owner_as_a_member() {
+        let mut store = Store::open_in_memory().unwrap();
+        let inbox = store.inbox().unwrap();
+        assert_eq!(store.inbox().unwrap().id, inbox.id);
+        let rows: i64 = store
+            .conn
+            .query_row(
+                "SELECT count(*) FROM projects p
+                 JOIN project_members m ON m.project_id = p.id AND m.user_id = p.owner_id
+                 WHERE m.role = 'owner'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(rows, 1);
+    }
+
     #[test]
     fn open_existing_neither_creates_nor_migrates() {
         let dir = tempfile::tempdir().unwrap();
@@ -484,7 +605,7 @@ mod tests {
         let Err(Error::SchemaVersion { database, .. }) = Store::open_existing(&path) else {
             panic!("an older database was expected to be refused");
         };
-        assert_eq!(database, Some(1));
+        assert_eq!(database, Some(2));
 
         conn.execute(
             "INSERT INTO refinery_schema_history VALUES (9999, 'future', '2026-01-01T00:00:00Z', '1')",

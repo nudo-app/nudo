@@ -384,8 +384,9 @@ fn set_key_and_name(conn: &Connection, id: ProjectId, key: &str, name: &str) -> 
 /// Skips no-op updates so that resolving a known project doesn't count as a change for backups.
 fn upsert_path(conn: &Connection, machine: &str, path: &str, project_id: ProjectId) -> Result<()> {
     conn.execute(
-        "INSERT INTO project_paths (machine, path, project_id) VALUES (?1, ?2, ?3)
-         ON CONFLICT (machine, path) DO UPDATE SET project_id = excluded.project_id
+        "INSERT INTO project_paths (user_id, machine, path, project_id)
+         VALUES ((SELECT owner_id FROM projects WHERE id = ?3), ?1, ?2, ?3)
+         ON CONFLICT (user_id, machine, path) DO UPDATE SET project_id = excluded.project_id
          WHERE project_paths.project_id IS NOT excluded.project_id",
         params![machine, path, project_id],
     )?;
@@ -561,8 +562,9 @@ fn record_path_and_aliases(
     for key in identity_keys(identity) {
         // Its own key is not an alias, and a key of another project stays with it.
         conn.execute(
-            "INSERT OR IGNORE INTO project_keys (key, project_id)
-             SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM projects WHERE key = ?1)",
+            "INSERT OR IGNORE INTO project_keys (owner_id, key, project_id)
+             SELECT owner_id, ?1, id FROM projects
+             WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM projects WHERE key = ?1)",
             params![key, project],
         )?;
     }
@@ -574,7 +576,8 @@ fn record_path_and_aliases(
 fn keep_old_key_as_alias(conn: &Connection, project: &Project) -> Result<()> {
     if project.kind == ProjectKind::Git && !is_path_key(&project.key) {
         conn.execute(
-            "INSERT OR IGNORE INTO project_keys (key, project_id) VALUES (?1, ?2)",
+            "INSERT OR IGNORE INTO project_keys (owner_id, key, project_id)
+             SELECT owner_id, ?1, id FROM projects WHERE id = ?2",
             params![project.key, project.id],
         )?;
     }
