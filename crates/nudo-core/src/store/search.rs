@@ -1,5 +1,7 @@
 //! Full-text search over task titles and notes, and search by task ID.
 
+use uuid::Uuid;
+
 use super::attach_details;
 use super::{
     SqlArgs, Store, TASK_COL_COUNT, TASK_COLS, is_id_fragment, task_conditions, task_from_row,
@@ -26,7 +28,26 @@ impl Store {
     /// that is a task ID, or a prefix of a short ID (see [`crate::model::short_id`]), also
     /// returns that task, ahead of the text matches.
     pub fn search(&self, query: &str, filter: &TaskFilter) -> Result<Vec<SearchHit>> {
-        let mut hits = self.search_by_id(query, filter)?;
+        self.search_scoped(None, query, filter)
+    }
+
+    /// Like [`Self::search`], over the tasks of the projects `user` can reach.
+    pub fn search_for(
+        &self,
+        user: Uuid,
+        query: &str,
+        filter: &TaskFilter,
+    ) -> Result<Vec<SearchHit>> {
+        self.search_scoped(Some(user), query, filter)
+    }
+
+    fn search_scoped(
+        &self,
+        viewer: Option<Uuid>,
+        query: &str,
+        filter: &TaskFilter,
+    ) -> Result<Vec<SearchHit>> {
+        let mut hits = self.search_by_id(viewer, query, filter)?;
         // Quote each word so user input is never parsed as FTS5 syntax (`C++`, `-x`, `"`).
         let query = query
             .split_whitespace()
@@ -37,7 +58,7 @@ impl Store {
             return Ok(Vec::new());
         }
         let mut args: SqlArgs = vec![Box::new(query)];
-        let conditions = task_conditions(filter, &mut args)?;
+        let conditions = task_conditions(filter, viewer, &mut args)?;
         // `highlight` changes a column only if it matched.
         let mut sql = format!(
             "SELECT {TASK_COLS},
@@ -71,14 +92,19 @@ impl Store {
 
     /// Tasks matching the filter whose full ID is `query`, or whose short ID starts with
     /// it; nothing if `query` doesn't look like an ID (as in [`Self::find_task`]).
-    fn search_by_id(&self, query: &str, filter: &TaskFilter) -> Result<Vec<SearchHit>> {
+    fn search_by_id(
+        &self,
+        viewer: Option<Uuid>,
+        query: &str,
+        filter: &TaskFilter,
+    ) -> Result<Vec<SearchHit>> {
         let fragment = query.trim().to_lowercase();
         if !is_id_fragment(&fragment) {
             return Ok(Vec::new());
         }
         // Only hex digits and `-` get here, so `LIKE` sees no `%` or `_` from the user.
         let mut args: SqlArgs = vec![Box::new(fragment)];
-        let conditions = task_conditions(filter, &mut args)?;
+        let conditions = task_conditions(filter, viewer, &mut args)?;
         let mut sql = format!(
             "SELECT {TASK_COLS}, NULL FROM tasks t
              WHERE (t.id = ?1 OR substr(t.id, -{SHORT_ID_LEN}) LIKE ?1 || '%') AND {conditions}

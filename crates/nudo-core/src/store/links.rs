@@ -10,8 +10,9 @@ use std::collections::HashMap;
 
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use uuid::Uuid;
 
-use super::resolve::project_by_any_key;
+use super::paths::project_by_any_key;
 use super::{Store, TaskSlot, is_id_fragment, json_ids, single};
 use crate::api::AddLink;
 use crate::model::{LinkId, MAX_LINK_NAME_CHARS, ProjectId, Task, TaskId, TaskLink};
@@ -135,16 +136,39 @@ impl Store {
     /// item is found by the identity derived from the URL, so any form of it finds the
     /// links.
     pub fn tasks_for_url(&self, url: &str, service: Option<&str>) -> Result<Vec<Task>> {
+        self.tasks_for_url_scoped(None, url, service)
+    }
+
+    /// Like [`Self::tasks_for_url`], among the tasks of the projects `user` can reach.
+    pub fn tasks_for_url_for(
+        &self,
+        user: Uuid,
+        url: &str,
+        service: Option<&str>,
+    ) -> Result<Vec<Task>> {
+        self.tasks_for_url_scoped(Some(user), url, service)
+    }
+
+    fn tasks_for_url_scoped(
+        &self,
+        viewer: Option<Uuid>,
+        url: &str,
+        service: Option<&str>,
+    ) -> Result<Vec<Task>> {
         let item = parse_item_url(url, service)?;
-        let mut stmt = self.conn.prepare(
-            "SELECT task_id FROM task_links
-             WHERE source = ?1 AND kind = ?2 AND remote_id = ?3 AND detached_at IS NULL
-             ORDER BY created_at, id",
-        )?;
+        let viewer = viewer.map(|user| user.to_string());
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT k.task_id FROM task_links k JOIN tasks t ON t.id = k.task_id
+             WHERE k.source = ?1 AND k.kind = ?2 AND k.remote_id = ?3 AND k.detached_at IS NULL
+               AND (?4 IS NULL OR t.project_id IN {})
+             ORDER BY k.created_at, k.id",
+            super::access::accessible_sql(4)
+        ))?;
         let holders = stmt
-            .query_map(params![item.source, item.kind, item.remote_id], |r| {
-                r.get::<_, TaskId>(0)
-            })?
+            .query_map(
+                params![item.source, item.kind, item.remote_id, viewer],
+                |r| r.get::<_, TaskId>(0),
+            )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         holders.into_iter().map(|id| self.task(id)).collect()
     }
@@ -206,7 +230,17 @@ fn register_source(
     if item.is_web() {
         return Ok(());
     }
-    let own = asked || project_by_any_key(conn, item.repo_key())?.is_some_and(|p| p.id == project);
+    // The keys are the owner's: whoever links a task, the project's own key decides.
+    let owner: String = conn.query_row(
+        "SELECT owner_id FROM projects WHERE id = ?1",
+        params![project],
+        |r| r.get(0),
+    )?;
+    let owner: Uuid = owner
+        .parse()
+        .map_err(|_| Error::Corrupt(format!("user id {owner:?} is not a UUID")))?;
+    let own =
+        asked || project_by_any_key(conn, owner, item.repo_key())?.is_some_and(|p| p.id == project);
     if own {
         // `source` is the key: a source already registered keeps its project.
         conn.execute(

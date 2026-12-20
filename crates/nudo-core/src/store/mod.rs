@@ -4,7 +4,7 @@
 //! [`Store`] is one type with one `impl` block per aggregate: project resolution and
 //! paths in `resolve`, projects in `projects`, tasks in `tasks`, labels in `labels`,
 //! comments in `comments` and the questions among them in `questions`, pairing codes in `pairings`, remote links in `links` and their sync state rule in `link_sync`, search in `search`, users and sessions in
-//! `sessions`, the stages of a project in `stages` and the purge in `purge`. `ids` writes and reads ids and colors in SQLite.
+//! `sessions`, who can reach what in `access`, the stages of a project in `stages` and the purge in `purge`. `ids` writes and reads ids and colors in SQLite.
 //! This module opens the database and holds what they share.
 
 use std::fmt::Write;
@@ -13,6 +13,7 @@ use std::path::Path;
 use chrono::NaiveDate;
 use rusqlite::{Connection, OpenFlags, Row, TransactionBehavior};
 
+pub use self::access::Role;
 pub use self::events::{Cursor, EVENT_LOG_MAX_AGE, EVENT_LOG_MAX_ROWS, InvalidCursor, ReplayPage};
 pub use self::labels::LabelEdit;
 pub use self::links::Linked;
@@ -29,6 +30,7 @@ use crate::model::{
 use crate::text::forbidden_in_line;
 use crate::{Entity, Error, Result, TextField};
 
+mod access;
 mod comments;
 mod completions;
 mod dependencies;
@@ -39,6 +41,7 @@ mod link_sync;
 mod links;
 mod notes;
 mod pairings;
+mod paths;
 mod projects;
 mod purge;
 mod questions;
@@ -46,6 +49,7 @@ mod resolve;
 mod search;
 mod sessions;
 mod stages;
+mod task_queries;
 mod tasks;
 mod tx;
 
@@ -267,9 +271,21 @@ fn clean_author(author: &str) -> Result<&str> {
 }
 
 /// SQL conditions (after `WHERE`, on `tasks t`) for a task filter, `limit` aside. Their
-/// arguments are appended to `args`, numbered after the ones already there.
-fn task_conditions(filter: &TaskFilter, args: &mut SqlArgs) -> Result<String> {
+/// arguments are appended to `args`, numbered after the ones already there. With a `viewer`,
+/// only the tasks of the projects that user can reach.
+fn task_conditions(
+    filter: &TaskFilter,
+    viewer: Option<uuid::Uuid>,
+    args: &mut SqlArgs,
+) -> Result<String> {
     let mut sql = String::from("t.deleted_at IS NULL");
+    if let Some(viewer) = viewer {
+        args.push(Box::new(viewer.to_string()));
+        sql += &format!(
+            " AND t.project_id IN {}",
+            access::accessible_sql(args.len())
+        );
+    }
     if let Some(project_id) = filter.project_id {
         args.push(Box::new(project_id));
         sql += &format!(" AND t.project_id = ?{}", args.len());

@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use uuid::Uuid;
 
 use super::{Store, TaskSlot, check_text, clean_author, is_id_fragment, json_ids, single};
 use crate::model::{
@@ -114,16 +115,31 @@ impl Store {
     /// The comment whose full ID is `reference`, or whose ID starts or ends with it, as
     /// [`Self::find_task`] finds tasks. Comments of deleted tasks are not found.
     pub fn find_comment(&self, reference: &str) -> Result<Comment> {
+        self.find_comment_scoped(None, reference)
+    }
+
+    /// Like [`Self::find_comment`], among the comments of the projects `user` can reach.
+    pub fn find_comment_for(&self, user: Uuid, reference: &str) -> Result<Comment> {
+        self.find_comment_scoped(Some(user), reference)
+    }
+
+    fn find_comment_scoped(&self, viewer: Option<Uuid>, reference: &str) -> Result<Comment> {
         let fragment = reference.trim().to_lowercase();
+        let viewer = viewer.map(|user| user.to_string());
+        // `?2` is the viewer, or null for nobody in particular.
+        let scope = format!(
+            " AND (?2 IS NULL OR t.project_id IN {})",
+            super::access::accessible_sql(2)
+        );
         if let Ok(id) = fragment.parse::<CommentId>() {
             return self
                 .conn
                 .query_row(
                     &format!(
                         "SELECT {COMMENT_COLS} FROM comments c JOIN tasks t ON t.id = c.task_id
-                         WHERE c.id = ?1 AND t.deleted_at IS NULL"
+                         WHERE c.id = ?1 AND t.deleted_at IS NULL{scope}"
                     ),
-                    params![id],
+                    params![id, viewer],
                     comment_from_row,
                 )
                 .optional()?
@@ -135,11 +151,11 @@ impl Store {
         // Only hex digits and `-` get here, so `LIKE` sees no `%` or `_` from the user.
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {COMMENT_COLS} FROM comments c JOIN tasks t ON t.id = c.task_id
-             WHERE t.deleted_at IS NULL AND (c.id LIKE ?1 || '%' OR c.id LIKE '%' || ?1)
+             WHERE t.deleted_at IS NULL AND (c.id LIKE ?1 || '%' OR c.id LIKE '%' || ?1){scope}
              LIMIT 2"
         ))?;
         let found = stmt
-            .query_map(params![fragment], comment_from_row)?
+            .query_map(params![fragment, viewer], comment_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         single(found, Entity::Comment, &fragment)
     }
