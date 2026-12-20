@@ -2,6 +2,24 @@
 
 The English copy of the release notes the TUI shows (`w`). A test keeps it identical to them; see [docs/release.md](docs/release.md).
 
+## v0.4.3
+
+**The CLI wears your theme**
+
+`nudo ls`, `search`, `standup`, `show` and the other listings use the colours of your TUI theme, with tables, symbols and Markdown notes, and every write confirms with ✓. Piped, with `NO_COLOR` or with `--json`, the output does not change. `nudo config` no longer prints your token.
+
+**Mark several tasks at once**
+
+`shift+↑` and `shift+↓` (or a click with a modifier key) mark a range of tasks; `m` moves them all, and `del` deletes them with one question and one undo.
+
+**A project for a new folder**
+
+Opening `nudo` in a folder that is in no project asks whether to create one there, as `nudo init` does.
+
+**`nudo watch` picks up where it left off**
+
+`nudo watch --json --since <cursor>` carries on after the last event it printed, without losing any.
+
 ## v0.4.2
 
 **The side panel creates the project**

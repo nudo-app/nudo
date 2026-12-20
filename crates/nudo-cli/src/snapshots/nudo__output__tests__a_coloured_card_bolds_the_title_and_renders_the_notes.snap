@@ -1,0 +1,13 @@
+---
+source: crates/nudo-cli/src/output.rs
+expression: visible(&detail)
+---
+○ ␛[2mabc123␛[0m ␛[1mfix it␛[0m␛[2m ≡␛[0m ␛[2m|␛[0m ␛[2m2026-10-07␛[0m
+␛[2mid␛[0m       00000000-0000-0000-0000-000000abc123
+␛[2mproject␛[0m  foo
+␛[2mdue␛[0m      2026-10-07
+
+Some ␛[1mbold␛[0m and ␛[38;2;177;185;249mcode␛[0m.
+
+␛[90m• ␛[0mone
+␛[90m• ␛[0mtwo

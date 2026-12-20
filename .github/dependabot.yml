@@ -9,8 +9,18 @@ updates:
     groups:
       cargo:
         patterns: ["*"]
+    ignore:
+      # tokio, mio, tempfile and the other dependencies use windows-sys 0.61; moving
+      # nudo-cli alone would build two copies on Windows. Raise it with them, by hand.
+      # Dependabot counts 0.61 -> 0.62 as a minor update, so both kinds are ignored.
+      - dependency-name: windows-sys
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
+    # dist generates release.yml from dist-workspace.toml and its plan fails when they
+    # disagree: raise those pins in [dist.github-action-commits] and run `dist generate`.
+    exclude-paths:
+      - .github/workflows/release.yml
     schedule:
       interval: weekly
     cooldown:

@@ -55,7 +55,11 @@ fn main() -> ExitCode {
             // The report consumes the error, so read the code first.
             let code = err.exit_code();
             // A report that cannot be written must not change the exit code.
-            let _ = writeln!(io::stderr().lock(), "{}", Report::from(err).render(json));
+            // The config may be what failed, so the style takes its theme only if it loads.
+            let config = if json { None } else { Config::load().ok() };
+            let style = Style::detect_stderr(config.as_ref(), json);
+            let text = Report::from(err).render(json, &style);
+            let _ = writeln!(io::stderr().lock(), "{text}");
             ExitCode::from(code)
         }
     }
@@ -133,13 +137,15 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         ..Default::default()
     };
     match &cli.command {
-        Some(Command::Stop) => commands::stop(config, client, cli.json),
+        Some(Command::Stop) => commands::stop(config, client, cli.json, &ctx.style),
         Some(Command::Config(args)) => commands::config::run(args, config, client, cli.json),
         Some(Command::Theme(args)) => commands::theme::run(args, config, cli.json),
         Some(Command::Skill(args)) => commands::skill::run(args, cli.json),
-        Some(Command::Upgrade(args)) => commands::upgrade::run(args, config, client, cli.json),
+        Some(Command::Upgrade(args)) => {
+            commands::upgrade::run(args, config, client, cli.json, &ctx.style)
+        }
         Some(Command::Uninstall(args)) => commands::uninstall::run(args, config, client, cli.json),
-        Some(Command::Login(args)) => commands::login::run(args, config, cli.json),
+        Some(Command::Login(args)) => commands::login::run(args, config, cli.json, &ctx.style),
         // In a terminal, no command opens the TUI; otherwise (pipes, scripts, --json) list.
         None if !cli.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() => {
             tui(&TuiArgs::default())

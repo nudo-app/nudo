@@ -69,7 +69,7 @@ impl Ctx<'_> {
                     Some(reference) => comment_error(err, reference),
                     None => err,
                 })?;
-        self.emit(&comment, || {
+        self.confirmed(&comment, || {
             output::comment_added(&comment, &task, &self.style)
         })
     }
@@ -79,7 +79,7 @@ impl Ctx<'_> {
             .client
             .edit_comment(reference, body)
             .map_err(|err| comment_error(err, reference))?;
-        self.emit(&comment, || {
+        self.confirmed(&comment, || {
             crate::output::comments::comment_edited(&comment, &self.style)
         })
     }
@@ -89,7 +89,7 @@ impl Ctx<'_> {
             .client
             .withdraw_comment(reference)
             .map_err(|err| comment_error(err, reference))?;
-        self.emit(&comment, || {
+        self.confirmed(&comment, || {
             crate::output::comments::comment_withdrawn(&comment, &self.style)
         })
     }
