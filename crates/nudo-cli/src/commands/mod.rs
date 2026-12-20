@@ -169,8 +169,12 @@ impl Ctx<'_> {
     /// it one, and does what `nudo init` does on a yes. On a no, or when the question does not
     /// apply, nothing changes and the TUI opens as it would have (ADR 2026-12-20).
     fn offer_init(&self, input: &mut impl BufRead, out: &mut impl Write) -> Result<()> {
-        let identity = project::resolve(&self.dir)?;
-        let home = nudo_core::config::home().and_then(|h| h.canonicalize().ok());
+        // A directory that cannot be resolved is for the TUI to report: no question.
+        let Ok(identity) = project::resolve(&self.dir) else {
+            return Ok(());
+        };
+        // Canonicalized as `resolve` does the root, so the two compare equal on Windows too.
+        let home = nudo_core::config::home().and_then(|h| project::canonicalize(&h).ok());
         if !should_offer(identity.kind, &identity.root, home.as_deref()) {
             return Ok(());
         }
@@ -328,6 +332,26 @@ mod tests {
         assert!(!should_offer(ProjectKind::Dir, home, Some(home)));
         assert!(!should_offer(ProjectKind::Dir, Path::new("/"), Some(home)));
         assert!(!should_offer(ProjectKind::Git, dir, Some(home)));
+    }
+
+    #[test]
+    fn home_is_compared_as_resolve_spells_a_root() {
+        let (_tmp, dir) = plain_dir();
+        let identity = project::resolve(&dir).unwrap();
+        let home = project::canonicalize(&dir).unwrap();
+        assert_eq!(identity.root, home);
+        assert!(!should_offer(identity.kind, &identity.root, Some(&home)));
+    }
+
+    #[test]
+    fn a_directory_that_cannot_be_resolved_is_not_asked() {
+        let client = crate::client::tests::nudod();
+        let (_tmp, dir) = plain_dir();
+        let mut out = Vec::new();
+        ctx(&client, &dir.join("gone"))
+            .offer_init(&mut &b"y\n"[..], &mut out)
+            .unwrap();
+        assert!(out.is_empty(), "{out:?}");
     }
 
     #[test]
