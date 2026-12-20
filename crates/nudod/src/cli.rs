@@ -113,6 +113,17 @@ enum UserCommand {
     /// Like `device add`, it needs no session. The user exists once someone redeems the code
     /// within 24 hours; until then a new invitation for the same name replaces it.
     Add(AddUser),
+    /// Remove a user from the database, from the machine it is on, with no session. It can't
+    /// be undone: their sessions are revoked, the shared projects they own pass to the oldest
+    /// other member and their private ones go to the trash. Restart a server that is running
+    /// so that it forgets the sessions it has in memory.
+    Rm(RemoveUser),
+}
+
+#[derive(ClapArgs)]
+pub(crate) struct RemoveUser {
+    /// The name of the user to remove.
+    pub(crate) name: String,
 }
 
 #[derive(ClapArgs)]
@@ -215,6 +226,9 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             ServerCommand::User {
                 command: UserCommand::Add(add),
             } => crate::device_add::user_add(&db, has_token, add, out),
+            ServerCommand::User {
+                command: UserCommand::Rm(rm),
+            } => crate::user_rm::user_rm(&db, rm, out),
         };
     }
     if args.health_check {

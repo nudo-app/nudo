@@ -279,3 +279,76 @@ fn user_add_refuses_a_taken_name_and_an_open_server() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+fn user_rm(db: &Path, name: &str) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_nudod"))
+        .env_remove("NUDO_TOKEN")
+        .env_remove("NUDO_DB")
+        .arg("--db")
+        .arg(db)
+        .args(["user", "rm", name])
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn user_rm_removes_the_user_and_frees_the_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    let mut store = Store::open(&db).unwrap();
+    let invitation = store.create_invitation("ana", Utc::now()).unwrap();
+    let paired = store
+        .redeem_pairing(&invitation.code, Utc::now())
+        .unwrap()
+        .unwrap();
+    let inbox = store.inbox_for(paired.session.user_id).unwrap();
+    drop(store);
+
+    let out = user_rm(&db, " ANA ");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = stdout(&out);
+    assert!(text.contains("1 sessions revoked"), "{text}");
+    assert!(text.contains("1 private ones"), "{text}");
+
+    let store = Store::open(&db).unwrap();
+    let names: Vec<_> = store.users().unwrap().into_iter().map(|u| u.name).collect();
+    assert_eq!(names, ["admin"]);
+    assert_eq!(
+        store
+            .active_sessions_of(paired.session.user_id)
+            .unwrap()
+            .len(),
+        0
+    );
+    // The inbox waits for the purge, with no members.
+    assert!(store.project(inbox.id).is_ok());
+    assert_eq!(
+        store
+            .accessible_projects(paired.session.user_id)
+            .unwrap()
+            .len(),
+        0
+    );
+}
+
+#[test]
+fn user_rm_refuses_the_admin_a_stranger_and_a_missing_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    for (name, wanted) in [
+        ("admin", "can't remove themself"),
+        ("nobody", "no user called"),
+    ] {
+        let out = user_rm(&db, name);
+        assert!(!out.status.success());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains(wanted), "{stderr}");
+    }
+    let out = user_rm(&dir.path().join("missing.db"), "ana");
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no database"));
+}

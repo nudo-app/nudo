@@ -20,11 +20,13 @@ impl AppState {
         self
     }
 
-    /// Purges once and returns how many tasks it removed (0 when the purge is disabled).
-    /// Blocking: call from a blocking context.
+    /// Purges once and returns how many tasks it removed (0 when the purge is disabled). After
+    /// the tasks it removes the projects of removed users that have none left (private ones,
+    /// the inbox included). Blocking: call from a blocking context.
     ///
     /// The retention is elapsed time, not a calendar day, so the server's clock is fine.
-    /// No event is sent: deleted tasks are already hidden from every client.
+    /// No event is sent: deleted tasks, and the projects of removed users, are already hidden
+    /// from every client.
     pub(crate) fn purge_once(&self) -> Result<usize, Error> {
         let Some(retention) = self.purge else {
             return Ok(0);
@@ -36,7 +38,11 @@ impl AppState {
                 "purged {purged} deleted tasks older than {} days",
                 retention.num_days()
             );
-            if purged > 0 {
+            let projects = store.purge_removed_users_projects()?;
+            if projects > 0 {
+                tracing::info!("purged {projects} projects of removed users");
+            }
+            if purged > 0 || projects > 0 {
                 // Requests wait on the store lock meanwhile. On a single-user database this
                 // takes well under a second, and it runs at most once a day.
                 if let Err(err) = store.vacuum() {
@@ -108,6 +114,37 @@ mod tests {
             Err(Error::NotFound { .. })
         ));
         assert_eq!(state.purge_once().unwrap(), 0);
+    }
+
+    #[test]
+    fn purge_once_removes_the_projects_of_a_removed_user_with_their_tasks() {
+        let mut store = Store::open_in_memory().unwrap();
+        let admin = store.ensure_admin().unwrap();
+        let now = Utc::now();
+        let invitation = store.create_invitation("ana", now).unwrap();
+        let ana = store
+            .redeem_pairing(&invitation.code, now)
+            .unwrap()
+            .unwrap()
+            .session
+            .user_id;
+        let inbox = store.inbox_for(ana).unwrap();
+        store
+            .add_task(&NewTask {
+                project_id: inbox.id,
+                title: "hers".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        store.remove_user(admin, ana, now).unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+        let state = AppState::new(store, None).with_purge(TimeDelta::zero());
+
+        assert_eq!(state.purge_once().unwrap(), 1);
+        assert!(matches!(
+            state.store_blocking().project(inbox.id),
+            Err(Error::NotFound { .. })
+        ));
     }
 
     #[test]
