@@ -198,7 +198,7 @@ impl SidebarView {
         let separator = || Line::styled("─".repeat(width.saturating_sub(1)), self.theme.dim());
         let mut text = logo_lines(self.logo_step, self.theme);
         text.push(Line::styled(
-            format!("  v{}", nudo_core::SEMVER),
+            format!("  {}", version_label(nudo_core::VERSION)),
             self.theme.dim(),
         ));
         text.push(self.connection.clone());
@@ -324,12 +324,27 @@ fn sidebar_scroll(
     offset
 }
 
+/// The version under the logo from `nudo_core::VERSION` (`X.Y.Z+<hash>`): `vX.Y.Z (<hash>)`,
+/// or `vX.Y.Z` when the build carries no hash.
+pub(in crate::tui) fn version_label(version: &str) -> String {
+    match version.split_once('+') {
+        Some((semver, hash)) => format!("v{semver} ({hash})"),
+        None => format!("v{version}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use nudo_core::model::ProjectId;
     use uuid::Uuid;
 
     use super::*;
+
+    #[test]
+    fn version_label_shows_the_hash_when_there_is_one() {
+        assert_eq!(version_label("0.4.2+abc1234"), "v0.4.2 (abc1234)");
+        assert_eq!(version_label("0.4.2"), "v0.4.2");
+    }
 
     fn entry(view: View, name: &str, count: usize, overdue: u64) -> SidebarEntry {
         SidebarEntry {

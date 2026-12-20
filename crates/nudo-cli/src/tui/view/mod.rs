@@ -75,7 +75,7 @@ mod popup;
 mod project_title;
 pub(in crate::tui) mod row_layout;
 mod search_field;
-mod sidebar;
+pub(in crate::tui) mod sidebar;
 pub(in crate::tui) mod task_row;
 mod task_tree;
 pub(in crate::tui) mod terminal_app;

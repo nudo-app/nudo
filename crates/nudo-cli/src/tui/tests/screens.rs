@@ -121,13 +121,14 @@ fn framed(screen: &str, width: u16) -> String {
         .join("\n")
 }
 
-/// Puts [`VERSION_MASK`] in place of our version, padded with spaces to the length the
+/// Puts [`VERSION_MASK`] in place of our version label (semver and commit), padded with spaces to the length the
 /// version shows: whole, or cut by a popup over the sidebar. Only padding follows the
 /// version on its row, so the row comes out the same for any version and commit.
 fn mask_version(screen: &str) -> String {
-    let version = format!("v{}", nudo_core::SEMVER);
+    let version = crate::tui::view::sidebar::version_label(nudo_core::VERSION);
     let mask_row = |row: &str| {
-        let Some(at) = row.find(&version) else {
+        // A popup can cut the label short, so look for its start, not the whole label.
+        let Some(at) = row.find(&format!("v{}", nudo_core::SEMVER)) else {
             return row.to_string();
         };
         // The characters that match are the version's, all ASCII: one byte each.
