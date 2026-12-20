@@ -2,6 +2,7 @@
 //! stored by reference, in the transaction of that write, and gets a [`Cursor`]. The cursor
 //! travels with the event, so a client that lost the stream can say where it was.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::str::FromStr;
 use std::time::Duration;
@@ -278,6 +279,20 @@ impl Store {
     /// the order between entities kept (a `comment_added` may come before the
     /// `task_updated` of the same write).
     pub fn replay(&self, since: u64, after: u64, upto: u64, limit: usize) -> Result<ReplayPage> {
+        self.replay_in(since, after, upto, limit, None)
+    }
+
+    /// [`Store::replay`] for a reader that reaches only `projects` (`None` for all): the
+    /// groups of any other project are read, to keep the paging, but never rebuilt, so the
+    /// page has nothing of them.
+    pub fn replay_in(
+        &self,
+        since: u64,
+        after: u64,
+        upto: u64,
+        limit: usize,
+        projects: Option<&HashSet<ProjectId>>,
+    ) -> Result<ReplayPage> {
         let to_i64 = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
         let limit_rows = i64::try_from(limit).unwrap_or(i64::MAX);
         // The log is pruned from its oldest end, and a `seq` is never reused, so it has all
@@ -328,6 +343,15 @@ impl Store {
         };
         let mut events = Vec::with_capacity(groups.len());
         for group in &groups {
+            let reached = projects.is_none_or(|projects| {
+                group
+                    .project_id
+                    .parse::<ProjectId>()
+                    .is_ok_and(|id| projects.contains(&id))
+            });
+            if !reached {
+                continue;
+            }
             let cursor = Cursor {
                 seq: group.last.unsigned_abs(),
                 tag: u32::try_from(group.tag).unwrap_or_default(),
@@ -608,6 +632,34 @@ mod tests {
         let page = store.replay(250, 250, 251, 100).unwrap();
         assert_eq!(page.events.len(), 1);
         assert_eq!(page.next, None);
+    }
+
+    #[test]
+    fn a_replay_for_some_projects_leaves_out_the_others_but_keeps_the_paging() {
+        let mut store = Store::open_in_memory().unwrap();
+        let (mine, other) = (ProjectId::now_v7(), ProjectId::now_v7());
+        let gone = |project_id| Event::TaskDeleted {
+            id: TaskId::now_v7(),
+            project_id,
+        };
+        store
+            .log_events(&[gone(other), gone(mine), gone(other), gone(mine)])
+            .unwrap();
+        let only_mine = HashSet::from([mine]);
+        // Two groups a page: the first page is full of groups, one of them not mine.
+        let page = store.replay_in(0, 0, 4, 2, Some(&only_mine)).unwrap();
+        assert_eq!(
+            page.events.iter().map(|(c, _)| c.seq).collect::<Vec<_>>(),
+            [2]
+        );
+        assert_eq!(page.next, Some(2));
+        let page = store.replay_in(0, 2, 4, 2, Some(&only_mine)).unwrap();
+        assert_eq!(
+            page.events.iter().map(|(c, _)| c.seq).collect::<Vec<_>>(),
+            [4]
+        );
+        let none = store.replay_in(0, 0, 4, 10, Some(&HashSet::new())).unwrap();
+        assert_eq!(none.events.len(), 0);
     }
 
     #[test]

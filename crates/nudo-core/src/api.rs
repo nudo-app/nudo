@@ -555,6 +555,19 @@ pub enum Event {
 }
 
 impl Event {
+    /// The project the event is about; `None` for [`Event::Resync`], which is about none.
+    pub fn project_id(&self) -> Option<ProjectId> {
+        match self {
+            Self::TaskCreated { task } | Self::TaskUpdated { task } => Some(task.project_id),
+            Self::TaskDeleted { project_id, .. }
+            | Self::CommentAdded { project_id, .. }
+            | Self::LabelsChanged { project_id } => Some(*project_id),
+            Self::ProjectUpdated { project } => Some(project.id),
+            Self::ProjectDeleted { id } => Some(*id),
+            Self::Resync => None,
+        }
+    }
+
     /// The SSE event name, which is also the `type` in the JSON.
     pub fn name(&self) -> &'static str {
         match self {
@@ -708,6 +721,16 @@ mod tests {
             assert_eq!(json["type"], event.name());
             assert_eq!(serde_json::from_value::<Event>(json).unwrap(), event);
         }
+    }
+
+    #[test]
+    fn every_event_but_resync_is_about_a_project() {
+        for event in events() {
+            assert_eq!(event.project_id().is_none(), event == Event::Resync);
+        }
+        let task = task();
+        let id = task.project_id;
+        assert_eq!(Event::TaskUpdated { task }.project_id(), Some(id));
     }
 
     #[test]

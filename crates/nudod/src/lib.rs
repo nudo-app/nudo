@@ -110,6 +110,10 @@ pub struct AppState {
     /// stream of one can end at once. A channel, not a `watch`, which would lose one of two
     /// revocations that come in a row.
     revoked: broadcast::Sender<uuid::Uuid>,
+    /// The ids of the users whose projects changed (they were added to one or removed from
+    /// one), so that each open `/events` stream of theirs reloads what it reaches and
+    /// tells its client to resync. See [`AppState::membership_changed`].
+    membership: broadcast::Sender<uuid::Uuid>,
     /// Flips to `true` once the server should stop.
     shutdown: watch::Sender<bool>,
     backups: Option<Arc<backup::Backups>>,
@@ -167,6 +171,7 @@ impl AppState {
             env_token,
             session_use: Arc::new(Mutex::new(HashMap::new())),
             revoked: broadcast::channel(64).0,
+            membership: broadcast::channel(64).0,
             shutdown: watch::Sender::new(false),
             backups: None,
             delay: Duration::ZERO,
@@ -175,6 +180,14 @@ impl AppState {
             trusted_proxies: Arc::new(client_ip::TrustedProxies::loopback()),
             attempts: Arc::new(Mutex::new(attempts::Attempts::default())),
         })
+    }
+
+    /// Tells the open `/events` streams of `user` that the projects they reach changed, after
+    /// the change was committed: each reloads the set, sends `resync` and goes on with the
+    /// new set. Whatever shares or unshares a project calls it for the user it concerns.
+    pub fn membership_changed(&self, user: uuid::Uuid) {
+        // No stream open is the usual case, and not an error.
+        let _ = self.membership.send(user);
     }
 
     /// Without a token, accepts requests addressed to any name, not only to `localhost` or
