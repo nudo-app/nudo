@@ -488,12 +488,24 @@ fn load_with<T: Default>(parse: fn(&str) -> Result<T>) -> Result<Loaded<T>> {
 /// Parses config text. Unknown keys are ignored (a newer version may have written them);
 /// a wrong value for a known key is an error.
 pub fn parse(text: &str) -> Result<ConfigFile> {
-    toml::from_str(text).map_err(|e| Error::Config(e.to_string()))
+    toml::from_str(text).map_err(|e| Error::Config(parse_error(text, e.message(), e.span())))
 }
 
 /// Like [`parse`] for the server: a wrong value outside `[backup]` is not an error.
 pub fn parse_server(text: &str) -> Result<ServerFile> {
-    toml::from_str(text).map_err(|e| Error::Config(e.to_string()))
+    toml::from_str(text).map_err(|e| Error::Config(parse_error(text, e.message(), e.span())))
+}
+
+/// Describes a config parse failure as `line L, column C: message`. It never quotes the
+/// file's text, which may hold a token: toml's own `Display` prints the offending line.
+pub fn parse_error(text: &str, message: &str, span: Option<std::ops::Range<usize>>) -> String {
+    let Some(start) = span.map(|s| s.start.min(text.len())) else {
+        return message.to_string();
+    };
+    let before = text.get(..start).unwrap_or_default();
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+    format!("line {line}, column {column}: {message}")
 }
 
 /// The keys in `text` that are not in [`KEYS`], by dotted name, in file order. Text that
@@ -660,6 +672,50 @@ fn resolve_location(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn message(e: Error) -> String {
+        match e {
+            Error::Config(m) => m,
+            other => other.to_string(),
+        }
+    }
+
+    #[test]
+    fn parse_errors_cite_line_and_column_not_the_line() {
+        let text = "server = \"x\"\ntoken = \"secret\" junk\n";
+        for m in [
+            message(parse(text).unwrap_err()),
+            message(parse_server(text).unwrap_err()),
+        ] {
+            assert!(m.starts_with("line 2, column "), "{m}");
+            assert!(!m.contains("secret"), "{m}");
+        }
+    }
+
+    #[test]
+    fn type_errors_in_inline_tables_hide_the_line() {
+        let text = "remote = [{ url = 5, token = \"secret\" }]\n";
+        let m = message(parse(text).unwrap_err());
+        assert!(m.starts_with("line 1, column "), "{m}");
+        assert!(!m.contains("secret"), "{m}");
+    }
+
+    #[test]
+    fn unclosed_multiline_token_is_not_shown() {
+        let text = "token = \"\"\"\nsecret";
+        let m = message(parse(text).unwrap_err());
+        assert!(!m.contains("secret"), "{m}");
+        assert!(!message(parse_server(text).unwrap_err()).contains("secret"));
+    }
+
+    #[test]
+    fn parse_error_without_a_span_is_the_message() {
+        assert_eq!(parse_error("a\n", "boom", None), "boom");
+        assert_eq!(
+            parse_error("é = 1\n\nx", "bad", Some(8..9)),
+            "line 3, column 1: bad"
+        );
+    }
 
     #[test]
     fn parses_client_and_backup_keys() {

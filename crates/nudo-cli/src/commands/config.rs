@@ -93,9 +93,9 @@ fn saved_reloaded(key: &str, json: bool) -> Result<()> {
 
 /// `nudo config`: the file as it is.
 fn show_file(json: bool) -> Result<()> {
-    let (path, content) = config_file::show()?;
-    let unknown_keys = nudo_core::config::unknown_keys(&content);
-    let content = mask_secrets(&content);
+    let (path, mut doc) = config_file::show()?;
+    let unknown_keys = nudo_core::config::unknown_keys(&doc.to_string());
+    let content = mask_secrets(&mut doc);
     let file = ConfigFile {
         content,
         path,
@@ -115,12 +115,8 @@ fn show_file(json: bool) -> Result<()> {
 /// What replaces a token in `nudo config`; `nudo config get` still shows the real one.
 const MASK: &str = "••••";
 
-/// `content` with every `token` value shown as [`MASK`], comments and layout kept. A
-/// file that is not valid TOML is masked line by line, so it never leaks either.
-pub(crate) fn mask_secrets(content: &str) -> String {
-    let Ok(mut doc) = content.parse::<toml_edit::DocumentMut>() else {
-        return mask_lines(content);
-    };
+/// `doc` with every `token` value shown as [`MASK`], comments and layout kept.
+pub(crate) fn mask_secrets(doc: &mut toml_edit::DocumentMut) -> String {
     mask_table(doc.as_table_mut());
     doc.to_string()
 }
@@ -170,21 +166,6 @@ fn replace_value(value: &mut toml_edit::Value) {
     let decor = value.decor().clone();
     *value = toml_edit::Value::from(MASK);
     *value.decor_mut() = decor;
-}
-
-fn mask_lines(content: &str) -> String {
-    let masked: Vec<String> = content
-        .lines()
-        .map(|line| match line.split_once('=') {
-            Some((key, _)) if key.trim() == "token" => format!("{key}= \"{MASK}\""),
-            _ => line.to_string(),
-        })
-        .collect();
-    let mut out = masked.join("\n");
-    if content.ends_with('\n') {
-        out.push('\n');
-    }
-    out
 }
 
 /// `nudo config get`: the value of `key` in use, and where it comes from.
@@ -237,7 +218,9 @@ fn restart_note(key: &str, config: &Config, client: &Client) -> Result<Option<St
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    fn mask_secrets(content: &str) -> String {
+        super::mask_secrets(&mut content.parse().unwrap())
+    }
 
     #[test]
     fn tokens_are_masked_at_the_top_and_in_remote_entries() {
@@ -258,11 +241,9 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_is_not_toml_is_masked_by_line() {
-        let masked = mask_secrets("token = \"secret\"\nurl = = broken\n  token=secret2\n");
+    fn quoted_token_keys_are_masked() {
+        let masked = mask_secrets("\"token\" = \"secret\"\n[[remote]]\n'token' = \"secret\"\n");
         assert!(!masked.contains("secret"), "{masked}");
-        assert_eq!(masked.lines().count(), 3);
-        assert!(masked.ends_with('\n'));
     }
 
     #[test]

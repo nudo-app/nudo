@@ -16,7 +16,7 @@ use crate::client::Client;
 use crate::client_settings::{Config, normalize_server_url};
 use crate::config_file;
 use crate::error::{Error, Result};
-use crate::output::{self, JsonOutput};
+use crate::output::{self, JsonOutput, Style};
 
 /// `nudo login`: where this machine is paired now. It never has the token.
 #[derive(Serialize)]
@@ -28,7 +28,7 @@ pub(crate) struct LoginOutput {
 
 impl JsonOutput for LoginOutput {}
 
-pub(crate) fn run(args: &LoginArgs, config: &Config, json: bool) -> Result<()> {
+pub(crate) fn run(args: &LoginArgs, config: &Config, json: bool, style: &Style) -> Result<()> {
     // `Client` keeps a URL that fails to normalize as it is, so it is checked here.
     let server = server_url(&args.url)?;
     let client = Client::anonymous(&server);
@@ -63,11 +63,11 @@ pub(crate) fn run(args: &LoginArgs, config: &Config, json: bool) -> Result<()> {
         device: paired.device,
     };
     output::emit(json, &out, || {
-        fl!(
+        style.confirm(&fl!(
             "cli-login-done",
             server = out.server.as_str(),
             device = escape_line(&out.device).into_owned()
-        )
+        ))
     })
 }
 

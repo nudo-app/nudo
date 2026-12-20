@@ -6,9 +6,9 @@ use nudo_core::project::ProjectIdentity;
 use nudo_core::text::escape_line;
 
 use super::Style;
+use super::table::{Cell, Table};
 use crate::commands::projects::{ProjectRow, is_gone};
 use crate::i18n::project_name;
-use crate::width::{display_width, pad_to_width};
 
 /// A directory as printed for a person, its control characters escaped.
 pub fn shown_path(path: &Path) -> String {
@@ -17,37 +17,61 @@ pub fn shown_path(path: &Path) -> String {
 
 /// The lines of `nudo projects`, with the name column padded to the display width of the
 /// widest name (names are user content and may hold wide characters). With `show_paths`,
-/// each project is followed by its paths on this machine.
+/// each project is followed by its paths on this machine. In colour, a git repo's name is
+/// bold, the inbox is set apart in the accent colour and a count of nothing is dimmed.
 pub fn project_table(rows: &[ProjectRow], show_paths: bool, style: &Style) -> String {
     if rows.is_empty() {
         return style.dim(&fl!("cli-no-projects"));
     }
-    let width = rows
-        .iter()
-        .map(|row| display_width(&project_name(&row.summary.project)))
-        .max()
-        .unwrap_or(0);
-    rows.iter()
-        .map(|row| {
-            let p = row.summary;
-            let line = format!(
-                "{}  {:>3}  {}",
-                pad_to_width(&project_name(&p.project), width),
-                p.open_tasks,
-                style.dim(&escape_line(&p.project.key))
-            );
-            let mut lines = vec![if row.missing_path {
-                format!("{line}  {}", fl!("cli-project-path-missing"))
-            } else {
-                line
-            }];
-            if show_paths {
-                lines.extend(row.paths.iter().map(|path| path_line(path, style)));
-            }
-            lines.join("\n")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    let mut table = Table::new(2).right(1);
+    for row in rows {
+        let p = row.summary;
+        let name = project_name(&p.project);
+        let painted = match p.project.kind {
+            ProjectKind::Git => style.bold(&name),
+            ProjectKind::Inbox => style.accent(&name),
+            _ => name.to_string(),
+        };
+        let key = escape_line(&p.project.key);
+        let (key_text, key_painted) = if row.missing_path {
+            let missing = fl!("cli-project-path-missing");
+            (
+                format!("{key}  {missing}"),
+                format!("{}  {}", style.dim(&key), style.warning(&missing)),
+            )
+        } else {
+            (key.to_string(), style.dim(&key))
+        };
+        table.row([
+            Cell::painted(&name, painted),
+            count_cell(p.open_tasks, style),
+            Cell::painted(&key_text, key_painted),
+        ]);
+    }
+    // The paths sit under their project, which a table does not know: the rows come back
+    // as lines and each project's paths are put after its own.
+    let rendered = table.render();
+    let mut out = Vec::new();
+    for (line, row) in rendered.lines().zip(rows) {
+        out.push(line.to_string());
+        if show_paths {
+            out.extend(row.paths.iter().map(|path| path_line(path, style)));
+        }
+    }
+    out.join("\n")
+}
+
+/// A count of open tasks, at least three wide; dimmed when it is nothing.
+fn count_cell(count: impl std::fmt::Display, style: &Style) -> Cell {
+    let text = format!("{count:>3}");
+    let number = text.trim_start();
+    let painted = if number == "0" {
+        style.dim(number)
+    } else {
+        style.accent(number)
+    };
+    let pad = " ".repeat(text.len() - number.len());
+    Cell::painted(&text, format!("{pad}{painted}"))
 }
 
 /// The lines of `nudo labels`: each label with its open tasks and its description, the
@@ -56,29 +80,20 @@ pub fn label_table(labels: &[LabelSummary], style: &Style) -> String {
     if labels.is_empty() {
         return style.dim(&fl!("cli-no-labels"));
     }
-    let width = labels
-        .iter()
-        .map(|l| display_width(&escape_line(&l.label.name)))
-        .max()
-        .unwrap_or(0);
-    labels
-        .iter()
-        .map(|l| {
-            let pad = width - display_width(&escape_line(&l.label.name));
-            let line = format!(
-                "{}{}  {:>3}",
-                style.label(&l.label),
-                " ".repeat(pad),
-                l.open_tasks
-            );
-            if l.label.description.is_empty() {
-                line
-            } else {
-                format!("{line}  {}", style.dim(&escape_line(&l.label.description)))
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    let mut table = Table::new(2).right(1);
+    for l in labels {
+        let pill = format!("[{}]", escape_line(&l.label.name));
+        let mut cells = vec![
+            Cell::painted(&pill, style.label(&l.label)),
+            count_cell(l.open_tasks, style),
+        ];
+        if !l.label.description.is_empty() {
+            let description = escape_line(&l.label.description);
+            cells.push(Cell::painted(&description, style.dim(&description)));
+        }
+        table.row(cells);
+    }
+    table.render()
 }
 
 /// A path under its project in `nudo projects --paths`.
@@ -196,6 +211,7 @@ mod tests {
 
     use super::*;
     use crate::output::tests::{label, plain};
+    use crate::width::display_width;
 
     fn project(name: &str, kind: ProjectKind) -> Project {
         Project {
@@ -346,5 +362,53 @@ mod tests {
             project_renamed(&old, &new, &plain()),
             "Renamed old\\u{7}name to new"
         );
+    }
+
+    #[test]
+    fn colour_does_not_move_the_columns_of_projects_and_labels() {
+        let git = summary("nudo");
+        let mut inbox = summary("inbox");
+        inbox.project.kind = ProjectKind::Inbox;
+        inbox.open_tasks = 0;
+        let rows = [&git, &inbox].map(|summary| ProjectRow {
+            summary,
+            paths: vec!["/nudo-test/p"],
+            missing_path: false,
+        });
+        let coloured = project_table(&rows, true, &Style::coloured());
+        assert_eq!(strip(&coloured), project_table(&rows, true, &plain()));
+        // Git: bold name. Inbox: accent name and a dimmed zero.
+        assert!(coloured.starts_with("\x1b[1mnudo\x1b[0m"), "{coloured:?}");
+        assert!(coloured.contains("\x1b[2m0\x1b[0m"), "{coloured:?}");
+
+        let labels = [LabelSummary {
+            label: label("bug", Rgb::new(0, 0x75, 0xca), "Broken"),
+            open_tasks: 3,
+        }];
+        let coloured = label_table(&labels, &Style::coloured());
+        // The pill's brackets become its padding, which takes the same width.
+        assert_eq!(
+            strip(&coloured),
+            label_table(&labels, &plain()).replace(['[', ']'], " ")
+        );
+        assert!(coloured.contains("\x1b[2mBroken\x1b[0m"), "{coloured:?}");
+    }
+
+    /// `text` without its colour escape sequences.
+    fn strip(text: &str) -> String {
+        let mut out = String::new();
+        let mut chars = text.chars();
+        while let Some(c) = chars.next() {
+            if c == '\x1b' {
+                for end in chars.by_ref() {
+                    if end == 'm' {
+                        break;
+                    }
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
     }
 }
