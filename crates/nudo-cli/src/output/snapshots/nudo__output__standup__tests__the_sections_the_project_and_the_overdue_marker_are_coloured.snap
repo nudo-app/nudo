@@ -1,0 +1,12 @@
+---
+source: crates/nudo-cli/src/output/standup.rs
+expression: "standup(&s, Some(&names), &color_render(today))"
+---
+[1m[38;5;41mYesterday[0m[0m [2m2026-11-07[0m
+[38;5;149m[api][0m [38;5;41m◉[0m [2m000001[0m [2mshipped[0m
+
+[1m[38;5;149mToday[0m[0m [2m2026-11-08[0m
+[38;5;149m[api][0m [31m[overdue][0m ○ [2m000000[0m late [2m|[0m [31moverdue 2026-11-01[0m
+
+[1m[38;5;149mTomorrow[0m[0m [2m2026-11-09[0m
+[2mNo tasks.[0m

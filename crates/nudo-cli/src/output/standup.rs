@@ -3,13 +3,14 @@
 use std::collections::HashMap;
 
 use nudo_core::model::{ProjectId, Task};
+use nudo_core::text::escape_line;
 
 use super::{Render, task_line_under};
 use crate::commands::standup::Standup;
 
 /// `nudo standup`: the Yesterday, Today and Tomorrow sections, each with its date and its
-/// tasks. On a Monday the first one is Friday and a Weekend section follows it. With
-/// `projects`, every task starts with its project's name in brackets.
+/// tasks, the title in colour. On a Monday the first one is Friday and a Weekend section
+/// follows it. With `projects`, every task starts with its project's name in brackets.
 pub fn standup(
     s: &Standup,
     projects: Option<&HashMap<ProjectId, String>>,
@@ -20,10 +21,11 @@ pub fn standup(
         let mut prefix = String::new();
         if let Some(names) = projects {
             let name = names.get(&task.project_id).map_or("?", String::as_str);
-            prefix.push_str(&format!("[{name}] "));
+            prefix.push_str(&style.accent(&format!("[{}]", escape_line(name))));
+            prefix.push(' ');
         }
         if overdue {
-            prefix.push_str(&style.red(&fl!("cli-standup-overdue-marker")));
+            prefix.push_str(&style.danger(&fl!("cli-standup-overdue-marker")));
             prefix.push(' ');
         }
         let parent = task
@@ -32,7 +34,13 @@ pub fn standup(
             .map(String::as_str);
         format!("{prefix}{}", task_line_under(task, parent, 0, render))
     };
-    let section = |title: String, date: String, lists: &[(&[Task], bool)]| {
+    let section = |title: String, date: String, done: bool, lists: &[(&[Task], bool)]| {
+        // Looking back is green, looking ahead takes the accent.
+        let title = if done {
+            style.success(&title)
+        } else {
+            style.accent(&title)
+        };
         let mut out = vec![format!("{} {}", style.bold(&title), style.dim(&date))];
         for (tasks, overdue) in lists {
             out.extend(tasks.iter().map(|t| line(t, *overdue)));
@@ -50,18 +58,21 @@ pub fn standup(
     let mut sections = vec![section(
         first,
         s.yesterday.date.to_string(),
+        true,
         &[(&s.yesterday.completed, false)],
     )];
     if let Some(weekend) = &s.weekend {
         sections.push(section(
             fl!("cli-standup-weekend"),
             format!("{} – {}", weekend.from, weekend.to),
+            true,
             &[(&weekend.completed, false)],
         ));
     }
     sections.push(section(
         fl!("cli-standup-today"),
         s.today.date.to_string(),
+        false,
         &[
             (&s.today.completed, false),
             (&s.today.overdue, true),
@@ -71,6 +82,7 @@ pub fn standup(
     sections.push(section(
         fl!("cli-standup-tomorrow"),
         s.tomorrow.date.to_string(),
+        false,
         &[(&s.tomorrow.due, false)],
     ));
     sections.join("\n\n")
@@ -80,7 +92,7 @@ pub fn standup(
 mod tests {
     use chrono::{Days, NaiveDate, Utc};
 
-    use super::super::tests::{plain_render, standup_task};
+    use super::super::tests::{color_render, plain_render, standup_task};
     use super::*;
     use crate::commands::standup::{Today, Tomorrow, Weekend, Yesterday};
 
@@ -192,5 +204,38 @@ mod tests {
             sunday.short_id()
         );
         assert_eq!(standup(&s, None, &plain_render(monday)), expected);
+    }
+
+    #[test]
+    fn the_sections_the_project_and_the_overdue_marker_are_coloured() {
+        let project = ProjectId::now_v7();
+        let today = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let mut late = standup_task("late", project);
+        late.id = nudo_core::model::TaskId::from_uuid(uuid::Uuid::nil());
+        late.due_date = NaiveDate::from_ymd_opt(2026, 11, 1);
+        let mut done = standup_task("shipped", project);
+        done.id = nudo_core::model::TaskId::from_uuid(uuid::Uuid::from_u128(1));
+        done.completed_at = Some(Utc::now());
+        let s = Standup {
+            yesterday: Yesterday {
+                date: today - Days::new(1),
+                completed: vec![done],
+            },
+            weekend: None,
+            today: Today {
+                date: today,
+                completed: vec![],
+                overdue: vec![late],
+                due: vec![],
+            },
+            tomorrow: Tomorrow {
+                date: today + Days::new(1),
+                due: vec![],
+            },
+            titles: HashMap::new(),
+        };
+        let names = HashMap::from([(project, "api".to_string())]);
+
+        insta::assert_snapshot!(standup(&s, Some(&names), &color_render(today)));
     }
 }

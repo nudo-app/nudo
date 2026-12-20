@@ -392,7 +392,7 @@ pub(crate) mod tests {
     }
 
     /// [`plain_render`], with colors.
-    fn color_render(today: NaiveDate) -> Render<'static> {
+    pub(crate) fn color_render(today: NaiveDate) -> Render<'static> {
         render_with(today, Style::coloured())
     }
 
