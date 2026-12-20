@@ -195,12 +195,6 @@ impl Style {
         }
     }
 
-    /// Plain ANSI red; `nudo standup`'s overdue marker still uses it until it takes
-    /// [`Style::danger`].
-    pub(super) fn red(&self, text: &str) -> String {
-        self.paint("31", text)
-    }
-
     /// The mark of a completed task: the default theme's dark `success`, in the 256-colour
     /// palette. The commands that already use it keep that colour until they take the
     /// configured one with [`Style::success`]. Unpainted if the theme's colour has no RGB value.
