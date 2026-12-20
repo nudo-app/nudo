@@ -94,7 +94,14 @@ pub struct Health {
 /// - 20: the `tone` of a stage can also be a mixed one (`orange`, `lime`, `teal`, `azure`,
 ///   `violet` or `pink`; ADR 0146). A server below it reads the tone as none and keeps the
 ///   colours.
-pub const API_VERSION: u32 = 20;
+/// - 21: `GET /me`, `GET /users` and `POST /users/invitations` (an admin invites a user with
+///   a code that works for 24 hours), and `POST /pair` takes a `device_name` for the first
+///   device of an invited user (ADR 2026-12-20, users join an instance by invitation).
+pub const API_VERSION: u32 = 21;
+
+/// The API level that users need: a server below it has no `GET /me`, `GET /users` or
+/// `POST /users/invitations`, so `nudo user` refuses it.
+pub const API_VERSION_USERS: u32 = 21;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -198,6 +205,9 @@ pub struct ErrorBody {
 /// How long a pairing code works, in minutes (ADR 0048).
 pub const PAIRING_CODE_MINUTES: i64 = 10;
 
+/// How long the code of an invitation to a new user works, in hours.
+pub const INVITATION_CODE_HOURS: i64 = 24;
+
 /// The characters of a pairing code: Crockford base32, which has no `I`, `L`, `O` or `U`.
 pub const PAIRING_ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -244,6 +254,29 @@ pub struct Pairing {
 pub struct PairRequest {
     /// As typed: it is normalised before it is looked up.
     pub code: String,
+    /// What the first device of an invited user is called; their name when absent. A code for
+    /// a device has its name already, and ignores this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_name: Option<String>,
+}
+
+/// Body of `POST /users/invitations`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct CreateInvitation {
+    /// What the user will be called once they redeem the code.
+    pub name: String,
+}
+
+/// Answer of `GET /me` and an element of the answer of `GET /users`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct User {
+    pub id: Uuid,
+    pub name: String,
+    /// Whether they manage the instance: users, backups and the server.
+    #[serde(default)]
+    pub is_admin: bool,
 }
 
 /// Answer of `POST /pair`: the token of the new device's session, which is shown only here.

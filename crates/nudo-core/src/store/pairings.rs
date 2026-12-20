@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::sessions::{check_device_name, generate_token, hash_token};
+use super::users::add_user_in;
 use super::{Session, Store};
 use crate::api::{
     PAIRING_ALPHABET, PAIRING_CODE_LEN, PAIRING_CODE_MINUTES, display_pairing_code,
@@ -30,9 +31,11 @@ pub struct NewPairing {
 pub struct PairedSession {
     pub token: String,
     pub session: Session,
+    /// The code was an invitation and the session's user was born with it.
+    pub invited: bool,
 }
 
-fn random_code() -> String {
+pub(super) fn random_code() -> String {
     let mut bytes = [0u8; PAIRING_CODE_LEN];
     getrandom::fill(&mut bytes).expect("the operating system has a source of randomness");
     // 256 is a multiple of 32, so the low five bits of a byte are uniform.
@@ -42,7 +45,7 @@ fn random_code() -> String {
         .collect()
 }
 
-fn hash_code(normalised: &str) -> [u8; 32] {
+pub(super) fn hash_code(normalised: &str) -> [u8; 32] {
     Sha256::digest(normalised.as_bytes()).into()
 }
 
@@ -97,14 +100,33 @@ impl Store {
         code: &str,
         now: DateTime<Utc>,
     ) -> Result<Option<PairedSession>> {
+        self.redeem_pairing_as(code, None, now)
+    }
+
+    /// Like [`Self::redeem_pairing`]. The code of an invitation creates its user, in the same
+    /// transaction as the session, and the session's device is called `device_name`, or as
+    /// the user when there is none. The code of a device already has its name, and
+    /// `device_name` is ignored.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UserNameTaken`] if the invited name was taken since the invitation was
+    /// written: nothing changes, and the code stays valid.
+    pub fn redeem_pairing_as(
+        &mut self,
+        code: &str,
+        device_name: Option<&str>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<PairedSession>> {
         let hash = hash_code(&normalize_pairing_code(code));
         // A code that does not redeem writes nothing, so committing it is harmless.
-        self.immediate(|store| store.redeem_in_transaction(&hash, now))
+        self.immediate(|store| store.redeem_in_transaction(&hash, device_name, now))
     }
 
     fn redeem_in_transaction(
         &mut self,
         hash: &[u8; 32],
+        chosen_device: Option<&str>,
         now: DateTime<Utc>,
     ) -> Result<Option<PairedSession>> {
         let claimed = self.conn.execute(
@@ -115,24 +137,36 @@ impl Store {
         if claimed == 0 {
             return Ok(None);
         }
-        let (device_name, user): (String, Option<String>) = self
+        let (mut device_name, user, invite_name): (String, Option<String>, Option<String>) = self
             .conn
             .query_row(
-                "SELECT device_name, user_id FROM pairings WHERE code_hash = ?1",
+                "SELECT device_name, user_id, invite_name FROM pairings WHERE code_hash = ?1",
                 [hash.as_slice()],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?
             .ok_or_else(|| Error::Corrupt("a pairing vanished while it was redeemed".into()))?;
-        // A code made before the pairings had a user belongs to the admin.
-        let user = match user {
-            Some(user) => user
-                .parse()
-                .map_err(|_| Error::Corrupt(format!("user id {user:?} is not a UUID")))?,
-            None => self.ensure_admin()?,
+        let invited = invite_name.is_some();
+        let user = if let Some(name) = invite_name {
+            if let Some(chosen) = chosen_device {
+                device_name = chosen.to_string();
+            }
+            add_user_in(&self.conn, &name, now)?.id
+        } else {
+            match user {
+                Some(user) => user
+                    .parse()
+                    .map_err(|_| Error::Corrupt(format!("user id {user:?} is not a UUID")))?,
+                // A code made before the pairings had a user belongs to the admin.
+                None => self.ensure_admin()?,
+            }
         };
         let token = generate_token();
         let session = self.add_session_for(user, &device_name, &hash_token(&token), false)?;
-        Ok(Some(PairedSession { token, session }))
+        Ok(Some(PairedSession {
+            token,
+            session,
+            invited,
+        }))
     }
 }

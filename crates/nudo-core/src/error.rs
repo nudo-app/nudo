@@ -245,6 +245,11 @@ pub enum Error {
     #[error("a label named '{name}' already exists in this project")]
     LabelExists { name: String },
 
+    /// Another user, who is not removed, has the name, ignoring case (ADR 2026-12-20, users
+    /// join an instance by invitation).
+    #[error("a user named '{name}' already exists")]
+    UserNameTaken { name: String },
+
     /// The dependency would close a cycle: `depends_on` already waits for `task`, directly
     /// or through other tasks, deleted ones included (ADR 0059, point 4).
     #[error(
@@ -379,6 +384,7 @@ impl Error {
             Self::PathTaken { .. } => "path_taken",
             Self::ProjectExists { .. } => "project_exists",
             Self::LabelExists { .. } => "label_exists",
+            Self::UserNameTaken { .. } => "name_taken",
             Self::DependencyCycle { .. } => "dependency_cycle",
             Self::OpenQuestions { .. } => "open_questions",
             Self::StageInUse { .. } => "stage_in_use",
