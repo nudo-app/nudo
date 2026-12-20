@@ -195,6 +195,38 @@ impl Style {
         }
     }
 
+    /// The SGR parameters that set `color` as the foreground, or as the background with
+    /// `background`; `None` without colour, or for the terminal's own (`Reset`).
+    pub(crate) fn colour_params(&self, color: Color, background: bool) -> Option<String> {
+        let colours = self.colours?;
+        let fg = foreground(color, colours.truecolor)?;
+        Some(if !background {
+            fg
+        } else if let Some(rest) = fg.strip_prefix("38;") {
+            format!("48;{rest}")
+        } else {
+            // A named colour: 30-37 and 90-97 become 40-47 and 100-107.
+            fg.parse::<u8>().map_or(fg, |n| (n + 10).to_string())
+        })
+    }
+
+    /// `md` as Markdown lines no wider than `width`, with the colours of this style's theme;
+    /// `None` when the style does not paint.
+    pub(crate) fn markdown(
+        &self,
+        md: &str,
+        width: usize,
+    ) -> Option<Vec<ratatui::text::Line<'static>>> {
+        let colours = self.colours?;
+        Some(crate::tui::markdown_lines(
+            md,
+            width,
+            &colours.styles,
+            colours.light,
+            colours.truecolor,
+        ))
+    }
+
     /// The mark of a completed task: the default theme's dark `success`, in the 256-colour
     /// palette. The commands that already use it keep that colour until they take the
     /// configured one with [`Style::success`]. Unpainted if the theme's colour has no RGB value.

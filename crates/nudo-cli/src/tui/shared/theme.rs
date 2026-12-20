@@ -160,6 +160,14 @@ impl Theme {
         }
     }
 
+    /// A theme drawn with `styles`, for output that is not the TUI (the CLI's Markdown).
+    pub fn for_styles(styles: &Styles, light: bool, truecolor: bool) -> Self {
+        Self {
+            styles: INTERNED.get(styles),
+            ..Self::new(light, truecolor)
+        }
+    }
+
     /// The terminal has a light background.
     pub fn is_light(self) -> bool {
         self.light

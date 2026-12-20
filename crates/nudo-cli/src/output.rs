@@ -18,6 +18,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::error::{Error, Result};
 use crate::width::{display_width, pad_to_width};
 
+mod ansi;
 mod backup;
 pub(crate) mod comments;
 mod config;
@@ -569,6 +570,48 @@ pub(crate) mod tests {
         let detail = task_detail(&task, "foo", &[], &plain_render(today));
         let (_, comments) = detail.split_once("\n\nComments\n000001  ").unwrap();
         assert!(comments.ends_with("\n  second"), "{detail}");
+    }
+
+    fn dark_render(today: NaiveDate) -> Render<'static> {
+        render_with(
+            today,
+            Style::themed(crate::theme::default_styles(false), true),
+        )
+    }
+
+    fn visible(text: &str) -> String {
+        text.replace('\x1b', "\u{241b}")
+    }
+
+    #[test]
+    fn a_coloured_card_bolds_the_title_and_renders_the_notes() {
+        let mut task = standup_task("fix it", ProjectId::from_uuid(Uuid::nil()));
+        task.notes_md = "Some **bold** and `code`.\n\n- one\n- two".into();
+        task.due_date = NaiveDate::from_ymd_opt(2026, 10, 7);
+        task.id = TaskId::from_uuid(Uuid::from_u128(0x00ab_c123));
+        let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+        let detail = task_detail(&task, "foo", &[], &dark_render(today));
+        insta::assert_snapshot!(visible(&detail));
+        task.comments = vec![Comment {
+            author: "Agent".into(),
+            ..comment(1, "an *idea*\n\n> quoted")
+        }];
+        let detail = task_detail(&task, "foo", &[], &dark_render(today));
+        assert!(detail.contains("\x1b[1mComments\x1b[0m\n"), "{detail:?}");
+        // Without colour the notes and the comment stay as written.
+        let plain = task_detail(&task, "foo", &[], &plain_render(today));
+        assert!(plain.contains("Some **bold** and `code`."), "{plain}");
+        assert!(plain.contains("\n  an *idea*\n"), "{plain}");
+    }
+
+    #[test]
+    fn a_coloured_comment_has_its_author_highlighted_and_its_body_rendered() {
+        let style = Style::themed(crate::theme::default_styles(false), true);
+        let mut c = comment(0x00ab_c123, "an *idea*\u{1b}[2J\n\n1. first\n2. second");
+        c.author = "Ana".into();
+        let block = comment_block(&c, &[], &Utc, &style);
+        assert!(!block.contains("\x1b[2J"), "{block:?}");
+        insta::assert_snapshot!(visible(&block));
     }
 
     #[test]
