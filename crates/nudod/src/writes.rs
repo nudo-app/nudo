@@ -21,7 +21,7 @@ use nudo_core::api::{AddComment, EventEnvelope, SESSION_HEADER, SetStages, Updat
 use nudo_core::model::{
     Comment, CommentId, InitOutcome, LabelId, NewComment, NewTask, Project, ProjectId, Task, TaskId,
 };
-use nudo_core::store::{Added, Cursor, LabelEdit, Role, StagesSet};
+use nudo_core::store::{Added, Cursor, LabelEdit, MemberChange, Role, StagesSet};
 use uuid::Uuid;
 
 use crate::extract::acting_user;
@@ -410,6 +410,52 @@ impl Writer {
         .await
     }
 
+    /// Shares a project with a user, and announces the project as `project_updated`, which
+    /// the members it already had receive. The new member's streams are told that the
+    /// projects they reach changed, so they resync. The owner check is made by the store in
+    /// the same write, so that nothing changes between it and the change. A user who was a
+    /// member already changes nothing and announces nothing.
+    pub(crate) async fn add_member(
+        &self,
+        project: ProjectId,
+        user: Uuid,
+        role: Role,
+    ) -> nudo_core::Result<MemberChange> {
+        let actor = self.actor;
+        self.write_announced(
+            |store| {
+                let change = store.add_member(actor, project, user, role)?;
+                if change.changed {
+                    // Under the lock, before any event of the change is sent.
+                    self.state.membership_changed(user);
+                }
+                Ok(change)
+            },
+            member_events,
+        )
+        .await
+    }
+
+    /// Removes a member of a project, or the actor leaves it, and announces the project as
+    /// `project_updated` to the members who are left. The streams of whoever lost access are
+    /// told before the lock is released, so that no event after this one reaches them.
+    pub(crate) async fn remove_member(
+        &self,
+        project: ProjectId,
+        user: Uuid,
+    ) -> nudo_core::Result<MemberChange> {
+        let actor = self.actor;
+        self.write_announced(
+            |store| {
+                let change = store.remove_member(actor, project, user)?;
+                self.state.membership_changed(user);
+                Ok(change)
+            },
+            member_events,
+        )
+        .await
+    }
+
     /// Deletes a project and all its tasks, and announces it as `project_deleted`.
     pub(crate) async fn delete_project(&self, id: ProjectId) -> nudo_core::Result<()> {
         let actor = self.actor;
@@ -465,6 +511,17 @@ impl Writer {
         // No subscribers is not an error.
         let _ = self.state.events.send(envelope);
     }
+}
+
+/// The events of a change of members: the project, which is not announced when nothing
+/// changed.
+fn member_events(change: &MemberChange) -> Vec<Event> {
+    if !change.changed {
+        return Vec::new();
+    }
+    vec![Event::ProjectUpdated {
+        project: change.project.clone(),
+    }]
 }
 
 /// The events of a label edit: its tasks, then the labels of the project. None if it

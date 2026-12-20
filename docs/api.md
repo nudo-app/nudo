@@ -33,6 +33,9 @@ Request, response and event types live in `nudo_core::{api,model,backup,project}
 | `GET /me` | The user of the session that asks: `{id, name, is_admin}` (API level 21) |
 | `GET /users` | Every user who is not removed, the admin first, as `[{id, name, is_admin}]` (API level 21) |
 | `POST /users/invitations` | Admin only (403 `forbidden` for another user, 403 `auth_disabled` on a server that requires no session): body `{"name": "…"}`, answers 201 with `{code, expires_at}`, a single-use code that works for 24 hours and creates the user when `POST /pair` redeems it (`device_name` optional there: the first device of the user, their name by default); 409 `name_taken` if a user has the name; a new invitation for the same name replaces the pending one (API level 21) |
+| `GET /projects/{id}/members` | Any member: `[{user_id, name, role, added_at}]`, the owner first (API level 22); 404 for a project the caller can't reach. A project has `role` (what the caller is on it, `owner` or `editor`) and `shared` (more than one member) |
+| `POST /projects/{id}/members` | Owner only (403 `forbidden` for an editor): body `{"user_id": "…", "role": "editor"}`, answers 201 with the new member, or 200 if they were one already; 404 for an unknown user, 400 for the inbox or a role other than `editor`, 409 `key_taken` if the user reaches a project with its key. The user's open `/events` streams resync, and the other members get `project_updated` (API level 22) |
+| `DELETE /projects/{id}/members/{user}` | The owner removes anyone, a member removes themself to leave; 204. 403 `forbidden` for a member who removes another, 400 for the owner, who can't leave without deleting the project. The removed user's open `/events` streams resync and hear nothing of the project from then on (API level 22) |
 | `POST /shutdown` | Stop the server (only from its own machine) |
 | `GET /backup`, `POST /backup` | Backup status; back up now |
 

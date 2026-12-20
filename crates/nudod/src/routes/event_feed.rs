@@ -138,6 +138,7 @@ impl Feed {
     async fn next(mut self) -> Option<(EventEnvelope, Self)> {
         loop {
             if let Some(envelope) = self.queue.pop_front() {
+                let envelope = self.viewed(envelope).await;
                 return Some((envelope, self));
             }
             if let Some(replay) = self.replay.take() {
@@ -175,12 +176,24 @@ impl Feed {
                     {
                         continue;
                     }
+                    let envelope = self.viewed(envelope).await;
                     return Some((envelope, self));
                 }
                 Err(RecvError::Lagged(_)) => self.catch_up().await,
                 Err(RecvError::Closed) => return None,
             }
         }
+    }
+
+    /// `envelope` as this user sees it: a project that is announced says what they are on it,
+    /// and not what whoever caused the event is (the log has the project once, for everyone).
+    async fn viewed(&self, mut envelope: EventEnvelope) -> EventEnvelope {
+        if let Event::ProjectUpdated { project } = &mut envelope.event
+            && let Ok(role) = self.state.store().await.check_access(self.user, project.id)
+        {
+            project.role = role;
+        }
+        envelope
     }
 
     /// Whether the user reaches `project`. Not in the set it may still be one made after the
