@@ -22,6 +22,7 @@ pub const ENV_TOKEN_DEVICE: &str = "NUDO_TOKEN";
 /// The longest device name, in characters.
 pub const MAX_DEVICE_NAME_CHARS: usize = 100;
 
+/// Must match the name the V3 migration gives the admin it creates.
 const ADMIN_NAME: &str = "admin";
 const TOKEN_BYTES: usize = 32;
 

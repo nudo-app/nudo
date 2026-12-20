@@ -8,7 +8,8 @@
 -- aside and put back.
 PRAGMA defer_foreign_keys = ON;
 
--- The admin, if the database has none. The id has the shape of a UUIDv7: 48 bits of
+-- The admin, if the database has none. The name must match `ADMIN_NAME` in
+-- `crates/nudo-core/src/store/sessions.rs`. The id has the shape of a UUIDv7: 48 bits of
 -- milliseconds, then random bits.
 INSERT INTO users (id, name, is_admin, created_at)
 SELECT substr(ts, 1, 8) || '-' || substr(ts, 9, 4) || '-7' || substr(rnd, 1, 3) || '-'
