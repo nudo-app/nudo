@@ -7,7 +7,7 @@
 //! refused control characters must not reach the terminal as escape sequences.
 
 use std::collections::HashMap;
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, Write};
 
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use nudo_core::model::{Comment, InitOutcome, Label, Project, ProjectId, SearchHit, Task, TaskId};
@@ -28,6 +28,8 @@ pub(crate) mod links;
 mod projects;
 pub(crate) mod stage;
 mod standup;
+mod style;
+pub(crate) mod table;
 
 pub use backup::backup_report;
 pub use config::{config_changed, config_contents, config_value};
@@ -41,6 +43,12 @@ pub use projects::{
 };
 use stage::StageNames;
 pub use standup::standup;
+pub use style::Style;
+#[allow(
+    unused_imports,
+    reason = "the symbols are used by the commands that follow in this series"
+)]
+pub(crate) use style::symbols;
 
 /// How a value is printed with `--json`. Scripts and agents may compare the bytes, so
 /// each command keeps the layout its output has always had; unifying them would be a
@@ -116,74 +124,6 @@ pub struct Render<'a> {
     pub today: NaiveDate,
     pub style: &'a Style,
     pub stages: &'a StageNames,
-}
-
-pub struct Style {
-    color: bool,
-}
-
-impl Style {
-    pub fn detect() -> Self {
-        Self {
-            color: std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none(),
-        }
-    }
-
-    /// No colors, for tests that compare text.
-    #[cfg(test)]
-    pub fn plain() -> Self {
-        Self { color: false }
-    }
-
-    fn paint(&self, ansi: &str, text: &str) -> String {
-        if self.color {
-            format!("\x1b[{ansi}m{text}\x1b[0m")
-        } else {
-            text.to_string()
-        }
-    }
-
-    pub fn bold(&self, text: &str) -> String {
-        self.paint("1", text)
-    }
-
-    pub fn dim(&self, text: &str) -> String {
-        self.paint("2", text)
-    }
-
-    fn red(&self, text: &str) -> String {
-        self.paint("31", text)
-    }
-
-    /// The mark of a completed task: the default theme's dark `success`, in the 256-colour
-    /// palette. The CLI knows neither the terminal's background nor the chosen theme, so it
-    /// always takes the dark one. Unpainted if the theme's colour has no RGB value.
-    pub(crate) fn done(&self, text: &str) -> String {
-        let success = crate::theme::default_styles(false).palette.success;
-        match crate::theme::color_rgb(success) {
-            Some(rgb) => self.paint(&format!("38;5;{}", crate::theme::nearest_256(rgb)), text),
-            None => text.to_string(),
-        }
-    }
-
-    fn yellow(&self, text: &str) -> String {
-        self.paint("33", text)
-    }
-
-    /// A label's name as a pill in its color, with the text color that contrasts with it;
-    /// in brackets without colors. Both take the name's width plus two.
-    fn label(&self, label: &Label) -> String {
-        let name = escape_line(&label.name);
-        if !self.color {
-            return format!("[{name}]");
-        }
-        let [r, g, b] = label.color.channels();
-        let [fr, fg, fb] = nudo_core::color::text_color(label.color).channels();
-        self.paint(
-            &format!("38;2;{fr};{fg};{fb};48;2;{r};{g};{b}"),
-            &format!(" {name} "),
-        )
-    }
 }
 
 /// One line per task, subtasks indented under their parent. With `projects`, tasks are
@@ -414,12 +354,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_done_mark_is_the_dark_success_of_the_default_theme() {
-        assert_eq!(Style { color: true }.done("◉"), "\x1b[38;5;41m◉\x1b[0m");
-        assert_eq!(Style::plain().done("◉"), "◉");
-    }
-
-    #[test]
     fn emit_writes_the_json_or_the_text_on_a_line() {
         let value = vec![1, 2];
         let mut out = Vec::new();
@@ -449,17 +383,17 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn plain() -> Style {
-        Style { color: false }
+        Style::plain()
     }
 
     /// A [`Render`] of `today` without colors or stage names.
     pub(crate) fn plain_render(today: NaiveDate) -> Render<'static> {
-        render_with(today, Style { color: false })
+        render_with(today, Style::plain())
     }
 
     /// [`plain_render`], with colors.
     fn color_render(today: NaiveDate) -> Render<'static> {
-        render_with(today, Style { color: true })
+        render_with(today, Style::coloured())
     }
 
     fn render_with(today: NaiveDate, style: Style) -> Render<'static> {
@@ -698,7 +632,7 @@ pub(crate) mod tests {
             snippet("before **ma\u{1b}[2Jtch** after\u{7}", &plain()),
             "before ma\\u{1b}[2Jtch after\\u{7}"
         );
-        let bold = snippet("**ma\u{1b}tch**", &Style { color: true });
+        let bold = snippet("**ma\u{1b}tch**", &Style::coloured());
         assert_eq!(bold, "\u{1b}[1mma\\u{1b}tch\u{1b}[0m");
     }
 

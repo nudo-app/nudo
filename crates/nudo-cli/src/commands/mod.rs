@@ -45,6 +45,7 @@ struct Base {
     dir: PathBuf,
     today: NaiveDate,
     server_is_local: bool,
+    style: Style,
 }
 
 impl Base {
@@ -54,7 +55,7 @@ impl Base {
             json: self.json,
             dir: self.dir.clone(),
             today: self.today,
-            style: Style::detect(),
+            style: self.style.clone(),
             server_is_local: self.server_is_local,
         }
     }
@@ -135,6 +136,7 @@ impl Ctx<'_> {
             dir,
             today,
             server_is_local,
+            style: self.style.clone(),
         });
         let find_home: tui::FindHome = {
             let base = Arc::clone(&base);

@@ -1,0 +1,12 @@
+---
+source: crates/nudo-cli/src/output/style.rs
+expression: roles(&light)
+---
+␛[1mbold␛[0m
+␛[2mdim␛[0m
+␛[38;2;95;122;0maccent␛[0m
+␛[31m✗ danger␛[0m
+␛[33m↑ warning␛[0m
+␛[38;2;0;175;0m✓ success␛[0m
+␛[38;2;0;95;215mstage blue␛[0m
+␛[38;2;175;95;0mstage orange␛[0m
