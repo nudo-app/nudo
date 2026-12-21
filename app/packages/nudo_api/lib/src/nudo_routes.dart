@@ -33,6 +33,15 @@ abstract class NudoRoutes {
   @GET('/projects/inbox')
   Future<Project> inbox();
 
+  @GET('/projects/{id}/members')
+  Future<List<ProjectMember>> members(@Path('id') ProjectId id);
+
+  @POST('/projects/{id}/members')
+  Future<ProjectMember> addMember(@Path('id') ProjectId id, @Body() AddMember member);
+
+  @DELETE('/projects/{id}/members/{user}')
+  Future<void> removeMember(@Path('id') ProjectId id, @Path('user') String user);
+
   @GET('/tasks')
   Future<List<Task>> tasks(@Queries() Map<String, dynamic> query);
 

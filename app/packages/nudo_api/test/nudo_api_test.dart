@@ -93,6 +93,31 @@ void main() {
       expect(jsonDecode(adapter.seen[2].body), {'name': 'Ana'});
     });
 
+    test('members, addMember and removeMember', () async {
+      final adapter = FakeAdapter((request) {
+        return switch (request.method) {
+          'DELETE' => FakeResponse(204),
+          'POST' => FakeResponse(201, json: fixture('project_member')),
+          _ => FakeResponse(200, json: [fixture('project_member')]),
+        };
+      });
+      final api = clientOver(adapter).api;
+      final members = await api.members(const ProjectId('p1'));
+      final added = await api.addMember(const ProjectId('p1'), const AddMember(userId: 'u/2'));
+      await api.removeMember(const ProjectId('p1'), 'u/2');
+      expect(members.single, added);
+      expect(members.single.role, Role.editor);
+      expect(
+        [for (final r in adapter.seen) '${r.method} ${r.uri.path}'],
+        [
+          'GET /projects/p1/members',
+          'POST /projects/p1/members',
+          'DELETE /projects/p1/members/u%2F2',
+        ],
+      );
+      expect(jsonDecode(adapter.seen[1].body), {'user_id': 'u/2', 'role': 'editor'});
+    });
+
     test('projects sends today only when given', () async {
       final adapter = FakeAdapter.json([fixture('project_summary')]);
       final api = clientOver(adapter).api;
