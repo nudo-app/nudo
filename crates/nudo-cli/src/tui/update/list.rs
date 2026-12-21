@@ -187,7 +187,7 @@ fn toggle_open(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Ef
         (Some(Row::Section { .. }), _) | (_, None) => return None,
         (_, Some(task)) => task,
     };
-    let (stage, issue) = match marked::open_target(app, &task) {
+    let (stage, issue) = match app.open_target(&task) {
         Ok(target) => target,
         Err(why) => {
             app.set_status(why, true);

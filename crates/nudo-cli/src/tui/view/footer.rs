@@ -366,6 +366,7 @@ mod tests {
         factory: false,
         comment: false,
         reorderable: false,
+        open: None,
     };
 
     fn props<'a>(modal: &'a Modal, status: Option<&'a Status>) -> FooterProps<'a> {

@@ -248,6 +248,7 @@ pub const BINDINGS: &[Binding] = &[
         .on_subtask(),
     bind(&[Char('o')], ToggleOpen, Writes::Maybe)
         .help("o", || fl!("tui-help-open"))
+        .hint("o", || fl!("tui-hint-open"))
         .on_subtask(),
     bind(&[Char(' ')], Fold, Writes::No)
         .help("space", || fl!("tui-help-fold"))
@@ -328,6 +329,7 @@ pub const BINDINGS: &[Binding] = &[
 pub const HINTS: &[Action] = &[
     Add,
     ToggleDone,
+    ToggleOpen,
     Fold,
     EditDue,
     EditTitle,

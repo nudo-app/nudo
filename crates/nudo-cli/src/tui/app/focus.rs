@@ -1,7 +1,7 @@
 //! Where the user is: the panel the keys act on, what they act on there, and what the
 //! footer hints depend on.
 
-use nudo_core::model::{Task, TaskId};
+use nudo_core::model::{StageId, Task, TaskId};
 use ratatui::crossterm::event::KeyEvent;
 
 use super::{App, DetailItem, Modal, Row, RowId, SectionKey, View};
@@ -34,6 +34,15 @@ pub enum Target {
     Task { completed: bool },
 }
 
+/// What `o` would do to the task the keys act on, for the footer to say so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenHint {
+    /// Hand the task to the factory: move it to `open`.
+    Open,
+    /// Take the task back: clear its stage.
+    TakeBack,
+}
+
 /// What the footer hints depend on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(
@@ -54,6 +63,8 @@ pub struct HintContext {
     pub comment: bool,
     /// `j`/`k` can move the task selected in the list.
     pub reorderable: bool,
+    /// What `o` does to the task, when its project has a factory and the key can move it.
+    pub open: Option<OpenHint>,
 }
 
 impl App {
@@ -80,6 +91,21 @@ impl App {
             factory: self.list.factory(),
             comment: self.focus == Focus::Detail && self.detail_comment().is_some(),
             reorderable: self.reorderable(),
+            open: self.open_hint(),
+        }
+    }
+
+    /// What `o` does to the task the keys act on, if its project has a factory and the task
+    /// is not completed nor in a stage `o` leaves alone: the rule of the key itself.
+    fn open_hint(&self) -> Option<OpenHint> {
+        let task = self.task_target()?;
+        if !self.data().has_factory(task.project_id) {
+            return None;
+        }
+        match self.open_target(task) {
+            Ok((Some(StageId::OPEN | StageId::NEEDS_INPUT), _)) => Some(OpenHint::Open),
+            Ok((None, _)) => Some(OpenHint::TakeBack),
+            _ => None,
         }
     }
 
