@@ -13,3 +13,6 @@ const apiVersionRekey = 4;
 
 /// `GET /me`, `GET /users` and `POST /users/invitations`.
 const apiVersionUsers = 21;
+
+/// Project members: `GET`/`POST /projects/{id}/members` and `DELETE …/members/{user}`.
+const apiVersionMembers = 22;

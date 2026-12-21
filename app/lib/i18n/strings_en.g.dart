@@ -43,6 +43,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	// Translations
 	late final Translations$common$en common = Translations$common$en.internal(_root);
 	late final Translations$errors$en errors = Translations$errors$en.internal(_root);
+	late final Translations$members$en members = Translations$members$en.internal(_root);
 	late final Translations$pairing$en pairing = Translations$pairing$en.internal(_root);
 	late final Translations$tasks$en tasks = Translations$tasks$en.internal(_root);
 	late final Translations$users$en users = Translations$users$en.internal(_root);
@@ -144,6 +145,9 @@ class Translations$errors$en {
 	/// en: 'Dependency not found: {reference}'
 	String notFoundDependency({required Object reference}) => 'Dependency not found: ${reference}';
 
+	/// en: 'User not found: {reference}'
+	String notFoundUser({required Object reference}) => 'User not found: ${reference}';
+
 	/// en: 'The prefix '{prefix}' matches more than one task'
 	String ambiguous({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one task';
 
@@ -181,6 +185,69 @@ class Translations$errors$en {
 
 	/// en: 'Only the administrator can do that'
 	String get forbidden => 'Only the administrator can do that';
+}
+
+// Path: members
+class Translations$members$en {
+	Translations$members$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Members'
+	String get title => 'Members';
+
+	/// en: 'Members'
+	String get action => 'Members';
+
+	/// en: 'Owner'
+	String get owner => 'Owner';
+
+	/// en: 'you'
+	String get you => 'you';
+
+	/// en: 'Add a member'
+	String get add => 'Add a member';
+
+	/// en: 'Share with…'
+	String get addTitle => 'Share with…';
+
+	/// en: 'There is nobody else on this server to share with.'
+	String get nobody => 'There is nobody else on this server to share with.';
+
+	/// en: 'Invite someone'
+	String get invite => 'Invite someone';
+
+	/// en: 'Remove {name}'
+	String remove({required Object name}) => 'Remove ${name}';
+
+	/// en: 'Remove {name}?'
+	String removeTitle({required Object name}) => 'Remove ${name}?';
+
+	/// en: '{name} will lose access to this project.'
+	String removeBody({required Object name}) => '${name} will lose access to this project.';
+
+	/// en: 'Remove'
+	String get removeConfirm => 'Remove';
+
+	/// en: 'Leave project'
+	String get leave => 'Leave project';
+
+	/// en: 'Leave this project?'
+	String get leaveTitle => 'Leave this project?';
+
+	/// en: 'You will lose access to it until its owner adds you again.'
+	String get leaveBody => 'You will lose access to it until its owner adds you again.';
+
+	/// en: 'Leave'
+	String get leaveConfirm => 'Leave';
+
+	/// en: 'Cancel'
+	String get cancel => 'Cancel';
+
+	/// en: '{name} already has a project with the key {key}.'
+	String keyTaken({required Object name, required Object key}) => '${name} already has a project with the key ${key}.';
 }
 
 // Path: pairing
@@ -526,6 +593,7 @@ extension on Translations {
 			'errors.notFoundLabel' => ({required Object reference}) => 'Label not found: \'${reference}\'',
 			'errors.notFoundProjectPath' => ({required Object reference}) => 'Project path not found: \'${reference}\'',
 			'errors.notFoundDependency' => ({required Object reference}) => 'Dependency not found: ${reference}',
+			'errors.notFoundUser' => ({required Object reference}) => 'User not found: ${reference}',
 			'errors.ambiguous' => ({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one task',
 			'errors.ambiguousComment' => ({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one comment',
 			'errors.ambiguousLink' => ({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one link',
@@ -550,6 +618,24 @@ extension on Translations {
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Unrecognized date: \'${input}\'',
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Unrecognized time: \'${input}\'',
 			'errors.forbidden' => 'Only the administrator can do that',
+			'members.title' => 'Members',
+			'members.action' => 'Members',
+			'members.owner' => 'Owner',
+			'members.you' => 'you',
+			'members.add' => 'Add a member',
+			'members.addTitle' => 'Share with…',
+			'members.nobody' => 'There is nobody else on this server to share with.',
+			'members.invite' => 'Invite someone',
+			'members.remove' => ({required Object name}) => 'Remove ${name}',
+			'members.removeTitle' => ({required Object name}) => 'Remove ${name}?',
+			'members.removeBody' => ({required Object name}) => '${name} will lose access to this project.',
+			'members.removeConfirm' => 'Remove',
+			'members.leave' => 'Leave project',
+			'members.leaveTitle' => 'Leave this project?',
+			'members.leaveBody' => 'You will lose access to it until its owner adds you again.',
+			'members.leaveConfirm' => 'Leave',
+			'members.cancel' => 'Cancel',
+			'members.keyTaken' => ({required Object name, required Object key}) => '${name} already has a project with the key ${key}.',
 			'pairing.title' => 'Pair this device',
 			'pairing.intro' => 'Create a pairing code on your computer with `nudo device add`, or use the invitation you were given.',
 			'pairing.tabScan' => 'Scan',

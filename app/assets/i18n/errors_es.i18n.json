@@ -21,6 +21,7 @@
   "notFoundLabel": "Etiqueta no encontrada: '{reference}'",
   "notFoundProjectPath": "Ruta de proyecto no encontrada: '{reference}'",
   "notFoundDependency": "Dependencia no encontrada: {reference}",
+  "notFoundUser": "Usuario no encontrado: {reference}",
   "ambiguous": "El prefijo '{prefix}' coincide con más de una tarea",
   "ambiguousComment": "El prefijo '{prefix}' coincide con más de un comentario",
   "ambiguousLink": "El prefijo '{prefix}' coincide con más de un enlace",

@@ -79,9 +79,11 @@ class HomePage extends ConsumerWidget {
             for (final project in data.projects)
               _ListTile(
                 key: ValueKey(project.id.value),
-                icon: project.kind == ProjectKind.inbox
-                    ? Icons.inbox_outlined
-                    : Icons.folder_outlined,
+                icon: switch (project) {
+                  ProjectSummary(kind: ProjectKind.inbox) => Icons.inbox_outlined,
+                  ProjectSummary(shared: true) => Icons.folder_shared_outlined,
+                  _ => Icons.folder_outlined,
+                },
                 title: projectName(
                   t,
                   isInbox: project.kind == ProjectKind.inbox,

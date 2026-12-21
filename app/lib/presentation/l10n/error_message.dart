@@ -47,8 +47,8 @@ String? _body(Translations t, ErrorBody? body) {
     ErrorCode.invalidCode => e.invalidCode,
     ErrorCode.authDisabled => e.authDisabled,
     ErrorCode.forbidden => e.forbidden,
-    // It names no one on the wire: the page that sent the name words it.
-    ErrorCode.nameTaken => null,
+    // They name no one on the wire: the page that sent the name words them.
+    ErrorCode.nameTaken || ErrorCode.keyTaken => null,
     ErrorCode.tooManyAttempts => e.tooManyAttempts,
     ErrorCode.payloadTooLarge => e.payloadTooLarge,
     ErrorCode.controlCharacter => _controlCharacter(t, body.error),
@@ -93,6 +93,7 @@ String? _notFound(Translations t, ErrorBody body) {
       ErrorEntity.label => e.notFoundLabel(reference: reference),
       ErrorEntity.projectPath => e.notFoundProjectPath(reference: reference),
       ErrorEntity.dependency => e.notFoundDependency(reference: reference),
+      ErrorEntity.user => e.notFoundUser(reference: reference),
     };
   }
   // An older server, or an entity this build does not know: cut it from the text.

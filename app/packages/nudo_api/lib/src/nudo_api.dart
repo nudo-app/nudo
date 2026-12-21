@@ -41,6 +41,21 @@ class NudoApi {
   /// `GET /projects/inbox`.
   Future<Project> inbox() => _routes.inbox();
 
+  /// `GET /projects/{id}/members`: the owner first, then the editors. Needs
+  /// [apiVersionMembers].
+  Future<List<ProjectMember>> members(ProjectId project) => _routes.members(project);
+
+  /// `POST /projects/{id}/members`: shares the project with a user. Only the owner may; a user
+  /// who reaches another project with its key is a `key_taken` conflict. Needs
+  /// [apiVersionMembers].
+  Future<ProjectMember> addMember(ProjectId project, AddMember member) =>
+      _routes.addMember(project, member);
+
+  /// `DELETE /projects/{id}/members/{user}`: the owner removes an editor, and an editor removes
+  /// themselves to leave the project. Needs [apiVersionMembers].
+  Future<void> removeMember(ProjectId project, String userId) =>
+      _routes.removeMember(project, Uri.encodeComponent(userId));
+
   /// `GET /tasks`.
   Future<List<Task>> tasks(TaskFilter filter) => _routes.tasks(filter.toQueryParameters());
 
