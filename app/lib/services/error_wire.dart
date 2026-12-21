@@ -15,6 +15,8 @@ enum ErrorCode {
   sessionRevoked('session_revoked'),
   invalidCode('invalid_code'),
   authDisabled('auth_disabled'),
+  forbidden('forbidden'),
+  nameTaken('name_taken'),
   tooManyAttempts('too_many_attempts'),
   payloadTooLarge('payload_too_large'),
   controlCharacter('control_character');

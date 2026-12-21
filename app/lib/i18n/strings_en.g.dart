@@ -45,6 +45,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$errors$en errors = Translations$errors$en.internal(_root);
 	late final Translations$pairing$en pairing = Translations$pairing$en.internal(_root);
 	late final Translations$tasks$en tasks = Translations$tasks$en.internal(_root);
+	late final Translations$users$en users = Translations$users$en.internal(_root);
 	late final Translations$views$en views = Translations$views$en.internal(_root);
 }
 
@@ -177,6 +178,9 @@ class Translations$errors$en {
 	String controlCharacterDeviceName({required Object char}) => 'A device name can\'t contain control characters (found ${char})';
 
 	late final Translations$errors$reason$en reason = Translations$errors$reason$en.internal(_root);
+
+	/// en: 'Only the administrator can do that'
+	String get forbidden => 'Only the administrator can do that';
 }
 
 // Path: pairing
@@ -190,8 +194,8 @@ class Translations$pairing$en {
 	/// en: 'Pair this device'
 	String get title => 'Pair this device';
 
-	/// en: 'Create a pairing code on your computer with `nudo device add`.'
-	String get intro => 'Create a pairing code on your computer with `nudo device add`.';
+	/// en: 'Create a pairing code on your computer with `nudo device add`, or use the invitation you were given.'
+	String get intro => 'Create a pairing code on your computer with `nudo device add`, or use the invitation you were given.';
 
 	/// en: 'Scan'
 	String get tabScan => 'Scan';
@@ -199,8 +203,8 @@ class Translations$pairing$en {
 	/// en: 'By hand'
 	String get tabManual => 'By hand';
 
-	/// en: 'Point the camera at the QR code that `nudo device add` shows.'
-	String get scanHint => 'Point the camera at the QR code that `nudo device add` shows.';
+	/// en: 'Point the camera at the QR code that `nudo device add` or your invitation shows.'
+	String get scanHint => 'Point the camera at the QR code that `nudo device add` or your invitation shows.';
 
 	/// en: 'That QR code is not a nudo pairing code.'
 	String get notNudoQr => 'That QR code is not a nudo pairing code.';
@@ -247,8 +251,8 @@ class Translations$pairing$en {
 	/// en: 'Type the pairing code.'
 	String get emptyCode => 'Type the pairing code.';
 
-	/// en: 'This code is invalid, expired or already used: ask for another with `nudo device add`.'
-	String get invalidCode => 'This code is invalid, expired or already used: ask for another with `nudo device add`.';
+	/// en: 'This code is invalid, expired or already used: ask for another with `nudo device add`, or for a new invitation.'
+	String get invalidCode => 'This code is invalid, expired or already used: ask for another with `nudo device add`, or for a new invitation.';
 }
 
 // Path: tasks
@@ -342,6 +346,51 @@ class Translations$tasks$en {
 
 	/// en: 'Deleted'
 	String get deleted => 'Deleted';
+}
+
+// Path: users
+class Translations$users$en {
+	Translations$users$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Invite someone'
+	String get invite => 'Invite someone';
+
+	/// en: 'Invite someone'
+	String get title => 'Invite someone';
+
+	/// en: 'Name'
+	String get nameLabel => 'Name';
+
+	/// en: 'Ana'
+	String get nameHint => 'Ana';
+
+	/// en: 'Type a name.'
+	String get emptyName => 'Type a name.';
+
+	/// en: 'Create invitation'
+	String get create => 'Create invitation';
+
+	/// en: 'There is already someone called {name}.'
+	String nameTaken({required Object name}) => 'There is already someone called ${name}.';
+
+	/// en: '{name} can scan this code from the pairing screen of the nudo app.'
+	String scanHint({required Object name}) => '${name} can scan this code from the pairing screen of the nudo app.';
+
+	/// en: 'Or type this pairing code:'
+	String get codeLabel => 'Or type this pairing code:';
+
+	/// en: 'Valid until {when}.'
+	String validUntil({required Object when}) => 'Valid until ${when}.';
+
+	/// en: 'Server: {server}'
+	String serverLabel({required Object server}) => 'Server: ${server}';
+
+	/// en: 'Another invitation'
+	String get another => 'Another invitation';
 }
 
 // Path: views
@@ -500,11 +549,12 @@ extension on Translations {
 			'errors.reason.labelAddedAndRemoved' => 'A label can\'t be added and removed at once',
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Unrecognized date: \'${input}\'',
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Unrecognized time: \'${input}\'',
+			'errors.forbidden' => 'Only the administrator can do that',
 			'pairing.title' => 'Pair this device',
-			'pairing.intro' => 'Create a pairing code on your computer with `nudo device add`.',
+			'pairing.intro' => 'Create a pairing code on your computer with `nudo device add`, or use the invitation you were given.',
 			'pairing.tabScan' => 'Scan',
 			'pairing.tabManual' => 'By hand',
-			'pairing.scanHint' => 'Point the camera at the QR code that `nudo device add` shows.',
+			'pairing.scanHint' => 'Point the camera at the QR code that `nudo device add` or your invitation shows.',
 			'pairing.notNudoQr' => 'That QR code is not a nudo pairing code.',
 			'pairing.cameraUnavailable' => 'The camera is not available: allow it in the system settings, or type the pairing by hand.',
 			'pairing.typeByHand' => 'Type it by hand',
@@ -520,7 +570,7 @@ extension on Translations {
 			'pairing.invalidUrl' => 'The address must be a URL such as https://nudo.example.',
 			'pairing.insecureUrl' => 'The address must start with https://.',
 			'pairing.emptyCode' => 'Type the pairing code.',
-			'pairing.invalidCode' => 'This code is invalid, expired or already used: ask for another with `nudo device add`.',
+			'pairing.invalidCode' => 'This code is invalid, expired or already used: ask for another with `nudo device add`, or for a new invitation.',
 			'tasks.placeholder' => 'Add a task',
 			'tasks.restore' => 'Restore text',
 			'tasks.add' => 'Add',
@@ -549,6 +599,18 @@ extension on Translations {
 			'tasks.addSubtask' => 'Add a subtask',
 			'tasks.delete' => 'Delete',
 			'tasks.deleted' => 'Deleted',
+			'users.invite' => 'Invite someone',
+			'users.title' => 'Invite someone',
+			'users.nameLabel' => 'Name',
+			'users.nameHint' => 'Ana',
+			'users.emptyName' => 'Type a name.',
+			'users.create' => 'Create invitation',
+			'users.nameTaken' => ({required Object name}) => 'There is already someone called ${name}.',
+			'users.scanHint' => ({required Object name}) => '${name} can scan this code from the pairing screen of the nudo app.',
+			'users.codeLabel' => 'Or type this pairing code:',
+			'users.validUntil' => ({required Object when}) => 'Valid until ${when}.',
+			'users.serverLabel' => ({required Object server}) => 'Server: ${server}',
+			'users.another' => 'Another invitation',
 			'views.lists' => 'Lists',
 			'views.all' => 'All',
 			'views.sectionOverdue' => 'Overdue',

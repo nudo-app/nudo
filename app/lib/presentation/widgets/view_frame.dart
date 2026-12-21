@@ -11,15 +11,18 @@ import 'package:nudo/presentation/widgets/add_button.dart';
 /// ever sees data. The first load shows an indicator; a reload keeps the list; a failure
 /// without data shows its message with a retry; a failure with data, or no connection to
 /// the server, shows the data with an offline notice. Pulling down reloads. With [adder],
-/// a button centred at the foot opens it in a sheet over the list.
+/// a button centred at the foot opens it in a sheet over the list. [actions] go in the app bar.
 class ViewFrame extends ConsumerWidget {
-  const ViewFrame({super.key, required this.builder, this.adder});
+  const ViewFrame({super.key, required this.builder, this.adder, this.actions = const []});
 
   /// The list for [data]. It must scroll (a `ListView`), so that pulling down works.
   final Widget Function(BuildContext context, TasksData data) builder;
 
   /// What the add button opens once there is data: the field that adds a task.
   final Widget? adder;
+
+  /// The buttons at the end of the app bar.
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -45,7 +48,7 @@ class ViewFrame extends ConsumerWidget {
     }
     final adder = this.adder;
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(actions: actions),
       body: SafeArea(child: body),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       floatingActionButton: data == null || adder == null ? null : AddButton(adder: adder),

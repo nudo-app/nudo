@@ -43,6 +43,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$errors$es errors = _Translations$errors$es._(_root);
 	@override late final _Translations$pairing$es pairing = _Translations$pairing$es._(_root);
 	@override late final _Translations$tasks$es tasks = _Translations$tasks$es._(_root);
+	@override late final _Translations$users$es users = _Translations$users$es._(_root);
 	@override late final _Translations$views$es views = _Translations$views$es._(_root);
 }
 
@@ -100,6 +101,7 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override String controlCharacterAuthor({required Object char}) => 'El autor de un comentario no puede contener caracteres de control (se encontró ${char})';
 	@override String controlCharacterDeviceName({required Object char}) => 'El nombre de un dispositivo no puede contener caracteres de control (se encontró ${char})';
 	@override late final _Translations$errors$reason$es reason = _Translations$errors$reason$es._(_root);
+	@override String get forbidden => 'Solo el administrador puede hacerlo';
 }
 
 // Path: pairing
@@ -110,10 +112,10 @@ class _Translations$pairing$es extends Translations$pairing$en {
 
 	// Translations
 	@override String get title => 'Vincular este dispositivo';
-	@override String get intro => 'Crea un código de vinculación en tu ordenador con `nudo device add`.';
+	@override String get intro => 'Crea un código de vinculación en tu ordenador con `nudo device add`, o usa la invitación que te han dado.';
 	@override String get tabScan => 'Escanear';
 	@override String get tabManual => 'A mano';
-	@override String get scanHint => 'Apunta la cámara al código QR que muestra `nudo device add`.';
+	@override String get scanHint => 'Apunta la cámara al código QR que muestra `nudo device add` o tu invitación.';
 	@override String get notNudoQr => 'Ese código QR no es un código de vinculación de nudo.';
 	@override String get cameraUnavailable => 'La cámara no está disponible: permítela en los ajustes del sistema o escribe la vinculación a mano.';
 	@override String get typeByHand => 'Escribirlo a mano';
@@ -129,7 +131,7 @@ class _Translations$pairing$es extends Translations$pairing$en {
 	@override String get invalidUrl => 'La dirección debe ser una URL como https://nudo.example.';
 	@override String get insecureUrl => 'La dirección debe empezar por https://.';
 	@override String get emptyCode => 'Escribe el código de vinculación.';
-	@override String get invalidCode => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`.';
+	@override String get invalidCode => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`, o una invitación nueva.';
 }
 
 // Path: tasks
@@ -167,6 +169,27 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get addSubtask => 'Añadir una subtarea';
 	@override String get delete => 'Eliminar';
 	@override String get deleted => 'Eliminada';
+}
+
+// Path: users
+class _Translations$users$es extends Translations$users$en {
+	_Translations$users$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get invite => 'Invitar a alguien';
+	@override String get title => 'Invitar a alguien';
+	@override String get nameLabel => 'Nombre';
+	@override String get nameHint => 'Ana';
+	@override String get emptyName => 'Escribe un nombre.';
+	@override String get create => 'Crear invitación';
+	@override String nameTaken({required Object name}) => 'Ya hay alguien que se llama ${name}.';
+	@override String scanHint({required Object name}) => '${name} puede escanear este código desde la pantalla de vinculación de la app de nudo.';
+	@override String get codeLabel => 'O escribir este código de vinculación:';
+	@override String validUntil({required Object when}) => 'Válido hasta ${when}.';
+	@override String serverLabel({required Object server}) => 'Servidor: ${server}';
+	@override String get another => 'Otra invitación';
 }
 
 // Path: views
@@ -271,11 +294,12 @@ extension on TranslationsEs {
 			'errors.reason.labelAddedAndRemoved' => 'Una etiqueta no puede añadirse y quitarse a la vez',
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Fecha no reconocida: \'${input}\'',
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Hora no reconocida: \'${input}\'',
+			'errors.forbidden' => 'Solo el administrador puede hacerlo',
 			'pairing.title' => 'Vincular este dispositivo',
-			'pairing.intro' => 'Crea un código de vinculación en tu ordenador con `nudo device add`.',
+			'pairing.intro' => 'Crea un código de vinculación en tu ordenador con `nudo device add`, o usa la invitación que te han dado.',
 			'pairing.tabScan' => 'Escanear',
 			'pairing.tabManual' => 'A mano',
-			'pairing.scanHint' => 'Apunta la cámara al código QR que muestra `nudo device add`.',
+			'pairing.scanHint' => 'Apunta la cámara al código QR que muestra `nudo device add` o tu invitación.',
 			'pairing.notNudoQr' => 'Ese código QR no es un código de vinculación de nudo.',
 			'pairing.cameraUnavailable' => 'La cámara no está disponible: permítela en los ajustes del sistema o escribe la vinculación a mano.',
 			'pairing.typeByHand' => 'Escribirlo a mano',
@@ -291,7 +315,7 @@ extension on TranslationsEs {
 			'pairing.invalidUrl' => 'La dirección debe ser una URL como https://nudo.example.',
 			'pairing.insecureUrl' => 'La dirección debe empezar por https://.',
 			'pairing.emptyCode' => 'Escribe el código de vinculación.',
-			'pairing.invalidCode' => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`.',
+			'pairing.invalidCode' => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`, o una invitación nueva.',
 			'tasks.placeholder' => 'Añadir una tarea',
 			'tasks.restore' => 'Recuperar texto',
 			'tasks.add' => 'Añadir',
@@ -320,6 +344,18 @@ extension on TranslationsEs {
 			'tasks.addSubtask' => 'Añadir una subtarea',
 			'tasks.delete' => 'Eliminar',
 			'tasks.deleted' => 'Eliminada',
+			'users.invite' => 'Invitar a alguien',
+			'users.title' => 'Invitar a alguien',
+			'users.nameLabel' => 'Nombre',
+			'users.nameHint' => 'Ana',
+			'users.emptyName' => 'Escribe un nombre.',
+			'users.create' => 'Crear invitación',
+			'users.nameTaken' => ({required Object name}) => 'Ya hay alguien que se llama ${name}.',
+			'users.scanHint' => ({required Object name}) => '${name} puede escanear este código desde la pantalla de vinculación de la app de nudo.',
+			'users.codeLabel' => 'O escribir este código de vinculación:',
+			'users.validUntil' => ({required Object when}) => 'Válido hasta ${when}.',
+			'users.serverLabel' => ({required Object server}) => 'Servidor: ${server}',
+			'users.another' => 'Otra invitación',
 			'views.lists' => 'Listas',
 			'views.all' => 'Todas',
 			'views.sectionOverdue' => 'Vencidas',

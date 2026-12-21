@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/last_view.dart';
+import 'package:nudo/domain/providers/me_provider.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
@@ -24,7 +25,18 @@ class HomePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final today = ref.watch(todayProvider);
+    // Only the admin invites; while `/me` loads, or if it fails, there is no button.
+    final isAdmin = ref.watch(meProvider).value?.isAdmin ?? false;
     return ViewFrame(
+      actions: [
+        if (isAdmin)
+          IconButton(
+            key: const Key('invite'),
+            icon: const Icon(Icons.person_add_outlined),
+            tooltip: context.t.users.invite,
+            onPressed: () => unawaited(context.router.push(const InviteRoute())),
+          ),
+      ],
       builder: (context, data) {
         final t = context.t;
         final todayTotals = todayCounts(data, today);

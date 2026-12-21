@@ -1,0 +1,14 @@
+{
+  "invite": "Invitar a alguien",
+  "title": "Invitar a alguien",
+  "nameLabel": "Nombre",
+  "nameHint": "Ana",
+  "emptyName": "Escribe un nombre.",
+  "create": "Crear invitación",
+  "nameTaken": "Ya hay alguien que se llama {name}.",
+  "scanHint": "{name} puede escanear este código desde la pantalla de vinculación de la app de nudo.",
+  "codeLabel": "O escribir este código de vinculación:",
+  "validUntil": "Válido hasta {when}.",
+  "serverLabel": "Servidor: {server}",
+  "another": "Otra invitación"
+}

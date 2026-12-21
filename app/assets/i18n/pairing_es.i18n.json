@@ -1,9 +1,9 @@
 {
   "title": "Vincular este dispositivo",
-  "intro": "Crea un código de vinculación en tu ordenador con `nudo device add`.",
+  "intro": "Crea un código de vinculación en tu ordenador con `nudo device add`, o usa la invitación que te han dado.",
   "tabScan": "Escanear",
   "tabManual": "A mano",
-  "scanHint": "Apunta la cámara al código QR que muestra `nudo device add`.",
+  "scanHint": "Apunta la cámara al código QR que muestra `nudo device add` o tu invitación.",
   "notNudoQr": "Ese código QR no es un código de vinculación de nudo.",
   "cameraUnavailable": "La cámara no está disponible: permítela en los ajustes del sistema o escribe la vinculación a mano.",
   "typeByHand": "Escribirlo a mano",
@@ -19,5 +19,5 @@
   "invalidUrl": "La dirección debe ser una URL como https://nudo.example.",
   "insecureUrl": "La dirección debe empezar por https://.",
   "emptyCode": "Escribe el código de vinculación.",
-  "invalidCode": "El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`."
+  "invalidCode": "El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`, o una invitación nueva."
 }

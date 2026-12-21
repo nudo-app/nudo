@@ -1,0 +1,14 @@
+{
+  "invite": "Invite someone",
+  "title": "Invite someone",
+  "nameLabel": "Name",
+  "nameHint": "Ana",
+  "emptyName": "Type a name.",
+  "create": "Create invitation",
+  "nameTaken": "There is already someone called {name}.",
+  "scanHint": "{name} can scan this code from the pairing screen of the nudo app.",
+  "codeLabel": "Or type this pairing code:",
+  "validUntil": "Valid until {when}.",
+  "serverLabel": "Server: {server}",
+  "another": "Another invitation"
+}

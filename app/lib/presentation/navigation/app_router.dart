@@ -8,6 +8,7 @@ import 'package:nudo/presentation/features/tasks/all_page.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_page.dart';
 import 'package:nudo/presentation/features/tasks/project_page.dart';
 import 'package:nudo/presentation/features/tasks/today_page.dart';
+import 'package:nudo/presentation/features/users/invite_page.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app_router.gr.dart';
@@ -29,6 +30,7 @@ class AppRouter extends RootStackRouter {
       path: '/task/:taskId', // i18n-ignore: a route path, not text
     ),
     AutoRoute(page: PairRoute.page, path: '/pair'), // i18n-ignore: a route path, not text
+    AutoRoute(page: InviteRoute.page, path: '/invite'), // i18n-ignore: a route path, not text
   ];
 }
 

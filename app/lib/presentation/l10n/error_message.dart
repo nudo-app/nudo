@@ -46,6 +46,9 @@ String? _body(Translations t, ErrorBody? body) {
     ErrorCode.sessionRevoked => e.sessionRevoked,
     ErrorCode.invalidCode => e.invalidCode,
     ErrorCode.authDisabled => e.authDisabled,
+    ErrorCode.forbidden => e.forbidden,
+    // It names no one on the wire: the page that sent the name words it.
+    ErrorCode.nameTaken => null,
     ErrorCode.tooManyAttempts => e.tooManyAttempts,
     ErrorCode.payloadTooLarge => e.payloadTooLarge,
     ErrorCode.controlCharacter => _controlCharacter(t, body.error),
