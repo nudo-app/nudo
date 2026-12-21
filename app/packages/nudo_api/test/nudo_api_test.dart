@@ -70,6 +70,29 @@ void main() {
       expect(adapter.seen[2].uri.path, '/projects/inbox');
     });
 
+    test('me, users and inviteUser', () async {
+      final adapter = FakeAdapter((request) {
+        return FakeResponse(
+          request.method == 'POST' ? 201 : 200,
+          json: switch (request.uri.path) {
+            '/me' => fixture('user'),
+            '/users' => [fixture('user')],
+            _ => fixture('pairing'),
+          },
+        );
+      });
+      final api = clientOver(adapter).api;
+      final me = await api.me();
+      expect((await api.users()).single, me);
+      final pairing = await api.inviteUser(const CreateInvitation(name: 'Ana'));
+      expect(pairing.code, 'ABCD-EFGH');
+      expect(adapter.seen[0].uri.path, '/me');
+      expect(adapter.seen[1].uri.path, '/users');
+      expect(adapter.seen[2].method, 'POST');
+      expect(adapter.seen[2].uri.path, '/users/invitations');
+      expect(jsonDecode(adapter.seen[2].body), {'name': 'Ana'});
+    });
+
     test('projects sends today only when given', () async {
       final adapter = FakeAdapter.json([fixture('project_summary')]);
       final api = clientOver(adapter).api;

@@ -10,3 +10,6 @@ const apiVersionClientIds = 3;
 
 /// Changing the key of a project (ADR 0071).
 const apiVersionRekey = 4;
+
+/// `GET /me`, `GET /users` and `POST /users/invitations`.
+const apiVersionUsers = 21;

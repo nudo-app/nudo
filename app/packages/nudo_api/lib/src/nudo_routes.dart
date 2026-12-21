@@ -18,6 +18,15 @@ abstract class NudoRoutes {
   @POST('/pair')
   Future<Paired> pair(@Body() PairRequest request);
 
+  @GET('/me')
+  Future<User> me();
+
+  @GET('/users')
+  Future<List<User>> users();
+
+  @POST('/users/invitations')
+  Future<Pairing> inviteUser(@Body() CreateInvitation invitation);
+
   @GET('/projects')
   Future<List<ProjectSummary>> projects(@Queries() Map<String, dynamic> query);
 
