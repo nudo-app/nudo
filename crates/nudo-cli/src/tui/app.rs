@@ -80,7 +80,7 @@ pub use dashboard::{
 pub use data::Data;
 use data::RowsStale;
 pub use detail::{CommentAnchor, Detail, DetailItem};
-pub use focus::{Focus, HintContext, Target, Viewpoint};
+pub use focus::{Focus, HintContext, OpenHint, Target, Viewpoint};
 use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;
 pub use list::{ClickTarget, DraftRow, ListView, Row, RowId, SectionKey, Subtasks};

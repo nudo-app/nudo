@@ -1,8 +1,40 @@
 //! The factory view of the list.
 
+use nudo_core::model::{LinkKind, LinkState, StageId, Task};
+use nudo_core::remote::item_reference;
+
 use super::{App, View};
+use crate::i18n::stage_label;
 
 impl App {
+    /// Where `o` sends `task`: its stage afterwards (`None` for no stage), and, for a `ready` task
+    /// that goes back to `open`, the reference of its linked issue that is still open on the
+    /// forge. Or why it stays as it is: it is completed, or in another stage.
+    pub(in crate::tui) fn open_target(
+        &self,
+        task: &Task,
+    ) -> Result<(Option<StageId>, Option<String>), String> {
+        let still_open = |kind, state| {
+            kind == LinkKind::Issue && matches!(state, LinkState::Open | LinkState::Unknown)
+        };
+        match task.stage {
+            _ if task.is_completed() => Err(fl!("tui-error-open-completed")),
+            None if !task.open_questions().is_empty() => Ok((Some(StageId::NEEDS_INPUT), None)),
+            None => Ok((Some(StageId::OPEN), None)),
+            Some(StageId::OPEN | StageId::NEEDS_INPUT) => Ok((None, None)),
+            Some(StageId::READY) => {
+                let issue = (task.links.iter())
+                    .find(|l| still_open(l.kind, l.state))
+                    .map(|l| item_reference(l).unwrap_or_else(|| l.url.clone()));
+                Ok((Some(StageId::OPEN), issue))
+            }
+            Some(other) => Err(fl!(
+                "tui-error-open-in-stage",
+                stage = stage_label(other, self.data().stage_def(task.project_id, other))
+            )),
+        }
+    }
+
     /// Shows the list grouped by stage, or the usual one, as a past session left it.
     pub fn set_factory(&mut self, on: bool) {
         if let Some(rows) = self.list.set_factory(on, &self.data) {

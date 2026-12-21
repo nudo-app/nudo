@@ -1,5 +1,7 @@
 use std::time::Instant;
 
+use nudo_core::model::{StageDef, StageId};
+
 use super::*;
 
 fn press(f: &mut Fixture, code: KeyCode) {
@@ -778,4 +780,141 @@ fn the_selection_bar_sits_on_the_frame_of_the_focused_panel() {
     assert_eq!(unfocused[0].symbol(), "│");
     assert_eq!(unfocused[1].symbol(), "▌");
     assert_ne!(unfocused.last().unwrap().bg, selection);
+}
+
+/// Gives `nudo` a factory and `other` only the mandatory stages.
+fn factory_in_nudo_only(app: &mut App) {
+    let mut with = StageDef::MANDATORY.to_vec();
+    with.extend(StageDef::TEMPLATE);
+    set_stages(
+        app,
+        &[("nudo", with), ("other", StageDef::MANDATORY.to_vec())],
+    );
+}
+
+fn stage_task(app: &mut App, id: TaskId, stage: Option<StageId>) {
+    let mut tasks = app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == id).unwrap().stage = stage;
+    set_tasks(app, tasks);
+}
+
+fn offers(app: &App, hint: &str) -> bool {
+    hints(app).contains(&hint.to_string())
+}
+
+fn offers_o(app: &App) -> bool {
+    hints(app).iter().any(|h| h.starts_with("o "))
+}
+
+#[test]
+fn a_task_with_no_stage_or_ready_offers_open_when_the_project_has_a_factory() {
+    let mut f = fixture();
+    factory_in_nudo_only(&mut f.app);
+    select(&mut f.app, f.today);
+    assert!(offers(&f.app, "o open"));
+    // It comes right after `x done`.
+    let all = hints(&f.app);
+    let done = all.iter().position(|h| h == "x done").unwrap();
+    assert_eq!(all[done + 1], "o open");
+
+    stage_task(&mut f.app, f.today, Some(StageId::READY));
+    assert!(offers(&f.app, "o open"));
+}
+
+#[test]
+fn a_task_in_open_or_needs_input_offers_taking_it_back() {
+    let mut f = fixture();
+    factory_in_nudo_only(&mut f.app);
+    for stage in [StageId::OPEN, StageId::NEEDS_INPUT] {
+        stage_task(&mut f.app, f.today, Some(stage));
+        select(&mut f.app, f.today);
+        assert!(offers(&f.app, "o take back"), "{stage:?}");
+        assert!(!offers(&f.app, "o open"), "{stage:?}");
+    }
+}
+
+#[test]
+fn a_task_under_way_offers_no_open_key() {
+    let mut f = fixture();
+    factory_in_nudo_only(&mut f.app);
+    select(&mut f.app, f.today);
+    stage_task(&mut f.app, f.today, Some(StageId::IN_PROGRESS));
+    assert!(!offers_o(&f.app));
+}
+
+#[test]
+fn a_completed_task_offers_no_open_key() {
+    let mut f = fixture_with_recent_work();
+    factory_in_nudo_only(&mut f.app);
+    let done = (f.app.data().tasks().iter())
+        .find(|t| t.title == "done here today")
+        .unwrap()
+        .id;
+    select(&mut f.app, done);
+    assert!(offers(&f.app, "x undone"));
+    assert!(!offers_o(&f.app));
+}
+
+#[test]
+fn a_section_header_offers_no_open_key() {
+    let mut f = fixture();
+    factory_in_nudo_only(&mut f.app);
+    press(&mut f, KeyCode::Home);
+    assert!(!offers_o(&f.app));
+}
+
+#[test]
+fn a_project_without_a_factory_offers_no_open_key() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    assert!(!offers_o(&f.app), "no stages loaded");
+    set_stages(&mut f.app, &[("nudo", StageDef::MANDATORY.to_vec())]);
+    assert!(!offers_o(&f.app));
+}
+
+#[test]
+fn the_open_task_offers_the_key_for_the_highlighted_subtask() {
+    let mut f = fixture();
+    factory_in_nudo_only(&mut f.app);
+    stage_task(&mut f.app, f.today, Some(StageId::IN_PROGRESS));
+    select(&mut f.app, f.today);
+    press(&mut f, KeyCode::Right);
+    assert_eq!(f.app.focus(), Focus::Detail);
+    // The task is under way: no hint until the subtask, which is not, is highlighted.
+    assert!(!offers_o(&f.app), "{:?}", hints(&f.app));
+    press(&mut f, KeyCode::Down);
+    assert!(offers(&f.app, "o open"), "{:?}", hints(&f.app));
+    stage_task(&mut f.app, f.child, Some(StageId::OPEN));
+    assert!(offers(&f.app, "o take back"), "{:?}", hints(&f.app));
+    stage_task(&mut f.app, f.child, Some(StageId::ON_REVIEW));
+    assert!(!offers_o(&f.app), "{:?}", hints(&f.app));
+}
+
+#[test]
+fn a_view_of_several_projects_decides_by_each_tasks_project() {
+    let mut f = fixture();
+    factory_in_nudo_only(&mut f.app);
+    press(&mut f, KeyCode::Char('1'));
+    let elsewhere = (f.app.data().tasks().iter())
+        .find(|t| t.title == "other today")
+        .unwrap()
+        .id;
+    select(&mut f.app, f.today);
+    assert!(offers(&f.app, "o open"));
+    select(&mut f.app, elsewhere);
+    assert!(!offers_o(&f.app));
+}
+
+#[test]
+fn a_narrow_footer_with_the_open_key_keeps_the_help() {
+    let mut f = fixture();
+    factory_in_nudo_only(&mut f.app);
+    select(&mut f.app, f.today);
+    let screen = render(&mut f.app, 80, 12);
+    let hint_rows: Vec<&str> = without_band_end(&screen)
+        .into_iter()
+        .rev()
+        .take(3)
+        .collect();
+    assert!(hint_rows.iter().any(|l| l.contains("? help")), "{screen}");
 }

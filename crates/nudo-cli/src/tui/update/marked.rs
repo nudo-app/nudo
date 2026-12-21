@@ -3,12 +3,10 @@
 //! agents with `o`. The state is in `app::list::marked`; `update/list.rs` only sends the
 //! keys here when there is a range.
 
-use nudo_core::model::{LinkKind, LinkState, StageId, Task, TaskId};
-use nudo_core::remote::item_reference;
+use nudo_core::model::{StageId, Task, TaskId};
 
 use super::delete_question;
 use super::list::picker_targets;
-use crate::i18n::stage_label;
 use crate::tui::app::{App, Modal};
 use crate::tui::components::picker::{Destination, Picker, Purpose};
 use crate::tui::shared::effect::{Effect, MoveTo};
@@ -110,34 +108,6 @@ pub(super) fn edit_labels(app: &mut App) -> Option<Effect> {
     Some(Effect::AskLabels { ids, project })
 }
 
-/// Where `o` sends `task`: its stage afterwards (`None` for no stage), and, for a `ready` task
-/// that goes back to `open`, the reference of its linked issue that is still open on the
-/// forge. Or why it stays as it is: it is completed, or in another stage.
-pub(super) fn open_target(
-    app: &App,
-    task: &Task,
-) -> Result<(Option<StageId>, Option<String>), String> {
-    let still_open = |kind, state| {
-        kind == LinkKind::Issue && matches!(state, LinkState::Open | LinkState::Unknown)
-    };
-    match task.stage {
-        _ if task.is_completed() => Err(fl!("tui-error-open-completed")),
-        None if !task.open_questions().is_empty() => Ok((Some(StageId::NEEDS_INPUT), None)),
-        None => Ok((Some(StageId::OPEN), None)),
-        Some(StageId::OPEN | StageId::NEEDS_INPUT) => Ok((None, None)),
-        Some(StageId::READY) => {
-            let issue = (task.links.iter())
-                .find(|l| still_open(l.kind, l.state))
-                .map(|l| item_reference(l).unwrap_or_else(|| l.url.clone()));
-            Ok((Some(StageId::OPEN), issue))
-        }
-        Some(other) => Err(fl!(
-            "tui-error-open-in-stage",
-            stage = stage_label(other, app.data().stage_def(task.project_id, other))
-        )),
-    }
-}
-
 /// `o` with a range. When some of the tasks have no stage, only those move, to `open` (or
 /// `needs-input` with open questions) and the rest stay as they are. When none lacks one,
 /// each does what `o` does alone. The tasks that cannot (completed, in another stage) are
@@ -150,7 +120,7 @@ pub(super) fn toggle_open(app: &mut App) -> Option<Effect> {
     let mut targets = Vec::new();
     let mut why = None;
     for task in &tasks {
-        match open_target(app, task) {
+        match app.open_target(task) {
             Ok((stage, _)) if !any_without || task.stage.is_none() => {
                 targets.push((task, stage));
             }

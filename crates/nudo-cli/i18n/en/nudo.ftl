@@ -1604,6 +1604,12 @@ tui-hint-done = done
 # Footer hint on `x` for a completed task: mark it not done.
 # Fits: 15 cells.
 tui-hint-undone = undone
+# Footer hint on `o`: hand the task to the factory (stage `open`).
+# Fits: 15 cells.
+tui-hint-open = open
+# Footer hint on `o` for a task in `open` or `needs-input`: clear its stage.
+# Fits: 15 cells.
+tui-hint-take-back = take back
 # Footer hint on `space` for a section header: collapse the section.
 # Fits: 11 cells.
 tui-hint-fold = fold

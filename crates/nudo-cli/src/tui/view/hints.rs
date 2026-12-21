@@ -6,7 +6,7 @@ use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use crate::tui::app::{Focus, HintContext, Target};
+use crate::tui::app::{Focus, HintContext, OpenHint, Target};
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::text::split_hints;
 use crate::tui::shared::theme::Theme;
@@ -28,7 +28,7 @@ pub(in crate::tui) fn footer_hints(context: HintContext) -> Vec<(&'static str, S
             vec![Action::EditTitle, Action::Reply, Action::Delete]
         }
         Focus::List => list_actions(context),
-        Focus::Detail => detail_actions(),
+        Focus::Detail => detail_actions(context),
         Focus::Sidebar => sidebar_actions(project_deletable),
     };
     // The arrows go through every panel and from one to the next: one hint says so for all.
@@ -56,6 +56,7 @@ fn list_actions(context: HintContext) -> Vec<Action> {
     let mut actions = keymap::HINTS.to_vec();
     actions.retain(|a| match a {
         Action::ToggleDone => on_task,
+        Action::ToggleOpen => context.open.is_some(),
         Action::Fold => on_section,
         Action::ReorderDown => context.reorderable,
         // The search has its button over the list, and the comments show in the open task.
@@ -72,13 +73,14 @@ fn list_actions(context: HintContext) -> Vec<Action> {
 
 /// The keys of the detail. Closing it, searching, adding a subtask and moving one are
 /// left to the help.
-fn detail_actions() -> Vec<Action> {
+fn detail_actions(context: HintContext) -> Vec<Action> {
     let mut actions = keymap::HINTS.to_vec();
-    actions.retain(|a| {
-        !matches!(
+    actions.retain(|a| match a {
+        Action::ToggleOpen => context.open.is_some(),
+        _ => !matches!(
             a,
             Action::Fold | Action::Search | Action::Add | Action::ReorderDown
-        )
+        ),
     });
     actions
 }
@@ -102,9 +104,11 @@ fn hint_label(action: Action, what: String, context: HintContext) -> String {
         focus,
         target,
         task_open,
+        open,
         ..
     } = context;
     match (action, target) {
+        (Action::ToggleOpen, _) if open == Some(OpenHint::TakeBack) => fl!("tui-hint-take-back"),
         (Action::EditTitle, _) if focus == Focus::Sidebar => fl!("tui-hint-rename"),
         (Action::Search, _) if focus == Focus::Sidebar => fl!("tui-hint-search-projects"),
         (Action::Back, _) if focus == Focus::List && !task_open => fl!("tui-hint-clear"),
