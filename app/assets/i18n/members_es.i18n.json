@@ -1,0 +1,20 @@
+{
+  "title": "Miembros",
+  "action": "Miembros",
+  "owner": "Propietario",
+  "you": "tú",
+  "add": "Añadir un miembro",
+  "addTitle": "Compartir con…",
+  "nobody": "No hay nadie más en este servidor con quien compartir.",
+  "invite": "Invitar a alguien",
+  "remove": "Quitar a {name}",
+  "removeTitle": "¿Quitar a {name}?",
+  "removeBody": "{name} perderá el acceso a este proyecto.",
+  "removeConfirm": "Quitar",
+  "leave": "Salir del proyecto",
+  "leaveTitle": "¿Salir de este proyecto?",
+  "leaveBody": "Perderás el acceso hasta que su propietario te vuelva a añadir.",
+  "leaveConfirm": "Salir",
+  "cancel": "Cancelar",
+  "keyTaken": "{name} ya tiene un proyecto con la clave {key}."
+}

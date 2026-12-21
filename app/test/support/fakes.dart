@@ -94,6 +94,8 @@ ProjectSummary aProject(
   ProjectKind kind = ProjectKind.dir,
   int open = 0,
   int overdue = 0,
+  Role role = Role.owner,
+  bool shared = false,
 }) => ProjectSummary(
   id: ProjectId(id),
   key: id,
@@ -103,6 +105,8 @@ ProjectSummary aProject(
   updatedAt: _epoch,
   openTasks: open,
   overdueTasks: overdue,
+  role: role,
+  shared: shared,
 );
 
 /// A client that answers with [api] and whose `/events` is [events].
@@ -149,3 +153,7 @@ NudoApiException apiFailure(
 /// A user of the instance; the admin unless [isAdmin] says otherwise.
 User aUser({String name = 'Diego', bool isAdmin = false}) =>
     User(id: 'u-$name', name: name, isAdmin: isAdmin);
+
+/// A member of a project, the owner or an editor; [user] is a name as `aUser` takes it.
+ProjectMember aMember(String user, {Role role = Role.editor}) =>
+    ProjectMember(userId: 'u-$user', name: user, role: role, addedAt: _epoch);

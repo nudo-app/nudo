@@ -189,6 +189,7 @@ void main() {
       'label': ("Label not found: 'r1'", "Etiqueta no encontrada: 'r1'"),
       'project_path': ("Project path not found: 'r1'", "Ruta de proyecto no encontrada: 'r1'"),
       'dependency': ('Dependency not found: r1', 'Dependencia no encontrada: r1'),
+      'user': ('User not found: r1', 'Usuario no encontrado: r1'),
     };
     entities.forEach((entity, texts) {
       test(entity, () {

@@ -61,6 +61,24 @@ void main() {
     ]);
   });
 
+  patrolWidgetTest('a shared project has its own icon on the home', ($) async {
+    final harness = AppHarness(
+      projects: [
+        aProject('inbox', kind: ProjectKind.inbox),
+        aProject('mine', name: 'Mine'),
+        aProject('ours', name: 'Ours', shared: true, role: Role.editor),
+      ],
+    );
+    await harness.pump($);
+    await $(BackButton).tap();
+
+    Finder icon(String id, IconData data) =>
+        find.descendant(of: find.byKey(ValueKey(id)), matching: find.byIcon(data));
+    expect(icon('ours', Icons.folder_shared_outlined), findsOneWidget);
+    expect(icon('mine', Icons.folder_outlined), findsOneWidget);
+    expect(icon('inbox', Icons.inbox_outlined), findsOneWidget);
+  });
+
   patrolWidgetTest('a project of the home opens its tasks', ($) async {
     final harness = AppHarness(
       projects: [

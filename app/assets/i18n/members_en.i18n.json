@@ -1,0 +1,20 @@
+{
+  "title": "Members",
+  "action": "Members",
+  "owner": "Owner",
+  "you": "you",
+  "add": "Add a member",
+  "addTitle": "Share with…",
+  "nobody": "There is nobody else on this server to share with.",
+  "invite": "Invite someone",
+  "remove": "Remove {name}",
+  "removeTitle": "Remove {name}?",
+  "removeBody": "{name} will lose access to this project.",
+  "removeConfirm": "Remove",
+  "leave": "Leave project",
+  "leaveTitle": "Leave this project?",
+  "leaveBody": "You will lose access to it until its owner adds you again.",
+  "leaveConfirm": "Leave",
+  "cancel": "Cancel",
+  "keyTaken": "{name} already has a project with the key {key}."
+}

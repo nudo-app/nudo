@@ -21,6 +21,7 @@
   "notFoundLabel": "Label not found: '{reference}'",
   "notFoundProjectPath": "Project path not found: '{reference}'",
   "notFoundDependency": "Dependency not found: {reference}",
+  "notFoundUser": "User not found: {reference}",
   "ambiguous": "The prefix '{prefix}' matches more than one task",
   "ambiguousComment": "The prefix '{prefix}' matches more than one comment",
   "ambiguousLink": "The prefix '{prefix}' matches more than one link",

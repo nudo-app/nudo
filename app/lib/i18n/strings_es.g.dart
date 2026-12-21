@@ -41,6 +41,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 	// Translations
 	@override late final _Translations$common$es common = _Translations$common$es._(_root);
 	@override late final _Translations$errors$es errors = _Translations$errors$es._(_root);
+	@override late final _Translations$members$es members = _Translations$members$es._(_root);
 	@override late final _Translations$pairing$es pairing = _Translations$pairing$es._(_root);
 	@override late final _Translations$tasks$es tasks = _Translations$tasks$es._(_root);
 	@override late final _Translations$users$es users = _Translations$users$es._(_root);
@@ -89,6 +90,7 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override String notFoundLabel({required Object reference}) => 'Etiqueta no encontrada: \'${reference}\'';
 	@override String notFoundProjectPath({required Object reference}) => 'Ruta de proyecto no encontrada: \'${reference}\'';
 	@override String notFoundDependency({required Object reference}) => 'Dependencia no encontrada: ${reference}';
+	@override String notFoundUser({required Object reference}) => 'Usuario no encontrado: ${reference}';
 	@override String ambiguous({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de una tarea';
 	@override String ambiguousComment({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de un comentario';
 	@override String ambiguousLink({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de un enlace';
@@ -102,6 +104,33 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override String controlCharacterDeviceName({required Object char}) => 'El nombre de un dispositivo no puede contener caracteres de control (se encontró ${char})';
 	@override late final _Translations$errors$reason$es reason = _Translations$errors$reason$es._(_root);
 	@override String get forbidden => 'Solo el administrador puede hacerlo';
+}
+
+// Path: members
+class _Translations$members$es extends Translations$members$en {
+	_Translations$members$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Miembros';
+	@override String get action => 'Miembros';
+	@override String get owner => 'Propietario';
+	@override String get you => 'tú';
+	@override String get add => 'Añadir un miembro';
+	@override String get addTitle => 'Compartir con…';
+	@override String get nobody => 'No hay nadie más en este servidor con quien compartir.';
+	@override String get invite => 'Invitar a alguien';
+	@override String remove({required Object name}) => 'Quitar a ${name}';
+	@override String removeTitle({required Object name}) => '¿Quitar a ${name}?';
+	@override String removeBody({required Object name}) => '${name} perderá el acceso a este proyecto.';
+	@override String get removeConfirm => 'Quitar';
+	@override String get leave => 'Salir del proyecto';
+	@override String get leaveTitle => '¿Salir de este proyecto?';
+	@override String get leaveBody => 'Perderás el acceso hasta que su propietario te vuelva a añadir.';
+	@override String get leaveConfirm => 'Salir';
+	@override String get cancel => 'Cancelar';
+	@override String keyTaken({required Object name, required Object key}) => '${name} ya tiene un proyecto con la clave ${key}.';
 }
 
 // Path: pairing
@@ -271,6 +300,7 @@ extension on TranslationsEs {
 			'errors.notFoundLabel' => ({required Object reference}) => 'Etiqueta no encontrada: \'${reference}\'',
 			'errors.notFoundProjectPath' => ({required Object reference}) => 'Ruta de proyecto no encontrada: \'${reference}\'',
 			'errors.notFoundDependency' => ({required Object reference}) => 'Dependencia no encontrada: ${reference}',
+			'errors.notFoundUser' => ({required Object reference}) => 'Usuario no encontrado: ${reference}',
 			'errors.ambiguous' => ({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de una tarea',
 			'errors.ambiguousComment' => ({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de un comentario',
 			'errors.ambiguousLink' => ({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de un enlace',
@@ -295,6 +325,24 @@ extension on TranslationsEs {
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Fecha no reconocida: \'${input}\'',
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Hora no reconocida: \'${input}\'',
 			'errors.forbidden' => 'Solo el administrador puede hacerlo',
+			'members.title' => 'Miembros',
+			'members.action' => 'Miembros',
+			'members.owner' => 'Propietario',
+			'members.you' => 'tú',
+			'members.add' => 'Añadir un miembro',
+			'members.addTitle' => 'Compartir con…',
+			'members.nobody' => 'No hay nadie más en este servidor con quien compartir.',
+			'members.invite' => 'Invitar a alguien',
+			'members.remove' => ({required Object name}) => 'Quitar a ${name}',
+			'members.removeTitle' => ({required Object name}) => '¿Quitar a ${name}?',
+			'members.removeBody' => ({required Object name}) => '${name} perderá el acceso a este proyecto.',
+			'members.removeConfirm' => 'Quitar',
+			'members.leave' => 'Salir del proyecto',
+			'members.leaveTitle' => '¿Salir de este proyecto?',
+			'members.leaveBody' => 'Perderás el acceso hasta que su propietario te vuelva a añadir.',
+			'members.leaveConfirm' => 'Salir',
+			'members.cancel' => 'Cancelar',
+			'members.keyTaken' => ({required Object name, required Object key}) => '${name} ya tiene un proyecto con la clave ${key}.',
 			'pairing.title' => 'Vincular este dispositivo',
 			'pairing.intro' => 'Crea un código de vinculación en tu ordenador con `nudo device add`, o usa la invitación que te han dado.',
 			'pairing.tabScan' => 'Escanear',

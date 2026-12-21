@@ -17,6 +17,7 @@ enum ErrorCode {
   authDisabled('auth_disabled'),
   forbidden('forbidden'),
   nameTaken('name_taken'),
+  keyTaken('key_taken'),
   tooManyAttempts('too_many_attempts'),
   payloadTooLarge('payload_too_large'),
   controlCharacter('control_character');
@@ -59,7 +60,8 @@ enum ErrorEntity {
   device('device'),
   label('label'),
   projectPath('project_path'),
-  dependency('dependency');
+  dependency('dependency'),
+  user('user');
 
   const ErrorEntity(this.wire);
 
