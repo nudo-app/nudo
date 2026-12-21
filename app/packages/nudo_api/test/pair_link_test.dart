@@ -71,4 +71,23 @@ void main() {
     expect(displayPairingCode('ABCD'), 'ABCD');
     expect(displayPairingCode(''), '');
   });
+
+  test('toUri writes the contract and parse reads it back', () {
+    const link = PairLink(server: 'https://nudo.example/nudo', code: 'ABCDEFGH');
+    expect(link.toUri(), 'nudo://pair?server=https%3A%2F%2Fnudo.example%2Fnudo&code=ABCDEFGH');
+    for (final server in [
+      'https://host/nudo',
+      'http://127.0.0.1:7777',
+      'http://[::1]:7777',
+      'https://host/100%/a&b/c d/é/~x_y.z-w',
+      "https://host/a?b#c!*'()",
+      'https://host/a=b+c',
+    ]) {
+      final link = PairLink(server: server, code: 'ABCDEFGH');
+      final uri = link.toUri();
+      // Rust encodes every byte but `-._~` and the alphanumerics.
+      expect(uri.substring('nudo://pair?'.length), isNot(matches(RegExp(r"[?# !*'()]"))));
+      expect(PairLink.parse(uri), link, reason: server);
+    }
+  });
 }

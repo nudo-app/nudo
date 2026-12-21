@@ -45,5 +45,6 @@
     "labelAddedAndRemoved": "Una etiqueta no puede añadirse y quitarse a la vez",
     "unrecognizedDate": "Fecha no reconocida: '{input}'",
     "unrecognizedTime": "Hora no reconocida: '{input}'"
-  }
+  },
+  "forbidden": "Solo el administrador puede hacerlo"
 }

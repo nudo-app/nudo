@@ -25,22 +25,28 @@ class AppHarness {
     List<Task>? tasks,
     this.overrides = const [],
     LastView? lastView,
+    this.apiVersion = apiVersionUsers,
+    User? me,
   }) : storage = FakeStorage(aPairing, lastView) {
     registerFallbackValue(const TaskFilter());
     registerFallbackValue(const ProjectsQuery());
     when(() => api.projects(any())).thenAnswer((_) async => projects ?? _defaultProjects);
     when(() => api.tasks(any())).thenAnswer((_) async => tasks ?? const []);
+    when(() => api.me()).thenAnswer((_) async => me ?? aUser());
   }
 
   /// More overrides for the app, such as a provider that reaches the platform.
   final List<Override> overrides;
+
+  /// The API level the fake server speaks.
+  final int apiVersion;
 
   /// The storage of the app: it holds the pairing and the last view.
   final FakeStorage storage;
 
   final api = MockNudoApi();
   final events = StreamController<LiveEvent>.broadcast();
-  late final client = FakeClient(api, stream: () => events.stream);
+  late final client = FakeClient(api, stream: () => events.stream, apiVersion: apiVersion);
 
   static final _defaultProjects = [aProject('inbox', kind: ProjectKind.inbox)];
 

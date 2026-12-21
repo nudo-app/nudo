@@ -45,5 +45,6 @@
     "labelAddedAndRemoved": "A label can't be added and removed at once",
     "unrecognizedDate": "Unrecognized date: '{input}'",
     "unrecognizedTime": "Unrecognized time: '{input}'"
-  }
+  },
+  "forbidden": "Only the administrator can do that"
 }

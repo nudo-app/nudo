@@ -43,6 +43,22 @@ class HomeRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
+/// [InvitePage]
+class InviteRoute extends PageRouteInfo<void> {
+  const InviteRoute({List<PageRouteInfo>? children})
+    : super(InviteRoute.name, initialChildren: children);
+
+  static const String name = 'InviteRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const InvitePage();
+    },
+  );
+}
+
+/// generated route for
 /// [PairPage]
 class PairRoute extends PageRouteInfo<PairRouteArgs> {
   PairRoute({Key? key, SessionLoss? reason, List<PageRouteInfo>? children})

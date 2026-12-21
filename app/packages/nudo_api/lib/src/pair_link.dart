@@ -36,6 +36,10 @@ class PairLink {
   /// The code in its normalized form, without the hyphen.
   final String code;
 
+  /// `nudo://pair?server=<percent-encoded url>&code=<code>`: the twin of `PairLink::to_uri`,
+  /// which percent-encodes every byte but the unreserved characters of RFC 3986.
+  String toUri() => '${_prefix}server=${_encode(server)}&code=${_encode(code)}';
+
   /// The link [uri] is, or `null` if it is not a pairing link: another scheme or host, a
   /// missing or empty `server` or `code`, or a broken percent escape. Other query keys are
   /// ignored. The code is normalized.
@@ -85,3 +89,9 @@ String? _decode(String value) {
     return null;
   }
 }
+
+/// [Uri.encodeComponent], which also leaves `!*'()` alone, with those escaped too.
+String _encode(String value) => Uri.encodeComponent(value).replaceAllMapped(
+  RegExp(r"[!*'()]"),
+  (m) => '%${m[0]!.codeUnitAt(0).toRadixString(16).toUpperCase()}',
+);

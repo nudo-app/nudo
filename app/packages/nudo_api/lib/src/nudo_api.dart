@@ -23,6 +23,16 @@ class NudoApi {
   /// device's session.
   Future<Paired> pair(PairRequest request) => _routes.pair(request);
 
+  /// `GET /me`: who this device's session belongs to. Needs [apiVersionUsers].
+  Future<User> me() => _routes.me();
+
+  /// `GET /users`: everyone on the instance. Needs [apiVersionUsers].
+  Future<List<User>> users() => _routes.users();
+
+  /// `POST /users/invitations`: a pairing code for a new user called [CreateInvitation.name],
+  /// valid for 24 hours. Only the admin may, and not in open mode. Needs [apiVersionUsers].
+  Future<Pairing> inviteUser(CreateInvitation invitation) => _routes.inviteUser(invitation);
+
   /// `GET /projects`: the projects with their counts; given `today`, with the overdue ones
   /// too.
   Future<List<ProjectSummary>> projects([ProjectsQuery query = const ProjectsQuery()]) =>

@@ -1,9 +1,9 @@
 {
   "title": "Pair this device",
-  "intro": "Create a pairing code on your computer with `nudo device add`.",
+  "intro": "Create a pairing code on your computer with `nudo device add`, or use the invitation you were given.",
   "tabScan": "Scan",
   "tabManual": "By hand",
-  "scanHint": "Point the camera at the QR code that `nudo device add` shows.",
+  "scanHint": "Point the camera at the QR code that `nudo device add` or your invitation shows.",
   "notNudoQr": "That QR code is not a nudo pairing code.",
   "cameraUnavailable": "The camera is not available: allow it in the system settings, or type the pairing by hand.",
   "typeByHand": "Type it by hand",
@@ -19,5 +19,5 @@
   "invalidUrl": "The address must be a URL such as https://nudo.example.",
   "insecureUrl": "The address must start with https://.",
   "emptyCode": "Type the pairing code.",
-  "invalidCode": "This code is invalid, expired or already used: ask for another with `nudo device add`."
+  "invalidCode": "This code is invalid, expired or already used: ask for another with `nudo device add`, or for a new invitation."
 }

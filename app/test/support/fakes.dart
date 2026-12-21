@@ -107,12 +107,22 @@ ProjectSummary aProject(
 
 /// A client that answers with [api] and whose `/events` is [events].
 class FakeClient extends Fake implements NudoClient {
-  FakeClient(this.api, {this.stream});
+  FakeClient(this.api, {this.stream, this.apiVersion = apiVersionUsers});
 
   @override
   final NudoApi api;
   final Stream<LiveEvent> Function()? stream;
+
+  /// The API level the fake server speaks.
+  final int apiVersion;
   int opened = 0;
+
+  @override
+  Future<void> requireApiVersion(int needed) async {
+    if (apiVersion < needed) {
+      throw apiFailure(NudoApiExceptionKind.serverTooOld, have: apiVersion, need: needed);
+    }
+  }
 
   @override
   Stream<LiveEvent> events({EventsPolicy policy = const EventsPolicy(), Random? random}) {
@@ -135,3 +145,7 @@ NudoApiException apiFailure(
   have: have,
   need: need,
 );
+
+/// A user of the instance; the admin unless [isAdmin] says otherwise.
+User aUser({String name = 'Diego', bool isAdmin = false}) =>
+    User(id: 'u-$name', name: name, isAdmin: isAdmin);
