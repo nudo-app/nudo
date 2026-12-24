@@ -1244,7 +1244,7 @@ fn a_draft_whose_parent_closes_is_dropped_with_a_message() {
     assert!(status.error);
     assert_eq!(
         status.text,
-        "The task is no longer open: the subtask was discarded"
+        "The task it was going under is no longer here: the subtask was discarded"
     );
     // A change that leaves the task open keeps the draft.
     let mut f = focused_detail();

@@ -173,8 +173,8 @@ impl DetailPane<'_> {
     /// highlighted or marked one, a whole line of the selection's colour with the bar
     /// between two of them so that a range is one block, else what the list has there: a
     /// faint rule between two siblings, and otherwise a blank line. `after_draft` is the
-    /// depth of the draft when it is right above, which then stands for the row above. The lines of the
-    /// tree go through all of them.
+    /// depth of the draft when it is right above, which then stands for the row above. The
+    /// lines of the tree go through all of them.
     fn gap_before(
         &self,
         i: usize,

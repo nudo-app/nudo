@@ -1324,10 +1324,9 @@ tui-error-open-in-stage = Its stage is “{ $stage }”: only a task with no sta
 tui-error-parent-unsupported = This nudod does not support changing the parent; update it
 # Footer error when a task with subtasks is moved under another task.
 tui-error-has-subtasks = That task has subtasks, so it cannot become one
-# Footer error when `a` adds a subtask to a subtask.
 # Footer notice when the task a new subtask was typed in is no longer the open one, or the
 # task it would go under is no longer in it.
-tui-add-parent-gone = The task is no longer open: the subtask was discarded
+tui-add-parent-gone = The task it was going under is no longer here: the subtask was discarded
 # Footer notice when the task being edited in its row leaves the list.
 tui-edit-row-gone = The task left the list: the edit was discarded
 # Footer error when a title is saved empty.
