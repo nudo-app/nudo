@@ -6,6 +6,7 @@ use std::borrow::Cow;
 
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::model::{ProjectId, Task};
+use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::pills::{
@@ -42,6 +43,43 @@ pub(super) fn marker_text(subtasks: Subtasks, icons: bool) -> Cow<'static, str> 
 /// it, and never fewer than [`MARKER_ROOM`].
 pub(super) fn marker_room(marker: &str) -> usize {
     MARKER_ROOM.max(marker.width() + 1)
+}
+
+/// Puts the `marker` of a task at the end of the first line of its row, `width` columns
+/// wide, before the free column; nothing for a task without one. In a row too narrow for
+/// both, what is on the line is cut to leave the marker its columns.
+pub(super) fn push_marker(spans: &mut Vec<Span<'static>>, marker: Span<'static>, width: usize) {
+    if marker.content.is_empty() {
+        return;
+    }
+    let at = width.saturating_sub(marker_room(&marker.content));
+    let used = clip(spans, at);
+    spans.push(Span::raw(" ".repeat(at - used)));
+    spans.push(marker);
+}
+
+/// Cuts each of `lines` to `width` columns.
+pub(super) fn clip_lines(lines: &mut [Line<'static>], width: usize) {
+    for line in lines {
+        clip(&mut line.spans, width);
+    }
+}
+
+/// Cuts `spans` to `width` columns, and returns how many they take then.
+fn clip(spans: &mut Vec<Span<'static>>, width: usize) -> usize {
+    let mut used = 0;
+    spans.retain_mut(|span| {
+        let room = width - used;
+        if span.width() > room {
+            let fits = |(at, c): &(usize, char)| span.content[..at + c.len_utf8()].width() <= room;
+            let end = (span.content.char_indices().take_while(fits).last())
+                .map_or(0, |(at, c)| at + c.len_utf8());
+            span.content = span.content[..end].to_string().into();
+        }
+        used += span.width();
+        !span.content.is_empty()
+    });
+    used
 }
 
 impl ListRows<'_> {

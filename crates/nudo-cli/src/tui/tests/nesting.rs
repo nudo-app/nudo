@@ -431,3 +431,19 @@ fn the_tree_and_its_counts_in_both_densities_and_a_narrow_window() {
         &mut f,
     );
 }
+
+#[test]
+fn a_folded_section_counts_its_deep_tasks_and_stands_no_row_for_them() {
+    let (mut f, ids) = nested(TREE);
+    f.app.fold_section(SectionKey::NoDate);
+    assert_eq!(shown(&f.app), ["other root"]);
+    // All but the other root, the four levels under `guide` among them.
+    let counted = sections(&f.app);
+    assert!(
+        counted.contains(&(SectionKey::NoDate, TREE.len() - 1)),
+        "{counted:?}"
+    );
+    for (title, id) in ids {
+        assert_eq!(f.app.list().below(id), None, "{title}");
+    }
+}

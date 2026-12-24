@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
 use super::row_layout::{ListRows, TitleColumns, pill_lines, pill_room, row_marks, title_space};
-use super::row_pills::{marker_room, marker_text};
+use super::row_pills::{clip_lines, marker_text, push_marker};
 use crate::tui::app::select::TextRow;
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
@@ -341,19 +341,8 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
         }
         lines.push(Line::from(spans));
     }
+    clip_lines(&mut lines, width);
     (Text::from(lines), text_rows)
-}
-
-/// Puts the `marker` of a task at the end of the first line of its row, `width` columns
-/// wide, before the free column; nothing for a task without one.
-fn push_marker(spans: &mut Vec<Span<'static>>, marker: Span<'static>, width: usize) {
-    if marker.content.is_empty() {
-        return;
-    }
-    let used: usize = spans.iter().map(Span::width).sum();
-    let at = width.saturating_sub(marker_room(&marker.content));
-    spans.push(Span::raw(" ".repeat(at.saturating_sub(used))));
-    spans.push(marker);
 }
 
 /// The id and the title of a task as the rows a drag selects: what comes before them (the
@@ -971,6 +960,37 @@ mod tests {
                 let drawn = drawn_row(&tasks, &marked(below), density, width);
                 assert!(drawn[0].ends_with(" +128⁇"), "{width}: {drawn:?}");
                 assert_eq!(drawn[0].chars().count(), width - 1, "{width}: {drawn:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_too_narrow_for_its_id_cuts_it_and_keeps_the_count() {
+        let (tasks, _) = wrapped_task("water the plants on the balcony");
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 2,
+            subtasks: Subtasks::Below {
+                open: 4,
+                overdue: false,
+                waiting: true,
+            },
+        };
+        for density in [Density::Compact, Density::Comfortable] {
+            for width in 4..30 {
+                let context = RowContext {
+                    density,
+                    ids: true,
+                    ..tasks.context(true)
+                };
+                let mut rows = ListRows::new(context, width);
+                let drawn = lines(&row_text(&mut rows, &row, None, false));
+                assert!(drawn[0].ends_with("+4⁇"), "{width}: {drawn:?}");
+                assert!(
+                    drawn.iter().all(|line| line.width() < width + 1),
+                    "{width}: {drawn:?}"
+                );
+                assert_eq!(rows.height(&row, None), drawn.len(), "{width}: {drawn:?}");
             }
         }
     }
