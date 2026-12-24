@@ -664,7 +664,7 @@ impl App {
     /// in the list.
     pub fn select_added(&mut self, id: TaskId) {
         if self.focus == Focus::Detail {
-            self.highlight_subtask(Some(id));
+            self.choose_item(Some(DetailItem::Subtask(id)));
         } else {
             self.select_written(id);
         }

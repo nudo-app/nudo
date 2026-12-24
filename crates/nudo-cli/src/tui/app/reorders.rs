@@ -8,7 +8,7 @@ use nudo_core::api::Anchor;
 use nudo_core::model::TaskId;
 
 use super::data::{Data, RowsStale};
-use super::{App, Focus};
+use super::{App, DetailItem, Focus};
 use crate::tui::shared::effect::Effect;
 
 /// How long `J`/`K` wait for the next press before the new place of the task is saved.
@@ -208,8 +208,8 @@ impl App {
     pub fn select_moved(&mut self, id: TaskId) {
         let open = self.detail.task().filter(|_| self.focus == Focus::Detail);
         let row = open.and_then(|open| self.detail_row_for(open, id));
-        if row.is_some() {
-            self.highlight_subtask(row);
+        if let Some(row) = row {
+            self.choose_item(Some(DetailItem::Subtask(row)));
         } else {
             self.select_written(id);
         }

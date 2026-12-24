@@ -561,3 +561,27 @@ fn the_draft_of_a_sibling_is_only_in_the_panel_with_the_keys() {
         press(&mut f, KeyCode::Esc);
     }
 }
+
+#[test]
+fn a_subtask_added_from_a_panel_closes_those_on_its_right() {
+    let (mut f, ids) = three();
+    f.app.focus_panel(ids["docs"]);
+    let added = task("brand new", f.nudo, None, Some(ids["docs"]));
+    let id = added.id;
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.push(added);
+    set_tasks(&mut f.app, tasks);
+    f.app.select_added(id);
+    assert_eq!(panels(&f), ["release", "docs"]);
+}
+
+#[test]
+fn a_moved_row_closes_the_panels_on_the_right_of_another_one() {
+    let (mut f, ids) = three();
+    f.app.focus_panel(ids["release"]);
+    // The row open to the right keeps its panel.
+    f.app.select_moved(ids["docs"]);
+    assert_eq!(panels(&f), ALL);
+    f.app.select_moved(ids["code"]);
+    assert_eq!(panels(&f), ["release"]);
+}
