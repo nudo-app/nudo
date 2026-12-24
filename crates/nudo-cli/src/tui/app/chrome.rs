@@ -493,8 +493,7 @@ impl App {
             || matches!(self.modal(), Modal::Input(input) if input.chip_focus().is_some())
     }
 
-    /// Whether an open task in the list's rows, the open task or one of its subtasks in the
-    /// detail, is in a stage whose symbol blinks in its project; or the dashboard's Factory
+    /// Whether an open task in the list's rows, a task in a panel or one of its subtasks there, is in a stage whose symbol blinks in its project; or the dashboard's Factory
     /// tab shows a stage that blinks.
     fn has_blinking_task(&self) -> bool {
         let theme = self.chrome.theme();
@@ -517,10 +516,12 @@ impl App {
             Row::Section { .. } => false,
         });
         listed
-            || self.open_task().is_some_and(|open| {
-                let rows = self.detail_tree(open.id).rows;
-                blinks(open) || rows.iter().any(|row| blinks(row.task))
-            })
+            || (self.detail().path())
+                .filter_map(|id| self.task(id))
+                .any(|open| {
+                    let rows = self.detail_tree(open.id).rows;
+                    blinks(open) || rows.iter().any(|row| blinks(row.task))
+                })
     }
 
     /// Until the next phase of the blink, when something shown blinks.

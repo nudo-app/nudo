@@ -1,7 +1,8 @@
 //! The task detail: how it lays out, and how long a frame of it takes.
 //!
 //! [`detail_frame_time`] is a benchmark, ignored by default, and so are the other frame
-//! benchmarks (`long_detail_frame_time`, [`detail_key_frame_time`]). Run them in a release
+//! benchmarks (`long_detail_frame_time`, [`detail_key_frame_time`],
+//! `three_details_frame_time`). Run them in a release
 //! build only, one at a time so that they are not measured together:
 //!
 //! ```text
@@ -1268,4 +1269,128 @@ fn a_long_detail_scrolls_to_keep_the_draft_in_sight() {
     let screen = render(&mut f.app, 100, 16);
     assert!(screen.contains("at the end"), "{screen}");
     assert!(screen.contains("@today"), "{screen}");
+}
+
+/// The seeded list with a chain of three tasks, one under another, each with 900 lines of
+/// notes and 100 comments, and their ids.
+fn heavy_chain() -> (App, [TaskId; 3]) {
+    let mut app = seeded(5_000);
+    app.set_sidebar_fits(true);
+    let mut tasks = app.data().tasks().to_vec();
+    let top = (tasks.iter())
+        .position(|t| t.title == "Task 9 of the seeded list")
+        .expect("a subtask, with its parent");
+    // It, a subtask of it and one of that, each with 900 lines of notes and 100 comments.
+    let way = [top, 100, 101];
+    let now = chrono::Utc::now();
+    let project = tasks[top].project_id;
+    for (level, &at) in way.iter().enumerate() {
+        let id = tasks[at].id;
+        if level > 0 {
+            tasks[at].parent_id = Some(tasks[way[level - 1]].id);
+            tasks[at].project_id = project;
+        }
+        tasks[at].completed_at = None;
+        tasks[at].notes_md = (0..90).map(|i| notes_block(1_000 * level + i)).collect();
+        tasks[at].comments = (0..100)
+            .map(|i| {
+                super::fixture::comment(
+                    id,
+                    &format!(
+                        "Comment {i} of {level} with **bold** and `code`, long enough to wrap \
+                         in the detail."
+                    ),
+                    now,
+                )
+            })
+            .collect();
+    }
+    let ids = way.map(|at| tasks[at].id);
+    set_tasks(&mut app, tasks);
+    (app, ids)
+}
+
+#[test]
+#[ignore = "a benchmark: run it in release, see the module docs"]
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a benchmark whose output is its timing"
+)]
+fn three_details_frame_time() {
+    if cfg!(debug_assertions) {
+        eprintln!(
+            "warning: this is a debug build, about 11 times slower than a release one; \
+             these numbers mean nothing. Run it with --release."
+        );
+    }
+    // Wide enough, besides the sidebar, for the list and three details.
+    let area = Rect::new(0, 0, 217, HEIGHT);
+    let (mut app, ids) = heavy_chain();
+    let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
+    draw(&mut terminal, &mut app);
+    select(&mut app, ids[0]);
+    app.handle_key(key(KeyCode::Right));
+    for id in &ids[1..] {
+        draw(&mut terminal, &mut app);
+        app.highlight_subtask(Some(*id));
+        app.handle_key(key(KeyCode::Right));
+    }
+    let first = timed_frame(&mut terminal, &mut app);
+    for _ in 0..WARM_UP {
+        timed_frame(&mut terminal, &mut app);
+    }
+    let drawn: Vec<_> = (app.frame_map().details.iter())
+        .map(|drawn| (drawn.task, drawn.area))
+        .collect();
+    assert_eq!(drawn.iter().map(|d| d.0).collect::<Vec<_>>(), ids);
+    let frames = (0..FRAMES).map(|_| timed_frame(&mut terminal, &mut app));
+    let (median, max) = stats(frames.collect());
+    let mut buf = Buffer::empty(area);
+    let details: Vec<(f64, f64)> = (drawn.iter())
+        .map(|&(id, area)| {
+            let panel = PanelProps {
+                focused: app.detail().task() == Some(id),
+                framed: true,
+                nav: None,
+            };
+            stats(
+                (0..FRAMES)
+                    .map(|_| {
+                        let start = std::time::Instant::now();
+                        view::draw_detail(
+                            &app,
+                            &mut FrameMap::default(),
+                            area,
+                            panel,
+                            id,
+                            &mut buf,
+                        );
+                        start.elapsed()
+                    })
+                    .collect(),
+            )
+        })
+        .collect();
+    println!(
+        "three_details_frame_time: {}x{}, 5000 tasks and three details of 900 lines of notes \
+         and 100 comments; median / max of {FRAMES}: frame {median:.3} / {max:.3} ms (the \
+         first one {:.3} ms), each detail {details:.3?}",
+        area.width,
+        area.height,
+        first.as_secs_f64() * 1000.0
+    );
+    if !cfg!(debug_assertions) {
+        assert!(
+            median < FRAME_BUDGET_MS,
+            "a frame with three details takes {median:.3} ms, over {FRAME_BUDGET_MS} ms"
+        );
+        for (median, _) in details {
+            assert!(
+                median < DETAIL_FRAME_BUDGET_MS,
+                "a frame of one of three details takes {median:.3} ms, over \
+                 {DETAIL_FRAME_BUDGET_MS} ms"
+            );
+        }
+    }
 }

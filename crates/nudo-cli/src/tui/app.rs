@@ -278,6 +278,7 @@ impl App {
             }
             None => self.data_changed(stale),
         }
+        self.prune_panels();
         self.drop_gone_highlight();
         self.resolve_local_paths();
     }

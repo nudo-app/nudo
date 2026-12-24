@@ -10,10 +10,11 @@ use super::markdown::{self, Rendered};
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::theme::Theme;
 
-/// Renderings kept: the notes and the comments of a task drawn at the last widths (the
-/// detail alone lays out at two), with room for the next task, so that a frame walking them
-/// in order does not evict one it needs. A task with 100 comments takes about 200.
-const CACHE_LEN: usize = 256;
+/// Renderings kept: the notes and the comments of the open tasks drawn at the last widths
+/// (a detail lays out at two), with room for the next ones, so that a frame walking them
+/// in order does not evict one it needs. A task with 100 comments takes about 200, and
+/// several are on screen on a wide terminal.
+const CACHE_LEN: usize = 1024;
 
 /// A rendering and what it was rendered from.
 struct Entry {

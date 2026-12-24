@@ -1,11 +1,12 @@
 //! How the detail got to the open task, the panels on the way and where the keys go from
 //! one to another.
 
+use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use nudo_core::model::{Task, TaskId};
 
-use super::detail::Way;
+use super::detail::{OpenTask, Way};
 use super::tree::ancestors;
 use super::{App, focus::Focus};
 
@@ -141,14 +142,64 @@ impl App {
 
     /// Opens the nearest of the tasks `above` one that is gone which is still there and in
     /// the list, with the way down `path` had to it. Whether there was one.
+    ///
+    /// With room for more than one panel, the one on the left of the gone task comes first,
+    /// whether the list shows it or not: it is already on screen.
     pub(super) fn open_above(&mut self, path: Way, above: &[TaskId]) -> bool {
-        let there =
-            |id: &&TaskId| !self.is_gone(**id) && self.task(**id).is_some() && self.in_list(**id);
-        let Some(&to) = above.iter().find(there) else {
+        let there = |id: &TaskId| !self.is_gone(*id) && self.task(*id).is_some();
+        let beside = (path.panels[..path.at.min(path.panels.len())].iter().rev())
+            .map(OpenTask::task)
+            .find(there)
+            .filter(|_| self.panels_fit() > 1);
+        let listed = || (above.iter().copied()).find(|id| there(id) && self.in_list(*id));
+        let Some(to) = beside.or_else(listed) else {
             return false;
         };
         self.go_up(path, to);
         true
+    }
+
+    /// Closes the panels a change took off the way to and from the one with the keys, which
+    /// stays whatever happens, so as not to take away what is being read: those on its
+    /// left that are no longer above it, and those on its right from the first one that is
+    /// gone or no longer under the one before. With that panel's task gone there is
+    /// nothing to measure from.
+    pub(super) fn prune_panels(&mut self) {
+        let Some(open) = self.detail.task().filter(|id| self.task(*id).is_some()) else {
+            return;
+        };
+        let path: Vec<TaskId> = self.detail.path().collect();
+        let at = self.detail.at();
+        let mut hanging = true;
+        let keep: Vec<bool> = (path.iter().enumerate())
+            .map(|(i, &id)| match i.cmp(&at) {
+                Ordering::Less => {
+                    !self.is_gone(id) && self.task(id).is_some() && self.may_be_under(open, id)
+                }
+                Ordering::Equal => true,
+                Ordering::Greater => {
+                    hanging &= !self.is_gone(id) && self.may_be_under(id, path[i - 1]);
+                    hanging
+                }
+            })
+            .collect();
+        self.detail.retain(&keep);
+    }
+
+    /// Whether `id` is under `over`, as far as the loaded tasks can tell: a way up broken
+    /// by one that is not loaded says nothing against it.
+    fn may_be_under(&self, id: TaskId, over: TaskId) -> bool {
+        let Some(task) = self.task(id) else {
+            return false;
+        };
+        let mut top = task;
+        for above in ancestors(&self.data, task) {
+            if above.id == over {
+                return true;
+            }
+            top = above;
+        }
+        top.parent_id.is_some()
     }
 
     /// The loaded tasks above `task`, its parent first.

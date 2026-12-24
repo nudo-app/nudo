@@ -190,16 +190,24 @@ impl App {
         self.list.shown_results(&self.data).is_some()
     }
 
-    /// The open task, when what is under it may not all be loaded and has not come since
-    /// the reload: a result need not be loaded, and neither need what is under it, and a
-    /// loaded task misses the completed tasks under it older than yesterday unless they are
-    /// shown. The detail draws all of them, so it asks for them.
+    /// The first task of the panels, the one with the keys first, when what is under it
+    /// may not all be loaded and has not come since the reload: a result need not be
+    /// loaded, and neither need what is under it, and a loaded task misses the completed
+    /// tasks under it older than yesterday unless they are shown. The details draw all of
+    /// them, so they ask for them, one at a time.
     pub fn subtasks_wanted(&self) -> Option<TaskId> {
-        let task = self.open_task()?;
+        let open = self.detail.task();
+        let others = self.detail.path().filter(|id| Some(*id) != open);
+        (open.into_iter().chain(others)).find_map(|id| self.subtasks_wanted_by(id))
+    }
+
+    /// What to ask for to draw the panel of `id`, if anything.
+    fn subtasks_wanted_by(&self, id: TaskId) -> Option<TaskId> {
+        let task = self.task(id)?;
         // A subtask opened alone that only what is under another brought: its parent's are
         // asked again after a reload, so that it shows what was written to it, or goes.
-        if self.detail.alone()
-            && self.data.loaded(task.id).is_none()
+        if self.detail.alone_of(id)
+            && self.data.loaded(id).is_none()
             && let Some(parent) = task.parent_id
         {
             return (!self.data.subtasks_fresh(parent)).then_some(parent);
@@ -208,8 +216,8 @@ impl App {
         // so one the server no longer has does not stay.
         let may_miss = self.data.results().is_some()
             || self.data.older().by_project.get(&task.project_id) > Some(&0)
-            || self.data.has_found_subtasks(task.id);
-        (may_miss && !self.data.subtasks_fresh(task.id)).then_some(task.id)
+            || self.data.has_found_subtasks(id);
+        (may_miss && !self.data.subtasks_fresh(id)).then_some(id)
     }
 
     /// Takes in the subtasks of the open task.
@@ -227,6 +235,8 @@ impl App {
                         self.open_detail();
                     }
                 }
+                self.prune_panels();
+                self.drop_gone_highlight();
             }
             Err(e) => {
                 // Asked once per reload, whatever the answer.

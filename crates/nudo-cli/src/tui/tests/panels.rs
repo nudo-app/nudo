@@ -227,18 +227,6 @@ fn two_and_three_details_beside_the_list() {
     assert_screen("panels_three", "three details", &mut f);
 }
 
-#[test]
-fn a_task_moved_elsewhere_keeps_the_panels_still_above_it() {
-    let (mut f, ids) = open_release(185);
-    down_to(&mut f, &ids, "docs");
-    down_to(&mut f, &ids, "guide");
-    let release = ids["release"];
-    edit(&mut f.app, ids["guide"], |t| t.parent_id = Some(release));
-    f.screen();
-    press(&mut f, KeyCode::Left);
-    assert_eq!(open(&f), Some("release"));
-}
-
 /// The cell of the row of `title` in the detail of `panel`.
 fn row_in(f: &Fixture, panel: TaskId, title: TaskId) -> (u16, u16) {
     let drawn = f.app.frame_map().detail_of(panel).expect("on screen");
@@ -434,4 +422,119 @@ fn a_panel_in_the_middle_is_maximized_navigated_and_restored() {
     click_on(&mut f, (area.x, area.y));
     assert!(!f.app.detail_maximized());
     assert_eq!(drawn(&f), ["release", "docs"]);
+}
+
+/// Reloads without `titles`, as another client's delete leaves it.
+fn delete(f: &mut Fixture, ids: &Ids, titles: &[&str]) {
+    let gone: Vec<TaskId> = titles.iter().map(|title| ids[title]).collect();
+    let tasks = f
+        .app
+        .data()
+        .tasks()
+        .iter()
+        .filter(|t| !gone.contains(&t.id));
+    let tasks = tasks.cloned().collect();
+    set_tasks(&mut f.app, tasks);
+    f.screen();
+}
+
+/// Reloads with `title` moved under `parent`, as another client's move leaves it.
+fn move_under(f: &mut Fixture, ids: &Ids, title: &str, parent: &str) {
+    let parent = ids[parent];
+    edit(&mut f.app, ids[title], |t| t.parent_id = Some(parent));
+    f.screen();
+}
+
+#[test]
+fn a_panel_left_of_the_keys_goes_when_it_is_no_longer_above() {
+    let (mut f, ids) = three();
+    move_under(&mut f, &ids, "guide", "release");
+    assert_eq!(panels(&f), ["release", "guide"]);
+    assert_eq!(open(&f), Some("guide"));
+}
+
+#[test]
+fn a_panel_right_of_the_keys_goes_when_deleted_or_moved_away() {
+    let (mut f, ids) = three();
+    f.app.focus_panel(ids["docs"]);
+    delete(
+        &mut f,
+        &ids,
+        &["guide", "chapter", "section", "sentence", "figures"],
+    );
+    assert_eq!(panels(&f), ["release", "docs"]);
+    assert_eq!(open(&f), Some("docs"));
+
+    let (mut f, ids) = three();
+    f.app.focus_panel(ids["release"]);
+    move_under(&mut f, &ids, "guide", "code");
+    assert_eq!(panels(&f), ["release", "docs"]);
+    assert_eq!(open(&f), Some("release"));
+}
+
+#[test]
+fn the_panel_with_the_keys_deleted_gives_way_to_the_one_on_its_left() {
+    let (mut f, ids) = three();
+    f.app.focus_panel(ids["docs"]);
+    let under = [
+        "docs", "guide", "chapter", "section", "sentence", "figures", "index",
+    ];
+    delete(&mut f, &ids, &under);
+    assert_eq!((panels(&f), open(&f)), (vec!["release"], Some("release")));
+    assert_eq!(f.app.focus(), Focus::Detail);
+
+    // The one on the left has no row in the list, and is on screen all the same.
+    let (mut f, ids) = three();
+    down_to(&mut f, &ids, "chapter");
+    down_to(&mut f, &ids, "section");
+    delete(&mut f, &ids, &["section", "sentence"]);
+    assert_eq!(open(&f), Some("chapter"));
+    assert_eq!(panels(&f), ["release", "docs", "guide", "chapter"]);
+    assert_eq!(f.app.focus(), Focus::Detail);
+}
+
+#[test]
+fn a_draft_is_dropped_with_its_panel_and_kept_with_another() {
+    let (mut f, ids) = three();
+    f.app.focus_panel(ids["docs"]);
+    press(&mut f, KeyCode::Char('a'));
+    type_text(&mut f.app, "brand new");
+    delete(
+        &mut f,
+        &ids,
+        &["guide", "chapter", "section", "sentence", "figures"],
+    );
+    assert!(
+        matches!(f.app.modal(), Modal::Input(_)),
+        "{:?}",
+        f.app.modal()
+    );
+    assert_eq!(panels(&f), ["release", "docs"]);
+
+    delete(&mut f, &ids, &["docs", "index"]);
+    assert_eq!(*f.app.modal(), Modal::None);
+    assert_eq!(panels(&f), ["release"]);
+}
+
+#[test]
+fn the_panels_ask_for_their_subtasks_one_at_a_time_the_one_with_the_keys_first() {
+    let (mut f, ids) = three();
+    let nudo = f.nudo;
+    f.app.focus_panel(ids["docs"]);
+    // Older completed tasks left on the server: any of them may be under an open task.
+    set_older(&mut f.app, older(2, &[(nudo, 2)]));
+    let came = |f: &mut Fixture, id: TaskId| {
+        let tree = f.app.detail_tree(id).rows;
+        let tasks = tree.into_iter().map(|row| row.task.clone()).collect();
+        f.app.subtasks_ended(id, Ok(tasks));
+    };
+    assert_eq!(f.app.subtasks_wanted(), Some(ids["docs"]));
+    came(&mut f, ids["docs"]);
+    assert_eq!(f.app.subtasks_wanted(), Some(ids["release"]));
+    // A failure is not asked again, and does not hold the others back.
+    let down = crate::error::Error::Transport("down".into());
+    f.app.subtasks_ended(ids["release"], Err(down));
+    assert_eq!(f.app.subtasks_wanted(), Some(ids["guide"]));
+    came(&mut f, ids["guide"]);
+    assert_eq!(f.app.subtasks_wanted(), None);
 }
