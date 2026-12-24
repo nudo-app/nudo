@@ -213,14 +213,19 @@ fn fold(app: &mut App, row: Option<Row>, task: Option<Task>) {
     }
 }
 
-/// Opens the input of a new task. In the open task, a subtask of it.
+/// Opens the input of a new task: a sibling of the selected or highlighted subtask; with
+/// none, in the open task, a subtask of it.
 fn add(app: &mut App, task: Option<Task>) -> Effect {
     let today = app.list().view() == View::Today;
     let ((project, parent, due_today), place) = match task {
-        Some(task) if app.focus() == Focus::Detail => (
-            (Some(task.project_id), Some(task.id), false),
-            AddPlace::Detail,
-        ),
+        // `task` is the open one here.
+        Some(task) if app.focus() == Focus::Detail => {
+            let sibling_of = app.detail_subtask().and_then(|sub| sub.parent_id);
+            (
+                (Some(task.project_id), sibling_of.or(Some(task.id)), false),
+                AddPlace::Detail(task.id),
+            )
+        }
         // On a subtask of the list, a sibling of it.
         Some(task) if task.parent_id.is_some() => (
             (Some(task.project_id), task.parent_id, today),

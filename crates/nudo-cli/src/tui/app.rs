@@ -85,6 +85,7 @@ pub use detail::{CommentAnchor, Detail, DetailItem};
 pub use focus::{Focus, HintContext, OpenHint, Target, Viewpoint};
 use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;
+pub(in crate::tui) use list::siblings_end;
 pub use list::{ClickTarget, DraftRow, ListView, Row, RowId, SectionKey, Subtasks};
 pub use modal::{AddDraft, AddPlace, Chip, ColorTarget, Input, InputKind, Modal, is_interrupt};
 use outbox::Outbox;
@@ -98,7 +99,7 @@ pub use search::SearchState;
 use select::Selection;
 pub use session::{LoadState, Session};
 pub use sidebar_search::SidebarSearch;
-pub(in crate::tui) use tree::SubRow;
+pub(in crate::tui) use tree::{DETAIL_LEVELS, SubRow};
 pub use views::{CompletedFilter, View};
 
 pub struct App {

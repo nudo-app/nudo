@@ -12,7 +12,7 @@ use super::data::Data;
 use super::{App, Subtasks};
 
 /// The levels of the tree under the open task that the detail draws, as the list draws three.
-const DETAIL_LEVELS: usize = 3;
+pub(in crate::tui) const DETAIL_LEVELS: usize = 3;
 
 /// A row of the tree under the open task.
 pub(in crate::tui) struct SubRow<'a> {

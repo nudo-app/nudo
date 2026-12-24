@@ -335,3 +335,202 @@ fn the_detail_and_the_delete_count_ask_for_the_whole_subtree() {
         Modal::Confirm(delete_question::task(a.id, "a".into(), 3, 1))
     );
 }
+
+/// The parent of the task being typed.
+fn drafted_under(f: &Fixture) -> Option<TaskId> {
+    match f.app.modal() {
+        Modal::Input(input) => match input.kind {
+            InputKind::Add { parent, .. } => parent,
+            _ => panic!("not a new task: {:?}", input.kind),
+        },
+        other => panic!("no input: {other:?}"),
+    }
+}
+
+/// `release` open, `title` highlighted and `brand new` typed after `a`.
+fn typing_beside(title: &str) -> (Fixture, Ids) {
+    let (mut f, ids) = open_release();
+    f.resize(127, 40);
+    f.app.highlight_subtask(Some(ids[title]));
+    f.press(KeyCode::Char('a'));
+    type_text(&mut f.app, "brand new");
+    (f, ids)
+}
+
+/// The titles of `wanted` in the order the detail shows them.
+fn shown_in_detail<'a>(f: &mut Fixture, wanted: &[&'a str]) -> Vec<&'a str> {
+    let screen = f.screen();
+    let detail: Vec<String> = (screen.lines())
+        .map(|line| line.chars().skip(60).collect())
+        .collect();
+    let mut shown: Vec<(usize, &str)> = (wanted.iter())
+        .map(|title| {
+            let line = detail.iter().position(|l| l.contains(title));
+            (
+                line.unwrap_or_else(|| panic!("no {title}:\n{screen}")),
+                *title,
+            )
+        })
+        .collect();
+    shown.sort_unstable();
+    shown.into_iter().map(|(_, title)| title).collect()
+}
+
+#[test]
+fn a_on_a_highlighted_row_adds_a_sibling_of_it_at_every_level() {
+    for (highlighted, parent) in [("docs", "release"), ("guide", "docs"), ("chapter", "guide")] {
+        let (f, ids) = typing_beside(highlighted);
+        assert_eq!(drafted_under(&f), Some(ids[parent]), "{highlighted}");
+    }
+    let (mut f, ids) = open_release();
+    f.press(KeyCode::Char('a'));
+    assert_eq!(drafted_under(&f), Some(ids["release"]));
+}
+
+#[test]
+fn the_draft_of_a_sibling_goes_after_the_last_open_one_and_what_is_under_it() {
+    let (mut f, _) = typing_beside("chapter");
+    let wanted = ["chapter", "figures", "brand new", "index"];
+    assert_eq!(shown_in_detail(&mut f, &wanted), wanted);
+
+    let (mut f, _) = typing_beside("docs");
+    let wanted = ["tokens", "brand new"];
+    assert_eq!(shown_in_detail(&mut f, &wanted), wanted);
+}
+
+#[test]
+fn the_draft_of_a_sibling_goes_before_the_completed_ones() {
+    let (mut f, ids) = open_release();
+    f.resize(127, 40);
+    edit(&mut f.app, ids["figures"], |task| {
+        task.completed_at = Some(local_noon("2026-10-18"));
+    });
+    f.app.highlight_subtask(Some(ids["figures"]));
+    f.press(KeyCode::Char('a'));
+    type_text(&mut f.app, "brand new");
+    let wanted = ["chapter", "brand new", "figures"];
+    assert_eq!(shown_in_detail(&mut f, &wanted), wanted);
+}
+
+#[test]
+fn the_draft_of_a_sibling_of_the_third_level_in_both_densities() {
+    let (mut f, ids) = typing_beside("chapter");
+    assert_screen(
+        "detail_tree_draft",
+        "a new sibling typed at the third level of the open task",
+        &mut f,
+    );
+    f.app.set_density(Density::Comfortable);
+    assert_screen(
+        "detail_tree_draft_comfortable",
+        "the same in the comfortable density",
+        &mut f,
+    );
+    assert_eq!(drafted_under(&f), Some(ids["guide"]));
+}
+
+#[test]
+fn a_click_on_a_deep_draft_moves_its_cursor() {
+    let (mut f, _) = typing_beside("chapter");
+    let screen = f.screen();
+    let (y, x) = (screen.lines().enumerate())
+        .find_map(|(y, l)| l.find("brand").map(|b| (y, l[..b].chars().count())))
+        .unwrap();
+    let at = (u16::try_from(x + 2).unwrap(), u16::try_from(y).unwrap());
+    click(&mut f.app, at);
+    let Modal::Input(input) = f.app.modal() else {
+        panic!("no input: {:?}", f.app.modal());
+    };
+    assert_eq!(input.field.cursor(), 2);
+}
+
+#[test]
+fn an_added_sibling_is_highlighted_and_the_next_one_goes_beside_it() {
+    let (mut f, ids) = typing_beside("chapter");
+    let effect = f.press(KeyCode::Enter);
+    assert!(
+        matches!(&effect, Some(Effect::Add { parent, .. }) if *parent == Some(ids["guide"])),
+        "{effect:?}"
+    );
+    f.app.take_added().unwrap();
+    let added = task("brand new", f.nudo, None, Some(ids["guide"]));
+    let id = added.id;
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.push(added);
+    set_tasks(&mut f.app, tasks);
+    f.app.select_added(id);
+    assert_eq!(highlighted(&f), Some("brand new"));
+    f.press(KeyCode::Char('a'));
+    assert_eq!(drafted_under(&f), Some(ids["guide"]));
+}
+
+#[test]
+fn a_failed_sibling_write_reopens_its_draft() {
+    let (mut f, ids) = typing_beside("chapter");
+    let effect = f.press(KeyCode::Enter).unwrap();
+    let pending = crate::tui::runtime::write::begin(&mut f.app, &effect);
+    let failed = Err(crate::error::Error::Invalid("no".into()));
+    crate::tui::runtime::write::finish(&mut f.app, &pending, failed, true);
+    assert_eq!(drafted_under(&f), Some(ids["guide"]));
+    let wanted = ["figures", "brand new", "index"];
+    assert_eq!(shown_in_detail(&mut f, &wanted), wanted);
+}
+
+#[test]
+fn a_cancelled_sibling_leaves_the_highlight_and_no_text() {
+    let (mut f, _) = typing_beside("chapter");
+    f.press(KeyCode::Esc);
+    assert_eq!(*f.app.modal(), Modal::None);
+    assert_eq!(highlighted(&f), Some("chapter"));
+    f.press(KeyCode::Char('a'));
+    let Modal::Input(input) = f.app.modal() else {
+        panic!("no input: {:?}", f.app.modal());
+    };
+    assert_eq!(input.field.text(), "");
+}
+
+#[test]
+fn a_reload_that_loses_the_highlighted_row_keeps_the_draft_beside_its_siblings() {
+    // The highlighted row is deleted, or moved elsewhere: the parent is the same.
+    let (mut f, ids) = typing_beside("chapter");
+    delete(&mut f, &[ids["chapter"], ids["section"], ids["sentence"]]);
+    assert_eq!(drafted_under(&f), Some(ids["guide"]));
+    let wanted = ["figures", "brand new", "index"];
+    assert_eq!(shown_in_detail(&mut f, &wanted), wanted);
+
+    let (mut f, ids) = typing_beside("chapter");
+    edit(&mut f.app, ids["chapter"], |t| {
+        t.parent_id = Some(ids["code"]);
+    });
+    assert_eq!(drafted_under(&f), Some(ids["guide"]));
+    let wanted = ["figures", "brand new", "index"];
+    assert_eq!(shown_in_detail(&mut f, &wanted), wanted);
+}
+
+#[test]
+fn a_parent_moved_too_deep_for_the_draft_has_it_among_the_direct_subtasks() {
+    let (mut f, ids) = typing_beside("chapter");
+    edit(&mut f.app, ids["guide"], |t| {
+        t.parent_id = Some(ids["tokens"]);
+    });
+    assert_eq!(drafted_under(&f), Some(ids["guide"]));
+    let wanted = ["tokens", "brand new"];
+    assert_eq!(shown_in_detail(&mut f, &wanted), wanted);
+}
+
+#[test]
+fn a_draft_whose_parent_leaves_the_open_task_is_dropped() {
+    for gone in [true, false] {
+        let (mut f, ids) = typing_beside("chapter");
+        if gone {
+            let under = ["guide", "chapter", "section", "sentence", "figures"];
+            delete(&mut f, &under.map(|title| ids[title]));
+        } else {
+            edit(&mut f.app, ids["guide"], |t| {
+                t.parent_id = Some(ids["other root"]);
+            });
+        }
+        assert_eq!(*f.app.modal(), Modal::None, "deleted: {gone}");
+        assert!(f.app.chrome().status().is_some_and(|s| s.error));
+    }
+}

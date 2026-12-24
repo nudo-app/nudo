@@ -16,7 +16,7 @@ pub struct DraftRow<'a> {
     pub depth: u8,
     /// The new-task input, whose text and buttons the row shows.
     pub input: &'a Input,
-    /// The name of the project the task goes to; none at depth 1, where a row shows none.
+    /// The name of the project the task goes to; none below depth 0, where a row shows none.
     pub project: Option<Cow<'a, str>>,
     /// The task whose row this one replaces, when the input edits it; `None`
     /// when it is a new task, which is inserted among the rows.
@@ -171,20 +171,14 @@ impl ListView {
         if subtasks == Subtasks::Folded {
             return (at + 1, child);
         }
-        let mut end = at + 1;
-        for row in &rows[at + 1..] {
-            match row {
-                Row::Task { id, depth, .. } if *depth >= child => {
-                    let done = data.task(*id).is_some_and(|t| t.completed_at.is_some());
-                    if *depth == child && done {
-                        break;
-                    }
-                    end += 1;
-                }
-                _ => break,
+        let below = rows[at + 1..].iter().map_while(|row| match row {
+            Row::Task { id, depth, .. } => {
+                let done = data.task(*id).is_some_and(|t| t.completed_at.is_some());
+                Some((*depth, done))
             }
-        }
-        (end, child)
+            Row::Section { .. } => None,
+        });
+        (at + 1 + siblings_end(below, child), child)
     }
 
     /// The index in `range`, the rows of `section`, where a new task of `project` goes
@@ -238,6 +232,14 @@ impl ListView {
             .position(|r| matches!(r, Row::Section { key, .. } if done(*key)))
             .unwrap_or(self.rows.len())
     }
+}
+
+/// How many of `below`, the rows under a parent as (depth, completed), go before the draft of
+/// its new subtask, at depth `child`: what is under it up to its first completed subtask.
+pub(in crate::tui) fn siblings_end(below: impl Iterator<Item = (u8, bool)>, child: u8) -> usize {
+    below
+        .take_while(|&(depth, done)| depth > child || (depth == child && !done))
+        .count()
 }
 
 #[cfg(test)]

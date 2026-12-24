@@ -6,7 +6,7 @@ use super::nesting::{TREE, edit, nested, with_tree};
 use super::screens::{assert_screen, standard};
 use super::*;
 use crate::tui::app::frame_map::{DetailButton, Maximize, ScrollPanel};
-use crate::tui::app::{DetailItem, Modal};
+use crate::tui::app::{AddPlace, DetailItem, Modal};
 
 pub(super) type Ids = HashMap<&'static str, TaskId>;
 
@@ -537,4 +537,27 @@ fn the_panels_ask_for_their_subtasks_one_at_a_time_the_one_with_the_keys_first()
     assert_eq!(f.app.subtasks_wanted(), Some(ids["guide"]));
     came(&mut f, ids["guide"]);
     assert_eq!(f.app.subtasks_wanted(), None);
+}
+
+#[test]
+fn the_draft_of_a_sibling_is_only_in_the_panel_with_the_keys() {
+    let (mut f, ids) = three();
+    for (panel, parent) in [("docs", "docs"), ("guide", "guide")] {
+        f.app.focus_panel(ids[panel]);
+        let row = if panel == "docs" { "guide" } else { "chapter" };
+        f.app.highlight_subtask(Some(ids[row]));
+        press(&mut f, KeyCode::Char('a'));
+        type_text(&mut f.app, "brand new");
+        assert!(matches!(
+            f.app.modal(),
+            Modal::Input(input) if matches!(
+                input.kind,
+                InputKind::Add { parent: p, place: AddPlace::Detail(open), .. }
+                    if p == Some(ids[parent]) && open == ids[panel]
+            )
+        ));
+        let screen = f.screen();
+        assert_eq!(screen.matches("brand new").count(), 1, "{screen}");
+        press(&mut f, KeyCode::Esc);
+    }
 }

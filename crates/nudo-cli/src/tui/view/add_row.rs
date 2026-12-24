@@ -17,7 +17,7 @@ use super::row_layout::{
     ListItem, ListRows, PROJECT_SEPARATOR, RowContext, ids_width, left_width, pill_room, title_left,
 };
 use super::task_row::check_and_title;
-use super::task_tree::{Branch, lines_from};
+use super::task_tree::{Branch, lines_from, outdent};
 use crate::tui::app::frame_map::DraftDrawn;
 use crate::tui::app::{Chip, DraftRow, Input, Row, Subtasks};
 use crate::tui::components::text_input::InputDrawn;
@@ -208,6 +208,7 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
         look: Look { icons, blink },
         indent: INDENT + LEVEL_INDENT * usize::from(draft.depth),
         branch,
+        outdented: false,
         bar: true,
         width: rows.width,
         height,
@@ -220,6 +221,7 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
 /// highlighted while typing.
 pub(super) fn subtask(
     input: &Input,
+    (depth, branch): (u8, Branch),
     theme: Theme,
     look: Look,
     width: usize,
@@ -229,8 +231,9 @@ pub(super) fn subtask(
         check: Span::raw("○ "),
         theme,
         look,
-        indent: SUBTASK_INDENT,
-        branch: Branch::NONE,
+        indent: SUBTASK_INDENT + LEVEL_INDENT * usize::from(depth),
+        branch,
+        outdented: true,
         bar: false,
         width,
         height,
@@ -252,6 +255,8 @@ struct Shape {
     /// Where the row sits in the tree of its parent's subtasks: its elbow before the check
     /// and the line down its other lines.
     branch: Branch,
+    /// Whether the tree is a column left of the list's, as the detail draws it.
+    outdented: bool,
     /// Whether the first column has the selection bar.
     bar: bool,
     width: usize,
@@ -266,6 +271,7 @@ fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape)
         look,
         indent,
         branch,
+        outdented,
         bar,
         width,
         height,
@@ -296,11 +302,16 @@ fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape)
     // first, the room of them on the others.
     let first = shown.drawn.first;
     let dim = theme.dim();
-    let lead = branch
-        .lead(dim)
-        .unwrap_or_else(|| vec![Span::raw(" ".repeat(indent - 2))]);
+    let mut lead = branch.lead(dim);
     // The column of the bar is the line's own.
-    let hang = lines_from(1, indent + 1, branch, dim);
+    let mut hang = lines_from(1, indent + 1 + usize::from(outdented), branch, dim);
+    if outdented {
+        if let Some(spans) = &mut lead {
+            outdent(spans);
+        }
+        outdent(&mut hang);
+    }
+    let lead = lead.unwrap_or_else(|| vec![Span::raw(" ".repeat(indent - 2))]);
     let mut lines: Vec<Line<'static>> = (shown.lines.into_iter().enumerate())
         .map(|(n, mut line)| {
             let before = if first + n == 0 {

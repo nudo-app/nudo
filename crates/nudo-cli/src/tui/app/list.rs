@@ -22,6 +22,7 @@ use super::label_filter::LabelFilter;
 use super::select::Point;
 use super::{CompletedFilter, View, tree};
 pub use draft::DraftRow;
+pub(in crate::tui) use draft::siblings_end;
 
 mod build;
 mod draft;

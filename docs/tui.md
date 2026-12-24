@@ -63,7 +63,7 @@ Subtasks nest to any depth, and the list shows three levels: each task under its
 
 ### Adding and editing
 
-`a` add a task (beside the selected subtask, at any level), or, from the open task, a subtask of it; end the title with `@date` (`@fri`, `@mañana`, `@+3d`, `@2026-12-01`, any date `--due` accepts; it takes no time, set that with `d` afterwards) to set its due date, and an unrecognized date keeps the input open with an error (`enter` adds the task and closes the input; `esc`, or `enter` on an empty input, closes it), `e` edits the task in its own row of the list, as the draft of a new task (its title, `@date` and labels, with the same buttons; `enter` saves what changed, `esc` cancels), and from the open task only its title, in the footer, `d` due date (with an optional time, like `friday 9:15`; the field shows and writes the whole value, so a date alone removes the time).
+`a` add a task (beside the selected subtask, at any level); from the open task, one beside the highlighted subtask, or with none highlighted a subtask of the open task; end the title with `@date` (`@fri`, `@mañana`, `@+3d`, `@2026-12-01`, any date `--due` accepts; it takes no time, set that with `d` afterwards) to set its due date, and an unrecognized date keeps the input open with an error (`enter` adds the task and closes the input; `esc`, or `enter` on an empty input, closes it), `e` edits the task in its own row of the list, as the draft of a new task (its title, `@date` and labels, with the same buttons; `enter` saves what changed, `esc` cancels), and from the open task only its title, in the footer, `d` due date (with an optional time, like `friday 9:15`; the field shows and writes the whole value, so a date alone removes the time).
 
 ### Due dates
 
