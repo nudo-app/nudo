@@ -43,6 +43,7 @@ mod chrome;
 mod dashboard;
 mod data;
 mod detail;
+mod detail_path;
 pub(in crate::tui) mod drafts;
 mod effects;
 mod factory;
