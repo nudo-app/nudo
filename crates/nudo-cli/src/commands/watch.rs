@@ -4,6 +4,7 @@
 //! [`Filter`] decides which events count, [`Watcher`] turns what the stream says into
 //! lines, warnings or the end, and [`drain`] writes them.
 
+use std::collections::HashSet;
 use std::io::{self, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,15 +40,46 @@ enum Scope {
 
 impl Scope {
     /// Whether something in `project`, about `task` (a subtask of `parent`, if it is one),
-    /// is in scope. A project event has no task.
-    fn takes(&self, project: ProjectId, task: Option<TaskId>, parent: Option<TaskId>) -> bool {
+    /// is in scope. A project event has no task. `above` says whether one of the wanted
+    /// tasks is over `parent`.
+    fn takes(
+        &self,
+        project: ProjectId,
+        task: Option<TaskId>,
+        parent: Option<TaskId>,
+        above: &Above,
+    ) -> bool {
         match self {
             Self::All => true,
             Self::Project(wanted) => *wanted == project,
-            Self::Tasks(wanted) => [task, parent]
-                .into_iter()
-                .flatten()
-                .any(|t| wanted.contains(&t)),
+            Self::Tasks(wanted) => {
+                let named = [task, parent].into_iter().flatten();
+                named.into_iter().any(|t| wanted.contains(&t))
+                    || parent.is_some_and(|parent| above(parent, wanted))
+            }
+        }
+    }
+}
+
+/// Whether one of the wanted tasks is over the given one.
+type Above<'a> = dyn Fn(TaskId, &[TaskId]) -> bool + 'a;
+
+/// Whether one of `wanted` is over the task `from`, asking `parent_of` for one parent at a
+/// time, and not for the same one twice. A task that is not there drops the event; any
+/// other failure lets it through, as a lost answer is worse than one notice too many.
+fn is_under(
+    from: TaskId,
+    wanted: &[TaskId],
+    parent_of: impl Fn(TaskId) -> Result<Option<TaskId>>,
+) -> bool {
+    let mut seen = HashSet::from([from]);
+    let mut at = from;
+    loop {
+        match parent_of(at) {
+            Ok(Some(parent)) if wanted.contains(&parent) => return true,
+            Ok(Some(parent)) if seen.insert(parent) => at = parent,
+            Ok(_) => return false,
+            Err(err) => return err.code() != "not_found",
         }
     }
 }
@@ -75,9 +107,15 @@ impl Filter {
         }
     }
 
+    /// [`Filter::admits_with`] when nothing is over any task.
+    #[cfg(test)]
+    fn admits(&self, event: &Event) -> bool {
+        self.admits_with(event, &|_, _| false)
+    }
+
     /// Whether `event` is printed. A `resync` always is: the server says the events missed
     /// something, whatever the scope.
-    fn admits(&self, event: &Event) -> bool {
+    fn admits_with(&self, event: &Event, above: &Above) -> bool {
         match event {
             Event::Resync => true,
             Event::CommentAdded {
@@ -89,17 +127,19 @@ impl Filter {
                     && self.admits_author(comment)
                     && self
                         .scope
-                        .takes(*project_id, Some(comment.task_id), *parent_id)
+                        .takes(*project_id, Some(comment.task_id), *parent_id, above)
             }
             _ if self.comments => false,
             Event::TaskCreated { task } | Event::TaskUpdated { task } => {
                 self.scope
-                    .takes(task.project_id, Some(task.id), task.parent_id)
+                    .takes(task.project_id, Some(task.id), task.parent_id, above)
             }
-            Event::TaskDeleted { id, project_id } => self.scope.takes(*project_id, Some(*id), None),
-            Event::ProjectUpdated { project } => self.scope.takes(project.id, None, None),
-            Event::ProjectDeleted { id } => self.scope.takes(*id, None, None),
-            Event::LabelsChanged { project_id } => self.scope.takes(*project_id, None, None),
+            Event::TaskDeleted { id, project_id } => {
+                self.scope.takes(*project_id, Some(*id), None, above)
+            }
+            Event::ProjectUpdated { project } => self.scope.takes(project.id, None, None, above),
+            Event::ProjectDeleted { id } => self.scope.takes(*id, None, None, above),
+            Event::LabelsChanged { project_id } => self.scope.takes(*project_id, None, None, above),
         }
     }
 
@@ -214,8 +254,10 @@ enum Start {
 }
 
 /// Turns the feeds of the stream into [`Step`]s.
-struct Watcher {
+struct Watcher<'a> {
     filter: Filter,
+    /// Asks for the parent of a task, to find the subtasks far below the ones named.
+    parent_of: Box<dyn Fn(TaskId) -> Result<Option<TaskId>> + 'a>,
     json: bool,
     /// Whether a stream was ever open: a connection after that is a reconnection.
     connected_before: bool,
@@ -227,16 +269,29 @@ struct Watcher {
     style: Style,
 }
 
-impl Watcher {
+impl<'a> Watcher<'a> {
     fn new(filter: Filter, json: bool) -> Self {
         Self {
             filter,
+            parent_of: Box::new(|_| Ok(None)),
             json,
             connected_before: false,
             start: Start::Fresh,
             offline: None,
             style: Style::unpainted(),
         }
+    }
+
+    /// Looks up parents with `parent_of`.
+    fn climbing(mut self, parent_of: impl Fn(TaskId) -> Result<Option<TaskId>> + 'a) -> Self {
+        self.parent_of = Box::new(parent_of);
+        self
+    }
+
+    /// Whether `event` is one the filter lets through.
+    fn wants(&self, event: &Event) -> bool {
+        let above = |from, wanted: &[TaskId]| is_under(from, wanted, &self.parent_of);
+        self.filter.admits_with(event, &above)
     }
 
     /// Paints the lines of events with `style`.
@@ -274,7 +329,7 @@ impl Watcher {
             Feed::Opened { resumed } => self.opened(resumed),
             Feed::Event(envelope) => {
                 let envelope = *envelope;
-                if self.filter.admits(&envelope.event) {
+                if self.wants(&envelope.event) {
                     Step::Print(self.line(&envelope))
                 } else {
                     Step::Skip
@@ -379,6 +434,7 @@ impl Ctx<'_> {
         }
         let scope = self.watch_scope(args)?;
         let mut watcher = Watcher::new(Filter::new(args, scope), self.json)
+            .climbing(|task| Ok(self.client.task(&task.to_string())?.parent_id))
             .since(args.since.is_some())
             .styled(self.style.clone());
         let interrupted = interrupted_flag();
@@ -617,6 +673,62 @@ mod tests {
         }));
     }
 
+    #[test]
+    fn a_task_scope_takes_what_is_far_below_a_task_it_names() {
+        let ids: Vec<TaskId> = (0..5).map(|_| TaskId::now_v7()).collect();
+        let project = project_id();
+        let deep = task_in(project, Some(ids[4]));
+        let filter = commenting(Scope::Tasks(vec![ids[0]]));
+        let asked = std::cell::RefCell::new(Vec::new());
+        let above = |from, wanted: &[TaskId]| {
+            is_under(from, wanted, |id| {
+                asked.borrow_mut().push(id);
+                let at = ids.iter().position(|other| *other == id).unwrap();
+                Ok(at.checked_sub(1).map(|up| ids[up]))
+            })
+        };
+        assert!(filter.admits_with(&comment_on(&deep, "x", "y"), &above));
+        assert_eq!(*asked.borrow(), [ids[4], ids[3], ids[2], ids[1]]);
+
+        // Nothing is asked when the task or its parent is named.
+        asked.borrow_mut().clear();
+        let child = task_in(project, Some(ids[0]));
+        assert!(filter.admits_with(&comment_on(&child, "x", "y"), &above));
+        assert!(asked.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_climb_ends_at_the_top_in_a_cycle_and_on_a_missing_task() {
+        let [from, other, wanted] = [TaskId::now_v7(), TaskId::now_v7(), TaskId::now_v7()];
+        assert!(!is_under(from, &[wanted], |_| Ok(None)));
+        let round = |id| Ok(Some(if id == from { other } else { from }));
+        assert!(!is_under(from, &[wanted], round));
+        let failing = |code: &str| {
+            let code = code.to_string();
+            move |_| {
+                Err(Error::Api {
+                    code: code.clone(),
+                    message: String::new(),
+                    subject: None,
+                    reason: None,
+                })
+            }
+        };
+        assert!(!is_under(from, &[wanted], failing("not_found")));
+        assert!(is_under(from, &[wanted], failing("internal")));
+    }
+
+    #[test]
+    fn a_watcher_climbs_to_admit_an_event() {
+        let top = TaskId::now_v7();
+        let parent = TaskId::now_v7();
+        let deep = task_in(project_id(), Some(parent));
+        let watcher = Watcher::new(filter(Scope::Tasks(vec![top])), false);
+        let event = Event::TaskUpdated { task: deep };
+        assert!(!watcher.wants(&event));
+        assert!(watcher.climbing(move |_| Ok(Some(top))).wants(&event));
+    }
+
     fn authored(authors: &[&str], not_authors: &[&str]) -> Filter {
         let names = |n: &[&str]| n.iter().map(ToString::to_string).collect();
         Filter {
@@ -718,7 +830,7 @@ mod tests {
         );
     }
 
-    fn watcher(json: bool) -> Watcher {
+    fn watcher(json: bool) -> Watcher<'static> {
         Watcher::new(commenting(Scope::All), json)
     }
 

@@ -120,7 +120,7 @@ cli-parent-unsupported = the server is too old to change a task's parent; update
 # Error from `nudo edit --project` on a subtask, which moves with its parent.
 cli-subtask-moves-with-parent = a subtask moves with its parent
 # Hint after it; `$parent` is the short id of the task's parent.
-cli-hint-move-parent = move the parent instead: `nudo edit { $parent } --project <project>`
+cli-hint-move-parent = move its top-level task instead: `nudo edit { $parent } --project <project>`
 # Line after `nudo edit --project` moved a task; `$project` is the project's name.
 cli-task-moved = moved to { $project }
 # Error from `nudo add` or `nudo edit` with `--label` or `--unlabel` when nudod ignored the

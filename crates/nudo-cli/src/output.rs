@@ -40,6 +40,7 @@ pub use detail::task_detail;
 use due::due_label;
 pub(crate) use due::with_time;
 use group::group_lines;
+pub(crate) use group::subtree;
 pub use projects::{
     label_deleted, label_recolored, label_renamed, label_table, project_deleted,
     project_initialized, project_linked, project_renamed, project_table, shown_path,
@@ -209,10 +210,23 @@ fn project_header(name: &str, len: usize, style: &Style) -> String {
     )
 }
 
+/// The levels that are indented, 4 columns each; a deeper task says its level instead.
+const INDENTED_LEVELS: usize = 6;
+
+/// What goes before the check mark of a task at `depth`, which counts from 0.
+fn indent(depth: usize, style: &Style) -> String {
+    let spaces = "    ".repeat(depth.min(INDENTED_LEVELS - 1));
+    if depth < INDENTED_LEVELS {
+        return spaces;
+    }
+    format!("{spaces}{}", style.dim(&format!("{}› ", depth + 1)))
+}
+
 /// `line` under the line of `task`, aligned with its title: past the indent, the check
 /// mark and the short id.
 fn aligned_below(task: &Task, depth: usize, line: &str) -> String {
-    let width = 4 * depth + 2 + display_width(&task.short_id()) + 1;
+    let indent = indent(depth, &Style::unpainted());
+    let width = display_width(&indent) + 2 + display_width(&task.short_id()) + 1;
     format!("{}{line}", " ".repeat(width))
 }
 
@@ -331,7 +345,7 @@ fn task_line_marked(
         style,
         stages,
     } = *render;
-    let indent = "    ".repeat(depth);
+    let indent = indent(depth, style);
     let title = escape_line(&task.title);
     let (check, mut title) = if task.is_completed() {
         (style.done("◉"), style.dim(&title))
@@ -644,6 +658,40 @@ pub(crate) mod tests {
             color,
             description: description.into(),
         }
+    }
+
+    #[test]
+    fn the_indent_stops_at_the_sixth_level_and_then_says_the_level() {
+        let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+        let mut tasks: Vec<Task> = Vec::new();
+        for level in 1..=8 {
+            let mut task = standup_task(&format!("t{level}"), ProjectId::from_uuid(Uuid::nil()));
+            task.parent_id = tasks.last().map(|t| t.id);
+            tasks.push(task);
+        }
+        let list = task_list(&tasks, None, &plain_render(today));
+        let starts: Vec<&str> = list
+            .lines()
+            .map(|line| &line[..line.find('○').unwrap()])
+            .collect();
+        let spaces = |n: usize| " ".repeat(n);
+        let expected = [0, 4, 8, 12, 16, 20].map(spaces);
+        assert_eq!(starts[..6], expected);
+        let deeper = [7, 8].map(|level| format!("{}{level}› ", spaces(20)));
+        assert_eq!(starts[6..], deeper);
+
+        // What goes under a line is still aligned with its title.
+        let title = list.lines().last().unwrap();
+        let below = aligned_below(&tasks[7], 7, "t8");
+        assert_eq!(
+            display_width(&below),
+            display_width(title),
+            "{title}\n{below}"
+        );
+
+        let colored = task_list(&tasks, None, &color_render(today));
+        let dimmed = Style::coloured().dim("7› ");
+        assert!(colored.contains(&dimmed), "{colored:?}");
     }
 
     #[test]

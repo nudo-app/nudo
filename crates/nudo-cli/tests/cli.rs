@@ -989,6 +989,17 @@ fn repeated_ids_and_a_parent_with_its_subtask() {
 }
 
 #[test]
+fn rm_of_a_subtask_before_its_parent_deletes_the_parent_once() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let parent = short(&env.json(&repo, &["add", "parent"]));
+    let child = short(&env.json(&repo, &["add", "child", "--parent", &parent]));
+
+    let deleted = env.json(&repo, &["rm", &child, &parent]);
+    assert_eq!(titles(&deleted["deleted"]), ["parent", "child"]);
+}
+
+#[test]
 fn edit_subtasks_and_show() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
