@@ -54,10 +54,12 @@ impl Search {
     }
 }
 
-/// The subtasks of a task, done or not.
+/// Everything under a task, done or not. A server without the `descendants` filter
+/// ignores it and gives the direct subtasks, all it has.
 pub fn subtasks(client: &Client, id: TaskId) -> Result<Vec<Task>> {
     client.tasks(&TaskFilter {
         parent_id: Some(id),
+        descendants: true,
         status: StatusFilter::All,
         ..Default::default()
     })

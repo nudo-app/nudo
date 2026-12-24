@@ -658,7 +658,6 @@ tui-error-open-completed = 已完成的任务不能交给智能体
 tui-error-open-in-stage = 其阶段为“{ $stage }”：只有无阶段、需要回复、开放或就绪的任务可切换
 tui-error-parent-unsupported = 此 nudod 不支持更改父任务；请更新它
 tui-error-has-subtasks = 该任务有子任务，因此不能成为子任务
-tui-error-subtask-has-no-subtasks = 子任务不能再有子任务
 tui-add-parent-gone = 该任务已不再打开：子任务已丢弃
 tui-edit-row-gone = 该任务已不在列表中：编辑已丢弃
 tui-error-title-empty = 标题为空

@@ -7,6 +7,8 @@
 
 use std::time::Instant;
 
+use nudo_core::model::TaskId;
+
 use super::{App, Live, SectionKey};
 
 impl App {
@@ -54,5 +56,11 @@ impl App {
     /// counts them.
     pub(in crate::tui) fn older_not_loaded(&self) -> u64 {
         self.list.older_not_loaded(&self.data)
+    }
+
+    /// The parent of the open task, when the view lists it.
+    pub fn parent_in_view(&self) -> Option<TaskId> {
+        let parent = self.open_task()?.parent_id?;
+        self.list.shows(parent).then_some(parent)
     }
 }

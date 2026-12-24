@@ -426,7 +426,7 @@ impl<'a> TaskList<'a> {
             return (Text::from(line), Style::new(), None);
         }
         let Some(i) = item.row else {
-            let line = blank_line(item, rows.width, theme);
+            let line = blank_line((item.branch, item.rule), rows.width, theme);
             return (Text::from(line), Style::new(), None);
         };
         let row = &self.rows[i];

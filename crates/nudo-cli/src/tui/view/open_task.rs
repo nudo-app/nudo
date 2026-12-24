@@ -21,15 +21,15 @@ pub(in crate::tui) fn draw_detail(
     let Some(task) = app.open_task() else {
         return;
     };
-    let all = app.subtasks(task.id);
+    let tree = app.detail_tree(task.id);
     let draft = app.subtask_draft();
     let detail = DetailPane {
         task,
         stages: app.data().stage_defs(task.project_id),
         project: app.project_name(task.project_id),
         parent: task.parent_id.and_then(|id| app.task(id)),
-        subtask_counts: (all.iter().filter(|t| !t.is_completed()).count(), all.len()),
-        subtasks: all,
+        subtask_counts: (tree.open, tree.total),
+        subtasks: tree.rows,
         draft,
         highlighted: app.detail().item().filter(|_| draft.is_none()),
         marked: app.marked().to_vec(),

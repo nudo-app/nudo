@@ -190,14 +190,14 @@ impl App {
         self.list.shown_results(&self.data).is_some()
     }
 
-    /// The open task, when its subtasks may not all be loaded and have not come since the
-    /// reload: a result need not be loaded, and neither need its subtasks, and a loaded
-    /// task misses its completed subtasks older than yesterday unless they are shown.
-    /// The detail lists every subtask, so it asks for them. A subtask has none.
+    /// The open task, when what is under it may not all be loaded and has not come since
+    /// the reload: a result need not be loaded, and neither need what is under it, and a
+    /// loaded task misses the completed tasks under it older than yesterday unless they are
+    /// shown. The detail draws all of them, so it asks for them.
     pub fn subtasks_wanted(&self) -> Option<TaskId> {
         let task = self.open_task()?;
-        // A subtask opened alone that only its parent's subtasks brought: those are asked
-        // again after a reload, so that it shows what was written to it, or goes.
+        // A subtask opened alone that only what is under another brought: its parent's are
+        // asked again after a reload, so that it shows what was written to it, or goes.
         if self.detail.alone()
             && self.data.loaded(task.id).is_none()
             && let Some(parent) = task.parent_id
@@ -209,20 +209,23 @@ impl App {
         let may_miss = self.data.results().is_some()
             || self.data.older().by_project.get(&task.project_id) > Some(&0)
             || self.data.has_found_subtasks(task.id);
-        let wanted = task.parent_id.is_none() && may_miss;
-        (wanted && !self.data.subtasks_fresh(task.id)).then_some(task.id)
+        (may_miss && !self.data.subtasks_fresh(task.id)).then_some(task.id)
     }
 
     /// Takes in the subtasks of the open task.
     pub fn subtasks_ended(&mut self, id: TaskId, result: crate::error::Result<Vec<Task>>) {
         match result {
             Ok(subtasks) => {
+                let above = self.open_task().map(|t| self.above(t));
                 self.data.subtasks_came(id, Some(subtasks));
                 self.reorders.reapply_to_found(&mut self.data);
-                // The subtask opened alone is gone: back to the parent it came from.
+                // The task opened alone is gone: back to what it was under.
                 if self.detail.alone() && self.open_task().is_none() {
-                    self.select_task(id);
-                    self.open_detail();
+                    let path = self.detail.take_path();
+                    if !self.open_above(path, &above.unwrap_or_default()) {
+                        self.select_task(id);
+                        self.open_detail();
+                    }
                 }
             }
             Err(e) => {

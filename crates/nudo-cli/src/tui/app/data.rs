@@ -63,6 +63,8 @@ pub struct Data {
     /// Subtasks fetched for the open task, which may not be loaded: a result's, or the
     /// completed ones older than the load brings.
     found_subtasks: Vec<Task>,
+    /// Where each of [`Self::found_subtasks`] is: rebuilt whenever they change.
+    found_index: TaskIndex,
     /// The tasks whose subtasks came since the last reload.
     fresh_subtasks: HashSet<TaskId>,
 }
@@ -79,6 +81,7 @@ impl Default for Data {
             older_page_asked: false,
             results: None,
             found_subtasks: Vec::new(),
+            found_index: TaskIndex::default(),
             fresh_subtasks: HashSet::new(),
         }
     }
@@ -186,13 +189,12 @@ impl Data {
             .chain(&self.found_subtasks)
     }
 
-    /// The first of [`Self::found_tasks`] with this id. The subtasks fetched for the
-    /// results are few, so they are not indexed.
+    /// The first of [`Self::found_tasks`] with this id.
     pub(super) fn found_task(&self, id: TaskId) -> Option<&Task> {
         self.results
             .as_ref()
             .and_then(|r| r.index.get(&r.hits, id))
-            .or_else(|| self.found_subtasks.iter().find(|t| t.id == id))
+            .or_else(|| self.found_index.get(&self.found_subtasks, id))
     }
 
     /// Subtasks of a task, done or not, in the order the detail lists them: the open
@@ -200,13 +202,34 @@ impl Data {
     pub(super) fn subtasks(&self, id: TaskId) -> Vec<&Task> {
         let mut seen = HashSet::new();
         let mut subtasks: Vec<&Task> = self
-            .tasks
-            .iter()
-            .chain(self.found_tasks())
-            .filter(|t| t.parent_id == Some(id) && seen.insert(t.id))
+            .task_index
+            .children(&self.tasks, id)
+            .chain((self.results.iter()).flat_map(move |r| r.index.children(&r.hits, id)))
+            .chain(self.found_index.children(&self.found_subtasks, id))
+            .filter(|t| seen.insert(t.id))
             .collect();
         subtasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
         subtasks
+    }
+
+    /// Everything under a task, in tree order, each with its depth under it (0 for a direct
+    /// subtask) and the siblings in the order of [`Self::subtasks`]. It ends on data with a
+    /// cycle, taking each task once.
+    pub(super) fn subtree(&self, id: TaskId) -> Vec<(usize, &Task)> {
+        let under = |id, depth| {
+            let siblings = self.subtasks(id).into_iter().rev();
+            siblings.map(move |task| (depth, task))
+        };
+        let mut seen = HashSet::from([id]);
+        let mut stack: Vec<(usize, &Task)> = under(id, 0).collect();
+        let mut tree = Vec::new();
+        while let Some((depth, task)) = stack.pop() {
+            if seen.insert(task.id) {
+                tree.push((depth, task));
+                stack.extend(under(task.id, depth + 1));
+            }
+        }
+        tree
     }
 
     /// The latest answer to a search, whatever view it was for.
@@ -214,9 +237,9 @@ impl Data {
         self.results.as_ref()
     }
 
-    /// Whether subtasks of the task were fetched, which a reload may have made stale.
+    /// Whether anything under the task was fetched, which a reload may have made stale.
     pub(super) fn has_found_subtasks(&self, id: TaskId) -> bool {
-        self.found_subtasks.iter().any(|t| t.parent_id == Some(id))
+        (self.subtree(id).iter()).any(|(_, t)| self.found_index.contains(t.id))
     }
 
     /// Whether the subtasks of a task came since the last reload.
@@ -404,13 +427,19 @@ impl Data {
         RowsStale(())
     }
 
-    /// Takes in the subtasks of the open task, or that they could not
-    /// come: either way they are asked once per reload. The rows are not built from them.
+    /// Takes in everything under the open task, which replaces what was fetched under it
+    /// before, or that it could not come: either way it is asked once per reload. The rows
+    /// are not built from them.
     pub(super) fn subtasks_came(&mut self, id: TaskId, subtasks: Option<Vec<Task>>) {
         self.fresh_subtasks.insert(id);
         if let Some(subtasks) = subtasks {
-            self.found_subtasks.retain(|t| t.parent_id != Some(id));
+            let under = self.subtree(id).into_iter().map(|(_, t)| t.id);
+            let mut replaced: HashSet<TaskId> = under.collect();
+            replaced.extend(subtasks.iter().map(|t| t.id));
+            self.found_subtasks
+                .retain(|t| !replaced.contains(&t.id) && t.parent_id != Some(id));
             self.found_subtasks.extend(subtasks);
+            self.found_index = TaskIndex::of(&self.found_subtasks);
         }
     }
 
@@ -429,7 +458,11 @@ impl Data {
     /// Puts the task right next to the anchor among the subtasks fetched for the results,
     /// which the rows are not built from. Returns whether both are there.
     pub(super) fn move_found(&mut self, id: TaskId, anchor: Anchor) -> bool {
-        move_in(&mut self.found_subtasks, id, anchor)
+        let moved = move_in(&mut self.found_subtasks, id, anchor);
+        if moved {
+            self.found_index = TaskIndex::of(&self.found_subtasks);
+        }
+        moved
     }
 
     /// Asks for the next page of older completed tasks, unless one is on its way. Returns

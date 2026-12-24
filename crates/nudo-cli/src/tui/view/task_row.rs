@@ -169,7 +169,7 @@ fn task_text(
 
 /// The color of a row's marker: what is hidden under it decides it when it counts, and
 /// otherwise it is brighter on the selected row, where it is the one the keys fold.
-fn marker_style(subtasks: Subtasks, selected: bool, theme: Theme) -> Style {
+pub(super) fn marker_style(subtasks: Subtasks, selected: bool, theme: Theme) -> Style {
     let below = match subtasks {
         Subtasks::Below { overdue: true, .. } => Some(theme.danger()),
         Subtasks::Below { waiting: true, .. } => Some(theme.warning()),

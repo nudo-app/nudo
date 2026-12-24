@@ -98,6 +98,7 @@ pub use search::SearchState;
 use select::Selection;
 pub use session::{LoadState, Session};
 pub use sidebar_search::SidebarSearch;
+pub(in crate::tui) use tree::SubRow;
 pub use views::{CompletedFilter, View};
 
 pub struct App {
@@ -256,9 +257,10 @@ impl App {
     /// than opening whatever takes its place; a deleted subtask goes back to its parent, if
     /// the view lists it.
     pub fn set_data(&mut self, projects: Vec<ProjectSummary>, tasks: Vec<Task>, older: TaskCount) {
-        let open = self.open_task().map(|t| (t.id, t.parent_id));
-        let open_selected =
-            open.is_some_and(|(id, _)| self.selected_task().is_some_and(|t| t.id == id));
+        let open =
+            (self.open_task()).map(|t| (t.id, self.above(t), self.list.below(t.id).is_some()));
+        let open_selected = (open.as_ref())
+            .is_some_and(|(id, ..)| self.selected_task().is_some_and(|t| t.id == *id));
         let stale = self.data.replace(projects, tasks, older);
         self.local_paths.clear();
         self.rename_picker();
@@ -270,39 +272,44 @@ impl App {
         self.close_dashboard_if_gone();
         self.reorders.reapply(&mut self.data, &stale);
         self.search_soon();
-        match open.filter(|(id, _)| self.is_gone(*id)) {
-            Some((_, parent)) => self.open_task_deleted(stale, parent, open_selected),
+        match open.filter(|(id, ..)| self.is_gone(*id)) {
+            Some((_, above, deep)) => {
+                self.open_task_deleted(stale, &above, (open_selected, deep));
+            }
             None => self.data_changed(stale),
         }
         self.drop_gone_highlight();
         self.resolve_local_paths();
     }
 
-    /// The open task is gone: closes it, then opens its parent if the view lists it, or
-    /// else leaves nothing selected if the list was on it. A task opened alone gives way
-    /// to the selection.
-    fn open_task_deleted(&mut self, stale: RowsStale, parent: Option<TaskId>, was_selected: bool) {
+    /// The open task is gone: closes it, then opens the nearest of the tasks `above` it
+    /// that is still there and listed. A task opened alone from elsewhere (not by going
+    /// down, nor `deep`, too deep for a row) gives way to the selection instead. Otherwise
+    /// nothing is left selected if the list was on it.
+    fn open_task_deleted(
+        &mut self,
+        stale: RowsStale,
+        above: &[TaskId],
+        (was_selected, deep): (bool, bool),
+    ) {
         let focus = self.focus;
         let alone = self.detail.alone();
+        let elsewhere = alone && !was_selected && !deep && self.detail.path().count() == 1;
+        let path = self.detail.take_path();
         // Closed first, so that the rows have no detail to move to the next task.
         self.close_detail();
         self.data_changed(stale);
-        if alone && !was_selected {
-            // A task opened alone gives way to the selection, not to its parent.
-            self.open_detail();
-            if self.detail.task().is_some() {
-                self.focus = focus;
-            }
-            return;
-        }
-        match parent.filter(|p| self.list.shows(*p)) {
-            Some(parent) => {
-                self.select_task(parent);
+        match !elsewhere && self.open_above(path, above) {
+            true => self.focus = focus,
+            // A task opened alone gives way to the selection.
+            false if alone && !was_selected => {
                 self.open_detail();
-                self.focus = focus;
+                if self.detail.task().is_some() {
+                    self.focus = focus;
+                }
             }
-            None if was_selected => self.list.unselect(),
-            None => {}
+            false if was_selected => self.list.unselect(),
+            false => {}
         }
     }
 
@@ -548,15 +555,8 @@ impl App {
         let open = self.detail.task()?;
         self.detail
             .subtask()
+            .filter(|id| self.detail_row_for(open, *id) == Some(*id))
             .and_then(|id| self.task(id))
-            .filter(|t| t.parent_id == Some(open))
-    }
-
-    /// The parent of the open task, when it is a subtask and the view lists the parent:
-    /// where ← goes from the open task, instead of the list.
-    pub fn parent_in_view(&self) -> Option<TaskId> {
-        let parent = self.open_task()?.parent_id?;
-        self.list.shows(parent).then_some(parent)
     }
 
     /// Opens the selected task from its top, with no subtask highlighted.
@@ -570,7 +570,7 @@ impl App {
         if self.detail.task().is_none() {
             self.open_detail();
         } else {
-            self.set_opened_from(None);
+            self.detail.forget_origins();
         }
         if self.detail.task().is_some() {
             self.set_focus(Focus::Detail);

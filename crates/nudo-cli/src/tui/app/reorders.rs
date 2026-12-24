@@ -206,9 +206,10 @@ impl App {
     /// Shows a task just moved: the highlighted subtask when the open task has the keys,
     /// otherwise its row.
     pub fn select_moved(&mut self, id: TaskId) {
-        let parent = self.task(id).and_then(|t| t.parent_id);
-        if self.focus == Focus::Detail && parent.is_some() && parent == self.detail.task() {
-            self.highlight_subtask(Some(id));
+        let open = self.detail.task().filter(|_| self.focus == Focus::Detail);
+        let row = open.and_then(|open| self.detail_row_for(open, id));
+        if row.is_some() {
+            self.highlight_subtask(row);
         } else {
             self.select_written(id);
         }

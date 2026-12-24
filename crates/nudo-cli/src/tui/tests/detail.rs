@@ -174,7 +174,7 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
 }
 
 #[test]
-fn a_in_an_open_subtask_says_why_and_adds_nothing() {
+fn a_in_an_open_subtask_adds_a_subtask_to_it() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
@@ -182,11 +182,11 @@ fn a_in_an_open_subtask_says_why_and_adds_nothing() {
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
 
-    assert_eq!(f.app.handle_key(key(KeyCode::Char('a'))), None);
-    assert_eq!(*f.app.modal(), Modal::None);
-    let status = f.app.chrome().status().expect("the reason");
-    assert!(status.error);
-    assert_eq!(status.text, "A subtask can't have subtasks");
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let Modal::Input(input) = f.app.modal() else {
+        panic!("no input: {:?}", f.app.modal());
+    };
+    assert!(matches!(input.kind, InputKind::Add { parent, .. } if parent == Some(f.child)));
 }
 
 #[test]
@@ -709,10 +709,18 @@ fn detail_frame_time() {
             completed_at: t.completed_at,
         })
         .collect();
+    // A tree under it: 10 chains of 6 levels, so three show and three are counted.
+    let mut parent = id;
+    for (n, at) in (100..160).enumerate() {
+        tasks[at].parent_id = Some(if n % 6 == 0 { id } else { parent });
+        tasks[at].project_id = tasks[sub].project_id;
+        parent = tasks[at].id;
+    }
     set_tasks(&mut app, tasks);
     select(&mut app, id);
     app.handle_key(key(KeyCode::Right));
     assert_eq!(app.open_task().map(|t| t.id), Some(id));
+    assert_eq!(app.detail_tree(id).total, 60);
 
     // The detail alone, beside nothing: the 5,000 tasks cost a frame of the list, not this.
     let area = Rect::new(0, 0, WIDTH, HEIGHT);
@@ -733,7 +741,7 @@ fn detail_frame_time() {
     let (median, max) = stats((0..FRAMES).map(|_| render()).collect());
     println!(
         "detail_frame_time: {WIDTH}x{HEIGHT}, 5000 tasks, an open one with 12 notes blocks, 30 \
-         comments, a parent and 10 dependencies; median / max of {FRAMES}: {median:.3} / {max:.3} ms"
+         comments, a parent, 10 dependencies and 60 tasks under it; median / max of {FRAMES}: {median:.3} / {max:.3} ms"
     );
     if !cfg!(debug_assertions) {
         assert!(

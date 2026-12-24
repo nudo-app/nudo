@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use chrono::{Datelike, Days};
-use nudo_core::model::{StageId, Task, TaskId};
+use nudo_core::model::{Task, TaskId};
 
 use super::grouped::Grouped;
 use super::{ListView, Row, SectionKey, Subtasks};
@@ -234,7 +234,9 @@ impl ListView {
                 Place::Folded => Place::Folded,
                 Place::Below(row, id) => {
                     built.below.insert(task.id, id);
-                    self.count_below(task, &mut built.rows[row]);
+                    if let Row::Task { subtasks, .. } = &mut built.rows[row] {
+                        subtasks.count(task, self.today);
+                    }
                     place
                 }
             };
@@ -242,29 +244,6 @@ impl ListView {
             stack.extend(children.map(|child| (*child, under)));
         }
         total
-    }
-
-    /// Counts a task too deep for a row on the marker of `row`, if it is open.
-    fn count_below(&self, task: &Task, row: &mut Row) {
-        let Row::Task { subtasks, .. } = row else {
-            return;
-        };
-        if task.is_completed() {
-            return;
-        }
-        let (open, overdue, waiting) = match *subtasks {
-            Subtasks::Below {
-                open,
-                overdue,
-                waiting,
-            } => (open, overdue, waiting),
-            _ => (0, false, false),
-        };
-        *subtasks = Subtasks::Below {
-            open: open + 1,
-            overdue: overdue || task.due_date.is_some_and(|due| due < self.today),
-            waiting: waiting || task.stage == Some(StageId::NEEDS_INPUT),
-        };
     }
 
     /// The header of section `key`, with the `count` of its rows.

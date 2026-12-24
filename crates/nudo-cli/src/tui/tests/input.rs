@@ -23,11 +23,15 @@ fn adding_a_task_and_a_subtask() {
     f.app.handle_key(key(KeyCode::Esc));
     assert_eq!(*f.app.modal(), Modal::None);
 
-    // In an open subtask, a adds nothing (one level only).
+    // In an open subtask, a adds a subtask to it.
     select(&mut f.app, f.child);
     f.app.handle_key(key(KeyCode::Right));
-    assert_eq!(f.app.handle_key(key(KeyCode::Char('a'))), None);
-    assert_eq!(*f.app.modal(), Modal::None);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert!(matches!(
+        f.app.modal(),
+        Modal::Input(input) if matches!(input.kind, InputKind::Add { parent, .. } if parent == Some(f.child))
+    ));
+    f.app.handle_key(key(KeyCode::Esc));
 
     // Adding from Today dates the task today.
     f.app.handle_key(key(KeyCode::Char('1')));

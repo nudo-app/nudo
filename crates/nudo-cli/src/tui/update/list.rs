@@ -60,7 +60,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
         // The factory view has no place for a new task, and one would have no stage: it would
         // vanish on saving. A subtask is added from the open detail.
         Add if app.list().factory() && app.focus() == Focus::List => None,
-        Add => add(app, task),
+        Add => Some(add(app, task)),
         EditTitle | EditDue | EditNotes | EditNotesExternal => edit(app, action, &task?),
         Comment => {
             super::detail::open_comment_input(app, task?.id);
@@ -213,13 +213,8 @@ fn fold(app: &mut App, row: Option<Row>, task: Option<Task>) {
     }
 }
 
-/// Opens the input of a new task. In the open task, a subtask; one level only, so in an
-/// open subtask nothing opens and the status says why.
-fn add(app: &mut App, task: Option<Task>) -> Option<Effect> {
-    if app.focus() == Focus::Detail && app.open_task().is_some_and(|t| t.parent_id.is_some()) {
-        app.set_status(fl!("tui-error-subtask-has-no-subtasks"), true);
-        return None;
-    }
+/// Opens the input of a new task. In the open task, a subtask of it.
+fn add(app: &mut App, task: Option<Task>) -> Effect {
     let today = app.list().view() == View::Today;
     let ((project, parent, due_today), place) = match task {
         Some(task) if app.focus() == Focus::Detail => (
@@ -242,7 +237,7 @@ fn add(app: &mut App, task: Option<Task>) -> Option<Effect> {
     };
     app.open(Modal::Input(Input::new(kind, "")));
     // The labels to offer come from the server; the input is usable meanwhile.
-    Some(Effect::AskProjectLabels { project })
+    Effect::AskProjectLabels { project }
 }
 
 /// Opens the input for the title, the due date or the notes, or the editor for the notes.

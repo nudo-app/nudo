@@ -11,7 +11,7 @@ use ratatui::widgets::{Paragraph, Widget};
 
 use super::list::TaskList;
 use super::row_layout::ListItem;
-use super::task_tree::{columns, lines_from};
+use super::task_tree::{Branch, columns, lines_from};
 use crate::tui::app::Row;
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
@@ -127,14 +127,18 @@ impl TaskList<'_> {
 
 /// A blank line between rows that no task colours: the lines of the tree that go through
 /// it, and the rule between two siblings.
-pub(super) fn blank_line(item: &ListItem, width: usize, theme: Theme) -> Line<'static> {
-    let rails = item.branch.gap();
-    let branch = item.branch.through_gap();
+pub(super) fn blank_line(
+    (row, rule): (Branch, Option<usize>),
+    width: usize,
+    theme: Theme,
+) -> Line<'static> {
+    let rails = row.gap();
+    let branch = row.through_gap();
     // Up to the rule, or to the last line of the tree.
     let end = columns(rails, width).last().map_or(0, |column| column + 1);
-    let mut spans = lines_from(0, item.rule.unwrap_or(end), branch, theme.dim());
+    let mut spans = lines_from(0, rule.unwrap_or(end), branch, theme.dim());
     // To one column short of the end, like the titles.
-    if let Some(start) = item.rule {
+    if let Some(start) = rule {
         spans.push(Span::styled(
             "╌".repeat(width.saturating_sub(start + 1)),
             Style::new().fg(theme.separator()),

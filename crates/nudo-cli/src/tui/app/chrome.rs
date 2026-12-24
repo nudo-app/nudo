@@ -517,9 +517,10 @@ impl App {
             Row::Section { .. } => false,
         });
         listed
-            || self
-                .open_task()
-                .is_some_and(|open| blinks(open) || self.subtasks(open.id).into_iter().any(blinks))
+            || self.open_task().is_some_and(|open| {
+                let rows = self.detail_tree(open.id).rows;
+                blinks(open) || rows.iter().any(|row| blinks(row.task))
+            })
     }
 
     /// Until the next phase of the blink, when something shown blinks.

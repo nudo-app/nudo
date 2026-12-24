@@ -26,6 +26,8 @@ pub struct TaskIndex {
     positions: HashMap<TaskId, usize>,
     /// Who has each short id, by its bytes.
     by_short: HashMap<[u8; SHORT_ID_LEN / 2], ShortHit>,
+    /// Where the direct subtasks of each task are, in the order of the slice.
+    children: HashMap<TaskId, Vec<usize>>,
     /// How many tasks the slice had, to catch a slice that changed without a rebuild.
     len: usize,
 }
@@ -36,8 +38,12 @@ impl TaskIndex {
     pub fn of(tasks: &[Task]) -> Self {
         let mut positions = HashMap::with_capacity(tasks.len());
         let mut by_short = HashMap::with_capacity(tasks.len());
+        let mut children: HashMap<TaskId, Vec<usize>> = HashMap::new();
         for (at, task) in tasks.iter().enumerate() {
             positions.entry(task.id).or_insert(at);
+            if let Some(parent) = task.parent_id {
+                children.entry(parent).or_default().push(at);
+            }
             by_short
                 .entry(short_key_of(task.id))
                 .and_modify(|hit| {
@@ -50,6 +56,7 @@ impl TaskIndex {
         Self {
             positions,
             by_short,
+            children,
             len: tasks.len(),
         }
     }
@@ -61,6 +68,13 @@ impl TaskIndex {
         debug_assert_eq!(tasks.len(), self.len, "the tasks changed under their index");
         let task = tasks.get(*self.positions.get(&id)?)?;
         (task.id == id).then_some(task)
+    }
+
+    /// The direct subtasks of `id` in `tasks`, the slice the index was built from.
+    pub fn children<'a>(&self, tasks: &'a [Task], id: TaskId) -> impl Iterator<Item = &'a Task> {
+        let at = self.children.get(&id).into_iter().flatten();
+        at.filter_map(move |at| tasks.get(*at))
+            .filter(move |t| t.parent_id == Some(id))
     }
 
     /// Who has the short id with these bytes.

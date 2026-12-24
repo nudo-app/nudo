@@ -296,6 +296,7 @@ mod dependencies;
 mod detail;
 mod detail_alone;
 mod detail_clicks;
+mod detail_tree;
 mod drafts;
 mod edit_row;
 mod effects;

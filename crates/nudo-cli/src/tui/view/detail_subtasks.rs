@@ -1,31 +1,26 @@
-//! The subtasks of the open task in the detail: under a header that counts the done ones,
-//! spaced like the list's tasks in the comfortable density.
+//! The tree under the open task in the detail: under a header that counts the open ones,
+//! three levels of rows joined as in the list, spaced like its tasks in the comfortable
+//! density, and what is deeper counted on the marker of the third.
 
 use nudo_core::config::Density;
-use nudo_core::model::Task;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use unicode_width::UnicodeWidthStr;
 
 use super::add_row::{self, DraftLayout};
-use super::detail::{DetailLine, DetailPane, selected_line};
-use super::detail_labels::SubtaskPills;
+use super::detail::{DetailLine, DetailPane};
+use super::detail_comments;
 use super::detail_margin::{Edge, tab_edges};
 use super::detail_paint;
 use super::detail_section::{SECTION_LEAD, section_header};
 use super::footer_chips::Look;
+use super::list_gaps::blank_line;
 use super::panel::{dashed_rule, gap_owner};
-use super::pills::stage_in;
-use super::row_layout::{ids_width, row_marks};
-use super::task_row::{check_and_title, marks_style, title_spans};
-use super::{detail_comments, detail_labels};
-use crate::tui::app::DetailItem;
+use super::row_layout::left_width;
+use super::task_tree::{Branch, columns, outdent};
 use crate::tui::app::frame_map::DraftDrawn;
-use crate::tui::components::with_selection_bar;
-use crate::tui::shared::markdown_inline;
+use crate::tui::app::{DetailItem, Row, SubRow};
 use crate::tui::shared::text::Join;
-use crate::tui::shared::text::wrap_spans_spaced_hanging;
 use crate::tui::shared::theme::Theme;
 
 /// A line of the subtasks: what it shows, the subtask it shows if any, and the one a click on
@@ -73,7 +68,7 @@ pub(super) fn settle_draft(
 }
 
 impl DetailPane<'_> {
-    /// The subtasks under a header that counts the open ones, the highlighted one marked
+    /// The tree under the task, under a header that counts the open ones, the highlighted one marked
     /// like a selected row of the list. Each line comes with the subtask it shows, if any:
     /// every row of a wrapped title and of its labels has it. In the comfortable density
     /// they are spaced like the list's tasks: a blank line under the header and a faint
@@ -97,29 +92,29 @@ impl DetailPane<'_> {
             .chain(header.lines.into_iter().map(|line| (line, None, None)))
             .collect();
         let comfortable = self.density == Density::Comfortable;
-        let item = |sub: Option<&&Task>| sub.map(|sub| DetailItem::Subtask(sub.id));
-        let owner = |above: Option<&&Task>, below: Option<&&Task>| {
+        let item = |row: Option<&SubRow>| row.map(|row| DetailItem::Subtask(row.task.id));
+        let owner = |above: Option<&SubRow>, below: Option<&SubRow>| {
             gap_owner(item(above), item(below), self.highlighted)
         };
-        // The new subtask lands after the last open one, before the completed ones, which
-        // come last: the draft goes there.
+        // The new subtask lands after the last open one and what is under it, before the
+        // completed ones, which come last: the draft goes there.
         let split = (self.subtasks.iter())
-            .position(|sub| sub.is_completed())
+            .position(|row| row.depth == 0 && row.task.is_completed())
             .unwrap_or(self.subtasks.len());
         let mut draft = None;
-        for (i, sub) in self.subtasks.iter().enumerate() {
+        for (i, (row, branch)) in self.subtasks.iter().zip(self.branches()).enumerate() {
             let after_draft = i == split && self.draft.is_some();
             if i == split {
                 draft = self.draft_here(&mut lines, (width, height), i == 0);
             }
             if comfortable {
                 let previous = i.checked_sub(1).and_then(|p| self.subtasks.get(p));
-                let gap = self.gap_before(i, after_draft, width);
-                lines.push(((gap, Join::Break), None, owner(previous, Some(sub))));
+                let gap = self.gap_before(i, after_draft, branch, width);
+                lines.push(((gap, Join::Break), None, owner(previous, Some(row))));
             }
-            let own = item(Some(sub));
+            let own = item(Some(row));
             lines.extend(
-                self.subtask_rows(sub, width)
+                self.subtask_rows(row, branch, width)
                     .into_iter()
                     .map(|(line, shown)| (line, shown, own)),
             );
@@ -131,7 +126,7 @@ impl DetailPane<'_> {
         if comfortable {
             let last = self.subtasks.last();
             let below = if self.covered(self.subtasks.len().checked_sub(1)) {
-                edge_line(width, false, self.theme)
+                edge_line(width, false, 0, self.theme)
             } else {
                 Line::raw("")
             };
@@ -140,27 +135,55 @@ impl DetailPane<'_> {
         (lines, draft)
     }
 
+    /// Where each row sits in the tree.
+    fn branches(&self) -> Vec<Branch> {
+        let rows: Vec<Row> = (self.subtasks.iter())
+            .map(|row| Row::Task {
+                id: row.task.id,
+                depth: row.depth,
+                subtasks: row.below,
+            })
+            .collect();
+        Branch::all(&rows, None).0
+    }
+
     /// Whether the selection covers subtask `i`: it is the highlighted one or it is marked.
     fn covered(&self, i: Option<usize>) -> bool {
-        let Some(sub) = i.and_then(|i| self.subtasks.get(i)) else {
+        let Some(id) = i.and_then(|i| self.subtasks.get(i)).map(|row| row.task.id) else {
             return false;
         };
-        self.highlighted == Some(DetailItem::Subtask(sub.id)) || self.marked.contains(&sub.id)
+        self.highlighted == Some(DetailItem::Subtask(id)) || self.marked.contains(&id)
     }
 
     /// The line above subtask `i`, in the comfortable density: half a line around a
     /// highlighted or marked one, a whole line of the selection's colour with the bar
-    /// between two of them so that a range is one block, a blank line under the header,
-    /// else a faint rule. `after_draft` when the draft is right above it, which then
-    /// stands for the subtask above.
-    fn gap_before(&self, i: usize, after_draft: bool, width: usize) -> Line<'static> {
+    /// between two of them so that a range is one block, else what the list has there: a
+    /// faint rule between two siblings, and otherwise a blank line. `after_draft` when the
+    /// draft is right above it, which then stands for the subtask above. The lines of the
+    /// tree go through all of them.
+    fn gap_before(
+        &self,
+        i: usize,
+        after_draft: bool,
+        branch: Branch,
+        width: usize,
+    ) -> Line<'static> {
         let previous = i.checked_sub(1);
+        let rails = branch.gap();
         match (self.covered(Some(i)), self.covered(previous)) {
-            (true, true) if !after_draft => solid_line(width, self.theme),
-            (true, _) => edge_line(width, true, self.theme),
-            (_, true) if !after_draft => edge_line(width, false, self.theme),
-            _ if i == 0 && !after_draft => Line::raw(""),
-            _ => dashed_rule(width, self.theme),
+            (true, true) if !after_draft => solid_line(width, rails, self.theme),
+            (true, _) => edge_line(width, true, rails, self.theme),
+            (_, true) if !after_draft => edge_line(width, false, rails, self.theme),
+            _ => {
+                let depth = self.subtasks[i].depth;
+                let sibling = after_draft
+                    || previous.is_some_and(|above| self.subtasks[above].depth == depth);
+                let rule = sibling.then(|| left_width(depth) - 2);
+                // Laid out in the list's columns, which start one further right.
+                let mut line = blank_line((branch, rule), width + 1, self.theme);
+                outdent(&mut line.spans);
+                line
+            }
         }
     }
 
@@ -252,158 +275,45 @@ impl DetailPane<'_> {
         let bottom = lines.next_back().map_or(top, |(k, _)| k) + 1;
         scroll.max(bottom.saturating_sub(height)).min(top)
     }
-
-    /// What the pills of this detail's subtasks depend on.
-    fn subtask_pills(&self) -> SubtaskPills<'_> {
-        SubtaskPills {
-            stages: self.stages,
-            theme: self.theme,
-            icons: self.icons,
-            today: self.today,
-        }
-    }
-
-    /// The pills of a subtask after its title, in `room` columns: only in the
-    /// comfortable density, and only when they all fit.
-    fn inline_labels(&self, sub: &Task, room: usize) -> Option<Vec<Span<'static>>> {
-        if self.density != Density::Comfortable {
-            return None;
-        }
-        detail_labels::subtask_inline_pills(sub, &self.subtask_pills(), room)
-    }
-
-    /// The lines of a subtask's labels under its title: none when they `follow` it.
-    fn labels_below(&self, sub: &Task, width: usize, follow: bool) -> Vec<DetailLine> {
-        if follow {
-            return Vec::new();
-        }
-        detail_labels::subtask_label_lines(sub, &self.subtask_pills(), width)
-    }
-
-    /// A subtask's title, wrapped after its check, the lines after the first under its id,
-    /// with its notes, comments and remote marks after the last title line, and its
-    /// labels' pills under it, every line with the subtask; all marked when it is the
-    /// highlighted one.
-    fn subtask_rows(&self, sub: &Task, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
-        let item = Some(DetailItem::Subtask(sub.id));
-        let selected = self.highlighted == item;
-        let marked = !selected && self.marked.contains(&sub.id);
-        let def = stage_in(self.stages, sub.stage);
-        let (check, title_style) = check_and_title(sub, def, self.theme, self.blink);
-        let title = markdown_inline::inline(&sub.title, self.theme);
-        // The marks follow the title as in the list: on its first line if it fits in one,
-        // else on its last.
-        let marks = row_marks(sub, self.icons);
-        let ids = ids_width(self.ids);
-        // The first line of the title has the room the id leaves it; the lines after it
-        // start under the id, so they are wider.
-        let first = width.saturating_sub(3 + ids + marks.width()).max(1);
-        let rest = width.saturating_sub(3 + marks.width()).max(1);
-        let rows = wrap_spans_spaced_hanging(title, first, rest);
-        // The first word of the title may not fit after the id: then the first row holds
-        // only the check and the id, and the title starts whole on the second row.
-        let skipped = rows.first().is_some_and(|(row, _)| row.is_empty());
-        let last = rows.len().saturating_sub(1);
-        // In the comfortable density the labels follow the title when they all fit after
-        // its last line and the marks; else they go below it, under the id.
-        let used = last_row_end(&rows, ids, skipped) + marks.width();
-        let inline = self.inline_labels(sub, width.saturating_sub(used));
-        let title_rows = rows.into_iter().enumerate().map(|(i, (row, space))| {
-            let (lead, join) = if i == 0 {
-                (check.clone(), Join::Break)
-            } else {
-                // Two columns after the one the selection bar takes: where the id starts.
-                // A title that starts on the second row begins with a whole word, so a
-                // space belongs between the id and it.
-                (
-                    Span::raw("  "),
-                    Join::Wrap {
-                        space: space || (skipped && i == 1),
-                        indent: 3,
-                    },
-                )
-            };
-            // The first column is left for the selection bar.
-            let mut spans = vec![Span::raw(" "), lead];
-            if i == 0 && self.ids {
-                spans.push(Span::styled(
-                    format!("[{}] ", sub.short_id()),
-                    self.theme.dim(),
-                ));
-            }
-            spans.extend(title_spans(row, title_style, sub.is_completed()));
-            if i == last {
-                spans.push(Span::styled(marks.clone(), marks_style(sub, self.theme)));
-                spans.extend(inline.iter().flatten().cloned());
-            }
-            (Line::from(spans), join)
-        });
-        let labels = self.labels_below(sub, width, inline.is_some());
-        title_rows
-            .chain(labels)
-            .map(|(line, join)| {
-                let line = if selected {
-                    selected_line(line, width, self.theme)
-                } else if marked {
-                    marked_line(line, width, self.theme)
-                } else {
-                    line
-                };
-                ((line, join), item)
-            })
-            .collect()
-    }
-}
-
-/// A line of a marked subtask: the selection's bar and background only, padded to the full
-/// width, as the list colours its marked rows; the highlighted one is bold besides.
-fn marked_line(line: Line<'static>, width: usize, theme: Theme) -> Line<'static> {
-    let mut text = with_selection_bar(line.into(), theme);
-    let line = text.lines.remove(0);
-    let pad = width.saturating_sub(line.width());
-    let mut line = line.style(Style::new().bg(theme.selection_bg()));
-    line.push_span(Span::raw(" ".repeat(pad)));
-    line
 }
 
 /// A line of which the selection takes the upper (`above`) or the lower half, at the end of
 /// a block of covered subtasks. The first column takes only the quarter next to the bar.
-fn edge_line(width: usize, above: bool, theme: Theme) -> Line<'static> {
+fn edge_line(width: usize, above: bool, rails: u8, theme: Theme) -> Line<'static> {
     let (quarter, half) = if above {
         ("▗", "▄")
     } else {
         ("▝", "▀")
     };
     let style = Style::new().fg(theme.selection_bg());
-    Line::from(vec![
-        Span::styled(quarter, style),
-        Span::styled(half.repeat(width.saturating_sub(1)), style),
-    ])
+    let first = Span::styled(quarter, style);
+    band((first, half, style), rails, width, theme)
 }
 
 /// A whole line between two covered subtasks: the selection's background, and the bar in
 /// the first column, so that it runs through the block.
-fn solid_line(width: usize, theme: Theme) -> Line<'static> {
+fn solid_line(width: usize, rails: u8, theme: Theme) -> Line<'static> {
     let color = theme.selection_bg();
-    Line::from(vec![
-        Span::styled("▌", Style::new().fg(theme.accent()).bg(color)),
-        Span::styled(" ".repeat(width.saturating_sub(1)), Style::new().bg(color)),
-    ])
+    let first = Span::styled("▌", Style::new().fg(theme.accent()).bg(color));
+    band((first, " ", Style::new().bg(color)), rails, width, theme)
 }
 
-/// The columns a row of a subtask's title takes.
-fn row_width(row: &[Span<'_>]) -> usize {
-    row.iter().map(Span::width).sum()
-}
-
-/// The column where the last of a subtask's title `rows` ends, before its marks: after the
-/// selection bar's column, the check and, when it is also the first row and holds the
-/// title, the `ids` columns.
-fn last_row_end(rows: &[(Vec<Span<'_>>, bool)], ids: usize, skipped: bool) -> usize {
-    let start = if rows.len() == 1 && !skipped {
-        3 + ids
-    } else {
-        3
-    };
-    start + rows.last().map_or(0, |(row, _)| row_width(row))
+/// A line of the selection: its `first` column, then `fill` in `style` up to `width`, with
+/// the lines of the tree of `rails` through it.
+fn band(
+    (first, fill, style): (Span<'static>, &str, Style),
+    rails: u8,
+    width: usize,
+    theme: Theme,
+) -> Line<'static> {
+    let mut spans = vec![first];
+    let mut at = 1;
+    // The list's columns, one further right than the detail's.
+    for column in columns(rails, width + 1).map(|column| column - 1) {
+        spans.push(Span::styled(fill.repeat(column - at), style));
+        spans.push(Span::styled("│", theme.dim()));
+        at = column + 1;
+    }
+    spans.push(Span::styled(fill.repeat(width.saturating_sub(at)), style));
+    Line::from(spans)
 }

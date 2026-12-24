@@ -1325,7 +1325,6 @@ tui-error-parent-unsupported = This nudod does not support changing the parent; 
 # Footer error when a task with subtasks is moved under another task.
 tui-error-has-subtasks = That task has subtasks, so it cannot become one
 # Footer error when `a` adds a subtask to a subtask.
-tui-error-subtask-has-no-subtasks = A subtask can't have subtasks
 # Footer notice when the task a draft subtask was typed under is no longer the open task.
 tui-add-parent-gone = The task is no longer open: the subtask was discarded
 # Footer notice when the task being edited in its row leaves the list.

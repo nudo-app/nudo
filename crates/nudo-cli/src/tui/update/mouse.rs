@@ -338,13 +338,13 @@ fn press_nav(app: &mut App, nav: Nav) {
     match nav {
         Nav::Sidebar => app.toggle_sidebar(),
         // Over the whole screen, back goes where ← would, and stays over the whole screen:
-        // to the parent the open task was reached from, or to the list.
+        // to the task the open one was reached from, or to the list.
         // From the sidebar's drawer, the keys go back to the task first, keeping where it
         // was reached from, so they land where the button leads.
         Nav::List if app.detail_maximized() => {
             app.set_focus(Focus::Detail);
             match app.detail().task() {
-                Some(open) => super::detail::back(app, open),
+                Some(_) => super::detail::back(app),
                 None => app.maximize(Focus::List),
             }
         }

@@ -5,18 +5,19 @@ use std::collections::HashMap;
 
 use nudo_core::config::Density;
 use nudo_core::model::StageId;
+use uuid::Uuid;
 
 use super::screens::{assert_screen, standard};
 use super::*;
 use crate::tui::app::Subtasks;
 
 /// A task of the tree: its title, its depth, its due date and its stage.
-type Spec = (&'static str, usize, Option<&'static str>, Option<StageId>);
+pub(super) type Spec = (&'static str, usize, Option<&'static str>, Option<StageId>);
 
 const OVERDUE: Option<&str> = Some("2026-10-10");
 
 /// Six levels, a second branch and a second root.
-const TREE: &[Spec] = &[
+pub(super) const TREE: &[Spec] = &[
     ("release", 0, None, Some(StageId::OPEN)),
     ("docs", 1, None, Some(StageId::OPEN)),
     ("guide", 2, None, Some(StageId::OPEN)),
@@ -39,6 +40,8 @@ fn tree(project: ProjectId, spec: &[Spec]) -> Vec<Task> {
         .map(|(i, &(title, depth, due, stage))| {
             path.truncate(depth);
             let mut new = task(title, project, due, path.last().copied());
+            // Pinned: the detail shows it.
+            new.id = TaskId::from_uuid(Uuid::from_u128(0x100 + i as u128));
             new.stage = stage;
             new.position = f64::from(u32::try_from(i).unwrap());
             path.push(new.id);
@@ -48,11 +51,11 @@ fn tree(project: ProjectId, spec: &[Spec]) -> Vec<Task> {
 }
 
 /// The fixture with `spec` as the tasks of `nudo`, shown alone, and their ids by title.
-fn nested(spec: &[Spec]) -> (Fixture, HashMap<&'static str, TaskId>) {
+pub(super) fn nested(spec: &[Spec]) -> (Fixture, HashMap<&'static str, TaskId>) {
     with_tree(fixture(), spec)
 }
 
-fn with_tree(mut f: Fixture, spec: &[Spec]) -> (Fixture, HashMap<&'static str, TaskId>) {
+pub(super) fn with_tree(mut f: Fixture, spec: &[Spec]) -> (Fixture, HashMap<&'static str, TaskId>) {
     let tasks = tree(f.nudo, spec);
     let ids = (spec.iter().zip(&tasks))
         .map(|(spec, task)| (spec.0, task.id))
@@ -61,7 +64,7 @@ fn with_tree(mut f: Fixture, spec: &[Spec]) -> (Fixture, HashMap<&'static str, T
     (f, ids)
 }
 
-fn edit(app: &mut App, id: TaskId, edit: impl FnOnce(&mut Task)) {
+pub(super) fn edit(app: &mut App, id: TaskId, edit: impl FnOnce(&mut Task)) {
     let mut tasks = app.data().tasks().to_vec();
     edit(tasks.iter_mut().find(|t| t.id == id).unwrap());
     set_tasks(app, tasks);

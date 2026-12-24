@@ -705,7 +705,6 @@ tui-error-open-completed = Uma tarefa concluída não pode ser aberta aos agente
 tui-error-open-in-stage = A tarefa está na etapa “{ $stage }”: só dá para alternar uma tarefa sem etapa, que precisa de resposta, aberta ou pronta
 tui-error-parent-unsupported = Este nudod não permite mudar a tarefa mãe; atualize-o
 tui-error-has-subtasks = Essa tarefa tem subtarefas, então não pode virar uma
-tui-error-subtask-has-no-subtasks = Uma subtarefa não pode ter subtarefas
 tui-add-parent-gone = A tarefa não está mais aberta: a subtarefa foi descartada
 tui-edit-row-gone = A tarefa saiu da lista: a edição foi descartada
 tui-error-title-empty = o título está vazio

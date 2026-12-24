@@ -132,3 +132,12 @@ pub(super) fn lines_from(from: usize, to: usize, branch: Branch, dim: Style) -> 
 pub(super) fn gutter(column: usize, branch: Branch, dim: Style) -> Vec<Span<'static>> {
     lines_from(0, column, branch, dim)
 }
+
+/// Takes the first column off `spans`, a blank one: the detail has its checks a column to
+/// the left of the list's, and so its tree.
+pub(super) fn outdent(spans: &mut [Span<'static>]) {
+    if let Some(first) = spans.first_mut() {
+        let rest = first.content.get(1..).unwrap_or_default().to_string();
+        first.content = rest.into();
+    }
+}

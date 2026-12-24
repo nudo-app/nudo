@@ -49,6 +49,7 @@ mod detail_paint;
 mod detail_question;
 mod detail_remotes;
 mod detail_section;
+mod detail_subtask_row;
 mod detail_subtasks;
 mod detail_table;
 mod dim;

@@ -730,7 +730,6 @@ tui-error-open-completed = Выполненную задачу нельзя пе
 tui-error-open-in-stage = Её этап — «{ $stage }»: переключать можно только задачу без этапа, в «нужен ответ», «открыта» или «готова»
 tui-error-parent-unsupported = Этот nudod не поддерживает смену родительской задачи; обновите его
 tui-error-has-subtasks = У этой задачи есть подзадачи, поэтому она не может стать подзадачей
-tui-error-subtask-has-no-subtasks = У подзадачи не может быть подзадач
 tui-add-parent-gone = Задача больше не открыта: подзадача отброшена
 tui-edit-row-gone = Задача пропала из списка: правка отброшена
 tui-error-title-empty = название пусто

@@ -1,0 +1,294 @@
+//! The tree under the open task in the detail, going down it to any depth and `←` back.
+
+use std::collections::HashMap;
+
+use nudo_core::config::Density;
+
+use super::nesting::{TREE, edit, nested, with_tree};
+use super::screens::{assert_screen, standard};
+use super::*;
+
+type Ids = HashMap<&'static str, TaskId>;
+
+/// `release` open with the keys on it.
+fn open_release() -> (Fixture, Ids) {
+    let (mut f, ids) = nested(TREE);
+    select(&mut f.app, ids["release"]);
+    f.press(KeyCode::Right);
+    (f, ids)
+}
+
+/// Highlights `title` in the open task and opens it.
+fn down_to(f: &mut Fixture, ids: &Ids, title: &str) {
+    f.app.highlight_subtask(Some(ids[title]));
+    assert_eq!(highlighted(f), Some(title), "{title} is no row");
+    f.press(KeyCode::Right);
+    assert_eq!(open(f), Some(title));
+}
+
+fn open(f: &Fixture) -> Option<&str> {
+    f.app.open_task().map(|t| t.title.as_str())
+}
+
+fn highlighted(f: &Fixture) -> Option<&str> {
+    f.app.detail_subtask().map(|t| t.title.as_str())
+}
+
+/// The rows the arrows go through, from the first.
+fn walked(f: &mut Fixture) -> Vec<String> {
+    let mut rows = Vec::new();
+    loop {
+        f.press(KeyCode::Down);
+        let Some(title) = highlighted(f).map(String::from) else {
+            break;
+        };
+        if rows.last() == Some(&title) {
+            break;
+        }
+        rows.push(title);
+    }
+    rows
+}
+
+fn delete(f: &mut Fixture, ids: &[TaskId]) {
+    let tasks = f.app.data().tasks().iter().filter(|t| !ids.contains(&t.id));
+    let tasks = tasks.cloned().collect();
+    set_tasks(&mut f.app, tasks);
+}
+
+#[test]
+fn the_tree_under_the_open_task_in_both_densities() {
+    let (mut f, ids) = with_tree(standard(127, 40), TREE);
+    select(&mut f.app, ids["release"]);
+    f.press(KeyCode::Right);
+    assert_screen(
+        "detail_tree",
+        "three levels under the open task, the third counting what is under it",
+        &mut f,
+    );
+    f.app.set_density(Density::Comfortable);
+    f.app.highlight_subtask(Some(ids["guide"]));
+    assert_screen(
+        "detail_tree_comfortable",
+        "the same in the comfortable density, with a row of the second level highlighted",
+        &mut f,
+    );
+}
+
+#[test]
+fn the_arrows_go_through_the_rows_of_three_levels() {
+    let (mut f, _) = open_release();
+    f.screen();
+    assert_eq!(
+        walked(&mut f),
+        [
+            "docs", "guide", "chapter", "figures", "index", "code", "parser", "tokens"
+        ]
+    );
+}
+
+#[test]
+fn going_down_five_levels_and_back_leaves_each_as_it_was() {
+    let (mut f, ids) = open_release();
+    let way = ["release", "docs", "guide", "chapter", "section", "sentence"];
+    for (at, title) in way.iter().enumerate().skip(1) {
+        f.app.set_detail_scroll(at);
+        down_to(&mut f, &ids, title);
+        assert_eq!(f.app.focus(), Focus::Detail);
+    }
+    for (at, title) in way.iter().enumerate().rev().skip(1) {
+        f.press(KeyCode::Left);
+        assert_eq!(open(&f), Some(*title));
+        assert_eq!(highlighted(&f), Some(way[at + 1]));
+        assert_eq!(f.app.detail_scroll(), Some(at + 1));
+        assert_eq!(f.app.focus(), Focus::Detail);
+    }
+    f.press(KeyCode::Left);
+    assert_eq!(f.app.focus(), Focus::List);
+}
+
+#[test]
+fn left_after_a_jump_of_two_levels_goes_back_the_jump() {
+    let (mut f, ids) = open_release();
+    down_to(&mut f, &ids, "chapter");
+    f.press(KeyCode::Left);
+    assert_eq!(
+        (open(&f), highlighted(&f)),
+        (Some("release"), Some("chapter"))
+    );
+}
+
+#[test]
+fn a_task_too_deep_for_a_row_is_opened_and_gone_back_to_alone() {
+    let (mut f, ids) = open_release();
+    down_to(&mut f, &ids, "guide");
+    // Under `guide`, a row of the third level, so these two have none in the list.
+    down_to(&mut f, &ids, "chapter");
+    assert_eq!(selected_title(&f.app).as_deref(), Some("guide"));
+    down_to(&mut f, &ids, "section");
+    f.press(KeyCode::Left);
+    assert_eq!(open(&f), Some("chapter"));
+    assert_eq!(selected_title(&f.app).as_deref(), Some("guide"));
+}
+
+#[test]
+fn left_skips_an_origin_that_is_no_longer_above_or_in_the_list() {
+    let (mut f, ids) = open_release();
+    down_to(&mut f, &ids, "docs");
+    down_to(&mut f, &ids, "guide");
+    // `guide` moves from under `docs` to under `release`.
+    let release = ids["release"];
+    edit(&mut f.app, ids["guide"], |t| t.parent_id = Some(release));
+    assert_eq!(open(&f), Some("guide"));
+    f.press(KeyCode::Left);
+    assert_eq!(open(&f), Some("release"));
+
+    // Out of every row, as a filter leaves it.
+    let nudo = f.nudo;
+    edit(&mut f.app, ids["other root"], |t| {
+        t.labels = vec![label("elsewhere", "#00ff00", nudo)];
+    });
+    // `chapter` has no row, so it is open alone, and stays while its origins go.
+    for title in ["code", "parser", "tokens"] {
+        down_to(&mut f, &ids, title);
+    }
+    f.app.set_label_filter(&["elsewhere".into()]);
+    assert_eq!(open(&f), Some("tokens"));
+    f.press(KeyCode::Left);
+    assert_eq!(f.app.focus(), Focus::List);
+}
+
+#[test]
+fn a_in_a_task_of_the_fifth_level_adds_a_subtask_to_it() {
+    let (mut f, ids) = open_release();
+    for title in ["guide", "chapter", "section", "sentence"] {
+        down_to(&mut f, &ids, title);
+    }
+    f.press(KeyCode::Char('a'));
+    let Modal::Input(input) = f.app.modal() else {
+        panic!("no input: {:?}", f.app.modal());
+    };
+    let parent = Some(ids["sentence"]);
+    assert!(matches!(input.kind, InputKind::Add { parent: p, .. } if p == parent));
+}
+
+#[test]
+fn the_draft_goes_after_what_is_under_the_last_open_subtask() {
+    let (mut f, _) = open_release();
+    f.resize(127, 40);
+    f.press(KeyCode::Char('a'));
+    type_text(&mut f.app, "brand new");
+    let screen = f.screen();
+    let line = |text: &str| {
+        let detail = |l: &str| l.chars().skip(60).collect::<String>().contains(text);
+        screen
+            .lines()
+            .position(detail)
+            .unwrap_or_else(|| panic!("no {text}:\n{screen}"))
+    };
+    assert!(line("tokens") < line("brand new"), "{screen}");
+}
+
+#[test]
+fn a_task_deleted_elsewhere_gives_way_to_the_nearest_one_above_it() {
+    let (mut f, ids) = open_release();
+    for title in ["docs", "guide", "chapter", "section"] {
+        down_to(&mut f, &ids, title);
+    }
+    // The open one goes with its parent: back to `guide`, as it was left.
+    delete(&mut f, &[ids["chapter"], ids["section"], ids["sentence"]]);
+    assert_eq!(open(&f), Some("guide"));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    f.press(KeyCode::Left);
+    assert_eq!(open(&f), Some("docs"));
+
+    // One on the way goes: ← skips it.
+    down_to(&mut f, &ids, "guide");
+    let release = ids["release"];
+    edit(&mut f.app, ids["guide"], |t| t.parent_id = Some(release));
+    delete(&mut f, &[ids["docs"]]);
+    f.press(KeyCode::Left);
+    assert_eq!(open(&f), Some("release"));
+}
+
+#[test]
+fn the_keys_act_among_the_siblings_of_a_row_of_the_third_level() {
+    let (mut f, ids) = open_release();
+    f.screen();
+    f.app.highlight_subtask(Some(ids["chapter"]));
+    f.update(Msg::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT)));
+    assert_eq!(f.app.marked(), [ids["chapter"], ids["figures"]]);
+    f.press(KeyCode::Esc);
+
+    f.app.highlight_subtask(Some(ids["chapter"]));
+    f.press(KeyCode::Char('j'));
+    assert_eq!(highlighted(&f), Some("chapter"));
+    assert_eq!(walked_from_top(&mut f)[2..4], ["figures", "chapter"]);
+}
+
+fn walked_from_top(f: &mut Fixture) -> Vec<String> {
+    f.app.highlight_subtask(None);
+    f.app.set_detail_scroll(0);
+    f.screen();
+    walked(f)
+}
+
+#[test]
+fn completed_tasks_at_any_depth_come_with_the_subtree_and_go_with_it() {
+    let (mut f, ids) = open_release();
+    set_older(&mut f.app, older(1, &[(f.nudo, 1)]));
+    assert_eq!(f.app.subtasks_wanted(), Some(ids["release"]));
+
+    let loaded = |title| f.app.task(ids[title]).unwrap().clone();
+    let (docs, guide) = (loaded("docs"), loaded("guide"));
+    let mut old = task("done long ago", f.nudo, None, Some(ids["sentence"]));
+    old.completed_at = Some(local_noon("2026-10-01"));
+    let total = TREE.len() - 2;
+    f.app
+        .subtasks_ended(ids["release"], Ok(vec![docs.clone(), guide, old.clone()]));
+    assert_eq!(f.app.detail_tree(ids["release"]).total, total + 1);
+    assert_eq!(f.app.subtasks_wanted(), None);
+
+    // A later answer replaces the whole subtree. A server without `descendants` gives
+    // only the direct subtasks.
+    f.app.subtasks_ended(ids["release"], Ok(vec![docs]));
+    assert_eq!(f.app.detail_tree(ids["release"]).total, total);
+    assert!(f.app.task(old.id).is_none());
+}
+
+#[test]
+fn data_with_a_cycle_does_not_hang_the_detail() {
+    let (mut f, ids) = open_release();
+    let tokens = ids["tokens"];
+    edit(&mut f.app, ids["release"], |t| t.parent_id = Some(tokens));
+    f.app.open_unlisted(ids["release"]);
+    assert_eq!(f.app.detail_tree(ids["release"]).total, TREE.len() - 2);
+    f.screen();
+    f.press(KeyCode::Left);
+}
+
+#[test]
+fn a_double_click_opens_a_row_of_the_third_level_and_left_comes_back() {
+    let (mut f, _) = open_release();
+    f.resize(127, 40);
+    let screen = f.screen();
+    // In the detail, past the list, which has the same titles.
+    let at = (screen.lines().enumerate()).find_map(|(row, line)| {
+        let detail: String = line.chars().skip(60).collect();
+        let column = detail[..detail.find("figures")?].chars().count();
+        Some((
+            u16::try_from(column + 60).unwrap(),
+            u16::try_from(row).unwrap(),
+        ))
+    });
+    let at = at.expect("the row of figures");
+    let now = Instant::now();
+    click_at(&mut f.app, at, now);
+    click_at(&mut f.app, at, now);
+    assert_eq!(open(&f), Some("figures"));
+    f.press(KeyCode::Left);
+    assert_eq!(
+        (open(&f), highlighted(&f)),
+        (Some("release"), Some("figures"))
+    );
+}
