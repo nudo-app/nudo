@@ -430,8 +430,9 @@ pub(super) fn reparent(
     })
 }
 
-/// The store refuses a task that has subtasks of its own, loaded or not, as a subtask; the
-/// popup only knows the loaded ones, so the refusal gets a message in the user's language.
+/// A server older than nesting refuses a task that has subtasks of its own, loaded or not,
+/// as a subtask; the popup only knows the loaded ones, so the refusal gets a message in the
+/// user's language.
 pub(in crate::tui) fn translated_reparent_error(error: Error, parent: Option<TaskId>) -> Error {
     match &error {
         Error::Api { code, message, .. }

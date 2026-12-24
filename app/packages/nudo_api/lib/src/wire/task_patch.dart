@@ -15,8 +15,8 @@ part 'task_patch.g.dart';
 /// for `due_date`, `Some(None)` clears the date. A new `project_id` moves the task to the
 /// end of that project, with its subtasks; a subtask cannot leave its parent's project.
 /// A new `parent_id` moves the task to the end of that parent's subtasks, and
-/// `Some(None)` moves it to the end of the top level; the parent must be a top-level
-/// task of the same project, and a task with subtasks cannot become a subtask.
+/// `Some(None)` moves it to the end of the top level; the parent is a task of the same
+/// project that is neither the task itself nor under it.
 @Freezed(toJson: false)
 abstract class TaskPatch with _$TaskPatch {
   const TaskPatch._();
