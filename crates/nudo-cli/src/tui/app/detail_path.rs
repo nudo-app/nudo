@@ -137,19 +137,16 @@ impl App {
         true
     }
 
-    /// Opens the nearest of the tasks `above` one that is gone which is still there and in
-    /// the list, with the way down `path` had to it. Whether there was one.
-    ///
-    /// With room for more than one panel, the one on the left of the gone task comes first,
-    /// whether the list shows it or not: it is already on screen.
+    /// Opens the nearest task still there on the way down `path` had to one that is gone,
+    /// whether the list shows it or not, as ← would at any width. With none left, the
+    /// nearest of the tasks `above` it that is in the list. Whether there was one.
     pub(super) fn open_above(&mut self, path: Way, above: &[TaskId]) -> bool {
         let there = |id: &TaskId| !self.is_gone(*id) && self.task(*id).is_some();
-        let beside = (path.panels[..path.at.min(path.panels.len())].iter().rev())
+        let came_from = (path.panels[..path.at.min(path.panels.len())].iter().rev())
             .map(OpenTask::task)
-            .find(there)
-            .filter(|_| self.panels_fit() > 1);
+            .find(|id| there(id) && above.contains(id));
         let listed = || (above.iter().copied()).find(|id| there(id) && self.in_list(*id));
-        let Some(to) = beside.or_else(listed) else {
+        let Some(to) = came_from.or_else(listed) else {
             return false;
         };
         self.go_up(path, to);

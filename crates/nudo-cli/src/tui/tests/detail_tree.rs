@@ -149,26 +149,30 @@ fn left_skips_an_origin_that_is_no_longer_above() {
 /// What leaves `release` as the only one of its tree with a row, or none, and opens it.
 type Alone = fn(&mut Fixture, &Ids);
 
+/// The only task of the Today view.
+fn alone_in_today(f: &mut Fixture, ids: &Ids) {
+    for id in TREE.iter().map(|spec| ids[spec.0]) {
+        let due = (id == ids["release"]).then(|| day(TODAY));
+        edit(&mut f.app, id, |t| t.due_date = due);
+    }
+    f.app.set_view(View::Today);
+    select(&mut f.app, ids["release"]);
+    f.press(KeyCode::Right);
+}
+
+/// Followed from the view of another project.
+fn alone_by_link(f: &mut Fixture, ids: &Ids) {
+    f.app.set_view(View::Project(f.other));
+    f.app.follow_link(ids["release"]);
+}
+
 #[test]
 fn left_undoes_every_step_down_whatever_the_list_shows() {
-    let today: Alone = |f, ids| {
-        for id in TREE.iter().map(|spec| ids[spec.0]) {
-            let due = (id == ids["release"]).then(|| day(TODAY));
-            edit(&mut f.app, id, |t| t.due_date = due);
-        }
-        f.app.set_view(View::Today);
-        select(&mut f.app, ids["release"]);
-        f.press(KeyCode::Right);
-    };
     let search: Alone = |f, ids| {
         f.app.set_filter("release".into());
         found(&mut f.app, &["release"]);
         select(&mut f.app, ids["release"]);
         f.press(KeyCode::Right);
-    };
-    let link: Alone = |f, ids| {
-        f.app.set_view(View::Project(f.other));
-        f.app.follow_link(ids["release"]);
     };
     let factory: Alone = |f, ids| {
         for id in TREE.iter().skip(1).map(|spec| ids[spec.0]) {
@@ -189,9 +193,9 @@ fn left_undoes_every_step_down_whatever_the_list_shows() {
         f.press(KeyCode::Right);
     };
     let cases = [
-        ("today", today),
+        ("today", alone_in_today as Alone),
         ("search", search),
-        ("link", link),
+        ("link", alone_by_link),
         ("factory", factory),
         ("label filter", filter),
     ];
@@ -635,4 +639,25 @@ fn a_subtree_that_takes_the_task_a_draft_was_typed_in_drops_it() {
     down_to(&mut f, &ids, "docs");
     lose_the_parent_of_a_draft(&mut f, &ids);
     assert_eq!(open(&f), Some("release"));
+}
+
+#[test]
+fn a_deleted_open_task_gives_way_where_left_would_go_at_any_width() {
+    let cases = [("today", alone_in_today as Alone), ("link", alone_by_link)];
+    for width in [100, 185] {
+        for (case, alone) in cases {
+            let (mut f, ids) = nested(TREE);
+            f.resize(width, 80);
+            f.screen();
+            alone(&mut f, &ids);
+            for title in ["docs", "guide", "chapter"] {
+                f.screen();
+                down_to(&mut f, &ids, title);
+            }
+            f.screen();
+            delete(&mut f, &["chapter", "section", "sentence"].map(|t| ids[t]));
+            assert_eq!(open(&f), Some("guide"), "{case} {width}");
+            assert_eq!(f.app.focus(), Focus::Detail, "{case} {width}");
+        }
+    }
 }

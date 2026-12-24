@@ -255,8 +255,8 @@ impl App {
     /// Replaces the data, with `older` completed tasks counted on the server, keeping the
     /// selection on the same row when it still exists. When the open task was deleted,
     /// here or elsewhere, the detail closes and the list shows nothing selected, rather
-    /// than opening whatever takes its place; a deleted subtask goes back to its parent, if
-    /// the view lists it.
+    /// than opening whatever takes its place; a deleted subtask gives way to the nearest
+    /// task it was opened from, or else to the nearest above it that the view lists.
     pub fn set_data(&mut self, projects: Vec<ProjectSummary>, tasks: Vec<Task>, older: TaskCount) {
         let open =
             (self.open_task()).map(|t| (t.id, self.above(t), self.list.below(t.id).is_some()));
@@ -284,10 +284,10 @@ impl App {
         self.resolve_local_paths();
     }
 
-    /// The open task is gone: closes it, then opens the nearest of the tasks `above` it
-    /// that is still there and listed. A task opened alone from elsewhere (not by going
-    /// down, nor `deep`, too deep for a row) gives way to the selection instead. Otherwise
-    /// nothing is left selected if the list was on it.
+    /// The open task is gone: closes it, then opens the one [`Self::open_above`] finds. A
+    /// task opened alone from elsewhere (not by going down, nor `deep`, too deep for a row)
+    /// gives way to the selection instead. Otherwise nothing is left selected if the list
+    /// was on it.
     fn open_task_deleted(
         &mut self,
         stale: RowsStale,
