@@ -15,13 +15,10 @@ use unicode_width::UnicodeWidthStr;
 use crate::tui::app::{Row, SectionKey};
 use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::markdown_inline;
-use crate::tui::shared::pill;
 use crate::tui::shared::text::{truncate, wrap_count_hanging, wrap_spans_hanging};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
-use crate::tui::view::pills::{
-    Pill, due_label, due_text, label_pills, stage_pill_of, stage_to_show, waiting_pill,
-};
+use crate::tui::view::pills::Pill;
 
 /// Where the rows of the list find what they show by id. The TUI's is `App`; a test can
 /// have its own.
@@ -67,9 +64,9 @@ pub(in crate::tui) struct RowContext<'a> {
 pub(in crate::tui) struct ListRows<'a> {
     pub(super) context: RowContext<'a>,
     pub(super) width: usize,
-    due: HashMap<(NaiveDate, Option<NaiveTime>), Pill>,
-    projects: HashMap<ProjectId, String>,
-    stages: HashMap<(ProjectId, StageId), Pill>,
+    pub(super) due: HashMap<(NaiveDate, Option<NaiveTime>), Pill>,
+    pub(super) projects: HashMap<ProjectId, String>,
+    pub(super) stages: HashMap<(ProjectId, StageId), Pill>,
 }
 
 /// An item of the list as drawn: a row, or the blank line before a section or, in the
@@ -115,78 +112,6 @@ impl<'a> ListRows<'a> {
     pub(super) fn task(&self, id: TaskId) -> Option<&'a Task> {
         let source = self.context.source;
         source.task(id)
-    }
-
-    fn due(&mut self, due: NaiveDate, time: Option<NaiveTime>) -> Pill {
-        let RowContext { today, theme, .. } = self.context;
-        let entry = self.due.entry((due, time));
-        let icons = self.context.icons;
-        let pill = entry.or_insert_with(|| due_label(due, time, today, icons, theme));
-        pill.clone()
-    }
-
-    /// The due pill of a task: the day, with the time if it has one. A completed task has
-    /// none. When the section header names the day already, only the time, in the colors
-    /// of the day, and none when the task has no time.
-    fn due_pill(&mut self, task: &Task, section_date: Option<NaiveDate>) -> Option<Pill> {
-        let due = task.due_date.filter(|_| !task.is_completed())?;
-        if Some(due) != section_date {
-            return Some(self.due(due, task.due_time));
-        }
-        let time = task.due_time?;
-        let Pill { fg, .. } = self.due(due, None);
-        let time = time.format("%H:%M").to_string();
-        Some(due_text(&time, fg, self.context.icons))
-    }
-
-    /// The stage pill of a task, which goes first, when it shows one (see [`stage_to_show`]).
-    fn stage_pill(&mut self, task: &Task) -> Option<Pill> {
-        let RowContext {
-            theme,
-            icons,
-            source,
-            ..
-        } = self.context;
-        let stage = stage_to_show(task)?;
-        let pill = self
-            .stages
-            .entry((task.project_id, stage))
-            .or_insert_with(|| {
-                stage_pill_of(
-                    stage,
-                    source.stage_def(task.project_id, stage),
-                    icons,
-                    theme,
-                )
-            });
-        Some(pill.clone())
-    }
-
-    /// The project of a top-level task in mixed views, as bare text before its title,
-    /// with [`PROJECT_SEPARATOR`] between them, in the dim colour; a name wider than half
-    /// the row is cut.
-    fn project_pill(&mut self, task: &Task, depth: u8) -> Option<Pill> {
-        let RowContext { theme, global, .. } = self.context;
-        if !global || depth != 0 {
-            return None;
-        }
-        // A long name takes at most half the row, so the title keeps room beside it.
-        let half = pill_room(self.task_width(), title_left(depth, self.context.ids)) / 2;
-        let name = truncate(
-            &self.project(task.project_id),
-            half.saturating_sub(2).max(1),
-        );
-        Some(Pill::text(
-            format!("{name} {PROJECT_SEPARATOR}"),
-            theme.dim_color(),
-        ))
-    }
-
-    fn project(&mut self, id: ProjectId) -> String {
-        let source = self.context.source;
-        let entry = self.projects.entry(id);
-        let name = entry.or_insert_with(|| source.project_name(id).into_owned());
-        name.clone()
     }
 
     /// The items of `rows`, measured but not built, and the item of the `selected` row. A
@@ -315,44 +240,6 @@ impl<'a> ListRows<'a> {
         let used = column + last + marks_width + widths.iter().map(|w| 1 + w).sum::<usize>();
         // The free column at the end of the row.
         used < self.task_width()
-    }
-
-    /// The pills of a task, below its title or, in the comfortable density, on its line
-    /// when they all fit (see [`ListRows::pills_inline`]), in this order: the stage pill (see
-    /// [`stage_to_show`]); the due pill (see [`ListRows::due_pill`]); the pill of a blocked
-    /// task; then its [labels](label_pills). The project goes before the title instead (see
-    /// [`ListRows::project_pill`]). A pill always shows whole, except one wider than the whole row,
-    /// which is cut to fit it; a row without room for even an empty pill shows none.
-    pub(super) fn pills(
-        &mut self,
-        task: &Task,
-        section: Option<SectionKey>,
-        column: usize,
-    ) -> Vec<Pill> {
-        let RowContext { today, theme, .. } = self.context;
-        let section_date = match section {
-            Some(SectionKey::Today) => Some(today),
-            Some(SectionKey::Date(d)) => Some(d),
-            _ => None,
-        };
-        let mut pills = Vec::new();
-        pills.extend(self.stage_pill(task));
-        pills.extend(self.due_pill(task, section_date));
-        if task.is_blocked() {
-            pills.push(waiting_pill(theme));
-        }
-        pills.extend(label_pills(task, theme));
-        let room = pill_room(self.task_width(), column);
-        if room > pill::width("…") {
-            for Pill { text, .. } in &mut pills {
-                if text.width() > room - 2 {
-                    *text = truncate(text, room - 2);
-                }
-            }
-        } else {
-            pills.clear();
-        }
-        pills
     }
 }
 
@@ -633,6 +520,7 @@ pub(super) mod testing {
 
 #[cfg(test)]
 mod tests {
+    use crate::tui::view::pills::{due_label, due_text};
     use ratatui::text::Span;
 
     use super::*;

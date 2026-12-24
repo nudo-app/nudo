@@ -18,7 +18,7 @@ use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::markdown_inline;
 use crate::tui::shared::text::{Join, wrap_spans_spaced_hanging};
 use crate::tui::shared::theme::Theme;
-use crate::tui::view::icons;
+use crate::tui::view::section_row::section_text;
 use crate::tui::view::task_tree::{Branch, gutter};
 
 /// The mark of a section whose tasks show.
@@ -74,68 +74,30 @@ fn unmarked_row_text(
     section: Option<SectionKey>,
     (selected, branch): (bool, Branch),
 ) -> (Text<'static>, Option<Vec<TextRow>>) {
-    let (key, title, count, more, collapsed) = match row {
+    match row {
         Row::Section {
             key,
             title,
             count,
             more,
             collapsed,
-        } => (*key, title, *count, *more, *collapsed),
+        } => {
+            let header = (*key, title.as_str(), *count, *more, *collapsed);
+            (section_text(rows, header), None)
+        }
         Row::Task {
             id,
             depth,
             subtasks,
-        } => {
-            return match rows.task(*id) {
-                Some(task) => {
-                    let (text, title) =
-                        task_text(rows, task, (*depth, *subtasks), section, (selected, branch));
-                    (text, Some(title))
-                }
-                None => (Text::raw(""), None),
-            };
-        }
-    };
-    let icons = rows.context.icons;
-    let theme = rows.context.theme;
-    let faded = theme.dim_color();
-    let dim = theme.dim();
-    let arrow = if collapsed { FOLDED } else { UNFOLDED };
-    let color = match key {
-        SectionKey::Overdue => theme.danger(),
-        SectionKey::Today => theme.warning(),
-        SectionKey::CompletedToday => theme.success(),
-        SectionKey::Stage(..) => theme.soft_text(),
-        SectionKey::Completed
-        | SectionKey::CompletedResults
-        | SectionKey::Yesterday
-        | SectionKey::NoDate => faded,
-        _ => theme.accent(),
-    };
-    let icon = match key {
-        SectionKey::Overdue if icons => format!("{} ", icons::OVERDUE),
-        SectionKey::Today if icons => format!("{} ", icons::TODAY),
-        SectionKey::Upcoming if icons => format!("{} ", icons::UPCOMING),
-        _ => String::new(),
-    };
-    let mut spans = vec![Span::styled(
-        format!(" {arrow} {icon}{title}"),
-        Style::new().bold().fg(color),
-    )];
-    spans.push(section_count(count, theme));
-    if more > 0 {
-        spans.push(Span::styled(
-            format!(" · {}", fl!("tui-section-more", count = more)),
-            dim,
-        ));
+        } => match rows.task(*id) {
+            Some(task) => {
+                let (text, title) =
+                    task_text(rows, task, (*depth, *subtasks), section, (selected, branch));
+                (text, Some(title))
+            }
+            None => (Text::raw(""), None),
+        },
     }
-    (Line::from(spans).into(), None)
-}
-
-/// The count of a section header, after two spaces, in `dim`.
-fn section_count(count: usize, theme: Theme) -> Span<'static> {
-    Span::styled(format!("  {count}"), theme.dim())
 }
 
 /// The row of a task at `depth` with its `subtasks`, in `section`. Its due date is left out
@@ -477,6 +439,7 @@ pub(super) fn check_and_title(
 
 #[cfg(test)]
 mod tests {
+    use crate::tui::view::icons;
     use nudo_core::config::Density;
     use nudo_core::model::{Comment, CommentId, TaskId};
     use uuid::Uuid;

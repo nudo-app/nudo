@@ -123,6 +123,31 @@ impl TaskList<'_> {
     }
 }
 
+/// A blank line between rows that no task colours: the line of the tree when it goes through
+/// it, and the rule between two siblings.
+pub(super) fn blank_line(item: &ListItem, width: usize, theme: Theme) -> Line<'static> {
+    // The line of the tree in the third column, when it goes through the gap.
+    let mut spans = Vec::new();
+    if item.trunk {
+        spans.push(Span::raw("  "));
+        spans.push(Span::styled("│", theme.dim()));
+    }
+    // To one column short of the end, like the titles.
+    if let Some(start) = item.rule {
+        let width = width.saturating_sub(start + 1);
+        let drawn = if item.trunk { 3 } else { 0 };
+        spans.push(Span::styled(
+            format!(
+                "{}{}",
+                " ".repeat(start.saturating_sub(drawn)),
+                "╌".repeat(width)
+            ),
+            Style::new().fg(theme.separator()),
+        ));
+    }
+    Line::from(spans)
+}
+
 /// A line of which the task above takes the upper half and the one below the lower, in
 /// their colours and without the bar. In the first column the selection takes only the
 /// bar's right half, so the background never reaches past the bar. Where the gap carries

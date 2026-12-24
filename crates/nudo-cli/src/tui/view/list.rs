@@ -9,6 +9,7 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 use super::add_row::{self, DraftLayout};
+use super::list_gaps::blank_line;
 use super::panel::{
     PanelProps, PanelScrollbar, bar_against_frame, button_on_frame, centered_line, gap_owner, panel,
 };
@@ -432,26 +433,7 @@ impl<'a> TaskList<'a> {
             return (Text::from(line), Style::new(), None);
         }
         let Some(i) = item.row else {
-            // The line of the tree in the third column, when it goes through the gap.
-            let mut spans = Vec::new();
-            if item.trunk {
-                spans.push(Span::raw("  "));
-                spans.push(Span::styled("│", theme.dim()));
-            }
-            // To one column short of the end, like the titles.
-            if let Some(start) = item.rule {
-                let width = rows.width.saturating_sub(start + 1);
-                let drawn = if item.trunk { 3 } else { 0 };
-                spans.push(Span::styled(
-                    format!(
-                        "{}{}",
-                        " ".repeat(start.saturating_sub(drawn)),
-                        "╌".repeat(width)
-                    ),
-                    Style::new().fg(theme.separator()),
-                ));
-            }
-            let line = Line::from(spans);
+            let line = blank_line(item, rows.width, theme);
             return (Text::from(line), Style::new(), None);
         };
         let row = &self.rows[i];
