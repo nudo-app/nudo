@@ -10,7 +10,7 @@ use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use super::select::{DetailLines, ListText};
-use super::{App, Chip, CommentAnchor, DetailItem, Focus, Modal, View};
+use super::{App, Chip, CommentAnchor, DetailItem, Modal, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
 
@@ -36,9 +36,9 @@ pub struct FrameMap {
     pub nav: Option<(Rect, Nav)>,
     /// The button at the top right of the sidebar's column that hides it.
     pub fold: Option<Rect>,
-    /// The buttons at the top right of the list and the open task that put them over the
-    /// whole screen or back, with their panel.
-    pub maximize: Vec<(Rect, Focus)>,
+    /// The buttons at the top right of the list and each detail that put it over the whole
+    /// screen or back.
+    pub maximize: Vec<(Rect, Maximize)>,
     /// The buttons of the header and of the list's top edge: the gear that opens the
     /// dashboard, those that search, filter by labels and choose the completed tasks, and
     /// those that clear each.
@@ -127,6 +127,14 @@ impl App {
         });
         event.kind == MouseEventKind::Down(MouseButton::Left) && open && (on_pill || on_send)
     }
+}
+
+/// What a maximize button puts over the whole screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Maximize {
+    List,
+    /// The detail of this task.
+    Detail(TaskId),
 }
 
 /// What the detail drew of the open task, for the mouse and the scroll.

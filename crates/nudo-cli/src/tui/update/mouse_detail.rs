@@ -59,6 +59,23 @@ pub(super) fn remove_label(app: &mut App, drawn: &DetailDrawn, at: Position) -> 
     Some(Effect::set_labels(app, id, Vec::new(), vec![name.clone()]))
 }
 
+/// A second click in time on the cell of a subtask's first one opens that subtask, however
+/// the panels moved in between: the first may have closed those on the right of its own.
+/// Whether the click was that.
+pub(super) fn second_click_on_a_subtask(app: &mut App, click: Click) -> bool {
+    let Click { at, now, last } = click;
+    let Some((_, target @ ClickTarget::Subtask { of, id, cell })) = last else {
+        return false;
+    };
+    if cell != at || !App::is_double_click(target, now, last) {
+        return false;
+    }
+    app.enter_panel(of);
+    app.highlight_subtask(Some(id));
+    super::detail::open_highlighted_subtask(app);
+    true
+}
+
 /// A click on the open task at `now`, `last` being the click before it, moves the focus
 /// there. On a subtask it highlights it, as `↑`/`↓` do, and a double click opens it, as
 /// `→` does; a third click starts over. On a comment it highlights it, and on a button of
@@ -81,12 +98,20 @@ pub(super) fn press_detail(app: &mut App, drawn: &DetailDrawn, click: Click) -> 
         _ => None,
     };
     if let Some(id) = subtask {
-        app.highlight_subtask(Some(id));
-        let target = ClickTarget::Subtask(id);
-        if App::is_double_click(target, now, last) {
+        app.choose_item(Some(DetailItem::Subtask(id)));
+        // A second click on another line of the same subtask makes a double one too.
+        let again = last.filter(|(_, target)| {
+            matches!(target, ClickTarget::Subtask { id: clicked, .. } if *clicked == id)
+        });
+        if again.is_some_and(|(_, target)| App::is_double_click(target, now, again)) {
             super::detail::open_highlighted_subtask(app);
             return None;
         }
+        let target = ClickTarget::Subtask {
+            of: task,
+            id,
+            cell: at,
+        };
         app.remember_click(target, now);
     }
     let text = drawn.text.as_deref();

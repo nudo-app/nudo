@@ -36,6 +36,15 @@ impl App {
         self.set_focus(Focus::Detail);
     }
 
+    /// Moves the keys to the panel of `id`, as a click on it does.
+    pub(in crate::tui) fn enter_panel(&mut self, id: TaskId) {
+        if self.detail.task() == Some(id) {
+            self.enter_open_detail();
+        } else {
+            self.focus_panel(id);
+        }
+    }
+
     /// Forgets the ways back that the last frame had no room for.
     pub(super) fn forget_hidden_panels(&mut self) {
         self.detail.forget_hidden(self.panels_fit());

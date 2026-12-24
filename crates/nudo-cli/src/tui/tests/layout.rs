@@ -2235,14 +2235,18 @@ fn x_puts_the_list_over_the_whole_screen_while_a_task_is_open() {
 
 #[test]
 fn the_maximize_buttons_toggle_the_panel_they_sit_on() {
+    use crate::tui::app::frame_map::Maximize;
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     render(&mut f.app, 127, 24);
     let buttons = f.app.frame_map().maximize.clone();
     assert_eq!(
-        buttons.iter().map(|(_, focus)| *focus).collect::<Vec<_>>(),
-        [Focus::List, Focus::Detail]
+        buttons
+            .iter()
+            .map(|(_, button)| *button)
+            .collect::<Vec<_>>(),
+        [Maximize::List, Maximize::Detail(f.today)]
     );
     let screen = render(&mut f.app, 127, 24);
     assert_eq!(screen.matches('⤢').count(), 2, "{screen}");
@@ -2253,8 +2257,8 @@ fn the_maximize_buttons_toggle_the_panel_they_sit_on() {
     assert!(f.app.detail_maximized());
     let screen = render(&mut f.app, 127, 24);
     assert!(!screen.contains("⏷ Overdue"), "{screen}");
-    let (area, focus) = f.app.frame_map().maximize[0];
-    assert_eq!(focus, Focus::Detail);
+    let (area, button) = f.app.frame_map().maximize[0];
+    assert_eq!(button, Maximize::Detail(f.today));
     click(&mut f.app, (area.x, area.y));
     assert!(!f.app.detail_maximized());
     assert!(render(&mut f.app, 127, 24).contains("⏷ Overdue"));

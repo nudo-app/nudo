@@ -32,11 +32,12 @@ use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEven
 use ratatui::layout::{Position, Rect};
 
 use super::mouse_detail::{
-    let_go_of_the_highlight, press_detail, release, remove_label, select_to,
+    let_go_of_the_highlight, press_detail, release, remove_label, second_click_on_a_subtask,
+    select_to,
 };
 use super::{Selected, list, modal, mouse_list};
 use crate::tui::app::frame_map::{
-    DetailDrawn, FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel,
+    DetailDrawn, FrameMap, HeaderButton, Maximize, Nav, PanelMap, PanelScroll, ScrollPanel,
 };
 use crate::tui::app::select::{ListText, TextPanel};
 use crate::tui::app::{App, ClickTarget, DashboardTab, Focus, Modal, Row, Subtasks, View};
@@ -254,12 +255,27 @@ fn press(
         last: app.take_click(),
     };
     app.dismiss();
+    if second_click_on_a_subtask(app, click) {
+        return None;
+    }
     if let Some(bar) = map.scrollbar_at(at) {
         return press_track(app, bar, at.y);
     }
+    // A click on a detail moves the keys to it before it acts.
+    if let Some(Under::Detail(drawn)) = under(map, at)
+        && app.detail().task() != Some(drawn.task)
+    {
+        app.focus_panel(drawn.task);
+    }
     let_go_of_the_highlight(app, map, at);
-    if let Some(&(_, panel)) = map.maximize.iter().find(|(area, _)| area.contains(at)) {
-        app.maximize(panel);
+    if let Some(&(_, button)) = map.maximize.iter().find(|(area, _)| area.contains(at)) {
+        match button {
+            Maximize::List => app.maximize(Focus::List),
+            Maximize::Detail(task) => {
+                app.enter_panel(task);
+                app.maximize(Focus::Detail);
+            }
+        }
         return None;
     }
     if map.fold.is_some_and(|area| area.contains(at)) {
@@ -439,7 +455,7 @@ fn press_track(app: &mut App, bar: PanelScroll, row: u16) -> Option<Effect> {
         ScrollPanel::List => app.set_focus(Focus::List),
         // As a click on the open task: arriving from another panel forgets where it was
         // reached from, so ← goes to the list.
-        ScrollPanel::Detail(_) => app.enter_open_detail(),
+        ScrollPanel::Detail(task) => app.enter_panel(task),
         ScrollPanel::Popup => {}
     }
     let pressed = usize::from(row - bar.track.y);

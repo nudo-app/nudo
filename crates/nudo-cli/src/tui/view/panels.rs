@@ -8,7 +8,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::panel::{PanelProps, fold_button, list_buttons, maximize_button, nav_button, top_line};
 use super::{SIDEBAR_WIDTH, draw_detail, draw_list, draw_sidebar};
-use crate::tui::app::frame_map::{FrameMap, Nav};
+use crate::tui::app::frame_map::{FrameMap, Maximize, Nav};
 use crate::tui::app::{App, Focus};
 use crate::tui::shared::layout::{
     DETAIL_SIDE_MIN_WIDTH, LIST_MIN_WIDTH, SIDEBAR_MIN_WIDTH, detail_fit, detail_widths,
@@ -244,7 +244,7 @@ fn draw_list_and_detail(
                 .chain(std::iter::repeat_n(Constraint::Length(width), shown));
             let areas = Layout::horizontal(constraints).split(main);
             draw_list(app, map, areas[0], panel(Focus::List, nav), buf);
-            maximize(app, map, buf, (false, areas[0], Focus::List));
+            maximize(app, map, buf, (false, areas[0], Maximize::List));
             // The last ones, unless the one with the keys would be left out.
             let at = ids.iter().position(|id| app.detail().task() == Some(*id));
             let first = at.unwrap_or(0).min(ids.len() - shown);
@@ -252,20 +252,22 @@ fn draw_list_and_detail(
                 let mut props = panel(Focus::Detail, None);
                 props.focused &= app.detail().task() == Some(id);
                 draw_detail(app, map, area, props, id, buf);
-                maximize(app, map, buf, (false, area, Focus::Detail));
+                maximize(app, map, buf, (false, area, Maximize::Detail(id)));
             }
         }
         DetailAt::Alone => {
             draw_open(app, map, main, panel(Focus::Detail, nav), buf);
             // Only one asked for with `z` goes back: a narrow terminal has no room beside.
-            if app.detail_maximized() {
-                maximize(app, map, buf, (true, row, Focus::Detail));
+            if app.detail_maximized()
+                && let Some(task) = app.detail().task()
+            {
+                maximize(app, map, buf, (true, row, Maximize::Detail(task)));
             }
         }
         DetailAt::Hidden => {
             draw_list(app, map, main, panel(Focus::List, None), buf);
             if app.list_maximized() {
-                maximize(app, map, buf, (true, row, Focus::List));
+                maximize(app, map, buf, (true, row, Maximize::List));
             }
         }
     }
@@ -286,15 +288,15 @@ fn open_panels(app: &App) -> Vec<TaskId> {
         .collect()
 }
 
-/// Draws the button of the panel `focus` at the right of `area`'s top row: it puts the
+/// Draws the button of the panel `target` at the right of `area`'s top row: it puts the
 /// panel over the whole screen, or back when `maximized`.
 fn maximize(
     app: &App,
     map: &mut FrameMap,
     buf: &mut Buffer,
-    (maximized, area, focus): (bool, Rect, Focus),
+    (maximized, area, target): (bool, Rect, Maximize),
 ) {
     let (icons, theme) = (app.chrome().icons(), app.chrome().theme());
     map.maximize
-        .push((maximize_button(maximized, icons, area, buf, theme), focus));
+        .push((maximize_button(maximized, icons, area, buf, theme), target));
 }

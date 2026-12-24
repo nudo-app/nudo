@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{Local, NaiveDate};
 use nudo_core::model::{ProjectId, StageDef, StageId, Task, TaskId};
+use ratatui::layout::Position;
 
 use super::data::{Data, RowsStale};
 use super::label_filter::LabelFilter;
@@ -128,8 +129,12 @@ pub enum RowId {
 pub enum ClickTarget {
     /// A row of the list.
     Row(RowId),
-    /// A subtask in the open task.
-    Subtask(TaskId),
+    /// The subtask `id` in the detail of `of`, clicked on cell `cell`.
+    Subtask {
+        of: TaskId,
+        id: TaskId,
+        cell: Position,
+    },
     /// A cell of the open task's text, in the text's rows so that scrolling moves
     /// nothing: two clicks on the same one select the word there.
     Text { task: TaskId, at: Point },
@@ -1093,9 +1098,14 @@ mod tests {
         let now = Instant::now();
         let last = Some((now, ClickTarget::Row(RowId::Task(id))));
         let soon = now + Duration::from_millis(100);
-        assert!(!ListView::is_double(ClickTarget::Subtask(id), soon, last));
-        let last = Some((now, ClickTarget::Subtask(id)));
-        assert!(ListView::is_double(ClickTarget::Subtask(id), soon, last));
+        let subtask = ClickTarget::Subtask {
+            of: id,
+            id,
+            cell: Position::ORIGIN,
+        };
+        assert!(!ListView::is_double(subtask, soon, last));
+        let last = Some((now, subtask));
+        assert!(ListView::is_double(subtask, soon, last));
     }
 
     #[test]

@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use super::nesting::{TREE, edit, nested, with_tree};
 use super::screens::{assert_screen, standard};
 use super::*;
-use crate::tui::app::DetailItem;
+use crate::tui::app::frame_map::{DetailButton, Maximize, ScrollPanel};
+use crate::tui::app::{DetailItem, Modal};
 
 pub(super) type Ids = HashMap<&'static str, TaskId>;
 
@@ -236,4 +237,201 @@ fn a_task_moved_elsewhere_keeps_the_panels_still_above_it() {
     f.screen();
     press(&mut f, KeyCode::Left);
     assert_eq!(open(&f), Some("release"));
+}
+
+/// The cell of the row of `title` in the detail of `panel`.
+fn row_in(f: &Fixture, panel: TaskId, title: TaskId) -> (u16, u16) {
+    let drawn = f.app.frame_map().detail_of(panel).expect("on screen");
+    let items = drawn.items.as_ref().unwrap();
+    let line = (items.lines.iter())
+        .position(|item| *item == Some(DetailItem::Subtask(title)))
+        .expect("a row");
+    (
+        items.inner.x + 4,
+        items.inner.y + u16::try_from(line).unwrap(),
+    )
+}
+
+/// A cell of the title of the detail of `panel`.
+fn title_of(f: &Fixture, panel: TaskId) -> (u16, u16) {
+    let text = f.app.frame_map().text_of(panel).expect("on screen");
+    (text.inner.x + 4, text.inner.y)
+}
+
+fn click_on(f: &mut Fixture, at: (u16, u16)) -> Option<Effect> {
+    let effect = click(&mut f.app, at);
+    f.screen();
+    effect
+}
+
+/// `release`, `docs` and `guide`, each in its panel.
+fn three() -> (Fixture, Ids) {
+    let (mut f, ids) = open_release(185);
+    // Tall enough for the notes and the comments under the subtasks.
+    f.resize(185, 80);
+    f.screen();
+    down_to(&mut f, &ids, "docs");
+    down_to(&mut f, &ids, "guide");
+    (f, ids)
+}
+
+const ALL: [&str; 3] = ["release", "docs", "guide"];
+
+#[test]
+fn a_click_on_another_panel_moves_the_keys_to_it_and_closes_nothing() {
+    let (mut f, ids) = three();
+    let at = title_of(&f, ids["release"]);
+    click_on(&mut f, at);
+    assert_eq!(open(&f), Some("release"));
+    assert_eq!(selected_title(&f.app).as_deref(), Some("release"));
+    assert_eq!(drawn(&f), ALL);
+}
+
+#[test]
+fn a_click_on_another_subtask_closes_the_panels_on_the_right_and_a_comment_does_not() {
+    let (mut f, ids) = three();
+    let release = ids["release"];
+    edit(&mut f.app, release, |t| {
+        t.comments = vec![comment(t.id, "a remark", local_noon(TODAY))];
+    });
+    f.screen();
+    let at = spot(&f.screen(), "a remark");
+    click_on(&mut f, at);
+    assert!(f.app.detail().comment().is_some());
+    assert_eq!(drawn(&f), ALL);
+    // The one open beside it.
+    let at = row_in(&f, release, ids["docs"]);
+    click_on(&mut f, at);
+    assert_eq!(drawn(&f), ALL);
+    let at = row_in(&f, release, ids["code"]);
+    click_on(&mut f, at);
+    assert_eq!(
+        (drawn(&f), highlighted(&f)),
+        (vec!["release"], Some("code"))
+    );
+}
+
+#[test]
+fn a_double_click_opens_the_subtask_of_the_first_click_though_the_panels_move() {
+    let (mut f, ids) = three();
+    let at = row_in(&f, ids["release"], ids["code"]);
+    let now = Instant::now();
+    click_at(&mut f.app, at, now);
+    f.screen();
+    // Alone, the detail no longer reaches the cell.
+    let drawn_at = f.app.frame_map().details[0].area;
+    assert!(!drawn_at.contains(at.into()), "{drawn_at:?} {at:?}");
+    click_at(&mut f.app, at, now + Duration::from_millis(100));
+    f.screen();
+    assert_eq!(open(&f), Some("code"));
+    assert_eq!(panels(&f), ["release", "code"]);
+}
+
+#[test]
+fn the_wheel_scrolls_the_panel_under_it_without_the_keys() {
+    let (mut f, ids) = three();
+    let release = ids["release"];
+    edit(&mut f.app, release, |t| t.notes_md = "word\n\n".repeat(90));
+    f.screen();
+    let at = title_of(&f, release);
+    f.app
+        .handle_mouse(mouse(MouseEventKind::ScrollDown, at), Instant::now());
+    f.screen();
+    assert_eq!(f.app.detail_scroll_of(release), Some(3));
+    assert_eq!((open(&f), drawn(&f)), (Some("guide"), ALL.to_vec()));
+}
+
+#[test]
+fn the_scrollbar_of_another_panel_is_dragged() {
+    let (mut f, ids) = three();
+    let release = ids["release"];
+    edit(&mut f.app, release, |t| t.notes_md = "word\n\n".repeat(90));
+    f.screen();
+    let bar = f.app.frame_map().scrollbar(ScrollPanel::Detail(release));
+    let track = bar.expect("a scrollbar").track;
+    click_on(&mut f, (track.x, track.bottom() - 1));
+    assert_eq!(open(&f), Some("release"));
+    assert!(f.app.detail_scroll_of(release) > Some(0));
+    assert_eq!(drawn(&f), ALL);
+    let kind = MouseEventKind::Drag(MouseButton::Left);
+    f.app
+        .handle_mouse(mouse(kind, (track.x, track.y)), Instant::now());
+    f.screen();
+    assert_eq!(f.app.detail_scroll_of(release), Some(0));
+}
+
+#[test]
+fn text_of_another_panel_is_selected_without_closing_any() {
+    let (mut f, ids) = three();
+    let release = ids["release"];
+    edit(&mut f.app, release, |t| t.notes_md = "copy this".into());
+    f.screen();
+    let (x, y) = spot(&f.screen(), "copy this");
+    click(&mut f.app, (x, y));
+    f.screen();
+    for (kind, at) in [
+        (MouseEventKind::Drag(MouseButton::Left), (x + 3, y)),
+        (MouseEventKind::Up(MouseButton::Left), (x + 3, y)),
+    ] {
+        f.app.handle_mouse(mouse(kind, at), Instant::now());
+        f.screen();
+    }
+    assert!(f.app.detail_selection(release).is_some());
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("copy"));
+    assert_eq!(drawn(&f), ALL);
+}
+
+#[test]
+fn a_pill_and_a_button_of_another_panel_act_on_its_task() {
+    let (mut f, ids) = three();
+    let (release, nudo) = (ids["release"], f.nudo);
+    edit(&mut f.app, release, |t| {
+        t.labels = vec![label("urgent", "#ff0000", nudo)];
+        t.comments = vec![comment(t.id, "a remark", local_noon(TODAY))];
+    });
+    f.screen();
+    let (pill, _) = f.app.frame_map().detail_of(release).unwrap().labels[0].clone();
+    let press = mouse(MouseEventKind::Down(MouseButton::Left), (pill.x, pill.y));
+    assert!(f.app.mouse_may_write(press));
+    assert!(click_on(&mut f, (pill.x, pill.y)).is_some());
+    assert_eq!(open(&f), Some("release"));
+
+    f.app.focus_panel(ids["guide"]);
+    f.screen();
+    let buttons = &f.app.frame_map().detail_of(release).unwrap().buttons;
+    let (add, _) = (buttons.iter())
+        .find(|(_, b)| *b == DetailButton::Add)
+        .copied()
+        .expect("the button");
+    click_on(&mut f, (add.x, add.y));
+    assert!(
+        matches!(f.app.modal(), Modal::Input(_)),
+        "{:?}",
+        f.app.modal()
+    );
+    assert_eq!(open(&f), Some("release"));
+    assert_eq!(panels(&f), ALL);
+}
+
+#[test]
+fn a_panel_in_the_middle_is_maximized_navigated_and_restored() {
+    let (mut f, ids) = three();
+    let docs = ids["docs"];
+    let (area, _) = *(f.app.frame_map().maximize.iter())
+        .find(|(_, button)| *button == Maximize::Detail(docs))
+        .expect("its button");
+    click_on(&mut f, (area.x, area.y));
+    assert!(f.app.detail_maximized());
+    assert_eq!((open(&f), drawn(&f)), (Some("docs"), vec!["docs"]));
+    press(&mut f, KeyCode::Right);
+    assert_eq!(drawn(&f), ["guide"]);
+    press(&mut f, KeyCode::Left);
+    press(&mut f, KeyCode::Left);
+    assert!(f.app.detail_maximized());
+    assert_eq!(drawn(&f), ["release"]);
+    down_to(&mut f, &ids, "docs");
+    let (area, _) = f.app.frame_map().maximize[0];
+    click_on(&mut f, (area.x, area.y));
+    assert!(!f.app.detail_maximized());
+    assert_eq!(drawn(&f), ["release", "docs"]);
 }
