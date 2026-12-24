@@ -1,6 +1,7 @@
 //! Which panels a frame draws and where: the sidebar's column, the list and the open task
 //! beside each other or one of them over the whole width, and the buttons on their edges.
 
+use nudo_core::model::TaskId;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use unicode_width::UnicodeWidthStr;
@@ -10,7 +11,7 @@ use super::{SIDEBAR_WIDTH, draw_detail, draw_list, draw_sidebar};
 use crate::tui::app::frame_map::{FrameMap, Nav};
 use crate::tui::app::{App, Focus};
 use crate::tui::shared::layout::{
-    DETAIL_MIN_WIDTH, DETAIL_SIDE_MIN_WIDTH, LIST_MIN_WIDTH, SIDEBAR_MIN_WIDTH,
+    DETAIL_SIDE_MIN_WIDTH, LIST_MIN_WIDTH, SIDEBAR_MIN_WIDTH, detail_fit, detail_widths,
 };
 
 /// The least width a panel is drawn at; a narrower terminal cuts it at the right edge.
@@ -86,6 +87,8 @@ pub(super) struct Panels {
     /// There is room for the detail beside the list.
     pub(super) room_beside: bool,
     detail: DetailAt,
+    /// How many details there is room for, as laid out without anything maximized.
+    detail_fit: usize,
 }
 
 impl Panels {
@@ -119,10 +122,13 @@ impl Panels {
             () if app.focus() == Focus::Detail => DetailAt::Alone,
             () => DetailAt::Hidden,
         };
+        let column = app.chrome().sidebar() && width >= SIDEBAR_MIN_WIDTH;
+        let beside_it = width.saturating_sub(if column { SIDEBAR_WIDTH } else { 0 });
         Self {
             sidebar,
             room_beside,
             detail,
+            detail_fit: detail_fit(beside_it),
         }
     }
 
@@ -163,6 +169,7 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
         body
     };
     map.beside = room_beside;
+    map.detail_fit = panels.detail_fit;
     // The top row has a button back to the list over a lone detail, or one that shows the
     // sidebar when it is hidden.
     let nav = match () {
@@ -190,7 +197,11 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
     if panels.list() {
         let edge = Rect {
             width: match panels.detail {
-                DetailAt::Beside => main.width.saturating_sub(detail_width(main.width)),
+                DetailAt::Beside => {
+                    let (shown, width) = detail_widths(main.width, open_panels(app).len());
+                    let details = u16::try_from(shown).unwrap_or(0).saturating_mul(width);
+                    main.width.saturating_sub(details)
+                }
                 _ => main.width,
             },
             ..row
@@ -227,16 +238,22 @@ fn draw_list_and_detail(
     };
     match panels.detail {
         DetailAt::Beside => {
-            let [list, detail] = Layout::horizontal([
-                Constraint::Min(LIST_MIN_WIDTH),
-                Constraint::Length(detail_width(main.width)),
-            ])
-            .areas(main);
-            draw_list(app, map, list, panel(Focus::List, nav), buf);
-            let props = panel(Focus::Detail, None);
-            draw_open(app, map, detail, props, buf);
-            maximize(app, map, buf, (false, list, Focus::List));
-            maximize(app, map, buf, (false, detail, Focus::Detail));
+            let ids = open_panels(app);
+            let (shown, width) = detail_widths(main.width, ids.len());
+            let constraints = std::iter::once(Constraint::Min(LIST_MIN_WIDTH))
+                .chain(std::iter::repeat_n(Constraint::Length(width), shown));
+            let areas = Layout::horizontal(constraints).split(main);
+            draw_list(app, map, areas[0], panel(Focus::List, nav), buf);
+            maximize(app, map, buf, (false, areas[0], Focus::List));
+            // The last ones, unless the one with the keys would be left out.
+            let at = ids.iter().position(|id| app.detail().task() == Some(*id));
+            let first = at.unwrap_or(0).min(ids.len() - shown);
+            for (&id, &area) in ids[first..].iter().zip(areas.iter().skip(1)) {
+                let mut props = panel(Focus::Detail, None);
+                props.focused &= app.detail().task() == Some(id);
+                draw_detail(app, map, area, props, id, buf);
+                maximize(app, map, buf, (false, area, Focus::Detail));
+            }
         }
         DetailAt::Alone => {
             draw_open(app, map, main, panel(Focus::Detail, nav), buf);
@@ -261,6 +278,14 @@ fn draw_open(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: 
     }
 }
 
+/// The tasks of the panels that are there, left to right.
+fn open_panels(app: &App) -> Vec<TaskId> {
+    app.detail()
+        .path()
+        .filter(|id| app.task(*id).is_some())
+        .collect()
+}
+
 /// Draws the button of the panel `focus` at the right of `area`'s top row: it puts the
 /// panel over the whole screen, or back when `maximized`.
 fn maximize(
@@ -272,10 +297,4 @@ fn maximize(
     let (icons, theme) = (app.chrome().icons(), app.chrome().theme());
     map.maximize
         .push((maximize_button(maximized, icons, area, buf, theme), focus));
-}
-
-/// The open task's share beside the list: 45 per cent of `main`, never under its least.
-fn detail_width(main: u16) -> u16 {
-    let share = u16::try_from(u32::from(main) * 45 / 100).unwrap_or(main);
-    share.max(DETAIL_MIN_WIDTH)
 }

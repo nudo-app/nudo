@@ -69,7 +69,7 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
         }
         Action::Bottom => app.set_detail_scroll(usize::MAX / 2),
         Action::FocusLeft => back(app),
-        Action::FocusRight => open_highlighted_subtask(app),
+        Action::FocusRight => right(app),
         _ => return task_key(app, action, open),
     }
     None
@@ -82,10 +82,22 @@ pub(super) fn back(app: &mut App) {
     if app.ascend() {
         return;
     }
+    // From the first one, or with no way back, the open task stays alone beside the list.
+    app.close_other_panels();
     if app.detail_maximized() {
         app.maximize(Focus::List);
     } else {
         app.set_focus(Focus::List);
+    }
+}
+
+/// `→`: opens the highlighted subtask, or with nothing highlighted goes to the panel on
+/// the right.
+fn right(app: &mut App) {
+    if app.detail().item().is_none() {
+        app.focus_next_panel();
+    } else {
+        open_highlighted_subtask(app);
     }
 }
 
@@ -179,7 +191,7 @@ enum Move {
 /// Does what an arrow decided.
 fn apply(app: &mut App, step: Move) {
     match step {
-        Move::Highlight(item) => app.highlight_item(item),
+        Move::Highlight(item) => app.choose_item(item),
         Move::ScrollTo(line) => app.set_detail_scroll(line),
         Move::Stay => {}
     }
@@ -409,10 +421,15 @@ fn task_key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     super::list::key(app, action, Selected::task(target))
 }
 
-/// Opens the highlighted subtask, as `→` and a double click on it do.
+/// Opens the highlighted subtask, as `→` and a double click on it do: to the right of
+/// the open task, or, already open there, by moving the keys to it.
 pub(super) fn open_highlighted_subtask(app: &mut App) {
     if let Some(id) = app.detail_subtask().map(|t| t.id) {
-        app.descend(id);
+        if app.next_panel() == Some(id) {
+            app.focus_panel(id);
+        } else {
+            app.descend(id);
+        }
     }
 }
 

@@ -1,10 +1,11 @@
-//! How the detail got to the open task and where `←` goes from it.
+//! How the detail got to the open task, the panels on the way and where the keys go from
+//! one to another.
 
 use std::collections::HashSet;
 
 use nudo_core::model::{Task, TaskId};
 
-use super::detail::OpenTask;
+use super::detail::Way;
 use super::tree::ancestors;
 use super::{App, focus::Focus};
 
@@ -26,13 +27,70 @@ impl App {
     }
 
     /// Moves the keys to the open task from the mouse or from `]`/`[`. Arriving from
-    /// another panel is an entry from the list, so the origins are forgotten; a click while
-    /// the keys are already there keeps them.
+    /// another panel is an entry from the list, so the origins off screen are forgotten; a
+    /// click while the keys are already there keeps them.
     pub(in crate::tui) fn enter_open_detail(&mut self) {
         if self.focus != Focus::Detail {
-            self.detail.forget_origins();
+            self.forget_hidden_panels();
         }
         self.set_focus(Focus::Detail);
+    }
+
+    /// Forgets the ways back that the last frame had no room for.
+    pub(super) fn forget_hidden_panels(&mut self) {
+        self.detail.forget_hidden(self.panels_fit());
+    }
+
+    /// How many details the last frame had room for beside each other.
+    fn panels_fit(&self) -> usize {
+        self.frame_map.detail_fit.max(1)
+    }
+
+    /// The task of the panel to the right of the open one.
+    pub(in crate::tui) fn next_panel(&self) -> Option<TaskId> {
+        self.detail.next().filter(|id| self.task(*id).is_some())
+    }
+
+    /// Moves the keys to the panel on the right, if there is one.
+    pub(in crate::tui) fn focus_next_panel(&mut self) {
+        if let Some(id) = self.next_panel() {
+            self.focus_panel(id);
+        }
+    }
+
+    /// Moves the keys to the panel of `id`, which keeps its place, and selects its task in
+    /// the list as far as the list shows it.
+    pub(in crate::tui) fn focus_panel(&mut self, id: TaskId) {
+        if !self.detail.path().any(|open| open == id) {
+            return;
+        }
+        if self.focus != Focus::Detail {
+            self.forget_hidden_panels();
+        }
+        let mut way = self.detail.take_path();
+        self.select_task(id);
+        way.at = (way.panels.iter())
+            .position(|open| open.is(id))
+            .unwrap_or(way.at);
+        self.detail.put_path(way);
+        self.keep_if_unselected(id);
+        self.set_focus(Focus::Detail);
+    }
+
+    /// Closes every panel but the open one.
+    pub(in crate::tui) fn close_other_panels(&mut self) {
+        if let Some(open) = self.detail.task() {
+            self.detail.keep_only(open);
+        }
+    }
+
+    /// The reader moved in the list: the detail shows one panel again, the selected task's
+    /// or, on a header, the open one's.
+    pub(super) fn keep_one_panel(&mut self) {
+        let selected = self.selected_task().map(|t| t.id);
+        if let Some(id) = selected.or(self.detail.task()) {
+            self.detail.keep_only(id);
+        }
     }
 
     /// Opens task `id`, which is under the open one, from the open one's detail: `←` comes
@@ -47,12 +105,15 @@ impl App {
         self.set_focus(Focus::Detail);
     }
 
-    /// Where ← goes from the open task: the last task it was reached from by going down
-    /// that is still above it and in the list, as a row or stood for by one. Without one, ←
-    /// goes to the list.
+    /// Where ← goes from the open task: the nearest panel on its left that is still above
+    /// it and either on screen beside it or in the list, as a row or stood for by one.
+    /// Without one, ← goes to the list.
     pub(in crate::tui) fn origin(&self) -> Option<TaskId> {
         let above: HashSet<TaskId> = self.above(self.open_task()?).into_iter().collect();
-        (self.detail.path().rev()).find(|id| above.contains(id) && self.in_list(*id))
+        let (at, fit) = (self.detail.at(), self.panels_fit());
+        (self.detail.path().enumerate().take(at).rev())
+            .find(|&(i, id)| above.contains(&id) && (self.in_list(id) || (fit > 1 && at - i < fit)))
+            .map(|(_, id)| id)
     }
 
     /// Goes back to [`Self::origin`], as it was left, with the task come from highlighted.
@@ -71,7 +132,7 @@ impl App {
 
     /// Opens the nearest of the tasks `above` one that is gone which is still there and in
     /// the list, with the way down `path` had to it. Whether there was one.
-    pub(super) fn open_above(&mut self, path: Vec<OpenTask>, above: &[TaskId]) -> bool {
+    pub(super) fn open_above(&mut self, path: Way, above: &[TaskId]) -> bool {
         let there =
             |id: &&TaskId| !self.is_gone(**id) && self.task(**id).is_some() && self.in_list(**id);
         let Some(&to) = above.iter().find(there) else {
@@ -93,14 +154,19 @@ impl App {
 
     /// Opens `to`, a task above the open one: as it was left if it is on `path`, or from
     /// its top.
-    fn go_up(&mut self, mut path: Vec<OpenTask>, to: TaskId) {
+    fn go_up(&mut self, mut path: Way, to: TaskId) {
         self.select_task(to);
-        let on_path = path.iter().position(|open| open.is(to));
+        let on_path = path.panels.iter().position(|open| open.is(to));
         match on_path {
-            Some(at) => path.truncate(at + 1),
+            Some(at) => {
+                path.panels.truncate(at + 1);
+                path.at = at;
+            }
             None => {
                 let above = self.task(to).map_or_else(Vec::new, |t| self.above(t));
-                path.retain(|open| above.iter().any(|id| open.is(*id)));
+                path.panels
+                    .retain(|open| above.iter().any(|id| open.is(*id)));
+                path.at = path.panels.len().saturating_sub(1);
             }
         }
         self.detail.put_path(path);

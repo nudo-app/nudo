@@ -330,6 +330,7 @@ mod nesting;
 mod news;
 mod opening;
 mod ordering;
+mod panels;
 mod postponing;
 mod questions;
 mod reordering;

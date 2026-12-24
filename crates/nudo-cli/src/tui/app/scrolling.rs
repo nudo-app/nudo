@@ -27,8 +27,12 @@ impl App {
     /// Moves the selection by `delta` rows, stopping at both ends, and brings it into
     /// sight.
     pub(in crate::tui) fn move_selection(&mut self, delta: isize) {
+        let before = self.list.selected_id();
         self.list.move_selection(delta);
         self.follow_selection();
+        if self.list.selected_id() != before {
+            self.keep_one_panel();
+        }
     }
 
     /// Selects row `i` of the list. The list scrolls as it did: a click leaves it where it
@@ -36,6 +40,7 @@ impl App {
     pub(in crate::tui) fn select_row(&mut self, i: usize) {
         self.list.clear_marked();
         self.list.select_row(i);
+        self.keep_one_panel();
     }
 
     /// Moves the selection to a task, if the current view shows it, and brings it into

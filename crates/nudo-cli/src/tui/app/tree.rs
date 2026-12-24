@@ -104,7 +104,7 @@ impl App {
     }
 
     /// The row of the tree under `open` that shows `id` or stands for it, if it is under it.
-    pub(super) fn detail_row_for(&self, open: TaskId, id: TaskId) -> Option<TaskId> {
+    pub(in crate::tui) fn detail_row_for(&self, open: TaskId, id: TaskId) -> Option<TaskId> {
         let task = self.data.task(id)?;
         let mut path: Vec<TaskId> = ancestors(&self.data, task).map(|t| t.id).collect();
         let under = path.iter().position(|above| *above == open)?;

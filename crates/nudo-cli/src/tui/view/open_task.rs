@@ -25,7 +25,11 @@ pub(in crate::tui) fn draw_detail(
         return;
     };
     let tree = app.detail_tree(task.id);
-    let draft = app.subtask_draft();
+    // The draft, the marks and the highlight are those of the panel with the keys; another
+    // one shows the subtask open to its right.
+    let open = app.detail().task() == Some(id);
+    let draft = app.subtask_draft().filter(|_| open);
+    let opened = (!open).then(|| next_row(app, id)).flatten();
     let detail = DetailPane {
         task,
         stages: app.data().stage_defs(task.project_id),
@@ -34,15 +38,16 @@ pub(in crate::tui) fn draw_detail(
         subtask_counts: (tree.open, tree.total),
         subtasks: tree.rows,
         draft,
-        highlighted: app.detail().item().filter(|_| draft.is_none()),
+        highlighted: app.detail().item_of(id).filter(|_| open && draft.is_none()),
+        opened,
         marked: app.marked().to_vec(),
-        picked: app.detail().picked(),
+        picked: app.detail().picked_of(id),
         refs: app.open_task_refs(task),
         unloaded: detail_deps::unloaded(app, task),
-        reveal: app.detail().reveal(),
+        reveal: open && app.detail().reveal_of(id),
         selection: app.detail_selection(task.id),
         scroll: app.detail_scroll_of(task.id).unwrap_or(0),
-        anchor: app.detail().anchor(),
+        anchor: app.detail().anchor_of(id),
         today: app.today(),
         theme: app.chrome().theme(),
         icons: app.chrome().icons(),
@@ -58,4 +63,10 @@ pub(in crate::tui) fn draw_detail(
     if drawn.nav.is_some() {
         map.nav = drawn.nav;
     }
+}
+
+/// The row of the tree of `id` that shows the task of the panel on its right.
+fn next_row(app: &App, id: TaskId) -> Option<TaskId> {
+    let mut path = app.detail().path().skip_while(|open| *open != id).skip(1);
+    app.detail_row_for(id, path.next()?)
 }

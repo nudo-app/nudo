@@ -38,7 +38,7 @@ impl App {
         else {
             return false;
         };
-        self.highlight_subtask(Some(target));
+        self.choose_item(Some(crate::tui::app::DetailItem::Subtask(target)));
         true
     }
 

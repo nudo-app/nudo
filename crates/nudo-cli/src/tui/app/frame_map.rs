@@ -30,6 +30,8 @@ pub struct FrameMap {
     pub list: Option<ListDrawn>,
     /// What each detail on screen drew, left to right.
     pub details: Vec<DetailDrawn>,
+    /// How many details there is room for beside each other, whatever the frame drew.
+    pub detail_fit: usize,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
     /// The button at the top right of the sidebar's column that hides it.

@@ -65,6 +65,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub draft: Option<&'a Input>,
     /// The subtask, the comment or the link the keys act on.
     pub highlighted: Option<DetailItem>,
+    /// The subtask open in the panel to the right, marked faintly.
+    pub opened: Option<TaskId>,
     /// The subtasks marked to act on together.
     pub marked: Vec<TaskId>,
     /// The option picked for an open question, not sent yet.
@@ -341,6 +343,14 @@ pub(super) fn selected_line(line: Line<'static>, width: usize, theme: Theme) -> 
     selected_line_without_bar(text.lines.remove(0), width, theme)
 }
 
+/// A line of the subtask open in the panel to the right: a faint background, full width.
+pub(super) fn opened_line(line: Line<'static>, width: usize, theme: Theme) -> Line<'static> {
+    let pad = width.saturating_sub(line.width());
+    let mut line = line.style(Style::new().bg(theme.comment_selected()));
+    line.push_span(Span::raw(" ".repeat(pad)));
+    line
+}
+
 /// A line of the highlighted row of the detail table: the selection background (and bold)
 /// padded to the full width, without the bar.
 pub(super) fn selected_line_without_bar(
@@ -390,6 +400,7 @@ mod tests {
                 .collect(),
             draft: None,
             highlighted: None,
+            opened: None,
             marked: Vec::new(),
             picked: None,
             reveal: false,

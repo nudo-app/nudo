@@ -7,7 +7,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::detail::{DetailLine, DetailPane, selected_line};
+use super::detail::{DetailLine, DetailPane, opened_line, selected_line};
 use super::detail_labels::{self, SubtaskPills};
 use super::pills::stage_in;
 use super::row_layout::{ids_width, left_width, row_marks};
@@ -64,6 +64,7 @@ impl DetailPane<'_> {
         let item = Some(DetailItem::Subtask(row.task.id));
         let selected = self.highlighted == item;
         let marked = !selected && self.marked.contains(&row.task.id);
+        let opened = self.opened == Some(row.task.id);
         let shape = RowShape {
             branch,
             width,
@@ -88,6 +89,8 @@ impl DetailPane<'_> {
                     selected_line(line, width, self.theme)
                 } else if marked {
                     marked_line(line, width, self.theme)
+                } else if opened {
+                    opened_line(line, width, self.theme)
                 } else {
                     line
                 };

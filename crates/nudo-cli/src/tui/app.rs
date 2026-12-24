@@ -294,7 +294,7 @@ impl App {
     ) {
         let focus = self.focus;
         let alone = self.detail.alone();
-        let elsewhere = alone && !was_selected && !deep && self.detail.path().count() == 1;
+        let elsewhere = alone && !was_selected && !deep && self.detail.at() == 0;
         let path = self.detail.take_path();
         // Closed first, so that the rows have no detail to move to the next task.
         self.close_detail();
@@ -580,7 +580,7 @@ impl App {
         if self.detail.task().is_none() {
             self.open_detail();
         } else {
-            self.detail.forget_origins();
+            self.forget_hidden_panels();
         }
         if self.detail.task().is_some() {
             self.set_focus(Focus::Detail);
@@ -617,7 +617,12 @@ impl App {
         }
         match self.selected_task().map(|t| t.id) {
             Some(id) if id != open && !self.kept_alone(open) => {
-                self.detail.open(Some(id));
+                // A task already on the way keeps its panel and those before it.
+                if self.detail.cut_behind(id) {
+                    self.detail.listed();
+                } else {
+                    self.detail.open(Some(id));
+                }
             }
             None if self.task(open).is_none() => self.close_detail(),
             _ => {}
