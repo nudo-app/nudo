@@ -31,22 +31,23 @@ use std::time::Instant;
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
+use super::mouse_detail::{
+    let_go_of_the_highlight, press_detail, release, remove_label, select_to,
+};
 use super::{Selected, list, modal, mouse_list};
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
-use crate::tui::app::select::{DetailLines, LinkTo, ListText, Point, Selection, TextPanel};
-use crate::tui::app::{
-    App, ClickTarget, DashboardTab, DetailItem, Focus, Modal, Row, Subtasks, View,
-};
+use crate::tui::app::select::{ListText, TextPanel};
+use crate::tui::app::{App, ClickTarget, DashboardTab, Focus, Modal, Row, Subtasks, View};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::Action;
 
 /// A left press: where it landed on screen, when, and the click before it, which a second
 /// one may be the double of.
 #[derive(Clone, Copy)]
-struct Click {
-    at: Position,
-    now: Instant,
-    last: Option<(Instant, ClickTarget)>,
+pub(super) struct Click {
+    pub at: Position,
+    pub now: Instant,
+    pub last: Option<(Instant, ClickTarget)>,
 }
 
 /// What a click on a header button does: the buttons with a key do what the key does.
@@ -285,54 +286,6 @@ fn press(
     }
 }
 
-/// A press anywhere but on the highlighted comment, dependency or subtask of the open task
-/// takes the highlight off it; one on another comment or subtask then highlights that.
-fn let_go_of_the_highlight(app: &mut App, map: &FrameMap, at: Position) {
-    let under = (map.detail_items()).and_then(|items| items.line_at(at));
-    match app.detail().item() {
-        Some(
-            item @ (DetailItem::Comment(_)
-            | DetailItem::Dependency { .. }
-            | DetailItem::CommentButton),
-        ) if under != Some(item) => {
-            app.highlight_item(None);
-        }
-        // A press on a task link keeps the subtask until the release: if it follows the
-        // link, going back highlights the subtask again; if not, `release` lets go of it.
-        Some(item @ DetailItem::Subtask(_))
-            if under != Some(item) && !on_task_link(app, map, at) =>
-        {
-            app.highlight_subtask(None);
-        }
-        _ => {}
-    }
-}
-
-/// Whether `at` is on a link to a task in the open task's text.
-fn on_task_link(app: &App, map: &FrameMap, at: Position) -> bool {
-    map.detail_text()
-        .and_then(|text| Some((text, text_point(app, text, at)?)))
-        .is_some_and(|(text, point)| matches!(text.link_at(point), Some(LinkTo::Task(_))))
-}
-
-/// Takes the highlight off a subtask of the open task, if one has it.
-fn let_go_of_the_subtask(app: &mut App) {
-    if matches!(app.detail().item(), Some(DetailItem::Subtask(_))) {
-        app.highlight_subtask(None);
-    }
-}
-
-/// A click on a label's pill in the open task takes that label off it, which `u` puts
-/// back. As any click on the open task, it moves the focus there.
-fn remove_label(app: &mut App, map: &FrameMap, at: Position) -> Option<Effect> {
-    let (_, name) = (map.detail.as_ref()?.labels)
-        .iter()
-        .find(|(area, _)| area.contains(at))?;
-    let id = app.detail().task()?;
-    app.enter_open_detail();
-    Some(Effect::set_labels(app, id, Vec::new(), vec![name.clone()]))
-}
-
 /// The button at the top shows the sidebar, as `b` does, or goes back to the list.
 fn press_nav(app: &mut App, nav: Nav) {
     match nav {
@@ -443,89 +396,6 @@ fn marker_at(
     map.list_text().iter().any(|t| on_marker(&t)).then_some(id)
 }
 
-/// A click on the open task at `now`, `last` being the click before it, moves the focus
-/// there. On a subtask it highlights it, as `↑`/`↓` do, and a double click opens it, as
-/// `→` does; a third click starts over. On a comment it highlights it, and on a button of
-/// the comments it does what the button says (`press_button`), without starting a text
-/// selection. On its text, a click that opens nothing marks where a drag would start
-/// selecting, and a double click selects the word under it.
-fn press_detail(app: &mut App, map: &FrameMap, click: Click) -> Option<Effect> {
-    let Click { at, now, last } = click;
-    let task = app.detail().task()?;
-    app.enter_open_detail();
-    let buttons = map.detail.as_ref().map_or(&[][..], |d| &d.buttons);
-    if let Some((_, button)) = buttons.iter().find(|(area, _)| area.contains(at)) {
-        return super::detail::press_button(app, task, *button);
-    }
-    let item = map.detail_items().and_then(|s| s.line_at(at));
-    if let Some(item @ (DetailItem::Comment(_) | DetailItem::Dependency { .. })) = item {
-        app.highlight_clicked(item);
-    }
-    let subtask = match item {
-        Some(DetailItem::Subtask(id)) => Some(id),
-        _ => None,
-    };
-    if let Some(id) = subtask {
-        app.highlight_subtask(Some(id));
-        let target = ClickTarget::Subtask(id);
-        if App::is_double_click(target, now, last) {
-            super::detail::open_highlighted_subtask(app);
-            return None;
-        }
-        app.remember_click(target, now);
-    }
-    let text = map.detail_text();
-    let text = text.filter(|text| text.inner.contains(at))?;
-    let point = detail_point(app, text, at)?;
-    if subtask.is_some() {
-        // The subtask's click stays the one remembered.
-        select_from(app, text, (point, point), false);
-    } else {
-        press_text(app, text, point, click);
-    }
-    None
-}
-
-/// A press at `point` of the open task's text (`at` on screen), at `now` with `last` the
-/// click before it, marks where a drag would start selecting. A double click selects the
-/// word there instead, as a drag over it would, so that letting go copies it; a third
-/// click starts over.
-fn press_text(app: &mut App, text: &DetailLines, point: Point, click: Click) {
-    let Click { at, now, last } = click;
-    let target = ClickTarget::Text {
-        task: text.task,
-        at: point,
-    };
-    // Below the last row, `point` stands for it, but the click is on no text.
-    let on_text = app
-        .detail_scroll()
-        .is_some_and(|scroll| scroll + usize::from(at.y - text.inner.y) == point.row);
-    let word = (on_text && App::is_double_click(target, now, last))
-        .then(|| text.text().word_at(point))
-        .flatten();
-    match word {
-        Some(range) => select_from(app, text, range, true),
-        None => {
-            select_from(app, text, (point, point), false);
-            app.remember_click(target, now);
-        }
-    }
-}
-
-/// Starts a selection of the open task's text from `anchor` to `head` with the button
-/// down; `dragged` when it already covers them.
-fn select_from(app: &mut App, text: &DetailLines, (anchor, head): (Point, Point), dragged: bool) {
-    app.select_text(Selection {
-        panel: TextPanel::Detail,
-        task: text.task,
-        width: text.inner.width,
-        anchor,
-        head,
-        dragged,
-        held: true,
-    });
-}
-
 /// With the help open, a press on the track of its scrollbar holds it, a drag moves it and
 /// letting go releases it. Says whether the event was one of those; anything else
 /// is the popup's, which lets go of a scrollbar held.
@@ -608,118 +478,4 @@ fn scroll_by_thumb(app: &mut App, bar: PanelScroll, row: u16, grab: u16) -> Opti
         ScrollPanel::List => super::load_more_near_the_end(app),
         ScrollPanel::Sidebar | ScrollPanel::Detail | ScrollPanel::Popup => None,
     }
-}
-
-/// Dragging with the button down after a press on the open task's text selects up to the
-/// pointer.
-fn select_to(app: &mut App, text: Option<&DetailLines>, at: Position) {
-    let Some(text) = text else {
-        return;
-    };
-    let selected = app.text_selection();
-    let Some(selection) =
-        selected.filter(|s| s.held && s.panel == TextPanel::Detail && s.task == text.task)
-    else {
-        return;
-    };
-    if let Some(head) = detail_point(app, text, at) {
-        app.select_text(Selection {
-            head,
-            dragged: true,
-            ..selection
-        });
-    }
-}
-
-/// Letting go of the button at `at`, with `modifiers` held, ends the selection. Text
-/// dragged over stays on screen and is copied, with a notice in the footer; a click alone
-/// selects nothing, and follows the link under it, if any. A web, mail or file link only
-/// opens with no modifier held: with one, the click is the terminal's, which opens the
-/// link itself. A subtask kept highlighted by a press on a task link is let go of unless
-/// the release follows that link.
-fn release(app: &mut App, map: &FrameMap, at: Position, modifiers: KeyModifiers) -> Option<Effect> {
-    let selection = app.text_selection().filter(|s| s.held);
-    app.clear_text_selection();
-    let selection = selection?;
-    if selection.panel == TextPanel::List {
-        mouse_list::release_in_list(app, map, selection);
-        return None;
-    }
-    let text = map.detail_text().filter(|t| t.task == selection.task)?;
-    // The press kept the highlighted subtask only because it was on a task link; unless
-    // the release follows that link, the subtask lets go now.
-    let anchored_on_task = matches!(text.link_at(selection.anchor), Some(LinkTo::Task(_)));
-    if !selection.dragged {
-        let link = link_under(app, text, at, selection.anchor);
-        if anchored_on_task && !matches!(link, Some(LinkTo::Task(_))) {
-            let_go_of_the_subtask(app);
-        }
-        return match link? {
-            LinkTo::Task(id) => app.follow_link(id),
-            LinkTo::Url(url) => {
-                if modifiers.is_empty() {
-                    app.open_link(url);
-                }
-                None
-            }
-        };
-    }
-    if anchored_on_task {
-        let_go_of_the_subtask(app);
-    }
-    let (start, end) = selection.range();
-    let copied = text.text().copy(start, end);
-    if copied.is_empty() {
-        return None;
-    }
-    app.select_text(Selection {
-        held: false,
-        ..selection
-    });
-    app.copy_to_clipboard(copied);
-    app.set_status(fl!("tui-copied"), false);
-    None
-}
-
-/// Where the link at `at` in the open task's text leads, if `at` is the cell the button
-/// went down on (`anchor`). Off the text, below its last row, there is none.
-fn link_under(app: &App, text: &DetailLines, at: Position, anchor: Point) -> Option<LinkTo> {
-    let point = text_point(app, text, at).filter(|point| *point == anchor)?;
-    text.link_at(point).cloned()
-}
-
-/// The cell of the open task's text at `at`, if that is on the text.
-fn text_point(app: &App, text: &DetailLines, at: Position) -> Option<Point> {
-    if !text.inner.contains(at) {
-        return None;
-    }
-    Some(Point {
-        row: app.detail_scroll()? + usize::from(at.y - text.inner.y),
-        col: usize::from(at.x - text.inner.x),
-    })
-}
-
-/// The cell of the detail's text under the pointer. Past the top or the bottom of
-/// the detail it scrolls a row that way, and stands for the start or the end of the
-/// row that comes into view, so that dragging out of the detail keeps selecting.
-fn detail_point(app: &mut App, text: &DetailLines, at: Position) -> Option<Point> {
-    let mut scroll = app.detail_scroll()?;
-    let inner = text.inner;
-    if inner.is_empty() {
-        return None;
-    }
-    let bottom = inner.bottom() - 1;
-    let (y, col) = if at.y < inner.y {
-        scroll = scroll.saturating_sub(1);
-        (inner.y, 0)
-    } else if at.y > bottom {
-        scroll = (scroll + 1).min(text.last);
-        (bottom, usize::MAX)
-    } else {
-        let x = at.x.clamp(inner.x, inner.right() - 1);
-        (at.y, usize::from(x - inner.x))
-    };
-    app.set_detail_scroll(scroll);
-    let row = (scroll + usize::from(y - inner.y)).min(text.lines.len().saturating_sub(1));
-    Some(Point { row, col })
 }

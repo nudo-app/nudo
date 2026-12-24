@@ -32,6 +32,7 @@ mod list;
 mod marked;
 mod modal;
 mod mouse;
+mod mouse_detail;
 mod mouse_list;
 mod sidebar;
 
