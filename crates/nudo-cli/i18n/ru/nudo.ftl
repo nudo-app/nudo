@@ -793,7 +793,6 @@ tui-picker-theme-hint = enter выбрать · esc вернуть
 tui-picker-theme-note = ◐ тёмная · ◑ светлая · без значка: как терминал
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = Без родительской задачи
-tui-picker-has-subtasks = Есть подзадачи, поэтому её нельзя поместить в другую задачу
 tui-picker-parent = Под: { $title }
 tui-picker-project = Проект: { $name }
 tui-picker-depend-title = «{ $title }» зависит от

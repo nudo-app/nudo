@@ -2528,20 +2528,15 @@ fn deleting_a_subtask_goes_after_its_move() {
     );
 
     w.write_and_reload_done();
-    assert_eq!(
-        *w.f.app.modal(),
-        Modal::Confirm(asking_task(w.f.child, "a subtask", 0, 0))
-    );
-    w.press(KeyCode::Char('y'));
-    let deleted: Vec<TaskId> = w
+    let asked: Vec<TaskId> = w
         .effects()
         .into_iter()
         .filter_map(|effect| match effect {
-            Effect::Delete(id) => Some(id),
+            Effect::AskDeleteTask { id, .. } => Some(id),
             _ => None,
         })
         .collect();
-    assert_eq!(deleted, [w.f.child]);
+    assert_eq!(asked, [w.f.child]);
 }
 
 /// A session with a task that has an open and a completed subtask, the task selected.

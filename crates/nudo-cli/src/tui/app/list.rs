@@ -10,7 +10,7 @@
 //! `App::rows_changed` takes, to keep the open task on the selection. A debug build checks,
 //! whenever the view or a test reads the rows (`App::rows`), that they match a fresh build.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use chrono::{Local, NaiveDate};
@@ -19,7 +19,7 @@ use nudo_core::model::{ProjectId, StageDef, StageId, Task, TaskId};
 use super::data::{Data, RowsStale};
 use super::label_filter::LabelFilter;
 use super::select::Point;
-use super::{CompletedFilter, View};
+use super::{CompletedFilter, View, tree};
 pub use draft::DraftRow;
 
 mod build;
@@ -88,6 +88,13 @@ pub enum Subtasks {
     Shown,
     /// Folded away (`⏵`).
     Folded,
+    /// Too deep to be rows: how many of them are open, and whether one is overdue or
+    /// needs input (`+3⁇`).
+    Below {
+        open: usize,
+        overdue: bool,
+        waiting: bool,
+    },
 }
 
 impl Row {
@@ -154,6 +161,8 @@ pub struct ListView {
     rows: Vec<Row>,
     /// The section of every row when it is the only one, which then has no header.
     lone: Option<SectionKey>,
+    /// The tasks too deep for a row, each with the row that stands for it.
+    below: HashMap<TaskId, TaskId>,
     selected: usize,
     /// The list shows no selection: the open task was deleted, and nothing took its place
     /// on purpose. `selected` still tracks the row, so the next move starts from there.
@@ -178,6 +187,7 @@ impl ListView {
             today,
             rows: Vec::new(),
             lone: None,
+            below: HashMap::new(),
             selected: 0,
             unselected: false,
             last_click: None,
@@ -240,7 +250,7 @@ impl ListView {
     /// changed what they are built from without rebuilding them.
     pub(super) fn check_rows(&self, data: &Data) {
         debug_assert!(
-            self.rows == self.build_rows(data).0,
+            self.rows == self.build_rows(data).rows,
             "the rows of the list are stale: whatever changed what they are built from must \
              rebuild them (see the docs of app/list.rs)"
         );
@@ -282,13 +292,11 @@ impl ListView {
         self.refresh(data)
     }
 
-    /// Folds or unfolds the subtasks of a task. A subtask selected under it hands the
+    /// Folds or unfolds the subtasks of a task. A task selected under it hands the
     /// selection to the task first, so that it does not move to whatever row follows.
     pub(super) fn toggle_subtasks(&mut self, id: TaskId, data: &Data) -> RowsChanged {
-        let child = |t: &TaskId| data.task(*t).is_some_and(|t| t.parent_id == Some(id));
-        let under = |r: &Row| matches!(r, Row::Task { id: t, depth: 1.., .. } if child(t));
-        if self.rows.get(self.selected).is_some_and(under)
-            && let Some(i) = self.position_of(id)
+        if let Some(i) = self.position_of(id)
+            && self.is_under_row(self.selected, i)
         {
             self.select_row(i);
         }
@@ -296,6 +304,24 @@ impl ListView {
             self.folded.insert(id);
         }
         self.refresh(data)
+    }
+
+    /// Whether the task of row `i` is in the tree under the one of row `above`.
+    fn is_under_row(&self, i: usize, above: usize) -> bool {
+        let depth = |row: &Row| match row {
+            Row::Task { depth, .. } => Some(*depth),
+            Row::Section { .. } => None,
+        };
+        let Some(top) = self.rows.get(above).and_then(depth) else {
+            return false;
+        };
+        let between = self.rows.get(above + 1..=i).unwrap_or_default();
+        !between.is_empty() && between.iter().all(|r| depth(r).is_some_and(|d| d > top))
+    }
+
+    /// The row that stands for a task too deep to have one of its own.
+    pub(in crate::tui) fn below(&self, id: TaskId) -> Option<TaskId> {
+        self.below.get(&id).copied()
     }
 
     /// Unfolds the subtasks of a task, if they are folded. Returns the rebuilt rows when it
@@ -330,15 +356,22 @@ impl ListView {
     fn refresh(&mut self, data: &Data) -> RowsChanged {
         let selected = self.rows.get(self.selected).cloned();
         self.set_stage_order(data);
-        let (rows, lone) = self.build_rows(data);
-        let old = std::mem::replace(&mut self.rows, rows);
-        self.lone = lone;
+        let built = self.build_rows(data);
+        let old = std::mem::replace(&mut self.rows, built.rows);
+        self.lone = built.lone;
+        self.below = built.below;
         self.prune_marked(data);
         let at = |row: &Row| self.rows.iter().position(|r| r.same(row));
+        // A task that went too deep for a row hands the selection to the one standing for
+        // it.
+        let stands_for = |row: &Row| match row {
+            Row::Task { id, .. } => self.position_of(self.below(*id)?),
+            Row::Section { .. } => None,
+        };
         // Gone, the selection goes to the next task that is still there: with the header
         // of a lone section gone too, the row it held can be another one.
         let found = selected.as_ref().and_then(|row| {
-            at(row).or_else(|| {
+            at(row).or_else(|| stands_for(row)).or_else(|| {
                 old.get(self.selected + 1..)?
                     .iter()
                     .filter(|r| matches!(r, Row::Task { .. }))
@@ -384,20 +417,32 @@ impl ListView {
             .unwrap_or(0);
     }
 
-    /// Moves the selection to a task, if the view shows it, unfolding its parent if the
-    /// task is folded away under it. Returns the rebuilt rows when it unfolded one.
+    /// Moves the selection to a task, if the view shows it, unfolding the tasks above it
+    /// that hide it; to the row that stands for it when it is too deep for one. Returns the
+    /// rebuilt rows when it unfolded any.
     pub(super) fn select_task(&mut self, id: TaskId, data: &Data) -> Option<RowsChanged> {
-        let mut rows = None;
-        if self.position_of(id).is_none()
-            && let Some(parent) = data.task(id).and_then(|t| t.parent_id)
-            && self.folded.contains(&parent)
-            && self.shows(parent)
-        {
-            self.folded.remove(&parent);
-            rows = Some(self.refresh(data));
-        }
-        if let Some(i) = self.position_of(id) {
+        let rows = self.unfold_above(id, data);
+        let row = self.position_of(id);
+        if let Some(i) = row.or_else(|| self.position_of(self.below(id)?)) {
             self.select_row(i);
+        }
+        rows
+    }
+
+    /// Unfolds what hides a task, from the outside in.
+    fn unfold_above(&mut self, id: TaskId, data: &Data) -> Option<RowsChanged> {
+        if self.position_of(id).is_some() {
+            return None;
+        }
+        let task = data.task(id)?;
+        let above: Vec<TaskId> = tree::ancestors(data, task).map(|t| t.id).collect();
+        let mut rows = None;
+        for above in above.into_iter().rev() {
+            let folded = |r: &Row| matches!(r, Row::Task { id, subtasks: Subtasks::Folded, .. } if *id == above);
+            if self.rows.iter().any(folded) {
+                self.folded.remove(&above);
+                rows = Some(self.refresh(data));
+            }
         }
         rows
     }
@@ -698,9 +743,10 @@ mod tests {
                     "  ".repeat((*depth).into()),
                     data.task(*id).unwrap().title,
                     match subtasks {
-                        Subtasks::None => "",
-                        Subtasks::Shown => " ⏷",
-                        Subtasks::Folded => " ⏵",
+                        Subtasks::None => String::new(),
+                        Subtasks::Shown => " ⏷".to_owned(),
+                        Subtasks::Folded => " ⏵".to_owned(),
+                        Subtasks::Below { open, .. } => format!(" +{open}"),
                     }
                 ),
             })

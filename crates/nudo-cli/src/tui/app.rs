@@ -68,6 +68,7 @@ mod task_index;
 /// Stand-ins for the state set outside key handling, for the tests to reach it.
 #[cfg(test)]
 mod testing;
+mod tree;
 mod update_notice;
 mod views;
 
@@ -517,25 +518,6 @@ impl App {
         self.data.subtasks(id)
     }
 
-    /// The open top-level tasks of the project of `task`, in manual order, that `task` can
-    /// become a subtask of: not itself and not the one it is under already.
-    pub fn parent_candidates(&self, task: &Task) -> Vec<&Task> {
-        let mut parents: Vec<&Task> = self
-            .data
-            .tasks()
-            .iter()
-            .filter(|t| {
-                t.project_id == task.project_id
-                    && t.parent_id.is_none()
-                    && !t.is_completed()
-                    && t.id != task.id
-                    && Some(t.id) != task.parent_id
-            })
-            .collect();
-        parents.sort_by(|a, b| a.position.total_cmp(&b.position));
-        parents
-    }
-
     /// The task shown in the detail panel.
     pub fn open_task(&self) -> Option<&Task> {
         self.task(self.detail.task()?)
@@ -617,6 +599,10 @@ impl App {
         if self.detail.alone() && self.list.shows(open) {
             self.detail.listed();
             self.select_task(open);
+        }
+        // One that went too deep for a row stays open while the keys are on it.
+        if self.focus == Focus::Detail && self.list.below(open).is_some() {
+            self.detail.unlisted();
         }
         match self.selected_task().map(|t| t.id) {
             Some(id) if id != open && !self.kept_alone(open) => {

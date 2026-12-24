@@ -50,16 +50,4 @@ impl Grouped<'_> {
             }
         }
     }
-
-    pub(super) fn subtasks(&self, id: TaskId) -> impl Iterator<Item = &Task> {
-        self.children.get(&id).into_iter().flatten().copied()
-    }
-
-    /// How many rows `tasks` of a section take with their subtasks.
-    pub(super) fn count(&self, tasks: &[&Task]) -> usize {
-        tasks
-            .iter()
-            .map(|t| 1 + self.children.get(&t.id).map_or(0, Vec::len))
-            .sum()
-    }
 }

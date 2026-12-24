@@ -364,7 +364,7 @@ fn m_with_a_range_offers_only_the_common_destinations() {
 }
 
 #[test]
-fn m_with_a_range_of_subtasks_offers_no_project_and_one_with_subtasks_no_parent() {
+fn m_with_a_range_offers_no_project_to_subtasks_and_nothing_under_itself() {
     let mut f = fixture();
     let n = f.nudo;
     let (p, q, r) = (
@@ -384,22 +384,16 @@ fn m_with_a_range_of_subtasks_offers_no_project_and_one_with_subtasks_no_parent(
     assert_eq!(pick(&mut f), ["No parent task", "Under: q", "Under: r"]);
     f.app.handle_key(key(KeyCode::Esc));
 
-    // A range with a task that has subtasks goes to a project, not under a task.
+    // A range with a task that has subtasks can go under any task but its own.
     select(&mut f.app, p.id);
     f.app.handle_key(key(KeyCode::Char('x')));
     select(&mut f.app, p.id);
     shift_down(&mut f.app);
     assert_eq!(f.app.marked(), [p.id, q.id]);
-    assert_eq!(pick(&mut f), ["Project: Inbox", "Project: other"]);
-    match f.app.modal() {
-        Modal::Pick(picker) => {
-            assert_eq!(
-                picker.note(),
-                Some("Has subtasks, so it cannot go under another task")
-            );
-        }
-        _ => unreachable!(),
-    }
+    assert_eq!(
+        pick(&mut f),
+        ["Under: r", "Project: Inbox", "Project: other"]
+    );
 }
 
 #[test]
@@ -801,12 +795,12 @@ fn delete_on_marked_subtasks_asks_once_with_the_count() {
     shift_down(&mut f.app);
     assert_eq!(f.app.marked(), [s1, s2]);
 
-    // A subtask has none of its own, so there is nothing to count: it asks at once.
-    assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
+    // Subtasks can have their own: they are counted first, like any task.
     assert_eq!(
-        *f.app.modal(),
-        Modal::Confirm(delete_question::tasks(vec![s1, s2], 0, 0))
+        f.app.handle_key(key(KeyCode::Delete)),
+        Some(Effect::AskDeleteTasks { ids: vec![s1, s2] })
     );
+    f.app.ask(delete_question::tasks(vec![s1, s2], 0, 0));
     // The range waits for the answer, and goes with a yes.
     assert_eq!(f.app.marked(), [s1, s2]);
     assert_eq!(
@@ -821,8 +815,11 @@ fn a_no_keeps_the_range_and_deletes_nothing() {
     let (mut f, [s1, s2, _]) = unfolded_subtasks();
     select(&mut f.app, s1);
     shift_down(&mut f.app);
-    f.app.handle_key(key(KeyCode::Backspace));
-    assert!(matches!(f.app.modal(), Modal::Confirm(_)));
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Backspace)),
+        Some(Effect::AskDeleteTasks { ids: vec![s1, s2] })
+    );
+    f.app.ask(delete_question::tasks(vec![s1, s2], 0, 0));
     assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
     assert_eq!(*f.app.modal(), Modal::None);
     assert_eq!(f.app.marked(), [s1, s2]);
@@ -979,11 +976,13 @@ fn delete_on_a_range_marked_in_the_detail_asks_once() {
     let (mut f, _, [one, two, _, _]) = with_subtasks();
     shift_down(&mut f.app);
     assert_eq!(f.app.marked(), [one, two]);
-    assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
     assert_eq!(
-        *f.app.modal(),
-        Modal::Confirm(delete_question::tasks(vec![one, two], 0, 0))
+        f.app.handle_key(key(KeyCode::Delete)),
+        Some(Effect::AskDeleteTasks {
+            ids: vec![one, two]
+        })
     );
+    f.app.ask(delete_question::tasks(vec![one, two], 0, 0));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('y'))),
         Some(Effect::DeleteMany(vec![one, two]))

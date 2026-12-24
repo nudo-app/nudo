@@ -424,7 +424,12 @@ fn marker_at(
     at: Position,
     i: usize,
 ) -> Option<nudo_core::model::TaskId> {
-    let Row::Task { id, subtasks, .. } = app.rows()[i] else {
+    let Row::Task {
+        id,
+        subtasks: Subtasks::Shown | Subtasks::Folded,
+        ..
+    } = app.rows()[i]
+    else {
         return None;
     };
     // The gap above a task belongs to it, so the first line is where its title starts.
@@ -435,7 +440,7 @@ fn marker_at(
             && inner.y == at.y
             && inner.right().saturating_sub(at.x) <= MARKER_COLUMNS
     };
-    (subtasks != Subtasks::None && map.list_text().iter().any(|t| on_marker(&t))).then_some(id)
+    map.list_text().iter().any(|t| on_marker(&t)).then_some(id)
 }
 
 /// A click on the open task at `now`, `last` being the click before it, moves the focus

@@ -199,18 +199,20 @@ impl<'a> TaskList<'a> {
     fn laid_out(&self, area: Rect) -> Laid<'a> {
         let lay = |area: Rect| {
             let mut rows = ListRows::new(self.context, area.width as usize);
-            let (mut items, mut selected) = rows.items(self.rows, self.selected);
+            let new = self.draft.as_ref().filter(|draft| draft.editing.is_none());
+            let (branches, drafted) =
+                Branch::all(self.rows, new.map(|draft| (draft.slot, draft.depth)));
+            let (mut items, mut selected) = rows.items(self.rows, &branches, self.selected);
             let draft = self.draft.as_ref().and_then(|draft| {
                 let height = area.height as usize;
                 let placed = if draft.editing.is_some() {
-                    let branch = self.branch(draft.slot);
-                    add_row::replace(draft, (&rows, self.rows), &mut items, (branch, height))
+                    add_row::replace(draft, (&rows, self.rows), &mut items, height)
                 } else {
                     Some(add_row::insert(
                         draft,
                         (&rows, self.rows),
                         &mut items,
-                        height,
+                        (drafted, height),
                     ))
                 };
                 placed.map(|(layout, at)| {
@@ -411,15 +413,6 @@ impl<'a> TaskList<'a> {
         }
     }
 
-    /// The branch of row `i`, which is a fork and not the last when a sibling's draft comes
-    /// right after it.
-    fn branch(&self, i: usize) -> Branch {
-        match (Branch::of(self.rows, i), &self.draft) {
-            (Branch::Last, Some(draft)) if draft.depth == 1 && draft.slot == i + 1 => Branch::Fork,
-            (branch, _) => branch,
-        }
-    }
-
     /// The text of an item on screen and its style.
     /// A blank item between rows next to a coloured task takes half of it (`list_gaps`).
     fn item_text(
@@ -439,7 +432,7 @@ impl<'a> TaskList<'a> {
         let row = &self.rows[i];
         let selected = self.show_selection && self.selected == i;
         let (mut text, title) =
-            row_text_and_title(rows, row, item.section, (selected, self.branch(i)));
+            row_text_and_title(rows, row, item.section, (selected, item.branch));
         // A marked row has the bar too, and the background alone.
         if !selected && self.marked_tint(i).is_some() {
             text = with_selection_bar(text, theme);

@@ -715,7 +715,6 @@ tui-picker-theme-hint = enter で設定 · esc で戻す
 tui-picker-theme-note = ◐ ダーク · ◑ ライト · 印なし：ターミナルに従う
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = 親タスクなし
-tui-picker-has-subtasks = サブタスクがあるため、他のタスクの下には移動できません
 tui-picker-parent = 配下：{ $title }
 tui-picker-project = プロジェクト：{ $name }
 tui-picker-depend-title = 「{ $title }」の依存先

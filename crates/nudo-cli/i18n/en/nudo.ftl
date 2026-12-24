@@ -1430,8 +1430,6 @@ tui-picker-theme-hint = enter set · esc restore
 tui-picker-theme-note = ◐ dark · ◑ light · no mark: follows the terminal
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = No parent task
-# Row of the move picker, disabled: the task has subtasks, so it cannot go under another task.
-tui-picker-has-subtasks = Has subtasks, so it cannot go under another task
 # Row of the move picker: the task `$title` that the moved task goes under.
 tui-picker-parent = Under: { $title }
 # Row of the move picker: the project `$name` the task moves to.

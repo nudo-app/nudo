@@ -11,6 +11,7 @@ use ratatui::widgets::{Paragraph, Widget};
 
 use super::list::TaskList;
 use super::row_layout::ListItem;
+use super::task_tree::{columns, lines_from};
 use crate::tui::app::Row;
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::Theme;
@@ -86,7 +87,8 @@ impl TaskList<'_> {
         width: usize,
     ) -> Option<Line<'static>> {
         let halves = self.halves(items, k)?;
-        Some(half_line(width, halves, items[k].trunk, self.context.theme))
+        let rails = items[k].branch.gap();
+        Some(half_line(width, halves, rails, self.context.theme))
     }
 
     /// The half line the last task takes of the line below it, which no item holds: the
@@ -106,11 +108,11 @@ impl TaskList<'_> {
             return None;
         }
         let tint = self.tint(items.last()?.row?)?;
-        // Never carries the trunk: the last row cannot be a fork or a trunk.
+        // No line of the tree goes on below the last row.
         let line = half_line(
             area.width as usize,
             (Some(tint), None),
-            false,
+            0,
             self.context.theme,
         );
         let rect = Rect {
@@ -123,25 +125,18 @@ impl TaskList<'_> {
     }
 }
 
-/// A blank line between rows that no task colours: the line of the tree when it goes through
+/// A blank line between rows that no task colours: the lines of the tree that go through
 /// it, and the rule between two siblings.
 pub(super) fn blank_line(item: &ListItem, width: usize, theme: Theme) -> Line<'static> {
-    // The line of the tree in the third column, when it goes through the gap.
-    let mut spans = Vec::new();
-    if item.trunk {
-        spans.push(Span::raw("  "));
-        spans.push(Span::styled("│", theme.dim()));
-    }
+    let rails = item.branch.gap();
+    let branch = item.branch.through_gap();
+    // Up to the rule, or to the last line of the tree.
+    let end = columns(rails, width).last().map_or(0, |column| column + 1);
+    let mut spans = lines_from(0, item.rule.unwrap_or(end), branch, theme.dim());
     // To one column short of the end, like the titles.
     if let Some(start) = item.rule {
-        let width = width.saturating_sub(start + 1);
-        let drawn = if item.trunk { 3 } else { 0 };
         spans.push(Span::styled(
-            format!(
-                "{}{}",
-                " ".repeat(start.saturating_sub(drawn)),
-                "╌".repeat(width)
-            ),
+            "╌".repeat(width.saturating_sub(start + 1)),
             Style::new().fg(theme.separator()),
         ));
     }
@@ -151,21 +146,21 @@ pub(super) fn blank_line(item: &ListItem, width: usize, theme: Theme) -> Line<'s
 /// A line of which the task above takes the upper half and the one below the lower, in
 /// their colours and without the bar. In the first column the selection takes only the
 /// bar's right half, so the background never reaches past the bar. Where the gap carries
-/// the trunk of a subtask tree (`trunk`), the line goes through the third column in the
-/// dim colour over the normal background, so the band has a notch there.
-fn half_line(width: usize, halves: Halves, trunk: bool, theme: Theme) -> Line<'static> {
+/// lines of a subtask tree (`rails`), they go through their columns in the dim colour over
+/// the normal background, so the band has a notch there.
+fn half_line(width: usize, halves: Halves, rails: u8, theme: Theme) -> Line<'static> {
     let first = first_cell(halves, theme);
     let (symbol, style) = cell(halves);
     let rest = |n: usize| Span::styled(symbol.repeat(n), style);
-    if !(trunk && width > 3) {
-        return Line::from(vec![first, rest(width.saturating_sub(1))]);
+    let mut spans = vec![first];
+    let mut at = 1;
+    for column in columns(rails, width) {
+        spans.push(rest(column - at));
+        spans.push(Span::styled("│", theme.dim()));
+        at = column + 1;
     }
-    Line::from(vec![
-        first,
-        rest(1),
-        Span::styled("│", theme.dim()),
-        rest(width - 3),
-    ])
+    spans.push(rest(width.saturating_sub(at)));
+    Line::from(spans)
 }
 
 /// The half block and style of a cell that takes the whole width of its halves.
@@ -334,7 +329,7 @@ mod tests {
             bar: false,
         };
         let theme = Theme::default();
-        let line = half_line(20, (None, Some(lit)), true, theme);
+        let line = half_line(20, (None, Some(lit)), 1, theme);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
         assert_eq!(text, format!("{}│{}", "▄".repeat(2), "▄".repeat(17)));
         assert_eq!(line.spans[2].style.fg, Some(theme.dim_color()));

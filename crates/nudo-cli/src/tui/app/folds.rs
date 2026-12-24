@@ -11,10 +11,9 @@ impl App {
         self.rows_changed(rows);
     }
 
-    /// Folds or unfolds the subtasks of a task; nothing when it has none in the list, as a
-    /// subtask.
+    /// Folds or unfolds the subtasks of a task; nothing when its row has none to fold.
     pub(in crate::tui) fn toggle_subtasks(&mut self, task: TaskId) {
-        let parent = |r: &Row| matches!(r, Row::Task { id: t, subtasks, .. } if *t == task && *subtasks != Subtasks::None);
+        let parent = |r: &Row| matches!(r, Row::Task { id: t, subtasks: Subtasks::Shown | Subtasks::Folded, .. } if *t == task);
         if self.list.rows().iter().any(parent) {
             let rows = self.list.toggle_subtasks(task, &self.data);
             self.rows_changed(rows);

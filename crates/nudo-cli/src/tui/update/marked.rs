@@ -5,7 +5,6 @@
 
 use nudo_core::model::{StageId, Task, TaskId};
 
-use super::delete_question;
 use super::list::picker_targets;
 use crate::tui::app::{App, Modal};
 use crate::tui::components::picker::{Destination, Picker, Purpose};
@@ -13,11 +12,11 @@ use crate::tui::shared::effect::{Effect, MoveTo};
 
 /// `m` with a range: opens the popup that chooses where the tasks go together, which lists
 /// only the places all of them can go: out of their parent (subtasks), the tasks they can go
-/// under (none when any has subtasks itself, as only one level is supported) and the other
-/// projects (top-level tasks only: the server does not move a subtask to another project).
+/// under and the other projects (top-level tasks only: the server does not move a subtask to
+/// another project).
 pub(super) fn start_move(app: &mut App) {
-    let tasks: Vec<Task> = (app.marked().iter())
-        .filter_map(|id| app.task(*id).cloned())
+    let tasks: Vec<&Task> = (app.marked().iter())
+        .filter_map(|id| app.task(*id))
         .collect();
     let Some(first) = tasks.first() else {
         return;
@@ -27,16 +26,11 @@ pub(super) fn start_move(app: &mut App) {
     if first.parent_id.is_some() {
         targets.push((Destination::TopLevel, fl!("tui-picker-no-parent")));
     }
-    let has_subtasks = tasks.iter().any(|task| !app.subtasks(task.id).is_empty());
-    if !has_subtasks {
-        // They are siblings: the candidates of one are those of all, but for the range.
-        targets.extend(
-            app.parent_candidates(first)
-                .into_iter()
-                .filter(|parent| !ids.contains(&parent.id))
-                .map(|t| (Destination::Parent(t.id), t.title.clone())),
-        );
-    }
+    targets.extend(
+        app.parent_candidates(&tasks)
+            .into_iter()
+            .map(|(id, label)| (Destination::Parent(id), label)),
+    );
     if first.parent_id.is_none() {
         targets.extend(
             picker_targets(app, |id| id != first.project_id)
@@ -45,19 +39,10 @@ pub(super) fn start_move(app: &mut App) {
         );
     }
     if targets.is_empty() {
-        let why = if has_subtasks {
-            fl!("tui-picker-has-subtasks")
-        } else {
-            fl!("tui-error-no-move-target")
-        };
-        app.set_status(why, true);
+        app.set_status(fl!("tui-error-no-move-target"), true);
         return;
     }
-    let mut picker = Picker::new(Purpose::MoveMany { ids }, targets);
-    if has_subtasks {
-        picker = picker.with_note(fl!("tui-picker-has-subtasks"));
-    }
-    app.open(Modal::Pick(picker));
+    app.open(Modal::Pick(Picker::new(Purpose::MoveMany { ids }, targets)));
 }
 
 /// The destination chosen for the range: moves its tasks there, in list order, and forgets
@@ -84,18 +69,12 @@ pub(super) fn move_many(app: &mut App, ids: &[TaskId], target: Destination) -> O
     Some(Effect::MoveMany { tasks, to })
 }
 
-/// `del` with a range: one question for all of them. Subtasks have none of their own, so it
-/// is asked at once; top-level tasks are counted on the server first, for what goes with
-/// them. Once deleted, `u` brings them all back.
-pub(super) fn delete(app: &mut App) -> Option<Effect> {
-    let tasks: Vec<&Task> = app.marked().iter().filter_map(|id| app.task(*id)).collect();
-    let ids: Vec<TaskId> = tasks.iter().map(|task| task.id).collect();
-    // They are siblings: all subtasks or all top-level.
-    if tasks.first()?.parent_id.is_some() {
-        app.ask(delete_question::tasks(ids, 0, 0));
-        return None;
+/// `del` with a range: one question for all of them, once the server has counted what goes
+/// with them. Once deleted, `u` brings them all back.
+pub(super) fn delete(app: &App) -> Effect {
+    Effect::AskDeleteTasks {
+        ids: app.marked().to_vec(),
     }
-    Some(Effect::AskDeleteTasks { ids })
 }
 
 /// `l` with a range: asks for the labels of the project the tasks are in, to choose theirs

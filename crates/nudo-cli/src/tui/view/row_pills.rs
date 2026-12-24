@@ -1,5 +1,8 @@
-//! The pills of a task row: its stage, due date, blocked state and labels, and the
-//! project before its title. `row_layout` measures the row with them.
+//! What a task row carries besides its title: the pills of its stage, due date, blocked
+//! state and labels, the project before its title, and the marker at the end of its first
+//! line. `row_layout` measures the row with them.
+
+use std::borrow::Cow;
 
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::model::{ProjectId, Task};
@@ -8,10 +11,38 @@ use unicode_width::UnicodeWidthStr;
 use super::pills::{
     Pill, due_label, due_text, label_pills, stage_pill_of, stage_to_show, waiting_pill,
 };
-use super::row_layout::{ListRows, PROJECT_SEPARATOR, RowContext, pill_room, title_left};
-use crate::tui::app::SectionKey;
+use super::row_layout::{
+    ListRows, MARKER_ROOM, PROJECT_SEPARATOR, RowContext, pill_room, title_left,
+};
+use crate::tui::app::{SectionKey, Subtasks};
 use crate::tui::shared::pill;
 use crate::tui::shared::text::truncate;
+use crate::tui::view::icons;
+use crate::tui::view::task_row::{SUBTASKS_FOLDED, SUBTASKS_SHOWN};
+
+/// The marker of a task row: whether its subtasks show or are folded, or how many open ones
+/// are too deep to show (`+3`, with the mark of open questions when one needs input).
+pub(super) fn marker_text(subtasks: Subtasks, icons: bool) -> Cow<'static, str> {
+    match subtasks {
+        Subtasks::None => Cow::Borrowed(""),
+        Subtasks::Shown => Cow::Borrowed(SUBTASKS_SHOWN),
+        Subtasks::Folded => Cow::Borrowed(SUBTASKS_FOLDED),
+        Subtasks::Below { open, waiting, .. } => {
+            let mark = match (waiting, icons) {
+                (false, _) => "",
+                (true, false) => crate::marks::QUESTIONS,
+                (true, true) => icons::QUESTION,
+            };
+            Cow::Owned(format!("+{open}{}", mark.trim()))
+        }
+    }
+}
+
+/// The columns at the end of the row for its `marker`: the marker and a free column after
+/// it, and never fewer than [`MARKER_ROOM`].
+pub(super) fn marker_room(marker: &str) -> usize {
+    MARKER_ROOM.max(marker.width() + 1)
+}
 
 impl ListRows<'_> {
     fn due(&mut self, due: NaiveDate, time: Option<NaiveTime>) -> Pill {
@@ -62,13 +93,13 @@ impl ListRows<'_> {
     /// The project of a top-level task in mixed views, as bare text before its title,
     /// with [`PROJECT_SEPARATOR`] between them, in the dim colour; a name wider than half
     /// the row is cut.
-    pub(super) fn project_pill(&mut self, task: &Task, depth: u8) -> Option<Pill> {
+    pub(super) fn project_pill(&mut self, task: &Task, depth: u8, width: usize) -> Option<Pill> {
         let RowContext { theme, global, .. } = self.context;
         if !global || depth != 0 {
             return None;
         }
         // A long name takes at most half the row, so the title keeps room beside it.
-        let half = pill_room(self.task_width(), title_left(depth, self.context.ids)) / 2;
+        let half = pill_room(width, title_left(depth, self.context.ids)) / 2;
         let name = truncate(
             &self.project(task.project_id),
             half.saturating_sub(2).max(1),
@@ -87,7 +118,7 @@ impl ListRows<'_> {
     }
 
     /// The pills of a task, below its title or, in the comfortable density, on its line
-    /// when they all fit (see [`ListRows::pills_inline`]), in this order: the stage pill (see
+    /// when they all fit, in this order: the stage pill (see
     /// [`stage_to_show`]); the due pill (see [`ListRows::due_pill`]); the pill of a blocked
     /// task; then its [labels](label_pills). The project goes before the title instead (see
     /// [`ListRows::project_pill`]). A pill always shows whole, except one wider than the whole row,
@@ -96,7 +127,7 @@ impl ListRows<'_> {
         &mut self,
         task: &Task,
         section: Option<SectionKey>,
-        column: usize,
+        (column, width): (usize, usize),
     ) -> Vec<Pill> {
         let RowContext { today, theme, .. } = self.context;
         let section_date = match section {
@@ -111,7 +142,7 @@ impl ListRows<'_> {
             pills.push(waiting_pill(theme));
         }
         pills.extend(label_pills(task, theme));
-        let room = pill_room(self.task_width(), column);
+        let room = pill_room(width, column);
         if room > pill::width("…") {
             for Pill { text, .. } in &mut pills {
                 if text.width() > room - 2 {

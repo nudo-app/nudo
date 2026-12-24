@@ -1,0 +1,28 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "44x24: the same in a narrow window: the counts keep their columns"
+---
+| ⚙ nudo [git] (/srv/code/nudo)              |
+| done: today ✕                              |
+|                                            |
+| «  ──────────  f   c   l   s  ─────────────|
+|  ⏷ Upcoming  1                            █|
+| ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█|
+|▐  ○ other root ϟ open ◷ Sat               █|
+| ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█|
+|  ⏷ No date  11                            █|
+|                                           █|
+|   ○ release ϟ open                      ⏶ █|
+|   │                                       █|
+|   ├──○ docs ϟ open                      ⏶ █|
+|   │  │                                    █|
+|   │  ├──○ guide ϟ open                +4⁇ █|
+|   │  │  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ █|
+|   │  ╰──○ index ◷ today                   █|
+|   │                                       █|
+|   ╰──○ code                             ⏶  |
+|      │                                     |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navigate  a add  x done  d due      |
+|  e edit  n notes  del delete  ? help       |
+|                                            |

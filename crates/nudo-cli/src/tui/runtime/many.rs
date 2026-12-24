@@ -170,19 +170,21 @@ pub(super) fn delete_many(client: &Client, ids: Vec<TaskId>) -> Result<EffectRes
 }
 
 /// How many tasks, open and completed, go with what is about to be deleted, counted on the
-/// server as only part of the completed ones are loaded here: the subtasks of the task or
-/// of each task of a range, or the tasks of the project.
+/// server as only part of the completed ones are loaded here: the tree under the task or
+/// under each task of a range, or the tasks of the project.
 pub(super) fn counted(client: &Client, what: &Deleting) -> Result<(u64, u64)> {
     let total = |status| -> Result<u64> {
         let filters = match what {
             Deleting::Task(id) => vec![TaskFilter {
                 parent_id: Some(*id),
+                descendants: true,
                 status,
                 ..Default::default()
             }],
             Deleting::Tasks(ids) => (ids.iter())
                 .map(|id| TaskFilter {
                     parent_id: Some(*id),
+                    descendants: true,
                     status,
                     ..Default::default()
                 })

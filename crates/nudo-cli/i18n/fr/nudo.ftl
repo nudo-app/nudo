@@ -767,7 +767,6 @@ tui-picker-theme-hint = enter appliquer · esc rétablir
 tui-picker-theme-note = ◐ sombre · ◑ clair · sans marque : suit le terminal
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = Sans tâche parente
-tui-picker-has-subtasks = A des sous-tâches : elle ne peut pas aller sous une autre tâche
 tui-picker-parent = Sous : { $title }
 tui-picker-project = Projet : { $name }
 tui-picker-depend-title = Faire dépendre « { $title } » de

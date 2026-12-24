@@ -39,7 +39,7 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
         return None;
     }
     if action == Action::Delete && !app.marked().is_empty() {
-        return super::marked::delete(app);
+        return Some(super::marked::delete(app));
     }
     match action {
         Action::NextLink | Action::PrevLink => app.step_link(action == Action::NextLink),

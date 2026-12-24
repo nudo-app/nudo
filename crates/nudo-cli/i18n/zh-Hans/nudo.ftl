@@ -715,7 +715,6 @@ tui-picker-theme-hint = enter 设置 · esc 还原
 tui-picker-theme-note = ◐ 深色 · ◑ 浅色 · 无标记：跟随终端
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = 无父任务
-tui-picker-has-subtasks = 含有子任务，因此不能移到其他任务之下
 tui-picker-parent = 归入：{ $title }
 tui-picker-project = 项目：{ $name }
 tui-picker-depend-title = 让“{ $title }”依赖于

@@ -204,6 +204,13 @@ impl Detail {
         }
     }
 
+    /// Takes the open task as opened alone: the list has no row for it any more.
+    pub(super) fn unlisted(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.alone = true;
+        }
+    }
+
     /// Whether the open task was opened without the list selecting it.
     pub(super) fn alone(&self) -> bool {
         self.open.as_ref().is_some_and(|open| open.alone)

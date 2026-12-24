@@ -12,13 +12,15 @@ use nudo_core::model::{ProjectId, SHORT_ID_LEN, StageDef, StageId, Task, TaskId}
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use crate::tui::app::{Row, SectionKey};
+use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::markdown_inline;
 use crate::tui::shared::text::{truncate, wrap_count_hanging, wrap_spans_hanging};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::pills::Pill;
+use crate::tui::view::row_pills::{marker_room, marker_text};
+use crate::tui::view::task_tree::Branch;
 
 /// Where the rows of the list find what they show by id. The TUI's is `App`; a test can
 /// have its own.
@@ -80,15 +82,16 @@ pub(super) struct ListItem {
     /// On a blank line between two sibling tasks, the column the faint dashed rule across
     /// it starts at: theirs, so the rule between subtasks is indented like them.
     pub rule: Option<usize>,
-    /// Whether the blank line is between a parent and its subtasks, or between two of them:
-    /// the line of the tree goes through it.
-    pub trunk: bool,
+    /// The branch of the row; on a blank line, that of the row or draft below it, whose
+    /// lines go through it.
+    pub branch: Branch,
     /// Whether it is the draft of a new task (see `add_row`), which is no row of the list.
     pub draft: bool,
 }
 
-/// The columns at the end of every task row for the `⏷`/`⏵` marker of a task with
-/// subtasks: the marker and the free column after it.
+/// The fewest columns at the end of every task row for the marker of a task with
+/// subtasks: the marker and the free column after it (see
+/// [`marker_room`](super::row_pills::marker_room)).
 pub(in crate::tui) const MARKER_ROOM: usize = 2;
 
 impl<'a> ListRows<'a> {
@@ -102,10 +105,11 @@ impl<'a> ListRows<'a> {
         }
     }
 
-    /// The columns a task row lays out its title and pills in: all but the
-    /// [`MARKER_ROOM`] at the end, where the fold marker of a task with subtasks goes.
-    pub(super) fn task_width(&self) -> usize {
-        self.width.saturating_sub(MARKER_ROOM)
+    /// The columns a task row lays out its title and pills in: all but those of its
+    /// marker at the end.
+    pub(super) fn task_width(&self, subtasks: Subtasks) -> usize {
+        let room = marker_room(&marker_text(subtasks, self.context.icons));
+        self.width.saturating_sub(room)
     }
 
     /// A loaded task, or one a search found.
@@ -119,7 +123,12 @@ impl<'a> ListRows<'a> {
     /// density, before every task: between two siblings it carries a rule, and under a
     /// header, a parent or a last subtask, or at the top, it stays blank. Drawing only: the selection indexes rows, so it is
     /// shifted by the blank lines above it.
-    pub(super) fn items(&mut self, rows: &[Row], selected: usize) -> (Vec<ListItem>, usize) {
+    pub(super) fn items(
+        &mut self,
+        rows: &[Row],
+        branches: &[Branch],
+        selected: usize,
+    ) -> (Vec<ListItem>, usize) {
         let comfortable = self.context.density == Density::Comfortable;
         let mut items = Vec::with_capacity(rows.len() * (1 + usize::from(comfortable)) + 16);
         let mut shifted = selected;
@@ -146,7 +155,7 @@ impl<'a> ListRows<'a> {
                     section,
                     height: 1,
                     rule,
-                    trunk: matches!(row, Row::Task { depth: 1, .. }),
+                    branch: branches[i],
                     draft: false,
                 });
                 if i <= selected {
@@ -159,7 +168,7 @@ impl<'a> ListRows<'a> {
                 section,
                 height,
                 rule: None,
-                trunk: false,
+                branch: branches[i],
                 draft: false,
             });
         }
@@ -171,17 +180,23 @@ impl<'a> ListRows<'a> {
     ///
     /// [`row_text`]: super::task_row::row_text
     pub(in crate::tui) fn height(&mut self, row: &Row, section: Option<SectionKey>) -> usize {
-        let Row::Task { id, depth, .. } = row else {
+        let Row::Task {
+            id,
+            depth,
+            subtasks,
+        } = row
+        else {
             return 1;
         };
         let Some(task) = self.task(*id) else {
             return 1;
         };
-        let layout = self.task_layout(task, *depth, section);
+        let layout = self.task_layout(task, (*depth, *subtasks), section);
         if layout.inline {
             return layout.rows;
         }
-        layout.rows + pill_lines(&layout.widths, pill_room(self.task_width(), layout.column)).len()
+        let room = pill_room(self.task_width(*subtasks), layout.column);
+        layout.rows + pill_lines(&layout.widths, room).len()
     }
 
     /// The layout of a task's row: where its title starts, the lines it takes, its pills
@@ -190,11 +205,12 @@ impl<'a> ListRows<'a> {
     pub(super) fn task_layout(
         &mut self,
         task: &Task,
-        depth: u8,
+        (depth, subtasks): (u8, Subtasks),
         section: Option<SectionKey>,
     ) -> TaskLayout {
+        let width = self.task_width(subtasks);
         let mut columns = TitleColumns::of(depth, self.context.ids);
-        let project = self.project_pill(task, depth);
+        let project = self.project_pill(task, depth, width);
         if let Some(pill) = &project {
             columns.first += pill.width() + 1;
         }
@@ -204,14 +220,15 @@ impl<'a> ListRows<'a> {
         let (rows, last) = title_layout(
             &task.title,
             self.context.theme,
-            title_space(self.task_width(), columns.first, marks),
-            title_space(self.task_width(), columns.rest, marks),
+            title_space(width, columns.first, marks),
+            title_space(width, columns.rest, marks),
         );
         // The pills below the title start under the id, whatever the density.
         let column = columns.rest;
-        let pills = self.pills(task, section, column);
+        let pills = self.pills(task, section, (column, width));
         let widths: Vec<usize> = pills.iter().map(Pill::width).collect();
-        let inline = self.pills_inline(last_line_column(columns, rows), last, marks, &widths);
+        let used = last_line_column(columns, rows) + last + marks;
+        let inline = self.pills_inline(used, width, &widths);
         TaskLayout {
             columns,
             rows,
@@ -224,22 +241,15 @@ impl<'a> ListRows<'a> {
     }
 
     /// Whether a task's pills, `widths` columns each, go on the last line of its title,
-    /// after the marks, instead of below it: only in the comfortable density, and only
-    /// when there are some and the line, the marks and every pill (a space before each)
-    /// fit on it, with the free column at the end. All or nothing.
-    fn pills_inline(
-        &self,
-        column: usize,
-        last: usize,
-        marks_width: usize,
-        widths: &[usize],
-    ) -> bool {
+    /// `used` columns with its marks, instead of below it: only in the comfortable density,
+    /// and only when there are some and the line and every pill (a space before each) fit
+    /// in `width`, with the free column at the end. All or nothing.
+    fn pills_inline(&self, used: usize, width: usize, widths: &[usize]) -> bool {
         if self.context.density != Density::Comfortable || widths.is_empty() {
             return false;
         }
-        let used = column + last + marks_width + widths.iter().map(|w| 1 + w).sum::<usize>();
         // The free column at the end of the row.
-        used < self.task_width()
+        used + widths.iter().map(|w| 1 + w).sum::<usize>() < width
     }
 }
 
@@ -548,14 +558,29 @@ mod tests {
         let column = TitleColumns::of(0, false).first;
 
         // In its own section the pill is the time alone, in the colors of the day.
-        let in_today = rows.pills(&today, Some(SectionKey::Today), column);
+        let in_today = rows.pills(
+            &today,
+            Some(SectionKey::Today),
+            (column, rows.task_width(Subtasks::None)),
+        );
         assert_eq!(in_today, [due_text("10:00", theme.warning(), false)]);
-        let in_date = rows.pills(&soon, Some(SectionKey::Date(day("2026-10-30"))), column);
+        let in_date = rows.pills(
+            &soon,
+            Some(SectionKey::Date(day("2026-10-30"))),
+            (column, rows.task_width(Subtasks::None)),
+        );
         let Pill { fg, .. } = due_label(day("2026-10-30"), None, day("2026-10-19"), false, theme);
         assert_eq!(in_date, [due_text("10:00", fg, false)]);
         // An all-day task has no pill there, and elsewhere the pill has day and time.
-        assert_eq!(rows.pills(&all_day, Some(SectionKey::Today), column), []);
-        let elsewhere = rows.pills(&today, None, column);
+        assert_eq!(
+            rows.pills(
+                &all_day,
+                Some(SectionKey::Today),
+                (column, rows.task_width(Subtasks::None))
+            ),
+            []
+        );
+        let elsewhere = rows.pills(&today, None, (column, rows.task_width(Subtasks::None)));
         assert_eq!(elsewhere[0].text, "◷ today 10:00");
     }
 
@@ -585,7 +610,7 @@ mod tests {
         let column = TitleColumns::of(0, false).first;
         let mut rows = ListRows::new(tasks.context(false), 40);
         let texts: Vec<String> = rows
-            .pills(&waiting, None, column)
+            .pills(&waiting, None, (column, rows.task_width(Subtasks::None)))
             .into_iter()
             .map(|pill| pill.text)
             .collect();
