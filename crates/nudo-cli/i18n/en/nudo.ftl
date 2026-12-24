@@ -445,6 +445,8 @@ error-parent-other-project = a subtask must be in the same project as its parent
 error-subtask-too-deep = only one level of subtasks is supported
 # Error when a task is made its own parent.
 error-own-parent = a task cannot be its own parent
+# Error when a task is made a subtask of one that is under it.
+error-under-own-subtask = a task cannot go under one of its own subtasks
 # Error when a task that has subtasks is made a subtask.
 error-parent-has-subtasks = a task with subtasks cannot become a subtask
 # Error when a comment has no text.

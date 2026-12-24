@@ -117,7 +117,12 @@ void main() {
       'completed_since': '2026-11-01T00:00:00Z',
       'limit': '20',
       'unblocked': 'true',
+      'descendants': 'false',
     });
-    expect(const TaskFilter().toQueryParameters(), {'status': 'open', 'unblocked': 'false'});
+    expect(const TaskFilter().toQueryParameters(), {
+      'status': 'open',
+      'unblocked': 'false',
+      'descendants': 'false',
+    });
   });
 }

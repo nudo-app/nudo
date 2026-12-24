@@ -315,7 +315,7 @@ fn task_conditions(
     }
     if let Some(parent_id) = filter.parent_id {
         args.push(Box::new(parent_id));
-        sql += &format!(" AND t.parent_id = ?{}", args.len());
+        sql += &tree::parent_condition(args.len(), filter.descendants);
     }
     match filter.status {
         StatusFilter::Open => sql += " AND t.completed_at IS NULL",

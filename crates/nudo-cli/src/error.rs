@@ -384,6 +384,7 @@ fn reasoned(reason: &Reason) -> Option<String> {
         "parent_in_other_project" => fl!("error-parent-other-project"),
         "subtask_too_deep" => fl!("error-subtask-too-deep"),
         "own_parent" => fl!("error-own-parent"),
+        "under_own_subtask" => fl!("error-under-own-subtask"),
         "parent_has_subtasks" => fl!("error-parent-has-subtasks"),
         "comment_empty" => fl!("error-comment-empty"),
         "label_added_and_removed" => fl!("error-label-added-and-removed"),
@@ -654,6 +655,11 @@ mod tests {
                 "only one level of subtasks is supported",
             ),
             ("own_parent", vec![], "a task cannot be its own parent"),
+            (
+                "under_own_subtask",
+                vec![],
+                "a task cannot go under one of its own subtasks",
+            ),
             (
                 "parent_has_subtasks",
                 vec![],

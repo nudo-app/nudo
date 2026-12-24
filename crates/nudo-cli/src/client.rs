@@ -896,6 +896,7 @@ pub(crate) mod tests {
             completed_before: Some(now),
             limit: Some(20),
             unblocked: true,
+            descendants: true,
         };
         let parsed: TaskFilter = serde_urlencoded::from_str(&query_string(&filter)).unwrap();
 
@@ -908,6 +909,7 @@ pub(crate) mod tests {
         assert_eq!(parsed.completed_before, filter.completed_before);
         assert_eq!(parsed.limit, filter.limit);
         assert_eq!(parsed.unblocked, filter.unblocked);
+        assert_eq!(parsed.descendants, filter.descendants);
         assert_eq!(parsed.stage, Some(StageId::ON_REVIEW));
     }
 

@@ -613,6 +613,39 @@ async fn tasks_filter_by_parent() {
 }
 
 #[tokio::test]
+async fn tasks_filter_by_parent_reaches_the_subtree_with_descendants() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("nudo.db");
+    let app = serve(AppState::new(Store::open(&path).unwrap(), None));
+    let project_id = project(&app).await;
+    let a = add(&app, &project_id, "a", None).await;
+    let b = add(&app, &project_id, "b", None).await;
+    let c = add(&app, &project_id, "c", None).await;
+    // By SQL, which the depth limit does not reach.
+    let db = rusqlite::Connection::open(&path).unwrap();
+    for (child, parent) in [(&b, &a), (&c, &b)] {
+        db.execute(
+            "UPDATE tasks SET parent_id = ?2 WHERE id = ?1",
+            [child["id"].as_str(), parent["id"].as_str()],
+        )
+        .unwrap();
+    }
+
+    for (query, expected) in [("", vec!["b"]), ("&descendants=true", vec!["b", "c"])] {
+        let uri = format!("/tasks?parent_id={}{query}", a["id"].as_str().unwrap());
+        let (status, found) = call(&app, "GET", &uri, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let titles: Vec<&str> = found
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["title"].as_str().unwrap())
+            .collect();
+        assert_eq!(titles, expected, "{uri}");
+    }
+}
+
+#[tokio::test]
 async fn ambiguous_short_id_is_a_conflict() {
     let app = app(None);
     let project_id = project(&app).await;

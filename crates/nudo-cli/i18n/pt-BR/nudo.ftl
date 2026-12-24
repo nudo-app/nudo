@@ -248,6 +248,7 @@ error-title-too-long = o título de uma tarefa pode ter no máximo { $max } cara
 error-parent-other-project = uma subtarefa deve estar no mesmo projeto que a tarefa mãe
 error-subtask-too-deep = só há suporte a um nível de subtarefas
 error-own-parent = uma tarefa não pode ser a própria tarefa mãe
+error-under-own-subtask = uma tarefa não pode ficar sob uma das próprias subtarefas
 error-parent-has-subtasks = uma tarefa com subtarefas não pode virar subtarefa
 error-comment-empty = um comentário não pode estar vazio
 error-label-added-and-removed = uma etiqueta não pode ser adicionada e removida ao mesmo tempo

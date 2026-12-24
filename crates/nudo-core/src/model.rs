@@ -614,6 +614,9 @@ pub struct TaskFilter {
     /// Only subtasks of this task.
     #[serde(default)]
     pub parent_id: Option<TaskId>,
+    /// With `parent_id`, the whole subtree of that task, not only its direct subtasks.
+    #[serde(default)]
+    pub descendants: bool,
     #[serde(default)]
     pub status: StatusFilter,
     #[serde(default)]

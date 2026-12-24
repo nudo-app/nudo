@@ -23,6 +23,9 @@ abstract class TaskFilter with _$TaskFilter {
 
     /// Leaves out tasks completed before this instant; open tasks are unaffected.
     DateTime? completedSince,
+
+    /// With `parent_id`, the whole subtree of that task, not only its direct subtasks.
+    @Default(false) bool descendants,
     DueFilter? due,
 
     /// At most this many tasks. With `status=completed` the most recently completed come
@@ -48,6 +51,7 @@ abstract class TaskFilter with _$TaskFilter {
   Map<String, String> toQueryParameters() => {
     if (completedBefore case final value?) 'completed_before': formatUtc(value),
     if (completedSince case final value?) 'completed_since': formatUtc(value),
+    'descendants': descendants.toString(),
     if (due case final value?) 'due': value.value,
     if (limit case final value?) 'limit': value.toString(),
     if (parentId case final value?) 'parent_id': value.value,

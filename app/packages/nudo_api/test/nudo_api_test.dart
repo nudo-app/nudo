@@ -153,6 +153,7 @@ void main() {
           'status': 'completed',
           'limit': '20',
           'unblocked': 'true',
+          'descendants': 'false',
           'today': '2026-11-28',
         });
       }

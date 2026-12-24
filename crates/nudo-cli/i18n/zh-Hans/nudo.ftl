@@ -241,6 +241,7 @@ error-title-too-long = 任务标题最多 { $max } 个字符（这个有 { $char
 error-parent-other-project = 子任务必须与其父任务在同一个项目中
 error-subtask-too-deep = 只支持一级子任务
 error-own-parent = 任务不能成为它自己的父任务
+error-under-own-subtask = 任务不能移到它自己的子任务之下
 error-parent-has-subtasks = 已有子任务的任务不能变成子任务
 error-comment-empty = 评论不能为空
 error-label-added-and-removed = 标签不能同时添加和移除

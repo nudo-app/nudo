@@ -17,7 +17,8 @@ mixin _$TaskFilter {
 
 /// Leaves out tasks completed at or after this instant; open tasks are unaffected.
  DateTime? get completedBefore;/// Leaves out tasks completed before this instant; open tasks are unaffected.
- DateTime? get completedSince; DueFilter? get due;/// At most this many tasks. With `status=completed` the most recently completed come
+ DateTime? get completedSince;/// With `parent_id`, the whole subtree of that task, not only its direct subtasks.
+ bool get descendants; DueFilter? get due;/// At most this many tasks. With `status=completed` the most recently completed come
 /// first, so a growing limit pages back in time.
  int? get limit;/// Only subtasks of this task.
  TaskId? get parentId;/// `None` means every project (global view).
@@ -35,20 +36,20 @@ $TaskFilterCopyWith<TaskFilter> get copyWith => _$TaskFilterCopyWithImpl<TaskFil
 @override
 bool operator ==(Object other) {
   final _this = this as TaskFilter;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TaskFilter&&(identical(other.completedBefore, _this.completedBefore) || other.completedBefore == _this.completedBefore)&&(identical(other.completedSince, _this.completedSince) || other.completedSince == _this.completedSince)&&(identical(other.due, _this.due) || other.due == _this.due)&&(identical(other.limit, _this.limit) || other.limit == _this.limit)&&(identical(other.parentId, _this.parentId) || other.parentId == _this.parentId)&&(identical(other.projectId, _this.projectId) || other.projectId == _this.projectId)&&(identical(other.stage, _this.stage) || other.stage == _this.stage)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.today, _this.today) || other.today == _this.today)&&(identical(other.unblocked, _this.unblocked) || other.unblocked == _this.unblocked));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TaskFilter&&(identical(other.completedBefore, _this.completedBefore) || other.completedBefore == _this.completedBefore)&&(identical(other.completedSince, _this.completedSince) || other.completedSince == _this.completedSince)&&(identical(other.descendants, _this.descendants) || other.descendants == _this.descendants)&&(identical(other.due, _this.due) || other.due == _this.due)&&(identical(other.limit, _this.limit) || other.limit == _this.limit)&&(identical(other.parentId, _this.parentId) || other.parentId == _this.parentId)&&(identical(other.projectId, _this.projectId) || other.projectId == _this.projectId)&&(identical(other.stage, _this.stage) || other.stage == _this.stage)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.today, _this.today) || other.today == _this.today)&&(identical(other.unblocked, _this.unblocked) || other.unblocked == _this.unblocked));
 }
 
 
 @override
 int get hashCode {
   final _this = this as TaskFilter;
-  return Object.hash(runtimeType,_this.completedBefore,_this.completedSince,_this.due,_this.limit,_this.parentId,_this.projectId,_this.stage,_this.status,_this.today,_this.unblocked);
+  return Object.hash(runtimeType,_this.completedBefore,_this.completedSince,_this.descendants,_this.due,_this.limit,_this.parentId,_this.projectId,_this.stage,_this.status,_this.today,_this.unblocked);
 }
 
 @override
 String toString() {
   final _this = this as TaskFilter;
-  return 'TaskFilter(completedBefore: ${_this.completedBefore}, completedSince: ${_this.completedSince}, due: ${_this.due}, limit: ${_this.limit}, parentId: ${_this.parentId}, projectId: ${_this.projectId}, stage: ${_this.stage}, status: ${_this.status}, today: ${_this.today}, unblocked: ${_this.unblocked})';
+  return 'TaskFilter(completedBefore: ${_this.completedBefore}, completedSince: ${_this.completedSince}, descendants: ${_this.descendants}, due: ${_this.due}, limit: ${_this.limit}, parentId: ${_this.parentId}, projectId: ${_this.projectId}, stage: ${_this.stage}, status: ${_this.status}, today: ${_this.today}, unblocked: ${_this.unblocked})';
 }
 
 
@@ -59,7 +60,7 @@ abstract mixin class $TaskFilterCopyWith<$Res>  {
   factory $TaskFilterCopyWith(TaskFilter value, $Res Function(TaskFilter) _then) = _$TaskFilterCopyWithImpl;
 @useResult
 $Res call({
- DateTime? completedBefore, DateTime? completedSince, DueFilter? due, int? limit, TaskId? parentId, ProjectId? projectId, String? stage, StatusFilter status, LocalDate? today, bool unblocked
+ DateTime? completedBefore, DateTime? completedSince, bool descendants, DueFilter? due, int? limit, TaskId? parentId, ProjectId? projectId, String? stage, StatusFilter status, LocalDate? today, bool unblocked
 });
 
 
@@ -76,11 +77,12 @@ class _$TaskFilterCopyWithImpl<$Res>
 
 /// Create a copy of TaskFilter
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? completedBefore = freezed,Object? completedSince = freezed,Object? due = freezed,Object? limit = freezed,Object? parentId = freezed,Object? projectId = freezed,Object? stage = freezed,Object? status = null,Object? today = freezed,Object? unblocked = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? completedBefore = freezed,Object? completedSince = freezed,Object? descendants = null,Object? due = freezed,Object? limit = freezed,Object? parentId = freezed,Object? projectId = freezed,Object? stage = freezed,Object? status = null,Object? today = freezed,Object? unblocked = null,}) {
   return _then(TaskFilter(
 completedBefore: freezed == completedBefore ? _self.completedBefore : completedBefore // ignore: cast_nullable_to_non_nullable
 as DateTime?,completedSince: freezed == completedSince ? _self.completedSince : completedSince // ignore: cast_nullable_to_non_nullable
-as DateTime?,due: freezed == due ? _self.due : due // ignore: cast_nullable_to_non_nullable
+as DateTime?,descendants: null == descendants ? _self.descendants : descendants // ignore: cast_nullable_to_non_nullable
+as bool,due: freezed == due ? _self.due : due // ignore: cast_nullable_to_non_nullable
 as DueFilter?,limit: freezed == limit ? _self.limit : limit // ignore: cast_nullable_to_non_nullable
 as int?,parentId: freezed == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
 as TaskId?,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable
@@ -173,10 +175,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( DateTime? completedBefore,  DateTime? completedSince,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  String? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( DateTime? completedBefore,  DateTime? completedSince,  bool descendants,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  String? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TaskFilter() when $default != null:
-return $default(_that.completedBefore,_that.completedSince,_that.due,_that.limit,_that.parentId,_that.projectId,_that.stage,_that.status,_that.today,_that.unblocked);case _:
+return $default(_that.completedBefore,_that.completedSince,_that.descendants,_that.due,_that.limit,_that.parentId,_that.projectId,_that.stage,_that.status,_that.today,_that.unblocked);case _:
   return orElse();
 
 }
@@ -194,10 +196,10 @@ return $default(_that.completedBefore,_that.completedSince,_that.due,_that.limit
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( DateTime? completedBefore,  DateTime? completedSince,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  String? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( DateTime? completedBefore,  DateTime? completedSince,  bool descendants,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  String? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)  $default,) {final _that = this;
 switch (_that) {
 case _TaskFilter():
-return $default(_that.completedBefore,_that.completedSince,_that.due,_that.limit,_that.parentId,_that.projectId,_that.stage,_that.status,_that.today,_that.unblocked);case _:
+return $default(_that.completedBefore,_that.completedSince,_that.descendants,_that.due,_that.limit,_that.parentId,_that.projectId,_that.stage,_that.status,_that.today,_that.unblocked);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -214,10 +216,10 @@ return $default(_that.completedBefore,_that.completedSince,_that.due,_that.limit
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( DateTime? completedBefore,  DateTime? completedSince,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  String? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( DateTime? completedBefore,  DateTime? completedSince,  bool descendants,  DueFilter? due,  int? limit,  TaskId? parentId,  ProjectId? projectId,  String? stage,  StatusFilter status,  LocalDate? today,  bool unblocked)?  $default,) {final _that = this;
 switch (_that) {
 case _TaskFilter() when $default != null:
-return $default(_that.completedBefore,_that.completedSince,_that.due,_that.limit,_that.parentId,_that.projectId,_that.stage,_that.status,_that.today,_that.unblocked);case _:
+return $default(_that.completedBefore,_that.completedSince,_that.descendants,_that.due,_that.limit,_that.parentId,_that.projectId,_that.stage,_that.status,_that.today,_that.unblocked);case _:
   return null;
 
 }
@@ -229,13 +231,15 @@ return $default(_that.completedBefore,_that.completedSince,_that.due,_that.limit
 
 
 class _TaskFilter extends TaskFilter {
-  const _TaskFilter({this.completedBefore, this.completedSince, this.due, this.limit, this.parentId, this.projectId, this.stage, this.status = StatusFilter.open, this.today, this.unblocked = false}): super._();
+  const _TaskFilter({this.completedBefore, this.completedSince, this.descendants = false, this.due, this.limit, this.parentId, this.projectId, this.stage, this.status = StatusFilter.open, this.today, this.unblocked = false}): super._();
   
 
 /// Leaves out tasks completed at or after this instant; open tasks are unaffected.
 @override final  DateTime? completedBefore;
 /// Leaves out tasks completed before this instant; open tasks are unaffected.
 @override final  DateTime? completedSince;
+/// With `parent_id`, the whole subtree of that task, not only its direct subtasks.
+@override@JsonKey() final  bool descendants;
 @override final  DueFilter? due;
 /// At most this many tasks. With `status=completed` the most recently completed come
 /// first, so a growing limit pages back in time.
@@ -261,18 +265,18 @@ _$TaskFilterCopyWith<_TaskFilter> get copyWith => __$TaskFilterCopyWithImpl<_Tas
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TaskFilter&&(identical(other.completedBefore, completedBefore) || other.completedBefore == completedBefore)&&(identical(other.completedSince, completedSince) || other.completedSince == completedSince)&&(identical(other.due, due) || other.due == due)&&(identical(other.limit, limit) || other.limit == limit)&&(identical(other.parentId, parentId) || other.parentId == parentId)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&(identical(other.stage, stage) || other.stage == stage)&&(identical(other.status, status) || other.status == status)&&(identical(other.today, today) || other.today == today)&&(identical(other.unblocked, unblocked) || other.unblocked == unblocked));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TaskFilter&&(identical(other.completedBefore, completedBefore) || other.completedBefore == completedBefore)&&(identical(other.completedSince, completedSince) || other.completedSince == completedSince)&&(identical(other.descendants, descendants) || other.descendants == descendants)&&(identical(other.due, due) || other.due == due)&&(identical(other.limit, limit) || other.limit == limit)&&(identical(other.parentId, parentId) || other.parentId == parentId)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&(identical(other.stage, stage) || other.stage == stage)&&(identical(other.status, status) || other.status == status)&&(identical(other.today, today) || other.today == today)&&(identical(other.unblocked, unblocked) || other.unblocked == unblocked));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,completedBefore,completedSince,due,limit,parentId,projectId,stage,status,today,unblocked);
+    return Object.hash(runtimeType,completedBefore,completedSince,descendants,due,limit,parentId,projectId,stage,status,today,unblocked);
 }
 
 @override
 String toString() {
-    return 'TaskFilter(completedBefore: $completedBefore, completedSince: $completedSince, due: $due, limit: $limit, parentId: $parentId, projectId: $projectId, stage: $stage, status: $status, today: $today, unblocked: $unblocked)';
+    return 'TaskFilter(completedBefore: $completedBefore, completedSince: $completedSince, descendants: $descendants, due: $due, limit: $limit, parentId: $parentId, projectId: $projectId, stage: $stage, status: $status, today: $today, unblocked: $unblocked)';
 }
 
 
@@ -283,7 +287,7 @@ abstract mixin class _$TaskFilterCopyWith<$Res> implements $TaskFilterCopyWith<$
   factory _$TaskFilterCopyWith(_TaskFilter value, $Res Function(_TaskFilter) _then) = __$TaskFilterCopyWithImpl;
 @override @useResult
 $Res call({
- DateTime? completedBefore, DateTime? completedSince, DueFilter? due, int? limit, TaskId? parentId, ProjectId? projectId, String? stage, StatusFilter status, LocalDate? today, bool unblocked
+ DateTime? completedBefore, DateTime? completedSince, bool descendants, DueFilter? due, int? limit, TaskId? parentId, ProjectId? projectId, String? stage, StatusFilter status, LocalDate? today, bool unblocked
 });
 
 
@@ -300,11 +304,12 @@ class __$TaskFilterCopyWithImpl<$Res>
 
 /// Create a copy of TaskFilter
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? completedBefore = freezed,Object? completedSince = freezed,Object? due = freezed,Object? limit = freezed,Object? parentId = freezed,Object? projectId = freezed,Object? stage = freezed,Object? status = null,Object? today = freezed,Object? unblocked = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? completedBefore = freezed,Object? completedSince = freezed,Object? descendants = null,Object? due = freezed,Object? limit = freezed,Object? parentId = freezed,Object? projectId = freezed,Object? stage = freezed,Object? status = null,Object? today = freezed,Object? unblocked = null,}) {
   return _then(_TaskFilter(
 completedBefore: freezed == completedBefore ? _self.completedBefore : completedBefore // ignore: cast_nullable_to_non_nullable
 as DateTime?,completedSince: freezed == completedSince ? _self.completedSince : completedSince // ignore: cast_nullable_to_non_nullable
-as DateTime?,due: freezed == due ? _self.due : due // ignore: cast_nullable_to_non_nullable
+as DateTime?,descendants: null == descendants ? _self.descendants : descendants // ignore: cast_nullable_to_non_nullable
+as bool,due: freezed == due ? _self.due : due // ignore: cast_nullable_to_non_nullable
 as DueFilter?,limit: freezed == limit ? _self.limit : limit // ignore: cast_nullable_to_non_nullable
 as int?,parentId: freezed == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
 as TaskId?,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable

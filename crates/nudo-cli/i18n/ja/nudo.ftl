@@ -241,6 +241,7 @@ error-title-too-long = タスクのタイトルは { $max } 文字までです�
 error-parent-other-project = サブタスクは親タスクと同じプロジェクトに置く必要があります
 error-subtask-too-deep = サブタスクは 1 階層までです
 error-own-parent = タスクを自分自身の親にすることはできません
+error-under-own-subtask = タスクを自分自身のサブタスクの下に置くことはできません
 error-parent-has-subtasks = サブタスクを持つタスクをサブタスクにすることはできません
 error-comment-empty = コメントを空にすることはできません
 error-label-added-and-removed = 同じラベルを追加と削除の両方に指定することはできません

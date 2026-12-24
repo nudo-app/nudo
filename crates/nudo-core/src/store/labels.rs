@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use super::tree::descendants_sql;
 use super::{Store, TaskSlot, check_text, json_ids};
 use crate::api::UpdateLabel;
 use crate::color::pick_color;
@@ -225,7 +226,7 @@ pub(super) fn set_task_labels(
     Ok(())
 }
 
-/// After `task` and its subtasks moved to project `to`, swaps each of their labels for
+/// After `task` and everything under it moved to project `to`, swaps each of their labels for
 /// the label of `to` with the same name, ignoring ASCII case, and creates the ones `to`
 /// lacks with the same color and description.
 pub(super) fn carry_labels(
@@ -234,13 +235,14 @@ pub(super) fn carry_labels(
     to: ProjectId,
     now: DateTime<Utc>,
 ) -> Result<()> {
+    let below = descendants_sql(1);
     let moved: Vec<(TaskId, Label)> = {
         let mut stmt = conn.prepare(&format!(
             "SELECT tl.task_id, {LABEL_COLS}
              FROM task_labels tl
              JOIN labels l ON l.id = tl.label_id
              JOIN tasks t ON t.id = tl.task_id
-             WHERE (t.id = ?1 OR t.parent_id = ?1) AND l.project_id <> ?2"
+             WHERE (t.id = ?1 OR t.id IN {below}) AND l.project_id <> ?2"
         ))?;
         stmt.query_map(params![task, to], |r| {
             Ok((r.get(0)?, label_from_row(r, 1)?))

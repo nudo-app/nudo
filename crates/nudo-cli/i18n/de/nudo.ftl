@@ -249,6 +249,7 @@ error-title-too-long = der Titel einer Aufgabe darf höchstens { $max } Zeichen 
 error-parent-other-project = eine Teilaufgabe muss im selben Projekt liegen wie ihre übergeordnete Aufgabe
 error-subtask-too-deep = es wird nur eine Ebene von Teilaufgaben unterstützt
 error-own-parent = eine Aufgabe kann nicht ihre eigene übergeordnete Aufgabe sein
+error-under-own-subtask = eine Aufgabe kann nicht unter eine ihrer eigenen Teilaufgaben verschoben werden
 error-parent-has-subtasks = eine Aufgabe mit Teilaufgaben kann keine Teilaufgabe werden
 error-comment-empty = ein Kommentar darf nicht leer sein
 error-label-added-and-removed = ein Label kann nicht gleichzeitig hinzugefügt und entfernt werden

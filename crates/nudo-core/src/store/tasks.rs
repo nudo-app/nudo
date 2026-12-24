@@ -10,6 +10,7 @@ use super::notes::{
     NotesEdit, check_notes_hash, clean_notes, edited_notes, patch_author, record_replaced_notes,
 };
 use super::stages::{check_stage, patch_stage, project_stages};
+use super::tree::descendants_sql;
 use super::{
     COMPLETE_COLUMNS, Store, TASK_COLS, attach_details, check_text, json_ids, set_stage_sql,
     task_from_row,
@@ -33,14 +34,14 @@ fn refuse_unknown_removed_labels(
     Ok(())
 }
 
-/// Moves a task, with its subtasks and its labels, to the end of `project`.
+/// Moves a task, with everything under it and their labels, to the end of `project`.
 fn move_to_project(
     tx: &Connection,
     id: TaskId,
     project: ProjectId,
     now: DateTime<Utc>,
 ) -> Result<()> {
-    // Subtasks keep their positions, which only order them under their parent.
+    // Subtasks, at any depth, keep their positions, which only order them under their parent.
     // Deleted ones go too: a subtask is always in its parent's project.
     // A subtask keeps its stage if the project has it, as its parent does.
     // The valid stages are the project's, with the mandatory ones (ADR 0112).
@@ -49,8 +50,9 @@ fn move_to_project(
         "CASE WHEN stage IN (SELECT value FROM json_each(?4)) THEN stage END",
         "stage_entered_at",
     );
+    let below = descendants_sql(1);
     tx.execute(
-        &format!("UPDATE tasks SET project_id = ?2, updated_at = ?3, {keep} WHERE parent_id = ?1"),
+        &format!("UPDATE tasks SET project_id = ?2, updated_at = ?3, {keep} WHERE id IN {below}"),
         params![id, project, now, valid],
     )?;
     tx.execute(
