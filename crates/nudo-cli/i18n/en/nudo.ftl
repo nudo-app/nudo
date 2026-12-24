@@ -1579,10 +1579,16 @@ tui-versions-copied-part = Copied the selection
 tui-versions-differs = The server and this nudo are different versions but speak the same API level, so they work together.
 # Versions dialog: the server on this machine speaks an older API level than nudo.
 tui-versions-older-local = The server on this machine is older than this nudo and speaks an older API level. Update it with the command below.
+# Versions dialog: the server on this machine speaks an older API level than nudo and there is no newer release to install. `$server` and `$nudo` are the API levels of each.
+tui-versions-older-local-restart = The server on this machine speaks an older API level ({ $server }) than this nudo ({ $nudo }). Stop it with `nudo stop` and run any command to start the installed one. If it is still older, update the nudod installed here.
 # Versions dialog: a server on another machine speaks an older API level than nudo.
 tui-versions-older-remote = The server runs on another machine and speaks an older API level than this nudo. It is updated where it runs; nudo cannot do it from here.
 # Versions dialog: the server speaks a newer API level than nudo.
 tui-versions-newer = The server speaks a newer API level than this nudo. Update nudo with the command below.
+# Versions dialog: the server speaks a newer API level than nudo and no newer release of nudo is known. `$server` and `$nudo` are the API levels of each.
+tui-versions-newer-unreleased = The server speaks a newer API level ({ $server }) than this nudo ({ $nudo }), but no newer release of nudo is known. The server may be an unreleased build. You can keep using this nudo and update it when the next release is out.
+# Versions dialog: the server speaks a newer API level than nudo and there is no command to offer. `$server` and `$nudo` are the API levels of each.
+tui-versions-newer-no-command = The server speaks a newer API level ({ $server }) than this nudo ({ $nudo }).
 # Versions dialog: nudo is not connected to the server.
 tui-versions-unknown = Not connected to the server, so its version is not known.
 

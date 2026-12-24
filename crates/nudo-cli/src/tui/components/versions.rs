@@ -290,7 +290,7 @@ impl Versions {
             ),
             program("nudod", &self.report.nudod, None, theme),
         ];
-        if let Some(text) = advice(self.report.mismatch) {
+        if let Some(text) = advice(&self.report) {
             lines.push(Line::raw(""));
             lines.extend(wrap(&text, room).into_iter().map(Line::raw));
         }
@@ -375,13 +375,37 @@ fn program(name: &str, row: &Row, installed: Option<&str>, theme: Theme) -> Line
 }
 
 /// What is going on with the server, and what to do, in words.
-fn advice(mismatch: Mismatch) -> Option<String> {
-    Some(match mismatch {
+fn advice(report: &Report) -> Option<String> {
+    let server = report.server_api.unwrap_or_default();
+    let nudo = nudo_core::api::API_VERSION;
+    let command = report.command.is_some();
+    Some(match report.mismatch {
         Mismatch::None => return None,
         Mismatch::Differs => fl!("tui-versions-differs"),
-        Mismatch::ServerOlderLocal => fl!("tui-versions-older-local"),
+        Mismatch::ServerOlderLocal if command => fl!("tui-versions-older-local"),
+        Mismatch::ServerOlderLocal => {
+            fl!(
+                "tui-versions-older-local-restart",
+                server = server,
+                nudo = nudo
+            )
+        }
         Mismatch::ServerOlderRemote => fl!("tui-versions-older-remote"),
-        Mismatch::ServerNewer => fl!("tui-versions-newer"),
+        Mismatch::ServerNewer if command => fl!("tui-versions-newer"),
+        Mismatch::ServerNewer => {
+            fl!(
+                "tui-versions-newer-no-command",
+                server = server,
+                nudo = nudo
+            )
+        }
+        Mismatch::ServerUnreleased => {
+            fl!(
+                "tui-versions-newer-unreleased",
+                server = server,
+                nudo = nudo
+            )
+        }
         Mismatch::Unknown => fl!("tui-versions-unknown"),
     })
 }
@@ -402,6 +426,7 @@ mod tests {
                 newer: None,
             },
             mismatch,
+            server_api: Some(nudo_core::api::API_VERSION + 1),
             command: command.map(str::to_owned),
             installed: None,
         }
@@ -533,6 +558,7 @@ mod tests {
             (Mismatch::ServerOlderLocal, "older than this nudo"),
             (Mismatch::ServerOlderRemote, "where it runs"),
             (Mismatch::ServerNewer, "newer API level"),
+            (Mismatch::ServerUnreleased, "no newer release"),
             (Mismatch::Differs, "work together"),
             (Mismatch::Unknown, "Not connected"),
         ];
@@ -543,6 +569,17 @@ mod tests {
         }
         let mut v = Versions::new(report(Mismatch::None, None));
         assert!(!draw(&mut v, 80, 40).0.contains("API level"));
+    }
+
+    #[test]
+    fn without_a_command_the_advice_does_not_mention_one() {
+        for mismatch in [Mismatch::ServerNewer, Mismatch::ServerOlderLocal] {
+            let mut v = Versions::new(report(mismatch, None));
+            let screen = draw(&mut v, 80, 40).0;
+            let level = format!("({})", nudo_core::api::API_VERSION + 1);
+            assert!(screen.contains(&level), "{mismatch:?}\n{screen}");
+            assert!(!screen.contains("command below"), "{mismatch:?}\n{screen}");
+        }
     }
 
     #[test]

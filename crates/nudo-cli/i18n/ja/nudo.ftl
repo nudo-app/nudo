@@ -800,8 +800,11 @@ tui-versions-copied = 更新コマンドをコピーしました
 tui-versions-copied-part = 選択範囲をコピーしました
 tui-versions-differs = サーバーとこの nudo はバージョンが異なりますが、同じ API レベルなので一緒に動作します。
 tui-versions-older-local = このマシンのサーバーはこの nudo より古く、古い API レベルです。下のコマンドで更新してください。
+tui-versions-older-local-restart = このマシンのサーバーの API レベル（{ $server }）は、この nudo（{ $nudo }）より古いです。`nudo stop` で停止し、何かコマンドを実行してインストール済みのサーバーを起動してください。それでも古い場合は、ここにインストールされている nudod を更新してください。
 tui-versions-older-remote = サーバーは別のマシンで動いており、この nudo より古い API レベルです。サーバーが動く場所で更新します。nudo からはできません。
 tui-versions-newer = サーバーはこの nudo より新しい API レベルです。下のコマンドで nudo を更新してください。
+tui-versions-newer-unreleased = サーバーの API レベル（{ $server }）はこの nudo（{ $nudo }）より新しいですが、これより新しい nudo のリリースは確認されていません。サーバーは未リリースのビルドかもしれません。この nudo はそのまま使えます。次のリリースが出たら更新してください。
+tui-versions-newer-no-command = サーバーの API レベル（{ $server }）はこの nudo（{ $nudo }）より新しいです。
 tui-versions-unknown = サーバーに接続していないため、そのバージョンは不明です。
 
 ## TUI: key hints in the footer

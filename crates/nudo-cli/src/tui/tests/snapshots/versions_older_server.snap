@@ -2,7 +2,7 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "80x28: the versions dialog with an older server on this machine"
 ---
-| ⚙ nudo [git] (/srv/code/nudo)              done: today ✕     ⚠ server outdated |
+| ⚙ nudo [git] (/srv/code/nudo)    done: today ✕     ⚠ server outdated ↑ v99.0.0 |
 |                                                                                |
 | «  ────────────────  factory   completed   labels   search  ───────────────────|
 |  ⏷ Overdue  1                                                                  |
@@ -11,8 +11,8 @@ description: "80x28: the versions dialog with an older server on this machine"
 |                                                                                |
 |  ⏷ Today   Versions                                             esc            |
 |   ○ due t                                                                    ⏶ |
-|   ╰──○ a   nudo   vx.y.z                                                       |
-|            nudod  v0.1.0  → v0.1.5                                             |
+|   ╰──○ a   nudo   vx.y.z  → v99.0.0                                            |
+|            nudod  v0.1.0  → v99.0.0                                            |
 |  ⏷ Upcomi                                                                      |
 |   ○ next   The server on this machine is older than this nudo and              |
 |     ◷ Sat  speaks an older API level. Update it with the command               |

@@ -185,7 +185,7 @@ fn an_older_server_on_this_machine_is_told_to_update() {
     f.app.set_server_is_local(true);
     f.app.set_server_api(Some(API_VERSION - 1));
     f.app.set_server_version(Some("0.1.0"));
-    f.app.set_update(knowing("0.1.5"));
+    f.app.set_update(knowing("99.0.0"));
     f.press(KeyCode::Char('v'));
     let screen = f.screen();
     assert!(screen.contains("older API level"), "{screen}");
@@ -194,6 +194,25 @@ fn an_older_server_on_this_machine_is_told_to_update() {
         "the versions dialog with an older server on this machine",
         &mut f,
     );
+}
+
+#[test]
+fn a_newer_server_of_the_same_version_offers_no_update() {
+    let mut f = standard(100, 30);
+    f.app.set_server_api(Some(API_VERSION + 1));
+    f.app.set_server_version(Some(nudo_core::SEMVER));
+    f.press(KeyCode::Char('v'));
+    let screen = f.screen();
+    assert!(
+        screen.contains(&format!("({})", API_VERSION + 1)),
+        "{screen}"
+    );
+    assert!(screen.contains(&format!("({API_VERSION})")), "{screen}");
+    assert!(!screen.contains("To update"), "{screen}");
+    f.press(KeyCode::Char('u'));
+    assert!(is_versions(&f));
+    f.press(KeyCode::Char('y'));
+    assert_eq!(f.app.take_clipboard(), None);
 }
 
 #[test]

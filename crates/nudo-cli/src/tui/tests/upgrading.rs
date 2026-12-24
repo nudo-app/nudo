@@ -242,6 +242,20 @@ fn the_dialog_of_an_installed_version_offers_r_and_no_update() {
 }
 
 #[test]
+fn a_newer_server_beside_an_installed_version_offers_r_and_mentions_no_command() {
+    let mut f = standard(100, 30);
+    f.app.set_server_api(Some(nudo_core::api::API_VERSION + 1));
+    f.app.set_server_version(Some(nudo_core::SEMVER));
+    replaced(&mut f, "0.9.0");
+    f.press(KeyCode::Char('v'));
+    let screen = f.screen();
+    assert!(screen.contains("newer API level ("), "{screen}");
+    assert!(screen.contains("already installed on disk"), "{screen}");
+    assert!(screen.contains("r relaunch"), "{screen}");
+    assert!(!screen.contains("command below"), "{screen}");
+}
+
+#[test]
 fn r_asks_and_y_relaunches_without_updating() {
     let mut f = standard(100, 30);
     replaced(&mut f, "0.9.0");

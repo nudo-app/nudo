@@ -5,7 +5,7 @@
 use std::cmp::Ordering;
 
 use super::update::Update;
-use crate::latest_release::{clean, shown};
+use crate::latest_release::{clean, is_newer, shown};
 
 /// What updates nudo and nudod, whichever way they were installed.
 pub const UPGRADE_COMMAND: &str = "nudo upgrade";
@@ -32,6 +32,8 @@ pub enum Mismatch {
     ServerOlderRemote,
     /// A newer server: update this `nudo`.
     ServerNewer,
+    /// A newer server, but no release to install that would catch up with it is known.
+    ServerUnreleased,
     /// Not connected, so nothing is known of the server.
     Unknown,
 }
@@ -52,6 +54,8 @@ pub struct Report {
     pub nudo: Row,
     pub nudod: Row,
     pub mismatch: Mismatch,
+    /// The server's API level, when connected.
+    pub server_api: Option<u32>,
     /// What to run to update, when there is something to update and it is known how.
     pub command: Option<String>,
     /// The version already installed on disk, when this nudo was updated by someone else
@@ -63,11 +67,17 @@ impl Report {
     /// The report for this `nudo` at version `nudo`, against the `server` if connected and
     /// whether that one runs on this machine, given what is known of newer versions.
     pub fn new(nudo: &str, server: Option<&ServerInfo>, local: bool, update: &Update) -> Self {
-        let mismatch = mismatch(nudo, server, local);
+        let mut mismatch = mismatch(nudo, server, local);
         let nudo_newer = update.newer_than(nudo);
+        // With no known release and no greater semver, `nudo upgrade` would install nothing.
+        if mismatch == Mismatch::ServerNewer
+            && nudo_newer.is_none()
+            && !server.is_some_and(|s| is_newer(&s.version, nudo))
+        {
+            mismatch = Mismatch::ServerUnreleased;
+        }
         let nudod_newer = server.and_then(|s| update.newer_than(&s.version));
-        let wanted = nudo_newer.is_some()
-            || matches!(mismatch, Mismatch::ServerOlderLocal | Mismatch::ServerNewer);
+        let wanted = nudo_newer.is_some() || mismatch == Mismatch::ServerNewer;
         Self {
             nudo: Row {
                 running: Some(shown(nudo)),
@@ -78,6 +88,7 @@ impl Report {
                 newer: nudod_newer,
             },
             mismatch,
+            server_api: server.map(|s| s.api),
             command: update
                 .command()
                 .filter(|_| wanted)
@@ -92,6 +103,10 @@ impl Report {
         if version.is_some() {
             self.command = None;
             self.nudo.newer = None;
+            // What is on disk may speak the server's level.
+            if self.mismatch == Mismatch::ServerUnreleased {
+                self.mismatch = Mismatch::ServerNewer;
+            }
         }
         self.installed = version;
         self
@@ -140,8 +155,8 @@ mod tests {
         let cases = [
             (API - 1, true, Mismatch::ServerOlderLocal),
             (API - 1, false, Mismatch::ServerOlderRemote),
-            (API + 1, true, Mismatch::ServerNewer),
-            (API + 1, false, Mismatch::ServerNewer),
+            (API + 1, true, Mismatch::ServerUnreleased),
+            (API + 1, false, Mismatch::ServerUnreleased),
             (API, true, Mismatch::None),
             (API, false, Mismatch::None),
         ];
@@ -211,11 +226,60 @@ mod tests {
         let report = report(Some(&info), false, "");
         assert_eq!(report.command.as_deref(), Some("nudo upgrade"));
         let info = server(API - 1, "0.1.0");
-        assert!(
-            super::Report::new("0.2.0", Some(&info), true, &update(""))
-                .command
-                .is_some()
+        assert_eq!(
+            super::Report::new("0.2.0", Some(&info), true, &update("")).command,
+            None
         );
+    }
+
+    #[test]
+    fn a_newer_server_of_the_same_version_has_no_command() {
+        let info = server(API + 1, "0.2.0+def5678");
+        for latest in ["", "0.2.0"] {
+            let report = report(Some(&info), true, latest);
+            assert_eq!(report.mismatch, Mismatch::ServerUnreleased, "{latest}");
+            assert_eq!(report.server_api, Some(API + 1));
+            assert_eq!(report.command, None, "{latest}");
+        }
+    }
+
+    #[test]
+    fn a_newer_server_with_a_newer_release_brings_the_command() {
+        let info = server(API + 1, "0.2.0");
+        let report = report(Some(&info), true, "0.3.0");
+        assert_eq!(report.mismatch, Mismatch::ServerNewer);
+        assert_eq!(report.command.as_deref(), Some("nudo upgrade"));
+    }
+
+    #[test]
+    fn a_pre_release_server_is_unreleased() {
+        let info = server(API + 1, "0.3.0-rc.1");
+        let report = report(Some(&info), true, "");
+        assert_eq!(report.mismatch, Mismatch::ServerUnreleased);
+        assert_eq!(report.command, None);
+    }
+
+    #[test]
+    fn an_older_local_server_brings_the_command_only_with_a_newer_release() {
+        let info = server(API - 1, "0.1.0");
+        for (latest, command) in [("", None), ("0.2.0", None), ("0.3.0", Some("nudo upgrade"))] {
+            let report = report(Some(&info), true, latest);
+            assert_eq!(report.mismatch, Mismatch::ServerOlderLocal, "{latest}");
+            assert_eq!(report.command.as_deref(), command, "{latest}");
+        }
+    }
+
+    #[test]
+    fn an_installed_version_takes_the_unreleased_advice_away() {
+        let info = server(API + 1, "0.2.0");
+        let unreleased = report(Some(&info), true, "");
+        assert_eq!(
+            unreleased.clone().with_installed(None).mismatch,
+            Mismatch::ServerUnreleased
+        );
+        let installed = unreleased.with_installed(Some("0.3.0".into()));
+        assert_eq!(installed.mismatch, Mismatch::ServerNewer);
+        assert_eq!(installed.command, None);
     }
 
     #[test]
