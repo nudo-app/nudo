@@ -134,7 +134,7 @@ fn a_task_too_deep_for_a_row_is_opened_and_gone_back_to_alone() {
 }
 
 #[test]
-fn left_skips_an_origin_that_is_no_longer_above_or_in_the_list() {
+fn left_skips_an_origin_that_is_no_longer_above() {
     let (mut f, ids) = open_release();
     down_to(&mut f, &ids, "docs");
     down_to(&mut f, &ids, "guide");
@@ -144,20 +144,81 @@ fn left_skips_an_origin_that_is_no_longer_above_or_in_the_list() {
     assert_eq!(open(&f), Some("guide"));
     f.press(KeyCode::Left);
     assert_eq!(open(&f), Some("release"));
+}
 
-    // Out of every row, as a filter leaves it.
-    let nudo = f.nudo;
-    edit(&mut f.app, ids["other root"], |t| {
-        t.labels = vec![label("elsewhere", "#00ff00", nudo)];
-    });
-    // `chapter` has no row, so it is open alone, and stays while its origins go.
-    for title in ["code", "parser", "tokens"] {
-        down_to(&mut f, &ids, title);
+/// What leaves `release` as the only one of its tree with a row, or none, and opens it.
+type Alone = fn(&mut Fixture, &Ids);
+
+#[test]
+fn left_undoes_every_step_down_whatever_the_list_shows() {
+    let today: Alone = |f, ids| {
+        for id in TREE.iter().map(|spec| ids[spec.0]) {
+            let due = (id == ids["release"]).then(|| day(TODAY));
+            edit(&mut f.app, id, |t| t.due_date = due);
+        }
+        f.app.set_view(View::Today);
+        select(&mut f.app, ids["release"]);
+        f.press(KeyCode::Right);
+    };
+    let search: Alone = |f, ids| {
+        f.app.set_filter("release".into());
+        found(&mut f.app, &["release"]);
+        select(&mut f.app, ids["release"]);
+        f.press(KeyCode::Right);
+    };
+    let link: Alone = |f, ids| {
+        f.app.set_view(View::Project(f.other));
+        f.app.follow_link(ids["release"]);
+    };
+    let factory: Alone = |f, ids| {
+        for id in TREE.iter().skip(1).map(|spec| ids[spec.0]) {
+            edit(&mut f.app, id, |t| t.stage = None);
+        }
+        f.press(KeyCode::Char('f'));
+        assert!(f.app.list().factory());
+        select(&mut f.app, ids["release"]);
+        f.press(KeyCode::Right);
+    };
+    let filter: Alone = |f, ids| {
+        let nudo = f.nudo;
+        edit(&mut f.app, ids["release"], |t| {
+            t.labels = vec![label("kept", "#00ff00", nudo)];
+        });
+        f.app.set_label_filter(&["kept".into()]);
+        select(&mut f.app, ids["release"]);
+        f.press(KeyCode::Right);
+    };
+    let cases = [
+        ("today", today),
+        ("search", search),
+        ("link", link),
+        ("factory", factory),
+        ("label filter", filter),
+    ];
+    // One panel, and several.
+    for width in [100, 185] {
+        for (case, alone) in cases {
+            let (mut f, ids) = nested(TREE);
+            f.resize(width, 80);
+            f.screen();
+            alone(&mut f, &ids);
+            f.screen();
+            assert_eq!(open(&f), Some("release"), "{case} {width}");
+            let way = ["release", "docs", "guide", "chapter", "section"];
+            for title in &way[1..] {
+                down_to(&mut f, &ids, title);
+                f.screen();
+            }
+            for title in way[..4].iter().rev() {
+                f.press(KeyCode::Left);
+                f.screen();
+                assert_eq!(f.app.focus(), Focus::Detail, "{case} {width}: {title}");
+                assert_eq!(open(&f), Some(*title), "{case} {width}");
+            }
+            f.press(KeyCode::Left);
+            assert_eq!(f.app.focus(), Focus::List, "{case} {width}");
+        }
     }
-    f.app.set_label_filter(&["elsewhere".into()]);
-    assert_eq!(open(&f), Some("tokens"));
-    f.press(KeyCode::Left);
-    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]

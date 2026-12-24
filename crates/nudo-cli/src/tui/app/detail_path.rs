@@ -115,15 +115,12 @@ impl App {
         self.set_focus(Focus::Detail);
     }
 
-    /// Where ← goes from the open task: the nearest panel on its left that is still above
-    /// it and either on screen beside it or in the list, as a row or stood for by one.
-    /// Without one, ← goes to the list.
+    /// Where ← goes from the open task: the nearest task on the way down to it that is
+    /// still loaded and above it, whether the list shows it or not and whether there is
+    /// room for its panel. Without one, ← goes to the list.
     pub(in crate::tui) fn origin(&self) -> Option<TaskId> {
         let above: HashSet<TaskId> = self.above(self.open_task()?).into_iter().collect();
-        let (at, fit) = (self.detail.at(), self.panels_fit());
-        (self.detail.path().enumerate().take(at).rev())
-            .find(|&(i, id)| above.contains(&id) && (self.in_list(id) || (fit > 1 && at - i < fit)))
-            .map(|(_, id)| id)
+        (self.detail.path().take(self.detail.at()).rev()).find(|id| above.contains(id))
     }
 
     /// Goes back to [`Self::origin`], as it was left, with the task come from highlighted.

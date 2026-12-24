@@ -615,7 +615,7 @@ fn left_goes_to_the_list_when_the_subtask_changed_parent() {
 }
 
 #[test]
-fn left_goes_to_the_list_when_a_reload_takes_the_parent_out_of_the_view() {
+fn left_goes_back_to_a_parent_that_a_reload_takes_out_of_the_view() {
     let mut f = fixture();
     let mut tasks = f.app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == f.child).unwrap().due_date = Some(day(TODAY));
@@ -636,8 +636,8 @@ fn left_goes_to_the_list_when_a_reload_takes_the_parent_out_of_the_view() {
     assert_eq!(f.app.parent_in_view(), None);
 
     f.app.handle_key(key(KeyCode::Left));
-    assert_eq!(f.app.focus(), Focus::List);
-    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
 }
 
 #[test]
