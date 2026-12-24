@@ -273,12 +273,7 @@ fn spot_in(screen: &str, text: &str, columns: Range<u16>) -> (u16, u16) {
 
 /// Where `text` is in the detail of the last frame.
 fn in_detail(app: &App, screen: &str, text: &str) -> (u16, u16) {
-    let detail = app
-        .frame_map()
-        .detail
-        .as_ref()
-        .expect("the detail drawn")
-        .area;
+    let detail = app.frame_map().detail().expect("the detail drawn").area;
     spot_in(screen, text, detail.x..detail.right())
 }
 

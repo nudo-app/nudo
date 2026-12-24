@@ -197,7 +197,7 @@ impl DetailPane<'_> {
             }
         });
         let scrollbar = PanelScrollbar {
-            panel: ScrollPanel::Detail,
+            panel: ScrollPanel::Detail(self.task.id),
             total,
             top: scroll,
             thick: focused || !framed,
@@ -205,6 +205,7 @@ impl DetailPane<'_> {
         .render(area, inner, buf, self.theme);
         DetailMap {
             drawn: DetailDrawn {
+                task: self.task.id,
                 area,
                 scroll,
                 anchor: detail_comments::anchor_at(&ids, scroll).filter(|_| in_step),

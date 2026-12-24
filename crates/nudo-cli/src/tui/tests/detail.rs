@@ -732,7 +732,14 @@ fn detail_frame_time() {
     let mut buf = Buffer::empty(area);
     let mut render = || {
         let start = std::time::Instant::now();
-        view::draw_detail(&app, &mut FrameMap::default(), area, panel, &mut buf);
+        view::draw_detail(
+            &app,
+            &mut FrameMap::default(),
+            area,
+            panel,
+            app.detail().task().unwrap(),
+            &mut buf,
+        );
         start.elapsed()
     };
     for _ in 0..WARM_UP {

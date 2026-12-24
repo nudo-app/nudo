@@ -242,11 +242,33 @@ impl Detail {
         self.current()?.anchor
     }
 
-    /// Records the anchor the frame just drawn left, keeping the scroll as it is.
-    pub(super) fn set_anchor(&mut self, anchor: Option<CommentAnchor>) {
-        if let Some(open) = self.current_mut() {
+    /// First visible line of the detail of `task`.
+    pub(super) fn scroll_of(&self, task: TaskId) -> Option<usize> {
+        self.panel(task).map(|open| open.scroll)
+    }
+
+    /// Scrolls the detail of `task` to `line`, as [`Self::set_scroll`] does the open one.
+    pub(super) fn set_scroll_of(&mut self, task: TaskId, line: usize) {
+        if let Some(open) = self.panel_mut(task) {
+            open.scroll = line;
+            open.reveal = false;
+        }
+    }
+
+    /// Keeps what the frame just drawn settled for the detail of `task`.
+    pub(super) fn settle(&mut self, task: TaskId, scroll: usize, anchor: Option<CommentAnchor>) {
+        self.set_scroll_of(task, scroll);
+        if let Some(open) = self.panel_mut(task) {
             open.anchor = anchor;
         }
+    }
+
+    fn panel(&self, task: TaskId) -> Option<&OpenTask> {
+        self.panels.iter().find(|open| open.task == task)
+    }
+
+    fn panel_mut(&mut self, task: TaskId) -> Option<&mut OpenTask> {
+        self.panels.iter_mut().find(|open| open.task == task)
     }
 
     /// The open task is in the list now: no longer alone.

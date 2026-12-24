@@ -73,7 +73,7 @@ impl App {
                 self.scroll.list = line;
                 self.leave_list_scrolled();
             }
-            ScrollPanel::Detail => self.set_detail_scroll(line),
+            ScrollPanel::Detail(task) => self.detail.set_scroll_of(task, line),
             ScrollPanel::Popup => match &mut self.modal {
                 Modal::Help(help) => help.scroll_to(line),
                 Modal::News(news) => news.scroll_to(line),

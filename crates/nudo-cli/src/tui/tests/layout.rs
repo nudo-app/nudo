@@ -1888,15 +1888,7 @@ fn beside_the_list_the_title_sits_one_row_under_the_frames_top_edge() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     let screen = render(&mut f.app, 127, 24);
-    let x = usize::from(
-        f.app
-            .frame_map()
-            .detail
-            .as_ref()
-            .expect("the detail drawn")
-            .area
-            .x,
-    );
+    let x = usize::from(f.app.frame_map().detail().expect("the detail drawn").area.x);
     let rows: Vec<String> = screen
         .lines()
         .map(|l| l.chars().skip(x).collect())

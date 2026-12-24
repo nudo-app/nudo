@@ -28,8 +28,8 @@ pub struct FrameMap {
     pub text_cursor: Option<Position>,
     /// What the list drew, when it was drawn.
     pub list: Option<ListDrawn>,
-    /// What the detail drew, when the open task was drawn.
-    pub detail: Option<DetailDrawn>,
+    /// What each detail on screen drew, left to right.
+    pub details: Vec<DetailDrawn>,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
     /// The button at the top right of the sidebar's column that hides it.
@@ -77,9 +77,8 @@ impl App {
     /// after each frame, with nothing in between.
     pub fn drawn(&mut self, map: FrameMap) {
         self.scroll = map.scroll;
-        if let Some(detail) = &map.detail {
-            self.set_detail_scroll(detail.scroll);
-            self.detail.set_anchor(detail.anchor);
+        for drawn in &map.details {
+            self.detail.settle(drawn.task, drawn.scroll, drawn.anchor);
         }
         // What is open scrolls on its own: it keeps what the frame settled for it.
         let scroll = map.popup.as_ref().and_then(|popup| popup.scroll);
@@ -118,9 +117,9 @@ impl App {
             modal => modal.typed_in_place() && !self.dashboard.is_open(),
         };
         let map = &self.frame_map;
-        let detail = map.detail.as_ref();
-        let on_pill = detail.is_some_and(|d| d.labels.iter().any(|(area, _)| area.contains(at)));
-        let on_send = detail.is_some_and(|d| {
+        let on_pill =
+            (map.details.iter()).any(|d| d.labels.iter().any(|(area, _)| area.contains(at)));
+        let on_send = map.details.iter().any(|d| {
             (d.buttons.iter())
                 .any(|(area, b)| matches!(b, DetailButton::SendAnswer(_)) && area.contains(at))
         });
@@ -131,6 +130,8 @@ impl App {
 /// What the detail drew of the open task, for the mouse and the scroll.
 #[derive(Debug, Clone)]
 pub struct DetailDrawn {
+    /// The task it shows.
+    pub task: TaskId,
     /// The whole panel, its frame included.
     pub area: Rect,
     /// First visible line, capped at the last screenful.
@@ -223,14 +224,38 @@ impl FrameMap {
         }
     }
 
-    /// The detail's text as laid out, to select it, if the frame drew it.
-    pub fn detail_text(&self) -> Option<&DetailLines> {
-        self.detail.as_ref()?.text.as_deref()
+    /// What the detail of `task` drew, if it was on screen.
+    pub fn detail_of(&self, task: TaskId) -> Option<&DetailDrawn> {
+        self.details.iter().find(|drawn| drawn.task == task)
     }
 
-    /// The subtask or comment each visible line of the detail shows, if the frame drew it.
+    /// The text of the detail of `task` as laid out, to select it, if the frame drew it.
+    pub fn text_of(&self, task: TaskId) -> Option<&DetailLines> {
+        self.detail_of(task)?.text.as_deref()
+    }
+
+    /// The subtask or comment each visible line of the detail of `task` shows, if the
+    /// frame drew it.
+    pub fn items_of(&self, task: TaskId) -> Option<&PanelMap<DetailItem>> {
+        self.detail_of(task)?.items.as_ref()
+    }
+
+    /// The only detail on screen, for the tests with one.
+    #[cfg(test)]
+    pub fn detail(&self) -> Option<&DetailDrawn> {
+        self.details.first()
+    }
+
+    /// The text of the only detail on screen.
+    #[cfg(test)]
+    pub fn detail_text(&self) -> Option<&DetailLines> {
+        self.detail()?.text.as_deref()
+    }
+
+    /// What the lines of the only detail on screen show.
+    #[cfg(test)]
     pub fn detail_items(&self) -> Option<&PanelMap<DetailItem>> {
-        self.detail.as_ref()?.items.as_ref()
+        self.detail()?.items.as_ref()
     }
 
     /// The id and the title of each task of the list on screen, to select them.
@@ -289,7 +314,8 @@ impl FrameMap {
 pub enum ScrollPanel {
     Sidebar,
     List,
-    Detail,
+    /// The detail of this task.
+    Detail(TaskId),
     /// The popup that scrolls (the help, the news or the versions), which has no panel behind
     /// it: its bar is in the popup's last column.
     Popup,
@@ -515,7 +541,7 @@ mod tests {
             ..FrameMap::default()
         };
         assert_eq!(map.scrollbar(ScrollPanel::List), Some(bar(10, 40, 0)));
-        assert_eq!(map.scrollbar(ScrollPanel::Detail), None);
+        assert_eq!(map.scrollbar(ScrollPanel::Sidebar), None);
         assert_eq!(map.scrollbar_at(Position::new(9, 4)), Some(bar(10, 40, 0)));
         assert_eq!(map.scrollbar_at(Position::new(8, 4)), None);
         assert_eq!(map.scrollbar_at(Position::new(9, 12)), None);

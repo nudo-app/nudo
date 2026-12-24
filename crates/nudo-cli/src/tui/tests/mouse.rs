@@ -322,8 +322,7 @@ fn clicking_the_detail_moves_the_focus_to_it() {
     let detail = f
         .app
         .frame_map()
-        .detail
-        .as_ref()
+        .detail()
         .expect("the detail is drawn")
         .area;
     click(&mut f.app, (detail.x + 2, detail.y + 2));
@@ -610,8 +609,7 @@ fn clicking_the_nav_button_over_a_lone_detail_beside_the_sidebar_goes_back_to_th
 fn in_detail(app: &App, screen: &str, text: &str) -> (u16, u16) {
     let left = usize::from(
         app.frame_map()
-            .detail
-            .as_ref()
+            .detail()
             .expect("the detail is drawn")
             .area
             .x,
@@ -646,7 +644,7 @@ fn clicking_a_subtask_in_the_detail_highlights_it() {
     assert_eq!(f.app.focus(), Focus::Detail);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
     let s = screen(&mut f.app, WIDE);
-    let left = usize::from(f.app.frame_map().detail.as_ref().unwrap().area.x);
+    let left = usize::from(f.app.frame_map().detail().unwrap().area.x);
     let line: String = s
         .lines()
         .nth(usize::from(at.1))
@@ -745,7 +743,7 @@ fn a_click_on_the_detail_scrollbar_keeps_the_highlighted_subtask() {
     let track = f
         .app
         .frame_map()
-        .scrollbar(ScrollPanel::Detail)
+        .scrollbar(ScrollPanel::Detail(f.app.detail().task().unwrap()))
         .expect("the long detail has a scrollbar")
         .track;
     click(&mut f.app, (track.x, track.y + 1));

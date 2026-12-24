@@ -233,12 +233,13 @@ fn draw_list_and_detail(
             ])
             .areas(main);
             draw_list(app, map, list, panel(Focus::List, nav), buf);
-            draw_detail(app, map, detail, panel(Focus::Detail, None), buf);
+            let props = panel(Focus::Detail, None);
+            draw_open(app, map, detail, props, buf);
             maximize(app, map, buf, (false, list, Focus::List));
             maximize(app, map, buf, (false, detail, Focus::Detail));
         }
         DetailAt::Alone => {
-            draw_detail(app, map, main, panel(Focus::Detail, nav), buf);
+            draw_open(app, map, main, panel(Focus::Detail, nav), buf);
             // Only one asked for with `z` goes back: a narrow terminal has no room beside.
             if app.detail_maximized() {
                 maximize(app, map, buf, (true, row, Focus::Detail));
@@ -250,6 +251,13 @@ fn draw_list_and_detail(
                 maximize(app, map, buf, (true, row, Focus::List));
             }
         }
+    }
+}
+
+/// The open task in `area`, if there is one.
+fn draw_open(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: &mut Buffer) {
+    if let Some(task) = app.detail().task() {
+        draw_detail(app, map, area, panel, task, buf);
     }
 }
 

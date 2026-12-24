@@ -35,7 +35,9 @@ use super::mouse_detail::{
     let_go_of_the_highlight, press_detail, release, remove_label, select_to,
 };
 use super::{Selected, list, modal, mouse_list};
-use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
+use crate::tui::app::frame_map::{
+    DetailDrawn, FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel,
+};
 use crate::tui::app::select::{ListText, TextPanel};
 use crate::tui::app::{App, ClickTarget, DashboardTab, Focus, Modal, Row, Subtasks, View};
 use crate::tui::shared::effect::Effect;
@@ -194,7 +196,7 @@ pub(super) fn on_sidebar_field(app: &App, event: MouseEvent) -> bool {
 enum Under<'a> {
     Sidebar(&'a PanelMap<View>),
     List(&'a PanelMap<usize>),
-    Detail,
+    Detail(&'a DetailDrawn),
 }
 
 /// The panel at `at` in the last frame, if any.
@@ -204,10 +206,9 @@ fn under(map: &FrameMap, at: Position) -> Option<Under<'_>> {
     } else if let Some(list) = map.list.as_ref().filter(|l| l.rows.area.contains(at)) {
         Some(Under::List(&list.rows))
     } else {
-        map.detail
-            .as_ref()
-            .is_some_and(|d| d.area.contains(at))
-            .then_some(Under::Detail)
+        (map.details.iter())
+            .find(|d| d.area.contains(at))
+            .map(Under::Detail)
     }
 }
 
@@ -225,9 +226,9 @@ fn wheel(app: &mut App, map: &FrameMap, at: Position, down: bool) -> Option<Effe
             app.scroll_list(delta);
             return super::load_more_near_the_end(app);
         }
-        Under::Detail => {
-            let line = app.detail_scroll()?;
-            app.set_detail_scroll(line.saturating_add_signed(delta));
+        Under::Detail(drawn) => {
+            let line = app.detail_scroll_of(drawn.task)?;
+            app.set_detail_scroll_of(drawn.task, line.saturating_add_signed(delta));
         }
     }
     None
@@ -282,7 +283,9 @@ fn press(
             mouse_list::anchor_in_list(app, map, at);
             None
         }
-        Under::Detail => remove_label(app, map, at).or_else(|| press_detail(app, map, click)),
+        Under::Detail(drawn) => {
+            remove_label(app, drawn, at).or_else(|| press_detail(app, drawn, click))
+        }
     }
 }
 
@@ -436,7 +439,7 @@ fn press_track(app: &mut App, bar: PanelScroll, row: u16) -> Option<Effect> {
         ScrollPanel::List => app.set_focus(Focus::List),
         // As a click on the open task: arriving from another panel forgets where it was
         // reached from, so ← goes to the list.
-        ScrollPanel::Detail => app.enter_open_detail(),
+        ScrollPanel::Detail(_) => app.enter_open_detail(),
         ScrollPanel::Popup => {}
     }
     let pressed = usize::from(row - bar.track.y);
@@ -458,7 +461,7 @@ fn drag(app: &mut App, map: &FrameMap, at: Position) -> Option<Effect> {
     let Some(held) = app.dragging() else {
         match app.text_selection().map(|s| s.panel) {
             Some(TextPanel::List) => mouse_list::select_in_list(app, map, at),
-            _ => select_to(app, map.detail_text(), at),
+            _ => select_to(app, map, at),
         }
         return None;
     };
@@ -476,6 +479,6 @@ fn scroll_by_thumb(app: &mut App, bar: PanelScroll, row: u16, grab: u16) -> Opti
     app.scroll_to(bar.panel, bar.top_at(row, grab));
     match bar.panel {
         ScrollPanel::List => super::load_more_near_the_end(app),
-        ScrollPanel::Sidebar | ScrollPanel::Detail | ScrollPanel::Popup => None,
+        ScrollPanel::Sidebar | ScrollPanel::Detail(_) | ScrollPanel::Popup => None,
     }
 }

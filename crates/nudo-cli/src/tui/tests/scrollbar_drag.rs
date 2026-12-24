@@ -172,7 +172,7 @@ fn dragging_the_thin_scrollbar_of_the_open_task_scrolls_it_keeps_the_highlight_a
     let highlighted = f.app.detail().item();
     assert!(matches!(highlighted, Some(DetailItem::Subtask(_))));
     assert_eq!(f.app.focus(), Focus::List);
-    let detail = bar(&f.app, ScrollPanel::Detail);
+    let detail = bar(&f.app, ScrollPanel::Detail(f.app.detail().task().unwrap()));
     down(&mut f.app, on_track(detail, 0));
     drag(&mut f.app, on_track(detail, 4));
     f.screen();
@@ -203,7 +203,7 @@ fn a_press_on_the_open_task_s_scrollbar_from_the_list_forgets_where_it_was_opene
     // Over to the list, then back by the scrollbar: ← goes to the list, not the parent.
     f.app.set_focus(Focus::List);
     f.screen();
-    let detail = bar(&f.app, ScrollPanel::Detail);
+    let detail = bar(&f.app, ScrollPanel::Detail(f.app.detail().task().unwrap()));
     down(&mut f.app, on_track(detail, 0));
     assert_eq!(f.app.focus(), Focus::Detail);
     f.press(KeyCode::Left);
@@ -214,7 +214,7 @@ fn a_press_on_the_open_task_s_scrollbar_from_the_list_forgets_where_it_was_opene
 #[test]
 fn letting_go_of_the_scrollbar_neither_copies_nor_selects() {
     let mut f = long_task();
-    let detail = bar(&f.app, ScrollPanel::Detail);
+    let detail = bar(&f.app, ScrollPanel::Detail(f.app.detail().task().unwrap()));
     down(&mut f.app, on_track(detail, 0));
     drag(&mut f.app, on_track(detail, 3));
     assert_eq!(f.app.text_selection(), None);

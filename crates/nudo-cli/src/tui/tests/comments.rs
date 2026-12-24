@@ -456,13 +456,7 @@ fn the_wheel_and_the_scrollbar_keep_the_comment_highlighted() {
     }
     assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(ids[0])));
 
-    let detail = f
-        .app
-        .frame_map()
-        .detail
-        .as_ref()
-        .expect("an open task")
-        .area;
+    let detail = f.app.frame_map().detail().expect("an open task").area;
     let inside = (detail.x + 2, detail.y + 2);
     f.app
         .handle_mouse(mouse(MouseEventKind::ScrollUp, inside), Instant::now());
@@ -472,7 +466,7 @@ fn the_wheel_and_the_scrollbar_keep_the_comment_highlighted() {
     let bar = f
         .app
         .frame_map()
-        .scrollbar(ScrollPanel::Detail)
+        .scrollbar(ScrollPanel::Detail(f.app.detail().task().unwrap()))
         .expect("a scrollbar");
     click(&mut f.app, (bar.track.x, bar.track.y + 1));
     assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(ids[0])));

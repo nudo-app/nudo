@@ -315,8 +315,7 @@ fn the_wheel_over_the_open_task_scrolls_it_and_leaves_the_focus_in_the_list() {
     let detail = f
         .app
         .frame_map()
-        .detail
-        .as_ref()
+        .detail()
         .expect("the open task, beside the list")
         .area;
     let at = (detail.x + 2, detail.y + 2);
@@ -427,8 +426,7 @@ fn a_click_where_the_open_task_was_does_nothing_once_it_closed() {
     let detail = f
         .app
         .frame_map()
-        .detail
-        .as_ref()
+        .detail()
         .expect("the open task, beside the list")
         .area;
     let at = (detail.x + 2, detail.y + 2);

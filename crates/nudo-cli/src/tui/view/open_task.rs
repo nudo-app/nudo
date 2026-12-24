@@ -1,6 +1,7 @@
 //! The open task's panel: its props built from the state, and what it drew put into the
 //! [`FrameMap`].
 
+use nudo_core::model::TaskId;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -10,15 +11,17 @@ use super::panel::PanelProps;
 use crate::tui::app::App;
 use crate::tui::app::frame_map::FrameMap;
 
-/// The open task in `area`, if there is one, and where it drew it and how far it scrolled.
+/// The detail of task `id` in `area`, if it is there, and where it drew it and how far it
+/// scrolled.
 pub(in crate::tui) fn draw_detail(
     app: &App,
     map: &mut FrameMap,
     area: Rect,
     panel: PanelProps,
+    id: TaskId,
     buf: &mut Buffer,
 ) {
-    let Some(task) = app.open_task() else {
+    let Some(task) = app.task(id) else {
         return;
     };
     let tree = app.detail_tree(task.id);
@@ -38,7 +41,7 @@ pub(in crate::tui) fn draw_detail(
         unloaded: detail_deps::unloaded(app, task),
         reveal: app.detail().reveal(),
         selection: app.detail_selection(task.id),
-        scroll: app.detail_scroll().unwrap_or(0),
+        scroll: app.detail_scroll_of(task.id).unwrap_or(0),
         anchor: app.detail().anchor(),
         today: app.today(),
         theme: app.chrome().theme(),
@@ -49,7 +52,7 @@ pub(in crate::tui) fn draw_detail(
         panel,
     };
     let drawn = detail.render(area, buf);
-    map.detail = Some(drawn.drawn);
+    map.details.push(drawn.drawn);
     map.take_draft(drawn.draft);
     map.scrollbars.extend(drawn.scrollbar);
     if drawn.nav.is_some() {

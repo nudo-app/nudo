@@ -540,6 +540,16 @@ impl App {
         self.detail.scroll()
     }
 
+    /// First visible line of the detail of `task`.
+    pub fn detail_scroll_of(&self, task: TaskId) -> Option<usize> {
+        self.detail.scroll_of(task)
+    }
+
+    /// Scrolls the detail of `task` to `line`, open one or not.
+    pub(super) fn set_detail_scroll_of(&mut self, task: TaskId, line: usize) {
+        self.detail.set_scroll_of(task, line);
+    }
+
     /// Scrolls the open task to `line`; the next frame caps it at the last screenful.
     pub(super) fn set_detail_scroll(&mut self, line: usize) {
         self.detail.set_scroll(line);

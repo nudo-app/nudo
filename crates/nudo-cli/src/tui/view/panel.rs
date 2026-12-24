@@ -556,7 +556,7 @@ mod tests {
                 for top in [0, 1, total / 3, total / 2, total - usize::from(rows), total] {
                     let mut buf = Buffer::empty(area);
                     let drawn = PanelScrollbar {
-                        panel: ScrollPanel::Detail,
+                        panel: ScrollPanel::Detail(nudo_core::model::TaskId::now_v7()),
                         total,
                         top,
                         thick: false,
