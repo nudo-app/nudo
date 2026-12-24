@@ -595,3 +595,44 @@ fn a_draft_whose_parent_leaves_the_open_task_is_dropped() {
         assert!(f.app.chrome().status().is_some_and(|s| s.error));
     }
 }
+
+/// `release` open with `docs` and `guide` completed long ago, so that only its subtree
+/// brings them.
+fn open_release_with_old_subtasks() -> (Fixture, Ids) {
+    let (mut f, ids) = open_release();
+    let loaded = |title| f.app.task(ids[title]).unwrap().clone();
+    let (mut docs, mut guide) = (loaded("docs"), loaded("guide"));
+    docs.completed_at = Some(local_noon("2026-06-01"));
+    guide.completed_at = docs.completed_at;
+    let under = ["docs", "guide", "chapter", "section", "sentence", "figures"];
+    delete(&mut f, &under.map(|title| ids[title]));
+    set_older(&mut f.app, older(2, &[(f.nudo, 2)]));
+    f.app.subtasks_ended(ids["release"], Ok(vec![docs, guide]));
+    (f, ids)
+}
+
+/// `a` beside `guide`, which the next subtree no longer brings.
+fn lose_the_parent_of_a_draft(f: &mut Fixture, ids: &Ids) {
+    f.app.highlight_subtask(Some(ids["guide"]));
+    f.press(KeyCode::Char('a'));
+    type_text(&mut f.app, "brand new");
+    assert_eq!(drafted_under(f), Some(ids["docs"]));
+    f.app.subtasks_ended(ids["release"], Ok(vec![]));
+    assert_eq!(*f.app.modal(), Modal::None);
+    assert!(f.app.chrome().status().is_some_and(|s| s.error));
+}
+
+#[test]
+fn a_subtree_that_takes_the_parent_of_a_draft_drops_it() {
+    let (mut f, ids) = open_release_with_old_subtasks();
+    lose_the_parent_of_a_draft(&mut f, &ids);
+    assert_eq!(open(&f), Some("release"));
+}
+
+#[test]
+fn a_subtree_that_takes_the_task_a_draft_was_typed_in_drops_it() {
+    let (mut f, ids) = open_release_with_old_subtasks();
+    down_to(&mut f, &ids, "docs");
+    lose_the_parent_of_a_draft(&mut f, &ids);
+    assert_eq!(open(&f), Some("release"));
+}

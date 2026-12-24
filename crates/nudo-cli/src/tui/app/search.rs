@@ -237,6 +237,7 @@ impl App {
                 }
                 self.prune_panels();
                 self.drop_gone_highlight();
+                self.drop_orphan_subtask_draft();
             }
             Err(e) => {
                 // Asked once per reload, whatever the answer.
