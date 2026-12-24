@@ -800,8 +800,11 @@ tui-versions-copied = 已复制更新命令
 tui-versions-copied-part = 已复制所选内容
 tui-versions-differs = 服务器与此 nudo 版本不同，但 API 级别相同，因此可以一起工作。
 tui-versions-older-local = 本机的服务器比此 nudo 旧，API 级别较低。请用下面的命令更新它。
+tui-versions-older-local-restart = 本机服务器的 API 级别（{ $server }）比此 nudo（{ $nudo }）旧。请用 `nudo stop` 停止它，然后运行任意命令来启动已安装的版本。如果它仍然较旧，请更新本机安装的 nudod。
 tui-versions-older-remote = 服务器运行在另一台机器上，API 级别比此 nudo 低。需要在它运行的地方更新；nudo 无法在这里完成。
 tui-versions-newer = 服务器的 API 级别比此 nudo 新。请用下面的命令更新 nudo。
+tui-versions-newer-unreleased = 服务器的 API 级别（{ $server }）比此 nudo（{ $nudo }）新，但目前没有已知的更新的 nudo 发布版本。服务器可能是未发布的构建。你可以继续使用此 nudo，等下一个版本发布后再更新。
+tui-versions-newer-no-command = 服务器的 API 级别（{ $server }）比此 nudo（{ $nudo }）新。
 tui-versions-unknown = 未连接到服务器，因此不知道它的版本。
 
 ## TUI: key hints in the footer

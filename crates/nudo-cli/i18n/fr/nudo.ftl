@@ -852,8 +852,11 @@ tui-versions-copied = Commande de mise à jour copiée
 tui-versions-copied-part = Sélection copiée
 tui-versions-differs = Le serveur et ce nudo ont des versions différentes mais parlent le même niveau d'API : ils fonctionnent ensemble.
 tui-versions-older-local = Le serveur de cette machine est plus ancien que ce nudo et parle un niveau d'API antérieur. Mettez-le à jour avec la commande ci-dessous.
+tui-versions-older-local-restart = Le serveur de cette machine parle un niveau d'API antérieur ({ $server }) à celui de ce nudo ({ $nudo }). Arrêtez-le avec `nudo stop` et lancez n'importe quelle commande pour démarrer celui qui est installé. S'il est toujours plus ancien, mettez à jour le nudod installé ici.
 tui-versions-older-remote = Le serveur tourne sur une autre machine et parle un niveau d'API antérieur à celui de ce nudo. Il se met à jour là où il tourne ; nudo ne peut pas le faire d'ici.
 tui-versions-newer = Le serveur parle un niveau d'API plus récent que ce nudo. Mettez nudo à jour avec la commande ci-dessous.
+tui-versions-newer-unreleased = Le serveur parle un niveau d'API plus récent ({ $server }) que ce nudo ({ $nudo }), mais aucune version publiée plus récente de nudo n'est connue. Le serveur est peut-être une version non publiée. Vous pouvez continuer à utiliser ce nudo et le mettre à jour à la sortie de la prochaine version.
+tui-versions-newer-no-command = Le serveur parle un niveau d'API plus récent ({ $server }) que ce nudo ({ $nudo }).
 tui-versions-unknown = Pas de connexion au serveur : sa version est inconnue.
 
 ## TUI: key hints in the footer
