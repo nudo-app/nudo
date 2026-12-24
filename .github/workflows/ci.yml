@@ -238,7 +238,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      FLUTTER_COMMIT: ae9b586f34a8443573f82ef57c3bf914a908cbf7
+      FLUTTER_COMMIT: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
       CI: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
