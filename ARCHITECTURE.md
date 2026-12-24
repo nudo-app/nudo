@@ -92,7 +92,7 @@ Each line comes from the module's own `//!` comment where it has one.
   - `task_queries.rs`: finding tasks by a fragment of their ID and listing and counting them by a filter.
   - `projects.rs`: projects: the inbox, listing, renaming and deleting them.
   - `tasks.rs`: tasks: adding, finding, listing, changing, completing and reordering them.
-  - `tree.rs`: the tree of tasks: what a parent can take, and deleting and restoring a task with its subtasks.
+  - `tree.rs`: the tree of tasks: what can be a parent, the walks over a subtree, and deleting and restoring a task with everything under it.
   - `notes.rs`: a task's notes: cleaning new text (`clean_notes`) and applying a `NotesEdit` to the stored notes (`edited_notes`): replacing them, or joining text at the start or the end after a blank line in the same write, which is how `nudo edit --append-notes` adds without reading; and the check of `if_notes_hash` (`check_notes_hash`, `notes_changed`); it also keeps the versions that a change replaces (`record_replaced_notes`, called by `update_task`, and `Store::notes_history`; 20 per task, [0116](docs/adr/0116-notes-keep-their-previous-20-versions.md)).
   - `stages.rs`: the stages of a project (the `project_stages` table; a project without rows has `open` and `needs-input`): reading them with the project (one query per listing), `PUT /projects/{id}/stages` (`set_stages`: the mandatory ones, `open` always first (`open_first`, applied on save and on read, so stored data needs no migration; the CLI refuses to move it and the TUI does not), at most 32, the moves of the tasks of a stage that goes, deleted tasks included) and checking a task's stage against the project it ends up in (`patch_stage`, `check_stage`); a task that moves to another project keeps its stage if that project has it and loses it otherwise ([0112](docs/adr/0112-a-stage-is-a-free-id-and-two-stages-are-renamed.md)). `tasks.stage_entered_at` is written with the stage in every path that writes it (create, patch, the subtasks of a move, complete, `hold_for_questions`, `set_stages`): it changes if and only if the stage does and is null if and only if it is ([0117](docs/adr/0117-each-stage-is-ordered-by-entry.md)).
   - `completions.rs`: the completion history of a project or, added up, of every project (0123): the quarter hours of UTC with a completed, non-deleted task, grouped in Rust so that the store never uses local time ([0088](docs/adr/0088-a-projects-completions-arrive-in-utc-quarter-hours.md)).
@@ -233,7 +233,7 @@ From the migrations in `crates/nudo-core/migrations/`:
 - `project_keys(owner_id, key, project_id)`, unique by `(owner_id, key)`: more keys of a project besides `projects.key`, the other remotes of a repo ([0023](docs/adr/0023-identify-a-repo-by-all-its-remotes.md)). A key points to a single project of its owner.
 - `project_paths(user_id, machine, path, project_id)`, keyed by `(user_id, machine, path)`: the known paths of each project, per user and machine. A path points to a single project ([0010](docs/adr/0010-project-identity-from-repo-root-and-remote.md), [0015](docs/adr/0015-second-machine-link-adds-a-path.md)).
 - `tasks(id, project_id, parent_id, title, notes_md, due_date, due_time, completed_at, position, created_at, updated_at, deleted_at)`.
-  - `parent_id`: subtasks, one level in the UIs; the schema allows more.
+  - `parent_id`: subtasks, to any depth (ADR 2026-12-24, tasks nest without a depth limit).
   - `position` (`REAL`): manual order among siblings, computed by the server ([0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
   - `deleted_at`: soft delete. Deleted tasks are hidden from every client and purged after 90 days ([0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md)). Deleting a project is permanent ([0016](docs/adr/0016-project-delete-is-permanent-and-tui-only.md)).
   - `due_date` is a date without a time. `due_time` is an optional local wall-clock time (`HH:MM:SS` text, minute precision) of that day, only set with a `due_date`; `due_date` stays the day for views, sections, filters and the overdue count ([0054](docs/adr/0054-a-due-date-with-a-time-is-a-local-wall-clock-time.md)).
@@ -398,7 +398,7 @@ A one-off exception to a lint is an `#[expect(clippy::…, reason)]` at the site
 | Path, machine | Where a project lives on one machine, named by its hostname. Paths are per machine. | `project_paths`, `machine_name()` |
 | Inbox | The project for tasks without one. It cannot be deleted. | `ProjectKind::Inbox` |
 | Task | A title, Markdown notes, an optional due date and a position. | `model::Task` |
-| Subtask | A task with a parent; one level in the UIs. | `Task::parent_id` |
+| Subtask | A task with a parent, at any depth. | `Task::parent_id` |
 | Open, completed | Whether `completed_at` is set. | `Task::completed_at` |
 | Deleted | Soft-deleted: hidden everywhere, purged after 90 days. | `Task::deleted_at` |
 | Due date | A calendar date, typed by hand in eight languages, with an optional local wall-clock time. | `Task::due_date`, `Task::due_time`, `nudo_core::due` |

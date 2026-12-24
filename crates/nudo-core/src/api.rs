@@ -101,7 +101,14 @@ pub struct Health {
 ///   `GET`/`POST /projects/{id}/members` and `DELETE /projects/{id}/members/{user}` list,
 ///   add and remove its members.
 /// - 23: `DELETE /users/{id}` removes a user (admin only).
-pub const API_VERSION: u32 = 23;
+/// - 24: subtasks nest without a depth limit, and deleting, restoring, moving to a project
+///   and `TaskFilter::descendants` reach the whole subtree (ADR 2026-12-24, tasks nest
+///   without a depth limit).
+pub const API_VERSION: u32 = 24;
+
+/// The API level of a server that nests tasks without a depth limit. No client requires it:
+/// it is there for older ones to show their notice.
+pub const API_VERSION_NESTED_TASKS: u32 = 24;
 
 /// The API level that project members need: a server below it has no
 /// `/projects/{id}/members`, so `nudo project share`, `unshare` and `members` refuse it.

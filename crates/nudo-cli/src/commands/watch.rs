@@ -34,7 +34,7 @@ enum Scope {
     All,
     /// One project.
     Project(ProjectId),
-    /// These tasks and their subtasks, in any project.
+    /// These tasks and everything under them, in any project.
     Tasks(Vec<TaskId>),
 }
 

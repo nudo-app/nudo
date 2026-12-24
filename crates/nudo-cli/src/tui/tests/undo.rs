@@ -199,34 +199,19 @@ fn undoing_a_change_of_parent() {
     );
 }
 
-/// The store's own refusal of a task with a completed subtask, as the real server words
-/// it, is the one that gets translated.
+/// The refusal of an older server to nest a task that has subtasks, as it words it, is the
+/// one that gets translated.
 #[test]
-fn a_task_with_a_completed_subtask_cannot_be_reparented_and_says_so_translated() {
+fn an_older_servers_refusal_to_nest_a_task_with_subtasks_is_translated() {
     use crate::tui::runtime::effect::translated_reparent_error;
-    let s = server();
-    let parent = s.add("parent");
-    let task = s.add("has a subtask");
-    let sub = s
-        .client
-        .add_task(&NewTask {
-            project_id: s.project.id,
-            parent_id: Some(task.id),
-            title: "done long ago".into(),
-            ..Default::default()
-        })
-        .unwrap();
-    s.client.complete(sub.id, None).unwrap();
-    let patch = TaskPatch {
-        parent_id: Some(Some(parent.id)),
-        ..Default::default()
+    let error = crate::error::Error::Api {
+        code: "invalid".into(),
+        message: "a task with subtasks cannot become a subtask".into(),
+        subject: None,
+        reason: None,
     };
-    let error = s
-        .client
-        .edit_task(&task.id.to_string(), &patch)
-        .unwrap_err();
     assert_eq!(
-        translated_reparent_error(error, Some(parent.id)).to_string(),
+        translated_reparent_error(error, Some(TaskId::now_v7())).to_string(),
         "That task has subtasks, so it cannot become one"
     );
 }

@@ -1,4 +1,4 @@
-//! The tree of tasks: what a parent can take, the walks over a subtree, and deleting and
+//! The tree of tasks: what can be a parent, the walks over a subtree, and deleting and
 //! restoring a task with its subtasks, at any depth. The walks use `UNION`, so they end
 //! even if the data has a cycle.
 
@@ -32,14 +32,6 @@ pub(super) fn parent_condition(param: usize, descendants: bool) -> String {
     }
 }
 
-/// The depth limit: a subtask takes no subtasks.
-fn check_depth(parent: &Task) -> Result<()> {
-    if parent.parent_id.is_some() {
-        return Err(Error::Rejected(Rejection::SubtaskTooDeep));
-    }
-    Ok(())
-}
-
 /// Whether `task` is under `ancestor`, at any depth.
 fn is_under(conn: &Connection, task: TaskId, ancestor: TaskId) -> Result<bool> {
     Ok(conn.query_row(
@@ -55,40 +47,24 @@ fn is_under(conn: &Connection, task: TaskId, ancestor: TaskId) -> Result<bool> {
 }
 
 impl Store {
-    /// Checks that `parent` can take a subtask in `project`: it is a live, top-level task
-    /// of that project.
+    /// Checks that `parent` can take a subtask in `project`: it is a live task of that
+    /// project.
     pub(super) fn check_parent(&self, project: ProjectId, parent: TaskId) -> Result<()> {
-        check_depth(&self.live_parent(project, parent)?)
-    }
-
-    /// The task `parent`, if it is alive and in `project`.
-    fn live_parent(&self, project: ProjectId, parent: TaskId) -> Result<Task> {
-        let parent = self.live_task(parent)?;
-        if parent.project_id != project {
+        if self.live_task(parent)?.project_id != project {
             return Err(Error::Rejected(Rejection::ParentInOtherProject));
         }
-        Ok(parent)
+        Ok(())
     }
 
     /// Checks that `task` can become a subtask of `parent`: not itself nor anything under
-    /// it, a parent that can take a subtask in the task's project, and no live subtasks of
-    /// its own.
+    /// it, and a parent that can take a subtask in the task's project.
     fn check_new_parent(&self, task: &Task, parent: TaskId) -> Result<()> {
         if parent == task.id {
             return Err(Error::Rejected(Rejection::OwnParent));
         }
-        let parent = self.live_parent(task.project_id, parent)?;
-        if is_under(&self.conn, parent.id, task.id)? {
+        self.check_parent(task.project_id, parent)?;
+        if is_under(&self.conn, parent, task.id)? {
             return Err(Error::Rejected(Rejection::UnderOwnSubtask));
-        }
-        check_depth(&parent)?;
-        let has_subtasks: bool = self.conn.query_row(
-            "SELECT EXISTS (SELECT 1 FROM tasks WHERE parent_id = ?1 AND deleted_at IS NULL)",
-            params![task.id],
-            |r| r.get(0),
-        )?;
-        if has_subtasks {
-            return Err(Error::Rejected(Rejection::ParentHasSubtasks));
         }
         Ok(())
     }
@@ -130,21 +106,16 @@ impl Store {
 
     /// Undoes [`Self::delete_task`]: brings back the task and what that delete removed
     /// under it, which shares its `deleted_at`. What was deleted earlier stays deleted.
-    /// A subtask whose parent has since become a subtask itself cannot be restored: there
-    /// is only one level of subtasks.
+    /// A subtask of a deleted task cannot be restored on its own.
     pub fn restore_task(&mut self, id: TaskId) -> Result<Task> {
         let task = self.task(id)?;
         let Some(deleted_at) = task.deleted_at else {
             return Err(Error::Invalid("task is not deleted".into()));
         };
-        if let Some(parent) = task.parent_id {
-            let parent = self.task(parent)?;
-            if parent.deleted_at.is_some() {
-                return Err(Error::Invalid("its parent task is deleted".into()));
-            }
-            if parent.parent_id.is_some() {
-                return Err(Error::Invalid("its parent task is now a subtask".into()));
-            }
+        if let Some(parent) = task.parent_id
+            && self.task(parent)?.deleted_at.is_some()
+        {
+            return Err(Error::Invalid("its parent task is deleted".into()));
         }
         self.project(task.project_id)?;
         self.conn.execute(
@@ -189,7 +160,7 @@ mod tests {
         store.add_task(&task).unwrap().id
     }
 
-    /// By SQL, which the depth limit does not reach.
+    /// By SQL, which makes the cycle the store refuses.
     fn hang(store: &Store, child: TaskId, parent: TaskId) {
         store
             .conn
@@ -202,13 +173,17 @@ mod tests {
 
     /// Adds a chain of tasks under `parent`, one per title, each under the previous one.
     fn chain<const N: usize>(store: &mut Store, parent: TaskId, titles: [&str; N]) -> [TaskId; N] {
-        let project = store.task(parent).unwrap().project_id;
+        let project_id = store.task(parent).unwrap().project_id;
         let mut above = parent;
         titles.map(|title| {
-            let id = add(store, project, title);
-            hang(store, id, above);
-            above = id;
-            id
+            let task = NewTask {
+                project_id,
+                parent_id: Some(above),
+                title: title.into(),
+                ..Default::default()
+            };
+            above = store.add_task(&task).unwrap().id;
+            above
         })
     }
 
@@ -354,14 +329,12 @@ mod tests {
         let outsider = add(&mut store, project, "outsider");
 
         assert_eq!(titles(&store, &subtree(a, true)), ["a", "b", "c"]);
-        assert!(matches!(
-            reparent(&mut store, outsider, a),
-            Err(Error::Rejected(Rejection::SubtaskTooDeep))
-        ));
+        let other = add(&mut store, project, "other");
+        reparent(&mut store, outsider, a).unwrap();
         store.delete_task(a).unwrap();
         assert_eq!(
-            deleted(&store, [a, b, c, outsider]),
-            [true, true, true, false]
+            deleted(&store, [a, b, c, outsider, other]),
+            [true, true, true, true, false]
         );
     }
 }

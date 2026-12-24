@@ -177,11 +177,11 @@ impl Store {
     }
 
     /// Changes the fields the patch carries (see [`TaskPatch`]). A new project moves the
-    /// task, with its subtasks, to the end of that project; a new parent moves it to the
-    /// end of that parent's subtasks, or of the top level. The project and the parent are
-    /// changed by separate patches. A task that moves keeps its labels by name, and so do
-    /// its subtasks; the labels the patch adds or removes are those of its new project.
-    /// The id and `created_at` never change.
+    /// task, with everything under it, to the end of that project; a new parent moves it to
+    /// the end of that parent's subtasks, or of the top level. The project and the parent are
+    /// changed by separate patches. A task that moves keeps its labels by name, and so does
+    /// everything under it; the labels the patch adds or removes are those of its new
+    /// project. The id and `created_at` never change.
     ///
     /// A patch that changes nothing writes nothing: the task keeps its `updated_at`, the
     /// database is not marked as changed (which is what wakes the backup), and the search

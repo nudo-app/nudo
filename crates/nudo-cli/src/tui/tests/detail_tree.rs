@@ -3,10 +3,12 @@
 use std::collections::HashMap;
 
 use nudo_core::config::Density;
+use nudo_core::model::{Completion, NewTask};
 
 use super::nesting::{TREE, edit, nested, with_tree};
 use super::screens::{assert_screen, standard};
 use super::*;
+use crate::tui::update::delete_question;
 
 type Ids = HashMap<&'static str, TaskId>;
 
@@ -290,5 +292,46 @@ fn a_double_click_opens_a_row_of_the_third_level_and_left_comes_back() {
     assert_eq!(
         (open(&f), highlighted(&f)),
         (Some("release"), Some("figures"))
+    );
+}
+
+/// Against a real server, as two levels would not tell the whole subtree from the direct
+/// subtasks.
+#[test]
+fn the_detail_and_the_delete_count_ask_for_the_whole_subtree() {
+    let s = super::undo::server();
+    let a = s.add("a");
+    let mut above = a.id;
+    let [_, c, _, e] = ["b", "c", "d", "e"].map(|title| {
+        let task = NewTask {
+            project_id: s.project.id,
+            parent_id: Some(above),
+            title: title.into(),
+            ..Default::default()
+        };
+        above = s.client.add_task(&task).unwrap().id;
+        above
+    });
+    // Completed long ago, so only the request for the subtasks brings it.
+    let long_ago = Completion {
+        completed_at: Some("2020-01-01T00:00:00Z".parse().unwrap()),
+    };
+    s.client.complete(c, Some(&long_ago)).unwrap();
+
+    let mut app = super::undo::session(&s);
+    app.handle_key(key(KeyCode::Char('3')));
+    app.select_task(a.id);
+    app.handle_key(key(KeyCode::Right));
+    assert_eq!(app.subtasks_wanted(), Some(a.id));
+    let subtasks = crate::tui::runtime::load::subtasks(&s.client, a.id).unwrap();
+    assert_eq!(subtasks.len(), 4);
+    app.subtasks_ended(a.id, Ok(subtasks));
+    assert!(app.task(c).is_some() && app.task(e).is_some());
+
+    let effect = app.handle_key(key(KeyCode::Delete)).expect("counted first");
+    super::undo::run(&s, &mut app, |_| effect);
+    assert_eq!(
+        *app.modal(),
+        Modal::Confirm(delete_question::task(a.id, "a".into(), 3, 1))
     );
 }

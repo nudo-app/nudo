@@ -1282,7 +1282,7 @@ fn completed_tasks_page_back_in_time_and_count_per_project() {
 }
 
 #[test]
-fn subtasks_are_one_level_and_same_project() {
+fn subtasks_nest_and_stay_in_their_project() {
     let (mut store, project) = store_with_project();
     let parent = add(&mut store, &project, "parent", None);
     let child = store
@@ -1295,13 +1295,12 @@ fn subtasks_are_one_level_and_same_project() {
         .unwrap();
     assert_eq!(child.parent_id, Some(parent));
 
-    let grandchild = store.add_task(&NewTask {
-        project_id: project.id,
-        parent_id: Some(child.id),
-        title: "grandchild".into(),
-        ..Default::default()
-    });
-    assert!(matches!(grandchild, Err(Error::Rejected(_))));
+    let mut above = child.id;
+    for title in ["third", "fourth", "fifth"] {
+        above = add_subtask(&mut store, &project, above, title);
+    }
+    let fifth = store.task(above).unwrap();
+    assert_eq!(fifth.title, "fifth");
 
     let inbox = store.inbox().unwrap();
     let elsewhere = store.add_task(&NewTask {
@@ -1491,8 +1490,10 @@ fn reparenting_follows_the_subtask_rules() {
     };
 
     invalid(reparent(&mut store, task, Some(elsewhere)), "same project");
-    invalid(reparent(&mut store, task, Some(child)), "one level");
-    invalid(reparent(&mut store, parent, Some(task)), "with subtasks");
+    invalid(
+        reparent(&mut store, parent, Some(child)),
+        "its own subtasks",
+    );
     invalid(reparent(&mut store, task, Some(task)), "its own parent");
     let both = TaskPatch {
         project_id: Some(inbox.id),
@@ -1547,7 +1548,7 @@ fn a_task_whose_subtasks_are_deleted_can_become_a_subtask() {
 }
 
 #[test]
-fn restoring_a_subtask_whose_parent_became_a_subtask_is_refused() {
+fn restoring_a_subtask_whose_parent_became_a_subtask_brings_it_back() {
     let (mut store, project) = store_with_project();
     let parent = add(&mut store, &project, "parent", None);
     let task = add(&mut store, &project, "task", None);
@@ -1555,11 +1556,6 @@ fn restoring_a_subtask_whose_parent_became_a_subtask_is_refused() {
     store.delete_task(child).unwrap();
     reparent(&mut store, task, Some(parent)).unwrap();
 
-    match store.restore_task(child) {
-        Err(Error::Invalid(msg)) => assert!(msg.contains("now a subtask"), "{msg}"),
-        other => panic!("expected Invalid, got {other:?}"),
-    }
-    reparent(&mut store, task, None).unwrap();
     assert!(store.restore_task(child).unwrap().deleted_at.is_none());
 }
 
