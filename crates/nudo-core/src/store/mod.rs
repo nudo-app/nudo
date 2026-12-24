@@ -55,6 +55,7 @@ mod sessions;
 mod stages;
 mod task_queries;
 mod tasks;
+mod tree;
 mod tx;
 mod users;
 
