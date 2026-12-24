@@ -4,8 +4,8 @@
 //!
 //! Each panel is a widget in a module of its own, built from props that hold only what it
 //! shows, never `&App`: the header, the sidebar, the list, the detail and the footer. This
-//! module is the only one that reads `&App`: it lays the panels out, builds their props
-//! from the state, and puts what they drew together into the [`FrameMap`].
+//! module and `open_task` are the only ones that read `&App`: they lay the panels out, build their
+//! props from the state, and put what they drew together into the [`FrameMap`].
 
 use std::borrow::Cow;
 use std::time::Instant;
@@ -23,12 +23,12 @@ use crate::tui::app::frame_map::FrameMap;
 use crate::tui::shared::anim;
 use crate::tui::shared::settings::Setting;
 use dashboard::{Dashboard, DashboardProps};
-use detail::DetailPane;
 use dim::{dim_around, dim_behind, dim_behind_except};
 use footer::{Footer, FooterProps};
 use header::{Header, HeaderProps};
 use header_filter::FilterProps;
 use list::{Narrowed, TaskList};
+pub(in crate::tui) use open_task::draw_detail;
 use panel::PanelProps;
 use panels::Panels;
 use row_layout::{RowContext, TaskSource};
@@ -68,6 +68,7 @@ mod markdown_cache;
 mod markdown_code;
 mod markdown_table;
 mod marked;
+mod open_task;
 pub(in crate::tui) mod panel;
 mod panels;
 mod pills;
@@ -249,53 +250,6 @@ fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: 
     map.list = Some(drawn.drawn);
     map.scrollbars.extend(drawn.scrollbar);
     map.take_draft(drawn.draft);
-    if drawn.nav.is_some() {
-        map.nav = drawn.nav;
-    }
-}
-
-/// The open task in `area`, if there is one, and where it drew it and how far it scrolled.
-pub(in crate::tui) fn draw_detail(
-    app: &App,
-    map: &mut FrameMap,
-    area: Rect,
-    panel: PanelProps,
-    buf: &mut Buffer,
-) {
-    let Some(task) = app.open_task() else {
-        return;
-    };
-    let all = app.subtasks(task.id);
-    let draft = app.subtask_draft();
-    let detail = DetailPane {
-        task,
-        stages: app.data().stage_defs(task.project_id),
-        project: app.project_name(task.project_id),
-        parent: task.parent_id.and_then(|id| app.task(id)),
-        subtask_counts: (all.iter().filter(|t| !t.is_completed()).count(), all.len()),
-        subtasks: all,
-        draft,
-        highlighted: app.detail().item().filter(|_| draft.is_none()),
-        marked: app.marked().to_vec(),
-        picked: app.detail().picked(),
-        refs: app.open_task_refs(task),
-        unloaded: detail_deps::unloaded(app, task),
-        reveal: app.detail().reveal(),
-        selection: app.detail_selection(task.id),
-        scroll: app.detail_scroll().unwrap_or(0),
-        anchor: app.detail().anchor(),
-        today: app.today(),
-        theme: app.chrome().theme(),
-        icons: app.chrome().icons(),
-        blink: app.chrome().blink_phase(),
-        density: app.chrome().density(),
-        ids: app.chrome().ids(),
-        panel,
-    };
-    let drawn = detail.render(area, buf);
-    map.detail = Some(drawn.drawn);
-    map.take_draft(drawn.draft);
-    map.scrollbars.extend(drawn.scrollbar);
     if drawn.nav.is_some() {
         map.nav = drawn.nav;
     }

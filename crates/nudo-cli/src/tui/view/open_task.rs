@@ -1,0 +1,58 @@
+//! The open task's panel: its props built from the state, and what it drew put into the
+//! [`FrameMap`].
+
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+
+use super::detail::DetailPane;
+use super::detail_deps;
+use super::panel::PanelProps;
+use crate::tui::app::App;
+use crate::tui::app::frame_map::FrameMap;
+
+/// The open task in `area`, if there is one, and where it drew it and how far it scrolled.
+pub(in crate::tui) fn draw_detail(
+    app: &App,
+    map: &mut FrameMap,
+    area: Rect,
+    panel: PanelProps,
+    buf: &mut Buffer,
+) {
+    let Some(task) = app.open_task() else {
+        return;
+    };
+    let all = app.subtasks(task.id);
+    let draft = app.subtask_draft();
+    let detail = DetailPane {
+        task,
+        stages: app.data().stage_defs(task.project_id),
+        project: app.project_name(task.project_id),
+        parent: task.parent_id.and_then(|id| app.task(id)),
+        subtask_counts: (all.iter().filter(|t| !t.is_completed()).count(), all.len()),
+        subtasks: all,
+        draft,
+        highlighted: app.detail().item().filter(|_| draft.is_none()),
+        marked: app.marked().to_vec(),
+        picked: app.detail().picked(),
+        refs: app.open_task_refs(task),
+        unloaded: detail_deps::unloaded(app, task),
+        reveal: app.detail().reveal(),
+        selection: app.detail_selection(task.id),
+        scroll: app.detail_scroll().unwrap_or(0),
+        anchor: app.detail().anchor(),
+        today: app.today(),
+        theme: app.chrome().theme(),
+        icons: app.chrome().icons(),
+        blink: app.chrome().blink_phase(),
+        density: app.chrome().density(),
+        ids: app.chrome().ids(),
+        panel,
+    };
+    let drawn = detail.render(area, buf);
+    map.detail = Some(drawn.drawn);
+    map.take_draft(drawn.draft);
+    map.scrollbars.extend(drawn.scrollbar);
+    if drawn.nav.is_some() {
+        map.nav = drawn.nav;
+    }
+}
