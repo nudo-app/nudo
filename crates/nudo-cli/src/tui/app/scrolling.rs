@@ -90,22 +90,22 @@ impl App {
 
     /// Holds the scrollbar of `panel` by row `grab` of its thumb.
     pub(in crate::tui) fn begin_drag(&mut self, panel: ScrollPanel, grab: u16) {
-        self.scroll_drag = Some(ScrollDrag { panel, grab });
+        self.pointer.drag = Some(ScrollDrag { panel, grab });
     }
 
     /// The scrollbar held with the button down, if any.
     pub(in crate::tui) fn dragging(&self) -> Option<ScrollDrag> {
-        self.scroll_drag
+        self.pointer.drag
     }
 
     /// Whether a scrollbar is held, for the event loop to read pointer moves meanwhile.
     pub fn scroll_dragging(&self) -> bool {
-        self.scroll_drag.is_some()
+        self.pointer.drag.is_some()
     }
 
     /// Lets go of the scrollbar held, if any.
     pub(in crate::tui) fn end_drag(&mut self) {
-        self.scroll_drag = None;
+        self.pointer.drag = None;
     }
 
     /// Leaves the list where it is on screen, as a click on one of its rows does: the row

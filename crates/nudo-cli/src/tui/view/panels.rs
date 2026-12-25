@@ -10,7 +10,7 @@ use unicode_width::UnicodeWidthStr;
 use super::panel::{PanelProps, fold_button, list_buttons, maximize_button, nav_button, top_line};
 use super::{SIDEBAR_WIDTH, draw_detail, draw_list, draw_sidebar};
 use crate::tui::app::frame_map::{FrameMap, Maximize, Nav};
-use crate::tui::app::{App, Focus};
+use crate::tui::app::{App, Columns, Focus};
 use crate::tui::shared::layout::{
     DETAIL_SIDE_MIN_WIDTH, LIST_MIN_WIDTH, SIDEBAR_MIN_WIDTH, detail_fit, detail_widths,
     even_widths, first_column,
@@ -28,6 +28,13 @@ pub(super) fn draw_body(
     body: Rect,
     buf: &mut Buffer,
 ) {
+    map.columns = Columns {
+        width: body.width,
+        peeked: panels.sidebar == SidebarAt::Column
+            && !app.chrome().sidebar()
+            && !app.any_maximized(),
+        first: panels.first,
+    };
     if body.width >= PANEL_MIN_WIDTH {
         draw_panels(app, panels, map, body, buf);
         return;
@@ -98,6 +105,9 @@ impl Panels {
     pub(super) fn new(app: &App, width: u16) -> Self {
         let maximized = app.detail_maximized();
         let list_maximized = app.list_maximized();
+        // With the button down, the columns stay as they were when it was pressed.
+        let held = app.held_columns().filter(|held| held.width == width);
+        let wanted = app.sidebar_wanted() || held.is_some_and(|held| held.peeked);
         let sidebar = match () {
             () if (list_maximized || maximized) && app.focus() == Focus::Sidebar => {
                 if width >= SIDEBAR_MIN_WIDTH {
@@ -109,7 +119,7 @@ impl Panels {
             () if list_maximized => SidebarAt::Hidden,
             () if maximized => SidebarAt::Hidden,
             () if width < SIDEBAR_MIN_WIDTH && app.focus() == Focus::Sidebar => SidebarAt::Alone,
-            () if app.sidebar_wanted() && width >= SIDEBAR_MIN_WIDTH => SidebarAt::Column,
+            () if wanted && width >= SIDEBAR_MIN_WIDTH => SidebarAt::Column,
             () => SidebarAt::Hidden,
         };
         let main = match sidebar {
@@ -126,7 +136,10 @@ impl Panels {
             () => DetailAt::Hidden,
         };
         let first = match detail {
-            DetailAt::Beside => first_on_screen(app, main),
+            DetailAt::Beside => held.map_or_else(
+                || first_on_screen(app, main),
+                |held| held.first.min(open_panels(app).len()),
+            ),
             _ => 0,
         };
         Self {

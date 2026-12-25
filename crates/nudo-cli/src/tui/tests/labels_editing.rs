@@ -256,7 +256,7 @@ fn detail_with_labels(f: &mut Fixture) -> String {
 
 /// Where `text` starts on `screen` within `columns`, as (column, row): the first row that
 /// has it there. A wide character counts as the two cells it takes.
-fn spot_in(screen: &str, text: &str, columns: Range<u16>) -> (u16, u16) {
+pub(super) fn spot_in(screen: &str, text: &str, columns: Range<u16>) -> (u16, u16) {
     screen
         .lines()
         .enumerate()

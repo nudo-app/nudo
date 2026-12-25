@@ -98,7 +98,14 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
     match event.kind {
         MouseEventKind::ScrollDown => wheel(app, &map, at, true),
         MouseEventKind::ScrollUp => wheel(app, &map, at, false),
-        MouseEventKind::Down(MouseButton::Left) => press(app, &map, at, now, event.modifiers),
+        MouseEventKind::Down(MouseButton::Left) => {
+            let map = app.replayed_press(at, now).unwrap_or(map);
+            // The buttons on the edges act on the press alone, and at once.
+            if !on_edge_button(&map, at) {
+                app.hold_columns(at, map.clone());
+            }
+            press(app, &map, at, now, event.modifiers)
+        }
         MouseEventKind::Drag(MouseButton::Left) => drag(app, &map, at),
         MouseEventKind::Up(MouseButton::Left) if app.dragging().is_some() => {
             app.end_drag();
@@ -111,6 +118,13 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
         }
         _ => None,
     }
+}
+
+/// Whether `at` is on a button that moves the panels: nav, fold or full screen.
+fn on_edge_button(map: &FrameMap, at: Position) -> bool {
+    map.nav.is_some_and(|(area, _)| area.contains(at))
+        || map.fold.is_some_and(|area| area.contains(at))
+        || map.maximize.iter().any(|(area, _)| area.contains(at))
 }
 
 /// With the dashboard open and nothing over it, a press of the left button on the « before

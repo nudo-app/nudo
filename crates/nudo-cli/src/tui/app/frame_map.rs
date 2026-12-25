@@ -10,7 +10,7 @@ use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use super::select::{DetailLines, ListText};
-use super::{App, Chip, CommentAnchor, DetailItem, Modal, View};
+use super::{App, Chip, Columns, CommentAnchor, DetailItem, Modal, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
 
@@ -30,6 +30,8 @@ pub struct FrameMap {
     pub list: Option<ListDrawn>,
     /// What each detail on screen drew, left to right.
     pub details: Vec<DetailDrawn>,
+    /// The columns on screen, which a press keeps.
+    pub columns: Columns,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
     /// The button at the top right of the sidebar's column that hides it.
@@ -97,6 +99,7 @@ impl App {
             }
             _ => {}
         }
+        self.forget_press_unless(map.columns.width);
         self.frame_map = map;
     }
 

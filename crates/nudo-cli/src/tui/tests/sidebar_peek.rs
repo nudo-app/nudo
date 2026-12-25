@@ -43,8 +43,12 @@ fn leaving_a_peeked_sidebar_hides_it_again() {
     }
     let mut f = peek();
     let list = f.app.frame_map().list.as_ref().unwrap().rows.area;
-    click(&mut f.app, (list.x + 2, list.bottom() - 2));
+    let at = (list.x + 2, list.bottom() - 2);
+    click(&mut f.app, at);
     assert_eq!(f.app.focus(), Focus::List);
+    // It goes when the button does.
+    let up = mouse(MouseEventKind::Up(MouseButton::Left), at);
+    f.app.handle_mouse(up, Instant::now());
     assert!(!shown(&mut f) && !f.app.chrome().sidebar());
 }
 

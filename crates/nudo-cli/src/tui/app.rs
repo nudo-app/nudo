@@ -59,6 +59,7 @@ mod maximize;
 mod modal;
 mod news;
 mod outbox;
+mod pointer;
 mod reorders;
 mod scrolling;
 mod search;
@@ -89,10 +90,10 @@ pub(in crate::tui) use list::siblings_end;
 pub use list::{ClickTarget, DraftRow, ListView, Row, RowId, SectionKey, Subtasks};
 pub use modal::{AddDraft, AddPlace, Chip, ColorTarget, Input, InputKind, Modal, is_interrupt};
 use outbox::Outbox;
+pub use pointer::Columns;
 #[cfg(test)]
 pub use reorders::REORDER_DEBOUNCE;
 use reorders::Reorders;
-use scrolling::ScrollDrag;
 #[cfg(test)]
 pub use search::SEARCH_DEBOUNCE;
 pub use search::SearchState;
@@ -123,8 +124,8 @@ pub struct App {
     scroll: Scroll,
     /// Where the last frame drew each panel, for the mouse. Only [`App::drawn`] writes it.
     frame_map: FrameMap,
-    /// The scrollbar held with the button down, if any.
-    scroll_drag: Option<ScrollDrag>,
+    /// What the button held down keeps in place.
+    pointer: pointer::Pointer,
     /// What is open over the panels, and takes the keys first.
     modal: Modal,
     /// The project dashboard over the whole screen, below the modals.
@@ -162,7 +163,7 @@ impl App {
             outbox: Outbox::default(),
             scroll: Scroll::default(),
             frame_map: FrameMap::default(),
-            scroll_drag: None,
+            pointer: pointer::Pointer::default(),
             modal: Modal::None,
             dashboard: Dashboard::default(),
             changes: Changes::default(),
