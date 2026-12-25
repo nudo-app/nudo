@@ -1,17 +1,12 @@
-import 'package:auto_route/auto_route.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nudo/domain/tasks/pending_writes_provider.dart';
+import 'package:nudo/domain/task_tree.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
-import 'package:nudo/presentation/features/tasks/labels/label_chip.dart';
-import 'package:nudo/presentation/features/tasks/complete/complete_action.dart';
 import 'package:nudo/presentation/l10n/dates.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
-import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
-import 'package:nudo/presentation/widgets/round_checkbox.dart';
+import 'package:nudo/presentation/widgets/task_tree.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// A list of tasks in collapsible sections, under a title and the date. The collapsed state
@@ -159,7 +154,7 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _TaskTile extends ConsumerWidget {
+class _TaskTile extends StatelessWidget {
   const _TaskTile({
     super.key,
     required this.row,
@@ -178,13 +173,9 @@ class _TaskTile extends ConsumerWidget {
   final bool showProject;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final t = context.t;
-    final theme = Theme.of(context);
     final task = row.task;
-    final busy = ref.watch(pendingWritesProvider.select((pending) => pending.contains(task.id)));
-    final done = task.completedAt != null;
-    final muted = theme.colorScheme.onSurfaceVariant;
 
     final meta = <String>[];
     final due = task.dueDate;
@@ -207,215 +198,15 @@ class _TaskTile extends ConsumerWidget {
       }
     }
 
-    void open() => context.router.push(TaskDetailRoute(taskId: task.id.value));
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Column(
-                  children: [
-                    SizedBox(height: _checkboxTop(theme)),
-                    RoundCheckbox(
-                      checked: done,
-                      busy: busy,
-                      onChanged: (_) => toggleTask(context, ref, task),
-                    ),
-                    // The trunk of the subtasks' tree starts under the checkbox.
-                    if (row.subtasks.isNotEmpty)
-                      Expanded(
-                        child: CustomPaint(
-                          size: const Size(RoundCheckbox.defaultSize, 0),
-                          painter: _BranchPainter(
-                            color: theme.colorScheme.outline,
-                            last: false,
-                            branch: false,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(width: _titleGap),
-                Expanded(
-                  child: InkWell(
-                    key: Key('task-${task.id.value}'),
-                    onTap: open,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          task.title,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: done ? completedColor : null,
-                          ),
-                        ),
-                        if (meta.isNotEmpty)
-                          Text(
-                            meta.join(' · '),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: kind == SectionKind.overdue ? overdueColor : muted,
-                            ),
-                          ),
-                        TaskLabels(task: task, dimmed: done),
-                        // Room between the task and its first subtask, more under labels.
-                        if (row.subtasks.isNotEmpty)
-                          SizedBox(height: task.labels.isNotEmpty ? 12 : 6),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // The subtasks hang from the checkbox as a tree, each with its own checkbox and
-          // opening its own detail.
-          for (final (i, subtask) in row.subtasks.indexed)
-            _SubtaskLine(
-              key: ValueKey(subtask.id.value),
-              task: subtask,
-              last: i == row.subtasks.length - 1,
-            ),
-        ],
+      child: TaskTree(
+        row: row,
+        meta: meta.isEmpty ? null : meta.join(' · '),
+        metaColor: kind == SectionKind.overdue
+            ? overdueColor
+            : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     );
   }
-}
-
-/// How far down a task's checkbox goes to sit centred on the first line of its title.
-double _checkboxTop(ThemeData theme) {
-  final title = theme.textTheme.titleMedium!;
-  return (title.fontSize! * (title.height ?? 1.2) - RoundCheckbox.defaultSize) / 2;
-}
-
-/// The space between a task's checkbox and its title, where the subtasks' tree is drawn.
-const double _titleGap = 14;
-
-/// How far a subtask's checkbox sits from the task's: the length of its branch, from the
-/// trunk under the task's checkbox.
-const double _subtaskIndent = 26;
-
-/// The space above and below each subtask's text.
-const double _subtaskPadding = 7;
-
-/// The colour of the subtasks under a task: a little darker than its title.
-const _subtaskColor = Color(0xFFB4B7C2);
-
-/// A subtask under its task: a branch of the tree, a smaller checkbox, and its title,
-/// smaller and a little darker than the task's. A tap on the title opens the subtask.
-class _SubtaskLine extends ConsumerWidget {
-  const _SubtaskLine({super.key, required this.task, required this.last});
-
-  final Task task;
-
-  /// The last subtask ends the tree's trunk at its branch.
-  final bool last;
-
-  static const double _checkboxSize = 15;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final busy = ref.watch(pendingWritesProvider.select((pending) => pending.contains(task.id)));
-    final done = task.completedAt != null;
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: _subtaskIndent,
-            child: CustomPaint(
-              painter: _BranchPainter(color: theme.colorScheme.outline, last: last),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: _BranchPainter.branchY - _checkboxSize / 2),
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: RoundCheckbox(
-                checked: done,
-                busy: busy,
-                size: _checkboxSize,
-                onChanged: (_) => toggleTask(context, ref, task),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: InkWell(
-              key: Key('task-${task.id.value}'),
-              onTap: () => context.router.push(TaskDetailRoute(taskId: task.id.value)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: _subtaskPadding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      task.title,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: done ? completedColor : _subtaskColor,
-                      ),
-                    ),
-                    TaskLabels(task: task, dimmed: done),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A branch of the subtasks' tree: the trunk down from the checkbox's centre, and a line to
-/// the subtask at the height of its first line of text.
-class _BranchPainter extends CustomPainter {
-  const _BranchPainter({required this.color, required this.last, this.branch = true});
-
-  final Color color;
-  final bool last;
-
-  /// The height of a branch: that of the middle of a subtask's first line of text.
-  static const double branchY = _subtaskPadding + 10;
-
-  /// Without it, only the trunk: the part under the checkbox, down to the first subtask.
-  final bool branch;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1.5;
-    final x = RoundCheckbox.defaultSize / 2;
-    if (!branch) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-      return;
-    }
-    if (last) {
-      // The trunk ends turning into the last branch with a rounded corner.
-      const radius = 8.0;
-      final path = Path()
-        ..moveTo(x, 0)
-        ..lineTo(x, branchY - radius)
-        ..arcToPoint(
-          Offset(x + radius, branchY),
-          radius: const Radius.circular(radius),
-          clockwise: false,
-        )
-        ..lineTo(size.width, branchY);
-      canvas.drawPath(path, paint..style = PaintingStyle.stroke);
-      return;
-    }
-    canvas
-      ..drawLine(Offset(x, 0), Offset(x, size.height), paint)
-      ..drawLine(Offset(x, branchY), Offset(size.width, branchY), paint);
-  }
-
-  @override
-  bool shouldRepaint(_BranchPainter old) =>
-      old.color != color || old.last != last || old.branch != branch;
 }

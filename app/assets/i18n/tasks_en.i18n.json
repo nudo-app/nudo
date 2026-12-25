@@ -30,5 +30,15 @@
   "subtasks": "Subtasks",
   "addSubtask": "Add a subtask",
   "delete": "Delete",
-  "deleted": "Deleted"
+  "deleted": "Deleted",
+  "deletedWithSubtasks": {
+    "one": "Deleted with {n} subtask",
+    "other": "Deleted with {n} subtasks"
+  },
+  "hiddenBelow": {
+    "one": "{n} more open subtask below",
+    "other": "{n} more open subtasks below"
+  },
+  "hiddenOverdue": "some overdue",
+  "hiddenWaiting": "some waiting for an answer"
 }

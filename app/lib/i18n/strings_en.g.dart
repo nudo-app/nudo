@@ -458,6 +458,24 @@ class Translations$tasks$en {
 
 	/// en: 'Deleted'
 	String get deleted => 'Deleted';
+
+	/// en: '(one) {Deleted with {n} subtask} (other) {Deleted with {n} subtasks}'
+	String deletedWithSubtasks({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: 'Deleted with ${n} subtask',
+		other: 'Deleted with ${n} subtasks',
+	);
+
+	/// en: '(one) {{n} more open subtask below} (other) {{n} more open subtasks below}'
+	String hiddenBelow({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '${n} more open subtask below',
+		other: '${n} more open subtasks below',
+	);
+
+	/// en: 'some overdue'
+	String get hiddenOverdue => 'some overdue';
+
+	/// en: 'some waiting for an answer'
+	String get hiddenWaiting => 'some waiting for an answer';
 }
 
 // Path: users
@@ -745,6 +763,10 @@ extension on Translations {
 			'tasks.addSubtask' => 'Add a subtask',
 			'tasks.delete' => 'Delete',
 			'tasks.deleted' => 'Deleted',
+			'tasks.deletedWithSubtasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: 'Deleted with ${n} subtask', other: 'Deleted with ${n} subtasks', ), 
+			'tasks.hiddenBelow' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} more open subtask below', other: '${n} more open subtasks below', ), 
+			'tasks.hiddenOverdue' => 'some overdue',
+			'tasks.hiddenWaiting' => 'some waiting for an answer',
 			'users.invite' => 'Invite someone',
 			'users.title' => 'Invite someone',
 			'users.nameLabel' => 'Name',

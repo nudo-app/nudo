@@ -94,7 +94,7 @@ void main() {
     expect(fieldText($), isEmpty);
   });
 
-  patrolWidgetTest('tapping a subtask opens its detail, which has no subtasks to add', ($) async {
+  patrolWidgetTest('tapping a subtask opens its detail, which has the add button too', ($) async {
     final harness = setup();
     await open($, harness, 'Plan trip');
 
@@ -102,8 +102,39 @@ void main() {
     await $.pumpAndSettle();
     verify(() => harness.api.task('s1')).called(1);
 
-    expect(find.byKey(addButton), findsNothing);
+    expect(find.byKey(addButton), findsOneWidget);
     expect(find.byKey(const Key('subtask-s2')), findsNothing);
+  });
+
+  patrolWidgetTest('a subtask shows three levels below it, with the marker', ($) async {
+    final harness = setup();
+    final deep = [
+      aTask('l1', project: 'inbox', title: 'Level one', parent: 's1'),
+      aTask('l2', project: 'inbox', title: 'Level two', parent: 'l1'),
+      aTask('l3', project: 'inbox', title: 'Level three', parent: 'l2'),
+      aTask('l4', project: 'inbox', title: 'Level four', parent: 'l3', stage: 'needs-input'),
+    ];
+    when(() => harness.api.tasks(any())).thenAnswer((call) async {
+      final filter = call.positionalArguments.single as TaskFilter;
+      return switch (filter.parentId?.value) {
+        null => [parent],
+        's1' => deep,
+        _ => [first, ...deep],
+      };
+    });
+    when(() => harness.api.task('s1')).thenAnswer((_) async => first);
+    await open($, harness, 'Plan trip');
+
+    await $(const Key('subtask-s1')).tap();
+    await $.pumpAndSettle();
+
+    expect($('Subtasks'), findsOneWidget);
+    expect($(const Key('subtask-l3')), findsOneWidget);
+    expect($(const Key('subtask-l4')), findsNothing);
+    expect($('+1'), findsOneWidget);
+    expect(find.byIcon(Icons.help_outline), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('1 more open subtask below')), findsOneWidget);
+    expect(find.byKey(addButton), findsOneWidget);
   });
 
   patrolWidgetTest('a refused subtask shows the reason and keeps the text', ($) async {

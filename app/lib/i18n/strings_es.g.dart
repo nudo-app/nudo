@@ -213,6 +213,16 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get addSubtask => 'Añadir una subtarea';
 	@override String get delete => 'Eliminar';
 	@override String get deleted => 'Eliminada';
+	@override String deletedWithSubtasks({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: 'Eliminada con ${n} subtarea',
+		other: 'Eliminada con ${n} subtareas',
+	);
+	@override String hiddenBelow({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} subtarea abierta más por debajo',
+		other: '${n} subtareas abiertas más por debajo',
+	);
+	@override String get hiddenOverdue => 'alguna vencida';
+	@override String get hiddenWaiting => 'alguna esperando respuesta';
 }
 
 // Path: users
@@ -422,6 +432,10 @@ extension on TranslationsEs {
 			'tasks.addSubtask' => 'Añadir una subtarea',
 			'tasks.delete' => 'Eliminar',
 			'tasks.deleted' => 'Eliminada',
+			'tasks.deletedWithSubtasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: 'Eliminada con ${n} subtarea', other: 'Eliminada con ${n} subtareas', ), 
+			'tasks.hiddenBelow' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} subtarea abierta más por debajo', other: '${n} subtareas abiertas más por debajo', ), 
+			'tasks.hiddenOverdue' => 'alguna vencida',
+			'tasks.hiddenWaiting' => 'alguna esperando respuesta',
 			'users.invite' => 'Invitar a alguien',
 			'users.title' => 'Invitar a alguien',
 			'users.nameLabel' => 'Nombre',

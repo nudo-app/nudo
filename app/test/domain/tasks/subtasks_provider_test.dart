@@ -20,10 +20,12 @@ void main() {
 
     final tasks = await container.read(subtasksProvider(const TaskId('p')).future);
 
-    expect(tasks, [child]);
+    expect(tasks.rows.single.task, child);
+    expect(tasks.total, 1);
     final filter = verify(() => api.tasks(captureAny())).captured.single as TaskFilter;
     expect(filter.parentId, const TaskId('p'));
     expect(filter.status, StatusFilter.all);
+    expect(filter.descendants, isTrue);
   });
 
   test('puts them in the TUI order: open first, then the latest completed', () async {
@@ -41,6 +43,24 @@ void main() {
 
     final tasks = await container.read(subtasksProvider(const TaskId('p')).future);
 
-    expect(tasks, [first, second, recent, old]);
+    expect([for (final row in tasks.rows) row.task], [first, second, recent, old]);
+  });
+
+  test('hangs each level under its parent and counts them all', () async {
+    registerFallbackValue(const TaskFilter());
+    final api = MockNudoApi();
+    final child = aTask('c', parent: 'p');
+    final grandchild = aTask('g', parent: 'c');
+    when(() => api.tasks(any())).thenAnswer((_) async => [child, grandchild]);
+    final container = ProviderContainer(
+      overrides: [nudoClientProvider.overrideWithValue(FakeClient(api))],
+    );
+    addTearDown(container.dispose);
+
+    final tree = await container.read(subtasksProvider(const TaskId('p')).future);
+
+    expect(tree.rows.single.task, child);
+    expect(tree.rows.single.subtasks.single.task, grandchild);
+    expect(tree.total, 2);
   });
 }

@@ -30,5 +30,15 @@
   "subtasks": "Subtareas",
   "addSubtask": "Añadir una subtarea",
   "delete": "Eliminar",
-  "deleted": "Eliminada"
+  "deleted": "Eliminada",
+  "deletedWithSubtasks": {
+    "one": "Eliminada con {n} subtarea",
+    "other": "Eliminada con {n} subtareas"
+  },
+  "hiddenBelow": {
+    "one": "{n} subtarea abierta más por debajo",
+    "other": "{n} subtareas abiertas más por debajo"
+  },
+  "hiddenOverdue": "alguna vencida",
+  "hiddenWaiting": "alguna esperando respuesta"
 }

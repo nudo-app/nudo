@@ -67,6 +67,24 @@ void main() {
     expect($(const Key('task-b')).$('Child'), findsOneWidget);
   });
 
+  patrolWidgetTest('a row shows two levels of subtasks and counts the rest', ($) async {
+    await AppHarness(
+      projects: [aProject('inbox', kind: ProjectKind.inbox)],
+      tasks: [
+        aTask('a', project: 'inbox', title: 'Parent', due: today),
+        aTask('b', project: 'inbox', parent: 'a', title: 'Child'),
+        aTask('c', project: 'inbox', parent: 'b', title: 'Grandchild'),
+        aTask('d', project: 'inbox', parent: 'c', title: 'Hidden', due: today),
+        aTask('e', project: 'inbox', parent: 'd', title: 'Deepest'),
+      ],
+    ).pump($);
+
+    expect($(const Key('task-c')).$('Grandchild'), findsOneWidget);
+    expect($('Hidden'), findsNothing);
+    expect($(const Key('task-c')).$('+2'), findsOneWidget);
+    expect(find.byIcon(Icons.help_outline), findsNothing);
+  });
+
   patrolWidgetTest('an empty Today says so', ($) async {
     await AppHarness().pump($);
 
