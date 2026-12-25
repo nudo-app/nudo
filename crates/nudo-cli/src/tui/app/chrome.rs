@@ -493,8 +493,8 @@ impl App {
             || matches!(self.modal(), Modal::Input(input) if input.chip_focus().is_some())
     }
 
-    /// Whether an open task in the list's rows, a task in a panel or one of its subtasks there, is in a stage whose symbol blinks in its project; or the dashboard's Factory
-    /// tab shows a stage that blinks.
+    /// Whether an open task of the list or of a panel, subtasks included, is in a stage whose
+    /// symbol blinks in its project; or the dashboard's Factory tab shows such a stage.
     fn has_blinking_task(&self) -> bool {
         let theme = self.chrome.theme();
         let factory = self.dashboard().scope().is_some()
