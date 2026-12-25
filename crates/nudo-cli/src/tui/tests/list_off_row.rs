@@ -3,9 +3,10 @@
 
 use std::collections::HashMap;
 
-use super::nesting::{TREE, nested};
-use super::panels::{drawn, press};
+use super::nesting::{TREE, edit, nested};
+use super::panels::{delete, drawn, press};
 use super::*;
+use crate::tui::app::select::LinkTo;
 
 type Ids = HashMap<&'static str, TaskId>;
 
@@ -75,4 +76,39 @@ fn the_factory_view_brings_the_list_into_sight() {
     assert!(f.app.list().factory());
     assert_eq!(f.app.focus(), Focus::List);
     assert!(f.app.frame_map().list.is_some());
+}
+
+#[test]
+fn esc_after_the_task_was_deleted_goes_to_the_panel_on_its_left() {
+    let (mut f, ids) = deep();
+    press(&mut f, KeyCode::Char('/'));
+    delete(&mut f, &ids, &["guide", "chapter", "section"]);
+    press(&mut f, KeyCode::Esc);
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(ids["docs"]));
+}
+
+#[test]
+fn esc_after_the_task_was_moved_takes_off_the_panels_no_longer_above_it() {
+    let (mut f, ids) = deep();
+    press(&mut f, KeyCode::Char('/'));
+    edit(&mut f.app, ids["guide"], |t| t.parent_id = None);
+    f.screen();
+    press(&mut f, KeyCode::Esc);
+    assert_eq!(drawn(&f), ["guide"]);
+    assert_eq!(f.app.detail().path().count(), 1);
+}
+
+#[test]
+fn esc_links_what_was_written_while_searching() {
+    let (mut f, ids) = deep();
+    press(&mut f, KeyCode::Char('/'));
+    edit(&mut f.app, ids["guide"], |t| {
+        t.notes_md = "see 000100".into();
+    });
+    f.screen();
+    press(&mut f, KeyCode::Esc);
+    let map = f.app.frame_map();
+    let links = &map.text_of(ids["guide"]).expect("the guide").links;
+    assert!(links.iter().any(|l| l.to == LinkTo::Task(ids["release"])));
 }

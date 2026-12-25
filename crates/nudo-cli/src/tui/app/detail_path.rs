@@ -134,6 +134,28 @@ impl App {
         true
     }
 
+    /// Gives the keys back to the task `id` with its way, `path`, taken before the list
+    /// moved the detail, and takes in what changed meanwhile as a reload does. With its
+    /// task gone, the nearest one on its left takes its place.
+    pub(super) fn come_back(&mut self, id: TaskId, path: Way) {
+        if self.task(id).is_some() && !self.is_gone(id) {
+            self.select_task(id);
+            self.detail.put_path(path);
+            self.keep_if_unselected(id);
+        } else {
+            let left = path.panels[..path.at].iter().rev();
+            let left: Vec<TaskId> = left.map(OpenTask::task).collect();
+            if !self.open_above(path, &left) {
+                return;
+            }
+        }
+        self.set_focus(Focus::Detail);
+        self.detail.forget_refs();
+        self.prune_panels();
+        self.drop_gone_highlight();
+        self.drop_stale_pick();
+    }
+
     /// Opens the nearest task still there on the way down `path` had to one that is gone,
     /// whether the list shows it or not, as ← would at any width. With none left, the
     /// nearest of the tasks `above` it that is in the list. Whether there was one.
@@ -228,7 +250,7 @@ impl App {
     }
 
     /// Marks the open task `id` as opened alone when the list did not select it.
-    pub(super) fn keep_if_unselected(&mut self, id: TaskId) {
+    fn keep_if_unselected(&mut self, id: TaskId) {
         if self.selected_task().is_some_and(|t| t.id == id) {
             self.detail.listed();
         } else {

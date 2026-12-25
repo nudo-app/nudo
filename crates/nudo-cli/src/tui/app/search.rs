@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use nudo_core::model::{ProjectId, Task, TaskId};
 
 use super::detail::Way;
-use super::{App, Focus, Input, InputKind, Modal, View};
+use super::{App, Input, InputKind, Modal, View};
 use crate::tui::shared::effect::Search;
 
 /// How long typing has to stop before a search goes to the server.
@@ -153,13 +153,8 @@ impl App {
     /// row has the keys again, with its panels as they were.
     pub(in crate::tui) fn cancel_search(&mut self) {
         self.set_filter(String::new());
-        if let Some((id, way)) = self.search.from.take()
-            && self.task(id).is_some()
-        {
-            self.select_task(id);
-            self.detail.put_path(way);
-            self.keep_if_unselected(id);
-            self.set_focus(Focus::Detail);
+        if let Some((id, way)) = self.search.from.take() {
+            self.come_back(id, way);
         }
     }
 

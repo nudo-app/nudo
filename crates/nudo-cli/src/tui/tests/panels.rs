@@ -430,7 +430,7 @@ fn a_panel_in_the_middle_is_maximized_navigated_and_restored() {
 }
 
 /// Reloads without `titles`, as another client's delete leaves it.
-fn delete(f: &mut Fixture, ids: &Ids, titles: &[&str]) {
+pub(super) fn delete(f: &mut Fixture, ids: &Ids, titles: &[&str]) {
     let gone: Vec<TaskId> = titles.iter().map(|title| ids[title]).collect();
     let tasks = f
         .app
@@ -444,7 +444,7 @@ fn delete(f: &mut Fixture, ids: &Ids, titles: &[&str]) {
 }
 
 /// Reloads with `title` moved under `parent`, as another client's move leaves it.
-fn move_under(f: &mut Fixture, ids: &Ids, title: &str, parent: &str) {
+pub(super) fn move_under(f: &mut Fixture, ids: &Ids, title: &str, parent: &str) {
     let parent = ids[parent];
     edit(&mut f.app, ids[title], |t| t.parent_id = Some(parent));
     f.screen();
