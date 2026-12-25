@@ -102,7 +102,7 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
             let map = app.replayed_press(at, now).unwrap_or(map);
             // The buttons on the edges act on the press alone, and at once.
             if !on_edge_button(&map, at) {
-                app.hold_columns(at, map.clone());
+                app.hold_columns(at, now, map.clone());
             }
             press(app, &map, at, now, event.modifiers)
         }

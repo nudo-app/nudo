@@ -36,7 +36,7 @@ mod siblings;
 const LOAD_AHEAD: usize = 10;
 /// Two clicks on the same row or subtask this close together are a double click;
 /// terminals do not report the system's setting.
-const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+pub(super) const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SectionKey {

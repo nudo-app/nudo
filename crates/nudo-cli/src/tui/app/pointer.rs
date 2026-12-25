@@ -7,6 +7,7 @@ use ratatui::layout::Position;
 
 use super::App;
 use super::frame_map::FrameMap;
+use super::list::DOUBLE_CLICK;
 use super::scrolling::ScrollDrag;
 
 /// The columns a frame put on screen, which follow the focus.
@@ -28,17 +29,19 @@ pub(super) struct Pointer {
     last: Option<Press>,
 }
 
-/// A press: its cell, and the frame it was made on.
+/// A press: its cell, when it came and the frame it was made on, which has the columns
+/// and how far each panel was scrolled.
 struct Press {
     at: Position,
+    when: Instant,
     map: Box<FrameMap>,
 }
 
 impl App {
     /// Keeps the columns of `map` while the button pressed at `at` is down.
-    pub(in crate::tui) fn hold_columns(&mut self, at: Position, map: FrameMap) {
+    pub(in crate::tui) fn hold_columns(&mut self, at: Position, when: Instant, map: FrameMap) {
         let map = Box::new(map);
-        self.pointer.held = Some(Press { at, map });
+        self.pointer.held = Some(Press { at, when, map });
     }
 
     /// The columns the button down keeps.
@@ -66,21 +69,19 @@ impl App {
     }
 
     /// The frame of the last press, for a second click on its cell at `now`, when letting
-    /// go moved the columns: the two clicks are on the same thing, as on a still screen.
-    /// It becomes the frame on screen again.
+    /// go moved the columns: it goes back on screen, scrolled as it was, so that the two
+    /// clicks are on the same thing, as on a still screen.
     pub(in crate::tui) fn replayed_press(
         &mut self,
         at: Position,
         now: Instant,
     ) -> Option<FrameMap> {
         let press = self.pointer.last.take()?;
-        let (when, target) = self.take_click()?;
-        self.remember_click(target, when);
-        let double = Self::is_double_click(target, now, Some((when, target)));
-        if !double || press.at != at || press.map.columns == self.frame_map.columns {
+        let soon = now.saturating_duration_since(press.when) < DOUBLE_CLICK;
+        if !soon || press.at != at || press.map.columns == self.frame_map.columns {
             return None;
         }
-        self.frame_map = (*press.map).clone();
+        self.drawn((*press.map).clone());
         Some(*press.map)
     }
 }

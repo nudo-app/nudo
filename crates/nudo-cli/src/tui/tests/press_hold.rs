@@ -185,3 +185,49 @@ fn a_click_from_a_peeked_sidebar_opens_the_task_when_there_is_room_once_it_goes(
     assert_eq!(f.app.focus(), Focus::List);
     assert_eq!(f.app.frame_map().details.len(), 1);
 }
+
+/// A press and its release at `at`, at `now`.
+fn click_and_release(f: &mut Fixture, at: (u16, u16), now: Instant) {
+    event(f, MouseEventKind::Down(MouseButton::Left), at, now);
+    event(f, MouseEventKind::Up(MouseButton::Left), at, now);
+}
+
+fn double(f: &mut Fixture, at: (u16, u16)) {
+    let now = Instant::now();
+    click_and_release(f, at, now);
+    click_and_release(f, at, now + Duration::from_millis(100));
+}
+
+#[test]
+fn a_double_click_on_the_word_of_a_scrolled_panel_that_moves_selects_it() {
+    let notes: String = (0..120)
+        .map(|n| format!("word{n:03} {}\n\n", "lorem ipsum dolor sit amet ".repeat(2)))
+        .collect();
+    let mut f = peeked(150, &notes);
+    f.app.set_detail_scroll(usize::MAX / 2);
+    let at = word_cell(&mut f, "word115");
+    double(&mut f, at);
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("word115"));
+}
+
+#[test]
+fn a_double_click_on_a_fold_marker_folds_and_unfolds_though_the_list_moves() {
+    for width in [150, 200] {
+        let mut f = peeked(width, "");
+        let mut tasks = f.app.data().tasks().to_vec();
+        tasks.push(task("a step", f.nudo, None, Some(f.today)));
+        set_tasks(&mut f.app, tasks);
+        let screen = f.screen();
+        let title = f.app.task(f.today).unwrap().title.clone();
+        let list = f.app.frame_map().list.as_ref().unwrap().rows.area;
+        let (_, y) = spot_in(&screen, &title, list.x..list.right());
+        // The marker sits at the right end of the row.
+        let at = (list.right() - 2, y);
+        let rows = f.app.rows().len();
+        let now = Instant::now();
+        click_and_release(&mut f, at, now);
+        assert_ne!(f.app.rows().len(), rows, "{width}: folded");
+        click_and_release(&mut f, at, now + Duration::from_millis(100));
+        assert_eq!(f.app.rows().len(), rows, "{width}: unfolded");
+    }
+}
