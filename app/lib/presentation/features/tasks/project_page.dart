@@ -9,6 +9,7 @@ import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
+import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/widgets/task_sections.dart';
@@ -34,6 +35,7 @@ class ProjectPage extends ConsumerWidget {
     return ViewFrame(
       adder: QuickAddField(project: id),
       actions: [
+        SearchButton(project: id),
         if (canShare && shareable)
           IconButton(
             key: const Key('members'),

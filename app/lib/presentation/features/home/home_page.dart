@@ -11,6 +11,7 @@ import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/members/invitation_tile.dart';
+import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
@@ -33,6 +34,7 @@ class HomePage extends ConsumerWidget {
     final invitations = ref.watch(invitationsProvider).value ?? const <ProjectInvitation>[];
     return ViewFrame(
       actions: [
+        const SearchButton(),
         if (isAdmin)
           IconButton(
             key: const Key('invite'),
