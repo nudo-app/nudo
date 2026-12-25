@@ -66,8 +66,10 @@ Task aTask(
   LocalTime? time,
   DateTime? completedAt,
   String? parent,
+  String? stage,
 }) => Task(
   id: TaskId(id),
+  stage: stage,
   shortId: id,
   projectId: ProjectId(project),
   title: title ?? 'Task $id',

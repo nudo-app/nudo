@@ -8,23 +8,26 @@ part of 'subtasks_provider.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The subtasks of [parent], open and completed (`GET /tasks?parent_id=&status=all`), in the
-/// TUI's order ([inSubtaskOrder]). Read again whenever the snapshot reloads (after every write, and when the
-/// live stream reports a change), so that a subtask added or completed shows up.
+/// The subtree of [parent], open and completed (`GET /tasks?parent_id=&descendants=true
+/// &status=all`; a server before API level 24 gives the direct subtasks only). Read again
+/// whenever the snapshot reloads (after every write, and when the live stream reports a
+/// change), so that a subtask added or completed shows up.
 
 @ProviderFor(subtasks)
 final subtasksProvider = SubtasksFamily._();
 
-/// The subtasks of [parent], open and completed (`GET /tasks?parent_id=&status=all`), in the
-/// TUI's order ([inSubtaskOrder]). Read again whenever the snapshot reloads (after every write, and when the
-/// live stream reports a change), so that a subtask added or completed shows up.
+/// The subtree of [parent], open and completed (`GET /tasks?parent_id=&descendants=true
+/// &status=all`; a server before API level 24 gives the direct subtasks only). Read again
+/// whenever the snapshot reloads (after every write, and when the live stream reports a
+/// change), so that a subtask added or completed shows up.
 
 final class SubtasksProvider
-    extends $FunctionalProvider<AsyncValue<List<Task>>, List<Task>, FutureOr<List<Task>>>
-    with $FutureModifier<List<Task>>, $FutureProvider<List<Task>> {
-  /// The subtasks of [parent], open and completed (`GET /tasks?parent_id=&status=all`), in the
-  /// TUI's order ([inSubtaskOrder]). Read again whenever the snapshot reloads (after every write, and when the
-  /// live stream reports a change), so that a subtask added or completed shows up.
+    extends $FunctionalProvider<AsyncValue<Subtree>, Subtree, FutureOr<Subtree>>
+    with $FutureModifier<Subtree>, $FutureProvider<Subtree> {
+  /// The subtree of [parent], open and completed (`GET /tasks?parent_id=&descendants=true
+  /// &status=all`; a server before API level 24 gives the direct subtasks only). Read again
+  /// whenever the snapshot reloads (after every write, and when the live stream reports a
+  /// change), so that a subtask added or completed shows up.
   SubtasksProvider._({required SubtasksFamily super.from, required TaskId super.argument})
     : super(
         retry: noRetry,
@@ -46,11 +49,11 @@ final class SubtasksProvider
 
   @$internal
   @override
-  $FutureProviderElement<List<Task>> $createElement($ProviderPointer pointer) =>
+  $FutureProviderElement<Subtree> $createElement($ProviderPointer pointer) =>
       $FutureProviderElement(pointer);
 
   @override
-  FutureOr<List<Task>> create(Ref ref) {
+  FutureOr<Subtree> create(Ref ref) {
     final argument = this.argument as TaskId;
     return subtasks(ref, argument);
   }
@@ -66,14 +69,15 @@ final class SubtasksProvider
   }
 }
 
-String _$subtasksHash() => r'6c5fc02940a5a1c0b47765bb7c0a212ba13720a1';
+String _$subtasksHash() => r'47be4704b041f725b0ae28d886816025c7eb4c0b';
 
-/// The subtasks of [parent], open and completed (`GET /tasks?parent_id=&status=all`), in the
-/// TUI's order ([inSubtaskOrder]). Read again whenever the snapshot reloads (after every write, and when the
-/// live stream reports a change), so that a subtask added or completed shows up.
+/// The subtree of [parent], open and completed (`GET /tasks?parent_id=&descendants=true
+/// &status=all`; a server before API level 24 gives the direct subtasks only). Read again
+/// whenever the snapshot reloads (after every write, and when the live stream reports a
+/// change), so that a subtask added or completed shows up.
 
 final class SubtasksFamily extends $Family
-    with $FunctionalFamilyOverride<FutureOr<List<Task>>, TaskId> {
+    with $FunctionalFamilyOverride<FutureOr<Subtree>, TaskId> {
   SubtasksFamily._()
     : super(
         retry: noRetry,
@@ -83,9 +87,10 @@ final class SubtasksFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// The subtasks of [parent], open and completed (`GET /tasks?parent_id=&status=all`), in the
-  /// TUI's order ([inSubtaskOrder]). Read again whenever the snapshot reloads (after every write, and when the
-  /// live stream reports a change), so that a subtask added or completed shows up.
+  /// The subtree of [parent], open and completed (`GET /tasks?parent_id=&descendants=true
+  /// &status=all`; a server before API level 24 gives the direct subtasks only). Read again
+  /// whenever the snapshot reloads (after every write, and when the live stream reports a
+  /// change), so that a subtask added or completed shows up.
 
   SubtasksProvider call(TaskId parent) => SubtasksProvider._(argument: parent, from: this);
 

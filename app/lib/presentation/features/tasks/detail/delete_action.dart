@@ -26,15 +26,16 @@ void showUndoNotice(
     );
 }
 
-/// The notice that follows a deletion of [task]: "Deleted" with an Undo that restores it with
-/// its full id. A failure of the restore (the task was purged, or another session did it)
+/// The notice that follows a deletion of [task]: "Deleted", with the number of [subtasks]
+/// that went with it, and an Undo that restores them all by the task's full id. A failure of the restore (the task was purged, or another session did it)
 /// shows its reason. [messenger] must outlive the detail page, which is closing.
 void showDeletedNotice(
   ScaffoldMessengerState messenger,
   Translations t,
   TaskWriter writer,
-  Task task,
-) {
+  Task task, {
+  int subtasks = 0,
+}) {
   Future<void> undo() async {
     try {
       await writer.restore(task.id);
@@ -43,5 +44,6 @@ void showDeletedNotice(
     }
   }
 
-  showUndoNotice(messenger, t.tasks.deleted, undoLabel: t.tasks.undo, onUndo: undo);
+  final text = subtasks == 0 ? t.tasks.deleted : t.tasks.deletedWithSubtasks(n: subtasks);
+  showUndoNotice(messenger, text, undoLabel: t.tasks.undo, onUndo: undo);
 }

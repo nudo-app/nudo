@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nudo/domain/task_tree.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
@@ -16,6 +17,118 @@ void main() {
   Map<SectionKind, List<String>> ids(List<TaskSection> sections) => {
     for (final s in sections) s.kind: [for (final r in s.rows) r.task.id.value],
   };
+
+  List<String> subtaskIds(TaskRow row) => [for (final line in row.subtasks) line.task.id.value];
+
+  group('subtasks of any level', () {
+    test('draws three levels and counts what is open below the last', () {
+      final sections = allView(
+        data([
+          aTask('root'),
+          aTask('a', parent: 'root'),
+          aTask('b', parent: 'root'),
+          aTask('a1', parent: 'a'),
+          aTask('a2', parent: 'a'),
+          aTask('deep', parent: 'a1', due: today),
+          aTask('deeper', parent: 'deep', due: yesterday, stage: 'needs-input'),
+          aTask(
+            'done',
+            parent: 'deep',
+            due: yesterday,
+            completedAt: DateTime(2026, 11, 28, 9).toUtc(),
+          ),
+          aTask('b1', parent: 'b'),
+          aTask('b2', parent: 'b1'),
+        ]),
+        today,
+      );
+
+      final row = sections.single.rows.single;
+      expect(subtaskIds(row), ['a', 'a1', 'a2', 'b', 'b1']);
+      expect(
+        [for (final line in row.subtasks) line.rails],
+        [
+          [true],
+          [true, true],
+          [true, false],
+          [false],
+          [false, false],
+        ],
+      );
+      expect(
+        [for (final line in row.subtasks) line.below],
+        [
+          null,
+          const HiddenBelow(open: 2, overdue: true, waiting: true),
+          null,
+          null,
+          const HiddenBelow(open: 1, overdue: false, waiting: false),
+        ],
+      );
+    });
+
+    test('leaves out of the marker what has nothing open below', () {
+      final sections = allView(
+        data([
+          aTask('root'),
+          aTask('a', parent: 'root'),
+          aTask('b', parent: 'a'),
+          aTask('c', parent: 'b', completedAt: DateTime(2026, 11, 28, 9).toUtc()),
+        ]),
+        today,
+      );
+
+      expect(sections.single.rows.single.subtasks.last.below, isNull);
+    });
+
+    test('a task is a row when it fits and nothing above it does', () {
+      final sections = todayView(
+        data([
+          aTask('grandparent', due: today),
+          aTask('parent', parent: 'grandparent'),
+          aTask('child', parent: 'parent', due: today),
+          aTask('undated'),
+          aTask('due-sub', parent: 'undated', due: today),
+          aTask('under', parent: 'due-sub'),
+          aTask('done-sub', parent: 'undated', completedAt: DateTime(2026, 11, 28, 9).toUtc()),
+        ]),
+        today,
+      );
+
+      expect(ids(sections), {
+        SectionKind.today: ['grandparent', 'due-sub'],
+        SectionKind.completedToday: ['done-sub'],
+      });
+      expect(subtaskIds(sections.first.rows.first), ['parent', 'child']);
+      expect(subtaskIds(sections.first.rows.last), ['under']);
+    });
+
+    test('keeps under a task of Today its subtask without a date', () {
+      final sections = todayView(
+        data([aTask('parent', due: today), aTask('undated', parent: 'parent')]),
+        today,
+      );
+
+      expect(subtaskIds(sections.single.rows.single), ['undated']);
+    });
+
+    test('ends on a cycle of parents', () {
+      final sections = allView(
+        data([aTask('a', parent: 'b'), aTask('b', parent: 'a'), aTask('c')]),
+        today,
+      );
+
+      expect(ids(sections), {
+        SectionKind.noDate: ['c'],
+      });
+      final row = taskRow(
+        aTask('a', parent: 'b'),
+        childrenByParent([aTask('a', parent: 'b'), aTask('b', parent: 'a')]),
+        today,
+      );
+      expect(subtaskIds(row), ['b']);
+    });
+  });
 
   group('todayView', () {
     test('splits the open tasks due today or before into Overdue and Today', () {
@@ -82,7 +195,7 @@ void main() {
       expect(ids(sections), {
         SectionKind.today: ['parent'],
       });
-      expect(sections.single.rows.single.subtasks.map((task) => task.id.value), ['open', 'done']);
+      expect(subtaskIds(sections.single.rows.single), ['open', 'done']);
     });
 
     test('orders like the TUI: Overdue by date, Today in the server order', () {
@@ -161,6 +274,18 @@ void main() {
     );
 
     expect(counts, (open: 4, overdue: 2));
+    final sections = todayView(
+      data([
+        aTask('parent'),
+        aTask('late-sub', parent: 'parent', due: yesterday),
+        aTask('now-sub', parent: 'parent', due: today),
+      ]),
+      today,
+    );
+    expect(ids(sections), {
+      SectionKind.overdue: ['late-sub'],
+      SectionKind.today: ['now-sub'],
+    });
   });
 
   test('an empty reload has no sections', () {

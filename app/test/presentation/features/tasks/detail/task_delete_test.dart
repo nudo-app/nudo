@@ -54,6 +54,29 @@ void main() {
     expect($('This task no longer exists'), findsNothing);
   });
 
+  patrolWidgetTest('deleting a task with subtasks says how many went with it', ($) async {
+    final harness = setup();
+    final root = aTask(
+      fullId,
+      project: 'inbox',
+      title: 'Buy milk',
+      due: const LocalDate(2026, 11, 28),
+    );
+    final child = aTask('c', project: 'inbox', parent: fullId);
+    final grandchild = aTask('g', project: 'inbox', parent: 'c');
+    when(() => harness.api.tasks(any())).thenAnswer((call) async {
+      final filter = call.positionalArguments.single as TaskFilter;
+      return filter.parentId == null ? [root] : [child, grandchild];
+    });
+    await open($, harness);
+
+    await $(const Key('task-delete')).tap();
+    await $.pumpAndSettle();
+
+    expect($('Deleted with 2 subtasks'), findsOneWidget);
+    expect($('Undo'), findsOneWidget);
+  });
+
   patrolWidgetTest('undo restores the task with its full id', ($) async {
     final harness = setup();
     await open($, harness);

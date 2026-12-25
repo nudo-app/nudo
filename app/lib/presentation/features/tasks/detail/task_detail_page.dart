@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/tasks/subtasks_provider.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
 import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/i18n/strings.g.dart';
@@ -53,6 +54,8 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     final writer = ref.read(taskWriterProvider.notifier);
     final messenger = ScaffoldMessenger.of(context);
     final t = context.t;
+    // Read before the delete, which leaves nothing to count.
+    final subtasks = ref.read(subtasksProvider(task.id)).value?.total ?? 0;
     final controller = ref.read(taskDetailControllerProvider(TaskId(widget.taskId)).notifier);
     final drafts = ref.read(notesDraftsProvider.notifier);
     setState(() => _deleting = true);
@@ -72,7 +75,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       return;
     }
     if (mounted) unawaited(context.maybePop());
-    showDeletedNotice(messenger, t, writer, task);
+    showDeletedNotice(messenger, t, writer, task, subtasks: subtasks);
   }
 
   @override
@@ -82,6 +85,8 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     final task = ref.watch(provider);
     final busy = _deleting || ref.watch(pendingWritesProvider).contains(id);
 
+    // Kept while the page is open, also with its section scrolled out, for the delete.
+    ref.listen(subtasksProvider(id), (_, _) {});
     ref.listen(provider, (previous, next) {
       if (!_deleting && next.hasError && !next.isLoading && isTaskGone(next.error!)) {
         _closeAsGone();
@@ -102,8 +107,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           LabelsSection(task: value),
           DueSection(task: value),
           NotesSection(task: value),
-          // The app shows one level of subtasks: a subtask lists none of its own.
-          if (value.parentId == null) SubtasksSection(task: value),
+          SubtasksSection(task: value),
         ],
       );
     } else if (task.hasError && !isTaskGone(task.error!)) {
@@ -138,9 +142,8 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           ],
         ),
         body: SafeArea(child: body),
-        // The app shows one level of subtasks: a subtask has no add button.
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-        floatingActionButton: value == null || value.parentId != null
+        floatingActionButton: value == null
             ? null
             : AddButton(
                 adder: QuickAddField(project: value.projectId, parent: value.id),
