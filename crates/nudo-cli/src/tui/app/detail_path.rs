@@ -64,6 +64,26 @@ impl App {
         self.set_focus(Focus::Detail);
     }
 
+    /// Whether the keys are on a task of the row that has no room left for the list: what
+    /// acts on the list would act unseen.
+    pub(in crate::tui) fn list_off_row(&self) -> bool {
+        self.focus == Focus::Detail
+            && !self.any_maximized()
+            && self.frame_map.beside
+            && self.frame_map.list.is_none()
+    }
+
+    /// Moves the keys to a list off the row, as after ← on every panel: they pass by the
+    /// first one, so that the list selects its task and the whole way stays open, which ←
+    /// would close as it goes.
+    pub(in crate::tui) fn back_to_list(&mut self) {
+        let first = self.detail.path().find(|id| self.task(*id).is_some());
+        if let Some(first) = first {
+            self.focus_panel(first);
+        }
+        self.set_focus(Focus::List);
+    }
+
     /// Closes every panel but the open one.
     pub(in crate::tui) fn close_other_panels(&mut self) {
         if let Some(open) = self.detail.task() {
@@ -208,7 +228,7 @@ impl App {
     }
 
     /// Marks the open task `id` as opened alone when the list did not select it.
-    fn keep_if_unselected(&mut self, id: TaskId) {
+    pub(super) fn keep_if_unselected(&mut self, id: TaskId) {
         if self.selected_task().is_some_and(|t| t.id == id) {
             self.detail.listed();
         } else {

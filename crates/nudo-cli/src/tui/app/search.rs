@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use nudo_core::model::{ProjectId, Task, TaskId};
 
-use super::{App, View};
+use super::detail::Way;
+use super::{App, Focus, Input, InputKind, Modal, View};
 use crate::tui::shared::effect::Search;
 
 /// How long typing has to stop before a search goes to the server.
@@ -19,6 +20,9 @@ pub struct SearchState {
     at: Option<Instant>,
     /// A task just written that the search has yet to find, to select when it does.
     select_when_found: Option<TaskId>,
+    /// The task with the keys and the way to it, when the search was opened with the list
+    /// off the row: `esc` goes back there.
+    from: Option<(TaskId, Way)>,
 }
 
 impl SearchState {
@@ -126,6 +130,36 @@ impl App {
         if !self.search.set_filter(filter, Instant::now()) {
             let stale = self.data.clear_search();
             self.data_changed(stale);
+        }
+    }
+
+    /// Opens the search box. From a task with the list off the row, the keys go to the list
+    /// first, so that what is searched is in sight.
+    pub(in crate::tui) fn open_search(&mut self) {
+        self.search.from = None;
+        if self.list_off_row()
+            && let Some(id) = self.detail.task()
+        {
+            let way = self.detail.take_path();
+            self.detail.put_path(way.clone());
+            self.search.from = Some((id, way));
+            self.back_to_list();
+        }
+        let input = Input::new(InputKind::Search, self.search.filter());
+        self.open(Modal::Input(input));
+    }
+
+    /// `esc` in the search box: nothing is searched for, and a task whose list was off the
+    /// row has the keys again, with its panels as they were.
+    pub(in crate::tui) fn cancel_search(&mut self) {
+        self.set_filter(String::new());
+        if let Some((id, way)) = self.search.from.take()
+            && self.task(id).is_some()
+        {
+            self.select_task(id);
+            self.detail.put_path(way);
+            self.keep_if_unselected(id);
+            self.set_focus(Focus::Detail);
         }
     }
 

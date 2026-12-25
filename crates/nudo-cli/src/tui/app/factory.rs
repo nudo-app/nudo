@@ -64,6 +64,10 @@ impl App {
             self.set_status(text, false);
             return;
         }
+        // A list off the row comes into sight to show it.
+        if self.list_off_row() {
+            self.back_to_list();
+        }
         let on = !self.list.factory();
         // The factory view has no search, so turning it on ends the one under way.
         if on && !self.search.filter().is_empty() {

@@ -337,15 +337,8 @@ fn press_nav(app: &mut App, nav: Nav, beside: bool) {
                 None => app.maximize(Focus::List),
             }
         }
-        // Back to a list off the row, the keys pass by the first panel, so that the list
-        // selects its task and the whole way stays open, which ← would close as it goes.
-        Nav::List => {
-            let first = app.detail().path().find(|id| app.task(*id).is_some());
-            if let Some(first) = first.filter(|_| beside) {
-                app.focus_panel(first);
-            }
-            app.set_focus(Focus::List);
-        }
+        Nav::List if beside => app.back_to_list(),
+        Nav::List => app.set_focus(Focus::List),
     }
 }
 

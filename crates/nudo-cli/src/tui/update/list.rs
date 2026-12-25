@@ -95,8 +95,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
         // The factory view has no search: its results would come without the stages.
         Search if app.list().factory() => None,
         Search => {
-            let input = Input::new(InputKind::Search, app.search().filter());
-            app.open(Modal::Input(input));
+            app.open_search();
             None
         }
         GoBack => app.go_back(),

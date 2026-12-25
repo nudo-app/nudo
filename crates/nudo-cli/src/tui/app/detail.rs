@@ -43,12 +43,14 @@ pub struct CommentAnchor {
 }
 
 /// The panels, taken out of the [`Detail`] for a while.
+#[derive(Clone)]
 pub(super) struct Way {
     pub panels: Vec<OpenTask>,
     pub at: usize,
 }
 
 /// An open task. It outlives the focus: moving to the list leaves it on screen.
+#[derive(Clone)]
 pub(super) struct OpenTask {
     task: TaskId,
     /// First visible line, capped by drawing at the last screenful.
