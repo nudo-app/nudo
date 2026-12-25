@@ -1,3 +1,4 @@
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Write};
 
@@ -104,7 +105,7 @@ impl Ctx<'_> {
         };
         let project = self.find_project(wanted)?;
         let task = self.client.task(&args.id)?;
-        if let Some(top) = self.ancestors(&task)?.last() {
+        if let Some(top) = self.ancestors(&task, &mut HashMap::new())?.last() {
             return Err(Error::Invalid(fl!("cli-subtask-moves-with-parent"))
                 .with_hint(fl!("cli-hint-move-parent", parent = short_id(top))));
         }
@@ -402,13 +403,23 @@ impl Ctx<'_> {
         )
     }
 
-    /// The ids of the parent of `task`, its parent and so on, the nearest first.
-    fn ancestors(&self, task: &Task) -> Result<Vec<TaskId>> {
+    /// The ids of the parent of `task`, its parent and so on, the nearest first. `parents`
+    /// holds the parent of each task already known, and takes those asked for.
+    fn ancestors(
+        &self,
+        task: &Task,
+        parents: &mut HashMap<TaskId, Option<TaskId>>,
+    ) -> Result<Vec<TaskId>> {
         let mut above = Vec::new();
         let mut next = task.parent_id;
         while let Some(id) = next.filter(|id| !above.contains(id)) {
             above.push(id);
-            next = self.client.task(&id.to_string())?.parent_id;
+            next = match parents.entry(id) {
+                Entry::Occupied(known) => *known.get(),
+                Entry::Vacant(unknown) => {
+                    *unknown.insert(self.client.task(&id.to_string())?.parent_id)
+                }
+            };
         }
         Ok(above)
     }
@@ -423,8 +434,9 @@ impl Ctx<'_> {
         let listed: HashSet<TaskId> = tasks.iter().map(|t| t.id).collect();
         let mut roots = Vec::new();
         let mut below: HashMap<TaskId, Vec<Task>> = HashMap::new();
+        let mut parents = tasks.iter().map(|t| (t.id, t.parent_id)).collect();
         for task in tasks {
-            let above = self.ancestors(&task)?;
+            let above = self.ancestors(&task, &mut parents)?;
             match above.into_iter().rev().find(|id| listed.contains(id)) {
                 Some(top) => below.entry(top).or_default().push(task),
                 None => roots.push(task),
@@ -721,6 +733,68 @@ mod tests {
             Client::with_timeout(server, None, Duration::from_secs(5)),
             requests,
         )
+    }
+
+    /// A server with `tasks`, which reports each request as `old_nudod` does.
+    fn nudod_with(tasks: &[Task]) -> (Client, mpsc::Receiver<String>) {
+        let bodies: HashMap<String, String> = (tasks.iter())
+            .map(|t| (t.id.to_string(), serde_json::to_string(t).unwrap()))
+            .collect();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}", listener.local_addr().unwrap());
+        let (sent, requests) = mpsc::channel();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let head = read_request(&mut stream);
+                let line = head.lines().next().unwrap_or_default();
+                let line = line.trim_end_matches(" HTTP/1.1").to_string();
+                let response = match line.strip_prefix("GET /tasks/") {
+                    Some(id) => format!(
+                        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\
+                         content-length: {}\r\nconnection: close\r\n\r\n{}",
+                        bodies[id].len(),
+                        bodies[id]
+                    ),
+                    None => "HTTP/1.1 204 No Content\r\nconnection: close\r\n\r\n".to_string(),
+                };
+                let _ = sent.send(line);
+                stream.write_all(response.as_bytes()).unwrap();
+            }
+        });
+        (
+            Client::with_timeout(server, None, Duration::from_secs(5)),
+            requests,
+        )
+    }
+
+    #[test]
+    fn rm_asks_for_each_ancestor_once() {
+        let under = |title: &str, parent: &Task| Task {
+            parent_id: Some(parent.id),
+            ..task(title)
+        };
+        let top = task("top");
+        let middle = under("middle", &top);
+        let lower = under("lower", &middle);
+        let (first, second) = (under("first", &lower), under("second", &lower));
+        let all = [&top, &middle, &lower, &first, &second].map(Clone::clone);
+        let (client, requests) = nudod_with(&all);
+        let ids = [&first, &second, &top].map(|t| t.id.to_string()).to_vec();
+
+        ctx(&client, false).rm(&IdsArgs { ids }).unwrap();
+
+        let get = |t: &Task| format!("GET /tasks/{}", t.id);
+        let asked: Vec<String> = requests.try_iter().collect();
+        let expected = [
+            get(&first),
+            get(&second),
+            get(&top),
+            get(&lower),
+            get(&middle),
+            format!("DELETE /tasks/{}", top.id),
+        ];
+        assert_eq!(asked, expected);
     }
 
     #[test]
