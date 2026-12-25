@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -89,6 +91,10 @@ Task aTask(
   completedAt: completedAt,
   parentId: parent == null ? null : TaskId(parent),
 );
+
+/// What the search answers for [task].
+SearchHit aHit(Task task) =>
+    SearchHit.fromJson(jsonDecode(jsonEncode(task.toJson())) as Map<String, dynamic>);
 
 ProjectSummary aProject(
   String id, {
