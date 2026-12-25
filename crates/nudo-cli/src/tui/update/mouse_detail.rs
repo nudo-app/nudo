@@ -186,7 +186,8 @@ pub(super) fn select_to(app: &mut App, map: &FrameMap, at: Position) {
 }
 
 /// Letting go of the button at `at`, with `modifiers` held, ends the selection. Text
-/// dragged over stays on screen and is copied, with a notice in the footer; a click alone
+/// dragged over is copied, with a notice in the footer, and stays marked while its panel
+/// keeps its width, which may change as the row settles; a click alone
 /// selects nothing, and follows the link under it, if any. A web, mail or file link only
 /// opens with no modifier held: with one, the click is the terminal's, which opens the
 /// link itself. A subtask kept highlighted by a press on a task link is let go of unless
