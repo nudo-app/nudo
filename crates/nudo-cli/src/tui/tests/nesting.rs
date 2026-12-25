@@ -56,7 +56,12 @@ pub(super) fn nested(spec: &[Spec]) -> (Fixture, HashMap<&'static str, TaskId>) 
 }
 
 pub(super) fn with_tree(mut f: Fixture, spec: &[Spec]) -> (Fixture, HashMap<&'static str, TaskId>) {
-    let tasks = tree(f.nudo, spec);
+    let mut tasks = tree(f.nudo, spec);
+    // The detail shows the creation date, which must not be the day the tests run.
+    for task in &mut tasks {
+        task.created_at = super::fixture::local_noon("2026-12-24");
+        task.updated_at = task.created_at;
+    }
     let ids = (spec.iter().zip(&tasks))
         .map(|(spec, task)| (spec.0, task.id))
         .collect();
