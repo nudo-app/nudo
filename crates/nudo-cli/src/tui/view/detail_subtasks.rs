@@ -68,11 +68,11 @@ pub(super) fn settle_draft(
 }
 
 impl DetailPane<'_> {
-    /// The tree under the task, under a header that counts the open ones, the highlighted one marked
-    /// like a selected row of the list. Each line comes with the subtask it shows, if any:
+    /// The tree under the task, under a header that counts the open ones, the [`Self::banded`]
+    /// one marked like a selected row of the list. Each line comes with the subtask it shows, if any:
     /// every row of a wrapped title and of its labels has it. In the comfortable density
     /// they are spaced like the list's tasks: a blank line under the header and a faint
-    /// rule between subtasks, and the highlighted one takes half of the lines around it.
+    /// rule between subtasks, and the banded one takes half of the lines around it.
     /// A click on a gap selects what the list's would (`gap_owner`).
     pub(super) fn subtask_lines(
         &self,
@@ -94,7 +94,7 @@ impl DetailPane<'_> {
         let comfortable = self.density == Density::Comfortable;
         let item = |row: Option<&SubRow>| row.map(|row| DetailItem::Subtask(row.task.id));
         let owner = |above: Option<&SubRow>, below: Option<&SubRow>| {
-            gap_owner(item(above), item(below), self.highlighted)
+            gap_owner(item(above), item(below), self.banded())
         };
         let slot = self.draft_slot();
         let (branches, drafted) = self.branches(slot);
@@ -161,12 +161,18 @@ impl DetailPane<'_> {
         Branch::all(&rows, slot)
     }
 
-    /// Whether the selection covers subtask `i`: it is the highlighted one or it is marked.
+    /// The item drawn as the selected row: the highlighted one, or else the subtask open
+    /// to the right.
+    pub(super) fn banded(&self) -> Option<DetailItem> {
+        (self.highlighted).or(self.opened.map(DetailItem::Subtask))
+    }
+
+    /// Whether the selection covers subtask `i`: it is banded or marked.
     fn covered(&self, i: Option<usize>) -> bool {
         let Some(id) = i.and_then(|i| self.subtasks.get(i)).map(|row| row.task.id) else {
             return false;
         };
-        self.highlighted == Some(DetailItem::Subtask(id)) || self.marked.contains(&id)
+        self.banded() == Some(DetailItem::Subtask(id)) || self.marked.contains(&id)
     }
 
     /// The line above subtask `i`, in the comfortable density: half a line around a

@@ -40,7 +40,11 @@ pub(in crate::tui) fn draw_detail(
         draft,
         highlighted: app.detail().item_of(id).filter(|_| open && draft.is_none()),
         opened,
-        marked: app.marked().to_vec(),
+        marked: if open {
+            app.marked().to_vec()
+        } else {
+            Vec::new()
+        },
         picked: app.detail().picked_of(id),
         refs: app.open_task_refs(task),
         unloaded: detail_deps::unloaded(app, task),

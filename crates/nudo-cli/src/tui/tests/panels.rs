@@ -7,6 +7,10 @@ use super::screens::{assert_screen, standard};
 use super::*;
 use crate::tui::app::frame_map::{DetailButton, Maximize, ScrollPanel};
 use crate::tui::app::{AddPlace, DetailItem, Modal};
+use crate::tui::shared::theme::Theme;
+use nudo_core::config::{Background, Density};
+use ratatui::crossterm::event::{KeyEvent, KeyModifiers};
+use ratatui::style::Color;
 
 pub(super) type Ids = HashMap<&'static str, TaskId>;
 
@@ -218,7 +222,7 @@ fn two_and_three_details_beside_the_list() {
     down_to(&mut f, &ids, "docs");
     assert_screen(
         "panels_two",
-        "two details, the subtask open on the right marked faintly in the one without the keys",
+        "two details, the subtask open on the right drawn as selected in the one without the keys",
         &mut f,
     );
     f.resize(185, 30);
@@ -584,4 +588,75 @@ fn a_moved_row_closes_the_panels_on_the_right_of_another_one() {
     assert_eq!(panels(&f), ALL);
     f.app.select_moved(ids["code"]);
     assert_eq!(panels(&f), ["release"]);
+}
+
+/// The titles-and-pills rows that have the selection's band in the panel of `task`, with
+/// their text; each must have the bar, in the accent colour, just before the panel.
+fn banded(f: &mut Fixture, task: TaskId) -> Vec<String> {
+    let mut terminal = Terminal::new(TestBackend::new(185, 80)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let buf = terminal.backend().buffer();
+    let theme = f.app.chrome().theme();
+    let map = f.app.frame_map();
+    let inner = (map.details.iter())
+        .find(|drawn| drawn.task == task)
+        .expect("a panel")
+        .items
+        .as_ref()
+        .expect("its lines")
+        .inner;
+    (inner.top()..inner.bottom())
+        .filter(|&y| buf[(inner.left(), y)].bg == theme.selection_bg())
+        .map(|y| {
+            let bar = &buf[(inner.left() - 1, y)];
+            assert_eq!((bar.symbol(), bar.fg), ("▐", theme.accent()), "row {y}");
+            (inner.left()..inner.right())
+                .map(|x| buf[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect()
+}
+
+fn latte() -> Theme {
+    let loaded = crate::theme::load(None, crate::theme::Source::Name("catppuccin-latte")).unwrap();
+    Theme::for_terminal(Theme::new(true, true), &loaded, Background::Terminal)
+}
+
+#[test]
+fn a_panel_without_the_keys_bands_the_subtask_open_on_its_right() {
+    for theme in [None, Some(latte())] {
+        for density in [Density::Compact, Density::Comfortable] {
+            let (mut f, ids) = three();
+            if let Some(theme) = theme {
+                f.app.set_theme(theme);
+                assert_ne!(theme.selection_bg(), Color::Reset);
+            }
+            f.app.set_density(density);
+            // A mark of the panel with the keys, on a row the first one shows too.
+            f.app.highlight_subtask(Some(ids["chapter"]));
+            f.update(Msg::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT)));
+            assert_eq!(f.app.marked().len(), 2);
+            let rows = banded(&mut f, ids["release"]);
+            assert!(rows[0].contains("○ docs"), "{density:?}: {rows:#?}");
+            assert!(!rows.iter().any(|r| r.contains("chapter")), "{rows:#?}");
+        }
+    }
+}
+
+#[test]
+fn a_panel_bands_every_line_of_a_wrapped_title_of_the_third_level() {
+    for density in [Density::Compact, Density::Comfortable] {
+        let (mut f, ids) = open_release(185);
+        f.resize(185, 80);
+        let title = "chapter with a title long enough to need a second line in a panel that is \
+                     narrow beside the list and the next one";
+        edit(&mut f.app, ids["chapter"], |t| t.title = title.into());
+        f.app.set_density(density);
+        f.screen();
+        f.app.highlight_subtask(Some(ids["chapter"]));
+        press(&mut f, KeyCode::Right);
+        let rows = banded(&mut f, ids["release"]);
+        assert!(rows[0].contains("○ chapter with"), "{density:?}: {rows:#?}");
+        assert!(rows.concat().contains("next one"), "{density:?}: {rows:#?}");
+    }
 }

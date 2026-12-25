@@ -1,6 +1,6 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "140x30: two details, the subtask open on the right marked faintly in the one without the keys"
+description: "140x30: two details, the subtask open on the right drawn as selected in the one without the keys"
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                                                              done: today ✕   |
 |                                                                                                                                            |
@@ -21,8 +21,8 @@ description: "140x30: two details, the subtask open on the right marked faintly 
 |│  ╰──○ code                                   ⏶ ││╭─────────────────╮                        ││╰───────────┴────────────────────────────╯ █|
 |│     ╰──○ parser                             +1 │││ SUBTASKS  10/10 ╰─────────────────────── ││                                           │|
 |│                                                ││                                           ││╭───────────────╮                          │|
-|│                                                ││  ○ docs                                   │││ SUBTASKS  6/6 ╰───────────────────────── │|
-|│                                                ││  │ ϟ open                                 ││                                           │|
+|│                                                ││▐ ○ docs                                   │││ SUBTASKS  6/6 ╰───────────────────────── │|
+|│                                                ││▐ │ ϟ open                                 ││                                           │|
 |│                                                ││  ├──○ guide                               ││  ○ guide                                  │|
 |│                                                ││  │  │ ϟ open                              ││  │ ϟ open                                 │|
 |│                                                ││  │  ├──○ chapter                     +2⁇  ││  ├──○ chapter                             │|
