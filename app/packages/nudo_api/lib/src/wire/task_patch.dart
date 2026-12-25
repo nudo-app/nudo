@@ -28,6 +28,12 @@ abstract class TaskPatch with _$TaskPatch {
     /// Who changes the notes, for their history (API level 15); ignored if the patch does not
     /// change them. Trimmed, with the rules of a comment's author.
     @JsonKey(includeIfNull: false) String? author,
+
+    /// This save goes on with the edit that wrote the notes being replaced, so they are not
+    /// kept as a version and one edit saved many times leaves a single one (API level 26).
+    /// Ignored without `notes_md` and `if_notes_hash`; the first save of an edit leaves it
+    /// false.
+    @JsonKey(name: 'continues_edit') @Default(false) bool continuesEdit,
     @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)
     @Default(Patch<LocalDate>.keep())
     Patch<LocalDate> dueDate,
@@ -80,6 +86,7 @@ abstract class TaskPatch with _$TaskPatch {
     dueTime.writeTo<String>(json, 'due_time', (v) => v.toJson());
     parentId.writeTo<String>(json, 'parent_id', (v) => v.toJson());
     stage.writeTo<String>(json, 'stage', (v) => v);
+    if (!continuesEdit) json.remove('continues_edit');
     return json;
   }
 }

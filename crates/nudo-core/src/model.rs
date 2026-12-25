@@ -515,6 +515,12 @@ pub struct TaskPatch {
     /// the patch is refused with `notes_changed` and nothing is written (API level 14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub if_notes_hash: Option<String>,
+    /// This save goes on with the edit that wrote the notes being replaced, so they are not
+    /// kept as a version and one edit saved many times leaves a single one (API level 26).
+    /// Ignored without `notes_md` and `if_notes_hash`; the first save of an edit leaves it
+    /// false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub continues_edit: bool,
     /// Who changes the notes, for their history (API level 15); ignored if the patch does not
     /// change them. Trimmed, with the rules of a comment's author.
     #[serde(default, skip_serializing_if = "Option::is_none")]

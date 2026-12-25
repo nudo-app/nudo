@@ -1,6 +1,6 @@
 # 0116. Notes keep their previous 20 versions
 
-- Status: Accepted
+- Status: Accepted; amended by [2026-12-25-the-saves-of-one-notes-edit-leave-one-version](2026-12-25-the-saves-of-one-notes-edit-leave-one-version.md)
 - Date: 2026-12-11
 
 ## Context

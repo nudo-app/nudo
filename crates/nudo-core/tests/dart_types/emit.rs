@@ -353,8 +353,20 @@ fn patch_class(ctx: &Ctx, item: &Item, fields: &[Field]) -> String {
             )
         })
         .collect();
+    // A flag the server leaves out when false (`skip_serializing_if`) is left out here too.
+    let flags: String = fields
+        .iter()
+        .filter(|f| f.omit_null && !f.ty.nullable && matches!(f.ty.kind, Kind::Bool))
+        .map(|f| {
+            format!(
+                "    if (!{}) json.remove({});\n",
+                camel(&f.json),
+                quote(&f.json)
+            )
+        })
+        .collect();
     format!(
-        "{HEADER}\n{imports}\npart '{file}.freezed.dart';\npart '{file}.g.dart';\n\n{doc}@Freezed(toJson: false)\nabstract class {name} with _${name} {{\n  const {name}._();\n\n  @JsonSerializable(createToJson: true)\n  const factory {name}({{\n{params}  }}) = _{name};\n\n  /// A key that is absent is [Patch.keep], `null` is [Patch.clear], a value is [Patch.set].\n  factory {name}.fromJson(Map<String, dynamic> json) =>\n      _${name}FromJson(json).copyWith(\n{reads}      );\n\n  /// A [Patch.keep] field is left out of the JSON.\n  Map<String, dynamic> toJson() {{\n    final json = _${name}ToJson(this as _{name});\n{writes}    return json;\n  }}\n}}\n",
+        "{HEADER}\n{imports}\npart '{file}.freezed.dart';\npart '{file}.g.dart';\n\n{doc}@Freezed(toJson: false)\nabstract class {name} with _${name} {{\n  const {name}._();\n\n  @JsonSerializable(createToJson: true)\n  const factory {name}({{\n{params}  }}) = _{name};\n\n  /// A key that is absent is [Patch.keep], `null` is [Patch.clear], a value is [Patch.set].\n  factory {name}.fromJson(Map<String, dynamic> json) =>\n      _${name}FromJson(json).copyWith(\n{reads}      );\n\n  /// A [Patch.keep] field is left out of the JSON.\n  Map<String, dynamic> toJson() {{\n    final json = _${name}ToJson(this as _{name});\n{writes}{flags}    return json;\n  }}\n}}\n",
         imports = import_block(&imports, &["freezed_annotation/freezed_annotation.dart"]),
         file = snake(name),
         doc = doc_lines(item.doc.as_deref(), ""),

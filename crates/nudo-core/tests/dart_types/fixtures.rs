@@ -325,8 +325,8 @@ fn patches() -> Vec<(&'static str, Value)> {
         (
             "task_patch_fields",
             exact::<TaskPatch>(json!({
-                "title": "t", "notes_md": "n", "if_notes_hash": notes_hash("old"), "project_id": id(2),
-                "add_labels": ["a"], "remove_labels": ["b"],
+                "title": "t", "notes_md": "n", "if_notes_hash": notes_hash("old"), "continues_edit": true,
+                "project_id": id(2), "add_labels": ["a"], "remove_labels": ["b"],
             })),
         ),
         (
