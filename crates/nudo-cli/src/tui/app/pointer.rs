@@ -54,7 +54,8 @@ impl App {
     }
 
     pub(super) fn forget_press_unless(&mut self, width: u16) {
-        if (self.pointer.held.as_ref()).is_some_and(|press| press.map.columns.width != width) {
+        let mut presses = self.pointer.held.iter().chain(&self.pointer.last);
+        if presses.any(|press| press.map.columns.width != width) {
             self.forget_press();
         }
     }

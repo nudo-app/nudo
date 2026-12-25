@@ -337,3 +337,17 @@ fn a_drag_in_the_first_of_three_panels_holds_while_the_others_close() {
     assert_eq!(f.app.take_clipboard().as_deref(), Some("yankee88"));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(ids["release"]));
 }
+
+#[test]
+fn a_new_width_between_two_clicks_brings_no_old_frame_back() {
+    let mut f = peeked(150, "alpha");
+    let at = word_cell(&mut f, "alpha");
+    let now = Instant::now();
+    click_and_release(&mut f, at, now);
+    f.resize(160, 60);
+    f.screen();
+    let again = mouse(MouseEventKind::Down(MouseButton::Left), at);
+    let later = now + Duration::from_millis(100);
+    f.app.handle_mouse(again, later);
+    assert_eq!(f.app.frame_map().columns.width, 160);
+}
