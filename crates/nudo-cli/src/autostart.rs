@@ -4,11 +4,12 @@
 //! Commands do not probe first: [`Client`] starts the server when a request finds
 //! nobody listening (see [`Client::with_autostart`]).
 
-use std::fs::OpenOptions;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
+
+use nudo_core::private_files;
 
 use crate::client::Client;
 use crate::client_settings::{Config, LoopbackHost, loopback_host};
@@ -82,7 +83,7 @@ impl Starter {
     pub fn start(&self, client: &Client) -> Result<()> {
         let log_path = log_path().ok_or_else(|| Error::Io(fl!("cli-err-no-log-dir")))?;
         if let Some(dir) = log_path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| {
+            private_files::create_dir(dir).map_err(|e| {
                 Error::Io(fl!(
                     "cli-err-create",
                     path = dir.display().to_string(),
@@ -90,17 +91,13 @@ impl Starter {
                 ))
             })?;
         }
-        let log = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log_path)
-            .map_err(|e| {
-                Error::Io(fl!(
-                    "cli-err-open",
-                    path = log_path.display().to_string(),
-                    reason = e.to_string()
-                ))
-            })?;
+        let log = private_files::open_append(&log_path).map_err(|e| {
+            Error::Io(fl!(
+                "cli-err-open",
+                path = log_path.display().to_string(),
+                reason = e.to_string()
+            ))
+        })?;
         let log_err = log.try_clone().map_err(|e| {
             Error::Io(fl!(
                 "cli-err-open",
