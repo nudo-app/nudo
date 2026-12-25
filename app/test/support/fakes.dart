@@ -155,5 +155,15 @@ User aUser({String name = 'Diego', bool isAdmin = false}) =>
     User(id: 'u-$name', name: name, isAdmin: isAdmin);
 
 /// A member of a project, the owner or an editor; [user] is a name as `aUser` takes it.
-ProjectMember aMember(String user, {Role role = Role.editor}) =>
-    ProjectMember(userId: 'u-$user', name: user, role: role, addedAt: _epoch);
+ProjectMember aMember(String user, {Role role = Role.editor, bool pending = false}) =>
+    ProjectMember(userId: 'u-$user', name: user, role: role, addedAt: _epoch, pending: pending);
+
+ProjectInvitation anInvitation(String project, {String from = 'Ana', List<String>? keys}) =>
+    ProjectInvitation(
+      projectId: ProjectId(project),
+      name: project,
+      keys: keys ?? ['forge/$project'],
+      role: Role.editor,
+      invitedBy: from,
+      invitedAt: _epoch,
+    );

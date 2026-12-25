@@ -31,7 +31,7 @@ use crate::model::{
     DueFilter, MAX_AUTHOR_CHARS, SearchHit, StageId, StatusFilter, Task, TaskFilter, is_id_fragment,
 };
 use crate::text::forbidden_in_line;
-use crate::{Entity, Error, Result, TextField};
+use crate::{Entity, Error, Result, TextField, private_files};
 
 mod access;
 mod comments;
@@ -39,6 +39,7 @@ mod completions;
 mod dependencies;
 mod events;
 mod ids;
+mod invitations;
 mod labels;
 mod link_sync;
 mod links;
@@ -130,8 +131,18 @@ pub struct Store {
 }
 
 impl Store {
-    /// Opens (or creates) the database in WAL mode and applies pending migrations.
+    /// Opens (or creates) the database in WAL mode and applies pending migrations. Only its
+    /// owner can read it: SQLite gives its `-wal` and `-shm` the permissions of the file.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref();
+        private_files::ensure_file(path).map_err(Error::io(path))?;
+        // SQLite puts them beside the file itself when `path` is a link to it.
+        let file = path.canonicalize().map_err(Error::io(path))?;
+        for suffix in ["-wal", "-shm"] {
+            let mut beside = file.as_os_str().to_owned();
+            beside.push(suffix);
+            private_files::restrict(Path::new(&beside));
+        }
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
@@ -302,8 +313,14 @@ fn task_conditions(
     args: &mut SqlArgs,
 ) -> Result<String> {
     let mut sql = String::from("t.deleted_at IS NULL");
+    // A dependency the viewer can't see is not one that blocks for them.
+    let mut seen = String::new();
     if let Some(viewer) = viewer {
         args.push(Box::new(viewer.to_string()));
+        seen = format!(
+            " AND b.project_id IN {}",
+            access::accessible_sql(args.len())
+        );
         sql += &format!(
             " AND t.project_id IN {}",
             access::accessible_sql(args.len())
@@ -356,9 +373,11 @@ fn task_conditions(
         sql += &format!(" AND t.stage = ?{}", args.len());
     }
     if filter.unblocked {
-        sql += " AND t.completed_at IS NULL AND NOT EXISTS (
+        sql += &format!(
+            " AND t.completed_at IS NULL AND NOT EXISTS (
                  SELECT 1 FROM task_dependencies d JOIN tasks b ON b.id = d.depends_on_id
-                 WHERE d.task_id = t.id AND b.completed_at IS NULL AND b.deleted_at IS NULL)";
+                 WHERE d.task_id = t.id AND b.completed_at IS NULL AND b.deleted_at IS NULL{seen})"
+        );
     }
     Ok(sql)
 }
@@ -620,6 +639,79 @@ mod tests {
     }
 
     #[test]
+    fn v7_leaves_the_past_notes_of_a_shared_project_to_who_created_the_task() {
+        let mut conn = v2_database();
+        super::embedded::migrations::runner()
+            .set_target(refinery::Target::Version(6))
+            .run(&mut conn)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO users (id, name, is_admin, created_at) VALUES
+                 ('u1', 'ana', 0, '2026-01-01T00:00:00Z'), ('u2', 'bob', 0, '2026-01-01T00:00:00Z');
+             INSERT INTO projects (id, owner_id, key, name, kind, created_at, updated_at) VALUES
+                 ('p1', 'u1', 'a', 'a', 'git', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z'),
+                 ('p2', 'u1', 'b', 'b', 'git', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z');
+             INSERT INTO project_members (project_id, user_id, role, added_at) VALUES
+                 ('p1', 'u1', 'owner', '2026-02-01T00:00:00Z'),
+                 ('p2', 'u1', 'owner', '2026-02-01T00:00:00Z'),
+                 ('p2', 'u2', 'editor', '2026-02-02T00:00:00Z');
+             INSERT INTO tasks (id, project_id, title, position, created_at, updated_at, created_by)
+             VALUES
+                 ('own', 'p1', 't', 1, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z', 'u1'),
+                 ('shared', 'p2', 't', 1, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z', 'u2');
+             INSERT INTO task_notes_versions (task_id, seq, notes_md, replaced_at, replaced_by) VALUES
+                 ('own', 1, 'x', '2026-02-01T00:00:00Z', ''),
+                 ('shared', 1, 'x', '2026-02-01T00:00:00Z', '');",
+        )
+        .unwrap();
+        super::embedded::migrations::runner()
+            .run(&mut conn)
+            .unwrap();
+        let read = |task: &str| -> (Option<String>, Option<String>) {
+            conn.query_row(
+                "SELECT project_id, owner_id FROM task_notes_versions WHERE task_id = ?1",
+                [task],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+        };
+        assert_eq!(read("own"), (Some("p1".into()), Some("u1".into())));
+        assert_eq!(read("shared"), (None, Some("u2".into())));
+    }
+
+    #[test]
+    fn v5_lets_the_members_there_are_keep_finding_their_projects() {
+        let mut conn = v2_database();
+        super::embedded::migrations::runner()
+            .set_target(refinery::Target::Version(4))
+            .run(&mut conn)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO users (id, name, is_admin, created_at) VALUES
+                 ('u1', 'ana', 0, '2026-01-01T00:00:00Z'), ('u2', 'bob', 0, '2026-01-01T00:00:00Z');
+             INSERT INTO projects (id, owner_id, key, name, kind, created_at, updated_at) VALUES
+                 ('p1', 'u1', 'forge/a/b', 'b', 'git', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z');
+             INSERT INTO project_keys (owner_id, key, project_id) VALUES ('u1', 'forge/a/old', 'p1');
+             INSERT INTO project_members (project_id, user_id, role, added_at) VALUES
+                 ('p1', 'u1', 'owner', '2026-02-01T00:00:00Z'),
+                 ('p1', 'u2', 'editor', '2026-02-02T00:00:00Z');",
+        )
+        .unwrap();
+        super::embedded::migrations::runner()
+            .run(&mut conn)
+            .unwrap();
+        let mut stmt = conn
+            .prepare("SELECT user_id || ' ' || key FROM project_member_keys ORDER BY key")
+            .unwrap();
+        let keys = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(keys, ["u2 forge/a/b", "u2 forge/a/old"]);
+    }
+
+    #[test]
     fn v3_creates_the_admin_of_an_empty_database() {
         let mut conn = v2_database();
         super::embedded::migrations::runner()
@@ -683,7 +775,14 @@ mod tests {
         let Err(Error::SchemaVersion { database, .. }) = Store::open_existing(&path) else {
             panic!("an older database was expected to be refused");
         };
-        assert_eq!(database, Some(3));
+        let left: i32 = conn
+            .query_row(
+                "SELECT max(version) FROM refinery_schema_history",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(database, Some(left));
 
         conn.execute(
             "INSERT INTO refinery_schema_history VALUES (9999, 'future', '2026-01-01T00:00:00Z', '1')",

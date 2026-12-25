@@ -177,6 +177,55 @@ final class MembersFamily extends $Family
   String toString() => r'membersProvider';
 }
 
+/// The projects others want to share with this user (`GET /invitations`); none on a server
+/// that has no invitations. Read again whenever the snapshot reloads: the server makes the
+/// stream of an invited user resync.
+
+@ProviderFor(invitations)
+final invitationsProvider = InvitationsProvider._();
+
+/// The projects others want to share with this user (`GET /invitations`); none on a server
+/// that has no invitations. Read again whenever the snapshot reloads: the server makes the
+/// stream of an invited user resync.
+
+final class InvitationsProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<List<ProjectInvitation>>,
+          List<ProjectInvitation>,
+          FutureOr<List<ProjectInvitation>>
+        >
+    with $FutureModifier<List<ProjectInvitation>>, $FutureProvider<List<ProjectInvitation>> {
+  /// The projects others want to share with this user (`GET /invitations`); none on a server
+  /// that has no invitations. Read again whenever the snapshot reloads: the server makes the
+  /// stream of an invited user resync.
+  InvitationsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: noRetry,
+        name: r'invitationsProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$invitationsHash();
+
+  @$internal
+  @override
+  $FutureProviderElement<List<ProjectInvitation>> $createElement($ProviderPointer pointer) =>
+      $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<List<ProjectInvitation>> create(Ref ref) {
+    return invitations(ref);
+  }
+}
+
+String _$invitationsHash() => r'2c6b855abd0ba07eec5ef24fd55dff130c222b44';
+
 /// The writes on the members of a project. A failure is thrown for the page to word.
 
 @ProviderFor(MemberWriter)
@@ -209,7 +258,7 @@ final class MemberWriterProvider extends $NotifierProvider<MemberWriter, void> {
   }
 }
 
-String _$memberWriterHash() => r'793ba2c3c21ad08bfab9e821b402b5af22f594be';
+String _$memberWriterHash() => r'b0b4db48808a7c4806dfe75d5da1a3b88a4e7057';
 
 /// The writes on the members of a project. A failure is thrown for the page to word.
 

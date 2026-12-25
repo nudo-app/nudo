@@ -34,6 +34,7 @@ use crate::tui::app::select::{DetailLines, Link, Selection};
 use crate::tui::app::{CommentAnchor, DetailItem, Input};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::anim::BlinkPhase;
+use crate::tui::shared::comment_rights::CommentRights;
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::markdown_inline;
 use crate::tui::shared::text::{Join, wrap_spans_spaced};
@@ -72,6 +73,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub marked: Vec<TaskId>,
     /// The option picked for an open question, not sent yet.
     pub picked: Option<(CommentId, usize)>,
+    /// What the user may do with the comments.
+    pub rights: CommentRights,
     /// The highlight has just moved to a comment or a link: scroll it into sight.
     pub reveal: bool,
     /// The short ids in its notes and comments that name another task, drawn as links.
@@ -396,6 +399,7 @@ mod tests {
             opened: None,
             marked: Vec::new(),
             picked: None,
+            rights: CommentRights::default(),
             reveal: false,
             refs: TaskRefs::default(),
             unloaded: Vec::new(),

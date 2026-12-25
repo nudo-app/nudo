@@ -132,6 +132,16 @@ class _Translations$members$es extends Translations$members$en {
 	@override String get leaveConfirm => 'Salir';
 	@override String get cancel => 'Cancelar';
 	@override String keyTaken({required Object name, required Object key}) => '${name} ya tiene un proyecto con la clave ${key}.';
+	@override String get invited => 'Con invitación';
+	@override String takeBackTitle({required Object name}) => '¿Retirar la invitación a ${name}?';
+	@override String takeBackBody({required Object name}) => '${name} aún no la ha aceptado.';
+	@override String get takeBackConfirm => 'Retirar';
+	@override String invitationFrom({required Object name}) => '${name} quiere compartirlo contigo';
+	@override String joinTitle({required Object project}) => '¿Unirte a ${project}?';
+	@override String joinBody({required Object name}) => '${name} quiere compartir este proyecto contigo. Lo usarán tus repositorios con estas claves:';
+	@override String get accept => 'Aceptar';
+	@override String get decline => 'Rechazar';
+	@override String get joinKeyTaken => 'Ya tienes un proyecto con una de estas claves.';
 }
 
 // Path: pairing
@@ -349,6 +359,16 @@ extension on TranslationsEs {
 			'members.leaveConfirm' => 'Salir',
 			'members.cancel' => 'Cancelar',
 			'members.keyTaken' => ({required Object name, required Object key}) => '${name} ya tiene un proyecto con la clave ${key}.',
+			'members.invited' => 'Con invitación',
+			'members.takeBackTitle' => ({required Object name}) => '¿Retirar la invitación a ${name}?',
+			'members.takeBackBody' => ({required Object name}) => '${name} aún no la ha aceptado.',
+			'members.takeBackConfirm' => 'Retirar',
+			'members.invitationFrom' => ({required Object name}) => '${name} quiere compartirlo contigo',
+			'members.joinTitle' => ({required Object project}) => '¿Unirte a ${project}?',
+			'members.joinBody' => ({required Object name}) => '${name} quiere compartir este proyecto contigo. Lo usarán tus repositorios con estas claves:',
+			'members.accept' => 'Aceptar',
+			'members.decline' => 'Rechazar',
+			'members.joinKeyTaken' => 'Ya tienes un proyecto con una de estas claves.',
 			'pairing.title' => 'Vincular este dispositivo',
 			'pairing.intro' => 'Crea un código de vinculación en tu ordenador con `nudo device add`, o usa la invitación que te han dado.',
 			'pairing.tabScan' => 'Escanear',

@@ -25,7 +25,15 @@ pub(in crate::tui) fn footer_hints(context: HintContext) -> Vec<(&'static str, S
     let actions = match focus {
         // A highlighted comment takes only its own keys.
         Focus::Detail if context.comment => {
-            vec![Action::EditTitle, Action::Reply, Action::Delete]
+            let (edits, deletes) = context.comment_rights;
+            [
+                (Action::EditTitle, edits),
+                (Action::Reply, true),
+                (Action::Delete, deletes),
+            ]
+            .into_iter()
+            .filter_map(|(action, may)| may.then_some(action))
+            .collect()
         }
         Focus::List => list_actions(context),
         Focus::Detail => detail_actions(context),

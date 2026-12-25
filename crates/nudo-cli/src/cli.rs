@@ -97,7 +97,8 @@ pub(crate) enum Command {
     Device(DeviceArgs),
     /// The users of the server: invite one, or list who is on it.
     User(UserArgs),
-    /// Share the current project with a user, stop sharing it, or list who it is shared with.
+    /// Share the current project with a user, stop sharing it, list who it is shared with, or
+    /// answer an invitation to one.
     Project(ProjectArgs),
     /// Pair this machine with a server using a code from `nudo device add`.
     Login(LoginArgs),
@@ -639,8 +640,8 @@ pub(crate) struct ProjectArgs {
 
 #[derive(Subcommand)]
 pub(crate) enum ProjectAction {
-    /// Share the project with a user, who then sees its tasks and can change them. Only
-    /// its owner can.
+    /// Invite a user to the project: once they accept, they see its tasks and can change
+    /// them. Only its owner can.
     Share {
         /// The user: their name or ID (`nudo user ls`).
         user: String,
@@ -648,7 +649,7 @@ pub(crate) enum ProjectAction {
         #[arg(long, value_enum, default_value_t = ShareRole::Editor)]
         role: ShareRole,
     },
-    /// Stop sharing the project with a user: its owner removes anyone, and a member can
+    /// Stop sharing the project with a user, or take back an invitation: its owner removes anyone, and a member can
     /// remove themself to leave.
     Unshare {
         /// The user: their name or ID (`nudo user ls`).
@@ -656,6 +657,22 @@ pub(crate) enum ProjectAction {
     },
     /// List who the project is shared with, its owner first.
     Members,
+    /// List the projects that others want to share with you, and their keys.
+    Invitations,
+    /// Accept an invitation: your repos with the keys it lists use that project from then on.
+    /// It shows them and asks first.
+    Accept {
+        /// The project: its name or ID (`nudo project invitations`).
+        invitation: String,
+        /// Accept the keys it has now without asking, which a script needs.
+        #[arg(short, long)]
+        yes: bool,
+    },
+    /// Decline an invitation.
+    Decline {
+        /// The project: its name or ID (`nudo project invitations`).
+        invitation: String,
+    },
 }
 
 /// The roles a project can be shared as.

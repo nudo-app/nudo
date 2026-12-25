@@ -1,6 +1,6 @@
 # Users join an instance by invitation
 
-- Status: Accepted; amends [0012](0012-multi-user-within-an-instance.md) and [0048](0048-devices-pair-with-a-single-use-code.md)
+- Status: Accepted; amends [0012](0012-multi-user-within-an-instance.md) and [0048](0048-devices-pair-with-a-single-use-code.md). Amended by [2026-12-25-sharing-a-project-invites-the-user](2026-12-25-sharing-a-project-invites-the-user.md)
 - Date: 2026-12-20
 
 ## Context

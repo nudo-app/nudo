@@ -49,6 +49,7 @@ pub(in crate::tui) fn draw_detail(
             Vec::new()
         },
         picked: app.detail().picked_of(id),
+        rights: app.comment_rights(task.project_id),
         refs: app.open_task_refs(task),
         unloaded: detail_deps::unloaded(app, task),
         reveal: open && app.detail().reveal_of(id),

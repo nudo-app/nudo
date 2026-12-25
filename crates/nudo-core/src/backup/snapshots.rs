@@ -11,7 +11,7 @@ use chrono::{DateTime, Days, NaiveDateTime, SubsecRound, Utc};
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use super::Snapshot;
-use crate::{Error, Result, Store};
+use crate::{Error, Result, Store, private_files};
 
 const PREFIX: &str = "nudo-";
 const SUFFIX: &str = ".db";
@@ -39,7 +39,10 @@ impl Store {
     pub fn start_snapshot(&self, dir: &Path) -> Result<PendingSnapshot> {
         // Before creating anything: SQLite takes the target as text.
         crate::utf8_path(dir)?;
-        std::fs::create_dir_all(dir).map_err(Error::io(dir))?;
+        private_files::create_dir(dir).map_err(Error::io(dir))?;
+        for old in list(dir)? {
+            private_files::restrict(&old.path);
+        }
         // Truncated to what the file name stores, so `list` reads back the same value.
         let taken_at = Utc::now().trunc_subsecs(3);
         let name = file_name(taken_at);
@@ -51,6 +54,8 @@ impl Store {
         };
         // VACUUM INTO refuses to overwrite; a leftover from a crash is safe to drop.
         let _ = std::fs::remove_file(&pending.partial);
+        // Nor does it mind an empty file, which is how the copy is private from the start.
+        private_files::ensure_file(&pending.partial).map_err(Error::io(&pending.partial))?;
         self.conn
             .execute("VACUUM INTO ?1", [crate::utf8_path(&pending.partial)?])?;
         Ok(pending)

@@ -33,6 +33,7 @@ class AppHarness {
     when(() => api.projects(any())).thenAnswer((_) async => projects ?? _defaultProjects);
     when(() => api.tasks(any())).thenAnswer((_) async => tasks ?? const []);
     when(() => api.me()).thenAnswer((_) async => me ?? aUser());
+    when(() => api.invitations()).thenAnswer((_) async => const []);
   }
 
   /// More overrides for the app, such as a provider that reaches the platform.

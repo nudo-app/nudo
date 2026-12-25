@@ -9,7 +9,10 @@ use futures_util::stream::{self, Stream};
 use nudo_core::api::{Event, EventEnvelope};
 use nudo_core::model::ProjectId;
 use nudo_core::store::Cursor;
-use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::broadcast::{
+    self,
+    error::{RecvError, TryRecvError},
+};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -137,9 +140,16 @@ impl Feed {
     /// The next envelope, or `None` once the channel is closed.
     async fn next(mut self) -> Option<(EventEnvelope, Self)> {
         loop {
+            // Before anything that was chosen with the old set: what is queued or replayed is
+            // dropped if the projects of the user changed since.
+            if self.membership_changed() {
+                self.reload().await;
+            }
             if let Some(envelope) = self.queue.pop_front() {
-                let envelope = self.viewed(envelope).await;
-                return Some((envelope, self));
+                match self.viewed(envelope).await {
+                    Some(envelope) => return Some((envelope, self)),
+                    None => continue,
+                }
             }
             if let Some(replay) = self.replay.take() {
                 self.read_page(replay).await;
@@ -176,8 +186,9 @@ impl Feed {
                     {
                         continue;
                     }
-                    let envelope = self.viewed(envelope).await;
-                    return Some((envelope, self));
+                    if let Some(envelope) = self.viewed(envelope).await {
+                        return Some((envelope, self));
+                    }
                 }
                 Err(RecvError::Lagged(_)) => self.catch_up().await,
                 Err(RecvError::Closed) => return None,
@@ -186,14 +197,47 @@ impl Feed {
     }
 
     /// `envelope` as this user sees it: a project that is announced says what they are on it,
-    /// and not what whoever caused the event is (the log has the project once, for everyone).
-    async fn viewed(&self, mut envelope: EventEnvelope) -> EventEnvelope {
-        if let Event::ProjectUpdated { project } = &mut envelope.event
-            && let Ok(role) = self.state.store().await.check_access(self.user, project.id)
-        {
-            project.role = role;
+    /// and not what whoever caused the event is (the log has the project once, for everyone),
+    /// and a task has only the dependencies they reach. `None` for the `task_deleted` of a
+    /// task that moved to another project of theirs: the `task_updated` after it says so.
+    async fn viewed(&self, mut envelope: EventEnvelope) -> Option<EventEnvelope> {
+        match &mut envelope.event {
+            Event::ProjectUpdated { project } => {
+                let store = self.state.store().await;
+                if let Ok(role) = store.check_access(self.user, project.id) {
+                    project.role = role;
+                }
+            }
+            Event::TaskCreated { task } | Event::TaskUpdated { task } => {
+                let store = self.state.store().await;
+                if let Err(err) = store.as_seen_by(self.user, task) {
+                    tracing::error!("events: cannot check the dependencies of a task: {err}");
+                    task.depends_on.clear();
+                    task.blocks.clear();
+                }
+            }
+            Event::TaskDeleted { id, .. } => {
+                let store = self.state.store().await;
+                if store.live_task(*id).is_ok() && store.check_task_access(self.user, *id).is_ok() {
+                    return None;
+                }
+            }
+            _ => {}
         }
-        envelope
+        Some(envelope)
+    }
+
+    /// Whether the projects of the user changed since the last time it was asked, or it is
+    /// not known because the channel dropped some.
+    fn membership_changed(&mut self) -> bool {
+        let mut changed = false;
+        loop {
+            match self.membership.try_recv() {
+                Ok(user) => changed |= user == self.user,
+                Err(TryRecvError::Lagged(_)) => changed = true,
+                Err(TryRecvError::Empty | TryRecvError::Closed) => return changed,
+            }
+        }
     }
 
     /// Whether the user reaches `project`. Not in the set it may still be one made after the

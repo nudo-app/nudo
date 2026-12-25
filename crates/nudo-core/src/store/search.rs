@@ -2,6 +2,7 @@
 
 use uuid::Uuid;
 
+use super::access::hide_unreachable;
 use super::attach_details;
 use super::{
     SqlArgs, Store, TASK_COL_COUNT, TASK_COLS, is_id_fragment, task_conditions, task_from_row,
@@ -87,6 +88,9 @@ impl Store {
             hits.truncate(limit.try_into().unwrap_or(usize::MAX));
         }
         attach_details(&self.conn, &mut hits)?;
+        if let Some(user) = viewer {
+            hide_unreachable(&self.conn, user, &mut hits)?;
+        }
         Ok(hits)
     }
 

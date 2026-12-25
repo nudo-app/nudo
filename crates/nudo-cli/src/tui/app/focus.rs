@@ -61,6 +61,8 @@ pub struct HintContext {
     pub factory: bool,
     /// A comment of the open task is highlighted, with the keys on the open task.
     pub comment: bool,
+    /// Whether the user may edit the highlighted comment, and delete it.
+    pub comment_rights: (bool, bool),
     /// `j`/`k` can move the task selected in the list.
     pub reorderable: bool,
     /// What `o` does to the task, when its project has a factory and the key can move it.
@@ -90,6 +92,8 @@ impl App {
             project_deletable: self.deletable_project().is_some(),
             factory: self.list.factory(),
             comment: self.focus == Focus::Detail && self.detail_comment().is_some(),
+            comment_rights: (self.detail_comment())
+                .map_or((false, false), |comment| self.may_change(comment)),
             reorderable: self.reorderable(),
             open: self.open_hint(),
         }

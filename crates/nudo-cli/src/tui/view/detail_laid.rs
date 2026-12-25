@@ -115,6 +115,7 @@ impl DetailPane<'_> {
             theme: self.theme,
             highlighted: self.highlighted,
             picked: self.picked,
+            rights: self.rights,
             refs: &self.refs,
             icons: self.icons,
         };

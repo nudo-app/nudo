@@ -77,6 +77,8 @@ fn world() -> World {
     store
         .add_member(second, project, third, nudo_core::model::Role::Editor)
         .unwrap();
+    let keys = store.invitations_of(third).unwrap()[0].keys.clone();
+    store.accept_invitation(third, project, &keys).unwrap();
     let private = store
         .resolve_project_for(second, &identity("forgejo/xleon/private"), "laptop")
         .unwrap()

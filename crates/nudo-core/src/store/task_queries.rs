@@ -4,6 +4,7 @@
 use rusqlite::params;
 use uuid::Uuid;
 
+use super::access::hide_unreachable;
 use super::{
     SqlArgs, Store, TASK_COLS, attach_details, is_id_fragment, single, task_conditions,
     task_from_row,
@@ -46,6 +47,9 @@ impl Store {
         let found = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         let mut task = single(found, Entity::Task, &fragment)?;
         attach_details(&self.conn, std::slice::from_mut(&mut task))?;
+        if let Some(user) = viewer {
+            hide_unreachable(&self.conn, user, std::slice::from_mut(&mut task))?;
+        }
         Ok(task)
     }
 
@@ -78,6 +82,9 @@ impl Store {
         let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), task_from_row)?;
         let mut tasks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         attach_details(&self.conn, &mut tasks)?;
+        if let Some(user) = viewer {
+            hide_unreachable(&self.conn, user, &mut tasks)?;
+        }
         Ok(tasks)
     }
 

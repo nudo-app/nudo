@@ -13,7 +13,7 @@ import 'package:nudo/services/error_wire.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart';
 
-/// The people a project is shared with. The owner adds people from the instance and removes
+/// The people a project is shared with, and the invited ones. The owner invites people from the instance and removes
 /// editors; an editor can leave the project. Removing and leaving ask first.
 @RoutePage()
 class MembersPage extends ConsumerWidget {
@@ -128,7 +128,11 @@ class _Members extends ConsumerWidget {
 
   Widget? _subtitle(BuildContext context, ProjectMember member, User? me) {
     final t = context.t.members;
-    final marks = [if (member.role == Role.owner) t.owner, if (member.userId == me?.id) t.you];
+    final marks = [
+      if (member.role == Role.owner) t.owner,
+      if (member.pending) t.invited,
+      if (member.userId == me?.id) t.you,
+    ];
     return marks.isEmpty ? null : Text(marks.join(' · '));
   }
 
@@ -151,9 +155,9 @@ class _Members extends ConsumerWidget {
     final t = context.t.members;
     final sure = await _confirm(
       context,
-      title: t.removeTitle(name: member.name),
-      body: t.removeBody(name: member.name),
-      action: t.removeConfirm,
+      title: member.pending ? t.takeBackTitle(name: member.name) : t.removeTitle(name: member.name),
+      body: member.pending ? t.takeBackBody(name: member.name) : t.removeBody(name: member.name),
+      action: member.pending ? t.takeBackConfirm : t.removeConfirm,
     );
     if (!sure || !context.mounted) return;
     await _write(

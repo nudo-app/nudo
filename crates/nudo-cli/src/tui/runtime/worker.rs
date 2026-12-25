@@ -706,6 +706,7 @@ pub(in crate::tui) fn serve<T: From<Response>>(
             Request::Health => Response::Health(client.health().ok().map(|health| ServerInfo {
                 api: health.api_version,
                 version: health.version,
+                user: client.me().ok().map(|me| me.id),
             })),
         };
         if responses.send(response.into()).is_err() {

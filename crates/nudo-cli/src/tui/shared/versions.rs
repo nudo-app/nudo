@@ -5,6 +5,8 @@
 use std::cmp::Ordering;
 
 use super::update::Update;
+use uuid::Uuid;
+
 use crate::latest_release::{clean, is_newer, shown};
 
 /// What updates nudo and nudod, whichever way they were installed.
@@ -17,6 +19,8 @@ pub struct ServerInfo {
     pub api: u32,
     /// Its semver, as it reports it, which is only shown.
     pub version: String,
+    /// The user of this session, if it said.
+    pub user: Option<Uuid>,
 }
 
 /// How the server's API level stands against this client's.
@@ -139,6 +143,7 @@ mod tests {
         ServerInfo {
             api,
             version: version.into(),
+            user: None,
         }
     }
 

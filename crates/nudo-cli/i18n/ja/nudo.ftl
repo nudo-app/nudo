@@ -173,6 +173,30 @@ cli-project-shared = { $project } を { $user } と { $role } として共有し
 cli-project-already-shared = { $user } はすでに { $project } のメンバーです
 # `nudo project unshare`: `$user` is no longer a member of `$project`.
 cli-project-unshared = { $project } から { $user } を外しました
+# `nudo project share`: `$user` was invited to `$project` and will be `$role` once they accept.
+cli-project-invited = { $user } を { $project } に{ $role }として招待しました。承認するには: nudo project accept
+# `nudo project share` for a user who was invited already and has not accepted: `$user` is the user and `$project` the project.
+cli-project-already-invited = { $user } はすでに { $project } に招待されていますが、まだ承認していません
+# `nudo project members`: in place of the role of a user who was invited and has not accepted.
+cli-member-invited = 招待中
+# `nudo project invitations`: one line per project; `$project` is its name, `$user` shares it and `$keys` are the repo keys that will use it.
+cli-project-invitation = { $project } ({ $user } から、キー: { $keys })
+# `nudo project invitations` when there are none.
+cli-no-project-invitations = 招待はありません
+# `nudo project accept`: the user is now `$role` on `$project`; their repos with one of `$keys` use it.
+cli-project-joined = { $project } の{ $role }になりました。次のキーのリポジトリで使われます: { $keys }
+# `nudo project accept` asks before accepting: `$user` shares `$project`, and `$keys` are the repo keys that will use it. Ends in the [y/N] of the answer.
+cli-project-accept-question = { $user } が { $project } を共有しようとしています。次のキーのリポジトリで使われます: { $keys }。承認しますか? [y/N]
+# Error of `nudo project accept` when there is nobody to ask: `$project` is the project and `$keys` the repo keys that would use it.
+cli-project-accept-unconfirmed = 次のキーのリポジトリで { $project } が使われることになります: { $keys }
+# Hint after the error above.
+cli-hint-accept-yes = 承認するには --yes を付けてください。
+# `nudo project decline`: `$project` is the project they will not join.
+cli-project-declined = { $project } への招待を辞退しました
+# Error: `$name` is what was typed for `nudo project accept` or `decline`.
+cli-project-invitation-not-found = プロジェクト「{ $name }」への招待はありません
+# Error: several invitations are to projects with the same name: `$name` is what was typed.
+cli-project-invitation-ambiguous = 「{ $name }」という名前のプロジェクトへの招待が複数あります
 # `nudo projects`: the mark on a project with more than one member.
 cli-project-shared-mark = 共有
 # `nudo user rm`: `$user` is the user that was removed.

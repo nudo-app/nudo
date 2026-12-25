@@ -1,11 +1,12 @@
 //! The detail panel: the open task, how far it is scrolled and which of its subtasks or
 //! comments is highlighted.
 
-use nudo_core::model::{Comment, CommentId, Task, TaskId};
+use nudo_core::model::{Comment, CommentId, ProjectId, Task, TaskId};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{App, focus::Focus};
+use crate::tui::shared::comment_rights::CommentRights;
 use crate::tui::shared::links::TaskRefs;
 
 /// What the highlight in the open task is on: a subtask, which the keys for a task act on
@@ -496,6 +497,20 @@ impl App {
     /// A comment of the open task.
     pub fn comment(&self, id: CommentId) -> Option<&Comment> {
         self.open_task()?.comments.iter().find(|c| c.id == id)
+    }
+
+    /// What the user may do with the comments of a task of `project`.
+    pub fn comment_rights(&self, project: ProjectId) -> CommentRights {
+        CommentRights {
+            user: self.chrome.server_info().and_then(|info| info.user),
+            owner: self.data().is_owner(project),
+        }
+    }
+
+    /// What the user may do with `comment`, one of the open task's.
+    pub fn may_change(&self, comment: &Comment) -> (bool, bool) {
+        let rights = (self.open_task()).map(|task| self.comment_rights(task.project_id));
+        rights.map_or((false, false), |r| (r.edits(comment), r.deletes(comment)))
     }
 
     /// The highlighted comment, if it is still one of the open task's.

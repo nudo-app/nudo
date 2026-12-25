@@ -10,9 +10,10 @@
 use std::collections::BTreeMap;
 
 use nudo_core::api::{
-    AddComment, AddDependency, AddLink, AddMember, CreateInvitation, CreatePairing, Device,
-    EditComment, ErrorBody, Event, EventEnvelope, Health, PairRequest, Paired, Pairing,
-    ProjectMember, RenameProjectRequest, ReorderRequest, SetStages, UpdateLabel, User,
+    AcceptInvitation, AddComment, AddDependency, AddLink, AddMember, CreateInvitation,
+    CreatePairing, Device, EditComment, ErrorBody, Event, EventEnvelope, Health, PairRequest,
+    Paired, Pairing, ProjectInvitation, ProjectMember, RenameProjectRequest, ReorderRequest,
+    SetStages, UpdateLabel, User,
 };
 use nudo_core::model::{
     Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit,
@@ -402,8 +403,24 @@ fn server() -> Vec<(&'static str, Value)> {
                 "user_id": "0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b",
                 "name": "ana",
                 "role": "editor",
-                "added_at": T1
+                "added_at": T1,
+                "pending": true
             })),
+        ),
+        (
+            "project_invitation",
+            exact::<ProjectInvitation>(json!({
+                "project_id": "0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5c",
+                "name": "app",
+                "keys": ["forge/ana/app", "forge/ana/old"],
+                "role": "editor",
+                "invited_by": "ana",
+                "invited_at": T1
+            })),
+        ),
+        (
+            "accept_invitation",
+            exact::<AcceptInvitation>(json!({ "keys": ["forge/ana/app"] })),
         ),
         (
             "add_member",

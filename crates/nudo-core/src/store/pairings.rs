@@ -21,6 +21,7 @@ use crate::{Error, Result};
 /// A new code: what to show people, and when it stops working.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewPairing {
+    pub id: Uuid,
     /// As people read it, `ABCD-EFGH`.
     pub code: String,
     pub expires_at: DateTime<Utc>,
@@ -71,7 +72,7 @@ impl Store {
     ) -> Result<NewPairing> {
         let device_name = check_device_name(device_name)?;
         let expires_at = now + TimeDelta::minutes(PAIRING_CODE_MINUTES);
-        let code = random_code();
+        let (id, code) = (Uuid::now_v7(), random_code());
         let tx = self.tx()?;
         // A removed user has no devices to add, and the code would give them a session.
         let active: bool = tx.query_row(
@@ -90,7 +91,7 @@ impl Store {
             "INSERT INTO pairings (id, code_hash, device_name, created_at, expires_at, user_id)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
-                Uuid::now_v7().to_string(),
+                id.to_string(),
                 hash_code(&code).as_slice(),
                 device_name,
                 now,
@@ -100,9 +101,29 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(NewPairing {
+            id,
             code: display_pairing_code(&code),
             expires_at,
         })
+    }
+
+    /// Ties the code `pairing` to the `session` that asked for it, so that
+    /// [`Self::revoke_session`] voids it while nobody has used it.
+    ///
+    /// # Errors
+    ///
+    /// Not found (a device) if it was revoked meanwhile.
+    pub fn tie_pairing(&mut self, pairing: Uuid, session: Uuid) -> Result<()> {
+        let tied = self.conn.execute(
+            "UPDATE pairings SET created_by_session = ?2
+             WHERE id = ?1
+               AND EXISTS (SELECT 1 FROM sessions WHERE id = ?2 AND revoked_at IS NULL)",
+            params![pairing.to_string(), session.to_string()],
+        )?;
+        if tied == 0 {
+            return Err(Error::not_found(crate::Entity::Device, session));
+        }
+        Ok(())
     }
 
     /// Redeems `code` at `now`: the first time it is presented before it expires, it is

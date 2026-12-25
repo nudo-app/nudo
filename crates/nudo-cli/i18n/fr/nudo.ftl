@@ -181,6 +181,30 @@ cli-project-shared = { $project } partagé avec { $user } en tant que { $role }
 cli-project-already-shared = { $user } est déjà membre de { $project }
 # `nudo project unshare`: `$user` is no longer a member of `$project`.
 cli-project-unshared = { $user } retiré de { $project }
+# `nudo project share`: `$user` was invited to `$project` and will be `$role` once they accept.
+cli-project-invited = { $user } invité à { $project } en tant que { $role }. Pour accepter : nudo project accept
+# `nudo project share` for a user who was invited already and has not accepted: `$user` is the user and `$project` the project.
+cli-project-already-invited = { $user } est déjà invité à { $project } et n'a pas encore accepté
+# `nudo project members`: in place of the role of a user who was invited and has not accepted.
+cli-member-invited = invité
+# `nudo project invitations`: one line per project; `$project` is its name, `$user` shares it and `$keys` are the repo keys that will use it.
+cli-project-invitation = { $project } de { $user } (clés : { $keys })
+# `nudo project invitations` when there are none.
+cli-no-project-invitations = Aucune invitation
+# `nudo project accept`: the user is now `$role` on `$project`; their repos with one of `$keys` use it.
+cli-project-joined = Vous êtes maintenant { $role } de { $project }. Vos dépôts avec ces clés l'utilisent : { $keys }
+# `nudo project accept` asks before accepting: `$user` shares `$project`, and `$keys` are the repo keys that will use it. Ends in the [y/N] of the answer.
+cli-project-accept-question = { $user } partage { $project } avec vous. Vos dépôts avec ces clés l'utiliseront : { $keys }. Accepter ? [y/N]
+# Error of `nudo project accept` when there is nobody to ask: `$project` is the project and `$keys` the repo keys that would use it.
+cli-project-accept-unconfirmed = vos dépôts avec ces clés utiliseraient { $project } : { $keys }
+# Hint after the error above.
+cli-hint-accept-yes = Ajoutez --yes pour les accepter.
+# `nudo project decline`: `$project` is the project they will not join.
+cli-project-declined = Invitation à { $project } refusée
+# Error: `$name` is what was typed for `nudo project accept` or `decline`.
+cli-project-invitation-not-found = aucune invitation à un projet « { $name } »
+# Error: several invitations are to projects with the same name: `$name` is what was typed.
+cli-project-invitation-ambiguous = plusieurs invitations à des projets nommés « { $name } »
 # `nudo projects`: the mark on a project with more than one member.
 cli-project-shared-mark = partagé
 # `nudo user rm`: `$user` is the user that was removed.

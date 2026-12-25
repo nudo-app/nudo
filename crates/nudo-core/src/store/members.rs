@@ -29,30 +29,40 @@ pub struct MemberChange {
 }
 
 impl Store {
-    /// The members of `project`, the owner first and then by when they were added.
+    /// The members of `project`, the owner first and then by when they were added, and after
+    /// them the users who were invited and have not accepted (`pending`), whom only the owner
+    /// is told of.
     ///
     /// # Errors
     ///
     /// Not found (a project) if `actor` can't reach it.
     pub fn members(&self, actor: Uuid, project: ProjectId) -> Result<Vec<ProjectMember>> {
-        role_in(&self.conn, actor, project)?;
-        self.members_of(project)
+        let role = role_in(&self.conn, actor, project)?;
+        let mut members = self.members_of(project)?;
+        if role != Role::Owner {
+            members.retain(|member| !member.pending);
+        }
+        Ok(members)
     }
 
     fn members_of(&self, project: ProjectId) -> Result<Vec<ProjectMember>> {
         let mut stmt = self.conn.prepare(
-            "SELECT m.user_id, u.name, m.role, m.added_at
-             FROM project_members m JOIN users u ON u.id = m.user_id
-             WHERE m.project_id = ?1
-             ORDER BY m.role = 'owner' DESC, m.added_at, m.user_id",
+            "SELECT m.user_id, u.name, m.role, m.added_at, m.pending
+             FROM (SELECT user_id, role, added_at, 0 AS pending FROM project_members
+                   WHERE project_id = ?1
+                   UNION ALL
+                   SELECT user_id, role, invited_at, 1 FROM project_invitations
+                   WHERE project_id = ?1) m
+             JOIN users u ON u.id = m.user_id
+             ORDER BY m.role = 'owner' DESC, m.pending, m.added_at, m.user_id",
         )?;
         let rows = stmt
             .query_map(params![project], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
             })?
-            .collect::<rusqlite::Result<Vec<(String, String, String, _)>>>()?;
+            .collect::<rusqlite::Result<Vec<(String, String, String, _, bool)>>>()?;
         rows.into_iter()
-            .map(|(user, name, role, added_at)| {
+            .map(|(user, name, role, added_at, pending)| {
                 Ok(ProjectMember {
                     user_id: user.parse().map_err(|_| {
                         Error::Corrupt(format!("the user id {user:?} of a member is not valid"))
@@ -60,20 +70,22 @@ impl Store {
                     name,
                     role: parse_role(&role)?,
                     added_at,
+                    pending,
                 })
             })
             .collect()
     }
 
-    /// Shares `project` with `user` as `role`, for `actor`, who must be its owner. Nothing
-    /// changes if `user` is a member already.
+    /// Invites `user` to `project` as `role`, for `actor`, who must be its owner. They reach
+    /// nothing of it until [`Store::accept_invitation`]. Nothing changes if `user` is a member
+    /// or was invited already.
     ///
     /// # Errors
     ///
     /// Not found if `actor` can't reach the project or `user` is not a user;
     /// [`Error::Forbidden`] if `actor` is not its owner; [`Error::Invalid`] for the inbox and
-    /// for a role other than `editor`; [`Error::KeyTaken`] if `user` reaches another project
-    /// with its key.
+    /// for a role other than `editor`. A key that `user` already has elsewhere is no error
+    /// here: it would tell the owner what the user works on.
     pub fn add_member(
         &mut self,
         actor: Uuid,
@@ -98,7 +110,6 @@ impl Store {
         if self.user(user)?.is_none() {
             return Err(Error::not_found(Entity::User, user));
         }
-        let user_text = user.to_string();
         let member = self.member_row(project, user)?;
         if let Some(member) = member {
             return Ok(MemberChange {
@@ -107,23 +118,19 @@ impl Store {
                 changed: false,
             });
         }
-        let key_taken: bool = self.conn.query_row(
-            "SELECT EXISTS (SELECT 1 FROM projects p
-                            JOIN project_members m ON m.project_id = p.id
-                            WHERE m.user_id = ?1 AND p.key = ?2 AND p.id != ?3)",
-            params![user_text, shared.key, project],
-            |r| r.get(0),
-        )?;
-        if key_taken {
-            return Err(Error::KeyTaken { key: shared.key });
-        }
         self.conn.execute(
-            "INSERT INTO project_members (project_id, user_id, role, added_at)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![project, user_text, role.as_str(), Utc::now()],
+            "INSERT INTO project_invitations (project_id, user_id, role, invited_by, invited_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                project,
+                user.to_string(),
+                role.as_str(),
+                actor.to_string(),
+                Utc::now()
+            ],
         )?;
         let member = self.member_row(project, user)?.ok_or_else(|| {
-            Error::Corrupt("a member that was just added is not in the project".into())
+            Error::Corrupt("a user who was just invited is not in the project".into())
         })?;
         Ok(MemberChange {
             project: get_project_in(&self.conn, project)?,
@@ -132,7 +139,7 @@ impl Store {
         })
     }
 
-    /// Removes `user` from the members of `project`, for `actor`: the owner removes anyone,
+    /// Removes `user` from the members of `project`, or takes back their invitation, for `actor`: the owner removes anyone,
     /// and a member removes themself, which is leaving.
     ///
     /// # Errors
@@ -160,8 +167,13 @@ impl Store {
                 "the owner can't leave a project without deleting it".into(),
             ));
         }
+        let table = if member.pending {
+            "project_invitations"
+        } else {
+            "project_members"
+        };
         self.conn.execute(
-            "DELETE FROM project_members WHERE project_id = ?1 AND user_id = ?2",
+            &format!("DELETE FROM {table} WHERE project_id = ?1 AND user_id = ?2"),
             params![project, user.to_string()],
         )?;
         Ok(MemberChange {
@@ -171,7 +183,11 @@ impl Store {
         })
     }
 
-    fn member_row(&self, project: ProjectId, user: Uuid) -> Result<Option<ProjectMember>> {
+    pub(super) fn member_row(
+        &self,
+        project: ProjectId,
+        user: Uuid,
+    ) -> Result<Option<ProjectMember>> {
         Ok(self
             .members_of(project)?
             .into_iter()
@@ -212,6 +228,16 @@ mod tests {
             .id
     }
 
+    /// `user` is invited to `project` and accepts every key they are shown.
+    fn join(store: &mut Store, owner: Uuid, project: ProjectId, user: Uuid) -> MemberChange {
+        store
+            .add_member(owner, project, user, Role::Editor)
+            .unwrap();
+        let shown = store.invitations_of(user).unwrap();
+        let shown = shown.iter().find(|i| i.project_id == project).unwrap();
+        store.accept_invitation(user, project, &shown.keys).unwrap()
+    }
+
     /// An owner with a project, and two more users.
     fn fixture() -> (Store, Uuid, Uuid, Uuid, ProjectId) {
         let mut store = Store::open_in_memory().unwrap();
@@ -225,7 +251,7 @@ mod tests {
     fn sharing_makes_the_project_shared_and_reachable() {
         let (mut store, owner, b, _, project) = fixture();
         assert!(!store.project(project).unwrap().shared);
-        let change = store.add_member(owner, project, b, Role::Editor).unwrap();
+        let change = join(&mut store, owner, project, b);
         assert!(change.changed && change.project.shared);
         assert_eq!(store.check_access(b, project).unwrap(), Role::Editor);
         let members = store.members(b, project).unwrap();
@@ -238,18 +264,28 @@ mod tests {
 
     #[test]
     fn sharing_twice_changes_nothing() {
-        let (mut store, owner, b, _, project) = fixture();
-        store.add_member(owner, project, b, Role::Editor).unwrap();
+        let (mut store, owner, b, c, project) = fixture();
+        join(&mut store, owner, project, b);
         let again = store.add_member(owner, project, b, Role::Editor).unwrap();
         assert!(!again.changed);
         assert_eq!(store.members(owner, project).unwrap().len(), 2);
+        // Nor does inviting someone again who has not answered.
+        assert!(
+            store
+                .add_member(owner, project, c, Role::Editor)
+                .unwrap()
+                .changed
+        );
+        let again = store.add_member(owner, project, c, Role::Editor).unwrap();
+        assert!(!again.changed && again.member.pending);
+        assert_eq!(store.invitations_of(c).unwrap().len(), 1);
     }
 
     #[test]
     fn only_the_owner_shares_and_removes() {
         let (mut store, owner, b, c, project) = fixture();
-        store.add_member(owner, project, b, Role::Editor).unwrap();
-        store.add_member(owner, project, c, Role::Editor).unwrap();
+        join(&mut store, owner, project, b);
+        join(&mut store, owner, project, c);
         let err = store.add_member(b, project, c, Role::Editor).unwrap_err();
         assert!(matches!(err, Error::Forbidden(_)), "{err:?}");
         let err = store.remove_member(b, project, c).unwrap_err();
@@ -267,7 +303,7 @@ mod tests {
     #[test]
     fn a_member_leaves_and_the_owner_cannot() {
         let (mut store, owner, b, _, project) = fixture();
-        store.add_member(owner, project, b, Role::Editor).unwrap();
+        join(&mut store, owner, project, b);
         let err = store.remove_member(owner, project, owner).unwrap_err();
         assert!(matches!(err, Error::Invalid(_)), "{err:?}");
         let left = store.remove_member(b, project, b).unwrap();
@@ -280,20 +316,167 @@ mod tests {
         assert!(matches!(err, Error::NotFound { .. }), "{err:?}");
     }
 
+    fn repo(key: &str, aliases: &[&str], root: &str) -> ProjectIdentity {
+        ProjectIdentity {
+            aliases: aliases.iter().map(|a| (*a).to_string()).collect(),
+            key: key.into(),
+            name: "repo".into(),
+            kind: ProjectKind::Git,
+            root: root.into(),
+        }
+    }
+
     #[test]
-    fn a_key_the_user_already_reaches_refuses_the_share() {
+    fn an_invited_user_reaches_nothing_until_they_accept() {
         let (mut store, owner, b, _, project) = fixture();
-        project_of(&mut store, b);
-        let theirs = self::project(&mut store, b, "foo");
-        let err = store
-            .add_member(owner, project, b, Role::Editor)
-            .unwrap_err();
-        assert!(
-            matches!(&err, Error::KeyTaken { key } if key == "foo"),
-            "{err:?}"
-        );
-        // Someone who reaches a project with that key by being its member counts too.
-        assert!(store.check_access(b, theirs).is_ok());
+        let change = store.add_member(owner, project, b, Role::Editor).unwrap();
+        assert!(change.changed && change.member.pending && !change.project.shared);
+        assert!(store.check_access(b, project).is_err());
+        let own = store
+            .resolve_project_for(b, &repo("foo", &[], "/home/b/foo"), "pc")
+            .unwrap();
+        assert_ne!(own.id, project, "their repo is not taken");
+
+        let shown = store.invitations_of(b).unwrap();
+        assert_eq!(shown[0].keys, ["foo"]);
+        // Only the invited user learns that they have the key already.
+        let err = store.accept_invitation(b, project, &shown[0].keys);
+        assert!(matches!(err, Err(Error::KeyTaken { .. })), "{err:?}");
+        assert_eq!(store.invitations_of(b).unwrap().len(), 1);
+        store.decline_invitation(b, project).unwrap();
+        assert_eq!(store.invitations_of(b).unwrap(), []);
+        assert!(store.accept_invitation(b, project, &[]).is_err());
+    }
+
+    #[test]
+    fn an_alias_is_shown_and_clashes_like_the_key() {
+        let (mut store, owner, b, _, _) = fixture();
+        project(&mut store, b, "forge/b/work");
+        let bait = store
+            .resolve_project_for(owner, &repo("forge/a/x", &["forge/b/work"], "/x"), "pc")
+            .unwrap()
+            .id;
+        store.add_member(owner, bait, b, Role::Editor).unwrap();
+        let keys = store.invitations_of(b).unwrap()[0].keys.clone();
+        assert_eq!(keys, ["forge/a/x", "forge/b/work"]);
+        assert!(matches!(
+            store.accept_invitation(b, bait, &keys),
+            Err(Error::KeyTaken { .. })
+        ));
+    }
+
+    #[test]
+    fn a_key_added_after_accepting_takes_no_repo_of_the_member() {
+        let (mut store, owner, b, _, project) = fixture();
+        // One added between seeing the invitation and accepting it is not agreed to either.
+        store.add_member(owner, project, b, Role::Editor).unwrap();
+        let shown = store.invitations_of(b).unwrap()[0].keys.clone();
+        store
+            .resolve_project_for(owner, &repo("foo", &["forge/b/one"], "/src/foo"), "laptop")
+            .unwrap();
+        store.accept_invitation(b, project, &shown).unwrap();
+        store
+            .resolve_project_for(owner, &repo("foo", &["forge/b/two"], "/src/foo"), "laptop")
+            .unwrap();
+        for key in ["forge/b/one", "forge/b/two"] {
+            let own = store
+                .resolve_project_for(b, &repo(key, &[], &format!("/home/b/{key}")), "pc")
+                .unwrap();
+            assert_ne!(own.id, project, "{key}");
+        }
+    }
+
+    #[test]
+    fn a_clone_of_a_member_follows_the_project_to_its_new_key() {
+        let (mut store, owner, b, _, project) = fixture();
+        join(&mut store, owner, project, b);
+        let clone = |key: &str, root: &str| repo(key, &[], root);
+        store
+            .resolve_project_for(b, &clone("foo", "/home/b/foo"), "pc")
+            .unwrap();
+        store
+            .rekey_project_for(
+                owner,
+                project,
+                &clone("forge/new", "/src/foo"),
+                "laptop",
+                None,
+            )
+            .unwrap();
+        // The clone they had, whose remote changed too, and then one on another machine.
+        for (root, machine) in [("/home/b/foo", "pc"), ("/other", "mac")] {
+            let found = store
+                .resolve_project_for(b, &clone("forge/new", root), machine)
+                .unwrap();
+            assert_eq!(found.id, project, "{root}");
+        }
+    }
+
+    #[test]
+    fn a_clone_at_a_new_path_agrees_to_no_other_key_of_the_project() {
+        let (mut store, owner, b, _, project) = fixture();
+        join(&mut store, owner, project, b);
+        store
+            .resolve_project_for(owner, &repo("foo", &["forge/b/one"], "/src/foo"), "laptop")
+            .unwrap();
+        let both = repo("foo", &["forge/b/one"], "/home/b/foo");
+        let found = store.resolve_project_for(b, &both, "pc").unwrap();
+        assert_eq!(found.id, project);
+        let own = store
+            .resolve_project_for(b, &repo("forge/b/one", &[], "/home/b/one"), "pc")
+            .unwrap();
+        assert_ne!(own.id, project);
+    }
+
+    #[test]
+    fn a_linked_clone_of_a_member_brings_the_new_key() {
+        let (mut store, owner, b, _, project) = fixture();
+        join(&mut store, owner, project, b);
+        store
+            .rekey_project_for(
+                owner,
+                project,
+                &repo("forge/new", &[], "/src/foo"),
+                "laptop",
+                None,
+            )
+            .unwrap();
+        store.link_path_for(b, project, "mac", "/new").unwrap();
+        for (root, machine) in [("/new", "mac"), ("/other", "pc")] {
+            let found = store
+                .resolve_project_for(b, &repo("forge/new", &[], root), machine)
+                .unwrap();
+            assert_eq!(found.id, project, "{root}");
+        }
+    }
+
+    #[test]
+    fn only_the_owner_is_told_who_is_invited() {
+        let (mut store, owner, b, c, project) = fixture();
+        join(&mut store, owner, project, b);
+        store.add_member(owner, project, c, Role::Editor).unwrap();
+        assert_eq!(store.members(owner, project).unwrap().len(), 3);
+        assert_eq!(store.members(b, project).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn the_owner_takes_an_invitation_back() {
+        let (mut store, owner, b, _, project) = fixture();
+        store.add_member(owner, project, b, Role::Editor).unwrap();
+        store.remove_member(owner, project, b).unwrap();
+        assert_eq!(store.invitations_of(b).unwrap(), []);
+        assert_eq!(store.members(owner, project).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn removing_a_user_discards_the_invitations_they_got_and_sent() {
+        let (mut store, owner, b, c, project) = fixture();
+        store.add_member(owner, project, b, Role::Editor).unwrap();
+        let theirs = project_of(&mut store, b);
+        store.add_member(b, theirs, c, Role::Editor).unwrap();
+        store.remove_user(owner, b, Utc::now()).unwrap();
+        assert_eq!(store.invitations_of(c).unwrap(), []);
+        assert_eq!(store.members(owner, project).unwrap().len(), 1);
     }
 
     #[test]
@@ -310,7 +493,7 @@ mod tests {
             .init_project_for(owner, &dir("/work", "/work"), "laptop")
             .unwrap()
             .project;
-        store.add_member(owner, parent.id, b, Role::Editor).unwrap();
+        join(&mut store, owner, parent.id, b);
         store
             .link_path_for(b, parent.id, "laptop", "/work")
             .unwrap();

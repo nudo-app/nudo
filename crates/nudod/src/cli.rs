@@ -263,7 +263,7 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
 
     let db = resolve_db(&args)?;
     if let Some(dir) = db.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir)?;
+        nudo_core::private_files::create_dir(dir)?;
     }
     let store = Store::open(&db)?;
     // Log the absolute path so it is always clear which database is in use.

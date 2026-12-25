@@ -91,7 +91,8 @@ pub struct UserRemoval {
     /// them as updated.
     pub projects: Vec<Project>,
     /// The users whose access changed besides the removed one: the members of the projects
-    /// that passed to another owner, whose role on them may be different now.
+    /// that passed to another owner, whose role on them may be different now, and the users
+    /// whose invitation to one of their projects is gone.
     pub affected: Vec<Uuid>,
     /// How many private projects (the inbox included) went to the trash, empty of live tasks
     /// and with no members. The purge removes them once their tasks are gone.
@@ -157,6 +158,7 @@ fn revoke_sessions_of(conn: &Connection, user: &str, now: DateTime<Utc>) -> Resu
         "UPDATE sessions SET revoked_at = ?2 WHERE user_id = ?1 AND revoked_at IS NULL",
         params![user, now],
     )?;
+    super::sessions::drop_codes_of_revoked(conn)?;
     conn.execute(
         "DELETE FROM pairings WHERE user_id = ?1 AND used_at IS NULL",
         [user],
@@ -183,24 +185,55 @@ fn hand_over(
         "UPDATE project_members SET role = 'owner' WHERE project_id = ?1 AND user_id = ?2",
         params![project, heir],
     )?;
+    // The keys of an owner lead their repos to the project, so it keeps only the ones the heir
+    // agreed to and has for no other project. The other members keep theirs in
+    // `project_member_keys`.
+    let mut keys = texts(
+        conn,
+        "SELECT k.key FROM project_member_keys k JOIN projects p ON p.id = k.project_id
+         WHERE k.project_id = ?1 AND k.user_id = ?2
+           AND NOT EXISTS (SELECT 1 FROM projects o WHERE o.owner_id = ?2 AND o.key = k.key)
+           AND NOT EXISTS (SELECT 1 FROM project_keys o WHERE o.owner_id = ?2 AND o.key = k.key)
+         ORDER BY k.key != p.key, k.key",
+        [project, heir.as_str()],
+    )?
+    .into_iter();
+    // With none left it is found by its paths, and its own id is a key that no repo has.
+    let key = keys.next().unwrap_or_else(|| format!("project:{project}"));
     conn.execute(
-        "UPDATE projects SET owner_id = ?2, updated_at = ?3 WHERE id = ?1",
-        params![project, heir, now],
+        "UPDATE projects SET owner_id = ?2, key = ?3, updated_at = ?4 WHERE id = ?1",
+        params![project, heir, key, now],
     )?;
-    // An alias the heir has for another project stays theirs; the rest move.
+    conn.execute("DELETE FROM project_keys WHERE project_id = ?1", [project])?;
+    for alias in keys {
+        conn.execute(
+            "INSERT INTO project_keys (owner_id, key, project_id) VALUES (?1, ?2, ?3)",
+            params![heir, alias, project],
+        )?;
+    }
     conn.execute(
-        "UPDATE OR IGNORE project_keys SET owner_id = ?3 WHERE project_id = ?1 AND owner_id = ?2",
-        params![project, from, heir],
-    )?;
-    conn.execute(
-        "DELETE FROM project_keys WHERE project_id = ?1 AND owner_id = ?2",
-        params![project, from],
+        "DELETE FROM project_member_keys WHERE project_id = ?1 AND user_id = ?2",
+        params![project, heir],
     )?;
     texts(
         conn,
         "SELECT user_id FROM project_members WHERE project_id = ?1",
         [project],
     )
+}
+
+/// Deletes the invitations that `user` got and sent. Gives who had one from them.
+fn drop_invitations(conn: &Connection, user: &str) -> Result<Vec<Uuid>> {
+    let invited = texts(
+        conn,
+        "SELECT DISTINCT user_id FROM project_invitations WHERE invited_by = ?1",
+        [user],
+    )?;
+    conn.execute(
+        "DELETE FROM project_invitations WHERE user_id = ?1 OR invited_by = ?1",
+        [user],
+    )?;
+    invited.iter().map(|id| parse_uuid(id, "user")).collect()
 }
 
 impl Store {
@@ -255,16 +288,17 @@ impl Store {
             let mut affected = Vec::new();
             for project in &owned_and_shared {
                 for member in hand_over(conn, project, &user_text, now)? {
-                    let member = parse_uuid(&member, "user")?;
-                    if member != user && !affected.contains(&member) {
-                        affected.push(member);
-                    }
+                    affected.push(parse_uuid(&member, "user")?);
                 }
             }
             conn.execute(
                 "DELETE FROM project_members WHERE user_id = ?1",
                 [&user_text],
             )?;
+            affected.extend(drop_invitations(conn, &user_text)?);
+            affected.sort_unstable();
+            affected.dedup();
+            affected.retain(|member| *member != user);
             conn.execute("DELETE FROM project_paths WHERE user_id = ?1", [&user_text])?;
             let trashed_projects = trash_owned_tasks(conn, &user_text, now)?;
             let mut projects = Vec::new();
@@ -356,7 +390,7 @@ impl Store {
     pub fn create_invitation(&mut self, name: &str, now: DateTime<Utc>) -> Result<NewPairing> {
         let name = check_user_name(name)?;
         let expires_at = now + TimeDelta::hours(INVITATION_CODE_HOURS);
-        let code = random_code();
+        let (id, code) = (Uuid::now_v7(), random_code());
         self.immediate(|store| {
             if name_is_taken(&store.conn, name)? {
                 return Err(Error::UserNameTaken { name: name.into() });
@@ -373,7 +407,7 @@ impl Store {
                      (id, code_hash, device_name, created_at, expires_at, invite_name)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?3)",
                 params![
-                    Uuid::now_v7().to_string(),
+                    id.to_string(),
                     hash_code(&code).as_slice(),
                     name,
                     now,
@@ -383,6 +417,7 @@ impl Store {
             Ok(())
         })?;
         Ok(NewPairing {
+            id,
             code: display_pairing_code(&code),
             expires_at,
         })
@@ -449,6 +484,21 @@ mod tests {
                  VALUES (?1, ?2, 'editor', ?3)",
                 params![project, user.to_string(), added_at],
             )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO project_member_keys (project_id, user_id, key)
+                 SELECT id, ?2, key FROM projects WHERE id = ?1",
+                params![project, user.to_string()],
+            )
+            .unwrap();
+    }
+
+    /// `owner`'s project gets `key` as its own, and what it had as an alias.
+    fn rekey(store: &mut Store, owner: Uuid, project: ProjectId, key: &str) {
+        store
+            .rekey_project_for(owner, project, &repo(key), "laptop", None)
             .unwrap();
     }
 
@@ -620,6 +670,53 @@ mod tests {
     }
 
     #[test]
+    fn a_project_handed_over_keeps_only_the_keys_its_new_owner_agreed_to() {
+        let mut f = fixture();
+        rekey(&mut f.store, f.gone, f.shared, "forge/old/taken");
+        rekey(&mut f.store, f.gone, f.shared, "forge/old/own");
+        // The heir has a project of their own with the key it has now.
+        let own = f
+            .store
+            .resolve_project_for(f.old, &repo("forge/old/own"), "pc")
+            .unwrap()
+            .id;
+        assert_ne!(own, f.shared);
+        f.store.remove_user(f.admin, f.gone, Utc::now()).unwrap();
+
+        assert_eq!(f.store.project(f.shared).unwrap().key, "forge/a/shared");
+        for (key, shared) in [
+            ("forge/a/shared", true),
+            ("forge/old/taken", false),
+            ("forge/old/own", false),
+        ] {
+            let found = f
+                .store
+                .resolve_project_for(f.old, &repo(key), "another")
+                .unwrap()
+                .id;
+            assert_eq!(found == f.shared, shared, "{key}");
+        }
+        // The other member still finds it.
+        let found = f
+            .store
+            .resolve_project_for(f.young, &repo("forge/a/shared"), "pc")
+            .unwrap();
+        assert_eq!(found.id, f.shared);
+    }
+
+    #[test]
+    fn a_project_whose_keys_the_new_owner_never_agreed_to_is_left_without_one() {
+        let mut f = fixture();
+        f.store
+            .conn
+            .execute("DELETE FROM project_member_keys", [])
+            .unwrap();
+        f.store.remove_user(f.admin, f.gone, Utc::now()).unwrap();
+        let key = f.store.project(f.shared).unwrap().key;
+        assert_eq!(key, format!("project:{}", f.shared));
+    }
+
+    #[test]
     fn the_name_is_free_the_sessions_revoked_and_the_codes_gone() {
         let mut f = fixture();
         let now = Utc::now();
@@ -707,6 +804,9 @@ mod tests {
         insert(f.gone, "alias-moves", f.shared);
         insert(f.gone, "alias-clashes", f.shared);
         insert(f.old, "alias-clashes", other);
+        for key in ["alias-moves", "alias-clashes"] {
+            super::super::invitations::agree_to_key(&f.store.conn, f.old, f.shared, key).unwrap();
+        }
 
         f.store.remove_user(f.admin, f.gone, Utc::now()).unwrap();
 

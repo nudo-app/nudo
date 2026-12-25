@@ -365,6 +365,7 @@ mod tests {
         project_deletable: false,
         factory: false,
         comment: false,
+        comment_rights: (true, true),
         reorderable: false,
         open: None,
     };

@@ -257,6 +257,15 @@ fn account_routes() -> Router<AppState> {
         .route("/users", get(users::list_users))
         .route("/users/invitations", post(users::invite_user))
         .route("/users/{id}", delete(users::remove_user))
+        .route("/invitations", get(members::list_invitations))
+        .route(
+            "/invitations/{project}/accept",
+            post(members::accept_invitation),
+        )
+        .route(
+            "/invitations/{project}",
+            delete(members::decline_invitation),
+        )
 }
 
 pub fn router(state: AppState) -> Router {

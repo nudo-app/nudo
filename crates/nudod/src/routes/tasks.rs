@@ -64,7 +64,9 @@ pub(crate) async fn get_task(
 ) -> ApiResult<Json<Task>> {
     let store = state.store().await;
     let id = task_id(&store, actor, &reference)?;
-    Ok(Json(store.live_task(id)?))
+    let mut task = store.live_task(id)?;
+    store.as_seen_by(actor, &mut task)?;
+    Ok(Json(task))
 }
 
 /// The versions of the notes that changes replaced, newest first (ADR 0116).
@@ -75,7 +77,7 @@ pub(crate) async fn notes_history(
 ) -> ApiResult<Json<Vec<NotesVersion>>> {
     let store = state.store().await;
     let id = task_id(&store, actor, &reference)?;
-    Ok(Json(store.notes_history(id)?))
+    Ok(Json(store.notes_history_for(actor, id)?))
 }
 
 pub(crate) async fn update_task(

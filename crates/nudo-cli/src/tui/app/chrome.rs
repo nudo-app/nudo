@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 use nudo_core::config::Density;
 use nudo_core::model::Task;
 
+use uuid::Uuid;
+
 use super::{App, Focus, Modal, Row};
 use crate::theme::Loaded;
 use crate::tui::shared::anim::{self, BlinkPhase};
@@ -50,6 +52,8 @@ struct Server {
     api: Option<u32>,
     /// Its version, while the live connection is up.
     version: Option<String>,
+    /// The user of this session, while the live connection is up.
+    user: Option<Uuid>,
     live: Live,
 }
 
@@ -154,6 +158,7 @@ impl Chrome {
                 is_local: false,
                 api: None,
                 version: None,
+                user: None,
                 live: Live::Connecting,
             },
             sidebar: Sidebar {
@@ -232,6 +237,7 @@ impl Chrome {
         Some(ServerInfo {
             api: self.server.api?,
             version: self.server.version.clone()?,
+            user: self.server.user,
         })
     }
 
@@ -381,6 +387,7 @@ impl Chrome {
     pub(super) fn server_answered(&mut self, info: Option<ServerInfo>) {
         if self.server.live == Live::Connected {
             self.server.api = info.as_ref().map(|info| info.api);
+            self.server.user = info.as_ref().and_then(|info| info.user);
             self.server.version = info.map(|info| info.version);
         }
     }
@@ -632,6 +639,7 @@ mod tests {
         let info = ServerInfo {
             api: 1,
             version: "0.2.0".into(),
+            user: None,
         };
         chrome.server_answered(Some(info.clone()));
         assert_eq!(chrome.server_api(), None, "not connected yet");

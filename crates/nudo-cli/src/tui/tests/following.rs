@@ -36,6 +36,16 @@ fn an_alias_of_the_repo_finds_its_project_too() {
 }
 
 #[test]
+fn the_key_of_a_project_of_someone_else_is_for_the_server_to_judge() {
+    let mut f = fixture();
+    set_role(&mut f.app, f.other, nudo_core::model::Role::Editor);
+    let place = place("other", &[], "/somewhere/other");
+    f.app.follow(place.clone());
+    assert_eq!(f.app.open_followed(), (false, None));
+    assert_eq!(f.app.place_to_ask(), Some(place));
+}
+
+#[test]
 fn a_project_keyed_by_a_path_made_elsewhere_is_found_by_its_path_here() {
     let mut f = fixture();
     f.app.set_paths(vec![ProjectPath {

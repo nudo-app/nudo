@@ -16,7 +16,9 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$ProjectMember {
 
-@JsonKey(name: 'user_id') String get userId; String get name; Role get role;@JsonKey(name: 'added_at')@UtcConverter() DateTime get addedAt;
+@JsonKey(name: 'user_id') String get userId; String get name; Role get role;/// When they became a member, or when they were invited while `pending`.
+@JsonKey(name: 'added_at')@UtcConverter() DateTime get addedAt;/// They were invited and have not accepted, so they do not reach the project yet.
+ bool get pending;
 /// Create a copy of ProjectMember
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +32,20 @@ $ProjectMemberCopyWith<ProjectMember> get copyWith => _$ProjectMemberCopyWithImp
 @override
 bool operator ==(Object other) {
   final _this = this as ProjectMember;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProjectMember&&(identical(other.userId, _this.userId) || other.userId == _this.userId)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.role, _this.role) || other.role == _this.role)&&(identical(other.addedAt, _this.addedAt) || other.addedAt == _this.addedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProjectMember&&(identical(other.userId, _this.userId) || other.userId == _this.userId)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.role, _this.role) || other.role == _this.role)&&(identical(other.addedAt, _this.addedAt) || other.addedAt == _this.addedAt)&&(identical(other.pending, _this.pending) || other.pending == _this.pending));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as ProjectMember;
-  return Object.hash(runtimeType,_this.userId,_this.name,_this.role,_this.addedAt);
+  return Object.hash(runtimeType,_this.userId,_this.name,_this.role,_this.addedAt,_this.pending);
 }
 
 @override
 String toString() {
   final _this = this as ProjectMember;
-  return 'ProjectMember(userId: ${_this.userId}, name: ${_this.name}, role: ${_this.role}, addedAt: ${_this.addedAt})';
+  return 'ProjectMember(userId: ${_this.userId}, name: ${_this.name}, role: ${_this.role}, addedAt: ${_this.addedAt}, pending: ${_this.pending})';
 }
 
 
@@ -54,7 +56,7 @@ abstract mixin class $ProjectMemberCopyWith<$Res>  {
   factory $ProjectMemberCopyWith(ProjectMember value, $Res Function(ProjectMember) _then) = _$ProjectMemberCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'user_id') String userId, String name, Role role,@JsonKey(name: 'added_at')@UtcConverter() DateTime addedAt
+@JsonKey(name: 'user_id') String userId, String name, Role role,@JsonKey(name: 'added_at')@UtcConverter() DateTime addedAt, bool pending
 });
 
 
@@ -71,13 +73,14 @@ class _$ProjectMemberCopyWithImpl<$Res>
 
 /// Create a copy of ProjectMember
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? userId = null,Object? name = null,Object? role = null,Object? addedAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? userId = null,Object? name = null,Object? role = null,Object? addedAt = null,Object? pending = null,}) {
   return _then(ProjectMember(
 userId: null == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
 as Role,addedAt: null == addedAt ? _self.addedAt : addedAt // ignore: cast_nullable_to_non_nullable
-as DateTime,
+as DateTime,pending: null == pending ? _self.pending : pending // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -162,10 +165,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String userId,  String name,  Role role, @JsonKey(name: 'added_at')@UtcConverter()  DateTime addedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String userId,  String name,  Role role, @JsonKey(name: 'added_at')@UtcConverter()  DateTime addedAt,  bool pending)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ProjectMember() when $default != null:
-return $default(_that.userId,_that.name,_that.role,_that.addedAt);case _:
+return $default(_that.userId,_that.name,_that.role,_that.addedAt,_that.pending);case _:
   return orElse();
 
 }
@@ -183,10 +186,10 @@ return $default(_that.userId,_that.name,_that.role,_that.addedAt);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String userId,  String name,  Role role, @JsonKey(name: 'added_at')@UtcConverter()  DateTime addedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String userId,  String name,  Role role, @JsonKey(name: 'added_at')@UtcConverter()  DateTime addedAt,  bool pending)  $default,) {final _that = this;
 switch (_that) {
 case _ProjectMember():
-return $default(_that.userId,_that.name,_that.role,_that.addedAt);case _:
+return $default(_that.userId,_that.name,_that.role,_that.addedAt,_that.pending);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -203,10 +206,10 @@ return $default(_that.userId,_that.name,_that.role,_that.addedAt);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id')  String userId,  String name,  Role role, @JsonKey(name: 'added_at')@UtcConverter()  DateTime addedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id')  String userId,  String name,  Role role, @JsonKey(name: 'added_at')@UtcConverter()  DateTime addedAt,  bool pending)?  $default,) {final _that = this;
 switch (_that) {
 case _ProjectMember() when $default != null:
-return $default(_that.userId,_that.name,_that.role,_that.addedAt);case _:
+return $default(_that.userId,_that.name,_that.role,_that.addedAt,_that.pending);case _:
   return null;
 
 }
@@ -218,13 +221,16 @@ return $default(_that.userId,_that.name,_that.role,_that.addedAt);case _:
 @JsonSerializable()
 
 class _ProjectMember implements ProjectMember {
-  const _ProjectMember({@JsonKey(name: 'user_id') required this.userId, required this.name, required this.role, @JsonKey(name: 'added_at')@UtcConverter() required this.addedAt});
+  const _ProjectMember({@JsonKey(name: 'user_id') required this.userId, required this.name, required this.role, @JsonKey(name: 'added_at')@UtcConverter() required this.addedAt, this.pending = false});
   factory _ProjectMember.fromJson(Map<String, dynamic> json) => _$ProjectMemberFromJson(json);
 
 @override@JsonKey(name: 'user_id') final  String userId;
 @override final  String name;
 @override final  Role role;
+/// When they became a member, or when they were invited while `pending`.
 @override@JsonKey(name: 'added_at')@UtcConverter() final  DateTime addedAt;
+/// They were invited and have not accepted, so they do not reach the project yet.
+@override@JsonKey() final  bool pending;
 
 /// Create a copy of ProjectMember
 /// with the given fields replaced by the non-null parameter values.
@@ -239,18 +245,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProjectMember&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.name, name) || other.name == name)&&(identical(other.role, role) || other.role == role)&&(identical(other.addedAt, addedAt) || other.addedAt == addedAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProjectMember&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.name, name) || other.name == name)&&(identical(other.role, role) || other.role == role)&&(identical(other.addedAt, addedAt) || other.addedAt == addedAt)&&(identical(other.pending, pending) || other.pending == pending));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,userId,name,role,addedAt);
+    return Object.hash(runtimeType,userId,name,role,addedAt,pending);
 }
 
 @override
 String toString() {
-    return 'ProjectMember(userId: $userId, name: $name, role: $role, addedAt: $addedAt)';
+    return 'ProjectMember(userId: $userId, name: $name, role: $role, addedAt: $addedAt, pending: $pending)';
 }
 
 
@@ -261,7 +267,7 @@ abstract mixin class _$ProjectMemberCopyWith<$Res> implements $ProjectMemberCopy
   factory _$ProjectMemberCopyWith(_ProjectMember value, $Res Function(_ProjectMember) _then) = __$ProjectMemberCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'user_id') String userId, String name, Role role,@JsonKey(name: 'added_at')@UtcConverter() DateTime addedAt
+@JsonKey(name: 'user_id') String userId, String name, Role role,@JsonKey(name: 'added_at')@UtcConverter() DateTime addedAt, bool pending
 });
 
 
@@ -278,13 +284,14 @@ class __$ProjectMemberCopyWithImpl<$Res>
 
 /// Create a copy of ProjectMember
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? userId = null,Object? name = null,Object? role = null,Object? addedAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? userId = null,Object? name = null,Object? role = null,Object? addedAt = null,Object? pending = null,}) {
   return _then(_ProjectMember(
 userId: null == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
 as Role,addedAt: null == addedAt ? _self.addedAt : addedAt // ignore: cast_nullable_to_non_nullable
-as DateTime,
+as DateTime,pending: null == pending ? _self.pending : pending // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

@@ -21,6 +21,7 @@ use super::detail_section::{BUTTON_RIGHT, SECTION_LEAD, section_header};
 use super::hyperlink::{self, Hyperlink};
 use crate::tui::app::frame_map::DetailButton;
 use crate::tui::app::{CommentAnchor, DetailItem};
+use crate::tui::shared::comment_rights::CommentRights;
 use crate::tui::shared::dates;
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16, truncate};
@@ -67,6 +68,8 @@ pub(super) struct CommentsProps<'a> {
     pub highlighted: Option<DetailItem>,
     /// The option picked for an open question, not sent yet.
     pub picked: Option<(CommentId, usize)>,
+    /// What the user may do with the comments.
+    pub rights: CommentRights,
     /// The short ids that name another task, drawn as links.
     pub refs: &'a TaskRefs,
     /// Whether Nerd Font icons are shown.
@@ -283,15 +286,15 @@ fn author_color(author: &str, light: bool) -> Rgb {
 /// has a line of its own, cut with an ellipsis if need be, and the date and the buttons go on
 /// the next. The author is cleaned of control characters (ADR 0040), and left out when empty.
 fn byline_lines(
+    props: &CommentsProps,
     comment: &Comment,
     at: &str,
     width: usize,
-    icons: bool,
-    theme: Theme,
 ) -> (Vec<Line<'static>>, Vec<ButtonAt>) {
+    let theme = props.theme;
     // An icon takes a column and is followed by a space, which the font may need. Reply
     // is the last, at the right edge.
-    let glyphs = if icons {
+    let glyphs = if props.icons {
         [
             super::icons::EDIT,
             super::icons::DELETE,
@@ -302,11 +305,17 @@ fn byline_lines(
         ["✎", "✕", "↩"].map(str::to_string)
     };
     let kinds = [
-        DetailButton::Edit(comment.id),
-        DetailButton::Delete(comment.id),
-        DetailButton::Reply(comment.id),
+        (DetailButton::Edit(comment.id), props.rights.edits(comment)),
+        (
+            DetailButton::Delete(comment.id),
+            props.rights.deletes(comment),
+        ),
+        (DetailButton::Reply(comment.id), true),
     ];
-    let buttons = glyphs.iter().map(|g| g.width() + GAP).sum::<usize>() - GAP;
+    let offered: Vec<_> = (glyphs.into_iter().zip(kinds))
+        .filter_map(|(glyph, (kind, may))| may.then_some((glyph, kind)))
+        .collect();
+    let buttons = offered.iter().map(|(g, _)| g.width() + GAP).sum::<usize>() - GAP;
     let author: String = comment.author.chars().filter(|c| !c.is_control()).collect();
     let author = author.trim();
     let author_style = Style::new()
@@ -335,7 +344,7 @@ fn byline_lines(
         spans.push(Span::raw(" ".repeat(width - used - buttons)));
         // Columns from the right edge to the end of the button being placed.
         let mut right = buttons;
-        for (n, (glyph, kind)) in glyphs.into_iter().zip(kinds).enumerate() {
+        for (n, (glyph, kind)) in offered.into_iter().enumerate() {
             if n > 0 {
                 spans.push(Span::raw(" ".repeat(GAP)));
                 right -= GAP;
@@ -359,7 +368,7 @@ type OneComment = (Vec<(Line<'static>, Join)>, Vec<Hyperlink>, Vec<ButtonAt>);
 fn one_comment(props: &CommentsProps, comment: &Comment, width: usize) -> OneComment {
     let moment = dates::moment(comment.created_at.with_timezone(&Local), props.today);
     let at = format!("{moment}{SEPARATOR}{}", comment.short_id());
-    let (byline, spots) = byline_lines(comment, &at, width, props.icons, props.theme);
+    let (byline, spots) = byline_lines(props, comment, &at, width);
     // The byline starts after the line of padding.
     let mut spots: Vec<ButtonAt> = (spots.into_iter())
         .map(|(kind, line, right, w)| (kind, line + 1, right, w))
@@ -482,6 +491,7 @@ mod tests {
             theme: Theme::default(),
             highlighted,
             picked: None,
+            rights: CommentRights::default(),
             refs: Box::leak(Box::default()),
             icons,
         }

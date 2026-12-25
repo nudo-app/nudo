@@ -13,6 +13,8 @@ pub mod config;
 pub mod due;
 mod error;
 pub mod model;
+#[cfg(feature = "store")]
+pub mod private_files;
 pub mod project;
 pub mod remote;
 #[cfg(feature = "json-schema")]

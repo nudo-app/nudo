@@ -509,6 +509,7 @@ fn the_version_of_a_connection_that_is_gone_is_ignored() {
     w.answer(Response::Health(Some(ServerInfo {
         api: 1,
         version: "0.2.0".into(),
+        user: None,
     })));
     assert_eq!(w.f.app.chrome().server_api(), None);
 }

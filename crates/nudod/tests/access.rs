@@ -233,6 +233,19 @@ fn member_rows() -> Vec<Row> {
         row("POST", "/projects/{id}/members", id_is_project, |_| {
             Some(json!({ "user_id": Uuid::now_v7(), "role": "editor" }))
         }),
+        // An invitation is only reached by the user it is for, whoever owns the project.
+        row(
+            "POST",
+            "/invitations/{project}/accept",
+            |ids| vec![("{project}", ids.project.clone())],
+            |_| Some(json!({ "keys": [] })),
+        ),
+        row(
+            "DELETE",
+            "/invitations/{project}",
+            |ids| vec![("{project}", ids.project.clone())],
+            none,
+        ),
         row(
             "DELETE",
             "/projects/{id}/members/{user}",

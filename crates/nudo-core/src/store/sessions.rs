@@ -131,6 +131,17 @@ pub(super) fn ensure_admin_in(conn: &Connection) -> Result<Uuid> {
     Ok(id)
 }
 
+/// Deletes the codes nobody has used that a revoked session asked for. Everything that revokes
+/// sessions calls it, in the same transaction.
+pub(super) fn drop_codes_of_revoked(conn: &Connection) -> Result<()> {
+    conn.execute(
+        "DELETE FROM pairings WHERE used_at IS NULL AND created_by_session IN
+             (SELECT id FROM sessions WHERE revoked_at IS NOT NULL)",
+        [],
+    )?;
+    Ok(())
+}
+
 impl Store {
     /// The id of the admin, the only user: created the first time it is needed.
     pub fn ensure_admin(&mut self) -> Result<Uuid> {
@@ -298,13 +309,17 @@ impl Store {
     }
 
     /// Revokes the session. `false` when there is no such session or it already was
-    /// revoked: a revoked session keeps the time it was revoked at.
+    /// revoked: a revoked session keeps the time it was revoked at. The codes it asked for
+    /// that nobody has used stop working with it: whoever had the device may know them.
     pub fn revoke_session(&mut self, id: Uuid) -> Result<bool> {
-        let changed = self.conn.execute(
-            "UPDATE sessions SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL",
-            params![id.to_string(), Utc::now()],
-        )?;
-        Ok(changed > 0)
+        self.immediate(|store| {
+            let changed = store.conn.execute(
+                "UPDATE sessions SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL",
+                params![id.to_string(), Utc::now()],
+            )?;
+            drop_codes_of_revoked(&store.conn)?;
+            Ok(changed > 0)
+        })
     }
 
     /// Writes when each session was last used, in one transaction. A session that is not
@@ -356,9 +371,34 @@ impl Store {
              WHERE from_env = 1 AND revoked_at IS NULL AND token_hash <> ?2",
             params![Utc::now(), hash.as_slice()],
         )?;
+        drop_codes_of_revoked(&self.conn)?;
         match self.session_by_hash(hash)? {
             Some(session) => Ok(session),
             None => self.add_session(ENV_TOKEN_DEVICE, hash, true),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotating_the_token_of_the_environment_voids_the_codes_it_asked_for() {
+        let mut store = Store::open_in_memory().unwrap();
+        store.ensure_admin().unwrap();
+        let old = store.import_env_token("old").unwrap();
+        let now = Utc::now();
+        let code = store.create_invitation("eve", now).unwrap();
+        store.tie_pairing(code.id, old.id).unwrap();
+        store.import_env_token("old").unwrap();
+        let count = |store: &Store| -> u32 {
+            (store.conn)
+                .query_row("SELECT count(*) FROM pairings", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(count(&store), 1);
+        store.import_env_token("new").unwrap();
+        assert_eq!(count(&store), 0);
     }
 }

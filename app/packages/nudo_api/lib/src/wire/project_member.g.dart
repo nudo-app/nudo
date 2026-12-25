@@ -11,6 +11,7 @@ _ProjectMember _$ProjectMemberFromJson(Map<String, dynamic> json) => _ProjectMem
   name: json['name'] as String,
   role: $enumDecode(_$RoleEnumMap, json['role']),
   addedAt: const UtcConverter().fromJson(json['added_at'] as String),
+  pending: json['pending'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$ProjectMemberToJson(_ProjectMember instance) => <String, dynamic>{
@@ -18,6 +19,7 @@ Map<String, dynamic> _$ProjectMemberToJson(_ProjectMember instance) => <String, 
   'name': instance.name,
   'role': _$RoleEnumMap[instance.role]!,
   'added_at': const UtcConverter().toJson(instance.addedAt),
+  'pending': instance.pending,
 };
 
 const _$RoleEnumMap = {Role.editor: 'editor', Role.owner: 'owner'};

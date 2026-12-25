@@ -42,6 +42,8 @@ The same precedence applies on every system: `NUDO_CONFIG` (config file only), t
 | TUI state | `~/.local/state/nudo/tui.json` | `%LOCALAPPDATA%\nudo\tui.json` |
 | Installer receipts | `~/.config/nudo/nudo-receipt.json`, `~/.config/nudod/nudod-receipt.json` | `%LOCALAPPDATA%\nudo\nudo-receipt.json`, `%LOCALAPPDATA%\nudod\nudod-receipt.json` |
 
+The database and the backups can be read only by the user who runs `nudod` (on macOS and Linux). `nudod` takes the permissions of the group and the others from the ones it finds.
+
 On Windows `HOME` is never read, so PowerShell and Git Bash use the same files; if `%APPDATA%` or `%LOCALAPPDATA%` is missing, `<home>\AppData\Roaming` and `<home>\AppData\Local` are used. In a path setting, `~` (or `~/`, `~\`) means the home directory. The config file's `0600` mode is Unix only: under `%APPDATA%` the profile's access rules already limit it to you.
 
 You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). For `server`, `token`, `autostart`, `update_check`, `lang`, `author`, `tui.icons`, `tui.key_hints`, `tui.top_margin`, `tui.theme`, `tui.background` and `tui.density`, `get` prints the value in use and says when it comes from the environment or a default: `nudo config get server` tells you which server you are talking to. For `backup.*` keys it prints the file value or nudod's default, which nudod's own flags or environment may still override. Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.

@@ -19,3 +19,7 @@ const apiVersionUsers = 21;
 
 /// Project members: `GET`/`POST /projects/{id}/members` and `DELETE …/members/{user}`.
 const apiVersionMembers = 22;
+
+/// Project invitations: `GET /invitations`, `POST /invitations/{project}/accept` and
+/// `DELETE /invitations/{project}`.
+const apiVersionProjectInvitations = 25;

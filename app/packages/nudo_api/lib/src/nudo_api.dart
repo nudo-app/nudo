@@ -45,9 +45,8 @@ class NudoApi {
   /// [apiVersionMembers].
   Future<List<ProjectMember>> members(ProjectId project) => _routes.members(project);
 
-  /// `POST /projects/{id}/members`: shares the project with a user. Only the owner may; a user
-  /// who reaches another project with its key is a `key_taken` conflict. Needs
-  /// [apiVersionMembers].
+  /// `POST /projects/{id}/members`: invites a user, who is `pending` until they accept. Only
+  /// the owner may. Needs [apiVersionMembers].
   Future<ProjectMember> addMember(ProjectId project, AddMember member) =>
       _routes.addMember(project, member);
 
@@ -55,6 +54,18 @@ class NudoApi {
   /// themselves to leave the project. Needs [apiVersionMembers].
   Future<void> removeMember(ProjectId project, String userId) =>
       _routes.removeMember(project, Uri.encodeComponent(userId));
+
+  /// `GET /invitations`: the projects others want to share with this user. Needs
+  /// [apiVersionProjectInvitations], like the two below.
+  Future<List<ProjectInvitation>> invitations() => _routes.invitations();
+
+  /// `POST /invitations/{project}/accept`, with the keys the user was shown; a `key_taken`
+  /// conflict if one of them already leads to another project of theirs.
+  Future<Project> acceptInvitation(ProjectId project, List<String> keys) =>
+      _routes.acceptInvitation(project, AcceptInvitation(keys: keys));
+
+  /// `DELETE /invitations/{project}`.
+  Future<void> declineInvitation(ProjectId project) => _routes.declineInvitation(project);
 
   /// `GET /tasks`.
   Future<List<Task>> tasks(TaskFilter filter) => _routes.tasks(filter.toQueryParameters());

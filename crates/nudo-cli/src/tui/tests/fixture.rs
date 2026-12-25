@@ -546,3 +546,15 @@ fn editing_the_projects_keeps_the_view_and_the_selection() {
     assert_eq!(f.app.list().view(), View::Project(f.nudo));
     assert_eq!(selected_title(&f.app), selected);
 }
+
+/// Makes the user `role` on `project`.
+pub(in crate::tui) fn set_role(app: &mut App, project: ProjectId, role: nudo_core::model::Role) {
+    let mut projects = app.data().projects().to_vec();
+    for p in &mut projects {
+        if p.project.id == project {
+            p.project.role = role;
+        }
+    }
+    let (tasks, older) = (app.data().tasks().to_vec(), app.data().older().clone());
+    app.set_data(projects, tasks, older);
+}
