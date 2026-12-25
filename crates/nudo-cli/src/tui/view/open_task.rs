@@ -8,8 +8,8 @@ use ratatui::layout::Rect;
 use super::detail::DetailPane;
 use super::detail_deps;
 use super::panel::PanelProps;
-use crate::tui::app::App;
 use crate::tui::app::frame_map::FrameMap;
+use crate::tui::app::{App, Focus};
 
 /// The detail of task `id` in `area`, if it is there, and where it drew it and how far it
 /// scrolled.
@@ -25,11 +25,14 @@ pub(in crate::tui) fn draw_detail(
         return;
     };
     let tree = app.detail_tree(task.id);
-    // The draft, the marks and the highlight are those of the panel with the keys; another
-    // one shows the subtask open to its right.
+    // The draft, the marks and the highlight are those of the current panel. One without the
+    // keys, the current one included, shows the subtask open to its right.
     let open = app.detail().task() == Some(id);
     let draft = app.subtask_draft().filter(|_| open);
-    let opened = (!open).then(|| next_row(app, id)).flatten();
+    let keys = open && app.focus() == Focus::Detail;
+    let opened = (!keys && draft.is_none())
+        .then(|| next_row(app, id))
+        .flatten();
     let detail = DetailPane {
         task,
         stages: app.data().stage_defs(task.project_id),

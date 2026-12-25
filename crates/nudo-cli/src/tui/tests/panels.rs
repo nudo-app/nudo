@@ -660,3 +660,37 @@ fn a_panel_bands_every_line_of_a_wrapped_title_of_the_third_level() {
         assert!(rows.concat().contains("next one"), "{density:?}: {rows:#?}");
     }
 }
+
+#[test]
+fn the_last_panel_with_the_keys_bands_the_subtask_open_on_its_right_from_the_list() {
+    for marking in [false, true] {
+        let (mut f, ids) = three();
+        if marking {
+            f.app.highlight_subtask(Some(ids["chapter"]));
+            f.update(Msg::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT)));
+        }
+        f.screen();
+        let area = f.app.frame_map().details[0].area;
+        let screen = f.screen();
+        let (y, x) = (screen.lines().enumerate())
+            .find_map(|(y, line)| {
+                let right: String = line.chars().skip(area.x.into()).collect();
+                let at = right.find("release")?;
+                Some((y, usize::from(area.x) + right[..at].chars().count()))
+            })
+            .expect("the title");
+        let title = (u16::try_from(x).unwrap(), u16::try_from(y).unwrap());
+        click(&mut f.app, title);
+        assert_eq!(f.app.focus(), Focus::Detail);
+        click(&mut f.app, (20, 60));
+        assert_eq!(f.app.focus(), Focus::List);
+        assert_eq!(drawn(&f), ALL);
+
+        let rows = banded(&mut f, ids["release"]);
+        assert!(
+            rows.first().is_some_and(|r| r.contains("○ docs")),
+            "{rows:#?}"
+        );
+        assert!(!rows.iter().any(|r| r.contains("chapter")), "{rows:#?}");
+    }
+}

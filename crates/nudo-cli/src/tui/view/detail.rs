@@ -65,8 +65,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub draft: Option<&'a Input>,
     /// The subtask, the comment or the link the keys act on.
     pub highlighted: Option<DetailItem>,
-    /// The subtask open in the panel to the right, drawn as the highlighted one in a panel
-    /// without the keys, which has none.
+    /// The subtask open in the panel to the right, in a panel without the keys: drawn as the
+    /// highlighted one if the panel has no highlight of its own.
     pub opened: Option<TaskId>,
     /// The subtasks marked to act on together.
     pub marked: Vec<TaskId>,
