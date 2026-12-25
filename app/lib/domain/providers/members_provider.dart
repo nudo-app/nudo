@@ -36,13 +36,33 @@ Future<List<ProjectMember>> members(Ref ref, ProjectId project) async {
   return ref.watch(nudoClientProvider).api.members(project);
 }
 
+/// The projects others want to share with this user (`GET /invitations`); none on a server
+/// that has no invitations. Read again whenever the snapshot reloads: the server makes the
+/// stream of an invited user resync.
+@Riverpod(retry: noRetry)
+Future<List<ProjectInvitation>> invitations(Ref ref) async {
+  ref.listen(tasksSnapshotProvider, (previous, next) {
+    if (next.hasValue && !next.isLoading && !identical(previous?.value, next.value)) {
+      ref.invalidateSelf();
+    }
+  });
+  final client = ref.watch(nudoClientProvider);
+  try {
+    await client.requireApiVersion(apiVersionProjectInvitations);
+  } on NudoApiException catch (e) {
+    if (e.kind == NudoApiExceptionKind.serverTooOld) return const [];
+    rethrow;
+  }
+  return client.api.invitations();
+}
+
 /// The writes on the members of a project. A failure is thrown for the page to word.
 @Riverpod(keepAlive: true)
 class MemberWriter extends _$MemberWriter {
   @override
   void build() {}
 
-  /// Shares [project] with [userId] as an editor.
+  /// Invites [userId] to [project] as an editor.
   Future<void> add(ProjectId project, String userId) async {
     await ref.read(nudoClientProvider).api.addMember(project, AddMember(userId: userId));
     await _changed(project);
@@ -58,6 +78,18 @@ class MemberWriter extends _$MemberWriter {
   /// snapshot, and the page that asked leaves the project first, then calls [reload].
   Future<void> leave(ProjectId project, String userId) =>
       ref.read(nudoClientProvider).api.removeMember(project, userId);
+
+  /// Accepts [invitation] with the keys it shows, and reads the project that arrives.
+  Future<void> accept(ProjectInvitation invitation) async {
+    await ref.read(nudoClientProvider).api.acceptInvitation(invitation.projectId, invitation.keys);
+    ref.invalidate(invitationsProvider);
+    await reload();
+  }
+
+  Future<void> decline(ProjectInvitation invitation) async {
+    await ref.read(nudoClientProvider).api.declineInvitation(invitation.projectId);
+    ref.invalidate(invitationsProvider);
+  }
 
   /// Reads the snapshot again, which is what a membership change ends in.
   Future<void> reload() => ref.read(tasksSnapshotProvider.notifier).reloadTasks();

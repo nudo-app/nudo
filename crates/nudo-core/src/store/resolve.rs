@@ -9,6 +9,7 @@ use rusqlite::{Connection, params};
 use uuid::Uuid;
 
 use super::access::{Role, accessible_sql, role_in};
+use super::invitations::{agree_to_key, keys_of};
 use super::paths::{
     claim_path, nearest_project_path, paths_below, project_at_path, project_by_any_key,
     project_by_key, refuse_inside_repo, refuse_path_taken, remove_own_path, upsert_path,
@@ -551,8 +552,15 @@ fn record_path_and_aliases(
         }
         _ => upsert_path(conn, user, machine, path, project)?,
     }
-    // Only the owner adds aliases: they are keys of the owner's projects.
+    // Only the owner adds aliases: they are keys of the owner's projects. A member's clone that
+    // is already at a path of the project learns the keys the project has got since.
     if role_in(conn, user, project)? != Role::Owner {
+        let keys = keys_of(conn, project)?;
+        for key in identity_keys(identity).filter(|key| keys.contains(key)) {
+            if project_by_any_key(conn, user, key)?.is_none() {
+                agree_to_key(conn, user, project, key)?;
+            }
+        }
         return Ok(());
     }
     for key in identity_keys(identity) {

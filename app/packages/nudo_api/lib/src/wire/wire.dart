@@ -1,6 +1,7 @@
 // GENERATED: do not edit. Written by crates/nudo-core/tests/dart_types.rs;
 // regenerate with `UPDATE_DART_TYPES=1 cargo test -p nudo-core --features json-schema --test dart_types`.
 
+export 'accept_invitation.dart';
 export 'add_comment.dart';
 export 'add_dependency.dart';
 export 'add_link.dart';
@@ -29,6 +30,7 @@ export 'pair_request.dart';
 export 'paired.dart';
 export 'pairing.dart';
 export 'project.dart';
+export 'project_invitation.dart';
 export 'project_kind.dart';
 export 'project_member.dart';
 export 'project_summary.dart';

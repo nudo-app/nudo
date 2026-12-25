@@ -102,6 +102,25 @@ void main() {
     expect(added, const AddMember(userId: 'u-Bea'));
   });
 
+  patrolWidgetTest('an invited person is marked, and the owner takes the invitation back', (
+    $,
+  ) async {
+    final harness = await _project1(
+      $,
+      roster: [
+        aMember('Diego', role: Role.owner),
+        aMember('Ana', pending: true),
+      ],
+    );
+    await _open($);
+
+    expect($('Invited'), findsOneWidget);
+    await $(find.byKey(const ValueKey('remove-u-Ana'))).tap();
+    expect($('Take back the invitation to Ana?'), findsOneWidget);
+    await $(_confirm).tap();
+    verify(() => harness.api.removeMember(_project, 'u-Ana')).called(1);
+  });
+
   patrolWidgetTest('with nobody to add, the sheet says so and the admin may invite', ($) async {
     await _project1(
       $,

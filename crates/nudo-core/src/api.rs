@@ -104,7 +104,14 @@ pub struct Health {
 /// - 24: subtasks nest without a depth limit, and deleting, restoring, moving to a project
 ///   and `TaskFilter::descendants` reach the whole subtree (ADR 2026-12-24, tasks nest
 ///   without a depth limit).
-pub const API_VERSION: u32 = 24;
+/// - 25: sharing a project invites the user: `GET /invitations`,
+///   `POST /invitations/{project}/accept` and `DELETE /invitations/{project}`, and a member
+///   has `pending` (ADR 2026-12-25, sharing a project invites the user).
+pub const API_VERSION: u32 = 25;
+
+/// The API level that project invitations need: on a server below it sharing takes effect at
+/// once and there is nothing to accept.
+pub const API_VERSION_PROJECT_INVITATIONS: u32 = 25;
 
 /// The API level of a server that nests tasks without a depth limit. No client requires it:
 /// it is there for older ones to show their notice.
@@ -294,7 +301,38 @@ pub struct ProjectMember {
     pub user_id: Uuid,
     pub name: String,
     pub role: Role,
+    /// When they became a member, or when they were invited while `pending`.
     pub added_at: DateTime<Utc>,
+    /// They were invited and have not accepted, so they do not reach the project yet.
+    #[serde(default)]
+    pub pending: bool,
+}
+
+/// An element of the answer of `GET /invitations`: a project someone wants to share with the
+/// user who asks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct ProjectInvitation {
+    pub project_id: ProjectId,
+    /// What the project is called.
+    pub name: String,
+    /// Every key of the project, its own first. A repo of the user with one of the keys they
+    /// accept leads to this project from then on, so a client shows them all.
+    #[serde(default)]
+    pub keys: Vec<String>,
+    pub role: Role,
+    /// The name of the user who shares it.
+    pub invited_by: String,
+    pub invited_at: DateTime<Utc>,
+}
+
+/// Body of `POST /invitations/{project}/accept`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct AcceptInvitation {
+    /// The keys the user was shown. One the project got since is not accepted.
+    #[serde(default)]
+    pub keys: Vec<String>,
 }
 
 /// Body of `POST /projects/{id}/members`.

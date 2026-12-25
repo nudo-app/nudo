@@ -419,9 +419,9 @@ impl Writer {
         .await
     }
 
-    /// Shares a project with a user, and announces the project as `project_updated`, which
-    /// the members it already had receive. The new member's streams are told that the
-    /// projects they reach changed, so they resync. The owner check is made by the store in
+    /// Invites a user to a project, and announces the project as `project_updated`, which
+    /// the members it already had receive. The invited user's streams resync, so that their
+    /// clients read the invitations again. The owner check is made by the store in
     /// the same write, so that nothing changes between it and the change. A user who was a
     /// member already changes nothing and announces nothing.
     pub(crate) async fn add_member(
@@ -458,6 +458,44 @@ impl Writer {
             |store| {
                 let change = store.remove_member(actor, project, user)?;
                 self.state.membership_changed(user);
+                Ok(change)
+            },
+            member_events,
+        )
+        .await
+    }
+
+    /// The actor accepts their invitation to a project, which is announced as
+    /// `project_updated`. Their streams are told that the projects they reach changed.
+    pub(crate) async fn accept_invitation(
+        &self,
+        project: ProjectId,
+        keys: &[String],
+    ) -> nudo_core::Result<MemberChange> {
+        let actor = self.actor;
+        self.write_announced(
+            |store| {
+                let mut change = store.accept_invitation(actor, project, keys)?;
+                change.project.role = change.member.role;
+                self.state.membership_changed(actor);
+                Ok(change)
+            },
+            member_events,
+        )
+        .await
+    }
+
+    /// The actor declines their invitation to a project, which is announced to its members as
+    /// `project_updated`. The actor's other streams resync, so that it goes from them too.
+    pub(crate) async fn decline_invitation(
+        &self,
+        project: ProjectId,
+    ) -> nudo_core::Result<MemberChange> {
+        let actor = self.actor;
+        self.write_announced(
+            |store| {
+                let change = store.decline_invitation(actor, project)?;
+                self.state.membership_changed(actor);
                 Ok(change)
             },
             member_events,

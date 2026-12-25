@@ -9,12 +9,12 @@ use std::time::Duration;
 use chrono::{DateTime, NaiveDate, Utc};
 use nudo_core::api::{
     API_VERSION_LABEL_EDIT, API_VERSION_NOTES_EXTEND, API_VERSION_NOTES_HISTORY,
-    API_VERSION_NOTES_PRECONDITION, API_VERSION_QUESTIONS, AddComment, AddDependency, AddLink,
-    AddMember, CompletionHistory, CompletionsQuery, CreateInvitation, CreatePairing, Device,
-    EditComment, Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest,
-    Paired, Pairing, ProjectMember, ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest,
-    RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery, SetStages, UpdateLabel,
-    User,
+    API_VERSION_NOTES_PRECONDITION, API_VERSION_QUESTIONS, AcceptInvitation, AddComment,
+    AddDependency, AddLink, AddMember, CompletionHistory, CompletionsQuery, CreateInvitation,
+    CreatePairing, Device, EditComment, Health, LabelsQuery, LinkPathRequest, LinkQuery,
+    MoveProjectRequest, PairRequest, Paired, Pairing, ProjectInvitation, ProjectMember,
+    ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
+    ResolveRequest, SearchQuery, SetStages, UpdateLabel, User,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -310,9 +310,8 @@ impl Client {
         self.get(&format!("/projects/{id}/members"))
     }
 
-    /// Shares the project with a user. Only its owner: 403 `forbidden` for an editor; 409
-    /// `key_taken` if the user reaches a project with its key. A user who is a member
-    /// already changes nothing.
+    /// Invites a user to the project. Only its owner: 403 `forbidden` for an editor. The
+    /// member is `pending` until they accept; one who was there already changes nothing.
     pub fn add_project_member(&self, id: ProjectId, request: &AddMember) -> Result<ProjectMember> {
         self.post(&format!("/projects/{id}/members"), request)
     }
@@ -321,6 +320,22 @@ impl Client {
     /// themself, which is leaving.
     pub fn remove_project_member(&self, id: ProjectId, user: Uuid) -> Result<()> {
         self.delete(&format!("/projects/{id}/members/{user}"))
+    }
+
+    /// The projects other users want to share with this one.
+    pub fn project_invitations(&self) -> Result<Vec<ProjectInvitation>> {
+        self.get("/invitations")
+    }
+
+    /// Accepts the invitation to a project, with the keys the user was shown. 409 `key_taken`
+    /// if one of them already leads to another project of the user.
+    pub fn accept_invitation(&self, id: ProjectId, request: &AcceptInvitation) -> Result<Project> {
+        self.post(&format!("/invitations/{id}/accept"), request)
+    }
+
+    /// Declines the invitation to a project.
+    pub fn decline_invitation(&self, id: ProjectId) -> Result<()> {
+        self.delete(&format!("/invitations/{id}"))
     }
 
     pub fn tasks(&self, filter: &TaskFilter) -> Result<Vec<Task>> {

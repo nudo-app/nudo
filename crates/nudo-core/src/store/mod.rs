@@ -39,6 +39,7 @@ mod completions;
 mod dependencies;
 mod events;
 mod ids;
+mod invitations;
 mod labels;
 mod link_sync;
 mod links;
@@ -683,7 +684,7 @@ mod tests {
         let Err(Error::SchemaVersion { database, .. }) = Store::open_existing(&path) else {
             panic!("an older database was expected to be refused");
         };
-        assert_eq!(database, Some(3));
+        assert_eq!(database, Some(4));
 
         conn.execute(
             "INSERT INTO refinery_schema_history VALUES (9999, 'future', '2026-01-01T00:00:00Z', '1')",

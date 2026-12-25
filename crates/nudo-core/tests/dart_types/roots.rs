@@ -1,10 +1,10 @@
 //! The wire types that the app reads and writes, and their schemas.
 
 use nudo_core::api::{
-    AddComment, AddDependency, AddLink, AddMember, CreateInvitation, CreatePairing, Device,
-    EditComment, ErrorBody, Event, EventEnvelope, Health, LabelsQuery, LinkQuery, PairRequest,
-    Paired, Pairing, ProjectMember, ProjectsQuery, RenameProjectRequest, ReorderRequest,
-    SearchQuery, SetStages, UpdateLabel, User,
+    AcceptInvitation, AddComment, AddDependency, AddLink, AddMember, CreateInvitation,
+    CreatePairing, Device, EditComment, ErrorBody, Event, EventEnvelope, Health, LabelsQuery,
+    LinkQuery, PairRequest, Paired, Pairing, ProjectInvitation, ProjectMember, ProjectsQuery,
+    RenameProjectRequest, ReorderRequest, SearchQuery, SetStages, UpdateLabel, User,
 };
 use nudo_core::model::{
     Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit, Task,
@@ -65,6 +65,8 @@ fn register(generator: &mut SchemaGenerator) {
     root::<User>(generator);
     root::<ProjectMember>(generator);
     root::<AddMember>(generator);
+    root::<ProjectInvitation>(generator);
+    root::<AcceptInvitation>(generator);
     root::<Device>(generator);
     root::<TaskFilter>(generator);
     root::<ProjectsQuery>(generator);

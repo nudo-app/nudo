@@ -116,7 +116,30 @@ impl World {
         (status, json)
     }
 
+    /// Invites `user`, who accepts if they were not a member yet. Answers what the owner got.
     async fn share(&self, token: &str, user: Uuid) -> (StatusCode, Value) {
+        let answer = self.invite(token, user).await;
+        if answer.0 == StatusCode::CREATED {
+            let token = if user == self.second {
+                TOKEN_B
+            } else {
+                TOKEN_C
+            };
+            assert_eq!(self.accept(token).await.0, StatusCode::OK);
+        }
+        answer
+    }
+
+    /// Accepts the only invitation of `token`, with the keys it shows.
+    async fn accept(&self, token: &str) -> (StatusCode, Value) {
+        let (_, shown) = self.send("GET", "/invitations", token, None).await;
+        let uri = format!("/invitations/{}/accept", self.project);
+        let keys = shown[0]["keys"].as_array().cloned().unwrap_or_default();
+        let body = json!({ "keys": keys });
+        self.send("POST", &uri, token, Some(body)).await
+    }
+
+    async fn invite(&self, token: &str, user: Uuid) -> (StatusCode, Value) {
         let uri = format!("/projects/{}/members", self.project);
         self.send(
             "POST",
@@ -353,7 +376,7 @@ async fn sharing_again_changes_nothing_and_the_inbox_and_owners_are_refused() {
 }
 
 #[tokio::test]
-async fn a_project_is_not_shared_with_someone_who_reaches_another_with_its_key() {
+async fn a_key_clash_is_told_to_the_invited_user_and_not_to_the_owner() {
     let w = world();
     // B has a project of their own with the same key.
     let body = json!({
@@ -366,7 +389,13 @@ async fn a_project_is_not_shared_with_someone_who_reaches_another_with_its_key()
             .0,
         StatusCode::OK
     );
-    let (status, body) = w.share(TOKEN_A, w.second).await;
+    // The owner gets the answer they get for anyone; only B learns of the clash.
+    let (status, member) = w.invite(TOKEN_A, w.second).await;
+    assert_eq!(
+        (status, member["pending"].as_bool()),
+        (StatusCode::CREATED, Some(true))
+    );
+    let (status, body) = w.accept(TOKEN_B).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["code"].as_str(), Some("key_taken"));
     assert_eq!(w.titles(TOKEN_B).await, Err(StatusCode::NOT_FOUND));
@@ -395,7 +424,16 @@ async fn a_member_gets_the_project_live_on_events() {
     assert_eq!(a.next().await.name, "task_created");
     b.silent().await;
 
-    w.share(TOKEN_A, w.second).await;
+    w.invite(TOKEN_A, w.second).await;
+    // The owner's list of members changed; B's client reads its invitations again.
+    let updated = a.next().await;
+    assert_eq!(updated.data["project"]["shared"], false);
+    assert_eq!(b.next().await.name, "resync");
+    w.add_task(TOKEN_A, "still hidden").await;
+    assert_eq!(a.next().await.name, "task_created");
+    b.silent().await;
+
+    w.accept(TOKEN_B).await;
     // The owner hears that the project is shared now; the new member, to resync.
     let updated = a.next().await;
     assert_eq!(updated.name, "project_updated");
@@ -497,4 +535,28 @@ async fn an_editor_gets_their_role_from_the_routes_that_answer_with_a_project() 
     assert_eq!(project["id"], w.project.as_str());
     assert_eq!(project["role"], "editor");
     assert_eq!(project["shared"], true);
+}
+
+#[tokio::test]
+async fn an_invitation_is_only_for_the_invited_user_who_can_decline_it() {
+    let w = world();
+    w.invite(TOKEN_A, w.second).await;
+    let uri = format!("/invitations/{}", w.project);
+    for token in [TOKEN_A, TOKEN_C] {
+        let (_, none) = w.send("GET", "/invitations", token, None).await;
+        assert_eq!(none, json!([]));
+        assert_eq!(
+            w.send("DELETE", &uri, token, None).await.0,
+            StatusCode::NOT_FOUND
+        );
+    }
+    let (_, shown) = w.send("GET", "/invitations", TOKEN_B, None).await;
+    assert_eq!(shown[0]["invited_by"], "admin");
+    assert_eq!(w.titles(TOKEN_B).await, Err(StatusCode::NOT_FOUND));
+    assert_eq!(
+        w.send("DELETE", &uri, TOKEN_B, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(w.accept(TOKEN_B).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.titles(TOKEN_B).await, Err(StatusCode::NOT_FOUND));
 }

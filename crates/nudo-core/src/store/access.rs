@@ -148,6 +148,14 @@ mod tests {
                 params![project, user.to_string(), role.as_str()],
             )
             .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO project_member_keys (project_id, user_id, key)
+                 SELECT id, ?2, key FROM projects WHERE id = ?1",
+                params![project, user.to_string()],
+            )
+            .unwrap();
     }
 
     fn repo(key: &str, root: &str) -> ProjectIdentity {

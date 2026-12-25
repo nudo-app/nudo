@@ -16,5 +16,15 @@
   "leaveBody": "Perderás el acceso hasta que su propietario te vuelva a añadir.",
   "leaveConfirm": "Salir",
   "cancel": "Cancelar",
-  "keyTaken": "{name} ya tiene un proyecto con la clave {key}."
+  "keyTaken": "{name} ya tiene un proyecto con la clave {key}.",
+  "invited": "Con invitación",
+  "takeBackTitle": "¿Retirar la invitación a {name}?",
+  "takeBackBody": "{name} aún no la ha aceptado.",
+  "takeBackConfirm": "Retirar",
+  "invitationFrom": "{name} quiere compartirlo contigo",
+  "joinTitle": "¿Unirte a {project}?",
+  "joinBody": "{name} quiere compartir este proyecto contigo. Lo usarán tus repositorios con estas claves:",
+  "accept": "Aceptar",
+  "decline": "Rechazar",
+  "joinKeyTaken": "Ya tienes un proyecto con una de estas claves."
 }

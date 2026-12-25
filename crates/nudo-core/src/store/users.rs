@@ -265,6 +265,10 @@ impl Store {
                 "DELETE FROM project_members WHERE user_id = ?1",
                 [&user_text],
             )?;
+            conn.execute(
+                "DELETE FROM project_invitations WHERE user_id = ?1 OR invited_by = ?1",
+                [&user_text],
+            )?;
             conn.execute("DELETE FROM project_paths WHERE user_id = ?1", [&user_text])?;
             let trashed_projects = trash_owned_tasks(conn, &user_text, now)?;
             let mut projects = Vec::new();

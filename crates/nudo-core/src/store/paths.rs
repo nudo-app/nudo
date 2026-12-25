@@ -192,7 +192,8 @@ pub(super) fn refuse_inside_repo(
 /// The project a key belongs to, as its own or as an alias.
 ///
 /// Among the projects `user` can reach, theirs first: a key clashes among them, not only among
-/// the ones they own.
+/// the ones they own. A project of someone else is only found by the keys the user agreed to
+/// (see `invitations.rs`).
 pub(super) fn project_by_any_key(
     conn: &Connection,
     user: Uuid,
@@ -201,7 +202,11 @@ pub(super) fn project_by_any_key(
     query_project(
         conn,
         &format!(
-            "WHERE id IN {} AND (key = ?1 OR id IN (SELECT project_id FROM project_keys WHERE key = ?1))
+            "WHERE id IN {} AND (
+                 (owner_id = ?2
+                  AND (key = ?1 OR id IN (SELECT project_id FROM project_keys WHERE key = ?1)))
+                 OR id IN (SELECT project_id FROM project_member_keys
+                           WHERE user_id = ?2 AND key = ?1))
              ORDER BY owner_id = ?2 DESC, id LIMIT 1",
             accessible_sql(2)
         ),
@@ -214,7 +219,10 @@ pub(super) fn project_by_key(conn: &Connection, user: Uuid, key: &str) -> Result
     query_project(
         conn,
         &format!(
-            "WHERE key = ?1 AND id IN {} ORDER BY owner_id = ?2 DESC, id LIMIT 1",
+            "WHERE key = ?1 AND id IN {}
+               AND (owner_id = ?2 OR id IN (SELECT project_id FROM project_member_keys
+                                            WHERE user_id = ?2 AND key = ?1))
+             ORDER BY owner_id = ?2 DESC, id LIMIT 1",
             accessible_sql(2)
         ),
         params![key, user.to_string()],

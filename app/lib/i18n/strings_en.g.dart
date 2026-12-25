@@ -251,6 +251,36 @@ class Translations$members$en {
 
 	/// en: '{name} already has a project with the key {key}.'
 	String keyTaken({required Object name, required Object key}) => '${name} already has a project with the key ${key}.';
+
+	/// en: 'Invited'
+	String get invited => 'Invited';
+
+	/// en: 'Take back the invitation to {name}?'
+	String takeBackTitle({required Object name}) => 'Take back the invitation to ${name}?';
+
+	/// en: '{name} has not accepted yet.'
+	String takeBackBody({required Object name}) => '${name} has not accepted yet.';
+
+	/// en: 'Take back'
+	String get takeBackConfirm => 'Take back';
+
+	/// en: '{name} wants to share it with you'
+	String invitationFrom({required Object name}) => '${name} wants to share it with you';
+
+	/// en: 'Join {project}?'
+	String joinTitle({required Object project}) => 'Join ${project}?';
+
+	/// en: '{name} wants to share this project with you. Your repos with these keys will use it:'
+	String joinBody({required Object name}) => '${name} wants to share this project with you. Your repos with these keys will use it:';
+
+	/// en: 'Accept'
+	String get accept => 'Accept';
+
+	/// en: 'Decline'
+	String get decline => 'Decline';
+
+	/// en: 'You already have a project with one of these keys.'
+	String get joinKeyTaken => 'You already have a project with one of these keys.';
 }
 
 // Path: pairing
@@ -652,6 +682,16 @@ extension on Translations {
 			'members.leaveConfirm' => 'Leave',
 			'members.cancel' => 'Cancel',
 			'members.keyTaken' => ({required Object name, required Object key}) => '${name} already has a project with the key ${key}.',
+			'members.invited' => 'Invited',
+			'members.takeBackTitle' => ({required Object name}) => 'Take back the invitation to ${name}?',
+			'members.takeBackBody' => ({required Object name}) => '${name} has not accepted yet.',
+			'members.takeBackConfirm' => 'Take back',
+			'members.invitationFrom' => ({required Object name}) => '${name} wants to share it with you',
+			'members.joinTitle' => ({required Object project}) => 'Join ${project}?',
+			'members.joinBody' => ({required Object name}) => '${name} wants to share this project with you. Your repos with these keys will use it:',
+			'members.accept' => 'Accept',
+			'members.decline' => 'Decline',
+			'members.joinKeyTaken' => 'You already have a project with one of these keys.',
 			'pairing.title' => 'Pair this device',
 			'pairing.intro' => 'Create a pairing code on your computer with `nudo device add`, or use the invitation you were given.',
 			'pairing.tabScan' => 'Scan',

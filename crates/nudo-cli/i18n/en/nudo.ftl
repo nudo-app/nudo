@@ -343,6 +343,24 @@ cli-project-shared = Shared { $project } with { $user } as { $role }
 cli-project-already-shared = { $user } is already a member of { $project }
 # `nudo project unshare`: `$user` is no longer a member of `$project`.
 cli-project-unshared = Removed { $user } from { $project }
+# `nudo project share`: `$user` was invited to `$project` and will be `$role` once they accept.
+cli-project-invited = Invited { $user } to { $project } as { $role }. They accept it with: nudo project accept
+# `nudo project share` for a user who was invited already and has not accepted: `$user` is the user and `$project` the project.
+cli-project-already-invited = { $user } is already invited to { $project } and has not accepted yet
+# `nudo project members`: in place of the role of a user who was invited and has not accepted.
+cli-member-invited = invited
+# `nudo project invitations`: one line per project; `$project` is its name, `$user` shares it and `$keys` are the repo keys that will use it.
+cli-project-invitation = { $project } from { $user } (keys: { $keys })
+# `nudo project invitations` when there are none.
+cli-no-project-invitations = No invitations
+# `nudo project accept`: the user is now `$role` on `$project`; their repos with one of `$keys` use it.
+cli-project-joined = You are now { $role } of { $project }. Your repos with these keys use it: { $keys }
+# `nudo project decline`: `$project` is the project they will not join.
+cli-project-declined = Declined the invitation to { $project }
+# Error: `$name` is what was typed for `nudo project accept` or `decline`.
+cli-project-invitation-not-found = no invitation to a project '{ $name }'
+# Error: several invitations are to projects with the same name: `$name` is what was typed.
+cli-project-invitation-ambiguous = several invitations are to a project named '{ $name }'
 # `nudo projects`: the mark on a project with more than one member.
 cli-project-shared-mark = shared
 # `nudo user rm`: `$user` is the user that was removed.

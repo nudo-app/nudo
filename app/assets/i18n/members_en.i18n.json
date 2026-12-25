@@ -16,5 +16,15 @@
   "leaveBody": "You will lose access to it until its owner adds you again.",
   "leaveConfirm": "Leave",
   "cancel": "Cancel",
-  "keyTaken": "{name} already has a project with the key {key}."
+  "keyTaken": "{name} already has a project with the key {key}.",
+  "invited": "Invited",
+  "takeBackTitle": "Take back the invitation to {name}?",
+  "takeBackBody": "{name} has not accepted yet.",
+  "takeBackConfirm": "Take back",
+  "invitationFrom": "{name} wants to share it with you",
+  "joinTitle": "Join {project}?",
+  "joinBody": "{name} wants to share this project with you. Your repos with these keys will use it:",
+  "accept": "Accept",
+  "decline": "Decline",
+  "joinKeyTaken": "You already have a project with one of these keys."
 }

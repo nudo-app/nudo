@@ -4,12 +4,12 @@
 use std::collections::BTreeSet;
 
 use nudo_core::api::{
-    AddComment, AddDependency, AddLink, AddMember, CompletionHistory, CompletionSlot,
-    CompletionsQuery, CreateInvitation, CreatePairing, Device, EditComment, ErrorBody, Event,
-    EventEnvelope, Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest,
-    PairRequest, Paired, Pairing, ProjectMember, ProjectPathsQuery, ProjectsQuery,
-    RekeyProjectRequest, RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
-    SetStages, UpdateLabel, User,
+    AcceptInvitation, AddComment, AddDependency, AddLink, AddMember, CompletionHistory,
+    CompletionSlot, CompletionsQuery, CreateInvitation, CreatePairing, Device, EditComment,
+    ErrorBody, Event, EventEnvelope, Health, LabelsQuery, LinkPathRequest, LinkQuery,
+    MoveProjectRequest, PairRequest, Paired, Pairing, ProjectInvitation, ProjectMember,
+    ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
+    ResolveRequest, SearchQuery, SetStages, UpdateLabel, User,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -150,6 +150,11 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<ProjectMember>(
             json!({ "user_id": id, "name": "ana", "role": "editor", "added_at": time }),
         ),
+        from_json::<ProjectInvitation>(json!({
+            "project_id": id, "name": "app", "role": "editor", "invited_by": "ana",
+            "invited_at": time,
+        })),
+        from_json::<AcceptInvitation>(json!({})),
         from_json::<Paired>(json!({ "token": "nudo_x", "device": "phone" })),
         from_json::<Device>(json!({ "id": id, "device_name": "phone", "created_at": time })),
         from_query::<LinkQuery>("url=https%3A%2F%2Fgithub.com%2Fo%2Fr%2Fissues%2F1"),

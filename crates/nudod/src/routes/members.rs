@@ -8,8 +8,8 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use nudo_core::api::{AddMember, ProjectMember};
-use nudo_core::model::ProjectId;
+use nudo_core::api::{AcceptInvitation, AddMember, ProjectInvitation, ProjectMember};
+use nudo_core::model::{Project, ProjectId};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -26,10 +26,10 @@ pub(crate) async fn list_members(
     Ok(Json(state.store().await.members(actor, id)?))
 }
 
-/// Shares a project as an editor, for its owner only (403 `forbidden` for an editor, 404 for
+/// Invites a user to a project as an editor, for its owner only (403 `forbidden` for an editor, 404 for
 /// anyone who can't reach it). 404 if the user doesn't exist, 400 for the inbox or a role
-/// other than `editor`, 409 `key_taken` if the user reaches a project with its key. 201 with
-/// the new member, or 200 if they were one already.
+/// other than `editor`. 201 with the `pending` member, or 200 if they were a member or invited
+/// already.
 pub(crate) async fn add_member(
     writer: Writer,
     ApiPath(id): ApiPath<ProjectId>,
@@ -52,5 +52,33 @@ pub(crate) async fn remove_member(
     ApiPath((id, user)): ApiPath<(ProjectId, Uuid)>,
 ) -> ApiResult<StatusCode> {
     writer.remove_member(id, user).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The pending invitations of the caller, the oldest first.
+pub(crate) async fn list_invitations(
+    State(state): State<AppState>,
+    Actor(actor): Actor,
+) -> ApiResult<Json<Vec<ProjectInvitation>>> {
+    Ok(Json(state.store().await.invitations_of(actor)?))
+}
+
+/// Accepts an invitation of the caller and answers the project. 404 without one, 409
+/// `key_taken` if a key they accept already leads them to another project.
+pub(crate) async fn accept_invitation(
+    writer: Writer,
+    ApiPath(id): ApiPath<ProjectId>,
+    ApiJson(body): ApiJson<AcceptInvitation>,
+) -> ApiResult<Json<Project>> {
+    let change = writer.accept_invitation(id, &body.keys).await?;
+    Ok(Json(change.project))
+}
+
+/// Declines an invitation of the caller (404 without one).
+pub(crate) async fn decline_invitation(
+    writer: Writer,
+    ApiPath(id): ApiPath<ProjectId>,
+) -> ApiResult<StatusCode> {
+    writer.decline_invitation(id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

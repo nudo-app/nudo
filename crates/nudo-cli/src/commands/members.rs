@@ -1,8 +1,12 @@
 //! `nudo project share|unshare|members`: who a project is shared with (ADR 2026-12-20, users
-//! join an instance by invitation). The owner shares it with another user, who becomes an
-//! editor of it, and removes them; a member can remove themself to leave.
+//! join an instance by invitation). The owner removes a member, and a member can remove
+//! themself to leave. Sharing invites the user, who answers with `nudo project
+//! invitations|accept|decline` (ADR 2026-12-25, sharing a project invites the user).
 
-use nudo_core::api::{API_VERSION_MEMBERS, AddMember, ProjectMember, User};
+use nudo_core::api::{
+    API_VERSION_MEMBERS, API_VERSION_PROJECT_INVITATIONS, AcceptInvitation, AddMember,
+    ProjectInvitation, ProjectMember, User,
+};
 use nudo_core::model::{Project, Role, SHORT_ID_LEN};
 use nudo_core::text::escape_line;
 use serde::Serialize;
@@ -24,7 +28,7 @@ const MIN_ID_FRAGMENT: usize = 4;
 pub(crate) struct Shared {
     pub(crate) project: Project,
     pub(crate) member: ProjectMember,
-    /// False if the user was a member already.
+    /// False if the user was a member or invited already.
     pub(crate) changed: bool,
 }
 
@@ -39,9 +43,32 @@ pub(crate) struct Unshared {
 
 impl JsonOutput for Unshared {}
 
+/// `nudo project accept`: the project, and the keys by which the user's repos lead to it.
+#[derive(Serialize)]
+pub(crate) struct Joined {
+    pub(crate) project: Project,
+    pub(crate) keys: Vec<String>,
+}
+
+impl JsonOutput for Joined {}
+
+/// `nudo project decline`: the invitation that was discarded.
+#[derive(Serialize)]
+pub(crate) struct Declined {
+    pub(crate) invitation: ProjectInvitation,
+}
+
+impl JsonOutput for Declined {}
+
 impl Ctx<'_> {
     pub(crate) fn project(&self, args: &ProjectArgs) -> Result<()> {
         self.client.require_api_version(API_VERSION_MEMBERS)?;
+        match &args.action {
+            ProjectAction::Invitations => return self.project_invitations(),
+            ProjectAction::Accept { invitation } => return self.project_accept(invitation),
+            ProjectAction::Decline { invitation } => return self.project_decline(invitation),
+            _ => {}
+        }
         let project = match &args.project {
             Some(wanted) => self.find_project(wanted)?,
             None => self.current_project()?,
@@ -50,6 +77,9 @@ impl Ctx<'_> {
             ProjectAction::Share { user, role } => self.project_share(project, user, *role),
             ProjectAction::Unshare { user } => self.project_unshare(project, user),
             ProjectAction::Members => self.project_members(&project),
+            ProjectAction::Invitations
+            | ProjectAction::Accept { .. }
+            | ProjectAction::Decline { .. } => unreachable!("answered above"),
         }
     }
 
@@ -67,9 +97,9 @@ impl Ctx<'_> {
                 role,
             },
         )?;
-        // As it is now: `shared` was false before the first share.
+        // As it is now: `shared` was false before the first member.
         let project = Project {
-            shared: true,
+            shared: project.shared || !member.pending,
             ..project
         };
         let out = Shared {
@@ -82,15 +112,31 @@ impl Ctx<'_> {
                 self.style.bold(&project_name(&out.project)),
                 escape_line(&out.member.name).into_owned(),
             );
-            if out.changed {
-                fl!(
+            let role = role_name(out.member.role);
+            match (out.changed, out.member.pending) {
+                (true, true) => fl!(
+                    "cli-project-invited",
+                    project = project,
+                    user = user,
+                    role = role
+                ),
+                (false, true) => {
+                    fl!(
+                        "cli-project-already-invited",
+                        project = project,
+                        user = user
+                    )
+                }
+                // A server that has no invitations.
+                (true, false) => fl!(
                     "cli-project-shared",
                     project = project,
                     user = user,
-                    role = role_name(out.member.role)
-                )
-            } else {
-                fl!("cli-project-already-shared", project = project, user = user)
+                    role = role
+                ),
+                (false, false) => {
+                    fl!("cli-project-already-shared", project = project, user = user)
+                }
             }
         })
     }
@@ -111,6 +157,82 @@ impl Ctx<'_> {
     fn project_members(&self, project: &Project) -> Result<()> {
         let members = self.client.project_members(project.id)?;
         self.emit(&members, || member_list(&members, &self.style))
+    }
+
+    fn project_invitations(&self) -> Result<()> {
+        self.client
+            .require_api_version(API_VERSION_PROJECT_INVITATIONS)?;
+        let invitations = self.client.project_invitations()?;
+        self.emit(&invitations, || {
+            if invitations.is_empty() {
+                fl!("cli-no-project-invitations")
+            } else {
+                invitation_list(&invitations, &self.style)
+            }
+        })
+    }
+
+    fn project_accept(&self, wanted: &str) -> Result<()> {
+        let invitation = self.find_invitation(wanted)?;
+        let keys = invitation.keys;
+        let project = self.client.accept_invitation(
+            invitation.project_id,
+            &AcceptInvitation { keys: keys.clone() },
+        )?;
+        let out = Joined { project, keys };
+        self.emit(&out, || {
+            fl!(
+                "cli-project-joined",
+                project = self.style.bold(&project_name(&out.project)),
+                role = role_name(out.project.role),
+                keys = key_list(&out.keys)
+            )
+        })
+    }
+
+    fn project_decline(&self, wanted: &str) -> Result<()> {
+        let invitation = self.find_invitation(wanted)?;
+        self.client.decline_invitation(invitation.project_id)?;
+        let out = Declined { invitation };
+        self.emit(&out, || {
+            fl!(
+                "cli-project-declined",
+                project = self.style.bold(&escape_line(&out.invitation.name))
+            )
+        })
+    }
+
+    /// The pending invitation the person means: the name of its project, ignoring case, or
+    /// the end of its ID.
+    fn find_invitation(&self, wanted: &str) -> Result<ProjectInvitation> {
+        self.client
+            .require_api_version(API_VERSION_PROJECT_INVITATIONS)?;
+        let lower = wanted.trim().to_lowercase();
+        let (by_name, others): (Vec<_>, Vec<_>) = self
+            .client
+            .project_invitations()?
+            .into_iter()
+            .partition(|i| i.name.to_lowercase() == lower);
+        let mut found = by_name;
+        if found.is_empty() && lower.len() >= MIN_ID_FRAGMENT {
+            found = others;
+            found.retain(|i| i.project_id.to_string().ends_with(&lower));
+        }
+        if found.len() > 1 {
+            let ids: Vec<String> = found
+                .iter()
+                .map(|i| format!("{}  {}", i.project_id, escape_line(&i.invited_by)))
+                .collect();
+            return Err(Error::Refused {
+                code: "ambiguous",
+                message: fl!("cli-project-invitation-ambiguous", name = wanted),
+            }
+            .with_hint(fl!("cli-hint-use-id", ids = ids.join("\n  "))));
+        }
+        found.pop().ok_or_else(|| Error::Refused {
+            code: "not_found",
+            message: fl!("cli-project-invitation-not-found", name = wanted),
+        })
     }
 
     /// The user the person means: a name, ignoring case, or the end of an ID as `nudo user
@@ -160,6 +282,34 @@ fn role_name(role: Role) -> String {
     }
 }
 
+/// The keys of a project on one line.
+fn key_list(keys: &[String]) -> String {
+    let keys: Vec<_> = keys.iter().map(|k| escape_line(k)).collect();
+    keys.join(", ")
+}
+
+/// `nudo project invitations`: one line per project, with the end of its ID, its name, who
+/// shares it and every key by which a repo would lead to it.
+fn invitation_list(invitations: &[ProjectInvitation], style: &Style) -> String {
+    invitations
+        .iter()
+        .map(|i| {
+            let id = i.project_id.to_string();
+            format!(
+                "{}  {}",
+                style.dim(&id[id.len() - SHORT_ID_LEN..]),
+                fl!(
+                    "cli-project-invitation",
+                    project = style.bold(&escape_line(&i.name)),
+                    user = escape_line(&i.invited_by).into_owned(),
+                    keys = key_list(&i.keys)
+                )
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// `nudo project members`: one line per member, with the end of their ID, their name, their
 /// role and the day they were added.
 fn member_list(members: &[ProjectMember], style: &Style) -> String {
@@ -168,7 +318,16 @@ fn member_list(members: &[ProjectMember], style: &Style) -> String {
         .map(|m| display_width(&escape_line(&m.name)))
         .max()
         .unwrap_or(0);
-    let roles: Vec<String> = members.iter().map(|m| role_name(m.role)).collect();
+    let roles: Vec<String> = members
+        .iter()
+        .map(|m| {
+            if m.pending {
+                fl!("cli-member-invited")
+            } else {
+                role_name(m.role)
+            }
+        })
+        .collect();
     let role_width = roles.iter().map(|r| display_width(r)).max().unwrap_or(0);
     members
         .iter()

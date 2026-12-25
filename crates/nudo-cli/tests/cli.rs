@@ -3827,14 +3827,21 @@ fn user_invite_makes_a_code_that_creates_the_user_and_ls_lists_them() {
 }
 
 /// Creates the user `name` through an invitation, as `nudo login` will redeem it.
-fn add_user(env: &Env, dir: &std::path::Path, name: &str) {
+/// Answers the token of their first device.
+fn add_user(env: &Env, dir: &std::path::Path, name: &str) -> String {
     let out = env.ok(dir, &["user", "invite", name, "--json"]);
     let invitation: Value = serde_json::from_str(&out).unwrap();
     ureq::Agent::new_with_defaults()
         .post(format!("{}/pair", env.server))
         .header(CLIENT_HEADER, "test")
         .send_json(json!({ "code": invitation["code"] }))
-        .unwrap();
+        .unwrap()
+        .body_mut()
+        .read_json::<Value>()
+        .unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_string()
 }
 
 #[test]
@@ -3864,12 +3871,49 @@ fn user_rm_removes_a_user_by_name_or_id_and_refuses_the_admin() {
     env.ok(&dir, &["user", "invite", "ana"]);
 }
 
+/// Runs `nudo` as the user of `token`: whether it succeeded, and what it said.
+fn as_user(env: &Env, dir: &std::path::Path, token: &str, args: &[&str]) -> (bool, String) {
+    let out = env
+        .cmd(dir, args)
+        .env("NUDO_TOKEN", token)
+        .output()
+        .unwrap();
+    let ok = out.status.success();
+    let text = if ok { out.stdout } else { out.stderr };
+    (ok, String::from_utf8(text).unwrap())
+}
+
+#[test]
+fn an_invitation_is_listed_declined_and_accepted_by_name() {
+    let env = guarded();
+    let dir = env.path("here");
+    env.ok(&dir, &["init"]);
+    let token = add_user(&env, &dir, "ana");
+    let as_ana = |args: &[&str]| as_user(&env, &dir, &token, args);
+    env.ok(&dir, &["project", "share", "ana"]);
+
+    let (_, listed) = as_ana(&["project", "invitations", "--json"]);
+    let listed = in_declaration_order::<Vec<nudo_core::api::ProjectInvitation>>(&listed);
+    let invitation = &listed[0];
+    let (_, text) = as_ana(&["project", "invitations"]);
+    assert!(text.contains(&invitation.keys[0]), "{text}");
+    assert!(!as_ana(&["project", "accept", "nothing"]).0);
+    assert!(as_ana(&["project", "decline", &invitation.name]).0);
+    assert_eq!(
+        as_ana(&["project", "invitations"]).1.trim(),
+        "No invitations"
+    );
+    env.ok(&dir, &["project", "share", "ana"]);
+    let (ok, joined) = as_ana(&["project", "accept", &invitation.name.to_uppercase()]);
+    assert!(ok && joined.contains(&invitation.keys[0]), "{joined}");
+}
+
 #[test]
 fn project_share_unshare_and_members() {
     let env = guarded();
     let dir = env.path("here");
     env.ok(&dir, &["init"]);
-    add_user(&env, &dir, "ana");
+    let ana_token = add_user(&env, &dir, "ana");
 
     let members = env.ok(&dir, &["project", "members"]);
     assert_eq!(members.lines().count(), 1, "{members}");
@@ -3881,7 +3925,19 @@ fn project_share_unshare_and_members() {
         shared.contains("ana") && shared.contains("editor"),
         "{shared}"
     );
+    assert!(shared.contains("nudo project accept"), "{shared}");
     let again = env.ok(&dir, &["project", "share", "ana", "--role", "editor"]);
+    assert!(again.contains("already invited"), "{again}");
+    let members = env.ok(&dir, &["project", "members"]);
+    assert!(
+        members.lines().nth(1).unwrap().contains("invited"),
+        "{members}"
+    );
+    assert!(!env.ok(&dir, &["projects"]).contains("shared"));
+
+    let accepted = as_user(&env, &dir, &ana_token, &["project", "accept", "here"]);
+    assert!(accepted.0, "{}", accepted.1);
+    let again = env.ok(&dir, &["project", "share", "ana"]);
     assert!(again.contains("already a member"), "{again}");
 
     let members = env.ok(&dir, &["project", "members"]);
