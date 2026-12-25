@@ -14,7 +14,7 @@ use serde_json::Value;
 /// Set on the `nudo` commands under test; the nudod they spawn inherits it.
 const AS_NUDOD: &str = "NUDO_TEST_AS_NUDOD";
 
-const TESTS: [(&str, fn()); 4] = [
+const TESTS: &[(&str, fn())] = &[
     (
         "local_server_is_started_on_demand",
         local_server_is_started_on_demand,
@@ -30,6 +30,11 @@ const TESTS: [(&str, fn()); 4] = [
     (
         "config_with_autostart_off_and_no_server_prints_no_note",
         config_with_autostart_off_and_no_server_prints_no_note,
+    ),
+    #[cfg(unix)]
+    (
+        "the_server_log_is_only_for_its_owner",
+        the_server_log_is_only_for_its_owner,
     ),
 ];
 
@@ -340,4 +345,44 @@ fn config_with_autostart_off_and_no_server_prints_no_note() {
     assert!(!out.contains("restart"), "{out}");
     assert!(!out.contains("Restarted"), "{out}");
     assert!(std::net::TcpStream::connect(("127.0.0.1", server.port)).is_err());
+}
+
+#[cfg(unix)]
+fn the_server_log_is_only_for_its_owner() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let start = |env: &Env| {
+        let server = LocalServer::new();
+        let repo = env.repo("repo", "git@example.com:me/repo.git");
+        let out = server
+            .apply(&mut env.cmd(&repo, &["add", "a"]))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+
+    let fresh = Env::new();
+    start(&fresh);
+    let dir = fresh.tmp.path().join("state/nudo");
+    assert_eq!(mode(&dir), 0o700);
+    assert_eq!(mode(&dir.join("nudod.log")), 0o600);
+
+    let old = Env::new();
+    let dir = old.tmp.path().join("state/nudo");
+    let log = dir.join("nudod.log");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(&log, "earlier\n").unwrap();
+    std::fs::set_permissions(&log, std::fs::Permissions::from_mode(0o644)).unwrap();
+    start(&old);
+    assert_eq!(mode(&log), 0o600);
+    assert!(
+        std::fs::read_to_string(&log)
+            .unwrap()
+            .starts_with("earlier\n")
+    );
 }

@@ -1,14 +1,43 @@
 //! Files and directories only their owner can read. The database and its backups hold every
-//! task of every user, and what a process creates is readable by the whole machine under the
-//! usual umask. On a system without Unix permissions these create the files and nothing else.
+//! task of every user, the server log says who connects and from where, and what a process
+//! creates is readable by the whole machine under the usual umask. On a system without Unix
+//! permissions these create the files and nothing else.
 
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::Path;
+
+/// Opens `path` to append to it, creating it for its owner alone. One that the group or the
+/// others could use stops being so; if it is not ours to change, it is opened as it is.
+pub fn open_append(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.append(true).create(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let file = options.open(path)?;
+    #[cfg(unix)]
+    restrict_open(&file);
+    Ok(file)
+}
+
+#[cfg(unix)]
+fn restrict_open(file: &File) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(metadata) = file.metadata() else {
+        return;
+    };
+    let mode = metadata.permissions().mode();
+    if mode & 0o077 != 0 {
+        // A file that is not ours to change is no reason not to work.
+        file.set_permissions(std::fs::Permissions::from_mode(mode & !0o077))
+            .ok();
+    }
+}
 
 /// Creates `path`, empty, unless it exists, and takes from the group and the others what they
 /// can do with it. A file that is not ours to change stays as it is, with a warning: it is no
 /// reason not to work.
+#[cfg(feature = "store")]
 pub(crate) fn ensure_file(path: &Path) -> io::Result<()> {
     let mut options = OpenOptions::new();
     options.append(true).create(true);
@@ -30,7 +59,7 @@ pub fn create_dir(dir: &Path) -> io::Result<()> {
 }
 
 /// Leaves an existing file to its owner; nothing if there is none.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "store"))]
 pub(crate) fn restrict(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let Ok(metadata) = std::fs::metadata(path) else {
@@ -50,7 +79,7 @@ pub(crate) fn restrict(path: &Path) {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(all(not(unix), feature = "store"))]
 pub(crate) fn restrict(_: &Path) {}
 
 #[cfg(all(test, unix))]
@@ -58,12 +87,47 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+    #[cfg(feature = "store")]
     use crate::Store;
 
     fn mode(path: &Path) -> u32 {
         std::fs::metadata(path).unwrap().permissions().mode() & 0o777
     }
 
+    fn set_mode(path: &Path, mode: u32) {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[test]
+    fn an_appended_file_is_created_for_its_owner_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("log");
+        open_append(&log).unwrap();
+        assert_eq!(mode(&log), 0o600);
+    }
+
+    #[test]
+    fn an_appended_file_from_before_is_restricted_and_keeps_its_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("log");
+        std::fs::write(&log, "before\n").unwrap();
+        set_mode(&log, 0o644);
+        io::Write::write_all(&mut open_append(&log).unwrap(), b"after\n").unwrap();
+        assert_eq!(mode(&log), 0o600);
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "before\nafter\n");
+    }
+
+    #[test]
+    fn a_stricter_file_is_not_opened_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("log");
+        std::fs::write(&log, "").unwrap();
+        set_mode(&log, 0o200);
+        open_append(&log).unwrap();
+        assert_eq!(mode(&log), 0o200);
+    }
+
+    #[cfg(feature = "store")]
     #[test]
     fn the_database_and_its_backups_are_only_for_their_owner() {
         let dir = tempfile::tempdir().unwrap();
@@ -85,6 +149,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "store")]
     #[test]
     fn a_database_from_before_is_restricted_when_it_is_opened() {
         let dir = tempfile::tempdir().unwrap();

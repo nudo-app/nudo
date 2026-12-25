@@ -42,7 +42,7 @@ The same precedence applies on every system: `NUDO_CONFIG` (config file only), t
 | TUI state | `~/.local/state/nudo/tui.json` | `%LOCALAPPDATA%\nudo\tui.json` |
 | Installer receipts | `~/.config/nudo/nudo-receipt.json`, `~/.config/nudod/nudod-receipt.json` | `%LOCALAPPDATA%\nudo\nudo-receipt.json`, `%LOCALAPPDATA%\nudod\nudod-receipt.json` |
 
-The database and the backups can be read only by the user who runs `nudod` (on macOS and Linux). `nudod` takes the permissions of the group and the others from the ones it finds.
+The database, the backups and the server log can be read only by the user who runs the server (on macOS and Linux). The permissions of the group and the others are taken from the ones found there: `nudod` does it with the database and the backups, and `nudo` with the log when it starts the server.
 
 `nudo` saves the config file readable only by you, because it can hold the server's token. A file you write by hand keeps the permissions you gave it until `nudo` next saves it, so run `chmod 600 ~/.config/nudo/config.toml` if you put a token in it.
 
