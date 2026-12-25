@@ -21,6 +21,7 @@ enum ErrorCode {
   tooManyAttempts('too_many_attempts'),
   payloadTooLarge('payload_too_large'),
   notesChanged('notes_changed'),
+  openQuestions('open_questions'),
   controlCharacter('control_character');
 
   const ErrorCode(this.wire);

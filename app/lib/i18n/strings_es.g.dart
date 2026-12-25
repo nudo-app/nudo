@@ -105,6 +105,7 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override String controlCharacterDeviceName({required Object char}) => 'El nombre de un dispositivo no puede contener caracteres de control (se encontró ${char})';
 	@override late final _Translations$errors$reason$es reason = _Translations$errors$reason$es._(_root);
 	@override String get forbidden => 'Solo el administrador puede hacerlo';
+	@override String get openQuestions => 'La tarea tiene preguntas abiertas: antes respóndelas o retíralas';
 }
 
 // Path: members
@@ -223,6 +224,10 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	);
 	@override String get hiddenOverdue => 'alguna vencida';
 	@override String get hiddenWaiting => 'alguna esperando respuesta';
+	@override String get handOver => 'Pasar a los agentes';
+	@override String get takeBack => 'Retirar de los agentes';
+	@override late final _Translations$tasks$stageNames$es stageNames = _Translations$tasks$stageNames$es._(_root);
+	@override late final _Translations$tasks$handover$es handover = _Translations$tasks$handover$es._(_root);
 }
 
 // Path: users
@@ -291,6 +296,37 @@ class _Translations$errors$reason$es extends Translations$errors$reason$en {
 	@override String unrecognizedTime({required Object input}) => 'Hora no reconocida: \'${input}\'';
 }
 
+// Path: tasks.stageNames
+class _Translations$tasks$stageNames$es extends Translations$tasks$stageNames$en {
+	_Translations$tasks$stageNames$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get open => 'abierta';
+	@override String get planning => 'planeando';
+	@override String get ready => 'lista';
+	@override String get inProgress => 'en curso';
+	@override String get onReview => 'en revisión';
+	@override String get needsInput => 'necesita respuesta';
+	@override String get unknown => 'desconocida';
+}
+
+// Path: tasks.handover
+class _Translations$tasks$handover$es extends Translations$tasks$handover$en {
+	_Translations$tasks$handover$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get open => 'Pasada a los agentes (abierta)';
+	@override String openWithIssue({required Object issue}) => 'Pasada a los agentes (abierta); su incidencia ${issue} sigue abierta en la forja';
+	@override String get takenBack => 'Retirada de los agentes';
+	@override String get needsInput => 'Necesita respuesta otra vez: tiene preguntas abiertas';
+	@override String get completed => 'Una tarea completada no se puede abrir a los agentes';
+	@override String inStage({required Object stage}) => 'Su etapa es «${stage}»: solo se puede alternar una tarea sin etapa o en una etapa «necesita respuesta», «abierta» o «lista»';
+}
+
 /// The flat map containing all translations for locale <es>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -351,6 +387,7 @@ extension on TranslationsEs {
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Fecha no reconocida: \'${input}\'',
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Hora no reconocida: \'${input}\'',
 			'errors.forbidden' => 'Solo el administrador puede hacerlo',
+			'errors.openQuestions' => 'La tarea tiene preguntas abiertas: antes respóndelas o retíralas',
 			'members.title' => 'Miembros',
 			'members.action' => 'Miembros',
 			'members.owner' => 'Propietario',
@@ -436,6 +473,21 @@ extension on TranslationsEs {
 			'tasks.hiddenBelow' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} subtarea abierta más por debajo', other: '${n} subtareas abiertas más por debajo', ), 
 			'tasks.hiddenOverdue' => 'alguna vencida',
 			'tasks.hiddenWaiting' => 'alguna esperando respuesta',
+			'tasks.handOver' => 'Pasar a los agentes',
+			'tasks.takeBack' => 'Retirar de los agentes',
+			'tasks.stageNames.open' => 'abierta',
+			'tasks.stageNames.planning' => 'planeando',
+			'tasks.stageNames.ready' => 'lista',
+			'tasks.stageNames.inProgress' => 'en curso',
+			'tasks.stageNames.onReview' => 'en revisión',
+			'tasks.stageNames.needsInput' => 'necesita respuesta',
+			'tasks.stageNames.unknown' => 'desconocida',
+			'tasks.handover.open' => 'Pasada a los agentes (abierta)',
+			'tasks.handover.openWithIssue' => ({required Object issue}) => 'Pasada a los agentes (abierta); su incidencia ${issue} sigue abierta en la forja',
+			'tasks.handover.takenBack' => 'Retirada de los agentes',
+			'tasks.handover.needsInput' => 'Necesita respuesta otra vez: tiene preguntas abiertas',
+			'tasks.handover.completed' => 'Una tarea completada no se puede abrir a los agentes',
+			'tasks.handover.inStage' => ({required Object stage}) => 'Su etapa es «${stage}»: solo se puede alternar una tarea sin etapa o en una etapa «necesita respuesta», «abierta» o «lista»',
 			'users.invite' => 'Invitar a alguien',
 			'users.title' => 'Invitar a alguien',
 			'users.nameLabel' => 'Nombre',

@@ -249,6 +249,7 @@ void main() {
       ('too_many_attempts', 'Too many failed attempts', 'Demasiados intentos fallidos'),
       ('payload_too_large', 'The request is too large', 'La petición es demasiado grande'),
       ('notes_changed', 'The notes changed elsewhere', 'Las notas cambiaron en otro sitio'),
+      ('open_questions', 'The task has open questions', 'La tarea tiene preguntas abiertas'),
     ];
     for (final (code, en, es) in cases) {
       test(code, () {
