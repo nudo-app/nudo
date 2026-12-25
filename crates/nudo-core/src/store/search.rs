@@ -50,8 +50,10 @@ impl Store {
     ) -> Result<Vec<SearchHit>> {
         let mut hits = self.search_by_id(viewer, query, filter)?;
         // Quote each word so user input is never parsed as FTS5 syntax (`C++`, `-x`, `"`).
+        // FTS5 reads a query up to its first NUL, so a NUL separates words too.
         let query = query
-            .split_whitespace()
+            .split(|c: char| c.is_whitespace() || c == '\0')
+            .filter(|word| !word.is_empty())
             .map(|word| format!("\"{}\"*", word.replace('"', "\"\"")))
             .collect::<Vec<_>>()
             .join(" ");

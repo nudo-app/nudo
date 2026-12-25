@@ -1,13 +1,14 @@
 //! Store behavior on an in-memory database.
 
 use chrono::{Days, NaiveDate, NaiveTime, TimeDelta, Utc};
-use nudo_core::api::{Anchor, SetStages};
+use nudo_core::api::{AddLink, Anchor, SetStages};
 use nudo_core::model::{
     DueFilter, MAX_NOTES_CHARS, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN,
-    NewTask, Project, ProjectId, ProjectKind, StageDef, StageId, StatusFilter, Task, TaskFilter,
-    TaskId, TaskPatch, short_id,
+    NewComment, NewTask, Project, ProjectId, ProjectKind, StageDef, StageId, StatusFilter, Task,
+    TaskFilter, TaskId, TaskPatch, short_id,
 };
 use nudo_core::project::ProjectIdentity;
+use nudo_core::store::hash_token;
 use nudo_core::{Error, Rejection, Store, TextField};
 use uuid::Uuid;
 
@@ -2204,6 +2205,52 @@ fn search_does_not_match_ids_with_short_or_non_hex_queries() {
         hit_titles(&store.search("zzzz", &TaskFilter::default()).unwrap()),
         ["zzzz notes"]
     );
+}
+
+#[test]
+fn id_lookups_take_nothing_longer_than_an_id() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "Target", None);
+    // Every lookup needs a row for its `LIKE` to be evaluated.
+    let note = NewComment {
+        body_md: "note".to_owned(),
+        ..Default::default()
+    };
+    store.add_comment(id, &note).unwrap();
+    let link = AddLink {
+        url: "https://github.com/xleon/foo/issues/1".to_owned(),
+        ..Default::default()
+    };
+    store.link_task(id, &link).unwrap();
+    store
+        .add_session("laptop", &hash_token("laptop"), false)
+        .unwrap();
+
+    let long = "a".repeat(60_000);
+    assert_eq!(store.search(&long, &TaskFilter::default()).unwrap(), []);
+    let errors = [
+        store.find_task(&long).unwrap_err(),
+        store.find_comment(&long).unwrap_err(),
+        store.find_session(&long).unwrap_err(),
+        store.detach_link(id, &long).unwrap_err(),
+    ];
+    for error in errors {
+        assert!(
+            matches!(error, Error::Rejected(Rejection::InvalidId { .. })),
+            "{error}"
+        );
+    }
+    assert_eq!(store.find_task(&id.to_string()).unwrap().id, id);
+}
+
+#[test]
+fn search_splits_words_at_nul() {
+    let (mut store, project) = store_with_project();
+    add(&mut store, &project, "a then b", None);
+
+    let found = store.search("a\0b", &TaskFilter::default()).unwrap();
+    assert_eq!(hit_titles(&found), ["a then b"]);
+    assert_eq!(store.search("\0", &TaskFilter::default()).unwrap(), []);
 }
 
 #[test]
