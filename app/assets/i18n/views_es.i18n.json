@@ -13,5 +13,13 @@
   "retry": "Reintentar",
   "offline": "Sin conexión: se muestran los últimos datos",
   "completedTask": "Completada",
-  "openTask": "Sin completar"
+  "openTask": "Sin completar",
+  "search": {
+    "action": "Buscar",
+    "hint": "Buscar tareas y proyectos",
+    "hintProject": "Buscar tareas en este proyecto",
+    "clear": "Borrar",
+    "noMatches": "Sin resultados",
+    "completed": "Completadas"
+  }
 }

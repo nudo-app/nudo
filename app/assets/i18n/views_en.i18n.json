@@ -13,5 +13,13 @@
   "retry": "Try again",
   "offline": "Offline: showing the last data",
   "completedTask": "Completed",
-  "openTask": "Not completed"
+  "openTask": "Not completed",
+  "search": {
+    "action": "Search",
+    "hint": "Search tasks and projects",
+    "hintProject": "Search tasks in this project",
+    "clear": "Clear",
+    "noMatches": "No matches",
+    "completed": "Completed"
+  }
 }

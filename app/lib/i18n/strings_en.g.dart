@@ -587,6 +587,8 @@ class Translations$views$en {
 
 	/// en: 'Not completed'
 	String get openTask => 'Not completed';
+
+	late final Translations$views$search$en search = Translations$views$search$en.internal(_root);
 }
 
 // Path: errors.reason
@@ -689,6 +691,33 @@ class Translations$tasks$handover$en {
 
 	/// en: 'Its stage is “{stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled'
 	String inStage({required Object stage}) => 'Its stage is “${stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled';
+}
+
+// Path: views.search
+class Translations$views$search$en {
+	Translations$views$search$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Search'
+	String get action => 'Search';
+
+	/// en: 'Search tasks and projects'
+	String get hint => 'Search tasks and projects';
+
+	/// en: 'Search tasks in this project'
+	String get hintProject => 'Search tasks in this project';
+
+	/// en: 'Clear'
+	String get clear => 'Clear';
+
+	/// en: 'No matches'
+	String get noMatches => 'No matches';
+
+	/// en: 'Completed'
+	String get completed => 'Completed';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -879,6 +908,12 @@ extension on Translations {
 			'views.offline' => 'Offline: showing the last data',
 			'views.completedTask' => 'Completed',
 			'views.openTask' => 'Not completed',
+			'views.search.action' => 'Search',
+			'views.search.hint' => 'Search tasks and projects',
+			'views.search.hintProject' => 'Search tasks in this project',
+			'views.search.clear' => 'Clear',
+			'views.search.noMatches' => 'No matches',
+			'views.search.completed' => 'Completed',
 			_ => null,
 		};
 	}

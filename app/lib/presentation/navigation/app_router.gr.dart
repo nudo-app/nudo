@@ -209,6 +209,55 @@ class ProjectRouteArgs {
 }
 
 /// generated route for
+/// [SearchPage]
+class SearchRoute extends PageRouteInfo<SearchRouteArgs> {
+  SearchRoute({Key? key, String? projectId, List<PageRouteInfo>? children})
+    : super(
+        SearchRoute.name,
+        args: SearchRouteArgs(key: key, projectId: projectId),
+        rawQueryParams: {'projectId': projectId},
+        initialChildren: children,
+      );
+
+  static const String name = 'SearchRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final queryParams = data.queryParams;
+      final args = data.argsAs<SearchRouteArgs>(
+        orElse: () =>
+            SearchRouteArgs(projectId: queryParams.optString('projectId')),
+      );
+      return SearchPage(key: args.key, projectId: args.projectId);
+    },
+  );
+}
+
+class SearchRouteArgs {
+  const SearchRouteArgs({this.key, this.projectId});
+
+  final Key? key;
+
+  final String? projectId;
+
+  @override
+  String toString() {
+    return 'SearchRouteArgs{key: $key, projectId: $projectId}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! SearchRouteArgs) return false;
+    return key == other.key && projectId == other.projectId;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ projectId.hashCode;
+}
+
+/// generated route for
 /// [TaskDetailPage]
 class TaskDetailRoute extends PageRouteInfo<TaskDetailRouteArgs> {
   TaskDetailRoute({
