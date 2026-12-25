@@ -10,11 +10,11 @@ import 'package:nudo/presentation/features/tasks/labels/label_sheet.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo_api/nudo_api.dart';
 
-/// The field that adds a task as you type its title, in the sheet a view's add button opens. Where the task
-/// goes depends on the view, as in the TUI: in a project, to [project]; in Today
-/// ([dueToday]), to the inbox and due today on the device's calendar; in the global view
-/// (neither), to the inbox. With [parent], it adds subtasks of that task, in [project] and
-/// with no date unless a chip picks one.
+/// The field that adds a task as you type its title, in the sheet a view's add button opens.
+/// Where the task goes depends on the view, as in the TUI: in a project, to [project]; in
+/// Today ([dueToday]), to the inbox and due today on the device's calendar; in the global
+/// view (neither), to the inbox. With [parent], it adds subtasks of that task, in [project]
+/// and with no date unless a chip picks one.
 ///
 /// Confirming sends it and waits for the server: the field empties at once, stays editable and
 /// keeps the focus (so the keyboard never drops), and a second confirmation is ignored until
@@ -139,8 +139,8 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
       if (mounted && listEquals(_labels, labels)) setState(() => _labels = []);
     } on Object catch (error) {
       // Text typed while it was on its way is never overwritten: the failed title is then
-      // offered back under the field, with its `@date`. The date and the labels were not reset, so they are still
-      // chosen.
+      // offered back under the field, with its `@date`. The date and the labels were not
+      // reset, so they are still chosen.
       if (!mounted) return;
       final empty = _controller.text.isEmpty;
       if (empty) _controller.text = text;
