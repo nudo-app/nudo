@@ -172,10 +172,14 @@ pub const SHORT_ID_LEN: usize = 6;
 /// Shortest ID fragment accepted when looking a task up.
 pub const MIN_ID_FRAGMENT_LEN: usize = 4;
 
-/// Whether `fragment`, already trimmed and lowercased, can be part of an ID: at least
-/// [`MIN_ID_FRAGMENT_LEN`] characters, all hex digits or `-`.
+/// Longest ID fragment: a whole UUID with its hyphens.
+const MAX_ID_FRAGMENT_LEN: usize = 36;
+
+/// Whether `fragment`, already trimmed and lowercased, can be part of an ID: from
+/// [`MIN_ID_FRAGMENT_LEN`] to 36 characters (a whole UUID), all hex digits or `-`.
 pub fn is_id_fragment(fragment: &str) -> bool {
-    fragment.len() >= MIN_ID_FRAGMENT_LEN && fragment.chars().all(is_id_char)
+    (MIN_ID_FRAGMENT_LEN..=MAX_ID_FRAGMENT_LEN).contains(&fragment.len())
+        && fragment.chars().all(is_id_char)
 }
 
 /// Whether `c`, lowercased, can be part of an ID: a hex digit or `-`.
@@ -673,6 +677,17 @@ mod tests {
 
     fn at(text: &str) -> DateTime<Utc> {
         DateTime::parse_from_rfc3339(text).unwrap().to_utc()
+    }
+
+    #[test]
+    fn id_fragment_is_no_longer_than_an_id() {
+        let uuid = Uuid::now_v7().to_string();
+        assert_eq!(uuid.len(), 36);
+
+        assert!(!is_id_fragment("abc"));
+        assert!(is_id_fragment("abcd"));
+        assert!(is_id_fragment(&uuid));
+        assert!(!is_id_fragment(&format!("{uuid}a")));
     }
 
     #[test]
