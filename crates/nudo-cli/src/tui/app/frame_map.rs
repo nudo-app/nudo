@@ -121,14 +121,8 @@ impl App {
             Modal::None => true,
             modal => modal.typed_in_place() && !self.dashboard.is_open(),
         };
-        let map = &self.frame_map;
-        let on_pill =
-            (map.details.iter()).any(|d| d.labels.iter().any(|(area, _)| area.contains(at)));
-        let on_send = map.details.iter().any(|d| {
-            (d.buttons.iter())
-                .any(|(area, b)| matches!(b, DetailButton::SendAnswer(_)) && area.contains(at))
-        });
-        event.kind == MouseEventKind::Down(MouseButton::Left) && open && (on_pill || on_send)
+        let press = event.kind == MouseEventKind::Down(MouseButton::Left);
+        press && open && self.frame_map.writes_at(at)
     }
 }
 
@@ -217,6 +211,18 @@ pub struct DraftDrawn {
 }
 
 impl FrameMap {
+    /// Whether a press on `at` writes: on a label's pill, which takes it off, or on the
+    /// send button of a question, which answers it.
+    pub(super) fn writes_at(&self, at: Position) -> bool {
+        let on_pill =
+            (self.details.iter()).any(|d| d.labels.iter().any(|(area, _)| area.contains(at)));
+        let on_send = self.details.iter().any(|d| {
+            (d.buttons.iter())
+                .any(|(area, b)| matches!(b, DetailButton::SendAnswer(_)) && area.contains(at))
+        });
+        on_pill || on_send
+    }
+
     /// Whether there is room for a task beside the list once the keys are there: a sidebar
     /// shown only because it has them goes as they leave.
     pub fn beside_once_on_the_list(&self) -> bool {

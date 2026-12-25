@@ -61,7 +61,9 @@ impl App {
 
     /// The frame of the last press, for a second click on its cell at `now`, when letting
     /// go changed the columns or their widths: it goes back on screen, scrolled as it was, so that the two
-    /// clicks are on the same thing, as on a still screen.
+    /// clicks are on the same thing, as on a still screen. Not when that writes: whether a
+    /// click waits for the writes before it is decided on the frame on screen
+    /// ([`App::mouse_may_write`]).
     pub(in crate::tui) fn replayed_press(
         &mut self,
         at: Position,
@@ -69,7 +71,8 @@ impl App {
     ) -> Option<FrameMap> {
         let press = self.pointer.last.take()?;
         let soon = now.saturating_duration_since(press.when) < DOUBLE_CLICK;
-        if !soon || press.at != at || press.map.columns == self.frame_map.columns {
+        let same = press.map.columns == self.frame_map.columns;
+        if !soon || press.at != at || same || press.map.writes_at(at) {
             return None;
         }
         self.drawn((*press.map).clone());

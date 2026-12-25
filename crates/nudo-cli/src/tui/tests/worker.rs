@@ -2708,6 +2708,31 @@ fn a_click_on_a_pill_waits_for_a_key_s_write() {
     );
 }
 
+/// The first click takes a label off and lets go of a sidebar shown by the focus, so the
+/// pill leaves the cell: the second one does not act on where it was.
+#[test]
+fn a_second_click_where_a_pill_was_takes_no_other_label_off() {
+    let (mut s, id, _) = labelled_session();
+    s.app.set_sidebar(false);
+    render(&mut s.app, 200, 24);
+    for _ in 0..2 {
+        s.press(KeyCode::Left);
+        render(&mut s.app, 200, 24);
+    }
+    let pill = s.app.frame_map().detail().unwrap().labels[0].0;
+    let (now, later) = (Instant::now(), Duration::from_millis(150));
+    for now in [now, now + later] {
+        for kind in [MouseEventKind::Down, MouseEventKind::Up] {
+            let event = mouse(kind(MouseButton::Left), (pill.x, pill.y));
+            (s.queue).push(Msg::Mouse(event, now), &s.worker, &s.app);
+            s.drain();
+            render(&mut s.app, 200, 24);
+        }
+    }
+    s.pump();
+    assert_eq!(s.labels_of(id), ["ui"]);
+}
+
 /// Only a press on a pill may write: not one elsewhere, not a drag, and not while
 /// something is open over the panels.
 #[test]
