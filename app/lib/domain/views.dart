@@ -3,7 +3,7 @@ import 'package:nudo/domain/task_tree.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo_api/nudo_api.dart';
 
-/// The sections a list of tasks is split into, in the order they are shown.
+/// The sections by state and date, in the order they are shown.
 enum SectionKind {
   overdue,
   today,
@@ -16,17 +16,70 @@ enum SectionKind {
   bool get completed => this == completedToday || this == completedYesterday;
 }
 
+/// What a section of a list holds: what tells it apart from the others of its view.
 @immutable
-class TaskSection {
-  const TaskSection(this.kind, this.rows);
+sealed class SectionKey {
+  const SectionKey();
+
+  /// A stable name, unique among the sections of a view.
+  String get name;
+
+  /// Whether the section holds completed tasks.
+  bool get completed => false;
+}
+
+/// The section of a [SectionKind].
+final class KindSection extends SectionKey {
+  const KindSection(this.kind);
 
   final SectionKind kind;
+
+  @override
+  String get name => kind.name;
+
+  @override
+  bool get completed => kind.completed;
+
+  @override
+  bool operator ==(Object other) => other is KindSection && other.kind == kind;
+
+  @override
+  int get hashCode => Object.hash(KindSection, kind);
+
+  @override
+  String toString() => 'KindSection($name)';
+}
+
+/// The open tasks due on [day].
+final class DaySection extends SectionKey {
+  const DaySection(this.day);
+
+  final LocalDate day;
+
+  @override
+  String get name => 'day-$day';
+
+  @override
+  bool operator ==(Object other) => other is DaySection && other.day == day;
+
+  @override
+  int get hashCode => Object.hash(DaySection, day);
+
+  @override
+  String toString() => 'DaySection($day)';
+}
+
+@immutable
+class TaskSection {
+  const TaskSection(this.key, this.rows);
+
+  final SectionKey key;
   final List<TaskRow> rows;
 }
 
 /// Today: the open tasks due today or before, as Overdue and Today, then what was completed
 /// today and yesterday. [today] is the device's, never the server's.
-List<TaskSection> todayView(TasksData data, LocalDate today) => _sections(
+List<TaskSection> todayView(TasksData data, LocalDate today) => _kindSections(
   data.tasks,
   today,
   (task) => task.dueDate != null && task.dueDate!.compareTo(today) <= 0,
@@ -35,11 +88,20 @@ List<TaskSection> todayView(TasksData data, LocalDate today) => _sections(
 /// A project: its open tasks by date (Overdue, Today, Upcoming, No date), then what was
 /// completed today and yesterday.
 List<TaskSection> projectView(TasksData data, ProjectId project, LocalDate today) =>
-    _sections(data.tasks.where((task) => task.projectId == project), today, (_) => true);
+    _kindSections(data.tasks.where((task) => task.projectId == project), today, (_) => true);
 
 /// Every task of every project, split like a project.
 List<TaskSection> allView(TasksData data, LocalDate today) =>
-    _sections(data.tasks, today, (_) => true);
+    _kindSections(data.tasks, today, (_) => true);
+
+/// Upcoming: the open tasks of every project due after today, one section per day. It has no
+/// completed ones.
+List<TaskSection> upcomingView(TasksData data, LocalDate today) =>
+    _sections(data.tasks, today, (task) {
+      final due = task.dueDate;
+      if (task.completedAt != null || due == null || due.compareTo(today) <= 0) return null;
+      return DaySection(due);
+    }, (keys) => keys.whereType<DaySection>().toList()..sort((a, b) => a.day.compareTo(b.day)));
 
 /// The counters of Today: every open task due today or before, subtasks included (like the
 /// TUI and the server counters of the projects), and how many of them are overdue.
@@ -57,43 +119,64 @@ List<TaskSection> allView(TasksData data, LocalDate today) =>
   return (open: open, overdue: overdue);
 }
 
-/// A task has a row of its own when it fits the view and none of its loaded ancestors does.
-/// Under a row goes its whole loaded subtree, whether its tasks fit or not.
-List<TaskSection> _sections(
+/// The counter of Upcoming: every open task due after today, subtasks included.
+int upcomingCount(TasksData data, LocalDate today) => data.tasks.where((task) {
+  final due = task.dueDate;
+  return task.completedAt == null && due != null && due.compareTo(today) > 0;
+}).length;
+
+/// The sections by kind: the open tasks that [includeOpen] takes, by date, and what was
+/// completed today and yesterday.
+List<TaskSection> _kindSections(
   Iterable<Task> tasks,
   LocalDate today,
   bool Function(Task open) includeOpen,
+) {
+  final yesterday = LocalDate.fromDateTime(DateTime(today.year, today.month, today.day - 1));
+  return _sections(tasks, today, (task) {
+    final kind = task.completedAt == null
+        ? (includeOpen(task) ? _openKind(task, today) : null)
+        : _completedKind(task, today, yesterday);
+    return kind == null ? null : KindSection(kind);
+  }, (_) => SectionKind.values.map(KindSection.new));
+}
+
+/// A task has a row of its own when it fits the view and none of its loaded ancestors does.
+/// Under a row goes its whole loaded subtree, whether its tasks fit or not.
+/// [keyOf] says the section a task fits in, if any, and [inOrder] the order of the sections,
+/// given those that have rows.
+List<TaskSection> _sections(
+  Iterable<Task> tasks,
+  LocalDate today,
+  SectionKey? Function(Task task) keyOf,
+  Iterable<SectionKey> Function(Iterable<SectionKey> present) inOrder,
 ) {
   final all = tasks.toList();
   final byId = {for (final task in all) task.id: task};
   final children = childrenByParent(all);
 
-  final yesterday = LocalDate.fromDateTime(DateTime(today.year, today.month, today.day - 1));
-  SectionKind? kindOf(Task task) => task.completedAt == null
-      ? (includeOpen(task) ? _openKind(task, today) : null)
-      : _completedKind(task, today, yesterday);
   bool underOneThatFits(Task task) {
     final seen = {task.id};
     var parent = byId[task.parentId];
     while (parent != null && seen.add(parent.id)) {
-      if (kindOf(parent) != null) return true;
+      if (keyOf(parent) != null) return true;
       parent = byId[parent.parentId];
     }
     return false;
   }
 
-  final buckets = {for (final kind in SectionKind.values) kind: <(int, Task)>[]};
+  final buckets = <SectionKey, List<(int, Task)>>{};
   for (var i = 0; i < all.length; i++) {
     final task = all[i];
-    final kind = kindOf(task);
-    if (kind != null && !underOneThatFits(task)) buckets[kind]!.add((i, task));
+    final key = keyOf(task);
+    if (key != null && !underOneThatFits(task)) (buckets[key] ??= []).add((i, task));
   }
 
   return [
-    for (final MapEntry(:key, :value) in buckets.entries)
-      if (value.isNotEmpty)
+    for (final key in inOrder(buckets.keys))
+      if (buckets[key] case final bucket?)
         TaskSection(key, [
-          for (final (_, task) in value..sort(_orderOf(key))) taskRow(task, children, today),
+          for (final (_, task) in bucket..sort(_orderOf(key))) taskRow(task, children, today),
         ]),
   ];
 }
@@ -118,16 +201,16 @@ SectionKind? _completedKind(Task task, LocalDate today, LocalDate yesterday) {
 /// The order of the tasks of a section, as the TUI has it. Open tasks keep the server order
 /// (the index in the reload, which the reorders set), except that Overdue and Upcoming go by
 /// due date, the earliest first, and No date reverses it: the newest task, which the server
-/// puts last, comes first. Completed tasks go the most recent first. `List.sort` is not
-/// stable, so the index breaks every tie.
-int Function((int, Task), (int, Task)) _orderOf(SectionKind kind) => switch (kind) {
-  SectionKind.overdue || SectionKind.upcoming => (a, b) {
+/// puts last, comes first. Completed tasks go the most recent first, and a day keeps the
+/// server order. `List.sort` is not stable, so the index breaks every tie.
+int Function((int, Task), (int, Task)) _orderOf(SectionKey key) => switch (key) {
+  KindSection(kind: SectionKind.overdue || SectionKind.upcoming) => (a, b) {
     final byDate = a.$2.dueDate!.compareTo(b.$2.dueDate!);
     return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
   },
-  SectionKind.today => (a, b) => a.$1.compareTo(b.$1),
-  SectionKind.noDate => (a, b) => b.$1.compareTo(a.$1),
-  SectionKind.completedToday || SectionKind.completedYesterday => (a, b) {
+  KindSection(kind: SectionKind.today) || DaySection() => (a, b) => a.$1.compareTo(b.$1),
+  KindSection(kind: SectionKind.noDate) => (a, b) => b.$1.compareTo(a.$1),
+  KindSection(kind: SectionKind.completedToday || SectionKind.completedYesterday) => (a, b) {
     final byCompletion = b.$2.completedAt!.compareTo(a.$2.completedAt!);
     return byCompletion != 0 ? byCompletion : a.$1.compareTo(b.$1);
   },

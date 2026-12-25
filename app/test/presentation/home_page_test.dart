@@ -6,6 +6,7 @@ import 'package:nudo/presentation/features/home/home_page.dart';
 import 'package:nudo/presentation/features/tasks/all_page.dart';
 import 'package:nudo/presentation/features/tasks/project_page.dart';
 import 'package:nudo/presentation/features/tasks/today_page.dart';
+import 'package:nudo/presentation/features/tasks/upcoming_page.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
 
@@ -21,7 +22,9 @@ void main() {
     expect($(BackButton), findsOneWidget);
   });
 
-  patrolWidgetTest('the home lists Today, All and the projects in the server order', ($) async {
+  patrolWidgetTest('the home lists Today, Upcoming, All and the projects in the server order', (
+    $,
+  ) async {
     final harness = AppHarness(
       projects: [
         aProject('inbox', kind: ProjectKind.inbox, open: 2),
@@ -32,6 +35,7 @@ void main() {
         aTask('a', project: 'inbox', due: const LocalDate(2026, 11, 28)),
         aTask('b', project: 'zeta', due: const LocalDate(2026, 11, 20)),
         aTask('c', project: 'alpha'),
+        aTask('n', project: 'alpha', due: const LocalDate(2026, 11, 29)),
         aTask('s', project: 'alpha', parent: 'c', due: const LocalDate(2026, 11, 20)),
       ],
     );
@@ -49,6 +53,8 @@ void main() {
       'Today',
       '2', // overdue of Today, in red: a task and a subtask
       '3', // open tasks of Today, subtasks included
+      'Upcoming',
+      '1',
       'All',
       '8',
       'Inbox',
@@ -124,6 +130,21 @@ void main() {
 
       await $(BackButton).tap();
       expect($(HomePage), findsOneWidget);
+    });
+
+    patrolWidgetTest('Upcoming is saved, and it starts on it', ($) async {
+      final harness = AppHarness(projects: projects);
+      await harness.pump($);
+      await $(BackButton).tap();
+
+      await $('Upcoming').tap();
+      expect($(UpcomingPage), findsOneWidget);
+      expect(harness.storage.view, const UpcomingView());
+
+      // A new app, as after closing it.
+      await $.pumpWidget(const SizedBox());
+      await AppHarness(projects: projects, lastView: const UpcomingView()).pump($);
+      expect($(UpcomingPage), findsOneWidget);
     });
 
     patrolWidgetTest('it starts on a project', ($) async {

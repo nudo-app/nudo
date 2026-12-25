@@ -1,6 +1,7 @@
 {
   "lists": "Lists",
   "all": "All",
+  "upcoming": "Upcoming",
   "sectionOverdue": "Overdue",
   "sectionToday": "Today",
   "sectionUpcoming": "Upcoming",
@@ -10,6 +11,7 @@
   "emptyToday": "Nothing for today",
   "emptyProject": "No tasks here",
   "emptyAll": "No tasks yet",
+  "emptyUpcoming": "Nothing upcoming",
   "retry": "Try again",
   "offline": "Offline: showing the last data",
   "completedTask": "Completed",

@@ -9,6 +9,7 @@ import 'package:nudo/presentation/features/tasks/all_page.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_page.dart';
 import 'package:nudo/presentation/features/tasks/project_page.dart';
 import 'package:nudo/presentation/features/tasks/today_page.dart';
+import 'package:nudo/presentation/features/tasks/upcoming_page.dart';
 import 'package:nudo/presentation/features/users/invite_page.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -21,6 +22,7 @@ class AppRouter extends RootStackRouter {
   List<AutoRoute> get routes => [
     AutoRoute(page: HomeRoute.page, path: '/', initial: true),
     AutoRoute(page: TodayRoute.page, path: '/today'), // i18n-ignore: a route path, not text
+    AutoRoute(page: UpcomingRoute.page, path: '/upcoming'), // i18n-ignore: a route path, not text
     AutoRoute(page: AllRoute.page, path: '/all'), // i18n-ignore: a route path, not text
     AutoRoute(
       page: ProjectRoute.page,
@@ -42,6 +44,7 @@ class AppRouter extends RootStackRouter {
 /// The route that shows [view]; Today when there is none.
 PageRouteInfo routeFor(LastView? view) => switch (view) {
   AllView() => const AllRoute(),
+  UpcomingView() => const UpcomingRoute(),
   ProjectView(:final project) => ProjectRoute(projectId: project.value),
   TodayView() || null => const TodayRoute(),
 };

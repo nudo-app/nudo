@@ -18,7 +18,7 @@ import 'package:nudo/presentation/widgets/view_frame.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart';
 
-/// The list of lists: Today, All and the projects in the server order (the inbox first),
+/// The list of lists: Today, Upcoming, All and the projects in the server order (the inbox first),
 /// each with its counter, and the overdue ones in red. Invitations to a project come first.
 @RoutePage()
 class HomePage extends ConsumerWidget {
@@ -77,6 +77,13 @@ class HomePage extends ConsumerWidget {
               open: todayTotals.open,
               overdue: todayTotals.overdue,
               onTap: () => open(const TodayView()),
+            ),
+            _ListTile(
+              key: const Key('list-upcoming'),
+              icon: Icons.event_outlined,
+              title: t.views.upcoming,
+              open: upcomingCount(data, today),
+              onTap: () => open(const UpcomingView()),
             ),
             _ListTile(
               key: const Key('list-all'),
