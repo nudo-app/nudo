@@ -351,3 +351,105 @@ fn a_new_width_between_two_clicks_brings_no_old_frame_back() {
     f.app.handle_mouse(again, later);
     assert_eq!(f.app.frame_map().columns.width, 160);
 }
+
+fn wheel_down(f: &mut Fixture, at: (u16, u16), notches: usize) {
+    for _ in 0..notches {
+        event(f, MouseEventKind::ScrollDown, at, Instant::now());
+    }
+}
+
+/// Where the list scrolled to, how, and whether the selected row is on screen.
+fn list_place(f: &Fixture) -> (usize, bool, bool) {
+    let scroll = f.app.scroll();
+    let selected = Some(f.app.list().selected());
+    let lines = &f.app.frame_map().list.as_ref().unwrap().rows.lines;
+    let seen = lines.contains(&selected);
+    (scroll.list, scroll.list_free, seen)
+}
+
+#[test]
+fn a_double_click_on_a_view_brings_no_old_list_scroll_back() {
+    let mut f = Fixture::standard().with_size(200, 30).build();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.extend((0..90).map(|n| task(&format!("filler {n:02}"), f.nudo, None, None)));
+    set_tasks(&mut f.app, tasks);
+    f.screen();
+    let list = f.app.frame_map().list.as_ref().unwrap().rows.area;
+    wheel_down(&mut f, (list.x + 2, list.y + 2), 12);
+    let screen = f.screen();
+    let row = spot_in(&screen, "filler", list.x..list.right());
+    click_and_release(&mut f, row, Instant::now());
+    let screen = f.screen();
+    let all = spot_in(&screen, "All", 0..32);
+    double(&mut f, all);
+    assert_eq!(list_place(&f), (0, false, true));
+}
+
+/// `release` and `docs` open, its notes linking to a task off their way, and the list
+/// scrolled by the wheel; with where the link is.
+fn linking_notes() -> (Fixture, (u16, u16)) {
+    let (mut f, ids) = nested(TREE);
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.extend((0..90).map(|n| task(&format!("filler {n:02}"), f.nudo, None, None)));
+    let far = ids["other root"].to_string();
+    let docs = tasks.iter_mut().find(|t| t.id == ids["docs"]).unwrap();
+    docs.notes_md = format!("see {}", &far[far.len() - 6..]);
+    set_tasks(&mut f.app, tasks);
+    f.app.set_sidebar(false);
+    f.resize(220, 40);
+    select(&mut f.app, ids["release"]);
+    press(&mut f, KeyCode::Right);
+    f.app.highlight_subtask(Some(ids["docs"]));
+    press(&mut f, KeyCode::Right);
+    let list = f.app.frame_map().list.as_ref().unwrap().rows.area;
+    wheel_down(&mut f, (list.x + 2, list.y + 2), 1);
+    let map = f.app.frame_map();
+    let text = map.text_of(ids["docs"]).expect("the panel of docs");
+    let to = LinkTo::Task(ids["other root"]);
+    let piece = text
+        .links
+        .iter()
+        .find(|l| l.to == to)
+        .expect("a link")
+        .first();
+    let x = text.inner.x + u16::try_from(piece.from).unwrap();
+    let y = text.inner.y + u16::try_from(piece.row).unwrap();
+    (f, (x, y))
+}
+
+#[test]
+fn a_double_click_on_a_link_off_the_way_brings_no_old_list_scroll_back() {
+    let (mut once, at) = linking_notes();
+    click_and_release(&mut once, at, Instant::now());
+    let (mut twice, at) = linking_notes();
+    double(&mut twice, at);
+    assert!(list_place(&once).2, "the task followed to is in sight");
+    assert_eq!(list_place(&twice), list_place(&once));
+}
+
+/// The titles wrap once a task opens beside the list, which then scrolls to keep the row
+/// clicked in sight: the second click is still on it.
+#[test]
+fn a_double_click_on_a_row_of_a_scrolled_list_stays_on_it() {
+    let scrolled = || {
+        let mut f = Fixture::standard().with_size(200, 30).build();
+        let mut tasks = f.app.data().tasks().to_vec();
+        let long = "word ".repeat(30);
+        tasks.extend((0..90).map(|n| task(&format!("filler {n:02} {long}"), f.nudo, None, None)));
+        set_tasks(&mut f.app, tasks);
+        f.screen();
+        let list = f.app.frame_map().list.as_ref().unwrap().rows.area;
+        wheel_down(&mut f, (list.x + 2, list.y + 2), 5);
+        f.screen();
+        let rows = &f.app.frame_map().list.as_ref().unwrap().rows;
+        let low = (rows.lines.iter()).rposition(Option::is_some).unwrap();
+        let at = (list.x + 6, list.y + u16::try_from(low).unwrap());
+        (f, at)
+    };
+    let (mut once, at) = scrolled();
+    click_and_release(&mut once, at, Instant::now());
+    let (mut twice, at) = scrolled();
+    double(&mut twice, at);
+    assert_eq!(twice.app.list().selected(), once.app.list().selected());
+    assert_eq!(list_place(&twice), list_place(&once));
+}

@@ -6,11 +6,11 @@ use std::time::Instant;
 
 use ratatui::layout::Position;
 
-use super::App;
 use super::columns::Columns;
-use super::frame_map::FrameMap;
+use super::frame_map::{FrameMap, ScrollPanel};
 use super::list::DOUBLE_CLICK;
 use super::scrolling::ScrollDrag;
+use super::{App, View};
 
 #[derive(Default)]
 pub(super) struct Pointer {
@@ -20,19 +20,25 @@ pub(super) struct Pointer {
     last: Option<Press>,
 }
 
-/// A press: its cell, when it came and the frame it was made on, which has the columns
-/// and how far each panel was scrolled.
+/// A press: its cell, when it came, the view the list showed and the frame it was made
+/// on, which has the columns and how far each panel was scrolled.
 struct Press {
     at: Position,
     when: Instant,
+    view: View,
     map: Box<FrameMap>,
 }
 
 impl App {
     /// Keeps the columns of `map` while the button pressed at `at` is down.
     pub(in crate::tui) fn hold_columns(&mut self, at: Position, when: Instant, map: FrameMap) {
-        let map = Box::new(map);
-        self.pointer.held = Some(Press { at, when, map });
+        let (view, map) = (self.list.view(), Box::new(map));
+        self.pointer.held = Some(Press {
+            at,
+            when,
+            view,
+            map,
+        });
     }
 
     /// The columns the button down keeps.
@@ -61,10 +67,10 @@ impl App {
     }
 
     /// The frame of the last press, for a second click on its cell at `now`, when letting
-    /// go changed the columns or their widths: it goes back on screen, scrolled as it was,
-    /// so that the two clicks are on the same thing, as on a still screen. Not when that
-    /// writes: whether a click waits for the writes before it is decided on the frame on
-    /// screen ([`App::mouse_may_write`]).
+    /// go changed the columns or their widths: it goes back on screen, the panel pressed
+    /// scrolled as it was, so that the two clicks are on the same thing. Not when that panel
+    /// now shows something else, nor when the click writes: whether it waits for the writes
+    /// before it is decided on the frame on screen ([`App::mouse_may_write`]).
     pub(in crate::tui) fn replayed_press(
         &mut self,
         at: Position,
@@ -76,7 +82,31 @@ impl App {
         if !soon || press.at != at || same || press.map.writes_at(at) {
             return None;
         }
-        self.drawn((*press.map).clone());
+        self.scroll_back(&press)?;
+        self.frame_map = (*press.map).clone();
         Some(*press.map)
+    }
+
+    /// Scrolls the panel of `press` as it was then, if it still shows the same: the list
+    /// its view, a detail a task on the way.
+    fn scroll_back(&mut self, press: &Press) -> Option<()> {
+        match press.map.panel_at(press.at)? {
+            ScrollPanel::Sidebar => self.scroll.sidebar = press.map.scroll.sidebar,
+            ScrollPanel::List => {
+                if self.list.view() != press.view {
+                    return None;
+                }
+                self.scroll.list = press.map.scroll.list;
+                self.scroll.list_free = press.map.scroll.list_free;
+            }
+            ScrollPanel::Detail(task) => {
+                self.detail.path().find(|id| *id == task)?;
+                let drawn = press.map.details.iter().find(|d| d.task == task)?;
+                self.detail.settle(task, drawn.scroll, drawn.anchor);
+            }
+            // With a popup open a press is the popup's, and is not held.
+            ScrollPanel::Popup => return None,
+        }
+        Some(())
     }
 }

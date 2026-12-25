@@ -211,6 +211,21 @@ pub struct DraftDrawn {
 }
 
 impl FrameMap {
+    /// The panel at `at`, by its scrollbar or by what it drew.
+    pub(super) fn panel_at(&self, at: Position) -> Option<ScrollPanel> {
+        if let Some(bar) = self.scrollbar_at(at) {
+            return Some(bar.panel);
+        }
+        if self.sidebar.as_ref().is_some_and(|s| s.area.contains(at)) {
+            return Some(ScrollPanel::Sidebar);
+        }
+        if self.list.as_ref().is_some_and(|l| l.rows.area.contains(at)) {
+            return Some(ScrollPanel::List);
+        }
+        let detail = self.details.iter().find(|d| d.area.contains(at))?;
+        Some(ScrollPanel::Detail(detail.task))
+    }
+
     /// Whether a press on `at` writes: on a label's pill, which takes it off, or on the
     /// send button of a question, which answers it.
     pub(super) fn writes_at(&self, at: Position) -> bool {
