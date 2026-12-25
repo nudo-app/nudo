@@ -304,6 +304,45 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
       contextMenuBuilder: (context, editableTextState) =>
           AdaptiveTextSelectionToolbar.editableText(editableTextState: editableTextState),
       onTapLink: (text, href, title) => _open(context, href),
+      // Never loaded on its own: in a shared project the address is what another member
+      // wrote, and fetching it tells that server who reads the task, when and from where.
+      imageBuilder: (uri, title, alt) => _ImageLink(
+        text: alt == null || alt.isEmpty ? '$uri' : alt,
+        onTap: () => _open(context, '$uri'),
+      ),
+    );
+  }
+}
+
+/// An image of the notes: its text, which opens it in the browser.
+class _ImageLink extends StatelessWidget {
+  const _ImageLink({required this.text, required this.onTap});
+
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return Semantics(
+      link: true,
+      child: InkWell(
+        key: const Key('notes-image'),
+        onTap: onTap,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.image_outlined, size: 18, color: color),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                text,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

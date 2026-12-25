@@ -222,6 +222,16 @@ void main() {
     expect(sentPatch(harness).title, 'Saved on leaving');
   });
 
+  patrolWidgetTest('an image of the notes is a link and is not loaded', ($) async {
+    await open($, setup(stored: '![a map](https://x.org/a.png)\n\n![](file:///etc/hosts)'));
+
+    expect(find.byType(Image), findsNothing);
+    expect($('file:///etc/hosts'), findsOneWidget);
+    expect(opened, isEmpty);
+    await $('a map').tap();
+    expect(opened, [Uri.parse('https://x.org/a.png')]);
+  });
+
   patrolWidgetTest('a link that cannot be opened shows a notice', ($) async {
     final harness = AppHarness(
       projects: [aProject('inbox', kind: ProjectKind.inbox)],
