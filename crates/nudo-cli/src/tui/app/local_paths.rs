@@ -96,7 +96,11 @@ fn task_paths(task: &Task) -> Vec<String> {
 
 /// The address of the file or directory `path` names, if it exists. A relative path is
 /// relative to `dir`, the project's directory on this machine; with none, it names nothing.
+/// A path that names another machine names nothing either, and the disk is not asked.
 fn resolve(path: &str, dir: Option<&Path>) -> Option<OpenUrl> {
+    if names_a_server(path) {
+        return None;
+    }
     let full = if path.starts_with('~') {
         nudo_core::config::expand_tilde(path)
     } else if Path::new(path).is_absolute() {
@@ -105,6 +109,19 @@ fn resolve(path: &str, dir: Option<&Path>) -> Option<OpenUrl> {
         dir?.join(path)
     };
     links::file_url(&full.canonicalize().ok()?)
+}
+
+/// Whether `path`, as written, names a server: it starts with two separators, of either
+/// kind, as written or once a leading `~` is taken off, since what is left then replaces
+/// the home directory. Such paths are linked on no system.
+fn names_a_server(path: &str) -> bool {
+    const SEPARATORS: [char; 2] = ['/', '\\'];
+    let rest = match path.strip_prefix('~') {
+        Some(rest) => rest.strip_prefix(SEPARATORS).unwrap_or(rest),
+        None => path,
+    };
+    rest.strip_prefix(SEPARATORS)
+        .is_some_and(|rest| rest.starts_with(SEPARATORS))
 }
 
 #[cfg(test)]
@@ -132,6 +149,35 @@ mod tests {
         assert!(resolve("src/a b.rs", None).is_none(), "no directory");
         let absolute = dir.join("src");
         assert!(resolve(absolute.to_str().unwrap(), None).is_some());
+    }
+
+    #[test]
+    fn a_path_that_starts_with_two_separators_names_a_server() {
+        let servers = [
+            "//s/r/x",
+            r"\\s\r/x",
+            r"/\s/r",
+            r"\/s/r",
+            "//?/UNC/s/r",
+            "//./x",
+            "~///s/r",
+            r"~/\\s\r/x",
+        ];
+        for path in servers {
+            assert!(names_a_server(path), "{path}");
+        }
+        for path in ["/etc/hosts", "~/a", "~", "./a", "src//a", "C:/a", "~//a"] {
+            assert!(!names_a_server(path), "{path}");
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_path_that_starts_with_two_separators_is_not_looked_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().canonicalize().unwrap().join("a.txt");
+        std::fs::write(&path, "").unwrap();
+        assert!(resolve(&format!("/{}", path.display()), None).is_none());
     }
 
     /// An app on a project at `dir`, with the task `t` open and these notes.
