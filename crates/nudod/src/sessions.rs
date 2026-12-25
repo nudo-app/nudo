@@ -121,9 +121,16 @@ impl AppState {
     /// Revokes the session of `user` that `reference`, a full ID or a fragment of one, names,
     /// and ends its `/events` streams. A session of someone else is not found. Revoking one that already was is not an error. The
     /// session's id goes out while the store is still locked, so a stream that opens
-    /// concurrently either sees the revocation in the store or hears of it.
-    pub(crate) async fn revoke_device(&self, user: Uuid, reference: &str) -> Result<(), ApiError> {
+    /// concurrently either sees the revocation in the store or hears of it. `device` is the
+    /// one that asks ([`AppState::check_live`]).
+    pub(crate) async fn revoke_device(
+        &self,
+        user: Uuid,
+        device: Option<Uuid>,
+        reference: &str,
+    ) -> Result<(), ApiError> {
         self.write_unannounced(|store| {
+            self.check_live(store, device)?;
             let session = store.find_session_of(user, reference)?;
             if store.revoke_session(session.id)? {
                 self.sessions_revoked(store, &[session.id])?;
@@ -173,6 +180,25 @@ impl AppState {
             .await
             .session(id)?
             .is_none_or(|s| s.is_revoked()))
+    }
+
+    /// Fails with 401 `session_revoked` if the session `device` was revoked since its request
+    /// was let in: a request is authenticated by its headers, and its body may end much
+    /// later. A write calls it with the locked store, before it changes anything. `None` is a
+    /// request let in without a session, in open mode: 401 `unauthorized` if the server has
+    /// started to require one since.
+    pub(crate) fn check_live(&self, store: &Store, device: Option<Uuid>) -> Result<(), ApiError> {
+        let Some(id) = device else {
+            return if self.session_required() {
+                Err(ApiError::Unauthorized)
+            } else {
+                Ok(())
+            };
+        };
+        match store.session(id)? {
+            Some(session) if !session.is_revoked() => Ok(()),
+            _ => Err(ApiError::SessionRevoked),
+        }
     }
 
     /// What became of `NUDO_TOKEN` when the server started.
@@ -405,7 +431,7 @@ mod tests {
         let (state, token) = state_with_session();
         let id = state.authenticate(&token).unwrap().id;
         state
-            .revoke_device(state.admin(), &id.to_string())
+            .revoke_device(state.admin(), Some(id), &id.to_string())
             .await
             .unwrap();
         assert!(matches!(
@@ -421,7 +447,7 @@ mod tests {
         let first = AppState::new(Store::open(&db).unwrap(), Some("secret".into()));
         let id = first.authenticate("secret").unwrap().id;
         first
-            .revoke_device(first.admin(), &id.to_string())
+            .revoke_device(first.admin(), Some(id), &id.to_string())
             .await
             .unwrap();
         drop(first);

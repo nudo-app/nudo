@@ -41,7 +41,8 @@ impl AppState {
     ///   its own channel (see `AppState::revoke_device`);
     /// - `POST /users/invitations`, which only writes a code: a user is born when it is redeemed.
     ///
-    /// All of them wake the backup loop; [`AppState::write_unpublished_blocking`] does not.
+    /// Those that act for a session check it first, with [`AppState::check_live`], as `Writer`
+    /// does. All of them wake the backup loop; [`AppState::write_unpublished_blocking`] does not.
     pub(crate) async fn write_unannounced<T>(
         &self,
         write: impl FnOnce(&mut Store) -> T + Send,

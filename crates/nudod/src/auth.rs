@@ -15,6 +15,9 @@ use crate::{ApiError, AppState, cross_site};
 /// of a session that is not revoked (the `Bearer` scheme is case-insensitive, RFC 7235), which the routes find in the request extensions.
 /// Without one, the requests a web page could make are refused instead ([`cross_site`]).
 /// Unknown paths and wrong methods never reach this layer, so they answer 404/405 without it.
+///
+/// This runs on the headers, before the body is read, so a write checks the session again
+/// once it holds the store ([`AppState::check_live`]).
 pub(crate) async fn authorize(
     State(state): State<AppState>,
     mut req: Request,

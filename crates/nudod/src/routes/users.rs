@@ -5,15 +5,14 @@
 //! (`POST /pair`), and a new user reaches nothing yet.
 
 use axum::Json;
-use axum::extract::{Extension, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::Utc;
 use nudo_core::api::{CreateInvitation, Pairing, User};
-use nudo_core::store::Session;
 
 use crate::AppState;
 use crate::error::{ApiError, ApiResult};
-use crate::extract::{Actor, ApiJson, ApiPath};
+use crate::extract::{Actor, ApiJson, ApiPath, CallingDevice};
 use crate::routes::devices::tie;
 use crate::routes::server::require_admin;
 use crate::writes::Writer;
@@ -42,7 +41,7 @@ pub(crate) async fn list_users(
 pub(crate) async fn invite_user(
     State(state): State<AppState>,
     Actor(actor): Actor,
-    session: Option<Extension<Session>>,
+    CallingDevice(device): CallingDevice,
     ApiJson(body): ApiJson<CreateInvitation>,
 ) -> ApiResult<(StatusCode, Json<Pairing>)> {
     if !state.session_required() {
@@ -51,11 +50,13 @@ pub(crate) async fn invite_user(
     require_admin(&state, actor)?;
     let invitation = state
         .write_unannounced(|store| {
-            store.immediate(|store| {
+            state.check_live(store, device)?;
+            let invitation = store.immediate(|store| {
                 let invitation = store.create_invitation(&body.name, Utc::now())?;
-                tie(store, &invitation, session)?;
+                tie(store, &invitation, device)?;
                 Ok(invitation)
-            })
+            })?;
+            Ok::<_, ApiError>(invitation)
         })
         .await?;
     Ok((
