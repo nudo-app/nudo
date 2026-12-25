@@ -1,6 +1,6 @@
 # 0170. The English release notes are copied to CHANGELOG.md for the GitHub Release
 
-- Status: Accepted; amends 0162
+- Status: Accepted; amends 0162. Amended by [2026-12-25-each-release-says-whether-the-server-needs-updating](2026-12-25-each-release-says-whether-the-server-needs-updating.md)
 - Date: 2026-12-15
 
 ## Context

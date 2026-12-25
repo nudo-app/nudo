@@ -5,7 +5,7 @@ use super::screens::{assert_screen, standard};
 use super::scrollbar_drag::{self, on_track};
 use super::*;
 use crate::tui::app::frame_map::{PanelScroll, ScrollPanel};
-use crate::tui::shared::news::{Note, Release};
+use crate::tui::shared::news::{Note, Release, ServerChange};
 
 const FASTER: Note = Note {
     title_key: "unused",
@@ -32,14 +32,17 @@ const TABLE: &[Release] = &[
     Release {
         version: "0.9.0",
         notes: &[FASTER, DEPS],
+        server: ServerChange::Unchanged,
     },
     Release {
         version: "0.8.1",
         notes: &[],
+        server: ServerChange::Unchanged,
     },
     Release {
         version: "0.8.0",
         notes: &[LABELS],
+        server: ServerChange::Unchanged,
     },
 ];
 
