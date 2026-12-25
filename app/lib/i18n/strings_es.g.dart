@@ -201,6 +201,9 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get due => 'Vence';
 	@override String get dueSheet => 'Fecha de vencimiento';
 	@override String get noDate => 'Sin fecha';
+	@override String get dueToday => 'Vence hoy';
+	@override String get postpone => 'Posponer un día';
+	@override String get bringForward => 'Adelantar un día';
 	@override String get nextMonday => 'Próximo lunes';
 	@override String get pickDate => 'Elegir fecha';
 	@override String get setTime => 'Poner hora';
@@ -456,6 +459,9 @@ extension on TranslationsEs {
 			'tasks.due' => 'Vence',
 			'tasks.dueSheet' => 'Fecha de vencimiento',
 			'tasks.noDate' => 'Sin fecha',
+			'tasks.dueToday' => 'Vence hoy',
+			'tasks.postpone' => 'Posponer un día',
+			'tasks.bringForward' => 'Adelantar un día',
 			'tasks.nextMonday' => 'Próximo lunes',
 			'tasks.pickDate' => 'Elegir fecha',
 			'tasks.setTime' => 'Poner hora',

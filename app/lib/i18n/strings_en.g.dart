@@ -423,6 +423,15 @@ class Translations$tasks$en {
 	/// en: 'No date'
 	String get noDate => 'No date';
 
+	/// en: 'Due today'
+	String get dueToday => 'Due today';
+
+	/// en: 'Postpone one day'
+	String get postpone => 'Postpone one day';
+
+	/// en: 'Bring forward one day'
+	String get bringForward => 'Bring forward one day';
+
 	/// en: 'Next Monday'
 	String get nextMonday => 'Next Monday';
 
@@ -820,6 +829,9 @@ extension on Translations {
 			'tasks.due' => 'Due',
 			'tasks.dueSheet' => 'Due date',
 			'tasks.noDate' => 'No date',
+			'tasks.dueToday' => 'Due today',
+			'tasks.postpone' => 'Postpone one day',
+			'tasks.bringForward' => 'Bring forward one day',
 			'tasks.nextMonday' => 'Next Monday',
 			'tasks.pickDate' => 'Pick a date',
 			'tasks.setTime' => 'Set a time',

@@ -87,4 +87,20 @@ void main() {
       expect(dueDiff(DueChange.removeTime(), date: date, time: time), isNotNull);
     });
   });
+
+  group('moving a date one day', () {
+    const today = LocalDate(2026, 11, 28);
+
+    test('postponing counts from the date or from today, whichever is later', () {
+      expect(postponed(const LocalDate(2026, 11, 2), today), const LocalDate(2026, 11, 29));
+      expect(postponed(today, today), const LocalDate(2026, 11, 29));
+      expect(postponed(const LocalDate(2026, 12, 31), today), const LocalDate(2027, 1, 1));
+      expect(postponed(null, today), const LocalDate(2026, 11, 29));
+    });
+
+    test('bringing forward counts from the date, even into the past', () {
+      expect(broughtForward(const LocalDate(2026, 12, 1)), const LocalDate(2026, 11, 30));
+      expect(broughtForward(today), const LocalDate(2026, 11, 27));
+    });
+  });
 }
