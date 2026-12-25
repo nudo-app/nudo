@@ -22,10 +22,6 @@ class NotesDraft {
   final String base;
   final bool saving;
   final bool conflict;
-
-  /// This draft once its save failed.
-  NotesDraft failed({required bool conflict}) =>
-      NotesDraft(text: text, started: started, base: base, conflict: conflict);
 }
 
 /// The notes drafts by task, so that what was written outlives the page it was written on:

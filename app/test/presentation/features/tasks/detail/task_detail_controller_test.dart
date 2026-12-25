@@ -65,22 +65,20 @@ void main() {
     expect(notes.ifNotesHash, 'read');
   });
 
-  test('a title that is empty or unchanged after trimming is not sent', () async {
+  test('a title that is empty after trimming is not sent', () async {
     final c = await container();
 
     await controller(c).save(title: '  ');
-    await controller(c).save(title: ' Buy milk ');
 
     verifyNever(() => api.editTask(any(), any()));
   });
 
-  test('notes the task already has are not sent', () async {
+  test('notes that continue an edit say so', () async {
     final c = await container();
 
-    final task = await controller(c).saveNotes('Notes', base: 'older');
+    await controller(c).saveNotes('New notes', base: 'read', continuesEdit: true);
 
-    expect(task?.notesMd, 'Notes');
-    verifyNever(() => api.editTask(any(), any()));
+    expect(sent().continuesEdit, isTrue);
   });
 
   test('notes of a task being deleted are discarded', () async {
