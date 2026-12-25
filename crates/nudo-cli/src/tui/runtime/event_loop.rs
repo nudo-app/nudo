@@ -268,7 +268,7 @@ pub(in crate::tui) fn sidebar_visible(app: &App) -> bool {
     if app.any_maximized() {
         app.focus() == Focus::Sidebar
     } else if app.chrome().sidebar_fits() {
-        app.chrome().sidebar()
+        app.sidebar_wanted()
     } else {
         app.focus() == Focus::Sidebar
     }
@@ -474,7 +474,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
 
     /// Takes in one event of the terminal.
     fn handle(&mut self, event: Event, io: &mut impl Io, app: &mut App, worker: &mut Worker) {
-        match msg::read(event, Instant::now(), app.scroll_dragging()) {
+        match msg::read(event, Instant::now(), app.pointer_held()) {
             Read::Ignore => {}
             Read::Redraw => self.redraw = true,
             Read::Focused => {

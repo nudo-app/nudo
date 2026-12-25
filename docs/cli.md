@@ -6,22 +6,24 @@ Run these from anywhere inside a repo or a directory project. Task ids are the l
 
 ```sh
 nudo add "Write the Dockerfile" --due tomorrow   # today, friday, +3d, 2026-10-20, mañana, viernes… (also fr, de, pt, ru, zh, ja); add a time: "tomorrow 10:00", "2026-10-20 18:30", "9:15" (today)
-nudo add "Pin the base image" --parent ca7389    # subtask (IDs are the last 6 characters shown)
+nudo add "Pin the base image" --parent ca7389    # subtask, of a task or of another subtask (IDs are the last 6 characters shown)
 nudo ls                                          # open tasks of this project
 nudo ls --all --today                            # every project; also --overdue, --upcoming, --no-date, --done
-nudo show ca7389                                 # a task with its notes and subtasks
+nudo show ca7389                                 # a task with its notes and everything under it
 nudo done ca7389                                 # mark it done
 nudo done ca7389 --at yesterday                  # done at a past time
 nudo undo ca7389                                 # mark it as not done again
 nudo edit ca7389 --due friday --notes "…"        # --title, --due, --no-due, --notes
 nudo edit ca7389 --parent 4f2e1b                 # make it a subtask; --no-parent moves it back to the top level
-nudo edit ca7389 --project api                   # move it, with its subtasks, to another project (name or id)
+nudo edit ca7389 --project api                   # move a top-level task, with everything under it, to another project (name or id)
 nudo reorder ca7389 --before 4f2e1b              # place it right before (or --after) a sibling; j/k in the TUI
-nudo rm ca7389                                   # delete it with its subtasks (several ids at once work too)
+nudo rm ca7389                                   # delete it with everything under it (several ids at once work too)
 nudo search docker                               # every project, open and completed
 nudo search docker --here --open                 # this project's open tasks; also --done
 nudo search ca73                                 # a task id or short-id prefix finds that task first
 ```
+
+Subtasks nest to any depth. `ls` and `show` indent each level by 4 columns up to the sixth; deeper lines keep that indent and start with their level (`7› ○ …`). In `show` the levels count from the task's own subtasks. In `show --json`, `subtasks` is a flat list of everything under the task, each followed by its own, and `parent_id` gives the tree.
 
 ## Standup
 
@@ -78,7 +80,7 @@ More in [agents.md](agents.md).
 nudo skill path                                  # where the nudo skill for AI agents is on disk (nudo writes it on every run); link it: ln -s "$(nudo skill path)" ~/.claude/skills/nudo
 nudo watch                                       # one line per change to this project's tasks and projects, for a script or an agent to react to
 nudo watch -a                                    # every project; `-p api` for another one
-nudo watch --task ca7389                         # only that task and its subtasks; repeat it for more
+nudo watch --task ca7389                         # only that task and everything under it (deletions under it are not reported); repeat it for more
 nudo watch --comments --not-author "Opus 5.5"    # new comments only; also --author
 nudo watch --json --since <cursor>               # resume after the last line's `cursor` without losing events; an unknown cursor prints `resync`
 ```

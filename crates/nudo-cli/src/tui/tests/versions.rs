@@ -242,7 +242,7 @@ fn a_drag_over_the_command_selects_part_of_it_and_copies_that() {
     f.press(KeyCode::Char('v'));
     f.screen();
     let command = f.app.frame_map().popup.as_ref().unwrap().rows.unwrap();
-    click(&mut f.app, (command.x + 5, command.y));
+    button_down(&mut f.app, (command.x + 5, command.y));
     let drag = mouse(
         MouseEventKind::Drag(MouseButton::Left),
         (command.x + 11, command.y),

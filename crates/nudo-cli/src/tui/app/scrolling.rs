@@ -27,8 +27,12 @@ impl App {
     /// Moves the selection by `delta` rows, stopping at both ends, and brings it into
     /// sight.
     pub(in crate::tui) fn move_selection(&mut self, delta: isize) {
+        let before = self.list.selected_id();
         self.list.move_selection(delta);
         self.follow_selection();
+        if self.list.selected_id() != before {
+            self.keep_one_panel();
+        }
     }
 
     /// Selects row `i` of the list. The list scrolls as it did: a click leaves it where it
@@ -36,6 +40,7 @@ impl App {
     pub(in crate::tui) fn select_row(&mut self, i: usize) {
         self.list.clear_marked();
         self.list.select_row(i);
+        self.keep_one_panel();
     }
 
     /// Moves the selection to a task, if the current view shows it, and brings it into
@@ -73,7 +78,7 @@ impl App {
                 self.scroll.list = line;
                 self.leave_list_scrolled();
             }
-            ScrollPanel::Detail => self.set_detail_scroll(line),
+            ScrollPanel::Detail(task) => self.detail.set_scroll_of(task, line),
             ScrollPanel::Popup => match &mut self.modal {
                 Modal::Help(help) => help.scroll_to(line),
                 Modal::News(news) => news.scroll_to(line),
@@ -85,22 +90,17 @@ impl App {
 
     /// Holds the scrollbar of `panel` by row `grab` of its thumb.
     pub(in crate::tui) fn begin_drag(&mut self, panel: ScrollPanel, grab: u16) {
-        self.scroll_drag = Some(ScrollDrag { panel, grab });
+        self.pointer.drag = Some(ScrollDrag { panel, grab });
     }
 
     /// The scrollbar held with the button down, if any.
     pub(in crate::tui) fn dragging(&self) -> Option<ScrollDrag> {
-        self.scroll_drag
-    }
-
-    /// Whether a scrollbar is held, for the event loop to read pointer moves meanwhile.
-    pub fn scroll_dragging(&self) -> bool {
-        self.scroll_drag.is_some()
+        self.pointer.drag
     }
 
     /// Lets go of the scrollbar held, if any.
     pub(in crate::tui) fn end_drag(&mut self) {
-        self.scroll_drag = None;
+        self.pointer.drag = None;
     }
 
     /// Leaves the list where it is on screen, as a click on one of its rows does: the row

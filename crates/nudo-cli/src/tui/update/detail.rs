@@ -39,7 +39,7 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
         return None;
     }
     if action == Action::Delete && !app.marked().is_empty() {
-        return super::marked::delete(app);
+        return Some(super::marked::delete(app));
     }
     match action {
         Action::NextLink | Action::PrevLink => app.step_link(action == Action::NextLink),
@@ -68,25 +68,36 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
             app.highlight_subtask(None);
         }
         Action::Bottom => app.set_detail_scroll(usize::MAX / 2),
-        Action::FocusLeft => back(app, open.id),
-        Action::FocusRight => open_highlighted_subtask(app),
+        Action::FocusLeft => back(app),
+        Action::FocusRight => right(app),
         _ => return task_key(app, action, open),
     }
     None
 }
 
-/// ←, and the « over a task alone: back from the open task `open` to its parent, with it
-/// highlighted, when it was reached from there (see [`App::back_to_parent`]), or else to the
-/// list. Over the whole screen, either stays over the whole screen.
-pub(super) fn back(app: &mut App, open: TaskId) {
-    if let Some(parent) = app.back_to_parent() {
-        app.select_task(parent);
-        app.open_detail();
-        app.highlight_subtask(Some(open));
-    } else if app.detail_maximized() {
+/// ←, and the « over a task alone: back from the open task to the one it was reached from
+/// by going down (see [`App::ascend`]), or else to the list. Over the whole screen, either
+/// stays over the whole screen.
+pub(super) fn back(app: &mut App) {
+    if app.ascend() {
+        return;
+    }
+    // From the first one, or with no way back, the open task stays alone beside the list.
+    app.close_other_panels();
+    if app.detail_maximized() {
         app.maximize(Focus::List);
     } else {
         app.set_focus(Focus::List);
+    }
+}
+
+/// `→`: opens the highlighted subtask, or with nothing highlighted goes to the panel on
+/// the right.
+fn right(app: &mut App) {
+    if app.detail().item().is_none() {
+        app.focus_next_panel();
+    } else {
+        open_highlighted_subtask(app);
     }
 }
 
@@ -127,17 +138,17 @@ impl Items {
     fn of(app: &App, open: &Task) -> Self {
         let lines = app
             .frame_map()
-            .detail_items()
+            .items_of(open.id)
             .map_or(&[][..], |map| &map.lines);
         let depends_on = (open.depends_on.iter()).map(|d| (open.id, d.id));
         let blocks = (open.blocks.iter()).map(|b| (b.id, open.id));
         let dependencies = depends_on
             .chain(blocks)
             .map(|(task, depends_on)| DetailItem::Dependency { task, depends_on });
-        let subtasks = app.subtasks(open.id);
+        let subtasks = app.detail_tree(open.id).rows;
         Self {
             leading: dependencies
-                .chain(subtasks.iter().map(|t| DetailItem::Subtask(t.id)))
+                .chain(subtasks.iter().map(|row| DetailItem::Subtask(row.task.id)))
                 .collect(),
             // In threads, as the detail shows them.
             comments: open.threaded_comments().iter().map(|c| c.id).collect(),
@@ -180,7 +191,7 @@ enum Move {
 /// Does what an arrow decided.
 fn apply(app: &mut App, step: Move) {
     match step {
-        Move::Highlight(item) => app.highlight_item(item),
+        Move::Highlight(item) => app.choose_item(item),
         Move::ScrollTo(line) => app.set_detail_scroll(line),
         Move::Stay => {}
     }
@@ -410,23 +421,16 @@ fn task_key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     super::list::key(app, action, Selected::task(target))
 }
 
-/// Opens the highlighted subtask, as `→` and a double click on it do: it is selected in
-/// the list and opened, or the footer says the view does not list it.
+/// Opens the highlighted subtask, as `→` and a double click on it do: to the right of
+/// the open task, or, already open there, by moving the keys to it.
 pub(super) fn open_highlighted_subtask(app: &mut App) {
-    let Some(id) = app.detail_subtask().map(|t| t.id) else {
-        return;
-    };
-    // Taken before selecting, which can rebuild the rows and reopen the detail.
-    let parent = app.detail().task();
-    app.select_task(id);
-    if app.selected_task().is_some_and(|t| t.id == id) {
-        app.open_detail();
-    } else {
-        // The list does not show it (completed, filtered out): opened in the detail alone,
-        // with the list left as it is.
-        app.open_unlisted(id);
+    if let Some(id) = app.detail_subtask().map(|t| t.id) {
+        if app.next_panel() == Some(id) {
+            app.focus_panel(id);
+        } else {
+            app.descend(id);
+        }
     }
-    app.set_opened_from(parent);
 }
 
 #[cfg(test)]

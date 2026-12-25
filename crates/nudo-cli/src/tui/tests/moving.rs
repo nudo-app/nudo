@@ -13,15 +13,6 @@ fn targets(app: &App) -> Vec<String> {
     }
 }
 
-const HAS_SUBTASKS: &str = "Has subtasks, so it cannot go under another task";
-
-fn note(app: &App) -> Option<String> {
-    match app.modal() {
-        Modal::Pick(picker) => picker.note().map(str::to_string),
-        modal => panic!("not choosing a project: {modal:?}"),
-    }
-}
-
 #[test]
 fn m_offers_the_parents_and_then_the_other_projects_in_sidebar_order() {
     let mut f = fixture();
@@ -30,6 +21,7 @@ fn m_offers_the_parents_and_then_the_other_projects_in_sidebar_order() {
         targets(&f.app),
         [
             "Under: due today",
+            "Under: a subtask · due today",
             "Under: next week",
             "Under: someday",
             "Project: Inbox",
@@ -147,7 +139,8 @@ fn a_parent_renamed_or_gone_while_the_popup_is_open_shows_as_it_is() {
     tasks.retain(|t| t.title != "someday");
     Loaded::of(f.app.data().projects().to_vec(), tasks).apply(&mut f.app);
     assert_eq!(targets(&f.app)[0], "Under: renamed");
-    assert_eq!(targets(&f.app)[1], "Under: next week");
+    assert_eq!(targets(&f.app)[1], "Under: a subtask · renamed");
+    assert_eq!(targets(&f.app)[2], "Under: next week");
     // The task that went is named by its short id.
     assert!(
         targets(&f.app)
@@ -171,22 +164,23 @@ fn unfolding_the_subtasks_of_a_parent_only_changes_a_folded_one() {
 }
 
 #[test]
-fn a_task_with_subtasks_offers_only_projects() {
+fn a_task_with_subtasks_is_offered_every_task_but_its_own() {
     let mut f = fixture();
     open_move(&mut f.app, f.today);
-    assert_eq!(targets(&f.app), ["Project: Inbox", "Project: other"]);
-    assert_eq!(note(&f.app), Some(HAS_SUBTASKS.to_string()));
+    assert_eq!(
+        targets(&f.app),
+        [
+            "Under: late one",
+            "Under: next week",
+            "Under: someday",
+            "Project: Inbox",
+            "Project: other"
+        ]
+    );
 }
 
 #[test]
-fn a_task_without_subtasks_has_no_note() {
-    let mut f = fixture();
-    open_move(&mut f.app, f.late);
-    assert_eq!(note(&f.app), None);
-}
-
-#[test]
-fn a_completed_subtask_still_keeps_its_parent_from_going_under_a_task() {
+fn a_parent_of_a_completed_subtask_can_go_under_a_task() {
     let mut f = fixture();
     let inbox = project("Inbox", ProjectKind::Inbox);
     let other = project("other", ProjectKind::Dir);
@@ -198,8 +192,7 @@ fn a_completed_subtask_still_keeps_its_parent_from_going_under_a_task() {
     Loaded::of(vec![inbox, other], vec![parent, child, sibling]).apply(&mut f.app);
     f.app.open_view(View::All);
     open_move(&mut f.app, id);
-    assert_eq!(targets(&f.app), ["Project: Inbox"]);
-    assert_eq!(note(&f.app), Some(HAS_SUBTASKS.to_string()));
+    assert_eq!(targets(&f.app), ["Under: sibling", "Project: Inbox"]);
 }
 
 #[test]
@@ -213,6 +206,7 @@ fn the_typed_filter_keeps_the_groups_together() {
         [
             "Under: someday",
             "Under: due today",
+            "Under: a subtask · due today",
             "Project: other",
             "Project: Inbox"
         ]
@@ -262,7 +256,7 @@ fn the_open_task_moves_too() {
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.focus(), Focus::Detail);
     f.app.handle_key(key(KeyCode::Char('m')));
-    assert_eq!(targets(&f.app), ["Project: Inbox", "Project: other"]);
+    assert_eq!(targets(&f.app)[0], "Under: late one");
 }
 
 #[test]

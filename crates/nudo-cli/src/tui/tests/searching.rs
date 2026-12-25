@@ -957,7 +957,7 @@ fn a_fetched_subtask_the_server_no_longer_has_does_not_stay() {
 }
 
 #[test]
-fn the_subtasks_of_a_subtask_are_not_fetched() {
+fn the_subtasks_of_a_subtask_are_fetched_too() {
     let mut f = fixture();
     set_older(&mut f.app, older(2, &[(f.nudo, 2)]));
     select(&mut f.app, f.today);
@@ -965,7 +965,7 @@ fn the_subtasks_of_a_subtask_are_not_fetched() {
     f.app.handle_key(key(KeyCode::Down));
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
-    assert_eq!(f.app.subtasks_wanted(), None);
+    assert_eq!(f.app.subtasks_wanted(), Some(f.child));
 }
 
 #[test]

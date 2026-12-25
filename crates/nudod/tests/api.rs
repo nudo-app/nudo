@@ -157,7 +157,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 23);
+    assert_eq!(body["api_version"], 24);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -610,6 +610,51 @@ async fn tasks_filter_by_parent() {
 
     let (status, _) = call(&app, "GET", "/tasks?parent_id=nope", None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn subtasks_nest_to_the_fifth_level_and_never_in_a_cycle() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let top = add(&app, &project_id, "a", None).await;
+    let mut above = top["id"].clone();
+    for title in ["b", "c", "d", "e"] {
+        let body = json!({"project_id": project_id, "parent_id": above, "title": title});
+        let (status, task) = call(&app, "POST", "/tasks", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{task}");
+        above = task["id"].clone();
+    }
+
+    let uri = format!("/tasks/{}", top["id"].as_str().unwrap());
+    let body = json!({"parent_id": above});
+    let (status, err) = call(&app, "PATCH", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["reason"], "under_own_subtask", "{err}");
+}
+
+#[tokio::test]
+async fn tasks_filter_by_parent_reaches_the_subtree_with_descendants() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let a = add(&app, &project_id, "a", None).await;
+    let mut above = a["id"].clone();
+    for title in ["b", "c"] {
+        let body = json!({"project_id": project_id, "parent_id": above, "title": title});
+        above = call(&app, "POST", "/tasks", Some(body)).await.1["id"].clone();
+    }
+
+    for (query, expected) in [("", vec!["b"]), ("&descendants=true", vec!["b", "c"])] {
+        let uri = format!("/tasks?parent_id={}{query}", a["id"].as_str().unwrap());
+        let (status, found) = call(&app, "GET", &uri, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let titles: Vec<&str> = found
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["title"].as_str().unwrap())
+            .collect();
+        assert_eq!(titles, expected, "{uri}");
+    }
 }
 
 #[tokio::test]

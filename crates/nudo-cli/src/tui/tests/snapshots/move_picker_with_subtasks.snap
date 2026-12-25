@@ -1,23 +1,23 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x20: the move picker of a task with subtasks: only projects, and the note that says why"
+description: "100x20: the move picker of a task with subtasks: every task but its own, then the projects"
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
 |                                                                                                    |
 |╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
-|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     █|
-|│  ╵╵ ╰╯ └╯ ╰╯                                                                                     █|
-|│  vx.y.z             Move “due today”                                     esc                     █|
-|│  ● host:7878                                                                                     █|
-|│───────────────────  search                                                                       █|
-|│  Today                                                                                         ⏶ █|
-|│  Upcoming         ▌ Project: Inbox                                                               █|
-|│  All                Project: other                                                               █|
-|│───────────────────  Has subtasks, so it cannot go under another task                             █|
-|│  Inbox                                                                                           █|
-|│───────────────────  enter move   esc cancel                                                      █|
-|│▌ nudo                                                                                            │|
-|│  other                     2 ││ ⏷ No date  1                                                     │|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                                                                                     █|
+|│  ╵╵ ╰╯ └╯ ╰╯        Move “due today”                                     esc                     █|
+|│  vx.y.z                                                                                          █|
+|│  ● host:7878        search                                                                       █|
+|│───────────────────                                                                               █|
+|│  Today            ▌ Under: late one                                                            ⏶ █|
+|│  Upcoming           Under: next week                                                             █|
+|│  All                Under: someday                                                               █|
+|│───────────────────  Project: Inbox                                                               █|
+|│  Inbox              Project: other                                                               █|
+|│───────────────────                                                                               █|
+|│▌ nudo               enter move   esc cancel                                                      │|
+|│  other                                                                                           │|
 |╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
 |▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
 |  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes  del delete  j k reorder  ? help            |

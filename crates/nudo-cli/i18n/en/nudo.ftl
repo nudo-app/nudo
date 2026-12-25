@@ -120,7 +120,7 @@ cli-parent-unsupported = the server is too old to change a task's parent; update
 # Error from `nudo edit --project` on a subtask, which moves with its parent.
 cli-subtask-moves-with-parent = a subtask moves with its parent
 # Hint after it; `$parent` is the short id of the task's parent.
-cli-hint-move-parent = move the parent instead: `nudo edit { $parent } --project <project>`
+cli-hint-move-parent = move its top-level task instead: `nudo edit { $parent } --project <project>`
 # Line after `nudo edit --project` moved a task; `$project` is the project's name.
 cli-task-moved = moved to { $project }
 # Error from `nudo add` or `nudo edit` with `--label` or `--unlabel` when nudod ignored the
@@ -445,6 +445,8 @@ error-parent-other-project = a subtask must be in the same project as its parent
 error-subtask-too-deep = only one level of subtasks is supported
 # Error when a task is made its own parent.
 error-own-parent = a task cannot be its own parent
+# Error when a task is made a subtask of one that is under it.
+error-under-own-subtask = a task cannot go under one of its own subtasks
 # Error when a task that has subtasks is made a subtask.
 error-parent-has-subtasks = a task with subtasks cannot become a subtask
 # Error when a comment has no text.
@@ -1322,10 +1324,9 @@ tui-error-open-in-stage = Its stage is “{ $stage }”: only a task with no sta
 tui-error-parent-unsupported = This nudod does not support changing the parent; update it
 # Footer error when a task with subtasks is moved under another task.
 tui-error-has-subtasks = That task has subtasks, so it cannot become one
-# Footer error when `a` adds a subtask to a subtask.
-tui-error-subtask-has-no-subtasks = A subtask can't have subtasks
-# Footer notice when the task a draft subtask was typed under is no longer the open task.
-tui-add-parent-gone = The task is no longer open: the subtask was discarded
+# Footer notice when the task a new subtask was typed in is no longer the open one, or the
+# task it would go under is no longer in it.
+tui-add-parent-gone = The task it was going under is no longer here: the subtask was discarded
 # Footer notice when the task being edited in its row leaves the list.
 tui-edit-row-gone = The task left the list: the edit was discarded
 # Footer error when a title is saved empty.
@@ -1428,8 +1429,6 @@ tui-picker-theme-hint = enter set · esc restore
 tui-picker-theme-note = ◐ dark · ◑ light · no mark: follows the terminal
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = No parent task
-# Row of the move picker, disabled: the task has subtasks, so it cannot go under another task.
-tui-picker-has-subtasks = Has subtasks, so it cannot go under another task
 # Row of the move picker: the task `$title` that the moved task goes under.
 tui-picker-parent = Under: { $title }
 # Row of the move picker: the project `$name` the task moves to.

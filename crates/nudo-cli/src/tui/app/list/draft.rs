@@ -12,11 +12,11 @@ use crate::tui::app::{AddPlace, App, Input, InputKind, Modal, View};
 pub struct DraftRow<'a> {
     /// The index in the rows before which it is drawn.
     pub slot: usize,
-    /// How deep it is: 0 for a task, 1 for a sibling of a subtask, under its parent.
+    /// How deep it is: 0 for a task, its sibling's depth for a sibling of a subtask.
     pub depth: u8,
     /// The new-task input, whose text and buttons the row shows.
     pub input: &'a Input,
-    /// The name of the project the task goes to; none at depth 1, where a row shows none.
+    /// The name of the project the task goes to; none below depth 0, where a row shows none.
     pub project: Option<Cow<'a, str>>,
     /// The task whose row this one replaces, when the input edits it; `None`
     /// when it is a new task, which is inserted among the rows.
@@ -144,8 +144,8 @@ impl ListView {
     }
 
     /// The index in the rows before which the draft of a new subtask of `parent` goes, and
-    /// its depth: under its parent, after the last open subtask and before the completed
-    /// ones, as the server's order and `Grouped` put it; right below a folded parent. If the
+    /// its depth: under its parent, after the tree of the last open subtask and before the
+    /// completed ones, as the server's order and `Grouped` put it; right below a folded parent. If the
     /// view will not show the task, or the parent is not among its rows (so the subtask is
     /// drawn apart from it), the draft goes where a top-level task of `project` would, at
     /// depth 0.
@@ -157,34 +157,28 @@ impl ListView {
         due_today: bool,
     ) -> (usize, u8) {
         let rows = &self.rows;
-        let at = rows
-            .iter()
-            .position(|r| matches!(r, Row::Task { id, depth: 0, .. } if *id == parent));
-        let Some(at) = at.filter(|_| self.shows_new_tasks(data)) else {
+        let found = rows.iter().enumerate().find_map(|(at, r)| match r {
+            Row::Task {
+                id,
+                depth: depth @ 0..=1,
+                subtasks,
+            } if *id == parent => Some((at, depth + 1, *subtasks)),
+            _ => None,
+        });
+        let Some((at, child, subtasks)) = found.filter(|_| self.shows_new_tasks(data)) else {
             return (self.draft_slot(data, project, due_today), 0);
         };
-        if matches!(
-            rows[at],
-            Row::Task {
-                subtasks: Subtasks::Folded,
-                ..
-            }
-        ) {
-            return (at + 1, 1);
+        if subtasks == Subtasks::Folded {
+            return (at + 1, child);
         }
-        let children = rows[at + 1..]
-            .iter()
-            .take_while(|r| matches!(r, Row::Task { depth: 1, .. }));
-        let mut end = at + 1;
-        for row in children {
-            let done = matches!(row, Row::Task { id, .. }
-                if data.task(*id).is_some_and(|t| t.completed_at.is_some()));
-            if done {
-                break;
+        let below = rows[at + 1..].iter().map_while(|row| match row {
+            Row::Task { id, depth, .. } => {
+                let done = data.task(*id).is_some_and(|t| t.completed_at.is_some());
+                Some((*depth, done))
             }
-            end += 1;
-        }
-        (end, 1)
+            Row::Section { .. } => None,
+        });
+        (at + 1 + siblings_end(below, child), child)
     }
 
     /// The index in `range`, the rows of `section`, where a new task of `project` goes
@@ -238,6 +232,14 @@ impl ListView {
             .position(|r| matches!(r, Row::Section { key, .. } if done(*key)))
             .unwrap_or(self.rows.len())
     }
+}
+
+/// How many of `below`, the rows under a parent as (depth, completed), go before the draft of
+/// its new subtask, at depth `child`: what is under it up to its first completed subtask.
+pub(in crate::tui) fn siblings_end(below: impl Iterator<Item = (u8, bool)>, child: u8) -> usize {
+    below
+        .take_while(|&(depth, done)| depth > child || (depth == child && !done))
+        .count()
 }
 
 #[cfg(test)]

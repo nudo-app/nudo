@@ -85,30 +85,35 @@ fn delete_still_acts_on_tasks_outside_the_sidebar() {
 }
 
 #[test]
-fn a_subtask_is_asked_about_at_once() {
+fn a_subtask_is_counted_before_it_is_asked_about() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
 
-    // It can't have subtasks of its own: there is nothing to count.
-    assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
+    // Like any task, it can have others under it.
     assert_eq!(
-        *f.app.modal(),
-        Modal::Confirm(asking_task(f.child, "a subtask", 0, 0))
+        f.app.handle_key(key(KeyCode::Delete)),
+        Some(Effect::AskDeleteTask {
+            id: f.child,
+            title: "a subtask".into()
+        })
     );
+    assert_eq!(*f.app.modal(), Modal::None);
 }
 
 #[test]
-fn a_subtask_selected_in_the_list_is_asked_about_at_once() {
+fn a_subtask_selected_in_the_list_is_counted_too() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('3')));
     select(&mut f.app, f.child);
-    assert_eq!(f.app.handle_key(key(KeyCode::Backspace)), None);
     assert_eq!(
-        *f.app.modal(),
-        Modal::Confirm(asking_task(f.child, "a subtask", 0, 0))
+        f.app.handle_key(key(KeyCode::Backspace)),
+        Some(Effect::AskDeleteTask {
+            id: f.child,
+            title: "a subtask".into()
+        })
     );
 }
 
@@ -144,11 +149,7 @@ fn esc_on_the_question_leaves_the_detail_open() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Down));
-    f.app.handle_key(key(KeyCode::Delete));
-    assert_eq!(
-        *f.app.modal(),
-        Modal::Confirm(asking_task(f.child, "a subtask", 0, 0))
-    );
+    f.app.ask(asking_task(f.child, "a subtask", 0, 0));
     assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
     assert_eq!(*f.app.modal(), Modal::None);
     assert!(f.app.detail_open());

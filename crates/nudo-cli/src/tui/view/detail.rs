@@ -26,6 +26,7 @@ use super::panel::{PanelProps, PanelScrollbar, bar_against_frame, button_on_fram
 use super::pills::stage_in;
 use super::task_row::{check_and_title, title_spans};
 use super::text_selection::reverse_lines;
+use crate::tui::app::SubRow;
 use crate::tui::app::frame_map::{
     DetailDrawn, DraftDrawn, Nav, PanelMap, PanelScroll, ScrollPanel,
 };
@@ -55,15 +56,18 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub project: Cow<'a, str>,
     /// Its parent, when it is a subtask of a task that is there.
     pub parent: Option<&'a Task>,
-    /// Its subtasks, in the order the detail lists them.
-    pub subtasks: Vec<&'a Task>,
-    /// How many of all its subtasks are still open, and how many there are, those the completed
+    /// The rows of the tree under it, in tree order.
+    pub subtasks: Vec<SubRow<'a>>,
+    /// How many of all the tasks under it are still open, and how many there are, those the completed
     /// filter hides included.
     pub subtask_counts: (usize, usize),
     /// The new-subtask input being typed, drawn after the last subtask.
     pub draft: Option<&'a Input>,
     /// The subtask, the comment or the link the keys act on.
     pub highlighted: Option<DetailItem>,
+    /// The subtask open in the panel to the right, in a panel without the keys: drawn as the
+    /// highlighted one if the panel has no highlight of its own.
+    pub opened: Option<TaskId>,
     /// The subtasks marked to act on together.
     pub marked: Vec<TaskId>,
     /// The option picked for an open question, not sent yet.
@@ -196,7 +200,7 @@ impl DetailPane<'_> {
             }
         });
         let scrollbar = PanelScrollbar {
-            panel: ScrollPanel::Detail,
+            panel: ScrollPanel::Detail(self.task.id),
             total,
             top: scroll,
             thick: focused || !framed,
@@ -204,6 +208,7 @@ impl DetailPane<'_> {
         .render(area, inner, buf, self.theme);
         DetailMap {
             drawn: DetailDrawn {
+                task: self.task.id,
                 area,
                 scroll,
                 anchor: detail_comments::anchor_at(&ids, scroll).filter(|_| in_step),
@@ -361,6 +366,7 @@ pub(super) fn rule(width: usize, theme: Theme) -> Line<'static> {
 mod tests {
     use super::super::row_layout::testing::task;
     use super::*;
+    use crate::tui::app::Subtasks;
     use crate::tui::app::select::LinkTo;
     use crate::width::pad_to_width;
 
@@ -378,9 +384,16 @@ mod tests {
                 subtasks.iter().filter(|t| !t.is_completed()).count(),
                 subtasks.len(),
             ),
-            subtasks,
+            subtasks: (subtasks.into_iter())
+                .map(|task| SubRow {
+                    task,
+                    depth: 0,
+                    below: Subtasks::None,
+                })
+                .collect(),
             draft: None,
             highlighted: None,
+            opened: None,
             marked: Vec::new(),
             picked: None,
             reveal: false,

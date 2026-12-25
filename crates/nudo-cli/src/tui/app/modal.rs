@@ -26,8 +26,9 @@ use crate::tui::shared::settings::Setting;
 pub enum AddPlace {
     /// The list: a new top-level task, or a sibling of the selected subtask.
     List,
-    /// The detail: a new subtask of the open task.
-    Detail,
+    /// The detail of the task in it, which is `open`: a new subtask of it, or a sibling of
+    /// the highlighted subtask under it.
+    Detail(TaskId),
 }
 
 #[derive(Debug, Clone, PartialEq)]

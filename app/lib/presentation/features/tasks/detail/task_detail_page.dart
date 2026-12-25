@@ -99,7 +99,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           LabelsSection(task: value),
           DueSection(task: value),
           NotesSection(task: value),
-          // Only one level of subtasks: a subtask has none to show or add.
+          // The app shows one level of subtasks: a subtask lists none of its own.
           if (value.parentId == null) SubtasksSection(task: value),
         ],
       );
@@ -135,7 +135,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           ],
         ),
         body: SafeArea(child: body),
-        // Only one level of subtasks: a subtask has no add button.
+        // The app shows one level of subtasks: a subtask has no add button.
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
         floatingActionButton: value == null || value.parentId != null
             ? null

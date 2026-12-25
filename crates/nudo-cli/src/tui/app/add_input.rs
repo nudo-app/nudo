@@ -9,25 +9,25 @@ use crate::tui::components::label_picker::LabelPicker;
 use super::{AddPlace, App, Input, InputKind, Modal, Viewpoint};
 
 impl App {
-    /// The input of a new subtask of the open task, which the detail draws where the new
+    /// The input of a new subtask typed in the open task, which the detail draws where the new
     /// subtask lands, with the input open or under the labels popup.
     pub(in crate::tui) fn subtask_draft(&self) -> Option<&Input> {
         let (Modal::Input(input) | Modal::AddLabels { input, .. }) = &self.modal else {
             return None;
         };
         let InputKind::Add {
-            parent: Some(parent),
-            place: AddPlace::Detail,
+            place: AddPlace::Detail(open),
             ..
         } = input.kind
         else {
             return None;
         };
-        (self.open_task()?.id == parent).then_some(input)
+        (self.open_task()?.id == open).then_some(input)
     }
 
-    /// Drops the input of a new subtask whose task is no longer the open one: a change from
-    /// another client deleted or moved it, so the detail has no place for the draft.
+    /// Drops the input of a new subtask if the task it was typed in is no longer the open one,
+    /// or its parent is no longer that task or under it: a change from another client deleted
+    /// or moved it, so the detail has no place for the draft.
     pub(super) fn drop_orphan_subtask_draft(&mut self) {
         let (Modal::Input(input) | Modal::AddLabels { input, .. }) = &self.modal else {
             return;
@@ -36,13 +36,14 @@ impl App {
         // the text comes back, as with any failure.
         let InputKind::Add {
             parent: Some(parent),
-            place: AddPlace::Detail,
+            place: AddPlace::Detail(open),
             ..
         } = input.kind
         else {
             return;
         };
-        if self.open_task().is_none_or(|task| task.id != parent) {
+        let under = parent == open || self.detail_row_for(open, parent).is_some();
+        if self.open_task().is_none_or(|task| task.id != open) || !under {
             self.modal = Modal::None;
             self.set_status(fl!("tui-add-parent-gone"), true);
         }

@@ -13,6 +13,9 @@ pub const UPCOMING: &str = "\u{f073}";
 /// left (the sidebar, or the list over a lone detail), the one that hides the sidebar and the
 /// one that closes the dashboard.
 pub const ANGLES_LEFT: &str = "\u{f100}";
+/// Double angle right (`nf-fa-angle_double_right`), the one that keeps a sidebar on screen
+/// only while it has the keys.
+pub const ANGLES_RIGHT: &str = "\u{f101}";
 /// Outward arrows (`nf-fa-expand`), the button that puts the list or the open task over the whole
 /// screen.
 pub const EXPAND: &str = "\u{f065}";

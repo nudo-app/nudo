@@ -56,18 +56,18 @@ fn left_shows_a_hidden_sidebar_and_hiding_it_gives_the_focus_back() {
     press(&mut f, KeyCode::Char('b'));
     assert!(!f.app.chrome().sidebar());
 
+    // On screen while it has the keys, still hidden as the choice.
     press(&mut f, KeyCode::Left);
-    assert!(f.app.chrome().sidebar());
+    assert!(!f.app.chrome().sidebar());
     assert_eq!(f.app.focus(), Focus::Sidebar);
 
+    // `b` keeps it, and again hides it and gives the keys back.
+    press(&mut f, KeyCode::Char('b'));
+    assert!(f.app.chrome().sidebar());
+    assert_eq!(f.app.focus(), Focus::Sidebar);
     press(&mut f, KeyCode::Char('b'));
     assert!(!f.app.chrome().sidebar());
     assert_eq!(f.app.focus(), Focus::List);
-
-    // Leaving it keeps it open.
-    press(&mut f, KeyCode::Left);
-    press(&mut f, KeyCode::Right);
-    assert!(f.app.chrome().sidebar());
 }
 
 #[test]
@@ -122,15 +122,6 @@ fn a_narrow_window_keeps_the_focus_in_the_sidebar() {
     // The sidebar that takes the whole width is on screen.
     f.app.tick(Instant::now(), today, true);
     assert_eq!(f.app.focus(), Focus::Sidebar);
-}
-
-#[test]
-fn a_sidebar_gone_from_the_screen_takes_the_focus_out_of_it() {
-    let mut f = fixture();
-    press(&mut f, KeyCode::Left);
-    let today = f.app.today();
-    assert!(f.app.tick(Instant::now(), today, false));
-    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]

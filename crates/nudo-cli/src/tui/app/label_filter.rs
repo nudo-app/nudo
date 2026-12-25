@@ -4,12 +4,12 @@
 //!
 //! A task shows when it has every label of the filter, matched by name ignoring ASCII case
 //! as the server does, so a filter keeps across views and projects; a subtask also shows
-//! when its parent does, so that a task that matches keeps all of its parts.
+//! when a task above it does, so that a task that matches keeps all of its parts.
 
 use nudo_core::model::{Rgb, Task};
 
 use super::data::Data;
-use super::{App, Modal, View};
+use super::{App, Modal, View, tree};
 use crate::tui::components::label_picker::LabelPicker;
 
 /// The labels the list is filtered by, with the colors of their pills; none shows every
@@ -62,14 +62,11 @@ impl LabelFilter {
         })
     }
 
-    /// Whether the list shows the task under the filter: it matches, or its parent does.
+    /// Whether the list shows the task under the filter: it matches, or one above it does.
     pub(super) fn passes(&self, task: &Task, data: &Data) -> bool {
         self.is_empty()
             || self.matches(task)
-            || task
-                .parent_id
-                .and_then(|id| data.task(id))
-                .is_some_and(|parent| self.matches(parent))
+            || tree::ancestors(data, task).any(|above| self.matches(above))
     }
 }
 

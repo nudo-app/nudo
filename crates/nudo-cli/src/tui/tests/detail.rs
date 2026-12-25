@@ -1,7 +1,8 @@
 //! The task detail: how it lays out, and how long a frame of it takes.
 //!
 //! [`detail_frame_time`] is a benchmark, ignored by default, and so are the other frame
-//! benchmarks (`long_detail_frame_time`, [`detail_key_frame_time`]). Run them in a release
+//! benchmarks (`long_detail_frame_time`, [`detail_key_frame_time`],
+//! `three_details_frame_time`). Run them in a release
 //! build only, one at a time so that they are not measured together:
 //!
 //! ```text
@@ -174,7 +175,7 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
 }
 
 #[test]
-fn a_in_an_open_subtask_says_why_and_adds_nothing() {
+fn a_in_an_open_subtask_adds_a_subtask_to_it() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
@@ -182,11 +183,11 @@ fn a_in_an_open_subtask_says_why_and_adds_nothing() {
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
 
-    assert_eq!(f.app.handle_key(key(KeyCode::Char('a'))), None);
-    assert_eq!(*f.app.modal(), Modal::None);
-    let status = f.app.chrome().status().expect("the reason");
-    assert!(status.error);
-    assert_eq!(status.text, "A subtask can't have subtasks");
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let Modal::Input(input) = f.app.modal() else {
+        panic!("no input: {:?}", f.app.modal());
+    };
+    assert!(matches!(input.kind, InputKind::Add { parent, .. } if parent == Some(f.child)));
 }
 
 #[test]
@@ -614,7 +615,7 @@ fn left_goes_to_the_list_when_the_subtask_changed_parent() {
 }
 
 #[test]
-fn left_goes_to_the_list_when_a_reload_takes_the_parent_out_of_the_view() {
+fn left_goes_back_to_a_parent_that_a_reload_takes_out_of_the_view() {
     let mut f = fixture();
     let mut tasks = f.app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == f.child).unwrap().due_date = Some(day(TODAY));
@@ -635,12 +636,12 @@ fn left_goes_to_the_list_when_a_reload_takes_the_parent_out_of_the_view() {
     assert_eq!(f.app.parent_in_view(), None);
 
     f.app.handle_key(key(KeyCode::Left));
-    assert_eq!(f.app.focus(), Focus::List);
-    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
 }
 
 #[test]
-fn coming_back_to_a_subtask_from_the_list_forgets_where_it_was_opened_from() {
+fn coming_back_to_a_subtask_from_the_list_keeps_where_it_was_opened_from() {
     let mut f = subtask_opened_from_its_parent();
     f.app.set_focus(Focus::List);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
@@ -648,8 +649,8 @@ fn coming_back_to_a_subtask_from_the_list_forgets_where_it_was_opened_from() {
     assert_eq!(f.app.focus(), Focus::Detail);
 
     f.app.handle_key(key(KeyCode::Left));
-    assert_eq!(f.app.focus(), Focus::List);
-    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
 }
 
 /// What a frame of a large detail may take in a release build, in milliseconds.
@@ -709,10 +710,18 @@ fn detail_frame_time() {
             completed_at: t.completed_at,
         })
         .collect();
+    // A tree under it: 10 chains of 6 levels, so three show and three are counted.
+    let mut parent = id;
+    for (n, at) in (100..160).enumerate() {
+        tasks[at].parent_id = Some(if n % 6 == 0 { id } else { parent });
+        tasks[at].project_id = tasks[sub].project_id;
+        parent = tasks[at].id;
+    }
     set_tasks(&mut app, tasks);
     select(&mut app, id);
     app.handle_key(key(KeyCode::Right));
     assert_eq!(app.open_task().map(|t| t.id), Some(id));
+    assert_eq!(app.detail_tree(id).total, 60);
 
     // The detail alone, beside nothing: the 5,000 tasks cost a frame of the list, not this.
     let area = Rect::new(0, 0, WIDTH, HEIGHT);
@@ -724,7 +733,14 @@ fn detail_frame_time() {
     let mut buf = Buffer::empty(area);
     let mut render = || {
         let start = std::time::Instant::now();
-        view::draw_detail(&app, &mut FrameMap::default(), area, panel, &mut buf);
+        view::draw_detail(
+            &app,
+            &mut FrameMap::default(),
+            area,
+            panel,
+            app.detail().task().unwrap(),
+            &mut buf,
+        );
         start.elapsed()
     };
     for _ in 0..WARM_UP {
@@ -733,7 +749,7 @@ fn detail_frame_time() {
     let (median, max) = stats((0..FRAMES).map(|_| render()).collect());
     println!(
         "detail_frame_time: {WIDTH}x{HEIGHT}, 5000 tasks, an open one with 12 notes blocks, 30 \
-         comments, a parent and 10 dependencies; median / max of {FRAMES}: {median:.3} / {max:.3} ms"
+         comments, a parent, 10 dependencies and 60 tasks under it; median / max of {FRAMES}: {median:.3} / {max:.3} ms"
     );
     if !cfg!(debug_assertions) {
         assert!(
@@ -1228,7 +1244,7 @@ fn a_draft_whose_parent_closes_is_dropped_with_a_message() {
     assert!(status.error);
     assert_eq!(
         status.text,
-        "The task is no longer open: the subtask was discarded"
+        "The task it was going under is no longer here: the subtask was discarded"
     );
     // A change that leaves the task open keeps the draft.
     let mut f = focused_detail();
@@ -1253,4 +1269,128 @@ fn a_long_detail_scrolls_to_keep_the_draft_in_sight() {
     let screen = render(&mut f.app, 100, 16);
     assert!(screen.contains("at the end"), "{screen}");
     assert!(screen.contains("@today"), "{screen}");
+}
+
+/// The seeded list with a chain of three tasks, one under another, each with 900 lines of
+/// notes and 100 comments, and their ids.
+fn heavy_chain() -> (App, [TaskId; 3]) {
+    let mut app = seeded(5_000);
+    app.set_sidebar_fits(true);
+    let mut tasks = app.data().tasks().to_vec();
+    let top = (tasks.iter())
+        .position(|t| t.title == "Task 9 of the seeded list")
+        .expect("a subtask, with its parent");
+    // It, a subtask of it and one of that, each with 900 lines of notes and 100 comments.
+    let way = [top, 100, 101];
+    let now = chrono::Utc::now();
+    let project = tasks[top].project_id;
+    for (level, &at) in way.iter().enumerate() {
+        let id = tasks[at].id;
+        if level > 0 {
+            tasks[at].parent_id = Some(tasks[way[level - 1]].id);
+            tasks[at].project_id = project;
+        }
+        tasks[at].completed_at = None;
+        tasks[at].notes_md = (0..90).map(|i| notes_block(1_000 * level + i)).collect();
+        tasks[at].comments = (0..100)
+            .map(|i| {
+                super::fixture::comment(
+                    id,
+                    &format!(
+                        "Comment {i} of {level} with **bold** and `code`, long enough to wrap \
+                         in the detail."
+                    ),
+                    now,
+                )
+            })
+            .collect();
+    }
+    let ids = way.map(|at| tasks[at].id);
+    set_tasks(&mut app, tasks);
+    (app, ids)
+}
+
+#[test]
+#[ignore = "a benchmark: run it in release, see the module docs"]
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a benchmark whose output is its timing"
+)]
+fn three_details_frame_time() {
+    if cfg!(debug_assertions) {
+        eprintln!(
+            "warning: this is a debug build, about 11 times slower than a release one; \
+             these numbers mean nothing. Run it with --release."
+        );
+    }
+    // Wide enough, besides the sidebar, for the list and three details.
+    let area = Rect::new(0, 0, 217, HEIGHT);
+    let (mut app, ids) = heavy_chain();
+    let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
+    draw(&mut terminal, &mut app);
+    select(&mut app, ids[0]);
+    app.handle_key(key(KeyCode::Right));
+    for id in &ids[1..] {
+        draw(&mut terminal, &mut app);
+        app.highlight_subtask(Some(*id));
+        app.handle_key(key(KeyCode::Right));
+    }
+    let first = timed_frame(&mut terminal, &mut app);
+    for _ in 0..WARM_UP {
+        timed_frame(&mut terminal, &mut app);
+    }
+    let drawn: Vec<_> = (app.frame_map().details.iter())
+        .map(|drawn| (drawn.task, drawn.area))
+        .collect();
+    assert_eq!(drawn.iter().map(|d| d.0).collect::<Vec<_>>(), ids);
+    let frames = (0..FRAMES).map(|_| timed_frame(&mut terminal, &mut app));
+    let (median, max) = stats(frames.collect());
+    let mut buf = Buffer::empty(area);
+    let details: Vec<(f64, f64)> = (drawn.iter())
+        .map(|&(id, area)| {
+            let panel = PanelProps {
+                focused: app.detail().task() == Some(id),
+                framed: true,
+                nav: None,
+            };
+            stats(
+                (0..FRAMES)
+                    .map(|_| {
+                        let start = std::time::Instant::now();
+                        view::draw_detail(
+                            &app,
+                            &mut FrameMap::default(),
+                            area,
+                            panel,
+                            id,
+                            &mut buf,
+                        );
+                        start.elapsed()
+                    })
+                    .collect(),
+            )
+        })
+        .collect();
+    println!(
+        "three_details_frame_time: {}x{}, 5000 tasks and three details of 900 lines of notes \
+         and 100 comments; median / max of {FRAMES}: frame {median:.3} / {max:.3} ms (the \
+         first one {:.3} ms), each detail {details:.3?}",
+        area.width,
+        area.height,
+        first.as_secs_f64() * 1000.0
+    );
+    if !cfg!(debug_assertions) {
+        assert!(
+            median < FRAME_BUDGET_MS,
+            "a frame with three details takes {median:.3} ms, over {FRAME_BUDGET_MS} ms"
+        );
+        for (median, _) in details {
+            assert!(
+                median < DETAIL_FRAME_BUDGET_MS,
+                "a frame of one of three details takes {median:.3} ms, over \
+                 {DETAIL_FRAME_BUDGET_MS} ms"
+            );
+        }
+    }
 }

@@ -6,7 +6,7 @@ use nudo_core::text::{escape_line, escape_notes};
 
 use crate::output::ansi::markdown_block;
 use crate::output::table::{Cell, Table};
-use crate::output::{Render, done_label, task_line, with_time};
+use crate::output::{Render, done_label, group_lines, task_line, with_time};
 
 /// Full view of one task: header, metadata, notes and subtasks. With colour, the title is
 /// in bold and the notes are rendered as Markdown, as the TUI shows them.
@@ -46,7 +46,10 @@ pub fn task_detail(task: &Task, project: &str, subtasks: &[Task], render: &Rende
     }
     if !subtasks.is_empty() {
         out.push(String::new());
-        out.extend(subtasks.iter().map(|t| task_line(t, 0, render)));
+        let subtasks: Vec<&Task> = subtasks.iter().collect();
+        group_lines(&subtasks, &mut |task, depth| {
+            out.push(task_line(task, depth, render));
+        });
     }
     if !task.comments.is_empty() {
         out.push(String::new());

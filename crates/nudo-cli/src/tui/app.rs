@@ -40,9 +40,11 @@ use crate::tui::shared::versions::ServerInfo;
 mod add_input;
 mod changes;
 mod chrome;
+mod columns;
 mod dashboard;
 mod data;
 mod detail;
+mod detail_path;
 pub(in crate::tui) mod drafts;
 mod effects;
 mod factory;
@@ -58,6 +60,7 @@ mod maximize;
 mod modal;
 mod news;
 mod outbox;
+mod pointer;
 mod reorders;
 mod scrolling;
 mod search;
@@ -68,11 +71,13 @@ mod task_index;
 /// Stand-ins for the state set outside key handling, for the tests to reach it.
 #[cfg(test)]
 mod testing;
+mod tree;
 mod update_notice;
 mod views;
 
 use changes::Changes;
 pub use chrome::{Chrome, Live, Status};
+pub use columns::{Columns, DetailAt, SidebarAt};
 pub use dashboard::factory as stage_list;
 pub use dashboard::{
     Dashboard, DashboardScope, DashboardTab, FactoryStages, Stats, StatsState, heat, heat_cuts,
@@ -83,19 +88,20 @@ pub use detail::{CommentAnchor, Detail, DetailItem};
 pub use focus::{Focus, HintContext, OpenHint, Target, Viewpoint};
 use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;
+pub(in crate::tui) use list::siblings_end;
 pub use list::{ClickTarget, DraftRow, ListView, Row, RowId, SectionKey, Subtasks};
 pub use modal::{AddDraft, AddPlace, Chip, ColorTarget, Input, InputKind, Modal, is_interrupt};
 use outbox::Outbox;
 #[cfg(test)]
 pub use reorders::REORDER_DEBOUNCE;
 use reorders::Reorders;
-use scrolling::ScrollDrag;
 #[cfg(test)]
 pub use search::SEARCH_DEBOUNCE;
 pub use search::SearchState;
 use select::Selection;
 pub use session::{LoadState, Session};
 pub use sidebar_search::SidebarSearch;
+pub(in crate::tui) use tree::{DETAIL_LEVELS, SubRow};
 pub use views::{CompletedFilter, View};
 
 pub struct App {
@@ -119,8 +125,8 @@ pub struct App {
     scroll: Scroll,
     /// Where the last frame drew each panel, for the mouse. Only [`App::drawn`] writes it.
     frame_map: FrameMap,
-    /// The scrollbar held with the button down, if any.
-    scroll_drag: Option<ScrollDrag>,
+    /// What the button held down keeps in place.
+    pointer: pointer::Pointer,
     /// What is open over the panels, and takes the keys first.
     modal: Modal,
     /// The project dashboard over the whole screen, below the modals.
@@ -158,7 +164,7 @@ impl App {
             outbox: Outbox::default(),
             scroll: Scroll::default(),
             frame_map: FrameMap::default(),
-            scroll_drag: None,
+            pointer: pointer::Pointer::default(),
             modal: Modal::None,
             dashboard: Dashboard::default(),
             changes: Changes::default(),
@@ -251,12 +257,13 @@ impl App {
     /// Replaces the data, with `older` completed tasks counted on the server, keeping the
     /// selection on the same row when it still exists. When the open task was deleted,
     /// here or elsewhere, the detail closes and the list shows nothing selected, rather
-    /// than opening whatever takes its place; a deleted subtask goes back to its parent, if
-    /// the view lists it.
+    /// than opening whatever takes its place; a deleted subtask gives way to the nearest
+    /// task it was opened from, or else to the nearest above it that the view lists.
     pub fn set_data(&mut self, projects: Vec<ProjectSummary>, tasks: Vec<Task>, older: TaskCount) {
-        let open = self.open_task().map(|t| (t.id, t.parent_id));
-        let open_selected =
-            open.is_some_and(|(id, _)| self.selected_task().is_some_and(|t| t.id == id));
+        let open =
+            (self.open_task()).map(|t| (t.id, self.above(t), self.list.below(t.id).is_some()));
+        let open_selected = (open.as_ref())
+            .is_some_and(|(id, ..)| self.selected_task().is_some_and(|t| t.id == *id));
         let stale = self.data.replace(projects, tasks, older);
         self.local_paths.clear();
         self.rename_picker();
@@ -268,39 +275,45 @@ impl App {
         self.close_dashboard_if_gone();
         self.reorders.reapply(&mut self.data, &stale);
         self.search_soon();
-        match open.filter(|(id, _)| self.is_gone(*id)) {
-            Some((_, parent)) => self.open_task_deleted(stale, parent, open_selected),
+        match open.filter(|(id, ..)| self.is_gone(*id)) {
+            Some((_, above, deep)) => {
+                self.open_task_deleted(stale, &above, (open_selected, deep));
+            }
             None => self.data_changed(stale),
         }
+        self.prune_panels();
         self.drop_gone_highlight();
         self.resolve_local_paths();
     }
 
-    /// The open task is gone: closes it, then opens its parent if the view lists it, or
-    /// else leaves nothing selected if the list was on it. A task opened alone gives way
-    /// to the selection.
-    fn open_task_deleted(&mut self, stale: RowsStale, parent: Option<TaskId>, was_selected: bool) {
+    /// The open task is gone: closes it, then opens the one [`Self::open_above`] finds. A
+    /// task opened alone from elsewhere (not by going down, nor `deep`, too deep for a row)
+    /// gives way to the selection instead. Otherwise nothing is left selected if the list
+    /// was on it.
+    fn open_task_deleted(
+        &mut self,
+        stale: RowsStale,
+        above: &[TaskId],
+        (was_selected, deep): (bool, bool),
+    ) {
         let focus = self.focus;
         let alone = self.detail.alone();
+        let elsewhere = alone && !was_selected && !deep && self.detail.at() == 0;
+        let path = self.detail.take_path();
         // Closed first, so that the rows have no detail to move to the next task.
         self.close_detail();
         self.data_changed(stale);
-        if alone && !was_selected {
-            // A task opened alone gives way to the selection, not to its parent.
-            self.open_detail();
-            if self.detail.task().is_some() {
-                self.focus = focus;
-            }
-            return;
-        }
-        match parent.filter(|p| self.list.shows(*p)) {
-            Some(parent) => {
-                self.select_task(parent);
+        match !elsewhere && self.open_above(path, above) {
+            true => self.focus = focus,
+            // A task opened alone gives way to the selection.
+            false if alone && !was_selected => {
                 self.open_detail();
-                self.focus = focus;
+                if self.detail.task().is_some() {
+                    self.focus = focus;
+                }
             }
-            None if was_selected => self.list.unselect(),
-            None => {}
+            false if was_selected => self.list.unselect(),
+            false => {}
         }
     }
 
@@ -448,12 +461,6 @@ impl App {
     /// to a new day and lets the footer message expire. Returns whether to redraw.
     pub fn tick(&mut self, now: Instant, today: NaiveDate, sidebar_visible: bool) -> bool {
         let mut redraw = self.chrome.tick(now, sidebar_visible);
-        // The sidebar under the focus is gone: a window wide enough for its column while
-        // that is hidden.
-        if !sidebar_visible && self.focus == Focus::Sidebar {
-            self.focus = Focus::List;
-            redraw = true;
-        }
         if today != self.list.today() {
             self.set_today(today);
             redraw = true;
@@ -517,25 +524,6 @@ impl App {
         self.data.subtasks(id)
     }
 
-    /// The open top-level tasks of the project of `task`, in manual order, that `task` can
-    /// become a subtask of: not itself and not the one it is under already.
-    pub fn parent_candidates(&self, task: &Task) -> Vec<&Task> {
-        let mut parents: Vec<&Task> = self
-            .data
-            .tasks()
-            .iter()
-            .filter(|t| {
-                t.project_id == task.project_id
-                    && t.parent_id.is_none()
-                    && !t.is_completed()
-                    && t.id != task.id
-                    && Some(t.id) != task.parent_id
-            })
-            .collect();
-        parents.sort_by(|a, b| a.position.total_cmp(&b.position));
-        parents
-    }
-
     /// The task shown in the detail panel.
     pub fn open_task(&self) -> Option<&Task> {
         self.task(self.detail.task()?)
@@ -548,6 +536,16 @@ impl App {
     /// First visible line of the open task.
     pub fn detail_scroll(&self) -> Option<usize> {
         self.detail.scroll()
+    }
+
+    /// First visible line of the detail of `task`.
+    pub fn detail_scroll_of(&self, task: TaskId) -> Option<usize> {
+        self.detail.scroll_of(task)
+    }
+
+    /// Scrolls the detail of `task` to `line`, open one or not.
+    pub(super) fn set_detail_scroll_of(&mut self, task: TaskId, line: usize) {
+        self.detail.set_scroll_of(task, line);
     }
 
     /// Scrolls the open task to `line`; the next frame caps it at the last screenful.
@@ -565,15 +563,8 @@ impl App {
         let open = self.detail.task()?;
         self.detail
             .subtask()
+            .filter(|id| self.detail_row_for(open, *id) == Some(*id))
             .and_then(|id| self.task(id))
-            .filter(|t| t.parent_id == Some(open))
-    }
-
-    /// The parent of the open task, when it is a subtask and the view lists the parent:
-    /// where ← goes from the open task, instead of the list.
-    pub fn parent_in_view(&self) -> Option<TaskId> {
-        let parent = self.open_task()?.parent_id?;
-        self.list.shows(parent).then_some(parent)
     }
 
     /// Opens the selected task from its top, with no subtask highlighted.
@@ -586,8 +577,6 @@ impl App {
     pub(super) fn focus_detail(&mut self) {
         if self.detail.task().is_none() {
             self.open_detail();
-        } else {
-            self.set_opened_from(None);
         }
         if self.detail.task().is_some() {
             self.set_focus(Focus::Detail);
@@ -618,9 +607,18 @@ impl App {
             self.detail.listed();
             self.select_task(open);
         }
+        // One that went too deep for a row stays open while the keys are on it.
+        if self.focus == Focus::Detail && self.list.below(open).is_some() {
+            self.detail.unlisted();
+        }
         match self.selected_task().map(|t| t.id) {
             Some(id) if id != open && !self.kept_alone(open) => {
-                self.detail.open(Some(id));
+                // A task already on the way keeps its panel and those before it.
+                if self.detail.cut_behind(id) {
+                    self.detail.listed();
+                } else {
+                    self.detail.open(Some(id));
+                }
             }
             None if self.task(open).is_none() => self.close_detail(),
             _ => {}
@@ -660,7 +658,7 @@ impl App {
     /// in the list.
     pub fn select_added(&mut self, id: TaskId) {
         if self.focus == Focus::Detail {
-            self.highlight_subtask(Some(id));
+            self.choose_item(Some(DetailItem::Subtask(id)));
         } else {
             self.select_written(id);
         }

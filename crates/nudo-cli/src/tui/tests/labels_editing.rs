@@ -256,7 +256,7 @@ fn detail_with_labels(f: &mut Fixture) -> String {
 
 /// Where `text` starts on `screen` within `columns`, as (column, row): the first row that
 /// has it there. A wide character counts as the two cells it takes.
-fn spot_in(screen: &str, text: &str, columns: Range<u16>) -> (u16, u16) {
+pub(super) fn spot_in(screen: &str, text: &str, columns: Range<u16>) -> (u16, u16) {
     screen
         .lines()
         .enumerate()
@@ -273,12 +273,7 @@ fn spot_in(screen: &str, text: &str, columns: Range<u16>) -> (u16, u16) {
 
 /// Where `text` is in the detail of the last frame.
 fn in_detail(app: &App, screen: &str, text: &str) -> (u16, u16) {
-    let detail = app
-        .frame_map()
-        .detail
-        .as_ref()
-        .expect("the detail drawn")
-        .area;
+    let detail = app.frame_map().detail().expect("the detail drawn").area;
     spot_in(screen, text, detail.x..detail.right())
 }
 
@@ -326,8 +321,8 @@ fn a_click_on_a_label_s_pill_in_the_detail_takes_it_off() {
 }
 
 #[test]
-fn left_after_clicking_a_label_s_pill_back_in_a_subtask_goes_to_the_list() {
-    let mut f = Fixture::standard().with_size(127, 24).build();
+fn left_after_clicking_a_label_s_pill_back_in_a_subtask_goes_to_its_parent() {
+    let mut f = Fixture::standard().with_size(180, 24).build();
     give_labels(&mut f.app, f.child, &[("bug", "d93f0b")]);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
@@ -349,12 +344,15 @@ fn left_after_clicking_a_label_s_pill_back_in_a_subtask_goes_to_the_list() {
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
 
     let screen = f.screen();
-    let at = in_detail(&f.app, &screen, "bug");
+    // The panel of the subtask: its parent's, beside it, shows the label too.
+    let area = f.app.frame_map().details.last().unwrap().area;
+    let at = spot_in(&screen, "bug", area.x..area.right());
     assert_eq!(click(&mut f.app, at), Some(removing(&f, f.child, "bug")));
     assert_eq!(f.app.focus(), Focus::Detail);
 
     f.press(KeyCode::Left);
-    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
 }
 
 #[test]

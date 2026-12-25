@@ -989,6 +989,17 @@ fn repeated_ids_and_a_parent_with_its_subtask() {
 }
 
 #[test]
+fn rm_of_a_subtask_before_its_parent_deletes_the_parent_once() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let parent = short(&env.json(&repo, &["add", "parent"]));
+    let child = short(&env.json(&repo, &["add", "child", "--parent", &parent]));
+
+    let deleted = env.json(&repo, &["rm", &child, &parent]);
+    assert_eq!(titles(&deleted["deleted"]), ["parent", "child"]);
+}
+
+#[test]
 fn edit_subtasks_and_show() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
@@ -1659,16 +1670,81 @@ fn edit_changes_the_parent() {
     let shown = env.ok(&repo, &["show", &id]);
     assert!(!shown.contains("write the post"), "{shown}");
 
-    // The server's rules come back as its errors: a subtask cannot take a subtask.
+    // The server's rules come back as its errors: not under one of its own subtasks.
     let child = short(&env.json(&repo, &["add", "child", "--parent", &task_id]));
     let other = short(&env.json(&repo, &["add", "other"]));
-    let err = env.fails(&repo, &["edit", &other, "--parent", &child]);
-    assert!(err.contains("one level"), "{err}");
+    let err = env.fails(&repo, &["edit", &task_id, "--parent", &child]);
+    assert!(err.contains("its own subtasks"), "{err}");
 
     let err = env.fails(&repo, &["edit", &other, "--parent", &id, "--no-parent"]);
     assert!(err.contains("--no-parent"), "{err}");
     let err = env.fails(&repo, &["edit", &other]);
     assert!(err.contains("--parent, --no-parent"), "{err}");
+}
+
+/// Five tasks, `a` to `e`, each a subtask of the one before. Their short ids.
+fn five_levels(env: &Env, repo: &std::path::Path) -> [String; 5] {
+    let mut above: Option<String> = None;
+    ["a", "b", "c", "d", "e"].map(|title| {
+        let task = match &above {
+            Some(parent) => env.json(repo, &["add", title, "--parent", parent]),
+            None => env.json(repo, &["add", title]),
+        };
+        above = Some(short(&task));
+        short(&task)
+    })
+}
+
+#[test]
+fn ls_and_show_go_down_five_levels() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let ids = five_levels(&env, &repo);
+
+    let listed = env.ok(&repo, &["ls"]);
+    for (depth, (id, title)) in ids.iter().zip(["a", "b", "c", "d", "e"]).enumerate() {
+        let line = format!("\n{}○ {id} {title}", "    ".repeat(depth));
+        assert!(listed.contains(&line), "{listed}");
+    }
+    let shown = env.ok(&repo, &["show", &ids[0]]);
+    for (depth, (id, title)) in ids
+        .iter()
+        .zip(["a", "b", "c", "d", "e"])
+        .skip(1)
+        .enumerate()
+    {
+        let line = format!("\n{}○ {id} {title}", "    ".repeat(depth));
+        assert!(shown.contains(&line), "{shown}");
+    }
+    let shown = env.json(&repo, &["show", &ids[0]]);
+    assert_eq!(titles(&shown["subtasks"]), ["b", "c", "d", "e"]);
+}
+
+#[test]
+fn rm_of_a_task_and_one_far_below_it_deletes_the_tree_once() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let [a, _, _, d, _] = five_levels(&env, &repo);
+
+    let deleted = env.json(&repo, &["rm", &d, &a]);
+    assert_eq!(titles(&deleted["deleted"]), ["a", "d"]);
+    assert_eq!(titles(&env.json(&repo, &["ls"])), Vec::<&str>::new());
+}
+
+#[test]
+fn edit_project_five_levels_down_points_at_the_top_task() {
+    let env = Env::new();
+    let (home, _away) = two_projects(&env);
+    let [a, _, _, _, e] = five_levels(&env, &home);
+
+    let out = env.run(&home, &["edit", &e, "--project", "bar", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert!(err["hint"].as_str().unwrap().contains(&a), "{err}");
+
+    let moved = env.json(&home, &["edit", &a, "--project", "bar"]);
+    let deepest = env.json(&home, &["show", &e]);
+    assert_eq!(deepest["task"]["project_id"], moved["project_id"]);
 }
 
 /// Two projects, `home` and `away`, each with its repository, already known to the server.
@@ -4687,6 +4763,49 @@ fn watch_comments_prints_a_line_for_each_new_comment_and_ends_with_success_on_ct
     assert!(killed.success());
     let status = watch.wait().unwrap();
     assert!(status.success(), "{status:?}");
+}
+
+#[test]
+fn watch_of_a_task_takes_a_comment_five_levels_down() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let [a, _, _, _, e] = five_levels(&env, &repo);
+    let outside = short(&env.json(&repo, &["add", "outside"]));
+    let mut watch = env
+        .cmd(&repo, &["watch", "--comments", "--json", "--task", &a])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let (tx, lines) = mpsc::channel();
+    let stdout = watch.stdout.take().unwrap();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                return;
+            }
+        }
+    });
+
+    // The stream may not be open yet: comment until a line comes.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let line = loop {
+        env.ok(&repo, &["comment", "add", &outside, "--author", "x", "no"]);
+        env.ok(&repo, &["comment", "add", &e, "--author", "x", "deep"]);
+        match lines.recv_timeout(Duration::from_millis(300)) {
+            Ok(line) => break line,
+            Err(_) => assert!(Instant::now() < deadline, "no line from nudo watch"),
+        }
+    };
+    watch.kill().unwrap();
+    watch.wait().unwrap();
+    let event: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(event["comment"]["body_md"], "deep", "{line}");
 }
 
 #[test]

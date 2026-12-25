@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use nudo_core::model::{LabelId, LabelSummary, ProjectId, StageId, short_id};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-use super::{App, Modal, View};
+use super::{App, Modal, View, tree};
 use crate::tui::components::picker::Destination;
 use crate::tui::shared::settings::{RemoteRow, Setting, Snapshot, ThemeChoice};
 
@@ -256,7 +256,11 @@ impl App {
         {
             picker.rename(|target| match target {
                 Destination::Project(id) => self.data.project_name(id).into_owned(),
-                Destination::Parent(id) | Destination::Task(id) => self
+                Destination::Parent(id) => self
+                    .data
+                    .task(id)
+                    .map_or_else(|| short_id(&id), |task| tree::path_label(&self.data, task)),
+                Destination::Task(id) => self
                     .data
                     .task(id)
                     .map_or_else(|| short_id(&id), |t| t.title.clone()),

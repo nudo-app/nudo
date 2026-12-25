@@ -32,6 +32,7 @@ mod list;
 mod marked;
 mod modal;
 mod mouse;
+mod mouse_detail;
 mod mouse_list;
 mod sidebar;
 
@@ -56,6 +57,7 @@ fn apply(app: &mut App, msg: Msg) -> Option<Effect> {
 /// A key ends the text selected with the mouse, and the detail follows the selection after
 /// it.
 fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
+    app.release_columns();
     app.clear_text_selection();
     let effect = dispatch_key(app, key);
     app.sync_detail();
@@ -70,6 +72,10 @@ fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
 /// leaves before it acts and the wheel scrolls under. `now` is when the event arrived, to
 /// tell a double click.
 fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
+    // A move is only read while the button holds something: it was let go of unseen.
+    if matches!(event.kind, MouseEventKind::Up(_) | MouseEventKind::Moved) {
+        app.release_columns();
+    }
     // A press on the text of the input in the footer moves its cursor there.
     if mouse::input_text(app, event) {
         app.end_drag();

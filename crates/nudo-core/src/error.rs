@@ -85,6 +85,8 @@ pub enum Rejection {
     SubtaskTooDeep,
     #[error("a task cannot be its own parent")]
     OwnParent,
+    #[error("a task cannot go under one of its own subtasks")]
+    UnderOwnSubtask,
     #[error("a task with subtasks cannot become a subtask")]
     ParentHasSubtasks,
     #[error("a comment can't be empty")]
@@ -132,6 +134,7 @@ impl Rejection {
             Self::ParentInOtherProject => "parent_in_other_project",
             Self::SubtaskTooDeep => "subtask_too_deep",
             Self::OwnParent => "own_parent",
+            Self::UnderOwnSubtask => "under_own_subtask",
             Self::ParentHasSubtasks => "parent_has_subtasks",
             Self::CommentEmpty => "comment_empty",
             Self::LabelAddedAndRemoved => "label_added_and_removed",
@@ -535,6 +538,12 @@ mod tests {
                 Rejection::OwnParent,
                 "own_parent",
                 "a task cannot be its own parent",
+                vec![],
+            ),
+            (
+                Rejection::UnderOwnSubtask,
+                "under_own_subtask",
+                "a task cannot go under one of its own subtasks",
                 vec![],
             ),
             (

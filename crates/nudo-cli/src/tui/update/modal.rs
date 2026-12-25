@@ -332,7 +332,7 @@ fn input_key(app: &mut App, mut input: Input, key: KeyEvent) -> Option<Effect> {
     match input.field.handle_key(key) {
         Outcome::Cancel => {
             if input.kind == InputKind::Search {
-                app.set_filter(String::new());
+                app.cancel_search();
             }
             app.keep_draft(&input);
             None

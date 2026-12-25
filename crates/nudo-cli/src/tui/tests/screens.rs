@@ -836,10 +836,9 @@ fn move_picker_with_subtasks() {
     let mut f = standard(100, 20);
     select(&mut f.app, f.today);
     f.press(KeyCode::Char('m'));
-    assert!(matches!(f.app.modal(), Modal::Pick(picker) if picker.note().is_some()));
     assert_screen(
         "move_picker_with_subtasks",
-        "the move picker of a task with subtasks: only projects, and the note that says why",
+        "the move picker of a task with subtasks: every task but its own, then the projects",
         &mut f,
     );
 }
@@ -851,11 +850,8 @@ fn confirm_delete_subtask() {
     f.press(KeyCode::Right);
     f.press(KeyCode::Down);
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
-    f.press(KeyCode::Delete);
-    assert_eq!(
-        *f.app.modal(),
-        Modal::Confirm(asking_task(f.child, "a subtask", 0, 0))
-    );
+    // As the server's count would ask it.
+    f.app.ask(asking_task(f.child, "a subtask", 0, 0));
     assert_screen(
         "confirm_delete_subtask",
         "the question before deleting the subtask highlighted in the detail",

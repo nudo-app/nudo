@@ -2528,20 +2528,15 @@ fn deleting_a_subtask_goes_after_its_move() {
     );
 
     w.write_and_reload_done();
-    assert_eq!(
-        *w.f.app.modal(),
-        Modal::Confirm(asking_task(w.f.child, "a subtask", 0, 0))
-    );
-    w.press(KeyCode::Char('y'));
-    let deleted: Vec<TaskId> = w
+    let asked: Vec<TaskId> = w
         .effects()
         .into_iter()
         .filter_map(|effect| match effect {
-            Effect::Delete(id) => Some(id),
+            Effect::AskDeleteTask { id, .. } => Some(id),
             _ => None,
         })
         .collect();
-    assert_eq!(deleted, [w.f.child]);
+    assert_eq!(asked, [w.f.child]);
 }
 
 /// A session with a task that has an open and a completed subtask, the task selected.
@@ -2656,7 +2651,7 @@ fn labelled_session() -> (Session, TaskId, Vec<(u16, u16)>) {
     select(&mut s.app, id);
     s.press(KeyCode::Right);
     render(&mut s.app, 120, 24);
-    let pills = s.app.frame_map().detail.as_ref().unwrap().labels.iter();
+    let pills = s.app.frame_map().detail().unwrap().labels.iter();
     let pills = pills.map(|(area, _)| (area.x, area.y)).collect();
     (s, id, pills)
 }
@@ -2711,6 +2706,31 @@ fn a_click_on_a_pill_waits_for_a_key_s_write() {
         matches!(undo, [Undo::Due { .. }, Undo::Labels { .. }]),
         "{undo:?}"
     );
+}
+
+/// The first click takes a label off and lets go of a sidebar shown by the focus, so the
+/// pill leaves the cell: the second one does not act on where it was.
+#[test]
+fn a_second_click_where_a_pill_was_takes_no_other_label_off() {
+    let (mut s, id, _) = labelled_session();
+    s.app.set_sidebar(false);
+    render(&mut s.app, 200, 24);
+    for _ in 0..2 {
+        s.press(KeyCode::Left);
+        render(&mut s.app, 200, 24);
+    }
+    let pill = s.app.frame_map().detail().unwrap().labels[0].0;
+    let (now, later) = (Instant::now(), Duration::from_millis(150));
+    for now in [now, now + later] {
+        for kind in [MouseEventKind::Down, MouseEventKind::Up] {
+            let event = mouse(kind(MouseButton::Left), (pill.x, pill.y));
+            (s.queue).push(Msg::Mouse(event, now), &s.worker, &s.app);
+            s.drain();
+            render(&mut s.app, 200, 24);
+        }
+    }
+    s.pump();
+    assert_eq!(s.labels_of(id), ["ui"]);
 }
 
 /// Only a press on a pill may write: not one elsewhere, not a drag, and not while

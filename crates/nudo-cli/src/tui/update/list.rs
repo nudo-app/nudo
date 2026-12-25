@@ -16,7 +16,6 @@ use crate::tui::components::picker::{Destination, Picker, Purpose};
 use crate::tui::shared::at_date::edit_text;
 use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::keymap::{Action, PAGE};
-use crate::tui::update::delete_question;
 
 /// A key in the list, on the selected row and its task. A key for a task with no task
 /// selected does nothing.
@@ -39,7 +38,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             app.extend_marked(action == SelectDown);
             None
         }
-        Delete if !app.marked().is_empty() => marked::delete(app),
+        Delete if !app.marked().is_empty() => Some(marked::delete(app)),
         Move if !app.marked().is_empty() => {
             marked::start_move(app);
             None
@@ -61,7 +60,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
         // The factory view has no place for a new task, and one would have no stage: it would
         // vanish on saving. A subtask is added from the open detail.
         Add if app.list().factory() && app.focus() == Focus::List => None,
-        Add => add(app, task),
+        Add => Some(add(app, task)),
         EditTitle | EditDue | EditNotes | EditNotesExternal => edit(app, action, &task?),
         Comment => {
             super::detail::open_comment_input(app, task?.id);
@@ -85,7 +84,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             app.open_label_filter();
             None
         }
-        Delete => delete(app, task?),
+        Delete => Some(delete(task?)),
         ReorderDown | ReorderUp => reorder(app, &task?, action == ReorderDown),
         Undo => undo(app),
         CycleDone => cycle_done(app),
@@ -96,8 +95,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
         // The factory view has no search: its results would come without the stages.
         Search if app.list().factory() => None,
         Search => {
-            let input = Input::new(InputKind::Search, app.search().filter());
-            app.open(Modal::Input(input));
+            app.open_search();
             None
         }
         GoBack => app.go_back(),
@@ -129,7 +127,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
 /// chosen in it.
 fn links_from_the_list(app: &mut App, forward: bool) {
     if app.detail().task().is_some() {
-        app.enter_open_detail();
+        app.set_focus(Focus::Detail);
         app.step_link(forward);
     }
 }
@@ -214,19 +212,19 @@ fn fold(app: &mut App, row: Option<Row>, task: Option<Task>) {
     }
 }
 
-/// Opens the input of a new task. In the open task, a subtask; one level only, so in an
-/// open subtask nothing opens and the status says why.
-fn add(app: &mut App, task: Option<Task>) -> Option<Effect> {
-    if app.focus() == Focus::Detail && app.open_task().is_some_and(|t| t.parent_id.is_some()) {
-        app.set_status(fl!("tui-error-subtask-has-no-subtasks"), true);
-        return None;
-    }
+/// Opens the input of a new task: a sibling of the selected or highlighted subtask; with
+/// none, in the open task, a subtask of it.
+fn add(app: &mut App, task: Option<Task>) -> Effect {
     let today = app.list().view() == View::Today;
     let ((project, parent, due_today), place) = match task {
-        Some(task) if app.focus() == Focus::Detail => (
-            (Some(task.project_id), Some(task.id), false),
-            AddPlace::Detail,
-        ),
+        // `task` is the open one here.
+        Some(task) if app.focus() == Focus::Detail => {
+            let sibling_of = app.detail_subtask().and_then(|sub| sub.parent_id);
+            (
+                (Some(task.project_id), sibling_of.or(Some(task.id)), false),
+                AddPlace::Detail(task.id),
+            )
+        }
         // On a subtask of the list, a sibling of it.
         Some(task) if task.parent_id.is_some() => (
             (Some(task.project_id), task.parent_id, today),
@@ -243,7 +241,7 @@ fn add(app: &mut App, task: Option<Task>) -> Option<Effect> {
     };
     app.open(Modal::Input(Input::new(kind, "")));
     // The labels to offer come from the server; the input is usable meanwhile.
-    Some(Effect::AskProjectLabels { project })
+    Effect::AskProjectLabels { project }
 }
 
 /// Opens the input for the title, the due date or the notes, or the editor for the notes.
@@ -315,17 +313,13 @@ fn reschedule(app: &App, action: Action, task: &Task) -> Option<Effect> {
     Some(Effect::set_due(app, task.id, Some(due)))
 }
 
-/// Always asked first; once deleted, `u` still brings the task back.
-fn delete(app: &mut App, task: Task) -> Option<Effect> {
-    // A subtask has none of its own: there is nothing to count.
-    if task.parent_id.is_some() {
-        app.ask(delete_question::task(task.id, task.title, 0, 0));
-        return None;
-    }
-    Some(Effect::AskDeleteTask {
+/// Always asked first, once the server has counted what goes with the task; once deleted,
+/// `u` still brings it back.
+fn delete(task: Task) -> Effect {
+    Effect::AskDeleteTask {
         id: task.id,
         title: task.title,
-    })
+    }
 }
 
 /// Takes back the last change made in this session, or says there is none.
@@ -360,14 +354,8 @@ fn panel_key(app: &mut App, action: Action) {
         Action::Help => app.open(Modal::Help(Help::default())),
         Action::WhatsNew => app.open_news(),
         Action::Versions => app.open_versions(),
-        Action::FocusLeft => {
-            // Too narrow for its column, it takes the whole width, which leaves the
-            // saved choice as it is.
-            if app.chrome().sidebar_fits() && !app.any_maximized() {
-                app.set_sidebar(true);
-            }
-            app.set_focus(Focus::Sidebar);
-        }
+        // A hidden sidebar is on screen while it has the keys, without changing the choice.
+        Action::FocusLeft => app.set_focus(Focus::Sidebar),
         Action::FocusRight | Action::FollowLink => {
             // Over the whole screen, the task opens over the whole screen too.
             let maximized = app.list_maximized();
@@ -381,23 +369,19 @@ fn panel_key(app: &mut App, action: Action) {
 }
 
 /// Opens the popup that chooses where a task goes, or says why it cannot move. It lists,
-/// in this order: out of its parent (a subtask only), the tasks it can go under (none when
-/// it has subtasks itself, as only one level is supported), and the other projects in
-/// sidebar order (a top-level task only: the server does not move a subtask to another
-/// project).
+/// in this order: out of its parent (a subtask only), the tasks it can go under (see
+/// [`App::parent_candidates`]), and the other projects in sidebar order (a top-level task
+/// only: the server does not move a subtask to another project).
 fn start_move(app: &mut App, task: Task) {
     let mut targets = Vec::new();
     if task.parent_id.is_some() {
         targets.push((Destination::TopLevel, fl!("tui-picker-no-parent")));
     }
-    let has_subtasks = !app.subtasks(task.id).is_empty();
-    if !has_subtasks {
-        targets.extend(
-            app.parent_candidates(&task)
-                .into_iter()
-                .map(|t| (Destination::Parent(t.id), t.title.clone())),
-        );
-    }
+    targets.extend(
+        app.parent_candidates(&[&task])
+            .into_iter()
+            .map(|(id, label)| (Destination::Parent(id), label)),
+    );
     if task.parent_id.is_none() {
         targets.extend(
             picker_targets(app, |id| id != task.project_id)
@@ -406,23 +390,14 @@ fn start_move(app: &mut App, task: Task) {
         );
     }
     if targets.is_empty() {
-        let why = if has_subtasks {
-            fl!("tui-picker-has-subtasks")
-        } else {
-            fl!("tui-error-no-move-target")
-        };
-        app.set_status(why, true);
+        app.set_status(fl!("tui-error-no-move-target"), true);
         return;
     }
     let purpose = Purpose::Move {
         id: task.id,
         title: task.title,
     };
-    let mut picker = Picker::new(purpose, targets);
-    if has_subtasks {
-        picker = picker.with_note(fl!("tui-picker-has-subtasks"));
-    }
-    app.open(Modal::Pick(picker));
+    app.open(Modal::Pick(Picker::new(purpose, targets)));
 }
 
 /// Opens the popup that chooses the task `task` depends on, among the open tasks loaded, or

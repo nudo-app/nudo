@@ -487,8 +487,8 @@ pub struct NewTask {
 /// for `due_date`, `Some(None)` clears the date. A new `project_id` moves the task to the
 /// end of that project, with its subtasks; a subtask cannot leave its parent's project.
 /// A new `parent_id` moves the task to the end of that parent's subtasks, and
-/// `Some(None)` moves it to the end of the top level; the parent must be a top-level
-/// task of the same project, and a task with subtasks cannot become a subtask.
+/// `Some(None)` moves it to the end of the top level; the parent is a task of the same
+/// project that is neither the task itself nor under it.
 ///
 /// `add_labels` and `remove_labels` are label names in the task's project (its new one,
 /// when the patch moves it). Adding a name with no label there creates one; removing one
@@ -614,6 +614,9 @@ pub struct TaskFilter {
     /// Only subtasks of this task.
     #[serde(default)]
     pub parent_id: Option<TaskId>,
+    /// With `parent_id`, the whole subtree of that task, not only its direct subtasks.
+    #[serde(default)]
+    pub descendants: bool,
     #[serde(default)]
     pub status: StatusFilter,
     #[serde(default)]

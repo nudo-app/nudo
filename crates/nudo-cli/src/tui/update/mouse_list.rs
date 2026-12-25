@@ -68,7 +68,8 @@ pub(super) fn select_in_list(app: &mut App, map: &FrameMap, at: Position) {
 }
 
 /// Letting go after a drag copies the text dragged over, with a notice in the footer; it
-/// stays on screen until the next click or key. A click alone selects nothing.
+/// stays marked until the next click or key, or until the list changes width, which it may
+/// as the row settles. A click alone selects nothing.
 pub(super) fn release_in_list(app: &mut App, map: &FrameMap, selection: Selection) {
     if !selection.dragged {
         return;

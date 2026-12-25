@@ -80,7 +80,7 @@ fn each_frame_starts_a_new_map() {
     f.press(KeyCode::Right);
     render(&mut f.app, 127, 20);
     let map = f.app.frame_map();
-    assert!(map.sidebar.is_some() && map.list.is_some() && map.detail.is_some());
+    assert!(map.sidebar.is_some() && map.list.is_some() && map.detail().is_some());
     assert!(map.beside);
     assert_eq!(map.nav, None);
 
@@ -93,7 +93,7 @@ fn each_frame_starts_a_new_map() {
         "the sidebar of the last frame is gone"
     );
     assert!(map.list.is_none(), "and so is the list");
-    assert!(map.detail.is_some());
+    assert!(map.detail().is_some());
     assert!(!map.beside);
     assert!(map.nav.is_some(), "the button back to the list");
 }

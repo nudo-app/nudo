@@ -34,12 +34,13 @@ pub enum Read {
     Focused,
 }
 
-/// Reads a terminal event that came at `now`. While a scrollbar is held (`scroll_drag`), a
-/// pointer move without the button means it was let go of where the terminal could not
-/// tell, outside the window, so it counts too; otherwise moves are ignored.
-pub fn read(event: Event, now: Instant, scroll_drag: bool) -> Read {
+/// Reads a terminal event that came at `now`. While the button holds something (`held`: a
+/// scrollbar or the columns), a pointer move without it means it was let go of where the
+/// terminal could not tell, outside the window, so it counts too; otherwise moves are
+/// ignored.
+pub fn read(event: Event, now: Instant, held: bool) -> Read {
     match event {
-        Event::Mouse(mouse) if counts(mouse.kind, scroll_drag) => Read::Msg(Msg::Mouse(mouse, now)),
+        Event::Mouse(mouse) if counts(mouse.kind, held) => Read::Msg(Msg::Mouse(mouse, now)),
         Event::Mouse(_) => Read::Ignore,
         Event::Paste(text) => Read::Msg(Msg::Paste(text)),
         Event::Key(key) if key.kind == KeyEventKind::Press => Read::Msg(Msg::Key(key)),
@@ -50,10 +51,10 @@ pub fn read(event: Event, now: Instant, scroll_drag: bool) -> Read {
 
 /// Whether a mouse event means something: clicks reach the panels, dragging selects text in
 /// the detail or drags a scrollbar, the wheel scrolls the panel under the pointer, and a
-/// move ends the drag of a scrollbar (`scroll_drag`).
-fn counts(kind: MouseEventKind, scroll_drag: bool) -> bool {
+/// move lets go of what the button holds (`held`).
+fn counts(kind: MouseEventKind, held: bool) -> bool {
     match kind {
-        MouseEventKind::Moved => scroll_drag,
+        MouseEventKind::Moved => held,
         _ => matches!(
             kind,
             MouseEventKind::Down(MouseButton::Left)

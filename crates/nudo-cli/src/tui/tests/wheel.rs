@@ -32,7 +32,7 @@ fn in_list(app: &App) -> (u16, u16) {
 
 /// A spot inside the open task, as the last frame drew it.
 fn in_detail(app: &App) -> (u16, u16) {
-    let detail = app.frame_map().detail.as_ref().expect("an open task").area;
+    let detail = app.frame_map().detail().expect("an open task").area;
     (detail.x + 2, detail.y + 2)
 }
 

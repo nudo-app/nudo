@@ -17,9 +17,9 @@ use super::row_layout::{
     ListItem, ListRows, PROJECT_SEPARATOR, RowContext, ids_width, left_width, pill_room, title_left,
 };
 use super::task_row::check_and_title;
-use super::task_tree::Branch;
+use super::task_tree::{Branch, lines_from, outdent};
 use crate::tui::app::frame_map::DraftDrawn;
-use crate::tui::app::{Chip, DraftRow, Input, Row};
+use crate::tui::app::{Chip, DraftRow, Input, Row, Subtasks};
 use crate::tui::components::text_input::InputDrawn;
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::text::{to_u16, truncate};
@@ -28,8 +28,8 @@ use crate::tui::shared::theme::Theme;
 /// Columns after the bar's before the text of a continuation line, and before the buttons,
 /// in the list: the indent and the check of a task row, which the title hangs from.
 const INDENT: usize = 3;
-/// The same for a sibling of a subtask, which the tree indents one more level.
-const SIBLING_INDENT: usize = INDENT + 3;
+/// What each level of the tree adds to it, for a sibling of a subtask.
+const LEVEL_INDENT: usize = 3;
 /// The same in the detail, where a subtask has no indent before its check.
 const SUBTASK_INDENT: usize = 2;
 /// Most rows the buttons may take, as under the footer's input.
@@ -96,19 +96,15 @@ fn on_screen(area: Rect, offset: i32, rect: Rect) -> Rect {
 /// Lays the draft out and puts it among the `items` of the list, before the item of the
 /// row at its slot (and the blank line that goes before that), with a blank line before it
 /// in the comfortable density, as a sibling has. `rows` are the list's, which the items are
-/// of, and `height` the lines of the list. Returns the layout and the index of its item.
+/// of, `branch` where the draft sits in the tree, and `height` the lines of the list.
+/// Returns the layout and the index of its item.
 pub(super) fn insert(
     draft: &DraftRow,
     (rows, task_rows): (&ListRows, &[Row]),
     items: &mut Vec<ListItem>,
-    height: usize,
+    (branch, height): (Branch, usize),
 ) -> (DraftLayout, usize) {
     let slot = draft.slot;
-    let branch = match (draft.depth, task_rows.get(slot)) {
-        (0, _) => Branch::None,
-        (_, Some(Row::Task { depth: 1, .. })) => Branch::Fork,
-        _ => Branch::Last,
-    };
     let layout = layout(draft, rows, (branch, height));
     let mut at = (items.iter())
         .position(|item| item.row.is_some_and(|row| row >= slot))
@@ -117,13 +113,12 @@ pub(super) fn insert(
     if blank_before {
         at -= 1;
     }
-    let trunk = draft.depth > 0;
     let blank = |rule| ListItem {
         row: None,
         section: None,
         height: 1,
         rule,
-        trunk,
+        branch,
         draft: false,
     };
     let comfortable = rows.context.density == Density::Comfortable;
@@ -155,17 +150,17 @@ pub(super) fn insert(
 }
 
 /// Lays out the draft of an edit and makes it the item of the task's own row,
-/// which it replaces, with the `branch` the row has in its parent's subtasks. Returns the
-/// layout and the index of its item.
+/// which it replaces, with the branch the row has in the tree. Returns the layout and the
+/// index of its item.
 pub(super) fn replace(
     draft: &DraftRow,
     (rows, task_rows): (&ListRows, &[Row]),
     items: &mut [ListItem],
-    (branch, height): (Branch, usize),
+    height: usize,
 ) -> Option<(DraftLayout, usize)> {
     debug_assert!(matches!(task_rows.get(draft.slot), Some(Row::Task { .. })));
     let index = items.iter().position(|item| item.row == Some(draft.slot))?;
-    let layout = layout(draft, rows, (branch, height));
+    let layout = layout(draft, rows, (items[index].branch, height));
     items[index].height = layout.height;
     items[index].draft = true;
     Some((layout, index))
@@ -185,7 +180,7 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
     let mut prompt = Vec::new();
     let mut start = 0;
     if let Some(name) = draft.project.as_ref().filter(|_| global) {
-        let half = pill_room(rows.task_width(), title_left(0, ids)) / 2;
+        let half = pill_room(rows.task_width(Subtasks::None), title_left(0, ids)) / 2;
         let name = truncate(name, half.saturating_sub(2).max(1));
         let pill = Pill::text(format!("{name} {PROJECT_SEPARATOR}"), theme.dim_color());
         start += pill.width() + 1;
@@ -211,12 +206,9 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
         check,
         theme,
         look: Look { icons, blink },
-        indent: if draft.depth == 0 {
-            INDENT
-        } else {
-            SIBLING_INDENT
-        },
+        indent: INDENT + LEVEL_INDENT * usize::from(draft.depth),
         branch,
+        outdented: false,
         bar: true,
         width: rows.width,
         height,
@@ -229,6 +221,7 @@ fn layout(draft: &DraftRow, rows: &ListRows, (branch, height): (Branch, usize)) 
 /// highlighted while typing.
 pub(super) fn subtask(
     input: &Input,
+    (depth, branch): (u8, Branch),
     theme: Theme,
     look: Look,
     width: usize,
@@ -238,8 +231,9 @@ pub(super) fn subtask(
         check: Span::raw("○ "),
         theme,
         look,
-        indent: SUBTASK_INDENT,
-        branch: Branch::None,
+        indent: SUBTASK_INDENT + LEVEL_INDENT * usize::from(depth),
+        branch,
+        outdented: true,
         bar: false,
         width,
         height,
@@ -261,6 +255,8 @@ struct Shape {
     /// Where the row sits in the tree of its parent's subtasks: its elbow before the check
     /// and the line down its other lines.
     branch: Branch,
+    /// Whether the tree is a column left of the list's, as the detail draws it.
+    outdented: bool,
     /// Whether the first column has the selection bar.
     bar: bool,
     width: usize,
@@ -275,6 +271,7 @@ fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape)
         look,
         indent,
         branch,
+        outdented,
         bar,
         width,
         height,
@@ -305,23 +302,22 @@ fn build(input: &Input, prompt: Vec<Span<'static>>, start: usize, shape: &Shape)
     // first, the room of them on the others.
     let first = shown.drawn.first;
     let dim = theme.dim();
-    let lead = match branch.elbow() {
-        Some(elbow) => Span::styled(format!(" {elbow}"), dim),
-        None => Span::raw(" ".repeat(indent - 2)),
-    };
-    let hang = if branch.continues() {
-        vec![
-            Span::raw(" "),
-            Span::styled("│", dim),
-            Span::raw(" ".repeat(indent - 2)),
-        ]
-    } else {
-        vec![Span::raw(" ".repeat(indent))]
-    };
+    let mut lead = branch.lead(dim);
+    // The column of the bar is the line's own.
+    let mut hang = lines_from(1, indent + 1 + usize::from(outdented), branch, dim);
+    if outdented {
+        if let Some(spans) = &mut lead {
+            outdent(spans);
+        }
+        outdent(&mut hang);
+    }
+    let lead = lead.unwrap_or_else(|| vec![Span::raw(" ".repeat(indent - 2))]);
     let mut lines: Vec<Line<'static>> = (shown.lines.into_iter().enumerate())
         .map(|(n, mut line)| {
             let before = if first + n == 0 {
-                vec![lead.clone(), check.clone()]
+                let mut spans = lead.clone();
+                spans.push(check.clone());
+                spans
             } else {
                 hang.clone()
             };
@@ -388,7 +384,7 @@ mod tests {
             project: Some(Cow::Borrowed("nudo")),
             editing: None,
         };
-        let layout = layout(&draft, &rows, (Branch::None, height));
+        let layout = layout(&draft, &rows, (Branch::NONE, height));
         let lines = layout.text.lines.iter().map(ToString::to_string).collect();
         (layout, lines)
     }
@@ -421,7 +417,7 @@ mod tests {
             project: None,
             editing: editing.then(|| tasks.tasks[0].id),
         };
-        let layout = layout(&draft, &rows, (Branch::None, 6));
+        let layout = layout(&draft, &rows, (Branch::NONE, 6));
         let lines = layout.text.lines.iter().map(ToString::to_string).collect();
         (layout, lines)
     }

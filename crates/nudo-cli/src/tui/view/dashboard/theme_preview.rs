@@ -180,7 +180,7 @@ impl ThemePreview {
                 subtasks: Subtasks::None,
             };
             let selected = task.id == self.tasks[1].id;
-            let (text, _) = row_text_and_title(&mut rows, &row, None, (selected, Branch::None));
+            let (text, _) = row_text_and_title(&mut rows, &row, None, (selected, Branch::NONE));
             tasks.extend(text.lines);
         }
         let theme = self.theme;

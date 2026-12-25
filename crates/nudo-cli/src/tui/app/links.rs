@@ -159,9 +159,7 @@ impl App {
     /// The links the last frame drew in the open task, in reading order.
     fn drawn_links(&self) -> &[Link] {
         let open = self.detail.task();
-        self.frame_map
-            .detail_text()
-            .filter(|text| Some(text.task) == open)
+        open.and_then(|open| self.frame_map.text_of(open))
             .map_or(&[], |text| &text.links)
     }
 

@@ -8,9 +8,8 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
-use super::row_layout::{
-    ListRows, MARKER_ROOM, TitleColumns, pill_lines, pill_room, row_marks, title_space,
-};
+use super::row_layout::{ListRows, TitleColumns, pill_lines, pill_room, row_marks, title_space};
+use super::row_pills::{clip_lines, marker_text, push_marker};
 use crate::tui::app::select::TextRow;
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
@@ -18,7 +17,7 @@ use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::markdown_inline;
 use crate::tui::shared::text::{Join, wrap_spans_spaced_hanging};
 use crate::tui::shared::theme::Theme;
-use crate::tui::view::icons;
+use crate::tui::view::section_row::section_text;
 use crate::tui::view::task_tree::{Branch, gutter};
 
 /// The mark of a section whose tasks show.
@@ -48,7 +47,7 @@ pub(in crate::tui) fn row_text(
     section: Option<SectionKey>,
     selected: bool,
 ) -> Text<'static> {
-    row_text_and_title(rows, row, section, (selected, Branch::None)).0
+    row_text_and_title(rows, row, section, (selected, Branch::NONE)).0
 }
 
 /// [`row_text`], and for a task the rows of its id and title as text, to select them.
@@ -74,68 +73,30 @@ fn unmarked_row_text(
     section: Option<SectionKey>,
     (selected, branch): (bool, Branch),
 ) -> (Text<'static>, Option<Vec<TextRow>>) {
-    let (key, title, count, more, collapsed) = match row {
+    match row {
         Row::Section {
             key,
             title,
             count,
             more,
             collapsed,
-        } => (*key, title, *count, *more, *collapsed),
+        } => {
+            let header = (*key, title.as_str(), *count, *more, *collapsed);
+            (section_text(rows, header), None)
+        }
         Row::Task {
             id,
             depth,
             subtasks,
-        } => {
-            return match rows.task(*id) {
-                Some(task) => {
-                    let (text, title) =
-                        task_text(rows, task, (*depth, *subtasks), section, (selected, branch));
-                    (text, Some(title))
-                }
-                None => (Text::raw(""), None),
-            };
-        }
-    };
-    let icons = rows.context.icons;
-    let theme = rows.context.theme;
-    let faded = theme.dim_color();
-    let dim = theme.dim();
-    let arrow = if collapsed { FOLDED } else { UNFOLDED };
-    let color = match key {
-        SectionKey::Overdue => theme.danger(),
-        SectionKey::Today => theme.warning(),
-        SectionKey::CompletedToday => theme.success(),
-        SectionKey::Stage(..) => theme.soft_text(),
-        SectionKey::Completed
-        | SectionKey::CompletedResults
-        | SectionKey::Yesterday
-        | SectionKey::NoDate => faded,
-        _ => theme.accent(),
-    };
-    let icon = match key {
-        SectionKey::Overdue if icons => format!("{} ", icons::OVERDUE),
-        SectionKey::Today if icons => format!("{} ", icons::TODAY),
-        SectionKey::Upcoming if icons => format!("{} ", icons::UPCOMING),
-        _ => String::new(),
-    };
-    let mut spans = vec![Span::styled(
-        format!(" {arrow} {icon}{title}"),
-        Style::new().bold().fg(color),
-    )];
-    spans.push(section_count(count, theme));
-    if more > 0 {
-        spans.push(Span::styled(
-            format!(" · {}", fl!("tui-section-more", count = more)),
-            dim,
-        ));
+        } => match rows.task(*id) {
+            Some(task) => {
+                let (text, title) =
+                    task_text(rows, task, (*depth, *subtasks), section, (selected, branch));
+                (text, Some(title))
+            }
+            None => (Text::raw(""), None),
+        },
     }
-    (Line::from(spans).into(), None)
-}
-
-/// The count of a section header, after two spaces, in `dim`.
-fn section_count(count: usize, theme: Theme) -> Span<'static> {
-    Span::styled(format!("  {count}"), theme.dim())
 }
 
 /// The row of a task at `depth` with its `subtasks`, in `section`. Its due date is left out
@@ -156,7 +117,8 @@ fn task_text(
     let marks = row_marks(task, context.icons);
     // The lines of a title that wraps start under the id, not under the title, and the
     // pills go on the last of them or below it.
-    let plan = rows.task_layout(task, depth, section);
+    let plan = rows.task_layout(task, (depth, subtasks), section);
+    let width = rows.task_width(subtasks);
 
     let title = markdown_inline::inline(&task.title, context.theme);
     let mut layout = task_row_layout(
@@ -164,7 +126,7 @@ fn task_text(
         plan.columns,
         if plan.inline { &[] } else { &plan.widths },
         marks.width(),
-        rows.task_width(),
+        width,
     );
     layout.pills_inline = plan.inline;
     let completed = task.is_completed();
@@ -176,17 +138,8 @@ fn task_text(
     let parts = TaskRowParts {
         indent: " ".repeat(2 + 3 * depth as usize),
         marker: Span::styled(
-            match subtasks {
-                Subtasks::None => " ",
-                Subtasks::Shown => SUBTASKS_SHOWN,
-                Subtasks::Folded => SUBTASKS_FOLDED,
-            },
-            // Brighter on the selected row, where it is the one the keys fold.
-            if selected {
-                Style::new().fg(context.theme.bright_text())
-            } else {
-                context.theme.dim()
-            },
+            marker_text(subtasks, context.icons),
+            marker_style(subtasks, selected, context.theme),
         ),
         check,
         // The id is a span of its own, after the check: inside the title it would be read
@@ -212,6 +165,21 @@ fn task_text(
         width: rows.width,
     };
     task_row_text(layout, parts)
+}
+
+/// The color of a row's marker: what is hidden under it decides it when it counts, and
+/// otherwise it is brighter on the selected row, where it is the one the keys fold.
+pub(super) fn marker_style(subtasks: Subtasks, selected: bool, theme: Theme) -> Style {
+    let below = match subtasks {
+        Subtasks::Below { overdue: true, .. } => Some(theme.danger()),
+        Subtasks::Below { waiting: true, .. } => Some(theme.warning()),
+        _ => None,
+    };
+    match below {
+        Some(color) => Style::new().fg(color),
+        None if selected => Style::new().fg(theme.bright_text()),
+        None => theme.dim(),
+    }
 }
 
 /// Where the parts of a task row go, in columns.
@@ -274,8 +242,8 @@ pub(in crate::tui) fn task_row_layout(
 struct TaskRowParts {
     /// The indent of its depth, before the check.
     indent: String,
-    /// Whether its subtasks show (`⏶`) or are folded (`⏷`), at the end of its first line,
-    /// before the free column; a space when it has none in the list.
+    /// Its marker (see [`marker_text`]), at the end of its first line, before the free
+    /// column; empty when it has none.
     marker: Span<'static>,
     check: Span<'static>,
     /// Its short id in brackets, when the ids show.
@@ -327,18 +295,13 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
         Cow::Borrowed("")
     };
 
-    // A space first, which the selection bar takes.
-    let after_marker = indent.get(1..).unwrap_or_default();
-    // The elbow of a subtask takes the last three columns of its indent, up to the check.
-    let (after_marker, elbow) = match branch.elbow() {
-        Some(elbow) if after_marker.len() >= 3 => {
-            let (before, _) = after_marker.split_at(after_marker.len() - 3);
-            (before, Some(Span::styled(elbow, line)))
-        }
-        _ => (after_marker, None),
-    };
-    let mut spans = vec![Span::raw(" "), Span::raw(after_marker.to_string())];
-    spans.extend(elbow);
+    // A space first, which the selection bar takes. The elbow of a subtask takes the last
+    // columns of its indent, up to the check.
+    let mut spans = vec![Span::raw(" ")];
+    match branch.lead(line) {
+        Some(lead) => spans.extend(lead),
+        None => spans.push(Span::raw(indent.get(1..).unwrap_or_default().to_string())),
+    }
     spans.push(check);
     // The project goes before the id, so that a drag, which selects the id and the title,
     // leaves it out as layout.
@@ -378,19 +341,8 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
         }
         lines.push(Line::from(spans));
     }
+    clip_lines(&mut lines, width);
     (Text::from(lines), text_rows)
-}
-
-/// Puts the fold `marker` of a task with subtasks at the end of the first line of its row,
-/// `width` columns wide, before the free column; nothing for a task without them.
-fn push_marker(spans: &mut Vec<Span<'static>>, marker: Span<'static>, width: usize) {
-    if marker.content.trim().is_empty() {
-        return;
-    }
-    let used: usize = spans.iter().map(Span::width).sum();
-    let at = width.saturating_sub(MARKER_ROOM);
-    spans.push(Span::raw(" ".repeat(at.saturating_sub(used))));
-    spans.push(marker);
 }
 
 /// The id and the title of a task as the rows a drag selects: what comes before them (the
@@ -477,6 +429,7 @@ pub(super) fn check_and_title(
 
 #[cfg(test)]
 mod tests {
+    use crate::tui::view::icons;
     use nudo_core::config::Density;
     use nudo_core::model::{Comment, CommentId, TaskId};
     use uuid::Uuid;
@@ -988,6 +941,86 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_count_wider_than_the_fold_marker_takes_its_columns_from_the_title() {
+        let (tasks, _) = wrapped_task("water the plants on the balcony");
+        let marked = |subtasks| Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 2,
+            subtasks,
+        };
+        let below = Subtasks::Below {
+            open: 128,
+            overdue: false,
+            waiting: true,
+        };
+        for density in [Density::Compact, Density::Comfortable] {
+            for width in 30..60 {
+                // `drawn_row` checks that the row is as tall as measured.
+                let drawn = drawn_row(&tasks, &marked(below), density, width);
+                assert!(drawn[0].ends_with(" +128⁇"), "{width}: {drawn:?}");
+                assert_eq!(drawn[0].chars().count(), width - 1, "{width}: {drawn:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_too_narrow_for_its_id_cuts_it_and_keeps_the_count() {
+        let (tasks, _) = wrapped_task("water the plants on the balcony");
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 2,
+            subtasks: Subtasks::Below {
+                open: 4,
+                overdue: false,
+                waiting: true,
+            },
+        };
+        for density in [Density::Compact, Density::Comfortable] {
+            for width in 4..30 {
+                let context = RowContext {
+                    density,
+                    ids: true,
+                    ..tasks.context(true)
+                };
+                let mut rows = ListRows::new(context, width);
+                let drawn = lines(&row_text(&mut rows, &row, None, false));
+                assert!(drawn[0].ends_with("+4⁇"), "{width}: {drawn:?}");
+                assert!(
+                    drawn.iter().all(|line| line.width() < width + 1),
+                    "{width}: {drawn:?}"
+                );
+                assert_eq!(rows.height(&row, None), drawn.len(), "{width}: {drawn:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_count_is_red_with_something_overdue_and_else_amber_with_a_question() {
+        let theme = Theme::default();
+        let (tasks, _) = wrapped_task("plants");
+        let color = |overdue, waiting, selected| {
+            let row = Row::Task {
+                id: TaskId::from_uuid(Uuid::from_u128(1)),
+                depth: 2,
+                subtasks: Subtasks::Below {
+                    open: 3,
+                    overdue,
+                    waiting,
+                },
+            };
+            let mut rows = ListRows::new(tasks.context(false), 40);
+            let text = row_text(&mut rows, &row, None, selected);
+            let mut spans = text.lines[0].spans.iter();
+            let marker = spans.find(|s| s.content.starts_with("+3"));
+            marker.expect("a count").style.fg
+        };
+        assert_eq!(color(true, true, false), Some(theme.danger()));
+        assert_eq!(color(false, true, true), Some(theme.warning()));
+        assert_eq!(color(false, false, false), Some(theme.dim_color()));
+        assert_eq!(color(false, false, true), Some(theme.bright_text()));
+    }
+
     fn branch_rows(depth: u8, subtasks: Subtasks, branch: Branch, selected: bool) -> Vec<String> {
         let tasks = Tasks {
             tasks: vec![task(
@@ -1010,7 +1043,7 @@ mod tests {
     #[test]
     fn a_subtask_hangs_from_the_line_down_to_its_check_and_the_line_goes_on_below_it() {
         assert_eq!(
-            branch_rows(1, Subtasks::None, Branch::Fork, false),
+            branch_rows(1, Subtasks::None, Branch::FORK, false),
             [
                 "  ├──○ buy milk and",
                 "  │    eggs for the",
@@ -1019,7 +1052,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            branch_rows(1, Subtasks::None, Branch::Last, false),
+            branch_rows(1, Subtasks::None, Branch::LAST, false),
             [
                 "  ╰──○ buy milk and",
                 "       eggs for the",
@@ -1032,7 +1065,7 @@ mod tests {
     #[test]
     fn a_parent_with_its_subtasks_shown_starts_the_line_under_its_check() {
         assert_eq!(
-            branch_rows(0, Subtasks::Shown, Branch::Trunk, false),
+            branch_rows(0, Subtasks::Shown, Branch::TRUNK, false),
             [
                 "  ○ nudo › buy milk    ⏶",
                 "  │ and eggs for the",
@@ -1042,14 +1075,14 @@ mod tests {
         );
         // Without subtasks right below it, nothing is drawn.
         assert_eq!(
-            branch_rows(0, Subtasks::Shown, Branch::None, false)[1],
+            branch_rows(0, Subtasks::Shown, Branch::NONE, false)[1],
             "    and eggs for the"
         );
     }
 
     #[test]
     fn the_selected_row_keeps_its_lines_and_they_are_dim() {
-        let rows = branch_rows(1, Subtasks::None, Branch::Fork, true);
+        let rows = branch_rows(1, Subtasks::None, Branch::FORK, true);
         assert_eq!(rows[0], "▌ ├──○ buy milk and");
         assert_eq!(rows[1], "▌ │    eggs for the");
         let tasks = Tasks {
@@ -1064,7 +1097,7 @@ mod tests {
         let mut rows = ListRows::new(tasks.context(false), 30);
         let text = row_text(&mut rows, &row, None, false);
         assert_eq!(lines(&text), ["     ○ milk"], "no elbow without a branch");
-        let (text, _) = row_text_and_title(&mut rows, &row, None, (false, Branch::Last));
+        let (text, _) = row_text_and_title(&mut rows, &row, None, (false, Branch::LAST));
         let elbow = text.lines[0].spans.iter().find(|s| s.content == "╰──");
         assert_eq!(elbow.unwrap().style, Theme::default().dim());
     }
@@ -1081,8 +1114,8 @@ mod tests {
             subtasks: Subtasks::None,
         };
         let mut rows = ListRows::new(tasks.context(false), 24);
-        let plain = row_text_and_title(&mut rows, &row, None, (false, Branch::None)).1;
-        let fork = row_text_and_title(&mut rows, &row, None, (false, Branch::Fork)).1;
+        let plain = row_text_and_title(&mut rows, &row, None, (false, Branch::NONE)).1;
+        let fork = row_text_and_title(&mut rows, &row, None, (false, Branch::FORK)).1;
         assert!(plain.as_ref().is_some_and(|rows| rows.len() > 1));
         assert_eq!(fork, plain);
     }
@@ -1100,10 +1133,10 @@ mod tests {
             task(1, Subtasks::None),
             task(0, Subtasks::Folded),
         ];
-        let branches: Vec<_> = (0..rows.len()).map(|i| Branch::of(&rows, i)).collect();
+        let branches = Branch::all(&rows, None).0;
         assert_eq!(
             branches,
-            [Branch::Trunk, Branch::Fork, Branch::Last, Branch::None]
+            [Branch::TRUNK, Branch::FORK, Branch::LAST, Branch::NONE]
         );
     }
 
@@ -1121,7 +1154,7 @@ mod tests {
             subtasks: Subtasks::None,
         };
         let mut rows = ListRows::new(tasks.context(false), 30);
-        for (branch, elbow) in [(Branch::Fork, "├──"), (Branch::Last, "╰──")] {
+        for (branch, elbow) in [(Branch::FORK, "├──"), (Branch::LAST, "╰──")] {
             let (text, _) = row_text_and_title(&mut rows, &row, None, (false, branch));
             assert_eq!(lines(&text), [format!("  {elbow}◉ bump version")]);
         }

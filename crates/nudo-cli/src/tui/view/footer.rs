@@ -478,7 +478,7 @@ mod tests {
                 project: None,
                 parent,
                 due_today: false,
-                place: crate::tui::app::AddPlace::Detail,
+                place: crate::tui::app::AddPlace::Detail(nudo_core::model::TaskId::now_v7()),
                 draft: AddDraft::default(),
             };
             let modal = Modal::Input(Input::new(kind, "a long title typed in the draft"));

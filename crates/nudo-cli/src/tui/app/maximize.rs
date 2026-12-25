@@ -48,14 +48,14 @@ impl App {
             return;
         }
         if panel == Focus::Detail {
-            self.enter_open_detail();
+            self.set_focus(panel);
         } else {
             self.focus = panel;
         }
         self.chrome.set_maximized(Some(panel));
     }
 
-    /// What `b` does: shows or hides the sidebar's column, or, too narrow for it, shows
+    /// What `b` does: keeps the sidebar's column or hides it, or, too narrow for it, shows
     /// the sidebar over the whole width or goes back from it to the list.
     pub(in crate::tui) fn toggle_sidebar(&mut self) {
         // Over a panel that takes the whole screen, the sidebar is a drawer beside it: the
@@ -91,12 +91,14 @@ impl App {
         };
     }
 
-    /// Ends the full screen. With the focus on the sidebar, its column comes back if it
-    /// fits, so it does not vanish under the focus.
+    /// Whether the sidebar is to be on screen beside the panels: kept there with `b`, or
+    /// hidden and with the keys, which shows it until they leave.
+    pub(in crate::tui) fn sidebar_wanted(&self) -> bool {
+        self.chrome.sidebar() || self.focus == Focus::Sidebar
+    }
+
+    /// Ends the full screen.
     pub(in crate::tui) fn unmaximize(&mut self) {
-        if self.focus == Focus::Sidebar && self.chrome.sidebar_fits() {
-            self.chrome.set_sidebar(true);
-        }
         self.chrome.set_maximized(None);
     }
 }

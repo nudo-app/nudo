@@ -126,7 +126,7 @@ fn the_title_and_the_fields_copy_without_their_layout() {
     let s = render(&mut f.app, W, H);
     let (col, row) = spot(&s, "○ due today");
     // Past the end of the row.
-    let right = f.app.frame_map().detail.as_ref().unwrap().area.right() - 3;
+    let right = f.app.frame_map().detail().unwrap().area.right() - 3;
     drag(&mut f.app, (col, row), &[(right, spot(&s, "project").1)]);
     let copied = f.app.take_clipboard().unwrap();
     let lines: Vec<&str> = copied.lines().collect();
@@ -144,7 +144,7 @@ fn the_waiting_label_copies_like_the_depends_one() {
     let s = render(&mut f.app, W, H);
     let (col, row) = spot(&s, "waiting   │");
     let tag = format!("[{}]", nudo_core::model::short_id(&f.late));
-    let right = f.app.frame_map().detail.as_ref().unwrap().area.right() - 3;
+    let right = f.app.frame_map().detail().unwrap().area.right() - 3;
     drag(&mut f.app, (col, row), &[(right, row)]);
     let copied = f.app.take_clipboard().unwrap();
     assert!(
@@ -217,7 +217,7 @@ fn dragging_over_a_subtask_whose_title_starts_after_its_id_copies_its_title() {
     // The width of a line of the detail: the panel's frame and its margins take four
     // columns of it.
     render(&mut f.app, 70, 40);
-    let area = f.app.frame_map().detail.as_ref().expect("the detail").area;
+    let area = f.app.frame_map().detail().expect("the detail").area;
     let line = usize::from(area.width) - 4;
     // A first word that fits a whole line of the detail, but not the room the id leaves
     // on the first one: the title then starts on the second row.
@@ -411,7 +411,9 @@ fn a_list_selection_is_not_drawn_in_the_detail() {
     let s = render(&mut f.app, W, H);
     // `due today` is in the list and, once selected, open beside it.
     let list = spot(&s, "due today");
-    tap(&mut f.app, list, Instant::now());
+    // Long enough ago for the drag not to be the second click of a double one.
+    let before = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
+    tap(&mut f.app, list, before);
     let s = render(&mut f.app, W, H);
     let list_screen = list_only(&s);
     let in_list = spot(&list_screen, "due today");
@@ -468,7 +470,7 @@ fn dragging_past_the_bottom_scrolls_the_detail_and_keeps_selecting() {
     open_with_notes(&mut f, &notes.join("\n"));
     let s = render(&mut f.app, W, H);
     assert!(!s.contains("line 30"));
-    let detail = f.app.frame_map().detail.as_ref().unwrap().area;
+    let detail = f.app.frame_map().detail().unwrap().area;
     let below = (spot(&s, "line 1").0, detail.bottom() + 1);
     press(
         &mut f.app,
@@ -493,7 +495,7 @@ fn dragging_past_the_top_scrolls_the_detail_back_and_keeps_selecting() {
     let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
     open_with_notes(&mut f, &notes.join("\n"));
     let s = render(&mut f.app, W, H);
-    let detail = f.app.frame_map().detail.as_ref().unwrap().area;
+    let detail = f.app.frame_map().detail().unwrap().area;
     let (x, _) = spot(&s, "line 1");
     let (below, above) = ((x, detail.bottom() + 1), (x, 0));
     press(
@@ -596,7 +598,7 @@ fn a_press_on_the_frame_of_the_detail_moves_the_focus_there_and_selects_nothing(
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus(), Focus::List);
     let s = render(&mut f.app, W, H);
-    let detail = f.app.frame_map().detail.as_ref().unwrap().area;
+    let detail = f.app.frame_map().detail().unwrap().area;
     drag(&mut f.app, (detail.x, detail.y), &[spot(&s, "charlie")]);
     assert_eq!(f.app.focus(), Focus::Detail);
     assert_eq!(f.app.take_clipboard(), None);
@@ -814,7 +816,7 @@ fn the_title_copies_without_the_labels_beside_it() {
     let s = render(&mut f.app, W, H);
     let (col, row) = spot(&s, "○ due today");
     assert!(s.lines().nth(row.into()).unwrap().contains("bug"), "{s}");
-    let right = f.app.frame_map().detail.as_ref().unwrap().area.right() - 3;
+    let right = f.app.frame_map().detail().unwrap().area.right() - 3;
     drag(&mut f.app, (col, row), &[(right, row)]);
     assert_eq!(f.app.take_clipboard().unwrap(), "○ due today");
 }

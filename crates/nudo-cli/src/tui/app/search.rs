@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use nudo_core::model::{ProjectId, Task, TaskId};
 
-use super::{App, View};
+use super::detail::Way;
+use super::{App, Input, InputKind, Modal, View};
 use crate::tui::shared::effect::Search;
 
 /// How long typing has to stop before a search goes to the server.
@@ -19,6 +20,9 @@ pub struct SearchState {
     at: Option<Instant>,
     /// A task just written that the search has yet to find, to select when it does.
     select_when_found: Option<TaskId>,
+    /// The task with the keys and the way to it, when the search was opened with the list
+    /// off the row: `esc` goes back there.
+    from: Option<(TaskId, Way)>,
 }
 
 impl SearchState {
@@ -129,6 +133,31 @@ impl App {
         }
     }
 
+    /// Opens the search box. From a task with the list off the row, the keys go to the list
+    /// first, so that what is searched is in sight.
+    pub(in crate::tui) fn open_search(&mut self) {
+        self.search.from = None;
+        if self.list_off_row()
+            && let Some(id) = self.detail.task()
+        {
+            let way = self.detail.take_path();
+            self.detail.put_path(way.clone());
+            self.search.from = Some((id, way));
+            self.back_to_list();
+        }
+        let input = Input::new(InputKind::Search, self.search.filter());
+        self.open(Modal::Input(input));
+    }
+
+    /// `esc` in the search box: nothing is searched for, and a task whose list was off the
+    /// row has the keys again, with its panels as they were.
+    pub(in crate::tui) fn cancel_search(&mut self) {
+        self.set_filter(String::new());
+        if let Some((id, way)) = self.search.from.take() {
+            self.come_back(id, way);
+        }
+    }
+
     /// The search box changed.
     pub(in crate::tui) fn search_typed(&mut self, filter: String) {
         self.set_filter(filter);
@@ -190,16 +219,24 @@ impl App {
         self.list.shown_results(&self.data).is_some()
     }
 
-    /// The open task, when its subtasks may not all be loaded and have not come since the
-    /// reload: a result need not be loaded, and neither need its subtasks, and a loaded
-    /// task misses its completed subtasks older than yesterday unless they are shown.
-    /// The detail lists every subtask, so it asks for them. A subtask has none.
+    /// The first task of the panels, the one with the keys first, when what is under it
+    /// may not all be loaded and has not come since the reload: a result need not be
+    /// loaded, and neither need what is under it, and a loaded task misses the completed
+    /// tasks under it older than yesterday unless they are shown. The details draw all of
+    /// them, so they ask for them, one at a time.
     pub fn subtasks_wanted(&self) -> Option<TaskId> {
-        let task = self.open_task()?;
-        // A subtask opened alone that only its parent's subtasks brought: those are asked
-        // again after a reload, so that it shows what was written to it, or goes.
-        if self.detail.alone()
-            && self.data.loaded(task.id).is_none()
+        let open = self.detail.task();
+        let others = self.detail.path().filter(|id| Some(*id) != open);
+        (open.into_iter().chain(others)).find_map(|id| self.subtasks_wanted_by(id))
+    }
+
+    /// What to ask for to draw the panel of `id`, if anything.
+    fn subtasks_wanted_by(&self, id: TaskId) -> Option<TaskId> {
+        let task = self.task(id)?;
+        // A subtask opened alone that only what is under another brought: its parent's are
+        // asked again after a reload, so that it shows what was written to it, or goes.
+        if self.detail.alone_of(id)
+            && self.data.loaded(id).is_none()
             && let Some(parent) = task.parent_id
         {
             return (!self.data.subtasks_fresh(parent)).then_some(parent);
@@ -208,22 +245,28 @@ impl App {
         // so one the server no longer has does not stay.
         let may_miss = self.data.results().is_some()
             || self.data.older().by_project.get(&task.project_id) > Some(&0)
-            || self.data.has_found_subtasks(task.id);
-        let wanted = task.parent_id.is_none() && may_miss;
-        (wanted && !self.data.subtasks_fresh(task.id)).then_some(task.id)
+            || self.data.has_found_subtasks(id);
+        (may_miss && !self.data.subtasks_fresh(id)).then_some(id)
     }
 
     /// Takes in the subtasks of the open task.
     pub fn subtasks_ended(&mut self, id: TaskId, result: crate::error::Result<Vec<Task>>) {
         match result {
             Ok(subtasks) => {
+                let above = self.open_task().map(|t| self.above(t));
                 self.data.subtasks_came(id, Some(subtasks));
                 self.reorders.reapply_to_found(&mut self.data);
-                // The subtask opened alone is gone: back to the parent it came from.
+                // The task opened alone is gone: back to what it was under.
                 if self.detail.alone() && self.open_task().is_none() {
-                    self.select_task(id);
-                    self.open_detail();
+                    let path = self.detail.take_path();
+                    if !self.open_above(path, &above.unwrap_or_default()) {
+                        self.select_task(id);
+                        self.open_detail();
+                    }
                 }
+                self.prune_panels();
+                self.drop_gone_highlight();
+                self.drop_orphan_subtask_draft();
             }
             Err(e) => {
                 // Asked once per reload, whatever the answer.

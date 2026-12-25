@@ -42,8 +42,16 @@ pub struct CommentAnchor {
     pub scroll: usize,
 }
 
-/// The open task. It outlives the focus: moving to the list leaves it on screen.
-struct OpenTask {
+/// The panels, taken out of the [`Detail`] for a while.
+#[derive(Clone)]
+pub(super) struct Way {
+    pub panels: Vec<OpenTask>,
+    pub at: usize,
+}
+
+/// An open task. It outlives the focus: moving to the list leaves it on screen.
+#[derive(Clone)]
+pub(super) struct OpenTask {
     task: TaskId,
     /// First visible line, capped by drawing at the last screenful.
     scroll: usize,
@@ -52,8 +60,6 @@ struct OpenTask {
     /// The highlight has just moved to a comment or a link: the next frame brings it into
     /// sight.
     reveal: bool,
-    /// The task this one was opened from, by going down to it from its detail.
-    from_parent: Option<TaskId>,
     /// Opened without the list selecting it, because the list does not show it
     /// ([`App::open_unlisted`]).
     alone: bool,
@@ -62,27 +68,66 @@ struct OpenTask {
     anchor: Option<CommentAnchor>,
     /// The option picked for an open question, counted from 0, which its send button writes.
     picked: Option<(CommentId, usize)>,
+    /// The short ids and the paths that name something in the task's text, found once for
+    /// the data, the task and the paths looked for as they are, not in every frame
+    /// ([`App::task_refs`] walks the whole text). `None` after the data changes, until
+    /// [`App::resolve_local_paths`] finds them again.
+    refs: Option<TaskRefs>,
+}
+
+impl OpenTask {
+    /// The task it is.
+    pub(super) fn task(&self) -> TaskId {
+        self.task
+    }
+
+    /// Whether it is this task.
+    pub(super) fn is(&self, task: TaskId) -> bool {
+        self.task == task
+    }
+
+    /// A task opened from its top.
+    fn new(task: TaskId) -> Self {
+        Self {
+            task,
+            scroll: 0,
+            item: None,
+            reveal: false,
+            alone: false,
+            anchor: None,
+            picked: None,
+            refs: None,
+        }
+    }
 }
 
 #[derive(Default)]
 pub struct Detail {
-    open: Option<OpenTask>,
-    /// The short ids and the paths that name something in the open task's text, found once
-    /// for the data, the open task and the paths looked for as they are, not in every frame
-    /// ([`App::task_refs`] walks the whole text). `None` after any of them changes, until
-    /// [`App::resolve_local_paths`] finds them again.
-    refs: Option<(TaskId, TaskRefs)>,
+    /// The way down through the open tasks: each one was reached from the one before by
+    /// going down, and is as it was left. Wide enough, several are on screen.
+    panels: Vec<OpenTask>,
+    /// The panel the keys act on, the one `open` task everywhere else.
+    at: usize,
 }
 
 impl Detail {
     /// The open task, if any; it may be gone from the data.
     pub fn task(&self) -> Option<TaskId> {
-        self.open.as_ref().map(|open| open.task)
+        self.current().map(|open| open.task)
+    }
+
+    /// The open task, as it is on screen.
+    fn current(&self) -> Option<&OpenTask> {
+        self.panels.get(self.at)
+    }
+
+    fn current_mut(&mut self) -> Option<&mut OpenTask> {
+        self.panels.get_mut(self.at)
     }
 
     /// First visible line of the open task.
     pub(super) fn scroll(&self) -> Option<usize> {
-        self.open.as_ref().map(|open| open.scroll)
+        self.current().map(|open| open.scroll)
     }
 
     /// The highlighted subtask, if any; it may no longer be a subtask of the open task.
@@ -111,7 +156,7 @@ impl Detail {
 
     /// The highlighted subtask, comment or dependency, if any.
     pub fn item(&self) -> Option<DetailItem> {
-        self.open.as_ref()?.item
+        self.current()?.item
     }
 
     /// The chosen link to another task, by its place among those the last frame drew.
@@ -123,56 +168,141 @@ impl Detail {
     }
 
     /// Whether the next frame brings the highlighted subtask, comment or link into sight.
+    #[cfg(test)]
     pub fn reveal(&self) -> bool {
-        self.open.as_ref().is_some_and(|open| open.reveal)
+        self.current().is_some_and(|open| open.reveal)
     }
 
-    /// What the open task's text links to, when it was found since anything changed.
+    /// What the text of a panel's task links to, when it was found since anything changed.
     pub(super) fn refs(&self, task: TaskId) -> Option<&TaskRefs> {
-        self.refs
-            .as_ref()
-            .filter(|(id, _)| *id == task)
-            .map(|(_, refs)| refs)
+        self.panel(task)?.refs.as_ref()
     }
 
-    /// Whether the refs of the open task are known.
-    pub(super) fn has_refs(&self) -> bool {
-        self.refs.is_some()
+    /// The tasks of the panels whose refs are not known.
+    pub(super) fn without_refs(&self) -> Vec<TaskId> {
+        (self.panels.iter().filter(|open| open.refs.is_none()))
+            .map(|open| open.task)
+            .collect()
     }
 
     /// Keeps the refs found for `task`.
     pub(super) fn set_refs(&mut self, task: TaskId, refs: TaskRefs) {
-        self.refs = Some((task, refs));
+        if let Some(open) = self.panel_mut(task) {
+            open.refs = Some(refs);
+        }
     }
 
-    /// Forgets the refs: the data, the open task or the paths found changed.
+    /// Forgets the refs: the data or the paths found changed.
     pub(super) fn forget_refs(&mut self) {
-        self.refs = None;
+        for open in &mut self.panels {
+            open.refs = None;
+        }
     }
 
-    /// Opens a task from its top, with nothing highlighted; `None` closes it.
+    /// Opens a task from its top, with nothing highlighted and no way back to another;
+    /// `None` closes it.
     pub(super) fn open(&mut self, task: Option<TaskId>) {
-        self.forget_refs();
-        self.open = task.map(|task| OpenTask {
-            task,
-            scroll: 0,
-            item: None,
-            reveal: false,
-            from_parent: None,
-            alone: false,
-            anchor: None,
-            picked: None,
-        });
+        self.panels = task.map(OpenTask::new).into_iter().collect();
+        self.at = 0;
+    }
+
+    /// Opens a task from its top to the right of the open one, in place of what was there.
+    pub(super) fn push(&mut self, task: TaskId) {
+        self.panels.truncate(self.at + 1);
+        self.panels.retain(|open| open.task != task);
+        self.panels.push(OpenTask::new(task));
+        self.at = self.panels.len() - 1;
+    }
+
+    /// Takes the way through the open tasks out, leaving nothing open, so that moving the
+    /// selection of the list cannot reopen the detail over it.
+    pub(super) fn take_path(&mut self) -> Way {
+        Way {
+            panels: std::mem::take(&mut self.panels),
+            at: std::mem::take(&mut self.at),
+        }
+    }
+
+    /// Puts back what [`Self::take_path`] took.
+    pub(super) fn put_path(&mut self, way: Way) {
+        self.panels = way.panels;
+        self.at = way.at;
+    }
+
+    /// The tasks of the panels, left to right.
+    pub(in crate::tui) fn path(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = TaskId> + ExactSizeIterator {
+        self.panels.iter().map(|open| open.task)
+    }
+
+    /// The panel the keys act on, by its place in [`Self::path`].
+    pub(super) fn at(&self) -> usize {
+        self.at
+    }
+
+    /// The task of the panel to the right of the open one.
+    pub(super) fn next(&self) -> Option<TaskId> {
+        self.panels.get(self.at + 1).map(|open| open.task)
+    }
+
+    fn position(&self, task: TaskId) -> Option<usize> {
+        self.panels.iter().position(|open| open.task == task)
+    }
+
+    /// Closes what is right of the panel of `task`, which gets the keys. Whether there is
+    /// one.
+    pub(super) fn cut_behind(&mut self, task: TaskId) -> bool {
+        let Some(at) = self.position(task) else {
+            return false;
+        };
+        self.panels.truncate(at + 1);
+        self.at = at;
+        true
+    }
+
+    /// Leaves the panel of `task` as the only one. Without one, nothing changes.
+    pub(super) fn keep_only(&mut self, task: TaskId) {
+        if let Some(at) = self.position(task) {
+            self.panels.drain(..at);
+            self.panels.truncate(1);
+            self.at = 0;
+        }
+    }
+
+    /// Closes what is right of the open one.
+    pub(super) fn close_right(&mut self) {
+        self.panels.truncate(self.at + 1);
+    }
+
+    /// The highlight of the panel of `task`.
+    pub(in crate::tui) fn item_of(&self, task: TaskId) -> Option<DetailItem> {
+        self.panel(task)?.item
+    }
+
+    /// The option picked in the panel of `task`.
+    pub(in crate::tui) fn picked_of(&self, task: TaskId) -> Option<(CommentId, usize)> {
+        self.panel(task)?.picked
+    }
+
+    /// Whether the panel of `task` has a highlight to bring into sight.
+    pub(in crate::tui) fn reveal_of(&self, task: TaskId) -> bool {
+        self.panel(task).is_some_and(|open| open.reveal)
+    }
+
+    /// The anchor of the panel of `task`.
+    pub(in crate::tui) fn anchor_of(&self, task: TaskId) -> Option<CommentAnchor> {
+        self.panel(task)?.anchor
     }
 
     /// The option picked for an open question of the open task, not sent yet.
     pub fn picked(&self) -> Option<(CommentId, usize)> {
-        self.open.as_ref()?.picked
+        self.current()?.picked
     }
 
     /// Picks `option` of `question`, or takes the pick off when it was already the one.
     pub(super) fn pick(&mut self, question: CommentId, option: usize) {
-        if let Some(open) = &mut self.open {
+        if let Some(open) = self.current_mut() {
             let again = open.picked == Some((question, option));
             open.picked = (!again).then_some((question, option));
         }
@@ -180,51 +310,98 @@ impl Detail {
 
     /// Forgets the picked option.
     pub(super) fn unpick(&mut self) {
-        if let Some(open) = &mut self.open {
+        if let Some(open) = self.current_mut() {
             open.picked = None;
         }
     }
 
-    /// The comment the last frame had at the top of the screen, if it was in the comments.
-    pub(in crate::tui) fn anchor(&self) -> Option<CommentAnchor> {
-        self.open.as_ref()?.anchor
+    /// First visible line of the detail of `task`.
+    pub(super) fn scroll_of(&self, task: TaskId) -> Option<usize> {
+        self.panel(task).map(|open| open.scroll)
     }
 
-    /// Records the anchor the frame just drawn left, keeping the scroll as it is.
-    pub(super) fn set_anchor(&mut self, anchor: Option<CommentAnchor>) {
-        if let Some(open) = &mut self.open {
+    /// Scrolls the detail of `task` to `line`, as [`Self::set_scroll`] does the open one.
+    pub(super) fn set_scroll_of(&mut self, task: TaskId, line: usize) {
+        if let Some(open) = self.panel_mut(task) {
+            open.scroll = line;
+            open.reveal = false;
+        }
+    }
+
+    /// Keeps what the frame just drawn settled for the detail of `task`.
+    pub(super) fn settle(&mut self, task: TaskId, scroll: usize, anchor: Option<CommentAnchor>) {
+        self.set_scroll_of(task, scroll);
+        if let Some(open) = self.panel_mut(task) {
             open.anchor = anchor;
         }
     }
 
+    fn panel(&self, task: TaskId) -> Option<&OpenTask> {
+        self.panels.iter().find(|open| open.task == task)
+    }
+
+    fn panel_mut(&mut self, task: TaskId) -> Option<&mut OpenTask> {
+        self.panels.iter_mut().find(|open| open.task == task)
+    }
+
+    /// Whether the task of a panel was opened without the list selecting it.
+    pub(super) fn alone_of(&self, task: TaskId) -> bool {
+        self.panel(task).is_some_and(|open| open.alone)
+    }
+
+    /// Forgets the option picked in the panel of `task`.
+    pub(super) fn unpick_of(&mut self, task: TaskId) {
+        if let Some(open) = self.panel_mut(task) {
+            open.picked = None;
+        }
+    }
+
+    /// Takes the highlight off the panel of `task`.
+    pub(super) fn unhighlight_of(&mut self, task: TaskId) {
+        if let Some(open) = self.panel_mut(task) {
+            open.item = None;
+            open.reveal = false;
+        }
+    }
+
+    /// Drops the panels `keep` turns down, by their place. The keys stay on their panel,
+    /// which is always kept.
+    pub(super) fn retain(&mut self, keep: &[bool]) {
+        let at = self.at;
+        let mut place = 0;
+        let mut before = 0;
+        self.panels.retain(|_| {
+            let kept = place == at || keep.get(place).copied().unwrap_or(false);
+            before += usize::from(kept && place < at);
+            place += 1;
+            kept
+        });
+        self.at = before;
+    }
+
     /// The open task is in the list now: no longer alone.
     pub(super) fn listed(&mut self) {
-        if let Some(open) = &mut self.open {
+        if let Some(open) = self.current_mut() {
             open.alone = false;
+        }
+    }
+
+    /// Takes the open task as opened alone: the list has no row for it any more.
+    pub(super) fn unlisted(&mut self) {
+        if let Some(open) = self.current_mut() {
+            open.alone = true;
         }
     }
 
     /// Whether the open task was opened without the list selecting it.
     pub(super) fn alone(&self) -> bool {
-        self.open.as_ref().is_some_and(|open| open.alone)
-    }
-
-    /// Records the task the open one was reached from by going down to it.
-    pub(super) fn set_from_parent(&mut self, parent: Option<TaskId>) {
-        if let Some(open) = &mut self.open {
-            open.from_parent = parent;
-        }
-    }
-
-    /// The task the open one was reached from by going down to it, if any.
-    fn opened_from(&self) -> Option<TaskId> {
-        self.open.as_ref()?.from_parent
+        self.current().is_some_and(|open| open.alone)
     }
 
     /// Scrolls the open task to `line`; the next frame caps it at the last screenful. A
     /// scroll, the one each frame settles included, ends a pending reveal.
     pub(super) fn set_scroll(&mut self, line: usize) {
-        if let Some(open) = &mut self.open {
+        if let Some(open) = self.current_mut() {
             open.scroll = line;
             open.reveal = false;
         }
@@ -233,7 +410,7 @@ impl Detail {
     /// Highlights a subtask, a comment or a link of the open task, or nothing. The next
     /// frame brings what it highlights into sight, which the wheel may have scrolled away.
     pub(super) fn highlight(&mut self, item: Option<DetailItem>) {
-        if let Some(open) = &mut self.open {
+        if let Some(open) = self.current_mut() {
             open.item = item;
             open.reveal = item.is_some();
         }
@@ -243,7 +420,7 @@ impl Detail {
     /// scroll stays where it is, so a comment taller than the panel is not placed from its
     /// header.
     pub(super) fn highlight_in_sight(&mut self, item: DetailItem) {
-        if let Some(open) = &mut self.open {
+        if let Some(open) = self.current_mut() {
             open.item = Some(item);
             open.reveal = false;
         }
@@ -251,45 +428,16 @@ impl Detail {
 }
 
 impl App {
-    /// Opens task `id` in the detail without the list selecting it: any task the list does
-    /// not show, such as an old completed subtask, one the factory view hides or one a
-    /// search leaves out.
-    pub(in crate::tui) fn open_unlisted(&mut self, id: TaskId) {
-        self.detail.open(Some(id));
-        if let Some(open) = &mut self.detail.open {
-            open.alone = true;
+    /// The reader moves the highlight to `item`: on another subtask than the one open to
+    /// the right, what is right of the open task closes.
+    pub(in crate::tui) fn choose_item(&mut self, item: Option<DetailItem>) {
+        if let (Some(DetailItem::Subtask(id)), Some(open), Some(next)) =
+            (item, self.detail.task(), self.detail.next())
+            && self.detail_row_for(open, next) != Some(id)
+        {
+            self.detail.close_right();
         }
-        self.set_focus(Focus::Detail);
-    }
-
-    /// Whether the open task `open` was opened alone ([`Self::open_unlisted`]) and the
-    /// keys are still on it: the detail keeps it, whatever the list selects. Once the keys
-    /// leave the detail, or the task is gone, it follows the selection again.
-    pub(super) fn kept_alone(&self, open: TaskId) -> bool {
-        self.detail.alone() && self.focus == Focus::Detail && self.task(open).is_some()
-    }
-
-    /// Records that the open task was reached by going down from `parent`'s detail.
-    pub(in crate::tui) fn set_opened_from(&mut self, parent: Option<TaskId>) {
-        self.detail.set_from_parent(parent);
-    }
-
-    /// Moves the keys to the open task from the mouse or from `]`/`[`. Arriving from
-    /// another panel is an entry from the list, so the origin is forgotten; a click while
-    /// the keys are already there keeps it.
-    pub(in crate::tui) fn enter_open_detail(&mut self) {
-        if self.focus != Focus::Detail {
-            self.set_opened_from(None);
-        }
-        self.set_focus(Focus::Detail);
-    }
-
-    /// Where ← goes from the open subtask: its parent, only if it was reached by going
-    /// down from that parent's detail, the parent is still its parent and the view shows
-    /// it. Otherwise ← goes to the list.
-    pub fn back_to_parent(&self) -> Option<TaskId> {
-        let parent = self.parent_in_view()?;
-        (self.detail.opened_from() == Some(parent)).then_some(parent)
+        self.detail.highlight(item);
     }
 
     /// Highlights a subtask of the open task, or nothing.
@@ -319,16 +467,18 @@ impl App {
         self.detail.unpick();
     }
 
-    /// Forgets the picked option once its question is no longer open, answered or withdrawn
-    /// elsewhere, so that it does not come back if the question opens again.
+    /// Forgets the options picked for questions no longer open, answered or withdrawn
+    /// elsewhere, so that they do not come back if a question opens again.
     pub(super) fn drop_stale_pick(&mut self) {
-        let Some((question, _)) = self.detail.picked() else {
-            return;
-        };
-        let open =
-            (self.open_task()).is_some_and(|t| t.open_questions().iter().any(|c| c.id == question));
-        if !open {
-            self.detail.unpick();
+        for id in self.detail.path().collect::<Vec<_>>() {
+            let Some((question, _)) = self.detail.picked_of(id) else {
+                continue;
+            };
+            let open = (self.task(id))
+                .is_some_and(|t| t.open_questions().iter().any(|c| c.id == question));
+            if !open {
+                self.detail.unpick_of(id);
+            }
         }
     }
 
@@ -353,34 +503,42 @@ impl App {
         self.comment(self.detail.comment()?)
     }
 
-    /// Takes the highlight off a subtask or a comment that a reload took away.
+    /// Takes the highlights off the subtasks and comments that a reload took away.
     pub(super) fn drop_gone_highlight(&mut self) {
-        let gone = match self.detail.item() {
-            Some(DetailItem::Subtask(id)) => {
-                self.is_gone(id)
-                    || self
-                        .detail
-                        .task()
-                        .is_some_and(|open| self.subtasks(open).iter().all(|t| t.id != id))
+        for id in self.detail.path().collect::<Vec<_>>() {
+            if self.highlight_gone(id) {
+                self.detail.unhighlight_of(id);
             }
-            Some(DetailItem::Comment(_)) => self.detail_comment().is_none(),
-            Some(DetailItem::Dependency { task, depends_on }) => {
-                !self.open_task().is_some_and(|open| {
-                    let (own, other) = if open.id == task {
-                        (&open.depends_on, depends_on)
-                    } else {
-                        (&open.blocks, task)
-                    };
-                    own.iter().any(|d| d.id == other)
-                })
+        }
+    }
+
+    /// Whether what the panel of `id` highlights is no longer there.
+    fn highlight_gone(&self, id: TaskId) -> bool {
+        let task = self.task(id);
+        match self.detail.item_of(id) {
+            Some(DetailItem::Subtask(sub)) => {
+                self.is_gone(sub)
+                    || self.task(sub).is_none()
+                    || self.detail_row_for(id, sub) != Some(sub)
             }
+            Some(DetailItem::Comment(comment)) => {
+                !task.is_some_and(|t| t.comments.iter().any(|c| c.id == comment))
+            }
+            Some(DetailItem::Dependency {
+                task: waits,
+                depends_on,
+            }) => !task.is_some_and(|open| {
+                let (own, other) = if open.id == waits {
+                    (&open.depends_on, depends_on)
+                } else {
+                    (&open.blocks, waits)
+                };
+                own.iter().any(|d| d.id == other)
+            }),
             // Its place is checked against the links each frame draws. The button stays
             // highlighted even when a narrow detail has no room to draw it (it is not a
             // stop of `↑`/`↓` then, but `enter` still opens the input).
             Some(DetailItem::Link(_) | DetailItem::CommentButton) | None => false,
-        };
-        if gone {
-            self.detail.highlight(None);
         }
     }
 
