@@ -333,3 +333,47 @@ async fn an_open_server_refuses_invitations() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(me["is_admin"], true);
 }
+
+#[tokio::test]
+async fn revoking_a_device_voids_the_codes_it_asked_for_and_no_others() {
+    let world = world();
+    let code = async |token: &str, uri: &str, body: Value| {
+        let (status, made) = call(&world, Some(token), "POST", uri, Some(&body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{made}");
+        made["code"].clone()
+    };
+    let redeem = async |code: &Value| {
+        let body = json!({ "code": code });
+        call(&world, None, "POST", "/pair", Some(&body)).await
+    };
+    let phone = code(
+        ADMIN,
+        "/devices/pairings",
+        json!({ "device_name": "phone" }),
+    )
+    .await;
+    let phone = redeem(&phone).await.1["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let device = code(&phone, "/devices/pairings", json!({ "device_name": "x" })).await;
+    let user = code(&phone, "/users/invitations", json!({ "name": "eve" })).await;
+    let other = code(ADMIN, "/users/invitations", json!({ "name": "ana" })).await;
+    let (_, devices) = call(&world, Some(ADMIN), "GET", "/devices", None).await;
+    let devices = devices.as_array().unwrap();
+    let lost = devices
+        .iter()
+        .find(|d| d["device_name"] == "phone")
+        .unwrap();
+    let uri = format!("/devices/{}", lost["id"].as_str().unwrap());
+    let (status, _) = call(&world, Some(ADMIN), "DELETE", &uri, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    for voided in [&device, &user] {
+        let (status, body) = redeem(voided).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "invalid_code");
+    }
+    assert_eq!(redeem(&other).await.0, StatusCode::OK);
+}

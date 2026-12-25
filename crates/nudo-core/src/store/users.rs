@@ -389,7 +389,7 @@ impl Store {
     pub fn create_invitation(&mut self, name: &str, now: DateTime<Utc>) -> Result<NewPairing> {
         let name = check_user_name(name)?;
         let expires_at = now + TimeDelta::hours(INVITATION_CODE_HOURS);
-        let code = random_code();
+        let (id, code) = (Uuid::now_v7(), random_code());
         self.immediate(|store| {
             if name_is_taken(&store.conn, name)? {
                 return Err(Error::UserNameTaken { name: name.into() });
@@ -406,7 +406,7 @@ impl Store {
                      (id, code_hash, device_name, created_at, expires_at, invite_name)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?3)",
                 params![
-                    Uuid::now_v7().to_string(),
+                    id.to_string(),
                     hash_code(&code).as_slice(),
                     name,
                     now,
@@ -416,6 +416,7 @@ impl Store {
             Ok(())
         })?;
         Ok(NewPairing {
+            id,
             code: display_pairing_code(&code),
             expires_at,
         })

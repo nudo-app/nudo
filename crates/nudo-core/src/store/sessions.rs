@@ -298,13 +298,20 @@ impl Store {
     }
 
     /// Revokes the session. `false` when there is no such session or it already was
-    /// revoked: a revoked session keeps the time it was revoked at.
+    /// revoked: a revoked session keeps the time it was revoked at. The codes it asked for
+    /// that nobody has used stop working with it: whoever had the device may know them.
     pub fn revoke_session(&mut self, id: Uuid) -> Result<bool> {
-        let changed = self.conn.execute(
-            "UPDATE sessions SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL",
-            params![id.to_string(), Utc::now()],
-        )?;
-        Ok(changed > 0)
+        self.immediate(|store| {
+            let changed = store.conn.execute(
+                "UPDATE sessions SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL",
+                params![id.to_string(), Utc::now()],
+            )?;
+            store.conn.execute(
+                "DELETE FROM pairings WHERE created_by_session = ?1 AND used_at IS NULL",
+                [id.to_string()],
+            )?;
+            Ok(changed > 0)
+        })
     }
 
     /// Writes when each session was last used, in one transaction. A session that is not

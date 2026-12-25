@@ -51,18 +51,37 @@ pub(crate) async fn revoke_device(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The code stops working if the session that asked for it is revoked before it is used.
+pub(super) fn tie(
+    store: &mut nudo_core::Store,
+    pairing: &nudo_core::store::NewPairing,
+    session: Option<Extension<Session>>,
+) -> nudo_core::Result<()> {
+    match session {
+        Some(Extension(session)) => store.tie_pairing(pairing.id, session.id),
+        None => Ok(()),
+    }
+}
+
 /// Creates a code for a new device. It needs a session, so it is refused in open mode
 /// (403 `auth_disabled`): sessions are born only on a protected server (R2).
 pub(crate) async fn create_pairing(
     State(state): State<AppState>,
     Actor(actor): Actor,
+    session: Option<Extension<Session>>,
     ApiJson(body): ApiJson<CreatePairing>,
 ) -> ApiResult<(StatusCode, Json<Pairing>)> {
     if !state.session_required() {
         return Err(ApiError::AuthDisabled);
     }
     let pairing = state
-        .write_unannounced(|store| store.create_pairing_for(actor, &body.device_name, Utc::now()))
+        .write_unannounced(|store| {
+            store.immediate(|store| {
+                let pairing = store.create_pairing_for(actor, &body.device_name, Utc::now())?;
+                tie(store, &pairing, session)?;
+                Ok(pairing)
+            })
+        })
         .await?;
     Ok((
         StatusCode::CREATED,

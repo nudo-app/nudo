@@ -5,14 +5,16 @@
 //! (`POST /pair`), and a new user reaches nothing yet.
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use chrono::Utc;
 use nudo_core::api::{CreateInvitation, Pairing, User};
+use nudo_core::store::Session;
 
 use crate::AppState;
 use crate::error::{ApiError, ApiResult};
 use crate::extract::{Actor, ApiJson, ApiPath};
+use crate::routes::devices::tie;
 use crate::routes::server::require_admin;
 use crate::writes::Writer;
 
@@ -40,6 +42,7 @@ pub(crate) async fn list_users(
 pub(crate) async fn invite_user(
     State(state): State<AppState>,
     Actor(actor): Actor,
+    session: Option<Extension<Session>>,
     ApiJson(body): ApiJson<CreateInvitation>,
 ) -> ApiResult<(StatusCode, Json<Pairing>)> {
     if !state.session_required() {
@@ -47,7 +50,13 @@ pub(crate) async fn invite_user(
     }
     require_admin(&state, actor)?;
     let invitation = state
-        .write_unannounced(|store| store.create_invitation(&body.name, Utc::now()))
+        .write_unannounced(|store| {
+            store.immediate(|store| {
+                let invitation = store.create_invitation(&body.name, Utc::now())?;
+                tie(store, &invitation, session)?;
+                Ok(invitation)
+            })
+        })
         .await?;
     Ok((
         StatusCode::CREATED,
