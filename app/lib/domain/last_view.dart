@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:nudo_api/nudo_api.dart';
 
-/// The list the app was showing when it was closed: Today, Upcoming, All or a project. It opens on it
-/// again ("it opens where you left it").
+/// The list the app was showing when it was closed: Today, Upcoming, All or a project. It opens
+/// on it again ("it opens where you left it").
 @immutable
 sealed class LastView {
   const LastView();
