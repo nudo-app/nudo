@@ -18,6 +18,7 @@ import 'package:nudo/presentation/features/tasks/detail/subtasks_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/presentation/features/tasks/detail/title_field.dart';
 import 'package:nudo/presentation/features/tasks/due/due_section.dart';
+import 'package:nudo/presentation/features/tasks/move/move_action.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo_api/nudo_api.dart';
 
@@ -130,6 +131,13 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       child: Scaffold(
         appBar: AppBar(
           actions: [
+            if (value != null)
+              IconButton(
+                key: const Key('task-move'),
+                icon: const Icon(Icons.drive_file_move_outlined),
+                tooltip: context.t.tasks.move,
+                onPressed: busy ? null : () => moveTask(context, ref, value),
+              ),
             if (value != null)
               // Without focus of its own, so that tapping it leaves the focus (and the edit in
               // progress) in the field: the delete drops that edit instead of saving it.

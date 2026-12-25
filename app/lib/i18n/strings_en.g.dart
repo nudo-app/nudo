@@ -526,6 +526,27 @@ class Translations$tasks$en {
 	/// en: 'Add a subtask'
 	String get addSubtask => 'Add a subtask';
 
+	/// en: 'Move'
+	String get move => 'Move';
+
+	/// en: 'Search a task or project'
+	String get moveSearch => 'Search a task or project';
+
+	/// en: 'No parent task'
+	String get noParent => 'No parent task';
+
+	/// en: 'There is nowhere to move it to'
+	String get nowhereToMove => 'There is nowhere to move it to';
+
+	/// en: 'Moved to {project}'
+	String movedToProject({required Object project}) => 'Moved to ${project}';
+
+	/// en: 'Now a subtask of “{parent}”'
+	String movedUnder({required Object parent}) => 'Now a subtask of “${parent}”';
+
+	/// en: 'Now a top-level task'
+	String get movedToTopLevel => 'Now a top-level task';
+
 	/// en: 'Delete'
 	String get delete => 'Delete';
 
@@ -699,6 +720,9 @@ class Translations$errors$reason$en {
 	/// en: 'A task with subtasks cannot become a subtask'
 	String get parentHasSubtasks => 'A task with subtasks cannot become a subtask';
 
+	/// en: 'A task can't go under one of its own subtasks'
+	String get underOwnSubtask => 'A task can\'t go under one of its own subtasks';
+
 	/// en: 'A comment can't be empty'
 	String get commentEmpty => 'A comment can\'t be empty';
 
@@ -853,6 +877,7 @@ extension on Translations {
 			'errors.reason.subtaskTooDeep' => 'Only one level of subtasks is supported',
 			'errors.reason.ownParent' => 'A task cannot be its own parent',
 			'errors.reason.parentHasSubtasks' => 'A task with subtasks cannot become a subtask',
+			'errors.reason.underOwnSubtask' => 'A task can\'t go under one of its own subtasks',
 			'errors.reason.commentEmpty' => 'A comment can\'t be empty',
 			'errors.reason.labelAddedAndRemoved' => 'A label can\'t be added and removed at once',
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Unrecognized date: \'${input}\'',
@@ -954,6 +979,13 @@ extension on Translations {
 			'tasks.createLabel' => ({required Object name}) => 'Create "${name}"',
 			'tasks.subtasks' => 'Subtasks',
 			'tasks.addSubtask' => 'Add a subtask',
+			'tasks.move' => 'Move',
+			'tasks.moveSearch' => 'Search a task or project',
+			'tasks.noParent' => 'No parent task',
+			'tasks.nowhereToMove' => 'There is nowhere to move it to',
+			'tasks.movedToProject' => ({required Object project}) => 'Moved to ${project}',
+			'tasks.movedUnder' => ({required Object parent}) => 'Now a subtask of “${parent}”',
+			'tasks.movedToTopLevel' => 'Now a top-level task',
 			'tasks.delete' => 'Delete',
 			'tasks.deleted' => 'Deleted',
 			'tasks.deletedWithSubtasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: 'Deleted with ${n} subtask', other: 'Deleted with ${n} subtasks', ), 

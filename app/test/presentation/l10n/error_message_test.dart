@@ -135,6 +135,12 @@ void main() {
         'A task with subtasks cannot become a subtask',
         'Una tarea con subtareas no puede pasar a ser subtarea',
       ),
+      (
+        'under_own_subtask',
+        {},
+        "A task can't go under one of its own subtasks",
+        'Una tarea no puede colgar de una de sus propias subtareas',
+      ),
       ('comment_empty', {}, "A comment can't be empty", 'Un comentario no puede estar vacío'),
       (
         'label_added_and_removed',

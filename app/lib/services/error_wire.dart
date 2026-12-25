@@ -41,6 +41,7 @@ enum ErrorReason {
   subtaskTooDeep('subtask_too_deep'),
   ownParent('own_parent'),
   parentHasSubtasks('parent_has_subtasks'),
+  underOwnSubtask('under_own_subtask'),
   commentEmpty('comment_empty'),
   labelAddedAndRemoved('label_added_and_removed'),
   unrecognizedDate('unrecognized_date'),

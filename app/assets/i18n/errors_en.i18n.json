@@ -45,6 +45,7 @@
     "subtaskTooDeep": "Only one level of subtasks is supported",
     "ownParent": "A task cannot be its own parent",
     "parentHasSubtasks": "A task with subtasks cannot become a subtask",
+    "underOwnSubtask": "A task can't go under one of its own subtasks",
     "commentEmpty": "A comment can't be empty",
     "labelAddedAndRemoved": "A label can't be added and removed at once",
     "unrecognizedDate": "Unrecognized date: '{input}'",

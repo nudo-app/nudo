@@ -246,6 +246,13 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String createLabel({required Object name}) => 'Crear «${name}»';
 	@override String get subtasks => 'Subtareas';
 	@override String get addSubtask => 'Añadir una subtarea';
+	@override String get move => 'Mover';
+	@override String get moveSearch => 'Buscar una tarea o un proyecto';
+	@override String get noParent => 'Sin tarea madre';
+	@override String get nowhereToMove => 'No hay a dónde moverla';
+	@override String movedToProject({required Object project}) => 'Movida a ${project}';
+	@override String movedUnder({required Object parent}) => 'Ahora es subtarea de «${parent}»';
+	@override String get movedToTopLevel => 'Ahora es una tarea de primer nivel';
 	@override String get delete => 'Eliminar';
 	@override String get deleted => 'Eliminada';
 	@override String deletedWithSubtasks({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
@@ -327,6 +334,7 @@ class _Translations$errors$reason$es extends Translations$errors$reason$en {
 	@override String get subtaskTooDeep => 'Solo se admite un nivel de subtareas';
 	@override String get ownParent => 'Una tarea no puede ser su propia tarea padre';
 	@override String get parentHasSubtasks => 'Una tarea con subtareas no puede pasar a ser subtarea';
+	@override String get underOwnSubtask => 'Una tarea no puede colgar de una de sus propias subtareas';
 	@override String get commentEmpty => 'Un comentario no puede estar vacío';
 	@override String get labelAddedAndRemoved => 'Una etiqueta no puede añadirse y quitarse a la vez';
 	@override String unrecognizedDate({required Object input}) => 'Fecha no reconocida: \'${input}\'';
@@ -436,6 +444,7 @@ extension on TranslationsEs {
 			'errors.reason.subtaskTooDeep' => 'Solo se admite un nivel de subtareas',
 			'errors.reason.ownParent' => 'Una tarea no puede ser su propia tarea padre',
 			'errors.reason.parentHasSubtasks' => 'Una tarea con subtareas no puede pasar a ser subtarea',
+			'errors.reason.underOwnSubtask' => 'Una tarea no puede colgar de una de sus propias subtareas',
 			'errors.reason.commentEmpty' => 'Un comentario no puede estar vacío',
 			'errors.reason.labelAddedAndRemoved' => 'Una etiqueta no puede añadirse y quitarse a la vez',
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Fecha no reconocida: \'${input}\'',
@@ -537,6 +546,13 @@ extension on TranslationsEs {
 			'tasks.createLabel' => ({required Object name}) => 'Crear «${name}»',
 			'tasks.subtasks' => 'Subtareas',
 			'tasks.addSubtask' => 'Añadir una subtarea',
+			'tasks.move' => 'Mover',
+			'tasks.moveSearch' => 'Buscar una tarea o un proyecto',
+			'tasks.noParent' => 'Sin tarea madre',
+			'tasks.nowhereToMove' => 'No hay a dónde moverla',
+			'tasks.movedToProject' => ({required Object project}) => 'Movida a ${project}',
+			'tasks.movedUnder' => ({required Object parent}) => 'Ahora es subtarea de «${parent}»',
+			'tasks.movedToTopLevel' => 'Ahora es una tarea de primer nivel',
 			'tasks.delete' => 'Eliminar',
 			'tasks.deleted' => 'Eliminada',
 			'tasks.deletedWithSubtasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: 'Eliminada con ${n} subtarea', other: 'Eliminada con ${n} subtareas', ), 

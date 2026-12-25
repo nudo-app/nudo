@@ -45,6 +45,7 @@
     "subtaskTooDeep": "Solo se admite un nivel de subtareas",
     "ownParent": "Una tarea no puede ser su propia tarea padre",
     "parentHasSubtasks": "Una tarea con subtareas no puede pasar a ser subtarea",
+    "underOwnSubtask": "Una tarea no puede colgar de una de sus propias subtareas",
     "commentEmpty": "Un comentario no puede estar vacío",
     "labelAddedAndRemoved": "Una etiqueta no puede añadirse y quitarse a la vez",
     "unrecognizedDate": "Fecha no reconocida: '{input}'",
