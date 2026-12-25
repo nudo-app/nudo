@@ -6,12 +6,14 @@
 //! What a role may do beyond reaching the project is for the caller to decide with the
 //! [`Role`] these checks return.
 
+use std::collections::HashSet;
+
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
-use super::Store;
+use super::{Store, TaskSlot};
 pub use crate::model::Role;
-use crate::model::{CommentId, LabelId, ProjectId, TaskId};
+use crate::model::{CommentId, LabelId, ProjectId, Task, TaskId};
 use crate::{Entity, Error, Result};
 
 /// SQL, to follow `<column> IN`, for the ids of the projects that the user bound to `?n`
@@ -35,6 +37,33 @@ pub(super) fn role_in(conn: &Connection, user: Uuid, project: ProjectId) -> Resu
     }
 }
 
+/// Takes out of `tasks`, which `user` can reach, the tasks at the other end of a dependency
+/// that they can't: one may join tasks of two projects, and only some of the members of one
+/// be in the other.
+pub(super) fn hide_unreachable(
+    conn: &Connection,
+    user: Uuid,
+    tasks: &mut [impl TaskSlot],
+) -> Result<()> {
+    let elsewhere = |task: &Task| {
+        let mut refs = task.depends_on.iter().chain(&task.blocks);
+        refs.any(|other| other.project_id != task.project_id)
+    };
+    if !tasks.iter().any(|slot| elsewhere(slot.task())) {
+        return Ok(());
+    }
+    let reached = conn
+        .prepare("SELECT project_id FROM project_members WHERE user_id = ?1")?
+        .query_map([user.to_string()], |r| r.get(0))?
+        .collect::<rusqlite::Result<HashSet<ProjectId>>>()?;
+    for slot in tasks {
+        let task = slot.task_mut();
+        task.depends_on.retain(|t| reached.contains(&t.project_id));
+        task.blocks.retain(|t| reached.contains(&t.project_id));
+    }
+    Ok(())
+}
+
 /// The role stored as `text`.
 pub(super) fn parse_role(text: &str) -> Result<Role> {
     Role::parse(text).ok_or_else(|| Error::Corrupt(format!("role {text:?} is not known")))
@@ -54,6 +83,12 @@ impl Store {
         rows.into_iter()
             .map(|(project, role)| Ok((project, parse_role(&role)?)))
             .collect()
+    }
+
+    /// Leaves in `task`, which was read for anyone, only the dependencies that `user` can
+    /// reach. What the store reads for a user has it done already.
+    pub fn as_seen_by(&self, user: Uuid, task: &mut Task) -> Result<()> {
+        hide_unreachable(&self.conn, user, std::slice::from_mut(task))
     }
 
     /// The role of `user` on `project`; [`Error::NotFound`] (a project) when they can't reach

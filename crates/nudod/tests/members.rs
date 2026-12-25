@@ -573,3 +573,171 @@ async fn deleting_a_project_tells_whoever_was_invited_to_it() {
     let (_, none) = w.send("GET", "/invitations", TOKEN_B, None).await;
     assert_eq!(none, json!([]));
 }
+
+impl World {
+    /// Adds a task as the admin, and answers its id.
+    async fn task_in(&self, project: &str, title: &str) -> String {
+        let body = json!({ "project_id": project, "title": title });
+        let (status, task) = self.send("POST", "/tasks", TOKEN_A, Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        task["id"].as_str().unwrap().to_string()
+    }
+
+    /// A project of the admin that nobody else reaches.
+    async fn private_project(&self) -> String {
+        let body = json!({
+            "key": "forgejo/xleon/private", "name": "private", "kind": "git",
+            "root": "/src/private", "machine": "laptop",
+        });
+        let (_, project) = self
+            .send("POST", "/projects/resolve", TOKEN_A, Some(body))
+            .await;
+        project["id"].as_str().unwrap().to_string()
+    }
+
+    async fn patch(&self, task: &str, body: Value) {
+        let uri = format!("/tasks/{task}");
+        let (status, _) = self.send("PATCH", &uri, TOKEN_A, Some(body)).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+}
+
+#[tokio::test]
+async fn a_dependency_on_a_project_the_user_does_not_reach_is_hidden_from_them() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let private = w.private_project().await;
+    let hidden = w.task_in(&private, "secret plan").await;
+    let seen = w.task_in(&w.project, "visible").await;
+    let mut b = w.open(TOKEN_B).await;
+    let uri = format!("/tasks/{seen}/dependencies");
+    let body = json!({ "depends_on": hidden });
+    let (status, mine) = w.send("POST", &uri, TOKEN_A, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(mine["depends_on"][0]["title"], "secret plan");
+    assert_eq!(mine["blocked"], true);
+
+    let live = b.next().await;
+    assert_eq!(live.data["task"]["depends_on"], json!([]));
+
+    let one = format!("/tasks/{seen}");
+    let lists = [
+        "/tasks".to_string(),
+        "/tasks?unblocked=true".to_string(),
+        "/search?q=visible".to_string(),
+        format!("/search?q={}", &seen[seen.len() - 6..]),
+    ];
+    let mut answers = Vec::new();
+    for uri in &lists {
+        let (status, tasks) = w.send("GET", uri, TOKEN_B, None).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        let tasks = tasks.as_array().unwrap().clone();
+        assert_eq!(tasks.len(), 1, "{uri}");
+        answers.extend(tasks);
+    }
+    answers.push(w.send("GET", &one, TOKEN_B, None).await.1);
+    for (method, uri, body) in [
+        (
+            "PATCH",
+            one.clone(),
+            Some(json!({ "title": "visible too" })),
+        ),
+        ("POST", format!("{one}/complete"), None),
+        ("POST", format!("{one}/uncomplete"), None),
+    ] {
+        let (status, task) = w.send(method, &uri, TOKEN_B, body).await;
+        assert_eq!(status, StatusCode::OK, "{method} {uri}");
+        answers.push(task);
+    }
+    for answer in answers {
+        assert!(!answer.to_string().contains("secret plan"), "{answer}");
+        assert!(!answer.to_string().contains(&hidden), "{answer}");
+    }
+    // Whoever reaches both still sees it, and that it blocks.
+    let (_, mine) = w.send("GET", &one, TOKEN_A, None).await;
+    assert_eq!(mine["blocked"], true);
+    let (_, free) = w.send("GET", "/tasks?unblocked=true", TOKEN_A, None).await;
+    let ids: Vec<_> = free.as_array().unwrap().iter().map(|t| &t["id"]).collect();
+    assert_eq!(ids, [hidden.as_str()]);
+}
+
+#[tokio::test]
+async fn a_task_that_leaves_for_a_private_project_is_deleted_for_the_other_members() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let private = w.private_project().await;
+    let mut a = w.open(TOKEN_A).await;
+    let mut b = w.open(TOKEN_B).await;
+    let task = w.task_in(&w.project, "moves").await;
+    let cursor = b.next().await.id.unwrap();
+    assert_eq!(a.next().await.name, "task_created");
+    let comment = json!({ "body_md": "a comment", "author": "a" });
+    let uri = format!("/tasks/{task}/comments");
+    w.send("POST", &uri, TOKEN_A, Some(comment)).await;
+    for stream in [&mut a, &mut b] {
+        assert_eq!(stream.next().await.name, "task_updated");
+        assert_eq!(stream.next().await.name, "comment_added");
+    }
+
+    w.patch(&task, json!({ "project_id": private })).await;
+    w.patch(&task, json!({ "title": "secret now" })).await;
+
+    // Live: gone for B, and only a change for A, who reaches both projects.
+    let gone = b.next().await;
+    assert_eq!(gone.name, "task_deleted");
+    assert_eq!(gone.data["id"], task.as_str());
+    assert_eq!(gone.data["project_id"], w.project.as_str());
+    b.silent().await;
+    assert_eq!(a.next().await.data["task"]["project_id"], private.as_str());
+    assert_eq!(a.next().await.data["task"]["title"], "secret now");
+
+    // Replayed from before the move: the same, without the comment.
+    let mut again = w.open_from(TOKEN_B, Some(&cursor)).await;
+    let gone = again.next().await;
+    assert_eq!(gone.name, "task_deleted");
+    assert_eq!(gone.data["project_id"], w.project.as_str());
+    again.silent().await;
+    let mut again = w.open_from(TOKEN_A, Some(&cursor)).await;
+    let mut names = [again.next().await.name, again.next().await.name];
+    names.sort();
+    assert_eq!(names, ["comment_added", "task_updated"]);
+    again.silent().await;
+}
+
+#[tokio::test]
+async fn a_subtask_that_left_with_its_parent_is_not_replayed_with_what_it_says_now() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let private = w.private_project().await;
+    let mut b = w.open(TOKEN_B).await;
+    let parent = w.task_in(&w.project, "parent").await;
+    let cursor = b.next().await.id.unwrap();
+    let body = json!({ "project_id": w.project, "title": "child", "parent_id": parent });
+    w.send("POST", "/tasks", TOKEN_A, Some(body)).await;
+    w.patch(&parent, json!({ "project_id": private })).await;
+
+    // The child has no event of its own for the move, only the one of its creation.
+    let mut again = w.open_from(TOKEN_B, Some(&cursor)).await;
+    for _ in 0..2 {
+        assert_eq!(again.next().await.name, "task_deleted");
+    }
+    again.silent().await;
+}
+
+#[tokio::test]
+async fn a_member_removed_during_a_replay_gets_nothing_more_of_it() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let mut b = w.open(TOKEN_B).await;
+    w.add_task(TOKEN_A, "marker").await;
+    let cursor = b.next().await.id.unwrap();
+    for n in 0..3 {
+        w.add_task(TOKEN_A, &format!("task {n}")).await;
+    }
+    let mut again = w.open_from(TOKEN_B, Some(&cursor)).await;
+    // The first one is read, so the rest of its page is queued.
+    assert_eq!(again.next().await.name, "task_created");
+    w.unshare(TOKEN_A, w.second).await;
+    assert_eq!(again.next().await.name, "resync");
+    again.silent().await;
+}

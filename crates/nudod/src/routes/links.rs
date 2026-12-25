@@ -50,10 +50,8 @@ pub(crate) async fn task_for_url(
     Actor(actor): Actor,
     ApiQuery(query): ApiQuery<LinkQuery>,
 ) -> ApiResult<Json<Task>> {
-    let task = state
-        .store()
-        .await
-        .tasks_for_url_for(actor, &query.url, query.service.as_deref())?
+    let task = linked_tasks(&state, actor, &query)
+        .await?
         .into_iter()
         .next();
     task.map(Json).ok_or_else(|| {
@@ -71,10 +69,19 @@ pub(crate) async fn tasks_for_url(
     Actor(actor): Actor,
     ApiQuery(query): ApiQuery<LinkQuery>,
 ) -> ApiResult<Json<Vec<Task>>> {
-    let tasks =
-        state
-            .store()
-            .await
-            .tasks_for_url_for(actor, &query.url, query.service.as_deref())?;
-    Ok(Json(tasks))
+    Ok(Json(linked_tasks(&state, actor, &query).await?))
+}
+
+/// The tasks of the actor linked to the item at the URL, as they see them.
+async fn linked_tasks(
+    state: &AppState,
+    actor: uuid::Uuid,
+    query: &LinkQuery,
+) -> nudo_core::Result<Vec<Task>> {
+    let store = state.store().await;
+    let mut tasks = store.tasks_for_url_for(actor, &query.url, query.service.as_deref())?;
+    for task in &mut tasks {
+        store.as_seen_by(actor, task)?;
+    }
+    Ok(tasks)
 }

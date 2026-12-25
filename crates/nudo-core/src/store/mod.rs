@@ -303,8 +303,14 @@ fn task_conditions(
     args: &mut SqlArgs,
 ) -> Result<String> {
     let mut sql = String::from("t.deleted_at IS NULL");
+    // A dependency the viewer can't see is not one that blocks for them.
+    let mut seen = String::new();
     if let Some(viewer) = viewer {
         args.push(Box::new(viewer.to_string()));
+        seen = format!(
+            " AND b.project_id IN {}",
+            access::accessible_sql(args.len())
+        );
         sql += &format!(
             " AND t.project_id IN {}",
             access::accessible_sql(args.len())
@@ -357,9 +363,11 @@ fn task_conditions(
         sql += &format!(" AND t.stage = ?{}", args.len());
     }
     if filter.unblocked {
-        sql += " AND t.completed_at IS NULL AND NOT EXISTS (
+        sql += &format!(
+            " AND t.completed_at IS NULL AND NOT EXISTS (
                  SELECT 1 FROM task_dependencies d JOIN tasks b ON b.id = d.depends_on_id
-                 WHERE d.task_id = t.id AND b.completed_at IS NULL AND b.deleted_at IS NULL)";
+                 WHERE d.task_id = t.id AND b.completed_at IS NULL AND b.deleted_at IS NULL{seen})"
+        );
     }
     Ok(sql)
 }

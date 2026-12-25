@@ -284,7 +284,8 @@ impl Store {
 
     /// [`Store::replay`] for a reader that reaches only `projects` (`None` for all): the
     /// groups of any other project are read, to keep the paging, but never rebuilt, so the
-    /// page has nothing of them.
+    /// page has nothing of them. A task that left one of `projects` for another project
+    /// comes as `task_deleted`.
     pub fn replay_in(
         &self,
         since: u64,
@@ -349,14 +350,17 @@ impl Store {
                     .parse::<ProjectId>()
                     .is_ok_and(|id| projects.contains(&id))
             });
-            if !reached {
-                continue;
-            }
             let cursor = Cursor {
                 seq: group.last.unsigned_abs(),
                 tag: u32::try_from(group.tag).unwrap_or_default(),
             };
-            if let Some(event) = self.rebuild(group)? {
+            let event = if reached {
+                self.rebuild(group)?
+                    .and_then(|event| still_reached(event, group, projects))
+            } else {
+                self.departure(group, since, upto, projects)?
+            };
+            if let Some(event) = event {
                 events.push((cursor, event));
             }
         }
@@ -365,6 +369,39 @@ impl Store {
             next,
             pruned: false,
         })
+    }
+
+    /// For a reader who does not reach the project of the last row of `group`: a task that
+    /// was in one they do reach, earlier in the gap, has left it, which for them is a delete.
+    fn departure(
+        &self,
+        group: &Group,
+        since: u64,
+        upto: u64,
+        projects: Option<&HashSet<ProjectId>>,
+    ) -> Result<Option<Event>> {
+        let task = group.task_id.as_deref().filter(|_| group.kind == "task");
+        let (Some(task), Some(projects)) = (task, projects) else {
+            return Ok(None);
+        };
+        let Ok(id) = task.parse::<TaskId>() else {
+            return Ok(None);
+        };
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT project_id FROM events
+             WHERE kind = 'task' AND task_id = ?1 AND seq > ?2 AND seq <= ?3
+             ORDER BY seq DESC",
+        )?;
+        let to_i64 = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+        let earlier = stmt
+            .query_map(params![task, to_i64(since), to_i64(upto)], |r| {
+                r.get::<_, ProjectId>(0)
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(earlier
+            .into_iter()
+            .find(|project| projects.contains(project))
+            .map(|project_id| Event::TaskDeleted { id, project_id }))
     }
 
     /// The event of a group of rows, from the current state; `None` if there is nothing to say.
@@ -415,6 +452,28 @@ impl Store {
                 project_id: task.project_id,
                 parent_id: task.parent_id,
             }))
+    }
+}
+
+/// `event`, rebuilt from `group`, for a reader that reaches only `projects`. It has the
+/// current state, and the task may be by now in another project than the one of the row: if
+/// they don't reach it, the task is deleted for them and its comments are nothing.
+fn still_reached(
+    event: Event,
+    group: &Group,
+    projects: Option<&HashSet<ProjectId>>,
+) -> Option<Event> {
+    let reached = |id| projects.is_none_or(|projects| projects.contains(&id));
+    match event {
+        Event::TaskCreated { task } | Event::TaskUpdated { task } if !reached(task.project_id) => {
+            let project_id = group.project_id.parse().ok()?;
+            Some(Event::TaskDeleted {
+                id: task.id,
+                project_id,
+            })
+        }
+        Event::CommentAdded { project_id, .. } if !reached(project_id) => None,
+        event => Some(event),
     }
 }
 

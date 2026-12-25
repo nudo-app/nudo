@@ -72,21 +72,40 @@ impl Writer {
     }
 
     /// Changes an existing task, given by its full ID or a short fragment of it, and
-    /// announces the task that `write` returns as `task_updated`.
+    /// announces the task that `write` returns as `task_updated`. If it moved to another
+    /// project, `task_deleted` in the one it left goes first, for those who don't reach the
+    /// new one; the streams of those who do leave it out.
     pub(crate) async fn write_task(
         &self,
         reference: &str,
         write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<Task> + Send,
     ) -> nudo_core::Result<Task> {
         let actor = self.actor;
-        self.write_announced(
-            |store| {
-                let id = task_id(store, actor, reference)?;
-                write(store, id)
-            },
-            |task| [Event::TaskUpdated { task: task.clone() }],
-        )
-        .await
+        let (task, _) = self
+            .write_announced(
+                |store| {
+                    let id = task_id(store, actor, reference)?;
+                    let from = store.task(id)?.project_id;
+                    Ok((write(store, id)?, from))
+                },
+                |(task, from)| {
+                    let left = (task.project_id != *from).then_some(Event::TaskDeleted {
+                        id: task.id,
+                        project_id: *from,
+                    });
+                    left.into_iter()
+                        .chain([Event::TaskUpdated { task: task.clone() }])
+                },
+            )
+            .await?;
+        self.as_seen(task).await
+    }
+
+    /// `task` as the actor sees it, for the answer: the events carry it whole, and each
+    /// stream leaves out what its user can't reach.
+    async fn as_seen(&self, mut task: Task) -> nudo_core::Result<Task> {
+        self.state.store().await.as_seen_by(self.actor, &mut task)?;
+        Ok(task)
     }
 
     /// Writes something that belongs to an existing task, given as in
@@ -145,7 +164,7 @@ impl Writer {
                 },
             )
             .await?;
-        Ok((written, dependent))
+        Ok((written, self.as_seen(dependent).await?))
     }
 
     /// Adds a comment to a task, given as in [`Writer::write_task`], and returns it. The task
@@ -254,14 +273,16 @@ impl Writer {
     /// Brings a task back from the trash and announces it as `task_created`.
     pub(crate) async fn restore_task(&self, id: TaskId) -> nudo_core::Result<Task> {
         let actor = self.actor;
-        self.write_announced(
-            |store| {
-                store.check_task_access(actor, id)?;
-                store.restore_task(id)
-            },
-            |task| [Event::TaskCreated { task: task.clone() }],
-        )
-        .await
+        let task = self
+            .write_announced(
+                |store| {
+                    store.check_task_access(actor, id)?;
+                    store.restore_task(id)
+                },
+                |task| [Event::TaskCreated { task: task.clone() }],
+            )
+            .await?;
+        self.as_seen(task).await
     }
 
     /// Adds a task, possibly with a client-chosen id (ADR 0068), and announces it as
@@ -270,33 +291,38 @@ impl Writer {
     /// they can't reach is not found, as it would be for any other thing of someone else.
     pub(crate) async fn add_task(&self, new: &NewTask) -> nudo_core::Result<Added> {
         let actor = self.actor;
-        self.write_announced(
-            |store| {
-                store.check_access(actor, new.project_id)?;
-                if let Some(parent) = new.parent_id {
-                    store.check_task_access(actor, parent)?;
-                }
-                if let Some(id) = new.id {
-                    match store.check_task_access(actor, id) {
-                        Ok(_) => {}
-                        // Free, or someone else's: only a free id may be taken.
-                        Err(err @ nudo_core::Error::NotFound { .. }) => {
-                            if store.task(id).is_ok() {
-                                return Err(err);
-                            }
-                        }
-                        Err(err) => return Err(err),
+        let Added { task, created } = self
+            .write_announced(
+                |store| {
+                    store.check_access(actor, new.project_id)?;
+                    if let Some(parent) = new.parent_id {
+                        store.check_task_access(actor, parent)?;
                     }
-                }
-                store.create_task_by(new, Some(actor))
-            },
-            |added| {
-                added.created.then(|| Event::TaskCreated {
-                    task: added.task.clone(),
-                })
-            },
-        )
-        .await
+                    if let Some(id) = new.id {
+                        match store.check_task_access(actor, id) {
+                            Ok(_) => {}
+                            // Free, or someone else's: only a free id may be taken.
+                            Err(err @ nudo_core::Error::NotFound { .. }) => {
+                                if store.task(id).is_ok() {
+                                    return Err(err);
+                                }
+                            }
+                            Err(err) => return Err(err),
+                        }
+                    }
+                    store.create_task_by(new, Some(actor))
+                },
+                |added| {
+                    added.created.then(|| Event::TaskCreated {
+                        task: added.task.clone(),
+                    })
+                },
+            )
+            .await?;
+        Ok(Added {
+            task: self.as_seen(task).await?,
+            created,
+        })
     }
 
     /// Deletes a task, given as in [`Writer::write_task`], with its subtasks, and announces
