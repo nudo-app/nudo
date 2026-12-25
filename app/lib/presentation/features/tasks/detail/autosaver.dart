@@ -8,7 +8,7 @@ import 'package:nudo/domain/reload_debouncer.dart';
 class Autosaver {
   /// [save] sends what is missing, if anything, and reports its own failures. [canPause] says
   /// whether a pause is a reason to save.
-  Autosaver(this._save, {Future<bool> Function()? canPause}) : _canPause = canPause;
+  Autosaver(this._save, {this._canPause});
 
   final Future<void> Function() _save;
   final Future<bool> Function()? _canPause;
