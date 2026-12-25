@@ -109,7 +109,7 @@ impl Panels {
             () if list_maximized => SidebarAt::Hidden,
             () if maximized => SidebarAt::Hidden,
             () if width < SIDEBAR_MIN_WIDTH && app.focus() == Focus::Sidebar => SidebarAt::Alone,
-            () if app.chrome().sidebar() && width >= SIDEBAR_MIN_WIDTH => SidebarAt::Column,
+            () if app.sidebar_wanted() && width >= SIDEBAR_MIN_WIDTH => SidebarAt::Column,
             () => SidebarAt::Hidden,
         };
         let main = match sidebar {
@@ -175,8 +175,10 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
         let [side, main] =
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
         draw_sidebar(app, true, map, side, buf);
-        // The button that hides it crosses its top edge, as the ones on the list's.
+        // The button that hides it, or keeps it while the keys alone show it, crosses its
+        // top edge, as the ones on the list's. Over a full screen it closes the drawer.
         map.fold = Some(fold_button(
+            app.chrome().sidebar() || app.any_maximized(),
             app.chrome().icons(),
             side,
             buf,

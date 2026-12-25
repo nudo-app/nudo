@@ -268,7 +268,7 @@ pub(in crate::tui) fn sidebar_visible(app: &App) -> bool {
     if app.any_maximized() {
         app.focus() == Focus::Sidebar
     } else if app.chrome().sidebar_fits() {
-        app.chrome().sidebar()
+        app.sidebar_wanted()
     } else {
         app.focus() == Focus::Sidebar
     }

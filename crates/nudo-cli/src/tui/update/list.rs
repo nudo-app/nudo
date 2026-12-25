@@ -355,14 +355,8 @@ fn panel_key(app: &mut App, action: Action) {
         Action::Help => app.open(Modal::Help(Help::default())),
         Action::WhatsNew => app.open_news(),
         Action::Versions => app.open_versions(),
-        Action::FocusLeft => {
-            // Too narrow for its column, it takes the whole width, which leaves the
-            // saved choice as it is.
-            if app.chrome().sidebar_fits() && !app.any_maximized() {
-                app.set_sidebar(true);
-            }
-            app.set_focus(Focus::Sidebar);
-        }
+        // A hidden sidebar is on screen while it has the keys, without changing the choice.
+        Action::FocusLeft => app.set_focus(Focus::Sidebar),
         Action::FocusRight | Action::FollowLink => {
             // Over the whole screen, the task opens over the whole screen too.
             let maximized = app.list_maximized();

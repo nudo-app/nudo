@@ -181,10 +181,22 @@ pub(super) fn button_on_frame(
     Some((nav_button(nav, icons, row, buf, theme), nav))
 }
 
-/// Draws the button that hides the sidebar at the right of its column `area`'s top edge, and
-/// returns where to click it.
-pub(super) fn fold_button(icons: bool, area: Rect, buf: &mut Buffer, theme: Theme) -> Rect {
-    let icon = if icons { icons::ANGLES_LEFT } else { "«" };
+/// Draws the button of the sidebar at the right of its column `area`'s top edge, and
+/// returns where to click it: it points out of the screen when it `hides` the sidebar, and
+/// back in when it keeps it.
+pub(super) fn fold_button(
+    hides: bool,
+    icons: bool,
+    area: Rect,
+    buf: &mut Buffer,
+    theme: Theme,
+) -> Rect {
+    let icon = match (hides, icons) {
+        (true, true) => icons::ANGLES_LEFT,
+        (true, false) => "«",
+        (false, true) => icons::ANGLES_RIGHT,
+        (false, false) => "»",
+    };
     let width = 2.min(area.width);
     let at = Rect {
         x: area.right().saturating_sub(width + 2).max(area.x),

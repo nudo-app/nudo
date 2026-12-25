@@ -343,6 +343,7 @@ mod server;
 mod settings_language;
 mod shared_projects;
 mod sidebar_connection;
+mod sidebar_peek;
 mod sidebar_search;
 mod spanish;
 mod sync;
