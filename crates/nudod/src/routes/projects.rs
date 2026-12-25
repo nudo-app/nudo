@@ -10,8 +10,8 @@ use nudo_core::api::{
 use nudo_core::model::{InitOutcome, Project, ProjectId, ProjectPath, ProjectSummary};
 
 use crate::AppState;
-use crate::error::ApiResult;
-use crate::extract::{Actor, ApiJson, ApiPath, ApiQuery};
+use crate::error::{ApiError, ApiResult};
+use crate::extract::{Actor, ApiJson, ApiPath, ApiQuery, CallingDevice};
 use crate::writes::Writer;
 
 pub(crate) async fn list_projects(
@@ -31,17 +31,19 @@ pub(crate) async fn list_projects(
 pub(crate) async fn resolve_project(
     State(state): State<AppState>,
     Actor(actor): Actor,
+    CallingDevice(device): CallingDevice,
     ApiJson(req): ApiJson<ResolveRequest>,
 ) -> ApiResult<Json<Project>> {
     let project = state
         .write_unannounced(|store| {
+            state.check_live(store, device)?;
             let mut project = if req.create {
                 store.resolve_project_for(actor, &req.identity, &req.machine)
             } else {
                 store.resolve_existing_project_for(actor, &req.identity, &req.machine)
             }?;
             project.role = store.check_access(actor, project.id)?;
-            Ok::<_, nudo_core::Error>(project)
+            Ok::<_, ApiError>(project)
         })
         .await?;
     Ok(Json(project))
@@ -64,12 +66,15 @@ pub(crate) async fn init_project(
 pub(crate) async fn inbox(
     State(state): State<AppState>,
     Actor(actor): Actor,
+    CallingDevice(device): CallingDevice,
 ) -> ApiResult<Json<Project>> {
-    Ok(Json(
-        state
-            .write_unannounced(|store| store.inbox_for(actor))
-            .await?,
-    ))
+    let inbox = state
+        .write_unannounced(|store| {
+            state.check_live(store, device)?;
+            Ok::<_, ApiError>(store.inbox_for(actor)?)
+        })
+        .await?;
+    Ok(Json(inbox))
 }
 
 /// Adds a path to a project (409 `path_taken` if another project has it, `nested_project`

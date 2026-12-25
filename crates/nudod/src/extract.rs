@@ -27,6 +27,29 @@ pub(crate) fn acting_user(parts: &Parts, state: &AppState) -> Uuid {
         .map_or_else(|| state.admin(), |session| session.user_id)
 }
 
+/// The device a request came from: the id of the session that [`crate::auth::authorize`] put
+/// in it, `None` in open mode. A route that writes without a [`Writer`](crate::writes::Writer)
+/// takes it for [`AppState::check_live`].
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CallingDevice(pub(crate) Option<Uuid>);
+
+impl FromRequestParts<AppState> for CallingDevice {
+    type Rejection = Infallible;
+
+    /// Ready at once: the session is already in the request.
+    fn from_request_parts(
+        parts: &mut Parts,
+        _state: &AppState,
+    ) -> impl Future<Output = Result<Self, Infallible>> + Send {
+        std::future::ready(Ok(Self(device(parts))))
+    }
+}
+
+/// What [`CallingDevice`] holds, of the parts of a request.
+pub(crate) fn device(parts: &Parts) -> Option<Uuid> {
+    parts.extensions.get::<Session>().map(|session| session.id)
+}
+
 impl FromRequestParts<AppState> for Actor {
     type Rejection = Infallible;
 

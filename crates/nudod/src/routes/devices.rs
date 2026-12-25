@@ -11,29 +11,26 @@ use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use chrono::Utc;
 use nudo_core::api::{CreatePairing, Device, PairRequest, Paired, Pairing};
-use nudo_core::store::{Session, hash_token};
+use nudo_core::store::hash_token;
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::attempts::Surface;
 use crate::client_ip::Client;
 use crate::error::{ApiError, ApiResult};
-use crate::extract::{Actor, ApiJson, ApiPath};
+use crate::extract::{Actor, ApiJson, ApiPath, CallingDevice};
 
 /// The devices with a session that is not revoked, the one that asks marked as `current`.
 /// Refused in open mode (403 `auth_disabled`), where there are no devices.
 pub(crate) async fn list_devices(
     State(state): State<AppState>,
     Actor(actor): Actor,
-    session: Option<Extension<Session>>,
+    CallingDevice(device): CallingDevice,
 ) -> ApiResult<Json<Vec<Device>>> {
     if !state.session_required() {
         return Err(ApiError::AuthDisabled);
     }
-    Ok(Json(
-        state
-            .devices(actor, session.map(|Extension(s)| s.id))
-            .await?,
-    ))
+    Ok(Json(state.devices(actor, device).await?))
 }
 
 /// Revokes a device, given by its ID or a fragment of it, and cuts its `/events` streams.
@@ -42,12 +39,13 @@ pub(crate) async fn list_devices(
 pub(crate) async fn revoke_device(
     State(state): State<AppState>,
     Actor(actor): Actor,
+    CallingDevice(device): CallingDevice,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<StatusCode> {
     if !state.session_required() {
         return Err(ApiError::AuthDisabled);
     }
-    state.revoke_device(actor, &reference).await?;
+    state.revoke_device(actor, device, &reference).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -55,12 +53,9 @@ pub(crate) async fn revoke_device(
 pub(super) fn tie(
     store: &mut nudo_core::Store,
     pairing: &nudo_core::store::NewPairing,
-    session: Option<Extension<Session>>,
+    device: Option<Uuid>,
 ) -> nudo_core::Result<()> {
-    match session {
-        Some(Extension(session)) => store.tie_pairing(pairing.id, session.id),
-        None => Ok(()),
-    }
+    device.map_or(Ok(()), |device| store.tie_pairing(pairing.id, device))
 }
 
 /// Creates a code for a new device. It needs a session, so it is refused in open mode
@@ -68,7 +63,7 @@ pub(super) fn tie(
 pub(crate) async fn create_pairing(
     State(state): State<AppState>,
     Actor(actor): Actor,
-    session: Option<Extension<Session>>,
+    CallingDevice(device): CallingDevice,
     ApiJson(body): ApiJson<CreatePairing>,
 ) -> ApiResult<(StatusCode, Json<Pairing>)> {
     if !state.session_required() {
@@ -76,11 +71,13 @@ pub(crate) async fn create_pairing(
     }
     let pairing = state
         .write_unannounced(|store| {
-            store.immediate(|store| {
+            state.check_live(store, device)?;
+            let pairing = store.immediate(|store| {
                 let pairing = store.create_pairing_for(actor, &body.device_name, Utc::now())?;
-                tie(store, &pairing, session)?;
+                tie(store, &pairing, device)?;
                 Ok(pairing)
-            })
+            })?;
+            Ok::<_, ApiError>(pairing)
         })
         .await?;
     Ok((
@@ -106,6 +103,8 @@ pub(crate) async fn pair(
                 store.redeem_pairing_as(&body.code, body.device_name.as_deref(), Utc::now())?;
             if let Some(paired) = &paired {
                 state.cache_session(hash_token(&paired.token), paired.session.clone());
+                // Under the lock, so that no write let in without a session follows this one.
+                state.require_sessions();
                 if paired.invited {
                     // Under the store lock, as the rule of the function asks: no event
                     // reaches the new user with a set that does not know them.
@@ -119,7 +118,6 @@ pub(crate) async fn pair(
         state.note_failure(Surface::Pair, &client, "POST /pair: invalid_code");
         return Err(ApiError::InvalidCode);
     };
-    state.require_sessions();
     if paired.invited {
         tracing::info!(
             "added the user of the device {:?}",

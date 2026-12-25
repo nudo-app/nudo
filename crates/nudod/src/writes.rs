@@ -24,7 +24,8 @@ use nudo_core::model::{
 use nudo_core::store::{Added, Cursor, LabelEdit, MemberChange, Role, StagesSet, UserRemoval};
 use uuid::Uuid;
 
-use crate::extract::acting_user;
+use crate::error::ApiResult;
+use crate::extract::{acting_user, device};
 use crate::{AppState, Event};
 
 /// What a write route writes through. Extracted from the request like `State`.
@@ -36,6 +37,9 @@ pub(crate) struct Writer {
     state: AppState,
     /// The session that sent the request, echoed in the events it causes.
     session: Option<Uuid>,
+    /// The device the request came from, checked again under the lock of the write
+    /// ([`AppState::check_live`]). `None` in open mode.
+    device: Option<Uuid>,
     /// The user the request acts for: everything it reads or writes goes through what they
     /// can reach.
     actor: Uuid,
@@ -44,7 +48,7 @@ pub(crate) struct Writer {
 impl FromRequestParts<AppState> for Writer {
     type Rejection = Infallible;
 
-    /// Ready at once: it only reads a header.
+    /// Ready at once: it only reads what the request already carries.
     fn from_request_parts(
         parts: &mut Parts,
         state: &AppState,
@@ -52,6 +56,7 @@ impl FromRequestParts<AppState> for Writer {
         std::future::ready(Ok(Self {
             state: state.clone(),
             session: session_id(&parts.headers),
+            device: device(parts),
             actor: acting_user(parts, state),
         }))
     }
@@ -79,7 +84,7 @@ impl Writer {
         &self,
         reference: &str,
         write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<Task> + Send,
-    ) -> nudo_core::Result<Task> {
+    ) -> ApiResult<Task> {
         let actor = self.actor;
         let (task, _) = self
             .write_announced(
@@ -103,7 +108,7 @@ impl Writer {
 
     /// `task` as the actor sees it, for the answer: the events carry it whole, and each
     /// stream leaves out what its user can't reach.
-    async fn as_seen(&self, mut task: Task) -> nudo_core::Result<Task> {
+    async fn as_seen(&self, mut task: Task) -> ApiResult<Task> {
         self.state.store().await.as_seen_by(self.actor, &mut task)?;
         Ok(task)
     }
@@ -116,7 +121,7 @@ impl Writer {
         &self,
         reference: &str,
         write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<T> + Send,
-    ) -> nudo_core::Result<T> {
+    ) -> ApiResult<T> {
         let actor = self.actor;
         let (_, written) = self
             .write_announced(
@@ -140,7 +145,7 @@ impl Writer {
         task: &str,
         depends_on: &str,
         write: impl FnOnce(&mut Store, TaskId, TaskId) -> nudo_core::Result<T> + Send,
-    ) -> nudo_core::Result<(T, Task)> {
+    ) -> ApiResult<(T, Task)> {
         let actor = self.actor;
         let (written, dependent, _) = self
             .write_announced(
@@ -175,7 +180,7 @@ impl Writer {
         &self,
         reference: &str,
         body: &AddComment,
-    ) -> nudo_core::Result<Comment> {
+    ) -> ApiResult<Comment> {
         let actor = self.actor;
         let (comment, _) = self
             .write_announced(
@@ -216,7 +221,7 @@ impl Writer {
 
     /// Deletes a comment, given by its full ID or a short fragment of it, for good, and
     /// announces its task as `task_updated`.
-    pub(crate) async fn delete_comment(&self, reference: &str) -> nudo_core::Result<()> {
+    pub(crate) async fn delete_comment(&self, reference: &str) -> ApiResult<()> {
         let actor = self.actor;
         self.write_announced(
             |store| {
@@ -233,7 +238,7 @@ impl Writer {
 
     /// Withdraws a question, given by its full ID or a short fragment of it, and announces
     /// its task as `task_updated` (ADR 0103).
-    pub(crate) async fn withdraw_comment(&self, reference: &str) -> nudo_core::Result<Comment> {
+    pub(crate) async fn withdraw_comment(&self, reference: &str) -> ApiResult<Comment> {
         let actor = self.actor;
         let (comment, _) = self
             .write_announced(
@@ -251,11 +256,7 @@ impl Writer {
 
     /// Replaces the body of a comment, given by its full ID or a short fragment of it, and
     /// announces its task as `task_updated`.
-    pub(crate) async fn edit_comment(
-        &self,
-        reference: &str,
-        body: &str,
-    ) -> nudo_core::Result<Comment> {
+    pub(crate) async fn edit_comment(&self, reference: &str, body: &str) -> ApiResult<Comment> {
         let actor = self.actor;
         let (comment, _) = self
             .write_announced(
@@ -273,7 +274,7 @@ impl Writer {
     }
 
     /// Brings a task back from the trash and announces it as `task_created`.
-    pub(crate) async fn restore_task(&self, id: TaskId) -> nudo_core::Result<Task> {
+    pub(crate) async fn restore_task(&self, id: TaskId) -> ApiResult<Task> {
         let actor = self.actor;
         let task = self
             .write_announced(
@@ -291,7 +292,7 @@ impl Writer {
     /// `task_created` only when it was created: a repeated id announces nothing. The actor
     /// must reach the project, and the parent if there is one. An id that is taken by a task
     /// they can't reach is not found, as it would be for any other thing of someone else.
-    pub(crate) async fn add_task(&self, new: &NewTask) -> nudo_core::Result<Added> {
+    pub(crate) async fn add_task(&self, new: &NewTask) -> ApiResult<Added> {
         let actor = self.actor;
         let Added { task, created } = self
             .write_announced(
@@ -329,7 +330,7 @@ impl Writer {
 
     /// Deletes a task, given as in [`Writer::write_task`], with its subtasks, and announces
     /// it as `task_deleted`.
-    pub(crate) async fn delete_task(&self, reference: &str) -> nudo_core::Result<()> {
+    pub(crate) async fn delete_task(&self, reference: &str) -> ApiResult<()> {
         let actor = self.actor;
         self.write_announced(
             |store| {
@@ -368,7 +369,7 @@ impl Writer {
     pub(crate) async fn write_project<T: WrittenProject>(
         &self,
         write: impl FnOnce(&mut Store, Uuid) -> nudo_core::Result<T> + Send,
-    ) -> nudo_core::Result<T> {
+    ) -> ApiResult<T> {
         let actor = self.actor;
         self.write_announced(
             move |store| {
@@ -389,11 +390,7 @@ impl Writer {
 
     /// Replaces the stages of a project and announces it as `project_updated`, then each
     /// live task that moved to another stage as `task_updated`.
-    pub(crate) async fn set_stages(
-        &self,
-        id: ProjectId,
-        set: &SetStages,
-    ) -> nudo_core::Result<StagesSet> {
+    pub(crate) async fn set_stages(&self, id: ProjectId, set: &SetStages) -> ApiResult<StagesSet> {
         let actor = self.actor;
         self.write_announced(
             |store| {
@@ -422,7 +419,7 @@ impl Writer {
         &self,
         id: LabelId,
         patch: &UpdateLabel,
-    ) -> nudo_core::Result<LabelEdit> {
+    ) -> ApiResult<LabelEdit> {
         let actor = self.actor;
         self.write_announced(
             |store| {
@@ -435,7 +432,7 @@ impl Writer {
     }
 
     /// Deletes a label and announces like [`Writer::update_label`] (ADR 0144).
-    pub(crate) async fn delete_label(&self, id: LabelId) -> nudo_core::Result<LabelEdit> {
+    pub(crate) async fn delete_label(&self, id: LabelId) -> ApiResult<LabelEdit> {
         let actor = self.actor;
         self.write_announced(
             |store| {
@@ -457,7 +454,7 @@ impl Writer {
         project: ProjectId,
         user: Uuid,
         role: Role,
-    ) -> nudo_core::Result<MemberChange> {
+    ) -> ApiResult<MemberChange> {
         let actor = self.actor;
         self.write_announced(
             |store| {
@@ -480,7 +477,7 @@ impl Writer {
         &self,
         project: ProjectId,
         user: Uuid,
-    ) -> nudo_core::Result<MemberChange> {
+    ) -> ApiResult<MemberChange> {
         let actor = self.actor;
         self.write_announced(
             |store| {
@@ -499,7 +496,7 @@ impl Writer {
         &self,
         project: ProjectId,
         keys: &[String],
-    ) -> nudo_core::Result<MemberChange> {
+    ) -> ApiResult<MemberChange> {
         let actor = self.actor;
         self.write_announced(
             |store| {
@@ -515,10 +512,7 @@ impl Writer {
 
     /// The actor declines their invitation to a project, which is announced to its members as
     /// `project_updated`. The actor's other streams resync, so that it goes from them too.
-    pub(crate) async fn decline_invitation(
-        &self,
-        project: ProjectId,
-    ) -> nudo_core::Result<MemberChange> {
+    pub(crate) async fn decline_invitation(&self, project: ProjectId) -> ApiResult<MemberChange> {
         let actor = self.actor;
         self.write_announced(
             |store| {
@@ -536,7 +530,7 @@ impl Writer {
     /// before it is released and so before any later event goes out, the sessions of the user
     /// are noted as revoked (which ends their streams) and the streams of everyone whose
     /// access changed are told to resync.
-    pub(crate) async fn remove_user(&self, user: Uuid) -> nudo_core::Result<UserRemoval> {
+    pub(crate) async fn remove_user(&self, user: Uuid) -> ApiResult<UserRemoval> {
         let actor = self.actor;
         self.write_announced(
             |store| {
@@ -569,7 +563,7 @@ impl Writer {
     }
 
     /// Deletes a project and all its tasks, and announces it as `project_deleted`.
-    pub(crate) async fn delete_project(&self, id: ProjectId) -> nudo_core::Result<()> {
+    pub(crate) async fn delete_project(&self, id: ProjectId) -> ApiResult<()> {
         let actor = self.actor;
         self.write_announced(
             |store| {
@@ -593,13 +587,17 @@ impl Writer {
     /// `write`, `announce` and the logging of the events (which gives each its cursor) run
     /// in a single store transaction, and the events are sent once it has committed: the
     /// log never has an event that was not written, nor lacks one that was sent.
+    ///
+    /// The device is checked before anything is written ([`AppState::check_live`]): the
+    /// request may have waited for its body or for the lock since it was let in.
     async fn write_announced<T, E: IntoIterator<Item = Event>>(
         &self,
         write: impl FnOnce(&mut Store) -> nudo_core::Result<T> + Send,
         announce: impl FnOnce(&T) -> E + Send,
-    ) -> nudo_core::Result<T> {
+    ) -> ApiResult<T> {
         self.state
             .write_unannounced(|store| {
+                self.state.check_live(store, self.device)?;
                 let (written, events, cursors) = store.immediate(|store| {
                     let written = write(store)?;
                     let events: Vec<Event> = announce(&written).into_iter().collect();
@@ -736,6 +734,7 @@ mod tests {
         let writer = Writer {
             state: state.clone(),
             session: None,
+            device: None,
             actor: state.admin(),
         };
         writer
