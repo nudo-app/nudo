@@ -107,7 +107,15 @@ pub struct Health {
 /// - 25: sharing a project invites the user: `GET /invitations`,
 ///   `POST /invitations/{project}/accept` and `DELETE /invitations/{project}`, and a member
 ///   has `pending` (ADR 2026-12-25, sharing a project invites the user).
-pub const API_VERSION: u32 = 25;
+/// - 26: a task patch can say with `continues_edit` that it goes on with the edit that wrote
+///   the notes it replaces, which are then not kept as a version (ADR 2026-12-25, the saves
+///   of one notes edit leave one version).
+pub const API_VERSION: u32 = 26;
+
+/// The API level of a server that reads `TaskPatch::continues_edit`: one below it ignores it
+/// and keeps a version on every save, so a client that saves the notes as they are typed
+/// would push the older versions out of the history.
+pub const API_VERSION_CONTINUED_NOTES: u32 = 26;
 
 /// The API level that project invitations need: on a server below it sharing takes effect at
 /// once and there is nothing to accept.

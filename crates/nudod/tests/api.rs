@@ -157,7 +157,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 25);
+    assert_eq!(body["api_version"], 26);
     // Anyone can read it, so a new field here is a decision.
     assert_eq!(body.as_object().unwrap().len(), 3, "{body}");
 
@@ -1391,6 +1391,72 @@ async fn a_patch_with_stale_notes_is_a_conflict_and_writes_nothing() {
     assert_eq!(err["code"], "notes_changed");
     let (_, current) = call(&app, "GET", &uri, None).await;
     assert_eq!(current["notes_md"], "second");
+}
+
+#[tokio::test]
+async fn the_saves_that_continue_an_edit_leave_one_version() {
+    let app = app(None);
+    let project = project(&app).await;
+    let task = add(&app, &project, "t", None).await;
+    let uri = format!("/tasks/{}", task["short_id"].as_str().unwrap());
+    let history = format!("{uri}/notes/history");
+    let (_, mut current) = call(&app, "PATCH", &uri, Some(json!({ "notes_md": "before" }))).await;
+    let first_hash = current["notes_hash"].clone();
+
+    // The first save of an edit does not say it continues, which keeps what was there.
+    for save in 0..30 {
+        let patch = json!({
+            "notes_md": format!("save {save}"),
+            "if_notes_hash": current["notes_hash"],
+            "continues_edit": save > 0,
+        });
+        let (status, patched) = call(&app, "PATCH", &uri, Some(patch)).await;
+        assert_eq!(status, StatusCode::OK, "{patched}");
+        current = patched;
+    }
+    let (_, versions) = call(&app, "GET", &history, None).await;
+    assert_eq!(versions.as_array().unwrap().len(), 1, "{versions}");
+    assert_eq!(versions[0]["notes_md"], "before");
+
+    let stale = json!({ "notes_md": "lost", "if_notes_hash": first_hash, "continues_edit": true });
+    let (status, err) = call(&app, "PATCH", &uri, Some(stale)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["code"], "notes_changed");
+    let (_, unchanged) = call(&app, "GET", &uri, None).await;
+    assert_eq!(unchanged["notes_md"], "save 29");
+
+    let unchecked = json!({ "notes_md": "no hash", "continues_edit": true });
+    let (status, _) = call(&app, "PATCH", &uri, Some(unchecked)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, versions) = call(&app, "GET", &history, None).await;
+    assert_eq!(versions.as_array().unwrap().len(), 2, "{versions}");
+    assert_eq!(versions[0]["notes_md"], "save 29");
+}
+
+#[tokio::test]
+async fn an_edit_that_continues_after_its_first_change_keeps_the_original() {
+    let app = app(None);
+    let project = project(&app).await;
+    let task = add(&app, &project, "t", None).await;
+    let uri = format!("/tasks/{}", task["short_id"].as_str().unwrap());
+    let (_, mut current) = call(&app, "PATCH", &uri, Some(json!({ "notes_md": "original" }))).await;
+
+    // A first save that changes nothing records no version, so the next one still leaves
+    // the field out.
+    for (notes, continues) in [("original", false), ("typed", false), ("typed more", true)] {
+        let patch = json!({
+            "notes_md": notes,
+            "if_notes_hash": current["notes_hash"],
+            "continues_edit": continues,
+        });
+        let (status, patched) = call(&app, "PATCH", &uri, Some(patch)).await;
+        assert_eq!(status, StatusCode::OK, "{patched}");
+        current = patched;
+    }
+    assert_eq!(current["notes_md"], "typed more");
+    let (_, versions) = call(&app, "GET", &format!("{uri}/notes/history"), None).await;
+    assert_eq!(versions.as_array().unwrap().len(), 1, "{versions}");
+    assert_eq!(versions[0]["notes_md"], "original");
 }
 
 #[tokio::test]

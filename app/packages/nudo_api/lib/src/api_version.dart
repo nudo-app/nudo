@@ -23,3 +23,6 @@ const apiVersionMembers = 22;
 /// Project invitations: `GET /invitations`, `POST /invitations/{project}/accept` and
 /// `DELETE /invitations/{project}`.
 const apiVersionProjectInvitations = 25;
+
+/// `TaskPatch.continuesEdit`: the saves of one notes edit leave a single version.
+const apiVersionContinuedNotes = 26;
