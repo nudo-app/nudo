@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use nudo_core::api::ProjectInvitation;
 use nudo_core::model::{CommentId, StageId, TaskId};
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
@@ -212,6 +213,8 @@ pub struct PopupDrawn {
     pub cells: Vec<Rect>,
     /// How far it is scrolled, if it scrolls.
     pub scroll: Option<PopupScroll>,
+    /// The invitation whose keys the popup of invitations showed.
+    pub invitation: Option<Box<ProjectInvitation>>,
 }
 
 /// What the list drew of the draft row of a new task, for the mouse and the cursor.

@@ -19,8 +19,8 @@ use crate::tui::shared::live::{ChangeKind, TaskChange};
 use crate::tui::shared::msg::Msg;
 use crate::tui::shared::undo::Undo;
 use crate::tui::shared::versions::ServerInfo;
-use nudo_core::api::Anchor;
-use nudo_core::model::{CommentId, NewTask};
+use nudo_core::api::{Anchor, ProjectInvitation};
+use nudo_core::model::{CommentId, NewTask, Role};
 
 /// The answer to the reload on its way.
 fn answer_with(worker: &Worker, result: Result<Loaded, Error>) -> Response {
@@ -2928,4 +2928,117 @@ fn the_answer_about_a_place_reloads_only_when_it_is_still_the_place_followed() {
     assert_eq!(w.f.app.place_to_ask(), Some(identity.clone()));
     w.answer(Response::Place(identity, Ok(Some(created))));
     assert!(w.worker.pending(), "the reload shows the new project");
+}
+
+/// An invitation to the project `name` with these keys.
+fn invitation(name: &str, keys: &[&str]) -> ProjectInvitation {
+    ProjectInvitation {
+        project_id: ProjectId::now_v7(),
+        name: name.into(),
+        keys: keys.iter().map(ToString::to_string).collect(),
+        role: Role::Editor,
+        invited_by: "marta".into(),
+        invited_at: chrono::DateTime::UNIX_EPOCH,
+    }
+}
+
+impl Fake {
+    /// A write on its way and, over it, the popup of these invitations, on screen.
+    fn answering(invitations: &[ProjectInvitation]) -> Self {
+        let mut w = Self::new();
+        w.f.app.set_invitations(invitations.to_vec());
+        w.press_all(['x', 'I'].map(KeyCode::Char));
+        w.f.screen();
+        w.clear_requests();
+        w
+    }
+
+    /// The write ends, and its reload brings these invitations.
+    fn reload_with(&mut self, invitations: &[ProjectInvitation]) {
+        self.answer(done());
+        let data = Loaded::of(
+            self.f.app.data().projects().to_vec(),
+            self.f.app.data().tasks().to_vec(),
+        )
+        .with_invitations(invitations.to_vec());
+        let response = answer_with(&self.worker, Ok(data));
+        self.answer(response);
+        self.drain();
+    }
+
+    /// Answers with `how`: its key, or a click on the button that says it.
+    fn answer_invitation(&mut self, how: &str) {
+        if let [key] = how.chars().collect::<Vec<_>>()[..] {
+            self.press(KeyCode::Char(key));
+            return;
+        }
+        let at = spot(&self.f.screen(), how);
+        let down = mouse(MouseEventKind::Down(MouseButton::Left), at);
+        let msg = Msg::Mouse(down, Instant::now());
+        self.queue.push(msg, &self.worker, &self.f.app);
+        self.drain();
+    }
+}
+
+const ANSWERS: [&str; 4] = ["a", "d", "a accept", "d decline"];
+
+#[test]
+fn an_answer_held_by_a_write_goes_out_when_its_invitation_is_as_it_was() {
+    let first = invitation("aaa", &["git:host/aaa"]);
+    for how in ANSWERS {
+        let mut w = Fake::answering(std::slice::from_ref(&first));
+        w.answer_invitation(how);
+        assert_eq!(w.queue.waiting(), 1, "{how}");
+        w.reload_with(std::slice::from_ref(&first));
+        let sent = Effect::AnswerInvitation(Answer {
+            accept: how.starts_with('a'),
+            project: first.project_id,
+            name: "aaa".into(),
+            keys: first.keys.clone(),
+        });
+        assert_eq!(w.effects(), [sent], "{how}");
+    }
+}
+
+#[test]
+fn an_answer_held_by_a_write_is_dropped_when_the_reload_changes_what_it_saw() {
+    let first = invitation("aaa", &["git:host/aaa"]);
+    let second = invitation("bbb", &["git:host/bbb"]);
+    let mut grown = first.clone();
+    grown.keys.push("git:host/more".into());
+    let changes = [
+        ("withdrawn", vec![second.clone()]),
+        ("one key more", vec![grown, second.clone()]),
+        ("all withdrawn", Vec::new()),
+    ];
+    for how in ANSWERS {
+        for (what, after) in &changes {
+            let mut w = Fake::answering(&[first.clone(), second.clone()]);
+            w.answer_invitation(how);
+            w.reload_with(after);
+            assert_eq!(w.effects(), [], "{how}, {what}");
+            assert_eq!(w.queue.waiting(), 0, "{how}, {what}");
+            // The popup stays with what there is now, and nothing else took the key.
+            let open = matches!(w.f.app.modal(), Modal::Invitations(_));
+            assert_eq!(open, !after.is_empty(), "{how}, {what}");
+            assert!(open || w.f.app.modal() == &Modal::None, "{how}, {what}");
+        }
+    }
+}
+
+#[test]
+fn a_popup_opened_again_behind_an_answer_does_not_answer_the_next_invitation_unseen() {
+    let first = invitation("aaa", &["git:host/aaa"]);
+    let second = invitation("bbb", &["git:host/bbb"]);
+    let mut w = Fake::answering(&[first, second.clone()]);
+    w.answer(done());
+    w.answer_load();
+    w.f.app
+        .set_invitations(vec![invitation("aaa", &["git:host/aaa"]), second.clone()]);
+    w.f.screen();
+    w.press_all(['a', 'I', 'a'].map(KeyCode::Char));
+    assert_eq!(w.effects().len(), 1);
+    w.reload_with(&[second]);
+    assert_eq!(w.effects(), []);
+    assert!(matches!(w.f.app.modal(), Modal::Invitations(_)));
 }

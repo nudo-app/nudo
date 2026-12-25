@@ -25,6 +25,7 @@ pub(super) fn draw_popup(
         rows: None,
         cells: Vec::new(),
         scroll: Some(PopupScroll::Picker(first)),
+        invitation: None,
     };
     map.popup = match app.modal() {
         Modal::Help(help) => {
@@ -86,6 +87,7 @@ pub(super) fn draw_popup(
             Some(PopupDrawn {
                 rows: Some(drawn.text),
                 cells: drawn.buttons.to_vec(),
+                invitation: invitations.selected().cloned().map(Box::new),
                 scroll: Some(PopupScroll::Invitations(
                     drawn.scroll,
                     usize::from(drawn.text.height),

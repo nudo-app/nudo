@@ -12,6 +12,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
+use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use super::help::HelpScroll;
@@ -19,7 +20,7 @@ use super::panel::{PAD, Panel, PanelAreas};
 use super::{Outcome, put_selection_bar};
 use crate::tui::shared::effect::Answer;
 use crate::tui::shared::keymap::{self, Action, PAGE_LINES};
-use crate::tui::shared::text::{to_u16, truncate, wrap};
+use crate::tui::shared::text::{grapheme_width, to_u16, truncate, wrap};
 use crate::tui::shared::theme::Theme;
 
 /// The popup, the invitations it lists, the selected one and how far it is scrolled.
@@ -80,14 +81,15 @@ impl Invitations {
         }
     }
 
+    /// The invitation whose keys are under the list.
+    pub fn selected(&self) -> Option<&ProjectInvitation> {
+        self.list.get(self.selected)
+    }
+
     /// What answering the selected one with `accept` or not asks for.
     pub fn answer(&self, accept: bool) -> Option<Answer> {
-        self.list.get(self.selected).map(|invitation| Answer {
-            accept,
-            project: invitation.project_id,
-            name: invitation.name.clone(),
-            keys: invitation.keys.clone(),
-        })
+        self.selected()
+            .map(|invitation| answer_to(invitation, accept))
     }
 
     /// Whether `key` answers an invitation, which writes.
@@ -221,13 +223,42 @@ impl Invitations {
         );
         for key in &selected.keys {
             lines.extend(
-                wrap(&escape_line(key), room.saturating_sub(2))
+                cut(&escape_line(key), room.saturating_sub(2))
                     .into_iter()
                     .map(|row| Line::styled(format!("  {row}"), theme.text())),
             );
         }
         lines
     }
+}
+
+/// What answering `invitation` with `accept` or not asks for.
+pub fn answer_to(invitation: &ProjectInvitation, accept: bool) -> Answer {
+    Answer {
+        accept,
+        project: invitation.project_id,
+        name: invitation.name.clone(),
+        keys: invitation.keys.clone(),
+    }
+}
+
+/// `text` in rows of up to `room` columns, cut wherever a row fills up. A key is shown as it
+/// is sent, every space of it included, so it is not wrapped by words.
+fn cut(text: &str, room: usize) -> Vec<String> {
+    let mut rows = vec![String::new()];
+    let mut used = 0;
+    for grapheme in text.graphemes(true) {
+        let width = grapheme_width(grapheme);
+        if used + width > room && used > 0 {
+            rows.push(String::new());
+            used = 0;
+        }
+        if let Some(row) = rows.last_mut() {
+            row.push_str(grapheme);
+        }
+        used += width;
+    }
+    rows
 }
 
 /// The row of an invitation: the project and who shares it, both cut to `room` columns, the
@@ -396,6 +427,15 @@ mod tests {
         assert_eq!(screen.matches('x').count(), 120, "{screen}");
         assert!(!screen.contains('\u{1b}'), "{screen}");
         assert_eq!(answered(&mut popup, KeyCode::Char('a')).keys, [long]);
+    }
+
+    #[test]
+    fn a_key_shows_every_space_it_has() {
+        let key = "dir:/srv/my  odd   repo";
+        let mut popup = Invitations::new(vec![invitation("alpha", &[key])]);
+        let screen = draw(&mut popup, 80, 20);
+        assert!(screen.contains(key), "{screen}");
+        assert_eq!(cut("ab  cd", 3), ["ab ", " cd"]);
     }
 
     #[test]
