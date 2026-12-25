@@ -17,7 +17,7 @@ use crate::error::{Error, Result};
 use crate::output::stage::StageNames;
 use crate::output::{self, JsonLayout, JsonOutput};
 
-/// `nudo show`: a task and its subtasks.
+/// `nudo show`: a task with its notes and everything under it.
 #[derive(Serialize)]
 pub(crate) struct Shown {
     pub(crate) task: Task,
