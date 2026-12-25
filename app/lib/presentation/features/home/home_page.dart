@@ -69,6 +69,7 @@ class HomePage extends ConsumerWidget {
                 key: ValueKey('invitation-${invitation.projectId.value}'),
                 invitation: invitation,
               ),
+            if (invitations.isNotEmpty) const Divider(height: 24),
             _ListTile(
               key: const Key('list-today'),
               icon: Icons.today_outlined,

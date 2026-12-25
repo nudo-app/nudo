@@ -17,11 +17,11 @@ class InvitationTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-      leading: Icon(Icons.mail_outline, color: scheme.primary),
-      title: Text(invitation.name),
+      leading: Icon(Icons.mail_outline, color: theme.colorScheme.primary),
+      title: Text(invitation.name, style: theme.textTheme.titleMedium),
       subtitle: Text(context.t.members.invitationFrom(name: invitation.invitedBy)),
       onTap: () => unawaited(_answer(context, ref)),
     );
