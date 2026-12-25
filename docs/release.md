@@ -7,7 +7,18 @@ A `v*` tag launches two independent workflows:
 
 ## Cut a release
 
-1. Open a PR that bumps `[workspace.package] version` in `Cargo.toml` (and `Cargo.lock`) and writes the release notes, and merge it. The notes are what a user notices in the TUI, a few entries at most: for each, the messages `news-<x>-<y>-<z>-<n>-title` and `-body` in **every** catalog of `crates/nudo-cli/i18n/` (a title and one or two lines, inline Markdown such as `code` and **bold** is drawn as in task titles), and the version's row in `RELEASES` in `crates/nudo-cli/src/tui/shared/news.rs`, newest first ([ADR 0162](adr/0162-release-notes-live-in-the-catalogs-and-show-once-in-the-tui.md)). A test fails when a catalog lacks a key. Also add the `## vX.Y.Z` section of `CHANGELOG.md` with the English notes (each as `**title**`, a blank line and the body); the test `the_changelog_has_the_english_notes_of_every_release` prints the section it expects. cargo-dist puts it at the top of the GitHub Release ([ADR 0170](adr/0170-the-english-release-notes-are-copied-to-changelog-md-for-the-github-release.md)). A version with nothing to say has no row and no section.
+1. Open a PR that bumps `[workspace.package] version` in `Cargo.toml` (and `Cargo.lock`) and writes the release notes, and merge it. The notes are what a user notices in the TUI, a few entries at most: for each, the messages `news-<x>-<y>-<z>-<n>-title` and `-body` in **every** catalog of `crates/nudo-cli/i18n/` (a title and one or two lines, inline Markdown such as `code` and **bold** is drawn as in task titles), and the version's row in `RELEASES` in `crates/nudo-cli/src/tui/shared/news.rs`, newest first ([ADR 0162](adr/0162-release-notes-live-in-the-catalogs-and-show-once-in-the-tui.md)). A test fails when a catalog lacks a key. Also add the `## vX.Y.Z` section of `CHANGELOG.md` with the English notes (each as `**title**`, a blank line and the body); the test `the_changelog_has_the_english_notes_of_every_release` prints the section it expects. cargo-dist puts it at the top of the GitHub Release ([ADR 0170](adr/0170-the-english-release-notes-are-copied-to-changelog-md-for-the-github-release.md)). Every version has a row and a section, even with nothing a user notices (`notes: &[]`): each section ends with the line about the server.
+
+   The row's `server` field says what a self-hosted server has to do, compared with the previous release ([ADR 2026-12-25-each-release-says-whether-the-server-needs-updating](adr/2026-12-25-each-release-says-whether-the-server-needs-updating.md)). Look at what changed since then:
+
+   ```sh
+   git diff vPREVIOUS -- crates/nudod crates/nudo-core Cargo.lock Dockerfile
+   git diff vPREVIOUS -- crates/nudo-core/src/api.rs | grep 'API_VERSION: u32'
+   ```
+
+   - `Unchanged`: nothing that reaches `nudod` changed (the version bump and a change in `nudo-core` that only the clients use do not count).
+   - `Recommended("<why>")`: `nudod` changed and the API level did not go up. The reason ends the sentence "update recommended: …".
+   - `Needed("<feature>")`: the API level went up. The feature ends the sentence "update needed for …".
 2. Tag the merge commit and push the tag:
 
    ```sh

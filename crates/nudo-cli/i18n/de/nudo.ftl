@@ -310,7 +310,7 @@ cli-upgrade-done-not-running = nudo v{ $nudo } ist installiert; nudod läuft nic
 # Ende von `nudo upgrade` bei ausgeschaltetem Autostart. `nudo stop` ist ein Befehl und bleibt.
 cli-upgrade-done-restart-yourself = nudo v{ $nudo } ist installiert; Autostart ist aus, deshalb läuft das alte nudod weiter: Stoppe es mit `nudo stop` und starte das neue selbst
 # Ende von `nudo upgrade` mit einem Server auf einer anderen Maschine; `$server` ist seine Adresse.
-cli-upgrade-done-remote = nudo v{ $nudo } ist installiert. Der Server unter { $server } läuft nicht auf diesem Rechner: Aktualisiere ihn dort, wo er läuft
+cli-upgrade-done-remote = nudo v{ $nudo } ist installiert. Der Server unter { $server } läuft nicht auf diesem Rechner: Die Release Notes sagen, ob er aktualisiert werden muss; das geschieht dort, wo er läuft
 # Fehler von `nudo upgrade`, wenn GitHub das neueste Release nicht nennt.
 cli-err-upgrade-no-latest = das neueste Release von nudo konnte nicht ermittelt werden; prüfe die Netzwerkverbindung
 # Fehler von `nudo upgrade` bei einem Build, den kein Kanal installiert hat (ein Entwicklungs-Build, ein von Hand geladenes Archiv).

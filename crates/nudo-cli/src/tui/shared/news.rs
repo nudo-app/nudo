@@ -21,20 +21,46 @@ pub struct Note {
     pub body: fn() -> String,
 }
 
+/// What a release asks of a self-hosted server, compared with the previous one. It is the last
+/// line of the version's section in `CHANGELOG.md`, in English, and the TUI does not show it
+/// (ADR 2026-12-25-each-release-says-whether-the-server-needs-updating).
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the reasons are only read by the test that checks the changelog"
+    )
+)]
+pub enum ServerChange {
+    /// Nothing that reaches `nudod` changed: no need to update it.
+    Unchanged,
+    /// `nudod` changed at the same API level: why updating it is worth it.
+    Recommended(&'static str),
+    /// The API level went up: what needs the new server.
+    Needed(&'static str),
+}
+
 /// The notes of one version, in the order they show.
 pub struct Release {
     /// The semver, as `X.Y.Z`.
     pub version: &'static str,
     pub notes: &'static [Note],
+    /// Required, so that whoever adds the row has to choose.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "only read by the test that checks the changelog")
+    )]
+    pub server: ServerChange,
 }
 
-/// Every version that has notes, newest first. A version without notes is left out: a
-/// release with nothing a user notices says nothing. The release PR adds its row, and the
-/// keys `news-<x>-<y>-<z>-<n>-title` and `-body` to every catalog, and the section of
-/// `CHANGELOG.md` with the English notes (ADR 0170).
+/// Every version, newest first. A release with nothing a user notices has no notes, and the
+/// TUI says nothing about it. The release PR adds its row, the keys
+/// `news-<x>-<y>-<z>-<n>-title` and `-body` to every catalog, and the section of
+/// `CHANGELOG.md` with the English notes (ADR 0170) and the line about the server.
 pub const RELEASES: &[Release] = &[
     Release {
         version: "0.4.3",
+        server: ServerChange::Recommended("`nudo watch --since` needs it to resume"),
         notes: &[
             Note {
                 title_key: "news-0-4-3-1-title",
@@ -64,6 +90,7 @@ pub const RELEASES: &[Release] = &[
     },
     Release {
         version: "0.4.2",
+        server: ServerChange::Unchanged,
         notes: &[
             Note {
                 title_key: "news-0-4-2-1-title",
@@ -81,6 +108,7 @@ pub const RELEASES: &[Release] = &[
     },
     Release {
         version: "0.4.1",
+        server: ServerChange::Unchanged,
         notes: &[Note {
             title_key: "news-0-4-1-1-title",
             body_key: "news-0-4-1-1-body",
@@ -90,6 +118,7 @@ pub const RELEASES: &[Release] = &[
     },
     Release {
         version: "0.4.0",
+        server: ServerChange::Recommended("it keeps the `open` stage first"),
         notes: &[
             Note {
                 title_key: "news-0-4-0-1-title",
@@ -113,6 +142,7 @@ pub const RELEASES: &[Release] = &[
     },
     Release {
         version: "0.3.1",
+        server: ServerChange::Unchanged,
         notes: &[Note {
             title_key: "news-0-3-1-1-title",
             body_key: "news-0-3-1-1-body",
@@ -122,6 +152,7 @@ pub const RELEASES: &[Release] = &[
     },
     Release {
         version: "0.3.0",
+        server: ServerChange::Unchanged,
         notes: &[
             Note {
                 title_key: "news-0-3-0-1-title",
@@ -257,7 +288,49 @@ mod tests {
     };
 
     fn release(version: &'static str, notes: &'static [Note]) -> Release {
-        Release { version, notes }
+        Release {
+            version,
+            notes,
+            server: ServerChange::Unchanged,
+        }
+    }
+
+    /// The last line of a version's section in `CHANGELOG.md`.
+    fn server_line(server: &ServerChange) -> String {
+        let says = match server {
+            ServerChange::Unchanged => "no changes, no need to update it".to_owned(),
+            ServerChange::Recommended(reason) => format!("update recommended: {reason}"),
+            ServerChange::Needed(feature) => format!("update needed for {feature}"),
+        };
+        format!("**Server (nudod):** {says}.")
+    }
+
+    #[test]
+    fn the_server_line_says_each_of_the_three_cases() {
+        assert_eq!(
+            server_line(&ServerChange::Unchanged),
+            "**Server (nudod):** no changes, no need to update it."
+        );
+        assert_eq!(
+            server_line(&ServerChange::Recommended("it fixes a bug")),
+            "**Server (nudod):** update recommended: it fixes a bug."
+        );
+        assert_eq!(
+            server_line(&ServerChange::Needed("members")),
+            "**Server (nudod):** update needed for members."
+        );
+    }
+
+    /// Every release says something about the server, so every version has a row, even one
+    /// without notes.
+    #[test]
+    fn the_running_version_has_a_row() {
+        let current = semver(nudo_core::SEMVER);
+        assert!(
+            RELEASES.iter().any(|r| semver(r.version) == current),
+            "no row in RELEASES for {}",
+            nudo_core::SEMVER
+        );
     }
 
     fn table() -> Vec<Release> {
@@ -403,8 +476,9 @@ mod tests {
         assert!(versions.windows(2).all(|pair| pair[0] > pair[1]));
     }
 
-    /// `CHANGELOG.md` has the English notes of every release, as the GitHub Release shows
-    /// them: one `## v<version>` section per row of the table, newest first, none more.
+    /// `CHANGELOG.md` has the English notes of every release and its line about the server, as
+    /// the GitHub Release shows them: one `## v<version>` section per row of the table, newest
+    /// first, none more.
     /// cargo-dist does not fail when a section is missing, so this is the only guard.
     #[test]
     fn the_changelog_has_the_english_notes_of_every_release() {
@@ -430,6 +504,7 @@ mod tests {
                 .notes
                 .iter()
                 .map(|note| format!("**{}**\n\n{}", (note.title)(), (note.body)()))
+                .chain([server_line(&release.server)])
                 .collect::<Vec<_>>()
                 .join("\n\n");
             assert_eq!(

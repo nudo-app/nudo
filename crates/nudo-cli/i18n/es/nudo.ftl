@@ -312,7 +312,7 @@ cli-upgrade-done-not-running = nudo v{ $nudo } está instalado; nudod no está e
 # Final de `nudo upgrade` con el autoarranque desactivado. `nudo stop` es un comando y se queda.
 cli-upgrade-done-restart-yourself = nudo v{ $nudo } está instalado; el autoarranque está desactivado, así que el nudod antiguo sigue en marcha: páralo con `nudo stop` y arranca el nuevo tú mismo
 # Final de `nudo upgrade` con un servidor en otra máquina; `$server` es su dirección.
-cli-upgrade-done-remote = nudo v{ $nudo } está instalado. El servidor en { $server } no está en esta máquina: actualízalo donde corre
+cli-upgrade-done-remote = nudo v{ $nudo } está instalado. El servidor en { $server } no está en esta máquina: las notas de la versión dicen si hay que actualizarlo, y se hace donde corre
 # Error de `nudo upgrade` cuando GitHub no dice cuál es la última versión.
 cli-err-upgrade-no-latest = no se ha podido averiguar la última versión de nudo; revisa la conexión de red
 # Error de `nudo upgrade` para una build que ningún canal instaló (una build de desarrollo, un archivo descargado a mano).

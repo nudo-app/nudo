@@ -92,7 +92,7 @@ cp .env.example .env      # set NUDO_TOKEN (openssl rand -hex 24) and the rest
 docker compose up -d
 ```
 
-It runs the published image, `ghcr.io/nudo-app/nudod` (`:X.Y.Z` and `:latest`, amd64 and arm64; see [docs/release.md](release.md)). Set `NUDO_TAG` in `.env` to the version of your clients' `nudo` (see above); `latest` follows each release. To upgrade, run `docker compose pull && docker compose up -d` (or change `NUDO_TAG` and run the same).
+It runs the published image, `ghcr.io/nudo-app/nudod` (`:X.Y.Z` and `:latest`, amd64 and arm64; see [docs/release.md](release.md)). Pin `NUDO_TAG` in `.env` to a version; `latest` follows each release. You do not have to upgrade with every release: each one's notes say whether the server needs it, and the TUI shows "server outdated" when the server is behind your `nudo`. To upgrade, set `NUDO_TAG` to the new version and run `docker compose pull && docker compose up -d` (with `latest`, run it as it is).
 
 **Build it yourself.** From a checkout: `NUDO_COMMIT=$(git rev-parse --short HEAD) docker compose -f compose.yaml -f compose.build.yaml up -d --build`. The image has no `.git`, so without `NUDO_COMMIT` the server's version has no commit.
 

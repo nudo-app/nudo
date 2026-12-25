@@ -1,6 +1,6 @@
 # Changelog
 
-The English copy of the release notes the TUI shows (`w`). A test keeps it identical to them; see [docs/release.md](docs/release.md).
+The English copy of the release notes the TUI shows (`w`). Each version ends with whether a self-hosted server needs updating. A test keeps it identical to them; see [docs/release.md](docs/release.md).
 
 ## v0.4.3
 
@@ -20,6 +20,8 @@ Opening `nudo` in a folder that is in no project asks whether to create one ther
 
 `nudo watch --json --since <cursor>` carries on after the last event it printed, without losing any.
 
+**Server (nudod):** update recommended: `nudo watch --since` needs it to resume.
+
 ## v0.4.2
 
 **The side panel creates the project**
@@ -30,11 +32,15 @@ The side panel (`nudo --follow`, the Herdr mod's panel) now creates and opens th
 
 Outside any project, nudo starts on the inbox (`nudo -a` still opens All). A new user with no tasks gets a welcome in the inbox and in an empty project, and the sidebar says "No projects" when there are none.
 
+**Server (nudod):** no changes, no need to update it.
+
 ## v0.4.1
 
 **`nudo uninstall` takes nudo away**
 
 `nudo uninstall` stops the local server and removes nudo and nudod the way they were installed. Your tasks stay unless you add `--purge`; `--dry-run` shows what it would do.
+
+**Server (nudod):** no changes, no need to update it.
 
 ## v0.4.0
 
@@ -50,11 +56,15 @@ The factory view and its header button only appear inside a project. Handing a t
 
 `-` brings the due date forward one day, the counterpart of `+`, even if the task becomes overdue. Going back moves from `-` to `'`.
 
+**Server (nudod):** update recommended: it keeps the `open` stage first.
+
 ## v0.3.1
 
 **The default theme takes nudo's colours**
 
 The accent is the logo's lime and the links in the notes its cyan. With `nudo config set tui.background theme` the TUI is also drawn on the logo's dark background.
+
+**Server (nudod):** no changes, no need to update it.
 
 ## v0.3.0
 
@@ -69,3 +79,5 @@ When its binary is updated underneath an open TUI, the header shows ↻ and the 
 **More stage colours, tidier factory**
 
 The stage colour picker offers 18 more fixed colours, and the factory view hides the stages that have no tasks.
+
+**Server (nudod):** no changes, no need to update it.

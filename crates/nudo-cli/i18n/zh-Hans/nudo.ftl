@@ -302,7 +302,7 @@ cli-upgrade-done-not-running = nudo v{ $nudo } 已安装；nudod 没有运行，
 # `nudo upgrade` 的结尾：自动启动已关闭。`nudo stop` 是命令，保持原样。
 cli-upgrade-done-restart-yourself = nudo v{ $nudo } 已安装；自动启动已关闭，旧的 nudod 仍在运行：用 `nudo stop` 停止它，并自行启动新的
 # `nudo upgrade` 的结尾：服务器在另一台机器上；`$server` 是它的地址。
-cli-upgrade-done-remote = nudo v{ $nudo } 已安装。{ $server } 上的服务器不在这台机器上：请在它运行的地方更新
+cli-upgrade-done-remote = nudo v{ $nudo } 已安装。{ $server } 上的服务器不在这台机器上：是否需要更新请看发行说明；更新要在它运行的地方进行
 # GitHub 没有给出最新版本时 `nudo upgrade` 的错误。
 cli-err-upgrade-no-latest = 无法找到 nudo 的最新版本；请检查网络连接
 # 对任何渠道都没有安装过的构建（开发构建、手动下载的压缩包），`nudo upgrade` 的错误。

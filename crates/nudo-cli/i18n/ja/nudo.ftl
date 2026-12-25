@@ -302,7 +302,7 @@ cli-upgrade-done-not-running = nudo v{ $nudo } はインストール済みです
 # `nudo upgrade` の最後で、自動起動がオフの場合。`nudo stop` はコマンドなのでそのままにします。
 cli-upgrade-done-restart-yourself = nudo v{ $nudo } はインストール済みです。自動起動がオフのため古い nudod が動き続けています。`nudo stop` で止め、新しい方は自分で起動してください
 # `nudo upgrade` の最後で、サーバーが別のマシンにある場合。`$server` はそのアドレスです。
-cli-upgrade-done-remote = nudo v{ $nudo } はインストール済みです。{ $server } のサーバーはこのマシンにありません。動いている場所で更新してください
+cli-upgrade-done-remote = nudo v{ $nudo } はインストール済みです。{ $server } のサーバーはこのマシンにありません。更新が必要かどうかはリリースノートを確認してください。更新は動いている場所で行います
 # GitHub が最新リリースを返さないときの `nudo upgrade` のエラー。
 cli-err-upgrade-no-latest = nudo の最新リリースを確認できませんでした。ネットワーク接続を確認してください
 # どのチャネルでもインストールされていないビルド (開発ビルド、手でダウンロードしたアーカイブ) での `nudo upgrade` のエラー。
