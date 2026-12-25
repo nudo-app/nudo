@@ -474,7 +474,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
 
     /// Takes in one event of the terminal.
     fn handle(&mut self, event: Event, io: &mut impl Io, app: &mut App, worker: &mut Worker) {
-        match msg::read(event, Instant::now(), app.scroll_dragging()) {
+        match msg::read(event, Instant::now(), app.pointer_held()) {
             Read::Ignore => {}
             Read::Redraw => self.redraw = true,
             Read::Focused => {

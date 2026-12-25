@@ -72,7 +72,7 @@ fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
 /// leaves before it acts and the wheel scrolls under. `now` is when the event arrived, to
 /// tell a double click.
 fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
-    // A move is only read while a scrollbar is dragged: the button was let go unseen.
+    // A move is only read while the button holds something: it was let go of unseen.
     if matches!(event.kind, MouseEventKind::Up(_) | MouseEventKind::Moved) {
         app.release_columns();
     }

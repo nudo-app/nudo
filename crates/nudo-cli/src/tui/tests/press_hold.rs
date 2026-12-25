@@ -146,7 +146,7 @@ fn a_scrollbar_held_stays_under_the_pointer() {
     down(&mut f, at);
     assert_eq!(bar(&f.app, ScrollPanel::List).track, held.track);
     drag_to(&mut f, (at.0, at.1 + 3));
-    assert!(f.app.scroll_dragging());
+    assert!(f.app.dragging().is_some());
     up(&mut f, (at.0, at.1 + 3));
     assert_ne!(bar(&f.app, ScrollPanel::List).track, held.track);
 }

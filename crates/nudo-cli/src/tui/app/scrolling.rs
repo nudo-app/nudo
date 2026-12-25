@@ -98,11 +98,6 @@ impl App {
         self.pointer.drag
     }
 
-    /// Whether a scrollbar is held, for the event loop to read pointer moves meanwhile.
-    pub fn scroll_dragging(&self) -> bool {
-        self.pointer.drag.is_some()
-    }
-
     /// Lets go of the scrollbar held, if any.
     pub(in crate::tui) fn end_drag(&mut self) {
         self.pointer.drag = None;

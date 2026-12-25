@@ -612,6 +612,31 @@ fn dragging_over_the_notes_copies_them() {
     assert_eq!(ran.io.copied, ["alpha bravo charlie delta"]);
 }
 
+/// The release of a press is lost, outside the window: the next move of the pointer lets
+/// go of the columns.
+#[test]
+fn a_move_lets_go_of_the_columns_when_the_release_is_lost() {
+    let s = session(&["buy milk"]);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        press_key(KeyCode::Left),
+        shows("Upcoming"),
+        act(|io| {
+            let at = spot(&io.screen, "buy milk");
+            io.then(vec![Event::Mouse(mouse(
+                MouseEventKind::Down(MouseButton::Left),
+                at,
+            ))]);
+        }),
+        act(|io| {
+            io.then(vec![Event::Mouse(mouse(MouseEventKind::Moved, (0, 0)))]);
+        }),
+        until("the sidebar to go", |io| !io.screen.contains("Upcoming")),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
 /// Clicks the start of the text `text` on the screen the loop drew last.
 fn click_on(text: &'static str) -> Step {
     act(move |io| {

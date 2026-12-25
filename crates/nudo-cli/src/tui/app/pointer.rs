@@ -41,6 +41,12 @@ impl App {
         });
     }
 
+    /// Whether the button down holds a scrollbar or the columns, for the event loop to
+    /// read pointer moves meanwhile.
+    pub fn pointer_held(&self) -> bool {
+        self.pointer.drag.is_some() || self.pointer.held.is_some()
+    }
+
     /// The columns the button down keeps.
     pub(in crate::tui) fn held_columns(&self) -> Option<&Columns> {
         self.pointer.held.as_ref().map(|press| &press.map.columns)
