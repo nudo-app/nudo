@@ -12,5 +12,6 @@ targets:
           output_directory: lib/i18n
           output_file_name: strings.g.dart
           timestamp: false
+          statistics: false
           namespaces: true
           string_interpolation: braces
