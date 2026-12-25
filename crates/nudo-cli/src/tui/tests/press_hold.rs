@@ -167,3 +167,21 @@ fn a_press_with_no_release_holds_nothing_after_a_key_or_a_new_width() {
         assert!(f.app.frame_map().sidebar.is_none(), "{resize}");
     }
 }
+
+#[test]
+fn a_click_from_a_peeked_sidebar_opens_the_task_when_there_is_room_once_it_goes() {
+    // Room for the list and a task over the whole width, not beside the sidebar.
+    let mut f = Fixture::standard().with_size(120, 24).build();
+    f.app.set_sidebar(false);
+    select(&mut f.app, f.today);
+    f.screen();
+    press(&mut f, KeyCode::Left);
+    let list = f.app.frame_map().list.as_ref().unwrap().rows.area;
+    let selected = f.app.list().selected();
+    let at = (list.x + 8, list.y + 3);
+    down(&mut f, at);
+    up(&mut f, at);
+    assert_ne!(f.app.list().selected(), selected);
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.frame_map().details.len(), 1);
+}

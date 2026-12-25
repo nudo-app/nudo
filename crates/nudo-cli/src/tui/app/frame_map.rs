@@ -13,6 +13,7 @@ use super::select::{DetailLines, ListText};
 use super::{App, Chip, Columns, CommentAnchor, DetailItem, Modal, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
+use crate::tui::shared::layout::DETAIL_SIDE_MIN_WIDTH;
 
 /// Where a frame drew each panel, for the mouse, and how far it scrolled each one. Each
 /// frame starts a new one: a panel that was not drawn has none, so it cannot be clicked.
@@ -215,6 +216,12 @@ pub struct DraftDrawn {
 }
 
 impl FrameMap {
+    /// Whether there is room for a task beside the list once the keys are there: a sidebar
+    /// shown only because it has them goes as they leave.
+    pub fn beside_once_on_the_list(&self) -> bool {
+        self.beside || (self.columns.peeked && self.columns.width >= DETAIL_SIDE_MIN_WIDTH)
+    }
+
     /// Takes in the draft row the list drew, if it drew one.
     pub(in crate::tui) fn take_draft(&mut self, draft: Option<DraftDrawn>) {
         let Some(draft) = draft else {

@@ -365,7 +365,7 @@ fn press_sidebar(app: &mut App, sidebar: &PanelMap<View>, at: Position) -> Optio
 /// not remembered, so that a second one folds them back rather than opening the task.
 fn press_list(app: &mut App, map: &FrameMap, list: &PanelMap<usize>, click: Click) {
     let Click { at, now, last } = click;
-    let beside = map.beside;
+    let beside = map.beside_once_on_the_list();
     app.set_focus(Focus::List);
     let Some(i) = list.line_at(at).filter(|i| *i < app.rows().len()) else {
         return;
