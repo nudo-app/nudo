@@ -8,7 +8,7 @@ use super::mouse::Click;
 use super::mouse_list;
 use crate::tui::app::frame_map::{DetailDrawn, FrameMap};
 use crate::tui::app::select::{DetailLines, LinkTo, Point, Selection, TextPanel};
-use crate::tui::app::{App, ClickTarget, DetailItem};
+use crate::tui::app::{App, ClickTarget, DetailItem, Focus};
 use crate::tui::shared::effect::Effect;
 
 /// A press anywhere but on the highlighted comment, dependency or subtask of the open task
@@ -55,7 +55,7 @@ fn let_go_of_the_subtask(app: &mut App) {
 pub(super) fn remove_label(app: &mut App, drawn: &DetailDrawn, at: Position) -> Option<Effect> {
     let (_, name) = (drawn.labels.iter()).find(|(area, _)| area.contains(at))?;
     let id = app.detail().task()?;
-    app.enter_open_detail();
+    app.set_focus(Focus::Detail);
     Some(Effect::set_labels(app, id, Vec::new(), vec![name.clone()]))
 }
 
@@ -85,7 +85,7 @@ pub(super) fn second_click_on_a_subtask(app: &mut App, click: Click) -> bool {
 pub(super) fn press_detail(app: &mut App, drawn: &DetailDrawn, click: Click) -> Option<Effect> {
     let Click { at, now, last } = click;
     let task = app.detail().task()?;
-    app.enter_open_detail();
+    app.set_focus(Focus::Detail);
     if let Some((_, button)) = drawn.buttons.iter().find(|(area, _)| area.contains(at)) {
         return super::detail::press_button(app, task, *button);
     }

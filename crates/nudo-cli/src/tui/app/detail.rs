@@ -273,13 +273,6 @@ impl Detail {
         self.panels.truncate(self.at + 1);
     }
 
-    /// Forgets the ways back that are not on screen, with room for `fit` panels.
-    pub(super) fn forget_hidden(&mut self, fit: usize) {
-        let first = self.at.min(self.panels.len().saturating_sub(fit));
-        self.panels.drain(..first);
-        self.at -= first;
-    }
-
     /// The highlight of the panel of `task`.
     pub(in crate::tui) fn item_of(&self, task: TaskId) -> Option<DetailItem> {
         self.panel(task)?.item

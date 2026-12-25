@@ -161,14 +161,15 @@ impl App {
         true
     }
 
-    /// Whether the open task takes the screen without the list, as the last frame laid it
-    /// out: put over the whole screen with `z`, or in focus with no room beside the list.
-    /// A task left open behind the list (`←` on a narrow terminal) is not.
+    /// Whether the open task has the screen without the list, as the last frame laid it
+    /// out: put over the whole screen with `z`, or in focus with no room for the list, be
+    /// it beside one task or as the first column of several. A task left open behind the
+    /// list (`←` on a narrow terminal) is not.
     fn detail_alone(&self) -> bool {
         self.detail_open()
             && !self.list_maximized()
             && (self.detail_maximized()
-                || (self.focus() == Focus::Detail && !self.frame_map().beside))
+                || (self.focus() == Focus::Detail && self.frame_map().list.is_none()))
     }
 
     /// Where the view shown is in `views`: the first one if it is not there.

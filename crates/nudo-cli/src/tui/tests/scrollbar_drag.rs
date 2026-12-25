@@ -184,9 +184,9 @@ fn dragging_the_thin_scrollbar_of_the_open_task_scrolls_it_keeps_the_highlight_a
 }
 
 #[test]
-fn a_press_on_the_open_task_s_scrollbar_from_the_list_forgets_where_it_was_opened_from() {
+fn a_press_on_the_open_task_s_scrollbar_from_the_list_keeps_where_it_was_opened_from() {
     // A subtask with long notes, opened by going down from its parent's detail.
-    let mut f = Fixture::standard().with_size(127, 24).build();
+    let mut f = Fixture::standard().with_size(180, 24).build();
     let mut tasks = f.app.data().tasks().to_vec();
     let step = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
     step.notes_md = (0..20)
@@ -200,15 +200,15 @@ fn a_press_on_the_open_task_s_scrollbar_from_the_list_forgets_where_it_was_opene
     f.press(KeyCode::Down);
     f.press(KeyCode::Right);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(step_id));
-    // Over to the list, then back by the scrollbar: ← goes to the list, not the parent.
+    // Over to the list, then back by the scrollbar: ← still goes to the parent.
     f.app.set_focus(Focus::List);
     f.screen();
     let detail = bar(&f.app, ScrollPanel::Detail(f.app.detail().task().unwrap()));
     down(&mut f.app, on_track(detail, 0));
     assert_eq!(f.app.focus(), Focus::Detail);
     f.press(KeyCode::Left);
-    assert_eq!(f.app.focus(), Focus::List);
-    assert_eq!(f.app.open_task().map(|t| t.id), Some(step_id));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
 }
 
 #[test]

@@ -261,9 +261,11 @@ fn press(
     if let Some(bar) = map.scrollbar_at(at) {
         return press_track(app, bar, at.y);
     }
-    // A click on a detail moves the keys to it before it acts.
+    // A click on a detail moves the keys to it before it acts, but not one on the button on
+    // its edge that goes back to the list.
     if let Some(Under::Detail(drawn)) = under(map, at)
         && app.detail().task() != Some(drawn.task)
+        && !map.nav.is_some_and(|(area, _)| area.contains(at))
     {
         app.focus_panel(drawn.task);
     }
@@ -283,7 +285,7 @@ fn press(
         return None;
     }
     if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
-        press_nav(app, nav);
+        press_nav(app, nav, map.beside);
         return None;
     }
     if let Some((_, button)) = map.header.iter().find(|(area, _)| area.contains(at)) {
@@ -305,8 +307,9 @@ fn press(
     }
 }
 
-/// The button at the top shows the sidebar, as `b` does, or goes back to the list.
-fn press_nav(app: &mut App, nav: Nav) {
+/// The button at the top shows the sidebar, as `b` does, or goes back to the list, which
+/// is off screen beside several tasks or behind a lone one: `beside` tells which.
+fn press_nav(app: &mut App, nav: Nav, beside: bool) {
     match nav {
         Nav::Sidebar => app.toggle_sidebar(),
         // Over the whole screen, back goes where ← would, and stays over the whole screen:
@@ -320,7 +323,15 @@ fn press_nav(app: &mut App, nav: Nav) {
                 None => app.maximize(Focus::List),
             }
         }
-        Nav::List => app.set_focus(Focus::List),
+        // Off the row, the list comes back as after ← on every panel: the keys pass by the
+        // first one, so that the list selects it and the whole way stays open.
+        Nav::List => {
+            let first = app.detail().path().find(|id| app.task(*id).is_some());
+            if let Some(first) = first.filter(|_| beside) {
+                app.focus_panel(first);
+            }
+            app.set_focus(Focus::List);
+        }
     }
 }
 
@@ -453,8 +464,7 @@ fn press_track(app: &mut App, bar: PanelScroll, row: u16) -> Option<Effect> {
     match bar.panel {
         ScrollPanel::Sidebar => app.set_focus(Focus::Sidebar),
         ScrollPanel::List => app.set_focus(Focus::List),
-        // As a click on the open task: arriving from another panel forgets where it was
-        // reached from, so ← goes to the list.
+        // As a click on the open task.
         ScrollPanel::Detail(task) => app.enter_panel(task),
         ScrollPanel::Popup => {}
     }

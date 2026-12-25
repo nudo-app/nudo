@@ -641,7 +641,7 @@ fn left_goes_back_to_a_parent_that_a_reload_takes_out_of_the_view() {
 }
 
 #[test]
-fn coming_back_to_a_subtask_from_the_list_forgets_where_it_was_opened_from() {
+fn coming_back_to_a_subtask_from_the_list_keeps_where_it_was_opened_from() {
     let mut f = subtask_opened_from_its_parent();
     f.app.set_focus(Focus::List);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
@@ -649,8 +649,8 @@ fn coming_back_to_a_subtask_from_the_list_forgets_where_it_was_opened_from() {
     assert_eq!(f.app.focus(), Focus::Detail);
 
     f.app.handle_key(key(KeyCode::Left));
-    assert_eq!(f.app.focus(), Focus::List);
-    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
 }
 
 /// What a frame of a large detail may take in a release build, in milliseconds.

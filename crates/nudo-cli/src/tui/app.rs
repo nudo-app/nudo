@@ -581,8 +581,6 @@ impl App {
     pub(super) fn focus_detail(&mut self) {
         if self.detail.task().is_none() {
             self.open_detail();
-        } else {
-            self.forget_hidden_panels();
         }
         if self.detail.task().is_some() {
             self.set_focus(Focus::Detail);

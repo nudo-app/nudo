@@ -27,33 +27,13 @@ impl App {
         self.detail.alone() && self.focus == Focus::Detail && self.task(open).is_some()
     }
 
-    /// Moves the keys to the open task from the mouse or from `]`/`[`. Arriving from
-    /// another panel is an entry from the list, so the origins off screen are forgotten; a
-    /// click while the keys are already there keeps them.
-    pub(in crate::tui) fn enter_open_detail(&mut self) {
-        if self.focus != Focus::Detail {
-            self.forget_hidden_panels();
-        }
-        self.set_focus(Focus::Detail);
-    }
-
     /// Moves the keys to the panel of `id`, as a click on it does.
     pub(in crate::tui) fn enter_panel(&mut self, id: TaskId) {
         if self.detail.task() == Some(id) {
-            self.enter_open_detail();
+            self.set_focus(Focus::Detail);
         } else {
             self.focus_panel(id);
         }
-    }
-
-    /// Forgets the ways back that the last frame had no room for.
-    pub(super) fn forget_hidden_panels(&mut self) {
-        self.detail.forget_hidden(self.panels_fit());
-    }
-
-    /// How many details the last frame had room for beside each other.
-    fn panels_fit(&self) -> usize {
-        self.frame_map.detail_fit.max(1)
     }
 
     /// The task of the panel to the right of the open one.
@@ -73,9 +53,6 @@ impl App {
     pub(in crate::tui) fn focus_panel(&mut self, id: TaskId) {
         if !self.detail.path().any(|open| open == id) {
             return;
-        }
-        if self.focus != Focus::Detail {
-            self.forget_hidden_panels();
         }
         let mut way = self.detail.take_path();
         self.select_task(id);

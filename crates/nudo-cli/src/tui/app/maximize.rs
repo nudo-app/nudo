@@ -48,7 +48,7 @@ impl App {
             return;
         }
         if panel == Focus::Detail {
-            self.enter_open_detail();
+            self.set_focus(panel);
         } else {
             self.focus = panel;
         }

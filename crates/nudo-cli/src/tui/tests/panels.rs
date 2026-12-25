@@ -62,13 +62,14 @@ fn panels(f: &Fixture) -> Vec<&str> {
 }
 
 #[test]
-fn going_down_four_levels_with_room_for_two_shows_the_last_two() {
+fn going_down_four_levels_with_room_for_three_columns_shows_the_last_three() {
     let (mut f, ids) = open_release(140);
     assert_eq!(drawn(&f), ["release"]);
     let way = ["release", "docs", "guide", "chapter", "section"];
     for at in 1..way.len() {
         down_to(&mut f, &ids, way[at]);
-        assert_eq!(drawn(&f), way[at - 1..=at]);
+        assert_eq!(drawn(&f), way[at.saturating_sub(2)..=at]);
+        assert_eq!(f.app.frame_map().list.is_some(), at < 2, "{at}");
     }
     for at in (1..way.len()).rev() {
         press(&mut f, KeyCode::Left);
@@ -77,7 +78,7 @@ fn going_down_four_levels_with_room_for_two_shows_the_last_two() {
             (open(&f), highlighted(&f)),
             (Some(way[above]), Some(way[at]))
         );
-        assert_eq!(drawn(&f), way[above.saturating_sub(1)..=above]);
+        assert_eq!(drawn(&f), way[above.saturating_sub(2)..=above]);
         assert_eq!(f.app.focus(), Focus::Detail);
     }
     press(&mut f, KeyCode::Left);
@@ -181,8 +182,8 @@ fn narrowing_the_terminal_keeps_the_panel_with_the_keys_and_widening_brings_the_
     f.app.focus_panel(ids["docs"]);
     for (width, shown) in [
         (185, &["release", "docs", "guide"][..]),
-        (140, &["docs", "guide"]),
-        (100, &["docs"]),
+        (140, &["release", "docs", "guide"]),
+        (100, &["docs", "guide"]),
         (60, &["docs"]),
         (185, &["release", "docs", "guide"]),
     ] {
@@ -194,13 +195,13 @@ fn narrowing_the_terminal_keeps_the_panel_with_the_keys_and_widening_brings_the_
 }
 
 #[test]
-fn coming_from_the_list_forgets_only_the_origins_off_screen() {
+fn coming_from_the_list_keeps_the_whole_way() {
     let (mut f, ids) = open_release(140);
     down_to(&mut f, &ids, "docs");
     down_to(&mut f, &ids, "guide");
     f.app.set_focus(Focus::List);
     press(&mut f, KeyCode::Right);
-    assert_eq!(panels(&f), ["docs", "guide"]);
+    assert_eq!(panels(&f), ["release", "docs", "guide"]);
 }
 
 #[test]
