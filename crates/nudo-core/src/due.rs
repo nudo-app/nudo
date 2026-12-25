@@ -539,9 +539,74 @@ mod tests {
         assert_eq!(parse_due("pasado", today).unwrap(), d("2026-10-21"));
     }
 
+    const ISO_DATE: &str = "2026-12-31";
+
     #[test]
     fn iso_date() {
-        assert_eq!(parse_due("2026-12-31", d(TODAY)).unwrap(), d("2026-12-31"));
+        assert_eq!(due(ISO_DATE), ISO_DATE);
+    }
+
+    /// The app parses `@date` with its own port of [`parse_due`]; these are the cases both
+    /// have to agree on. `UPDATE_DART_TYPES=1` rewrites the file instead of comparing it,
+    /// like the generator of the Dart wire types.
+    #[test]
+    fn the_cases_of_the_dart_port_are_up_to_date() {
+        // How the words are written (case, accents, spaces), and dates that are not one.
+        const SPELLINGS: &[&str] = &[
+            "Mañana",
+            "  HOY ",
+            "Pasado   MAÑANA",
+            "Miércoles",
+            "sábado",
+            "après-demain",
+            "aujourd’hui",
+            "übermorgen",
+            "amanhã",
+            "terça",
+            "Сегодня",
+            "FRI",
+            "+3D",
+            "+2W",
+            "2028-02-29",
+            "2026-1-5",
+            "2026-02-29",
+            "2026-02-30",
+            "2026-00-10",
+            "2026-10-00",
+            "20261019",
+            "+99999999999999999999",
+            "+3 d",
+            "someday",
+        ];
+        let inputs = RELATIVE
+            .iter()
+            .map(|(word, _)| *word)
+            .chain(WEEKDAYS.iter().map(|(word, _)| *word))
+            .chain(OFFSETS.iter().map(|(input, _)| *input))
+            .chain([ISO_DATE])
+            .chain(GARBAGE.iter().copied())
+            .chain(SPELLINGS.iter().copied());
+        let cases: Vec<_> = inputs
+            .map(|input| {
+                let date = parse_due(input, d(TODAY)).ok().map(|date| date.to_string());
+                serde_json::json!({ "input": input, "date": date })
+            })
+            .collect();
+        let expected = serde_json::json!({ "today": TODAY, "cases": cases });
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../app/test/fixtures/due_dates.json");
+        if std::env::var_os("UPDATE_DART_TYPES").is_some_and(|v| v == "1") {
+            let text = serde_json::to_string_pretty(&expected).unwrap() + "\n";
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
+        }
+        let committed: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(
+            committed == expected,
+            "regenerate with UPDATE_DART_TYPES=1 cargo test -p nudo-core --lib due::"
+        );
     }
 
     #[test]
@@ -568,21 +633,27 @@ mod tests {
         assert_eq!(parse_due("domingo", today).unwrap(), d("2026-11-01"));
     }
 
+    /// Offsets said on [`TODAY`], and the date each one gives.
+    const OFFSETS: &[(&str, &str)] = &[
+        ("+0", "2026-10-19"),
+        ("+0d", "2026-10-19"),
+        ("+3d", "2026-10-22"),
+        ("+3", "2026-10-22"),
+        ("+2w", "2026-11-02"),
+        ("+1s", "2026-10-26"),
+        ("-0", "2026-10-19"),
+        ("-1", "2026-10-18"),
+        ("-1d", "2026-10-18"),
+        ("-3", "2026-10-16"),
+        ("-1w", "2026-10-12"),
+        ("-1s", "2026-10-12"),
+    ];
+
     #[test]
     fn offsets() {
-        let today = d(TODAY);
-        assert_eq!(parse_due("+0", today).unwrap(), today);
-        assert_eq!(parse_due("+0d", today).unwrap(), today);
-        assert_eq!(parse_due("+3d", today).unwrap(), d("2026-10-22"));
-        assert_eq!(parse_due("+3", today).unwrap(), d("2026-10-22"));
-        assert_eq!(parse_due("+2w", today).unwrap(), d("2026-11-02"));
-        assert_eq!(parse_due("+1s", today).unwrap(), d("2026-10-26"));
-        assert_eq!(parse_due("-0", today).unwrap(), today);
-        assert_eq!(parse_due("-1", today).unwrap(), d("2026-10-18"));
-        assert_eq!(parse_due("-1d", today).unwrap(), d("2026-10-18"));
-        assert_eq!(parse_due("-3", today).unwrap(), d("2026-10-16"));
-        assert_eq!(parse_due("-1w", today).unwrap(), d("2026-10-12"));
-        assert_eq!(parse_due("-1s", today).unwrap(), d("2026-10-12"));
+        for (input, date) in OFFSETS {
+            assert_eq!(due(input), *date, "{input}");
+        }
     }
 
     fn at(s: &str) -> DateTime<Utc> {
@@ -607,24 +678,26 @@ mod tests {
         }
     }
 
+    const GARBAGE: &[&str] = &[
+        "",
+        "+",
+        "+3x",
+        "-",
+        "-3x",
+        "--1",
+        "+-1",
+        "2026-13-01",
+        "el viernes",
+        "el lunes",
+        "周",
+        "星期",
+        "曜日",
+    ];
+
     #[test]
     fn rejects_garbage() {
         let today = d(TODAY);
-        for bad in [
-            "",
-            "+",
-            "+3x",
-            "-",
-            "-3x",
-            "--1",
-            "+-1",
-            "2026-13-01",
-            "el viernes",
-            "el lunes",
-            "周",
-            "星期",
-            "曜日",
-        ] {
+        for bad in GARBAGE {
             assert!(parse_due(bad, today).is_err(), "should fail: {bad:?}");
         }
     }

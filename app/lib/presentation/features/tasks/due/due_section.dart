@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
+import 'package:nudo/domain/tasks/due_patch.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/detail/save_failure.dart';
@@ -9,10 +10,11 @@ import 'package:nudo/presentation/features/tasks/due/due_sheet.dart';
 import 'package:nudo/presentation/l10n/dates.dart';
 import 'package:nudo_api/nudo_api.dart';
 
-/// The due date and time of [task]: a row that opens the due sheet. What the sheet decides is
-/// compared with the date and time the task had when it opened, and only a real change is
-/// sent. The row is disabled while a write of this task is on its way (ADR 0026: nothing
-/// is applied before the server answers), and shows what the task has.
+/// The due date and time of [task]: a row that opens the due sheet, and buttons that make it
+/// due today or move it one day. What the sheet decides is compared with the date and time the
+/// task had when it opened, and only a real change is sent. Row and buttons are disabled while
+/// a write of this task is on its way (ADR 0026: nothing is applied before the server answers),
+/// and the row shows what the task has.
 class DueSection extends ConsumerWidget {
   const DueSection({super.key, required this.task});
 
@@ -31,6 +33,15 @@ class DueSection extends ConsumerWidget {
     if (change == null || !context.mounted) return;
     final notifier = ref.read(taskDetailControllerProvider(task.id).notifier);
     await saveOrShow(context, () => notifier.saveDue(change, date: date, time: time));
+  }
+
+  /// Moves the task to [date] without opening the sheet. The time stays.
+  Future<void> _move(BuildContext context, WidgetRef ref, LocalDate date) async {
+    final notifier = ref.read(taskDetailControllerProvider(task.id).notifier);
+    await saveOrShow(
+      context,
+      () => notifier.saveDue(DueChange.date(date), date: task.dueDate, time: task.dueTime),
+    );
   }
 
   @override
@@ -54,7 +65,7 @@ class DueSection extends ConsumerWidget {
         ),
       if (time != null) formatTime(locale, time.hour, time.minute),
     ];
-    return ListTile(
+    final row = ListTile(
       key: const Key('task-due'),
       contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
       enabled: !busy,
@@ -68,6 +79,30 @@ class DueSection extends ConsumerWidget {
       ),
       trailing: Text(parts.join(' · '), style: theme.textTheme.bodyLarge),
       onTap: () => _open(context, ref),
+    );
+    Widget button(Key key, String label, LocalDate to) => OutlinedButton(
+      key: key,
+      onPressed: busy ? null : () => _move(context, ref, to),
+      child: Text(label),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        row,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              if (date != today) button(const Key('due-quick-today'), t.tasks.dueToday, today),
+              button(const Key('due-quick-postpone'), t.tasks.postpone, postponed(date, today)),
+              if (date != null)
+                button(const Key('due-quick-forward'), t.tasks.bringForward, broughtForward(date)),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

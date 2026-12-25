@@ -1,0 +1,865 @@
+{
+  "cases": [
+    {
+      "date": "2026-10-19",
+      "input": "hoy"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "today"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "aujourd'hui"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "heute"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "hoje"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "сегодня"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "今天"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "今日"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "manana"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "tomorrow"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "demain"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "morgen"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "amanha"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "завтра"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "明天"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "明日"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "pasado manana"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "pasado"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "apres-demain"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "uebermorgen"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "ubermorgen"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "depois de amanha"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "послезавтра"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "后天"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "明後日"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "apres demain"
+    },
+    {
+      "date": "2026-10-18",
+      "input": "ayer"
+    },
+    {
+      "date": "2026-10-18",
+      "input": "yesterday"
+    },
+    {
+      "date": "2026-10-18",
+      "input": "hier"
+    },
+    {
+      "date": "2026-10-18",
+      "input": "gestern"
+    },
+    {
+      "date": "2026-10-18",
+      "input": "ontem"
+    },
+    {
+      "date": "2026-10-18",
+      "input": "вчера"
+    },
+    {
+      "date": "2026-10-18",
+      "input": "昨天"
+    },
+    {
+      "date": "2026-10-18",
+      "input": "昨日"
+    },
+    {
+      "date": "2026-10-17",
+      "input": "anteayer"
+    },
+    {
+      "date": "2026-10-17",
+      "input": "antes de ayer"
+    },
+    {
+      "date": "2026-10-17",
+      "input": "avant-hier"
+    },
+    {
+      "date": "2026-10-17",
+      "input": "avant hier"
+    },
+    {
+      "date": "2026-10-17",
+      "input": "vorgestern"
+    },
+    {
+      "date": "2026-10-17",
+      "input": "anteontem"
+    },
+    {
+      "date": "2026-10-17",
+      "input": "позавчера"
+    },
+    {
+      "date": "2026-10-17",
+      "input": "前天"
+    },
+    {
+      "date": "2026-10-17",
+      "input": "一昨日"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "lunes"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "lun"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "monday"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "mon"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "lundi"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "montag"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "mo"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "segunda"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "segunda-feira"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "seg"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "понедельник"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "пн"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "星期一"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "周一"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "礼拜一"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "月曜日"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "月曜"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "martes"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "mar"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "tuesday"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "tue"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "mardi"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "dienstag"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "di"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "terca"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "terca-feira"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "ter"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "вторник"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "вт"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "星期二"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "周二"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "礼拜二"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "火曜日"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "火曜"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "miercoles"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "mie"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "wednesday"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "wed"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "mercredi"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "mer"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "mittwoch"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "mi"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "quarta"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "quarta-feira"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "qua"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "среда"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "ср"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "星期三"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "周三"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "礼拜三"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "水曜日"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "水曜"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "jueves"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "jue"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "thursday"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "thu"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "jeudi"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "jeu"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "donnerstag"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "do"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "quinta"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "quinta-feira"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "qui"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "четверг"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "чт"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "星期四"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "周四"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "礼拜四"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "木曜日"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "木曜"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "viernes"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "vie"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "friday"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "fri"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "vendredi"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "ven"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "freitag"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "fr"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "sexta"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "sexta-feira"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "sex"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "пятница"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "пт"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "星期五"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "周五"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "礼拜五"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "金曜日"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "金曜"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "sabado"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "sab"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "saturday"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "sat"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "samedi"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "sam"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "samstag"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "sonnabend"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "sa"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "суббота"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "сб"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "星期六"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "周六"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "礼拜六"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "土曜日"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "土曜"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "domingo"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "dom"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "sunday"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "sun"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "dimanche"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "dim"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "sonntag"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "so"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "воскресенье"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "вс"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "星期日"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "星期天"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "周日"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "周天"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "礼拜日"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "礼拜天"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "日曜日"
+    },
+    {
+      "date": "2026-10-25",
+      "input": "日曜"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "+0"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "+0d"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "+3d"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "+3"
+    },
+    {
+      "date": "2026-11-02",
+      "input": "+2w"
+    },
+    {
+      "date": "2026-10-26",
+      "input": "+1s"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "-0"
+    },
+    {
+      "date": "2026-10-18",
+      "input": "-1"
+    },
+    {
+      "date": "2026-10-18",
+      "input": "-1d"
+    },
+    {
+      "date": "2026-10-16",
+      "input": "-3"
+    },
+    {
+      "date": "2026-10-12",
+      "input": "-1w"
+    },
+    {
+      "date": "2026-10-12",
+      "input": "-1s"
+    },
+    {
+      "date": "2026-12-31",
+      "input": "2026-12-31"
+    },
+    {
+      "date": null,
+      "input": ""
+    },
+    {
+      "date": null,
+      "input": "+"
+    },
+    {
+      "date": null,
+      "input": "+3x"
+    },
+    {
+      "date": null,
+      "input": "-"
+    },
+    {
+      "date": null,
+      "input": "-3x"
+    },
+    {
+      "date": null,
+      "input": "--1"
+    },
+    {
+      "date": null,
+      "input": "+-1"
+    },
+    {
+      "date": null,
+      "input": "2026-13-01"
+    },
+    {
+      "date": null,
+      "input": "el viernes"
+    },
+    {
+      "date": null,
+      "input": "el lunes"
+    },
+    {
+      "date": null,
+      "input": "周"
+    },
+    {
+      "date": null,
+      "input": "星期"
+    },
+    {
+      "date": null,
+      "input": "曜日"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "Mañana"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "  HOY "
+    },
+    {
+      "date": "2026-10-21",
+      "input": "Pasado   MAÑANA"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "Miércoles"
+    },
+    {
+      "date": "2026-10-24",
+      "input": "sábado"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "après-demain"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "aujourd’hui"
+    },
+    {
+      "date": "2026-10-21",
+      "input": "übermorgen"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "amanhã"
+    },
+    {
+      "date": "2026-10-20",
+      "input": "terça"
+    },
+    {
+      "date": "2026-10-19",
+      "input": "Сегодня"
+    },
+    {
+      "date": "2026-10-23",
+      "input": "FRI"
+    },
+    {
+      "date": "2026-10-22",
+      "input": "+3D"
+    },
+    {
+      "date": "2026-11-02",
+      "input": "+2W"
+    },
+    {
+      "date": "2028-02-29",
+      "input": "2028-02-29"
+    },
+    {
+      "date": "2026-01-05",
+      "input": "2026-1-5"
+    },
+    {
+      "date": null,
+      "input": "2026-02-29"
+    },
+    {
+      "date": null,
+      "input": "2026-02-30"
+    },
+    {
+      "date": null,
+      "input": "2026-00-10"
+    },
+    {
+      "date": null,
+      "input": "2026-10-00"
+    },
+    {
+      "date": null,
+      "input": "20261019"
+    },
+    {
+      "date": null,
+      "input": "+99999999999999999999"
+    },
+    {
+      "date": null,
+      "input": "+3 d"
+    },
+    {
+      "date": null,
+      "input": "someday"
+    }
+  ],
+  "today": "2026-10-19"
+}

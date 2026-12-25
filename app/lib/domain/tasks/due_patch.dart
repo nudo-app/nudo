@@ -23,6 +23,14 @@ int _weekday(LocalDate date) => DateTime.utc(date.year, date.month, date.day).we
 LocalDate addDays(LocalDate date, int days) =>
     LocalDate.fromDateTime(DateTime.utc(date.year, date.month, date.day + days));
 
+/// The date a task due on [due] (or on no date) is postponed to: one day after it or after
+/// [today], whichever is later, so an overdue task goes to tomorrow.
+LocalDate postponed(LocalDate? due, LocalDate today) =>
+    addDays(due == null || due.compareTo(today) < 0 ? today : due, 1);
+
+/// The date a task due on [due] is brought forward to. It can leave the task overdue.
+LocalDate broughtForward(LocalDate due) => addDays(due, -1);
+
 /// What the due sheet decided: a new date (or none), or a change to the time on its own.
 final class DueChange {
   const DueChange._(this.patch);
