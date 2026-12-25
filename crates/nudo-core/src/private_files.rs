@@ -37,10 +37,11 @@ pub(crate) fn restrict(path: &Path) {
         return;
     };
     let mode = metadata.permissions().mode();
-    if mode & 0o077 == 0 {
+    let private = mode & !0o077;
+    if private == mode {
         return;
     }
-    let private = std::fs::Permissions::from_mode(mode & 0o700);
+    let private = std::fs::Permissions::from_mode(private);
     if let Err(err) = std::fs::set_permissions(path, private) {
         tracing::warn!(
             "{} can be read by other users of this machine: {err}",
