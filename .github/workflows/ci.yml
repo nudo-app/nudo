@@ -68,7 +68,7 @@ jobs:
           tui=false
           for f in $files; do
             case $f in
-              app/packages/nudo_api/lib/src/wire/* | app/packages/nudo_api/test/fixtures/wire/*)
+              app/packages/nudo_api/lib/src/wire/* | app/packages/nudo_api/test/fixtures/wire/* | app/test/fixtures/due_dates.json)
                 rust=true
                 flutter=true
                 ;;
