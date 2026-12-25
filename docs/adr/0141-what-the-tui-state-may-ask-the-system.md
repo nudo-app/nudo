@@ -1,6 +1,6 @@
 # 0141. What the TUI's state may ask the system
 
-- Status: Accepted; amends [0035](0035-tui-role-folders-are-layers.md) §2
+- Status: Accepted; amends [0035](0035-tui-role-folders-are-layers.md) §2; amended by [2026-12-25-the-tui-asks-before-opening-a-file-that-can-run](2026-12-25-the-tui-asks-before-opening-a-file-that-can-run.md) (§3)
 - Date: 2026-12-12
 
 ## Context

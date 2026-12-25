@@ -8,6 +8,7 @@ use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::{Anchor, SetStages, UpdateLabel};
 use nudo_core::model::{CommentId, LabelId, ProjectId, StageId, Task, TaskId};
 
+use super::links::OpenUrl;
 use super::undo::Undo;
 
 /// What the user answers to an invitation, with what the popup showed of it: accepting
@@ -76,6 +77,9 @@ pub enum MoveTo {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Reload,
+    /// The yes to the question before opening a file link: the app leaves the address for
+    /// the opener itself, so the question's answer never goes further.
+    OpenLink(OpenUrl),
     /// Opens the notes or the comment in `$VISUAL`/`$EDITOR`, which needs the terminal: a
     /// `SetNotes` or an `EditComment` follows if the text changed.
     EditInEditor(InEditor),
@@ -333,6 +337,7 @@ impl Effect {
     pub fn writes(&self) -> bool {
         match self {
             Self::Reload
+            | Self::OpenLink(_)
             | Self::EditInEditor(_)
             | Self::Upgrade
             | Self::Relaunch

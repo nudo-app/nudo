@@ -1,6 +1,6 @@
 # 0032. Links in the TUI are OSC 8 hyperlinks
 
-- Status: Accepted; amends 0028; amended by [0033](0033-tui-opens-web-links-on-a-plain-click.md)
+- Status: Accepted; amends 0028; amended by [0033](0033-tui-opens-web-links-on-a-plain-click.md) and [2026-12-25-the-tui-asks-before-opening-a-file-that-can-run](2026-12-25-the-tui-asks-before-opening-a-file-that-can-run.md)
 - Date: 2026-11-13
 
 ## Context

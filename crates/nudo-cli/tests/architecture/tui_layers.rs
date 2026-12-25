@@ -62,7 +62,12 @@ const DISK_METHODS: &[&str] = &[
 
 /// The files outside the runtime that may call [`DISK_METHODS`], as a written exception of
 /// ADR 0141: `App::resolve_local_paths` looks up the local paths of notes on the main thread.
+/// They may also open a file to read how it starts ([`DISK_EXCEPTION_PATH`]).
 const DISK_EXCEPTIONS: &[&str] = &["app/local_paths.rs"];
+
+/// The one path of [`OUTSIDE_WORLD`] that [`DISK_EXCEPTIONS`] may name (ADR
+/// 2026-12-25-the-tui-asks-before-opening-a-file-that-can-run).
+const DISK_EXCEPTION_PATH: &[&str] = &["std", "fs", "File", "open"];
 
 /// The disk methods called in `code`, one statement of source: each name found as `.name(`.
 fn disk_calls(code: &str) -> Vec<&'static str> {
@@ -326,7 +331,11 @@ fn reach_violations(path: &str, from: &str, reach: &Reach) -> Vec<String> {
             allowed(from)
         ));
     }
-    if from != ROOT && from != "runtime" && reaches_outside(target) {
+    if from != ROOT
+        && from != "runtime"
+        && reaches_outside(target)
+        && !(DISK_EXCEPTIONS.contains(&path) && target == DISK_EXCEPTION_PATH)
+    {
         violations.push(format!(
             "{path}:{number} reaches the outside world with `{code}`: only runtime/ talks to \
              the server, the network, files, processes, the environment and the terminal"
@@ -530,6 +539,7 @@ fn layer_check_catches_disk_methods_outside_the_runtime() {
 fn f(p: &Path) {
     let a = p.canonicalize();
     let b = p.exists();
+    let o = std::fs::File::open(p);
     let c = p.exists_in(\"x\");
     let d = metadata(p);
 }
@@ -549,9 +559,15 @@ mod tests {
         ("mod.rs", calls),
         ("app/c.rs", tested),
     ]));
-    assert_eq!(violations.len(), 2, "{violations:#?}");
-    assert!(violations[0].starts_with("app/a.rs:2 asks the disk with `.canonicalize(`"));
-    assert!(violations[1].starts_with("app/a.rs:3 asks the disk with `.exists(`"));
+    assert_eq!(violations.len(), 3, "{violations:#?}");
+    let all = violations.join("\n");
+    assert!(all.contains("app/a.rs:2 asks the disk with `.canonicalize(`"));
+    assert!(all.contains("app/a.rs:3 asks the disk with `.exists(`"));
+    assert!(all.contains("app/a.rs:4 reaches the outside world"));
+
+    let write = "fn f() {\n    std::fs::write(p, \"\");\n}\n";
+    let violations = layer_violations(&owned(&[("app/local_paths.rs", write)]));
+    assert_eq!(violations.len(), 1, "{violations:#?}");
 }
 
 #[test]

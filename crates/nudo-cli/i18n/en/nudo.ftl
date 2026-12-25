@@ -1208,6 +1208,14 @@ tui-history-empty = No task link to go back from
 tui-no-links = No links here
 # Footer notice when a link is clicked or chosen over SSH: its address is copied instead.
 tui-link-copied-ssh = Link copied: over SSH, nudo cannot open it on your machine
+# Question in the footer before opening a linked file that can run or install something.
+# `$path` is the full path or address of the file.
+tui-link-ask-runs = Opening { $path } may run something. Open it? y/n
+# Question in the footer before opening a linked file that is on another computer.
+# `$path` is the address or full path of the file.
+tui-link-ask-elsewhere = { $path } is on another machine. Open it? y/n
+# Footer error when a link to a file is opened and the file no longer exists.
+tui-link-file-gone = That file is not there any more
 # Footer error when the system's opener (open, xdg-open) cannot start.
 # `$error` is the system's explanation.
 tui-link-open-failed = Could not open the link: { $error }

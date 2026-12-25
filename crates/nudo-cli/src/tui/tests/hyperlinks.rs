@@ -151,8 +151,18 @@ fn opened_at_size(notes: &str) -> Fixture {
 /// Lets go of the button where it went down on the start of the link to `url`, with
 /// `modifiers` held.
 fn click_url(f: &mut Fixture, url: &str, modifiers: KeyModifiers) -> Option<Effect> {
+    click_url_at(f, url, modifiers, Instant::now())
+}
+
+/// [`click_url`] at the time `now`: clicks on one cell have to be apart, or they are read
+/// as a double click, which selects the word.
+fn click_url_at(
+    f: &mut Fixture,
+    url: &str,
+    modifiers: KeyModifiers,
+    now: Instant,
+) -> Option<Effect> {
     let at = link_cell_to(&f.app, &LinkTo::Url(open_url(url)));
-    let now = Instant::now();
     f.app
         .handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at), now);
     let up = MouseEvent {
@@ -160,6 +170,13 @@ fn click_url(f: &mut Fixture, url: &str, modifiers: KeyModifiers) -> Option<Effe
         ..mouse(MouseEventKind::Up(MouseButton::Left), at)
     };
     f.app.handle_mouse(up, now)
+}
+
+/// Times for clicks that are each on their own.
+#[cfg(unix)]
+fn clicks() -> impl Iterator<Item = Instant> {
+    let start = Instant::now();
+    (0..).map(move |n| start + std::time::Duration::from_secs(10 * n))
 }
 
 fn status(app: &App) -> Option<&str> {
@@ -194,18 +211,91 @@ fn a_click_with_a_modifier_is_the_terminals_to_open() {
 }
 
 #[test]
-fn mail_and_file_links_open_on_a_plain_click_too() {
-    let mut f = opened_at_size("Write to <ana@example.com> or read [x](file:///tmp/x.txt).");
+fn mail_links_open_on_a_plain_click_too() {
+    let mut f = opened_at_size("Write to <ana@example.com>.");
     click_url(&mut f, "mailto:ana@example.com", KeyModifiers::NONE);
     assert_eq!(
         f.app.take_link_to_open(),
         Some(open_url("mailto:ana@example.com"))
     );
-    click_url(&mut f, "file:///tmp/x.txt", KeyModifiers::NONE);
-    assert_eq!(
-        f.app.take_link_to_open(),
-        Some(open_url("file:///tmp/x.txt"))
-    );
+}
+
+/// A file `name` in a new directory, and a task whose notes link it with a `file:` address,
+/// which is also given. Nothing is ever opened: the tests read what was left to open.
+#[cfg(unix)]
+fn with_file_link(name: &str, mode: u32) -> (tempfile::TempDir, String, Fixture) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap().join(name);
+    std::fs::write(&path, "").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+    let url = format!("file://{}", path.display());
+    let f = opened_at_size(&format!("[x]({url})"));
+    (dir, url, f)
+}
+
+#[test]
+#[cfg(unix)]
+fn a_picture_opens_at_once_even_with_the_execute_permission() {
+    let (_dir, url, mut f) = with_file_link("a.png", 0o755);
+    click_url(&mut f, &url, KeyModifiers::NONE);
+    assert_eq!(f.app.take_link_to_open(), Some(open_url(&url)));
+}
+
+#[test]
+#[cfg(unix)]
+fn a_file_that_can_run_opens_only_after_a_yes() {
+    let (_dir, url, mut f) = with_file_link("run", 0o755);
+    let answers = [KeyCode::Char('n'), KeyCode::Esc, KeyCode::Char('y')];
+    for (answer, now) in answers.into_iter().zip(clicks()) {
+        click_url_at(&mut f, &url, KeyModifiers::NONE, now);
+        assert_eq!(f.app.take_link_to_open(), None, "asks first");
+        let screen = buffer_text(&drawn(&mut f.app));
+        assert!(screen.contains("may run something"), "{screen}");
+        f.press(answer);
+        let opened = (answer == KeyCode::Char('y')).then(|| open_url(&url));
+        assert_eq!(f.app.take_link_to_open(), opened, "{answer:?}");
+    }
+}
+
+#[test]
+fn an_address_on_another_machine_asks_first() {
+    let url = "file://server/share/a.png";
+    let mut f = opened_at_size(&format!("[x]({url})"));
+    click_url(&mut f, url, KeyModifiers::NONE);
+    assert_eq!(f.app.take_link_to_open(), None);
+    let screen = buffer_text(&drawn(&mut f.app));
+    assert!(screen.contains("another machine"), "{screen}");
+    f.press(KeyCode::Char('y'));
+    assert_eq!(f.app.take_link_to_open(), Some(open_url(url)));
+}
+
+#[test]
+#[cfg(unix)]
+fn a_file_that_is_gone_is_not_opened_and_the_footer_says_so() {
+    let (dir, url, mut f) = with_file_link("a.txt", 0o644);
+    drop(dir);
+    click_url(&mut f, &url, KeyModifiers::NONE);
+    assert_eq!(f.app.take_link_to_open(), None);
+    assert_eq!(status(&f.app), Some("That file is not there any more"));
+}
+
+#[test]
+#[cfg(unix)]
+fn a_file_link_is_opened_by_nudo_also_with_a_modifier_and_is_no_hyperlink() {
+    let (_dir, url, mut f) = with_file_link("a.txt", 0o644);
+    let buffer = drawn(&mut f.app);
+    assert!((0..H).all(|y| linked(&buffer, y, &url).is_empty()));
+    let held = [
+        KeyModifiers::CONTROL,
+        KeyModifiers::SHIFT,
+        KeyModifiers::ALT,
+    ];
+    for (modifiers, now) in held.into_iter().zip(clicks()) {
+        click_url_at(&mut f, &url, modifiers, now);
+        assert_eq!(f.app.take_link_to_open(), Some(open_url(&url)));
+    }
 }
 
 #[test]
@@ -404,16 +494,18 @@ fn with_paths() -> (tempfile::TempDir, String, Fixture) {
 #[test]
 // Unix only: the notes link Unix-style paths (`/x`, `./x`, `~/x`); a Windows drive path is not recognised yet.
 #[cfg(unix)]
-fn a_path_that_exists_is_a_file_hyperlink_and_one_that_does_not_is_plain_text() {
+fn a_path_that_exists_is_a_link_and_one_that_does_not_is_plain_text() {
     let (_dir, root, f) = with_paths();
     let mut f = f;
+    let url = open_url(&format!("file://{root}/a.txt"));
+    drawn(&mut f.app);
+    f.press(KeyCode::Char(']'));
+    f.press(KeyCode::Enter);
+    assert_eq!(f.app.take_link_to_open(), Some(url));
     let buffer = drawn(&mut f.app);
-    let url = format!("file://{root}/a.txt");
-    let found = (0..H).any(|y| !linked(&buffer, y, &url).is_empty());
-    assert!(found, "{}", buffer_text(&buffer));
     let all = (0..H).flat_map(|y| (0..W).map(move |x| (x, y)));
     let linked_cells = all.filter(|&at| address(&buffer[at]).is_some()).count();
-    assert_eq!(linked_cells, root.len() + "/a.txt".len(), "only the first");
+    assert_eq!(linked_cells, 0, "nudo opens it, not the terminal");
 }
 
 #[test]
