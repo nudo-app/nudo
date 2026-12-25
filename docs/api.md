@@ -4,7 +4,7 @@ Request, response and event types live in `nudo_core::{api,model,backup,project}
 
 | Route | Purpose |
 |---|---|
-| `GET /health` | Liveness and version (no token or `Nudo-Client` header needed; `Host` and `Origin` are not checked) |
+| `GET /health` | Liveness, version and API level, all public on purpose: a client reads them to tell which side to update, and nothing about users or data goes here (no token or `Nudo-Client` header needed; `Host` and `Origin` are not checked) |
 | `POST /projects/resolve` | Project for an identity resolved by a client (git repos are created on demand, unless `create` is `false`; creating one answers 400 `control_character` if its name has control characters; a name over 180 characters is cut to 180) |
 | `POST /projects/init` | Turn a plain directory into a project (400 `control_character` if the directory's name has control characters; a name over 180 characters is cut to 180) |
 | `GET /projects?today=`, `GET /projects/inbox` | Projects with their open task count, and with `today` (`YYYY-MM-DD`, the client's) `overdue_tasks`, the open ones due before it (0 without it); the inbox |

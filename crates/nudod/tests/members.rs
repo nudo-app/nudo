@@ -809,3 +809,39 @@ async fn a_comment_is_edited_by_its_author_and_deleted_by_them_or_the_owner() {
     let (status, _) = w.send("PATCH", &uri, TOKEN_B, Some(edit)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn an_editor_moves_only_their_own_path_and_only_the_owner_moves_the_key() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let uri = |route: &str| format!("/projects/{}/{route}", w.project);
+    let key = "forgejo/xleon/foo";
+    let root = format!("/src/{key}");
+    let link = json!({ "machine": "desk", "path": "/b/foo" });
+    let (status, _) = w.send("POST", &uri("paths"), TOKEN_B, Some(link)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let travel = |machine: &str, from: &str, to: &str| {
+        Some(json!({ "machine": machine, "from": from, "to": to }))
+    };
+
+    // The owner's path is not the editor's to move, and whoever is not a member finds nothing.
+    let onto = travel("laptop", &root, "/elsewhere");
+    for token in [TOKEN_B, TOKEN_C] {
+        let (status, err) = w.send("POST", &uri("move"), token, onto.clone()).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{err}");
+        assert_eq!(err["code"], "not_found");
+    }
+
+    let body = travel("desk", "/b/foo", "/b/moved");
+    let (status, moved) = w.send("POST", &uri("move"), TOKEN_B, body).await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(moved["key"], key);
+    let paths = async |token: &str, machine: &str| {
+        let uri = format!("/projects/paths?machine={machine}");
+        w.send("GET", &uri, token, None).await.1
+    };
+    let at = |path: &str| json!([{ "project_id": w.project, "path": path }]);
+    assert_eq!(paths(TOKEN_B, "desk").await, at("/b/moved"));
+    assert_eq!(paths(TOKEN_A, "laptop").await, at(&root));
+    assert_eq!(paths(TOKEN_A, "desk").await, json!([]));
+}

@@ -158,6 +158,8 @@ async fn health_is_open() {
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
     assert_eq!(body["api_version"], 25);
+    // Anyone can read it, so a new field here is a decision.
+    assert_eq!(body.as_object().unwrap().len(), 3, "{body}");
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
