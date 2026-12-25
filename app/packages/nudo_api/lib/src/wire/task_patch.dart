@@ -31,8 +31,10 @@ abstract class TaskPatch with _$TaskPatch {
 
     /// This save goes on with the edit that wrote the notes being replaced, so they are not
     /// kept as a version and one edit saved many times leaves a single one (API level 26).
-    /// Ignored without `notes_md` and `if_notes_hash`; the first save of an edit leaves it
-    /// false.
+    /// Ignored without `notes_md` and `if_notes_hash`. Send it only once a save of this edit
+    /// has changed the notes (the `notes_hash` answered differs from the `if_notes_hash`
+    /// sent): until then no version keeps what was there. Start again without it after
+    /// taking as base notes the edit did not write, as after a `notes_changed` conflict.
     @JsonKey(name: 'continues_edit') @Default(false) bool continuesEdit,
     @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)
     @Default(Patch<LocalDate>.keep())

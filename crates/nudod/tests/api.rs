@@ -1434,6 +1434,32 @@ async fn the_saves_that_continue_an_edit_leave_one_version() {
 }
 
 #[tokio::test]
+async fn an_edit_that_continues_after_its_first_change_keeps_the_original() {
+    let app = app(None);
+    let project = project(&app).await;
+    let task = add(&app, &project, "t", None).await;
+    let uri = format!("/tasks/{}", task["short_id"].as_str().unwrap());
+    let (_, mut current) = call(&app, "PATCH", &uri, Some(json!({ "notes_md": "original" }))).await;
+
+    // A first save that changes nothing records no version, so the next one still leaves
+    // the field out.
+    for (notes, continues) in [("original", false), ("typed", false), ("typed more", true)] {
+        let patch = json!({
+            "notes_md": notes,
+            "if_notes_hash": current["notes_hash"],
+            "continues_edit": continues,
+        });
+        let (status, patched) = call(&app, "PATCH", &uri, Some(patch)).await;
+        assert_eq!(status, StatusCode::OK, "{patched}");
+        current = patched;
+    }
+    assert_eq!(current["notes_md"], "typed more");
+    let (_, versions) = call(&app, "GET", &format!("{uri}/notes/history"), None).await;
+    assert_eq!(versions.as_array().unwrap().len(), 1, "{versions}");
+    assert_eq!(versions[0]["notes_md"], "original");
+}
+
+#[tokio::test]
 async fn the_history_lists_the_replaced_notes_newest_first() {
     let app = app(None);
     let project = project(&app).await;

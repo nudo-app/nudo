@@ -207,8 +207,8 @@ impl Store {
         let task = self.live_task(id)?;
         check_notes_hash(&task, if_notes_hash.as_deref())?;
         let author = patch_author(author.as_deref())?;
-        // The hash, checked above, is what says that the notes replaced are those the edit
-        // wrote; without it they are kept.
+        // The hash, checked above, only proves that the notes replaced are those the client
+        // read; that its edit wrote them is the client's word. Without the hash they are kept.
         let continued = continues_edit && notes_md.is_some() && if_notes_hash.is_some();
         let notes = NotesEdit::from_patch(notes_md, notes_prepend, notes_append)?;
         let (mut patched, mut changed) = patched_task(&task, title, notes)?;

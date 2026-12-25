@@ -517,8 +517,10 @@ pub struct TaskPatch {
     pub if_notes_hash: Option<String>,
     /// This save goes on with the edit that wrote the notes being replaced, so they are not
     /// kept as a version and one edit saved many times leaves a single one (API level 26).
-    /// Ignored without `notes_md` and `if_notes_hash`; the first save of an edit leaves it
-    /// false.
+    /// Ignored without `notes_md` and `if_notes_hash`. Send it only once a save of this edit
+    /// has changed the notes (the `notes_hash` answered differs from the `if_notes_hash`
+    /// sent): until then no version keeps what was there. Start again without it after
+    /// taking as base notes the edit did not write, as after a `notes_changed` conflict.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub continues_edit: bool,
     /// Who changes the notes, for their history (API level 15); ignored if the patch does not
