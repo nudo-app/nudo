@@ -42,7 +42,7 @@ pub(crate) enum Command {
     Add(AddArgs),
     /// List tasks of the current project.
     Ls(LsArgs),
-    /// Show a task with its notes and subtasks.
+    /// Show a task with its notes and everything under it.
     Show(ShowArgs),
     /// Mark tasks as done.
     Done(DoneArgs),
@@ -52,7 +52,7 @@ pub(crate) enum Command {
     Edit(EditArgs),
     /// Place a task right before or after a sibling (J/K in the TUI).
     Reorder(ReorderArgs),
-    /// Delete tasks (and their subtasks).
+    /// Delete tasks, and everything under them.
     Rm(IdsArgs),
     /// Show yesterday's, today's and tomorrow's tasks, for a standup (on Mondays: Friday, the weekend and today).
     Standup(StandupArgs),
@@ -262,7 +262,7 @@ pub(crate) struct EditArgs {
     /// Move it to the top level.
     #[arg(long, conflicts_with = "parent")]
     pub(crate) no_parent: bool,
-    /// Move it, with its subtasks, to this project: its name or id.
+    /// Move it, with everything under it, to this project: its name or id.
     #[arg(long, value_name = "PROJECT", conflicts_with_all = ["parent", "no_parent"])]
     pub(crate) project: Option<String>,
     /// Add a label, created in the task's project if it has none by that name (repeatable).
@@ -466,8 +466,8 @@ pub(crate) struct WatchArgs {
     /// Every project, not just the current one.
     #[arg(short, long)]
     pub(crate) all: bool,
-    /// Only this task and its subtasks (its ID or a fragment of it), whatever the project.
-    /// Repeat it for more.
+    /// Only this task and everything under it (its ID or a fragment of it), whatever the
+    /// project; of what is under it, deletions are not reported. Repeat it for more.
     #[arg(long, value_name = "ID")]
     pub(crate) task: Vec<String>,
     /// Only comments by this author, matched exactly; "" is no author. Repeat it for more.

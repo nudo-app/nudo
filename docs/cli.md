@@ -80,7 +80,7 @@ More in [agents.md](agents.md).
 nudo skill path                                  # where the nudo skill for AI agents is on disk (nudo writes it on every run); link it: ln -s "$(nudo skill path)" ~/.claude/skills/nudo
 nudo watch                                       # one line per change to this project's tasks and projects, for a script or an agent to react to
 nudo watch -a                                    # every project; `-p api` for another one
-nudo watch --task ca7389                         # only that task and everything under it; repeat it for more
+nudo watch --task ca7389                         # only that task and everything under it (deletions under it are not reported); repeat it for more
 nudo watch --comments --not-author "Opus 5.5"    # new comments only; also --author
 nudo watch --json --since <cursor>               # resume after the last line's `cursor` without losing events; an unknown cursor prints `resync`
 ```
