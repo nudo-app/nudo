@@ -275,3 +275,19 @@ class TodayRoute extends PageRouteInfo<void> {
     },
   );
 }
+
+/// generated route for
+/// [UpcomingPage]
+class UpcomingRoute extends PageRouteInfo<void> {
+  const UpcomingRoute({List<PageRouteInfo>? children})
+    : super(UpcomingRoute.name, initialChildren: children);
+
+  static const String name = 'UpcomingRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const UpcomingPage();
+    },
+  );
+}

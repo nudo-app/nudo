@@ -15,7 +15,8 @@ void main() {
   TasksData data(List<Task> tasks) => TasksData(projects: [aProject('p1')], tasks: tasks);
 
   Map<SectionKind, List<String>> ids(List<TaskSection> sections) => {
-    for (final s in sections) s.kind: [for (final r in s.rows) r.task.id.value],
+    for (final s in sections)
+      (s.key as KindSection).kind: [for (final r in s.rows) r.task.id.value],
   };
 
   List<String> subtaskIds(TaskRow row) => [for (final line in row.subtasks) line.task.id.value];
@@ -215,6 +216,84 @@ void main() {
         SectionKind.overdue: ['f', 'a', 'e'],
         SectionKind.today: ['c', 'd', 'b'],
       });
+    });
+  });
+
+  group('upcomingView', () {
+    List<(SectionKey, List<String>)> days(List<TaskSection> sections) => [
+      for (final s in sections) (s.key, [for (final r in s.rows) r.task.id.value]),
+    ];
+
+    void expectDays(List<TaskSection> sections, List<(SectionKey, List<String>)> expected) {
+      final actual = days(sections);
+      expect([for (final (key, _) in actual) key], [for (final (key, _) in expected) key]);
+      expect([for (final (_, ids) in actual) ids], [for (final (_, ids) in expected) ids]);
+    }
+
+    test('has one section per day after today, each in the server order', () {
+      final sections = upcomingView(
+        data([
+          aTask('later', due: const LocalDate(2026, 12, 3)),
+          aTask('b', due: tomorrow, time: const LocalTime(18, 0)),
+          aTask('late', due: yesterday),
+          aTask('now', due: today),
+          aTask('none'),
+          aTask('a', due: tomorrow, time: const LocalTime(9, 0)),
+          aTask('done', due: tomorrow, completedAt: DateTime(2026, 11, 28, 9).toUtc()),
+        ]),
+        today,
+      );
+
+      expectDays(sections, [
+        (const DaySection(tomorrow), ['b', 'a']),
+        (const DaySection(LocalDate(2026, 12, 3)), ['later']),
+      ]);
+    });
+
+    test('orders the days across a change of year', () {
+      final sections = upcomingView(
+        data([
+          aTask('january', due: const LocalDate(2027, 1, 2)),
+          aTask('new-year', due: const LocalDate(2027, 1, 1)),
+          aTask('eve', due: const LocalDate(2026, 12, 31)),
+        ]),
+        const LocalDate(2026, 12, 31),
+      );
+
+      expectDays(sections, [
+        (const DaySection(LocalDate(2027, 1, 1)), ['new-year']),
+        (const DaySection(LocalDate(2027, 1, 2)), ['january']),
+      ]);
+    });
+
+    test('gives a row to what fits under nothing that does, whatever its day', () {
+      final sections = upcomingView(
+        data([
+          aTask('parent', due: tomorrow),
+          aTask('child', parent: 'parent', due: const LocalDate(2026, 12, 3)),
+          aTask('undated'),
+          aTask('sub', parent: 'undated', due: tomorrow),
+          aTask('done', completedAt: DateTime(2026, 11, 28, 9).toUtc()),
+          aTask('under-done', parent: 'done', due: tomorrow),
+        ]),
+        today,
+      );
+
+      expectDays(sections, [
+        (const DaySection(tomorrow), ['parent', 'sub', 'under-done']),
+      ]);
+      expect(subtaskIds(sections.single.rows.first), ['child']);
+    });
+
+    test('counts every open task after today, subtasks included', () {
+      final tasks = data([
+        aTask('a', due: tomorrow),
+        aTask('b', parent: 'a', due: tomorrow),
+        aTask('c', due: today),
+        aTask('d', due: tomorrow, completedAt: DateTime(2026, 11, 28, 9).toUtc()),
+      ]);
+
+      expect(upcomingCount(tasks, today), 2);
     });
   });
 

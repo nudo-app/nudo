@@ -549,6 +549,9 @@ class Translations$views$en {
 	/// en: 'All'
 	String get all => 'All';
 
+	/// en: 'Upcoming'
+	String get upcoming => 'Upcoming';
+
 	/// en: 'Overdue'
 	String get sectionOverdue => 'Overdue';
 
@@ -575,6 +578,9 @@ class Translations$views$en {
 
 	/// en: 'No tasks yet'
 	String get emptyAll => 'No tasks yet';
+
+	/// en: 'Nothing upcoming'
+	String get emptyUpcoming => 'Nothing upcoming';
 
 	/// en: 'Try again'
 	String get retry => 'Try again';
@@ -866,6 +872,7 @@ extension on Translations {
 			'users.another' => 'Another invitation',
 			'views.lists' => 'Lists',
 			'views.all' => 'All',
+			'views.upcoming' => 'Upcoming',
 			'views.sectionOverdue' => 'Overdue',
 			'views.sectionToday' => 'Today',
 			'views.sectionUpcoming' => 'Upcoming',
@@ -875,6 +882,7 @@ extension on Translations {
 			'views.emptyToday' => 'Nothing for today',
 			'views.emptyProject' => 'No tasks here',
 			'views.emptyAll' => 'No tasks yet',
+			'views.emptyUpcoming' => 'Nothing upcoming',
 			'views.retry' => 'Try again',
 			'views.offline' => 'Offline: showing the last data',
 			'views.completedTask' => 'Completed',

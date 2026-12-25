@@ -1,0 +1,32 @@
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/providers/today_provider.dart';
+import 'package:nudo/domain/views.dart';
+import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
+import 'package:nudo/presentation/widgets/task_sections.dart';
+import 'package:nudo/presentation/widgets/view_frame.dart';
+
+/// Upcoming: what is due after today in every project, by day. Adding is to the inbox and
+/// without a date, as in the TUI.
+@RoutePage()
+class UpcomingPage extends ConsumerWidget {
+  const UpcomingPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = ref.watch(todayProvider);
+    return ViewFrame(
+      adder: const QuickAddField(),
+      builder: (context, data) => TaskSections(
+        title: context.t.views.upcoming,
+        sections: upcomingView(data, today),
+        data: data,
+        today: today,
+        empty: context.t.views.emptyUpcoming,
+        showProject: true,
+      ),
+    );
+  }
+}

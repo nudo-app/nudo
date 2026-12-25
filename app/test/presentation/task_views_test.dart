@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
@@ -32,6 +33,42 @@ void main() {
 
     await $(const Key('section-completedToday')).tap();
     expect($('Done one'), findsOneWidget);
+  });
+
+  patrolWidgetTest('Upcoming has a section per day, and the rows say only the time', ($) async {
+    await AppHarness(
+      lastView: const UpcomingView(),
+      tasks: [
+        aTask(
+          'a',
+          project: 'inbox',
+          title: 'Soon',
+          due: const LocalDate(2026, 11, 29),
+          time: const LocalTime(9, 30),
+        ),
+        aTask('b', title: 'That week', due: const LocalDate(2026, 12, 1)),
+        aTask('c', title: 'Next year', due: const LocalDate(2027, 1, 4)),
+        aTask('d', title: 'Due now', due: today),
+      ],
+    ).pump($);
+
+    expect($('Upcoming'), findsOneWidget);
+    expect($(const Key('section-day-2026-11-29')).$('Tomorrow'), findsOneWidget);
+    expect($(const Key('section-day-2026-12-01')).$('Tuesday'), findsOneWidget);
+    expect($(const Key('section-day-2027-01-04')).$('Mon, Jan 4'), findsOneWidget);
+    expect($('Tomorrow'), findsOneWidget);
+    expect($('09:30 · Inbox'), findsOneWidget);
+    expect($('Due now').exists, isFalse);
+
+    await $(const Key('section-day-2026-11-29')).tap();
+    expect($('Soon').exists, isFalse);
+    expect($('That week'), findsOneWidget);
+  });
+
+  patrolWidgetTest('an empty Upcoming says so', ($) async {
+    await AppHarness(lastView: const UpcomingView()).pump($);
+
+    expect($('Nothing upcoming'), findsOneWidget);
   });
 
   patrolWidgetTest('a section collapses and opens again', ($) async {

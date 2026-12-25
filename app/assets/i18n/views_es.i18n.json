@@ -1,6 +1,7 @@
 {
   "lists": "Listas",
   "all": "Todas",
+  "upcoming": "Próximas",
   "sectionOverdue": "Vencidas",
   "sectionToday": "Hoy",
   "sectionUpcoming": "Próximas",
@@ -10,6 +11,7 @@
   "emptyToday": "Nada para hoy",
   "emptyProject": "No hay tareas aquí",
   "emptyAll": "Aún no hay tareas",
+  "emptyUpcoming": "No hay tareas próximas",
   "retry": "Reintentar",
   "offline": "Sin conexión: se muestran los últimos datos",
   "completedTask": "Completada",
