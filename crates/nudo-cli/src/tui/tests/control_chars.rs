@@ -1,7 +1,9 @@
 //! Control characters stored before the store refused them never reach the terminal.
 //! ratatui drops every grapheme with a `Cc` character when it renders a span or a string,
 //! so titles and notes need no escaping in the view; these tests fail if an upgrade
-//! changes that. Project names go through `i18n::project_name`, which escapes them.
+//! changes that. Project names go through `i18n::project_name`, which escapes them. The bidi
+//! controls are dropped too, so a comment, where they are allowed, cannot reorder the rest of
+//! the screen.
 
 use super::*;
 
@@ -76,4 +78,39 @@ fn views_with_every_project_draw_no_control_characters() {
     let screen = render(&mut f.app, 127, 30);
     assert!(screen.contains("ot\\u{1b}[8mher"), "{screen}");
     assert_no_control_characters(&screen);
+}
+
+/// Comments, their authors and labels come from any member of a shared project.
+#[test]
+fn comments_authors_and_labels_draw_no_control_nor_bidi_characters() {
+    let mut f = hostile_fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.labels = vec![label("la\u{1b}[8mbel\u{202e}", "ff0000", f.nudo)];
+    let mut hostile = comment(
+        f.today,
+        "body \u{1b}]52;c;eA==\u{7} \u{202e}gnp.exe\u{202c} \u{2066}end\u{9b}2J",
+        local_noon(TODAY),
+    );
+    hostile.author = "au\u{1b}[2Jthor\u{202e}".into();
+    task.comments = vec![hostile];
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+
+    let screen = render(&mut f.app, 127, 40);
+    for drawn in [
+        "la[8mbel",
+        "au[2Jthor",
+        "body ]52;c;eA==",
+        "gnp.exe",
+        "end2J",
+    ] {
+        assert!(screen.contains(drawn), "{drawn:?} in:\n{screen}");
+    }
+    assert_no_control_characters(&screen);
+    let bidi = screen
+        .chars()
+        .find(|c| nudo_core::text::is_bidi_control(*c));
+    assert_eq!(bidi, None, "{screen}");
 }
