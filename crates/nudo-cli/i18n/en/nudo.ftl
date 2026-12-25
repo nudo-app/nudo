@@ -1768,6 +1768,8 @@ tui-help-help = Help
 tui-help-news = What's new
 # Help popup: `v` shows the versions of nudo and nudod and how to update them.
 tui-help-versions = Versions and how to update
+# Help popup: `I` shows the pending invitations to projects.
+tui-help-invitations = Invitations to projects
 # Help popup: `b` shows or hides the sidebar.
 tui-help-sidebar = Show / hide sidebar
 # Help popup: `z` makes a panel take the whole screen, and back.
@@ -2282,3 +2284,20 @@ tui-dashboard-hint-delete = delete
 # Footer hint on `i` in the Factory tab: replace the stages with the template.
 # Fits: 15 cells.
 tui-dashboard-hint-template = template
+
+# Popup of the pending invitations to projects (`I`): its heading.
+tui-invitations-heading = Invitations
+# Keys at the foot of the popup of invitations, each a key and what it does, joined by ` · `; keep `a` first and `d` second, as each is clicked by its place.
+tui-invitations-hint = a accept · d decline
+# Popup of invitations: above the repo keys of the selected one.
+tui-invitations-keys = Your repos with these keys will use the project:
+# Popup of invitations: after the project's name, `$user` is who shares it.
+tui-invitations-from = from { $user }
+# Footer after accepting an invitation to the project `$name`.
+tui-invitation-accepted = You joined { $name }
+# Footer after declining an invitation to the project `$name`.
+tui-invitation-declined = Declined the invitation to { $name }
+# Error when answering an invitation that was taken back: `$name` is the project.
+tui-invitation-gone = The invitation to { $name } no longer exists
+# Error when accepting an invitation whose repo key already leads to another project of the user; the invitation stays.
+tui-invitation-key-taken = You already have a project with one of these keys

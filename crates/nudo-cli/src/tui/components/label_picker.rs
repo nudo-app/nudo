@@ -477,6 +477,7 @@ impl LabelPicker {
             body: list,
             room,
             cursor,
+            ..
         } = panel.render(area, frame.buffer_mut(), theme, rows.len().max(1));
         let offset = self.offset(selected, rows.len(), usize::from(list.height));
         self.draw_rows(

@@ -13,7 +13,7 @@ use crate::tui::runtime::input_queue::InputQueue;
 use crate::tui::runtime::load::{Load, Loaded};
 use crate::tui::runtime::worker::{Request, Response, Worker};
 use crate::tui::runtime::write;
-use crate::tui::shared::effect::{Effect, InEditor};
+use crate::tui::shared::effect::{Answer, Effect, InEditor};
 use crate::tui::shared::keymap::{self, Writes};
 use crate::tui::shared::live::{ChangeKind, TaskChange};
 use crate::tui::shared::msg::Msg;
@@ -2097,6 +2097,12 @@ fn all_effects() -> Vec<Effect> {
         },
         Effect::SaveBackupDir { dir: "/x".into() },
         Effect::RestartLocalServer,
+        Effect::AnswerInvitation(Answer {
+            accept: true,
+            project,
+            name: "x".into(),
+            keys: vec!["k".into()],
+        }),
     ];
     for effect in &effects {
         match effect {
@@ -2142,7 +2148,8 @@ fn all_effects() -> Vec<Effect> {
             | Effect::UseLocalServer
             | Effect::RemoveRemote { .. }
             | Effect::SaveBackupDir { .. }
-            | Effect::RestartLocalServer => {}
+            | Effect::RestartLocalServer
+            | Effect::AnswerInvitation(_) => {}
         }
     }
     effects

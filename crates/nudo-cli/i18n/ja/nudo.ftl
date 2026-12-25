@@ -898,6 +898,7 @@ tui-help-help = ヘルプ
 # Help popup: `w` shows what changed in the latest version.
 tui-help-news = 新機能
 tui-help-versions = バージョンと更新方法
+tui-help-invitations = プロジェクトへの招待
 tui-help-sidebar = サイドバーの表示 / 非表示
 tui-help-maximize = パネルを全画面表示 / 戻す
 tui-help-ids = タスク ID の表示 / 非表示
@@ -1137,3 +1138,12 @@ tui-dashboard-hint-add = 追加
 tui-dashboard-hint-reorder = 並べ替え
 tui-dashboard-hint-delete = 削除
 tui-dashboard-hint-template = テンプレート
+
+tui-invitations-heading = 招待
+tui-invitations-hint = a 承諾 · d 辞退
+tui-invitations-keys = これらのキーを持つあなたのリポジトリは、このプロジェクトを使うようになります：
+tui-invitations-from = { $user } から
+tui-invitation-accepted = { $name } に参加しました
+tui-invitation-declined = { $name } への招待を辞退しました
+tui-invitation-gone = { $name } への招待はもうありません
+tui-invitation-key-taken = これらのキーのいずれかを使うプロジェクトがすでにあります

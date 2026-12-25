@@ -284,6 +284,7 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
         server_label: app.chrome().server_label(),
         server_api: app.chrome().server_api(),
         update: app.update_notice(),
+        invitations: app.invitations().len(),
         spinner: app.chrome().spinner(),
         icons: app.chrome().icons(),
     }

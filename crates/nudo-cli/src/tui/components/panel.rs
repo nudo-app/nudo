@@ -41,6 +41,9 @@ pub(in crate::tui) struct PanelAreas {
     /// Where the terminal cursor goes after the search text, unless the screen is too
     /// short for the search row.
     pub cursor: Option<Position>,
+    /// Where each entry of the hint is, in its order, to click it. Those with no room have
+    /// none.
+    pub keys: Vec<Rect>,
 }
 
 impl Panel<'_> {
@@ -170,19 +173,42 @@ impl Panel<'_> {
             height: to_u16(visible),
         };
         let first_keys_row = usize::from(popup.height).saturating_sub(1 + hint_count);
-        for (i, entries) in hints.iter().enumerate() {
-            let keys_row = first_keys_row + i;
-            if keys_row > row {
-                Paragraph::new(key_hints(entries, theme)).render(line_at(keys_row), buf);
-            }
-        }
+        let keys = draw_hints(&hints, first_keys_row, row, line_at, buf, theme);
         PanelAreas {
             popup,
             body,
             room,
             cursor,
+            keys,
         }
     }
+}
+
+/// Draws the rows of keys from row `first` of the popup down, those below row `below`, and
+/// returns where each entry is.
+fn draw_hints(
+    hints: &[Vec<(&str, &str)>],
+    first: usize,
+    below: usize,
+    line_at: impl Fn(usize) -> Rect,
+    buf: &mut Buffer,
+    theme: Theme,
+) -> Vec<Rect> {
+    let mut keys = Vec::new();
+    for (i, entries) in hints.iter().enumerate() {
+        let keys_row = first + i;
+        if keys_row > below {
+            let line = line_at(keys_row);
+            Paragraph::new(key_hints(entries, theme)).render(line, buf);
+            let mut x = line.x;
+            for (key, what) in entries {
+                let width = to_u16(entry_width(key, what));
+                keys.push(Rect { x, width, ..line }.intersection(line));
+                x = x.saturating_add(width + to_u16(HINT_GAP));
+            }
+        }
+    }
+    keys
 }
 
 /// `text` in lines of up to `width` columns, broken between words, at most `max` of them;

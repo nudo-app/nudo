@@ -142,6 +142,10 @@ pub enum Feedback {
     LabelUpdated(String),
     /// The label of this name is gone.
     LabelDeleted(String),
+    /// The invitation to the project of this name was accepted.
+    InvitationAccepted(String),
+    /// The invitation to the project of this name was declined.
+    InvitationDeclined(String),
     /// The server URL was saved; the TUI keeps using the one it started with.
     ServerSaved,
     /// A remote server was added without a token, as it asks for pairing: the command that
@@ -210,6 +214,7 @@ impl Effect {
             Self::Reload | Self::EditInEditor(_) | Self::Upgrade | Self::Relaunch => {
                 Ok(EffectResult::default())
             }
+            Self::AnswerInvitation(answer) => super::invitations::answer(client, answer),
             Self::SetDone { id, done, before } => set_done(client, id, done, before),
             Self::Add {
                 project,

@@ -319,6 +319,7 @@ mod frame_map;
 mod highlight;
 mod hyperlinks;
 mod input;
+mod invitations;
 mod keys;
 mod label_filter;
 mod label_toggles;

@@ -28,6 +28,7 @@ mod dashboard;
 pub(in crate::tui) mod delete_question;
 mod detail;
 mod edit_row;
+mod invitations;
 mod list;
 mod marked;
 mod modal;
@@ -142,6 +143,9 @@ fn popup_mouse(app: &mut App, event: MouseEvent) -> Option<Effect> {
                 .as_ref()
                 .is_some_and(|p| p.area.contains(at)) =>
         {
+            if matches!(app.modal(), Modal::Invitations(_)) {
+                return invitations::click(app, at);
+            }
             click_popup(app, at);
             return None;
         }

@@ -40,6 +40,8 @@ pub const FACTORY: &str = "\u{f275}";
 pub const LOCAL: &str = "\u{f109}";
 /// Arrow in a circle pointing up (`nf-fa-arrow_circle_up`), before the notice of a newer version.
 pub const UPDATE: &str = "\u{f0aa}";
+/// Pending invitations to projects.
+pub const INVITATION: &str = "\u{f0e0}";
 /// Rotating arrows (`nf-fa-refresh`), before the notice of a version already installed, which
 /// only needs nudo to start again.
 pub const RELAUNCH: &str = "\u{f021}";
