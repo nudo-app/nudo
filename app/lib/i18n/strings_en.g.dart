@@ -45,6 +45,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$errors$en errors = Translations$errors$en.internal(_root);
 	late final Translations$members$en members = Translations$members$en.internal(_root);
 	late final Translations$pairing$en pairing = Translations$pairing$en.internal(_root);
+	late final Translations$projects$en projects = Translations$projects$en.internal(_root);
 	late final Translations$tasks$en tasks = Translations$tasks$en.internal(_root);
 	late final Translations$users$en users = Translations$users$en.internal(_root);
 	late final Translations$views$en views = Translations$views$en.internal(_root);
@@ -356,6 +357,60 @@ class Translations$pairing$en {
 
 	/// en: 'This code is invalid, expired or already used: ask for another with `nudo device add`, or for a new invitation.'
 	String get invalidCode => 'This code is invalid, expired or already used: ask for another with `nudo device add`, or for a new invitation.';
+}
+
+// Path: projects
+class Translations$projects$en {
+	Translations$projects$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Project options'
+	String get menu => 'Project options';
+
+	/// en: 'Rename'
+	String get rename => 'Rename';
+
+	/// en: 'Delete'
+	String get delete => 'Delete';
+
+	/// en: 'Rename project'
+	String get renameTitle => 'Rename project';
+
+	/// en: 'Name'
+	String get name => 'Name';
+
+	/// en: 'Save'
+	String get save => 'Save';
+
+	/// en: 'Cancel'
+	String get cancel => 'Cancel';
+
+	/// en: 'Delete {name}?'
+	String deleteTitle({required Object name}) => 'Delete ${name}?';
+
+	/// en: 'The project, {open} and {completed} will be deleted for good. This cannot be undone.'
+	String deleteBody({required Object open, required Object completed}) => 'The project, ${open} and ${completed} will be deleted for good. This cannot be undone.';
+
+	/// en: 'It is shared: everybody will lose it.'
+	String get deleteShared => 'It is shared: everybody will lose it.';
+
+	/// en: '(one) {{n} open task} (other) {{n} open tasks}'
+	String openTasks({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '${n} open task',
+		other: '${n} open tasks',
+	);
+
+	/// en: '(one) {{n} completed task} (other) {{n} completed tasks}'
+	String completedTasks({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '${n} completed task',
+		other: '${n} completed tasks',
+	);
+
+	/// en: 'Delete'
+	String get deleteConfirm => 'Delete';
 }
 
 // Path: tasks
@@ -845,6 +900,19 @@ extension on Translations {
 			'pairing.insecureUrl' => 'The address must start with https://.',
 			'pairing.emptyCode' => 'Type the pairing code.',
 			'pairing.invalidCode' => 'This code is invalid, expired or already used: ask for another with `nudo device add`, or for a new invitation.',
+			'projects.menu' => 'Project options',
+			'projects.rename' => 'Rename',
+			'projects.delete' => 'Delete',
+			'projects.renameTitle' => 'Rename project',
+			'projects.name' => 'Name',
+			'projects.save' => 'Save',
+			'projects.cancel' => 'Cancel',
+			'projects.deleteTitle' => ({required Object name}) => 'Delete ${name}?',
+			'projects.deleteBody' => ({required Object open, required Object completed}) => 'The project, ${open} and ${completed} will be deleted for good. This cannot be undone.',
+			'projects.deleteShared' => 'It is shared: everybody will lose it.',
+			'projects.openTasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} open task', other: '${n} open tasks', ), 
+			'projects.completedTasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} completed task', other: '${n} completed tasks', ), 
+			'projects.deleteConfirm' => 'Delete',
 			'tasks.placeholder' => 'Add a task',
 			'tasks.restore' => 'Restore text',
 			'tasks.add' => 'Add',

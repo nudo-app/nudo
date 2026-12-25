@@ -43,6 +43,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$errors$es errors = _Translations$errors$es._(_root);
 	@override late final _Translations$members$es members = _Translations$members$es._(_root);
 	@override late final _Translations$pairing$es pairing = _Translations$pairing$es._(_root);
+	@override late final _Translations$projects$es projects = _Translations$projects$es._(_root);
 	@override late final _Translations$tasks$es tasks = _Translations$tasks$es._(_root);
 	@override late final _Translations$users$es users = _Translations$users$es._(_root);
 	@override late final _Translations$views$es views = _Translations$views$es._(_root);
@@ -173,6 +174,34 @@ class _Translations$pairing$es extends Translations$pairing$en {
 	@override String get insecureUrl => 'La dirección debe empezar por https://.';
 	@override String get emptyCode => 'Escribe el código de vinculación.';
 	@override String get invalidCode => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`, o una invitación nueva.';
+}
+
+// Path: projects
+class _Translations$projects$es extends Translations$projects$en {
+	_Translations$projects$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get menu => 'Opciones del proyecto';
+	@override String get rename => 'Renombrar';
+	@override String get delete => 'Eliminar';
+	@override String get renameTitle => 'Renombrar proyecto';
+	@override String get name => 'Nombre';
+	@override String get save => 'Guardar';
+	@override String get cancel => 'Cancelar';
+	@override String deleteTitle({required Object name}) => '¿Eliminar ${name}?';
+	@override String deleteBody({required Object open, required Object completed}) => 'El proyecto, ${open} y ${completed} se eliminarán para siempre. No se puede deshacer.';
+	@override String get deleteShared => 'Está compartido: todos lo perderán.';
+	@override String openTasks({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} tarea abierta',
+		other: '${n} tareas abiertas',
+	);
+	@override String completedTasks({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} tarea completada',
+		other: '${n} tareas completadas',
+	);
+	@override String get deleteConfirm => 'Eliminar';
 }
 
 // Path: tasks
@@ -458,6 +487,19 @@ extension on TranslationsEs {
 			'pairing.insecureUrl' => 'La dirección debe empezar por https://.',
 			'pairing.emptyCode' => 'Escribe el código de vinculación.',
 			'pairing.invalidCode' => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`, o una invitación nueva.',
+			'projects.menu' => 'Opciones del proyecto',
+			'projects.rename' => 'Renombrar',
+			'projects.delete' => 'Eliminar',
+			'projects.renameTitle' => 'Renombrar proyecto',
+			'projects.name' => 'Nombre',
+			'projects.save' => 'Guardar',
+			'projects.cancel' => 'Cancelar',
+			'projects.deleteTitle' => ({required Object name}) => '¿Eliminar ${name}?',
+			'projects.deleteBody' => ({required Object open, required Object completed}) => 'El proyecto, ${open} y ${completed} se eliminarán para siempre. No se puede deshacer.',
+			'projects.deleteShared' => 'Está compartido: todos lo perderán.',
+			'projects.openTasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} tarea abierta', other: '${n} tareas abiertas', ), 
+			'projects.completedTasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} tarea completada', other: '${n} tareas completadas', ), 
+			'projects.deleteConfirm' => 'Eliminar',
 			'tasks.placeholder' => 'Añadir una tarea',
 			'tasks.restore' => 'Recuperar texto',
 			'tasks.add' => 'Añadir',
