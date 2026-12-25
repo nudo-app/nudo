@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/app.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
+import 'package:nudo/presentation/features/tasks/detail/notes_drafts.dart';
 import 'package:nudo/services/link_opener.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
@@ -14,8 +15,11 @@ import 'package:patrol_finders/patrol_finders.dart';
 import '../../../../support/app_harness.dart';
 import '../../../../support/fakes.dart';
 
+/// Stands for the server's hash: what matters is that it follows the notes.
+String hashOf(String notes) => 'hash of $notes';
+
 Task withNotes(String notes, {String title = 'Buy milk'}) =>
-    aTask('t1', project: 'inbox', title: title).copyWith(notesMd: notes);
+    aTask('t1', project: 'inbox', title: title).copyWith(notesMd: notes, notesHash: hashOf(notes));
 
 NudoApiException failure(ErrorBody body) => NudoApiException(
   requestOptions: RequestOptions(path: '/'),
@@ -44,7 +48,10 @@ void main() {
       ],
     );
     when(() => harness.api.task(any())).thenAnswer((_) async => withNotes(stored));
-    when(() => harness.api.editTask(any(), any())).thenAnswer((_) async => aTask('t1'));
+    when(() => harness.api.editTask(any(), any())).thenAnswer((call) async {
+      final patch = call.positionalArguments[1] as TaskPatch;
+      return withNotes(patch.notesMd ?? stored);
+    });
     return harness;
   }
 
@@ -305,5 +312,202 @@ void main() {
 
     expect(find.byKey(title), findsNothing);
     expect($('This task no longer exists'), findsOneWidget);
+  });
+
+  /// The server has [theirs] now, and refuses a patch whose condition is on other notes.
+  void changeOnServer(AppHarness harness, String theirs) {
+    when(() => harness.api.task(any())).thenAnswer((_) async => withNotes(theirs));
+    when(() => harness.api.editTask(any(), any())).thenAnswer((call) async {
+      final patch = call.positionalArguments[1] as TaskPatch;
+      if (patch.ifNotesHash != hashOf(theirs)) {
+        throw failure(const ErrorBody(error: 'notes changed', code: 'notes_changed'));
+      }
+      return withNotes(patch.notesMd!);
+    });
+  }
+
+  List<TaskPatch> sentPatches(AppHarness harness) =>
+      verify(() => harness.api.editTask('t1', captureAny())).captured.cast<TaskPatch>();
+
+  Future<void> writeNotes(PatrolTester $, String text) async {
+    await $(const Key('notes-edit')).tap();
+    await type($, notes, text);
+  }
+
+  Future<void> done(PatrolTester $) async {
+    await $(const Key('notes-done')).tap();
+    await $.pumpAndSettle();
+  }
+
+  Future<void> reload(PatrolTester $) async {
+    await container($).read(tasksSnapshotProvider.notifier).reloadTasks();
+    await $.pumpAndSettle();
+  }
+
+  Future<void> leaveAndComeBack(PatrolTester $) async {
+    await $(BackButton).tap();
+    await $.pumpAndSettle();
+    await $('Buy milk').tap();
+    await $.pumpAndSettle();
+  }
+
+  for (final reloaded in [false, true]) {
+    final name = reloaded ? 'with a reload during the edit' : 'without a reload';
+    patrolWidgetTest('notes changed elsewhere are not overwritten, $name', ($) async {
+      final harness = setup();
+      await open($, harness);
+      clearInteractions(harness.api);
+
+      await writeNotes($, 'Mine');
+      changeOnServer(harness, 'Theirs');
+      if (reloaded) await reload($);
+      await done($);
+
+      final patch = sentPatches(harness).single;
+      expect(patch.notesMd, 'Mine');
+      expect(patch.ifNotesHash, hashOf('Some **notes**'));
+      expect(field($, notes).controller!.text, 'Mine');
+      expect(find.byKey(const Key('notes-conflict')), findsOneWidget);
+      expect(find.text('Theirs', findRichText: true), findsOneWidget);
+      expect(find.byKey(const Key('notes-done')), findsNothing);
+    });
+  }
+
+  patrolWidgetTest('losing the focus during a conflict does not save', ($) async {
+    final harness = setup();
+    await open($, harness);
+    await writeNotes($, 'Mine');
+    changeOnServer(harness, 'Theirs');
+    await done($);
+    clearInteractions(harness.api);
+
+    await $(const Key('task-notes')).tap();
+    await type($, notes, 'Mine, merged');
+    await leaveField($);
+
+    verifyNever(() => harness.api.editTask(any(), any()));
+    expect(field($, notes).controller!.text, 'Mine, merged');
+  });
+
+  patrolWidgetTest('"Save mine" sends the hash of the notes shown', ($) async {
+    final harness = setup();
+    await open($, harness);
+    await writeNotes($, 'Mine');
+    changeOnServer(harness, 'Theirs');
+    await done($);
+    clearInteractions(harness.api);
+
+    await $(const Key('notes-keep-mine')).tap();
+    await $.pumpAndSettle();
+
+    final patch = sentPatches(harness).single;
+    expect(patch.notesMd, 'Mine');
+    expect(patch.ifNotesHash, hashOf('Theirs'));
+    expect(find.byKey(const Key('notes-conflict')), findsNothing);
+    expect(find.byKey(const Key('task-notes')), findsNothing);
+  });
+
+  patrolWidgetTest('"Use the server\'s" sends nothing and closes the edit', ($) async {
+    final harness = setup();
+    await open($, harness);
+    await writeNotes($, 'Mine');
+    changeOnServer(harness, 'Theirs');
+    await done($);
+    clearInteractions(harness.api);
+
+    await $(const Key('notes-use-theirs')).tap();
+    await $.pumpAndSettle();
+
+    verifyNever(() => harness.api.editTask(any(), any()));
+    expect(find.byKey(const Key('task-notes')), findsNothing);
+    expect(find.text('Theirs', findRichText: true), findsOneWidget);
+
+    await leaveAndComeBack($);
+    expect(find.byKey(const Key('task-notes')), findsNothing);
+  });
+
+  patrolWidgetTest('leaving with a conflict and coming back recovers the text', ($) async {
+    final harness = setup();
+    await open($, harness);
+    await writeNotes($, 'Mine');
+    changeOnServer(harness, 'Theirs');
+
+    // The save ends once the page is closed.
+    await leaveAndComeBack($);
+
+    expect(field($, notes).controller!.text, 'Mine');
+    expect(find.byKey(const Key('notes-conflict')), findsOneWidget);
+    expect(find.text('Theirs', findRichText: true), findsOneWidget);
+  });
+
+  patrolWidgetTest('a save that fails after the page is closed keeps the text', ($) async {
+    final harness = setup();
+    await open($, harness);
+    final answer = Completer<Task>();
+    when(() => harness.api.editTask(any(), any())).thenAnswer((_) => answer.future);
+    await writeNotes($, 'Mine');
+
+    await leaveAndComeBack($);
+    // On its way: shown, and not editable until it ends.
+    expect(find.text('Mine', findRichText: true), findsOneWidget);
+    expect(find.byKey(const Key('task-notes')), findsNothing);
+
+    answer.completeError(failure(const ErrorBody(error: 'server broke', code: 'internal')));
+    await $.pumpAndSettle();
+
+    expect(field($, notes).controller!.text, 'Mine');
+    expect($('server broke'), findsOneWidget);
+  });
+
+  patrolWidgetTest('a failed save keeps the text, and "Done" retries', ($) async {
+    final harness = setup();
+    await open($, harness);
+    when(() => harness.api.editTask(any(), any()))
+        .thenThrow(failure(const ErrorBody(error: 'server broke', code: 'internal')));
+    await writeNotes($, 'Mine');
+    await done($);
+
+    expect($('server broke'), findsOneWidget);
+    expect(field($, notes).controller!.text, 'Mine');
+    expect(find.byKey(const Key('notes-conflict')), findsNothing);
+
+    clearInteractions(harness.api);
+    when(() => harness.api.editTask(any(), any())).thenAnswer((_) async => withNotes('Mine'));
+    await done($);
+
+    expect(sentPatches(harness).single.ifNotesHash, hashOf('Some **notes**'));
+    expect(find.byKey(const Key('task-notes')), findsNothing);
+    expect(find.text('Mine', findRichText: true), findsOneWidget);
+  });
+
+  patrolWidgetTest('a second save uses the hash the first one answered with', ($) async {
+    final harness = setup();
+    await open($, harness);
+    clearInteractions(harness.api);
+
+    // The task read again still has the old notes.
+    await writeNotes($, 'First');
+    await done($);
+    await writeNotes($, 'Second');
+    await done($);
+
+    expect(sentPatches(harness).map((patch) => patch.ifNotesHash), [
+      hashOf('Some **notes**'),
+      hashOf('First'),
+    ]);
+  });
+
+  patrolWidgetTest('deleting the task leaves no draft', ($) async {
+    final harness = setup();
+    when(() => harness.api.deleteTask(any())).thenAnswer((_) async {});
+    await open($, harness);
+    await writeNotes($, 'Mine');
+    changeOnServer(harness, 'Theirs');
+    await done($);
+
+    await $(const Key('task-delete')).tap();
+    await $.pumpAndSettle();
+
+    expect(container($).read(notesDraftsProvider), isEmpty);
   });
 }

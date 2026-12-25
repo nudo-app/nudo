@@ -17,8 +17,9 @@ part of 'task_writer.dart';
 /// [pendingWritesProvider] while the request is on its way, applies nothing from the response
 /// and, once the server has accepted it, reloads the snapshot with `reloadTasks()`. A failure
 /// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing, except
-/// when the server says the task does not exist (another session deleted it): then the
-/// snapshot is reloaded so that the view stops showing it, and the failure is still thrown.
+/// when the server says that what the app has is out of date (another session deleted the task,
+/// or changed the notes being saved): then the snapshot is reloaded so that the view shows
+/// what there is, and the failure is still thrown.
 
 @ProviderFor(TaskWriter)
 final taskWriterProvider = TaskWriterProvider._();
@@ -32,8 +33,9 @@ final taskWriterProvider = TaskWriterProvider._();
 /// [pendingWritesProvider] while the request is on its way, applies nothing from the response
 /// and, once the server has accepted it, reloads the snapshot with `reloadTasks()`. A failure
 /// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing, except
-/// when the server says the task does not exist (another session deleted it): then the
-/// snapshot is reloaded so that the view stops showing it, and the failure is still thrown.
+/// when the server says that what the app has is out of date (another session deleted the task,
+/// or changed the notes being saved): then the snapshot is reloaded so that the view shows
+/// what there is, and the failure is still thrown.
 final class TaskWriterProvider extends $NotifierProvider<TaskWriter, void> {
   /// The single point through which the app writes tasks. Every write (add and complete today;
   /// edit and delete in the next tasks) is a method here, so that the offline outbox can
@@ -44,8 +46,9 @@ final class TaskWriterProvider extends $NotifierProvider<TaskWriter, void> {
   /// [pendingWritesProvider] while the request is on its way, applies nothing from the response
   /// and, once the server has accepted it, reloads the snapshot with `reloadTasks()`. A failure
   /// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing, except
-  /// when the server says the task does not exist (another session deleted it): then the
-  /// snapshot is reloaded so that the view stops showing it, and the failure is still thrown.
+  /// when the server says that what the app has is out of date (another session deleted the task,
+  /// or changed the notes being saved): then the snapshot is reloaded so that the view shows
+  /// what there is, and the failure is still thrown.
   TaskWriterProvider._()
     : super(
         from: null,
@@ -70,7 +73,7 @@ final class TaskWriterProvider extends $NotifierProvider<TaskWriter, void> {
   }
 }
 
-String _$taskWriterHash() => r'b0b53794dba9826af3679bfb7f3b5fc1a13027fc';
+String _$taskWriterHash() => r'900cda27767746e69987aa5ca3445d86ba89a3e9';
 
 /// The single point through which the app writes tasks. Every write (add and complete today;
 /// edit and delete in the next tasks) is a method here, so that the offline outbox can
@@ -81,8 +84,9 @@ String _$taskWriterHash() => r'b0b53794dba9826af3679bfb7f3b5fc1a13027fc';
 /// [pendingWritesProvider] while the request is on its way, applies nothing from the response
 /// and, once the server has accepted it, reloads the snapshot with `reloadTasks()`. A failure
 /// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing, except
-/// when the server says the task does not exist (another session deleted it): then the
-/// snapshot is reloaded so that the view stops showing it, and the failure is still thrown.
+/// when the server says that what the app has is out of date (another session deleted the task,
+/// or changed the notes being saved): then the snapshot is reloaded so that the view shows
+/// what there is, and the failure is still thrown.
 
 abstract class _$TaskWriter extends $Notifier<void> {
   void build();

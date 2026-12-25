@@ -11,6 +11,9 @@ const apiVersionClientIds = 3;
 /// Changing the key of a project (ADR 0071).
 const apiVersionRekey = 4;
 
+/// `TaskPatch.ifNotesHash`: a change of notes refused if they are not the ones read (ADR 0115).
+const apiVersionNotesPrecondition = 14;
+
 /// `GET /me`, `GET /users` and `POST /users/invitations`.
 const apiVersionUsers = 21;
 

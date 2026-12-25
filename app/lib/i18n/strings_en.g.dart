@@ -115,6 +115,9 @@ class Translations$errors$en {
 	/// en: 'The request is too large for the server (the limit is 1 MiB)'
 	String get payloadTooLarge => 'The request is too large for the server (the limit is 1 MiB)';
 
+	/// en: 'The notes changed elsewhere while you were editing. What you wrote is kept in the task'
+	String get notesChanged => 'The notes changed elsewhere while you were editing. What you wrote is kept in the task';
+
 	/// en: ''{path}' is not inside a git repo or an initialized project'
 	String noProject({required Object path}) => '\'${path}\' is not inside a git repo or an initialized project';
 
@@ -363,6 +366,18 @@ class Translations$tasks$en {
 	/// en: 'Done'
 	String get doneEditing => 'Done';
 
+	/// en: 'These notes changed elsewhere while you were editing. Which ones do you want to keep?'
+	String get notesConflict => 'These notes changed elsewhere while you were editing. Which ones do you want to keep?';
+
+	/// en: 'Save mine'
+	String get notesKeepMine => 'Save mine';
+
+	/// en: 'Use the server's'
+	String get notesUseTheirs => 'Use the server\'s';
+
+	/// en: 'On the server now'
+	String get notesOnServer => 'On the server now';
+
 	/// en: 'This task no longer exists'
 	String get gone => 'This task no longer exists';
 
@@ -583,6 +598,7 @@ extension on Translations {
 			'errors.invalidCode' => 'This pairing code is not valid: it may be wrong, expired or already used',
 			'errors.authDisabled' => 'This server requires no session, so it has no devices to pair or list',
 			'errors.payloadTooLarge' => 'The request is too large for the server (the limit is 1 MiB)',
+			'errors.notesChanged' => 'The notes changed elsewhere while you were editing. What you wrote is kept in the task',
 			'errors.noProject' => ({required Object path}) => '\'${path}\' is not inside a git repo or an initialized project',
 			'errors.notFound' => ({required Object what}) => 'Not found: ${what}',
 			'errors.notFoundTask' => ({required Object reference}) => 'Task not found: ${reference}',
@@ -668,6 +684,10 @@ extension on Translations {
 			'tasks.notesPlaceholder' => 'Add notes',
 			'tasks.editNotes' => 'Edit notes',
 			'tasks.doneEditing' => 'Done',
+			'tasks.notesConflict' => 'These notes changed elsewhere while you were editing. Which ones do you want to keep?',
+			'tasks.notesKeepMine' => 'Save mine',
+			'tasks.notesUseTheirs' => 'Use the server\'s',
+			'tasks.notesOnServer' => 'On the server now',
 			'tasks.gone' => 'This task no longer exists',
 			'tasks.due' => 'Due',
 			'tasks.dueSheet' => 'Due date',

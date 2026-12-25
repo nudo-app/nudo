@@ -17,8 +17,9 @@ part 'task_writer.g.dart';
 /// [pendingWritesProvider] while the request is on its way, applies nothing from the response
 /// and, once the server has accepted it, reloads the snapshot with `reloadTasks()`. A failure
 /// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing, except
-/// when the server says the task does not exist (another session deleted it): then the
-/// snapshot is reloaded so that the view stops showing it, and the failure is still thrown.
+/// when the server says that what the app has is out of date (another session deleted the task,
+/// or changed the notes being saved): then the snapshot is reloaded so that the view shows
+/// what there is, and the failure is still thrown.
 @Riverpod(keepAlive: true)
 class TaskWriter extends _$TaskWriter {
   @override
@@ -43,8 +44,9 @@ class TaskWriter extends _$TaskWriter {
   Future<void> uncomplete(TaskId id) => _write(id, (api) => api.uncomplete(id));
 
   /// Applies [patch] to the task [id]. The patch carries only what changes; the server
-  /// leaves every other field as it is, so the last writer of a field wins.
-  Future<void> edit(TaskId id, TaskPatch patch) =>
+  /// leaves every other field as it is, so the last writer of a field wins, unless the patch
+  /// sets a condition (`ifNotesHash`). Returns the task as the server left it.
+  Future<Task> edit(TaskId id, TaskPatch patch) =>
       _write(id, (api) => api.editTask(id.value, patch));
 
   /// Moves the task [id] to the trash; the server deletes its subtasks with it (ADR 0025).
@@ -64,14 +66,16 @@ class TaskWriter extends _$TaskWriter {
   }
 
   /// Runs [request] for the task [id]: marks it pending, and reloads when the request
-  /// succeeds (or fails with `not_found`). The writes use this.
-  Future<void> _write(TaskId id, Future<Object?> Function(NudoApi api) request) async {
+  /// succeeds (or fails with `not_found` or `notes_changed`). The writes use this.
+  Future<T> _write<T>(TaskId id, Future<T> Function(NudoApi api) request) async {
     final pending = ref.read(pendingWritesProvider.notifier);
     pending.begin(id);
+    final T result;
     try {
-      await request(ref.read(nudoClientProvider).api);
+      result = await request(ref.read(nudoClientProvider).api);
     } on NudoApiException catch (error) {
-      if (ErrorCode.parse(error.body?.code) == ErrorCode.notFound) {
+      final code = ErrorCode.parse(error.body?.code);
+      if (code == ErrorCode.notFound || code == ErrorCode.notesChanged) {
         await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
       }
       rethrow;
@@ -79,5 +83,6 @@ class TaskWriter extends _$TaskWriter {
       pending.end(id);
     }
     await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
+    return result;
   }
 }

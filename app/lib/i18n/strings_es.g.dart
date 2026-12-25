@@ -80,6 +80,7 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override String get invalidCode => 'Este código de emparejamiento no es válido: puede ser incorrecto, haber caducado o estar ya usado';
 	@override String get authDisabled => 'Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar';
 	@override String get payloadTooLarge => 'La petición es demasiado grande para el servidor (el límite es 1 MiB)';
+	@override String get notesChanged => 'Las notas cambiaron en otro sitio mientras las editabas. Lo que escribiste sigue en la tarea';
 	@override String noProject({required Object path}) => '\'${path}\' no está dentro de un repositorio git ni de un proyecto inicializado';
 	@override String notFound({required Object what}) => 'No encontrado: ${what}';
 	@override String notFoundTask({required Object reference}) => 'Tarea no encontrada: ${reference}';
@@ -181,6 +182,10 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get notesPlaceholder => 'Añadir notas';
 	@override String get editNotes => 'Editar notas';
 	@override String get doneEditing => 'Hecho';
+	@override String get notesConflict => 'Estas notas cambiaron en otro sitio mientras las editabas. ¿Cuáles quieres conservar?';
+	@override String get notesKeepMine => 'Guardar las mías';
+	@override String get notesUseTheirs => 'Usar las del servidor';
+	@override String get notesOnServer => 'Ahora en el servidor';
 	@override String get gone => 'Esta tarea ya no existe';
 	@override String get due => 'Vence';
 	@override String get dueSheet => 'Fecha de vencimiento';
@@ -290,6 +295,7 @@ extension on TranslationsEs {
 			'errors.invalidCode' => 'Este código de emparejamiento no es válido: puede ser incorrecto, haber caducado o estar ya usado',
 			'errors.authDisabled' => 'Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar',
 			'errors.payloadTooLarge' => 'La petición es demasiado grande para el servidor (el límite es 1 MiB)',
+			'errors.notesChanged' => 'Las notas cambiaron en otro sitio mientras las editabas. Lo que escribiste sigue en la tarea',
 			'errors.noProject' => ({required Object path}) => '\'${path}\' no está dentro de un repositorio git ni de un proyecto inicializado',
 			'errors.notFound' => ({required Object what}) => 'No encontrado: ${what}',
 			'errors.notFoundTask' => ({required Object reference}) => 'Tarea no encontrada: ${reference}',
@@ -375,6 +381,10 @@ extension on TranslationsEs {
 			'tasks.notesPlaceholder' => 'Añadir notas',
 			'tasks.editNotes' => 'Editar notas',
 			'tasks.doneEditing' => 'Hecho',
+			'tasks.notesConflict' => 'Estas notas cambiaron en otro sitio mientras las editabas. ¿Cuáles quieres conservar?',
+			'tasks.notesKeepMine' => 'Guardar las mías',
+			'tasks.notesUseTheirs' => 'Usar las del servidor',
+			'tasks.notesOnServer' => 'Ahora en el servidor',
 			'tasks.gone' => 'Esta tarea ya no existe',
 			'tasks.due' => 'Vence',
 			'tasks.dueSheet' => 'Fecha de vencimiento',

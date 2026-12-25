@@ -32,22 +32,30 @@ class TaskDetailController extends _$TaskDetailController {
   /// focus (the page closing does it) belong to a task that is going away, and are dropped.
   bool deleting = false;
 
-  /// Saves the fields that differ from the task: the patch carries only those. A title that
-  /// is empty once trimmed is not saved. Returns false if the edit was discarded because the
-  /// task is being deleted, so the caller can show what the task has. Throws what the write
-  /// throws (for `errorMessage`).
-  Future<bool> save({String? title, String? notes}) async {
+  /// Saves [title] if it differs from the task's and is not empty once trimmed. Returns false
+  /// if the edit was discarded because the task is being deleted, so the caller can show what
+  /// the task has. Throws what the write throws (for `errorMessage`).
+  Future<bool> save({required String title}) async {
     final task = state.value;
     if (deleting) return false;
-    if (task == null) return true;
-    final newTitle = title?.trim();
-    final patch = TaskPatch(
-      title: newTitle != null && newTitle.isNotEmpty && newTitle != task.title ? newTitle : null,
-      notesMd: notes != null && notes != task.notesMd ? notes : null,
-    );
-    if (patch.title == null && patch.notesMd == null) return true;
-    await ref.read(taskWriterProvider.notifier).edit(id, patch);
+    final newTitle = title.trim();
+    if (task == null || newTitle.isEmpty || newTitle == task.title) return true;
+    await ref.read(taskWriterProvider.notifier).edit(id, TaskPatch(title: newTitle));
     return true;
+  }
+
+  /// Saves [notes], written over the notes whose hash is [base]: the server refuses them
+  /// with `notes_changed` if it has other notes by now (see [isNotesConflict]). Returns the
+  /// task with the saved notes, or `null` if the edit was discarded because the task is being
+  /// deleted. Sends nothing if the task already has that text, unless it is being read again,
+  /// when what it has may be old. Throws what the write throws.
+  Future<Task?> saveNotes(String notes, {required String base}) async {
+    final task = state.value;
+    if (deleting) return null;
+    if (task != null && !state.isLoading && task.notesMd == notes) return task;
+    return ref
+        .read(taskWriterProvider.notifier)
+        .edit(id, TaskPatch(notesMd: notes, ifNotesHash: base));
   }
 
   /// Saves [change] of the due date or time, unless it changes nothing from [date] and [time],
@@ -69,3 +77,7 @@ class TaskDetailController extends _$TaskDetailController {
 /// Whether [error] says that the task does not exist (another session deleted it).
 bool isTaskGone(Object error) =>
     error is NudoApiException && ErrorCode.parse(error.body?.code) == ErrorCode.notFound;
+
+/// Whether [error] says that the notes are not the ones the edit started from.
+bool isNotesConflict(Object error) =>
+    error is NudoApiException && ErrorCode.parse(error.body?.code) == ErrorCode.notesChanged;

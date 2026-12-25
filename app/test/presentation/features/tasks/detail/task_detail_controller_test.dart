@@ -41,32 +41,54 @@ void main() {
     return container;
   }
 
-  Future<TaskPatch> saved(ProviderContainer c, {String? title, String? notes}) async {
-    await c.read(taskDetailControllerProvider(_id).notifier).save(title: title, notes: notes);
+  TaskDetailController controller(ProviderContainer c) =>
+      c.read(taskDetailControllerProvider(_id).notifier);
+
+  TaskPatch sent() {
     final patch = verify(() => api.editTask('t1', captureAny())).captured.single as TaskPatch;
     clearInteractions(api);
     return patch;
   }
 
-  test('the patch carries only the changed fields', () async {
+  test('each patch carries only its field, and the notes their condition', () async {
     final c = await container();
 
-    final both = await saved(c, title: 'Buy oat milk', notes: 'Notes');
-    expect(both.title, 'Buy oat milk');
-    expect(both.notesMd, isNull);
-    expect(both.toJson().keys, unorderedEquals(['title', 'add_labels', 'remove_labels']));
+    await controller(c).save(title: 'Buy oat milk');
+    final title = sent();
+    expect(title.title, 'Buy oat milk');
+    expect(title.toJson().keys, unorderedEquals(['title', 'add_labels', 'remove_labels']));
 
-    final notes = await saved(c, title: 'Buy milk', notes: 'New notes');
+    await controller(c).saveNotes('New notes', base: 'read');
+    final notes = sent();
     expect(notes.title, isNull);
     expect(notes.notesMd, 'New notes');
+    expect(notes.ifNotesHash, 'read');
   });
 
   test('a title that is empty or unchanged after trimming is not sent', () async {
     final c = await container();
 
-    await c.read(taskDetailControllerProvider(_id).notifier).save(title: '  ', notes: 'Notes');
-    await c.read(taskDetailControllerProvider(_id).notifier).save(title: ' Buy milk ');
+    await controller(c).save(title: '  ');
+    await controller(c).save(title: ' Buy milk ');
 
+    verifyNever(() => api.editTask(any(), any()));
+  });
+
+  test('notes the task already has are not sent', () async {
+    final c = await container();
+
+    final task = await controller(c).saveNotes('Notes', base: 'older');
+
+    expect(task?.notesMd, 'Notes');
+    verifyNever(() => api.editTask(any(), any()));
+  });
+
+  test('notes of a task being deleted are discarded', () async {
+    final c = await container();
+
+    controller(c).deleting = true;
+
+    expect(await controller(c).saveNotes('New notes', base: 'read'), isNull);
     verifyNever(() => api.editTask(any(), any()));
   });
 

@@ -63,7 +63,7 @@ void main() {
       final state = await pair(container);
 
       expect(state, isA<PairIdle>());
-      verify(() => client.requireApiVersion(3)).called(1);
+      verify(() => client.requireApiVersion(14)).called(1);
       final request = verify(() => api.pair(captureAny())).captured.single as PairRequest;
       expect(request.code, 'ABCDEFGH');
       expect(settings.single.baseUrl, 'https://nudo.example');

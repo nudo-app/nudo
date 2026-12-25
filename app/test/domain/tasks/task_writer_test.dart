@@ -47,6 +47,8 @@ class _Setup {
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(const TaskPatch()));
+
   const draft = NewTask(projectId: ProjectId('p1'), title: 'Buy milk');
 
   test('adds with a new UUID v7 as id, whatever the draft held', () async {
@@ -85,6 +87,39 @@ void main() {
 
     verifyNever(() => setup.api.tasks(any()));
     expect(container.read(pendingWritesProvider), isEmpty);
+  });
+
+  test('notes that changed on the server reload the snapshot and are still thrown', () async {
+    final setup = _Setup();
+    final container = await setup.container();
+    final failure = apiFailure(
+      NudoApiExceptionKind.invalid,
+      body: const ErrorBody(error: 'notes changed', code: 'notes_changed'),
+    );
+    when(() => setup.api.editTask(any(), any())).thenAnswer((_) async => throw failure);
+
+    await expectLater(
+      container
+          .read(taskWriterProvider.notifier)
+          .edit(const TaskId('t1'), const TaskPatch(notesMd: 'Mine', ifNotesHash: 'old')),
+      throwsA(failure),
+    );
+
+    verify(() => setup.api.tasks(any())).called(1);
+    expect(container.read(pendingWritesProvider), isEmpty);
+  });
+
+  test('an edit returns the task the server answers with', () async {
+    final setup = _Setup();
+    final container = await setup.container();
+    final answer = aTask('t1', title: 'Saved');
+    when(() => setup.api.editTask(any(), any())).thenAnswer((_) async => answer);
+
+    final task = await container
+        .read(taskWriterProvider.notifier)
+        .edit(const TaskId('t1'), const TaskPatch(title: 'Saved'));
+
+    expect(task, answer);
   });
 
   test('the id is pending while the request is on its way', () async {
