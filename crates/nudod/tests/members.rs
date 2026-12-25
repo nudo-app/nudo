@@ -741,3 +741,26 @@ async fn a_member_removed_during_a_replay_gets_nothing_more_of_it() {
     assert_eq!(again.next().await.name, "resync");
     again.silent().await;
 }
+
+#[tokio::test]
+async fn the_past_notes_of_a_task_stay_with_whoever_reached_them() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let private = w.private_project().await;
+    let task = w.task_in(&private, "a task").await;
+    w.patch(&task, json!({ "notes_md": "a secret" })).await;
+    w.patch(&task, json!({ "notes_md": "clean" })).await;
+    w.patch(&task, json!({ "project_id": w.project })).await;
+    w.patch(&task, json!({ "notes_md": "shared" })).await;
+
+    let uri = format!("/tasks/{task}/notes/history");
+    let history = async |token| {
+        let (status, versions) = w.send("GET", &uri, token, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let versions = versions.as_array().unwrap().clone();
+        let notes: Vec<_> = versions.iter().map(|v| v["notes_md"].clone()).collect();
+        notes
+    };
+    assert_eq!(history(TOKEN_A).await, ["clean", "a secret"]);
+    assert_eq!(history(TOKEN_B).await, ["clean"]);
+}

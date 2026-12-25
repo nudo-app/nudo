@@ -77,7 +77,7 @@ pub(crate) async fn notes_history(
 ) -> ApiResult<Json<Vec<NotesVersion>>> {
     let store = state.store().await;
     let id = task_id(&store, actor, &reference)?;
-    Ok(Json(store.notes_history(id)?))
+    Ok(Json(store.notes_history_for(actor, id)?))
 }
 
 pub(crate) async fn update_task(

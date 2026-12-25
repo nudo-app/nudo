@@ -5,7 +5,9 @@ use std::borrow::Cow;
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, params};
+use uuid::Uuid;
 
+use super::access::accessible_sql;
 use super::{Store, check_text, clean_author};
 use crate::model::{MAX_NOTES_CHARS, NotesVersion, Task, TaskId, notes_hash};
 use crate::text::{forbidden_in_notes, normalize_line_breaks};
@@ -77,9 +79,10 @@ pub(super) fn record_replaced_notes(
         |row| row.get(0),
     )?;
     tx.execute(
-        "INSERT INTO task_notes_versions (task_id, seq, notes_md, replaced_at, replaced_by)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![task.id, seq, task.notes_md, now, author],
+        "INSERT INTO task_notes_versions
+             (task_id, seq, notes_md, replaced_at, replaced_by, project_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![task.id, seq, task.notes_md, now, author, task.project_id],
     )?;
     tx.execute(
         "DELETE FROM task_notes_versions WHERE task_id = ?1 AND seq <= ?2",
@@ -97,16 +100,26 @@ impl Store {
     /// The versions of the notes of a task that is not deleted, newest first.
     pub fn notes_history(&self, task: TaskId) -> Result<Vec<NotesVersion>> {
         self.live_task(task)?;
-        versions(&self.conn, task)
+        versions(&self.conn, task, None)
+    }
+
+    /// Like [`Self::notes_history`], without the versions from when the task was in a project
+    /// that `user` does not reach: moving it to a shared project does not share its past.
+    pub fn notes_history_for(&self, user: Uuid, task: TaskId) -> Result<Vec<NotesVersion>> {
+        self.live_task(task)?;
+        versions(&self.conn, task, Some(user))
     }
 }
 
-fn versions(conn: &Connection, task: TaskId) -> Result<Vec<NotesVersion>> {
-    let mut statement = conn.prepare(
+fn versions(conn: &Connection, task: TaskId, viewer: Option<Uuid>) -> Result<Vec<NotesVersion>> {
+    let mut statement = conn.prepare(&format!(
         "SELECT seq, notes_md, replaced_at, replaced_by FROM task_notes_versions
-         WHERE task_id = ?1 ORDER BY seq DESC",
-    )?;
-    let rows = statement.query_map([task], |row| {
+         WHERE task_id = ?1 AND (?2 IS NULL OR project_id IN {})
+         ORDER BY seq DESC",
+        accessible_sql(2)
+    ))?;
+    let viewer = viewer.map(|user| user.to_string());
+    let rows = statement.query_map(params![task, viewer], |row| {
         Ok(NotesVersion {
             seq: row.get(0)?,
             notes_md: row.get(1)?,
