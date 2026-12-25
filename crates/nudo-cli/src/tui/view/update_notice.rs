@@ -1,40 +1,59 @@
-//! The notices on the right of the header: the server's API level and a newer version of
-//! nudo (ADR 0161). They take whatever room is left, so they never decide the layout.
+//! The notices on the right of the header: the server's API level, the pending invitations
+//! and a newer version of nudo (ADR 0161). They take whatever room is left, so they never
+//! decide the layout.
 
 use ratatui::style::Style;
 use ratatui::text::Span;
 
+use crate::tui::app::frame_map::HeaderButton;
 use crate::tui::shared::theme::Theme;
 use crate::tui::shared::update::{Notice, NoticeKind};
 use crate::tui::view::icons;
 
-/// The notices of the header, each a span that opens the versions dialog.
+/// The notices of the header, each a span with what a click on it does.
 pub(super) struct News {
-    pieces: Vec<Span<'static>>,
+    pieces: Vec<(Span<'static>, HeaderButton)>,
 }
 
 impl News {
-    /// The server's `warning`, if any, then the notice of a newer version, if any.
+    /// The server's `warning`, if any, then how many `invitations` are pending, if any, then
+    /// the notice of a newer version, if any.
     pub(super) fn new(
         warning: Option<Span<'static>>,
+        invitations: usize,
         update: Option<&Notice>,
         icons: bool,
         theme: Theme,
     ) -> Self {
-        let mut pieces: Vec<Span<'static>> = warning.into_iter().collect();
-        pieces.extend(update.map(|notice| notice_span(notice, icons, theme)));
+        let mut pieces: Vec<_> = warning
+            .map(|span| (span, HeaderButton::Versions))
+            .into_iter()
+            .collect();
+        if invitations > 0 {
+            let mark = if icons { icons::INVITATION } else { "✉" };
+            let text = format!("{mark} {invitations} ");
+            let span = Span::styled(text, Style::new().fg(theme.accent()));
+            pieces.push((span, HeaderButton::Invitations));
+        }
+        pieces.extend(
+            update.map(|notice| (notice_span(notice, icons, theme), HeaderButton::Versions)),
+        );
         Self { pieces }
     }
 
     /// What fits of the notices, in order, when `taken` columns of `width` are already
     /// used: each is taken if it still fits, and none that does not.
     /// Takes them: a second call gives nothing.
-    pub(super) fn take_fitting(&mut self, taken: usize, width: usize) -> Vec<Span<'static>> {
+    pub(super) fn take_fitting(
+        &mut self,
+        taken: usize,
+        width: usize,
+    ) -> Vec<(Span<'static>, HeaderButton)> {
         let mut used = taken;
         let mut fitting = Vec::new();
         for piece in std::mem::take(&mut self.pieces) {
-            if used + piece.width() <= width {
-                used += piece.width();
+            if used + piece.0.width() <= width {
+                used += piece.0.width();
                 fitting.push(piece);
             }
         }
@@ -71,8 +90,8 @@ mod tests {
         }
     }
 
-    fn texts(spans: &[Span<'static>]) -> Vec<String> {
-        spans.iter().map(|s| s.content.to_string()).collect()
+    fn texts(spans: &[(Span<'static>, HeaderButton)]) -> Vec<String> {
+        spans.iter().map(|(s, _)| s.content.to_string()).collect()
     }
 
     fn no_text() -> Vec<String> {
@@ -81,7 +100,7 @@ mod tests {
 
     fn news(warning: Option<&str>) -> News {
         let warning = warning.map(|text| Span::raw(text.to_owned()));
-        News::new(warning, Some(&notice()), false, Theme::default())
+        News::new(warning, 0, Some(&notice()), false, Theme::default())
     }
 
     #[test]
@@ -116,11 +135,12 @@ mod tests {
             kind: NoticeKind::Installed,
             ..notice()
         };
-        let mut plain = News::new(None, Some(&installed), false, Theme::default());
+        let mut plain = News::new(None, 0, Some(&installed), false, Theme::default());
         assert_eq!(texts(&plain.take_fitting(0, 200)), ["↻ v0.3.0 "]);
-        let mut icons = News::new(None, Some(&installed), true, Theme::default());
+        let mut icons = News::new(None, 0, Some(&installed), true, Theme::default());
         assert!(
             icons.take_fitting(0, 200)[0]
+                .0
                 .content
                 .starts_with(icons::RELAUNCH)
         );
@@ -128,11 +148,33 @@ mod tests {
 
     #[test]
     fn icons_replace_the_arrow() {
-        let with = News::new(None, Some(&notice()), true, Theme::default());
+        let with = News::new(None, 0, Some(&notice()), true, Theme::default());
         let spans = {
             let mut with = with;
             with.take_fitting(0, 200)
         };
-        assert!(spans[0].content.starts_with(icons::UPDATE));
+        assert!(spans[0].0.content.starts_with(icons::UPDATE));
+    }
+
+    #[test]
+    fn invitations_go_between_the_warning_and_the_version_and_open_their_popup() {
+        let warning = Some(Span::raw("⚠ old "));
+        let mut all = News::new(warning, 2, Some(&notice()), false, Theme::default());
+        let spans = all.take_fitting(0, 200);
+        assert_eq!(texts(&spans), ["⚠ old ", "✉ 2 ", "↑ v0.3.0 "]);
+        let buttons: Vec<_> = spans.iter().map(|(_, b)| *b).collect();
+        assert_eq!(
+            buttons,
+            [
+                HeaderButton::Versions,
+                HeaderButton::Invitations,
+                HeaderButton::Versions
+            ]
+        );
+        let mut icons = News::new(None, 1, None, true, Theme::default());
+        let spans = icons.take_fitting(0, 200);
+        assert!(spans[0].0.content.starts_with(icons::INVITATION));
+        let mut narrow = News::new(None, 2, None, false, Theme::default());
+        assert_eq!(texts(&narrow.take_fitting(10, 12)), no_text());
     }
 }

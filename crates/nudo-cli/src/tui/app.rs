@@ -27,6 +27,7 @@
 use std::time::Instant;
 
 use chrono::NaiveDate;
+use nudo_core::api::ProjectInvitation;
 use nudo_core::model::{ProjectId, ProjectSummary, Task, TaskCount, TaskId};
 use ratatui::crossterm::event::KeyEvent;
 
@@ -51,6 +52,7 @@ mod factory;
 mod focus;
 mod folds;
 pub(in crate::tui) mod frame_map;
+mod invitations;
 mod label_filter;
 mod links;
 mod list;
@@ -149,6 +151,8 @@ pub struct App {
     /// The version the binary on disk says it is, when it is not the one running: nudo was
     /// updated while this TUI was open (ADR 0167).
     installed: Option<String>,
+    /// The projects others want to share with this user, as the server last told them.
+    invitations: Vec<ProjectInvitation>,
 }
 
 impl App {
@@ -175,6 +179,7 @@ impl App {
             news_seen: String::new(),
             update: Update::new(String::new(), 0, None),
             installed: None,
+            invitations: Vec::new(),
         }
     }
 

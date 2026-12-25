@@ -10,6 +10,16 @@ use nudo_core::model::{CommentId, LabelId, ProjectId, StageId, Task, TaskId};
 
 use super::undo::Undo;
 
+/// What the user answers to an invitation, with what the popup showed of it: accepting
+/// sends these `keys` and no others.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    pub accept: bool,
+    pub project: ProjectId,
+    pub name: String,
+    pub keys: Vec<String>,
+}
+
 /// What `$VISUAL`/`$EDITOR` opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InEditor {
@@ -75,6 +85,8 @@ pub enum Effect {
     /// Starts nudo again, without updating it, for the binary on disk is already the new one
     /// (ADR 0167). Carried out like [`Effect::Upgrade`].
     Relaunch,
+    /// Accepts or declines an invitation to a project.
+    AnswerInvitation(Answer),
     SetDone {
         id: TaskId,
         done: bool,
@@ -336,7 +348,8 @@ impl Effect {
             | Self::RemoveRemote { .. }
             | Self::SaveBackupDir { .. }
             | Self::RestartLocalServer => false,
-            Self::SetDone { .. }
+            Self::AnswerInvitation(_)
+            | Self::SetDone { .. }
             | Self::SetLabels { .. }
             | Self::SetLabelsMany { .. }
             | Self::EditTask { .. }

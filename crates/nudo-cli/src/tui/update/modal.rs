@@ -40,6 +40,7 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
             versions_key(app, versions, key);
             None
         }
+        Modal::Invitations(popup) => super::invitations::key(app, popup, key),
         Modal::Confirm(confirm) => confirm_key(app, confirm, key),
         Modal::SetUpFactory(question) => factory::set_up_key(app, question, key),
         Modal::SidebarSearch(search) => super::sidebar::search_key(app, search, key),

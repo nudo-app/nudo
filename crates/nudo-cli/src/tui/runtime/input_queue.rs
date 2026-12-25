@@ -8,7 +8,7 @@ use super::worker::Worker;
 use super::write::{self, Unseen};
 use crate::error::Result;
 use crate::tui::app::{self, App, LoadState};
-use crate::tui::shared::effect::{Effect, InEditor};
+use crate::tui::shared::effect::{Answer, Effect, InEditor};
 use crate::tui::shared::msg::Msg;
 use crate::tui::update::update;
 
@@ -44,6 +44,8 @@ struct Waiting {
     msg: Msg,
     /// How many writes had failed when it came.
     failures: u64,
+    /// The answer to an invitation it gave to what was on screen when it came.
+    seen: Option<Answer>,
 }
 
 impl InputQueue {
@@ -88,9 +90,11 @@ impl InputQueue {
         if repeats_toggle(&msg, self.events.is_empty(), worker, app) {
             return;
         }
+        let seen = app.answer_on_screen(&msg);
         self.events.push_back(Waiting {
             msg,
             failures: worker.failures(),
+            seen,
         });
     }
 
@@ -113,10 +117,14 @@ impl InputQueue {
             if self.send_due_reorder(worker, app, &mut edit) {
                 continue;
             }
-            let Some(Waiting { msg, failures }) = self.next_ready(worker, app) else {
+            let Some(waiting) = self.next_ready(worker, app) else {
                 break;
             };
             handled = true;
+            if answers_unseen(&waiting, app) {
+                continue;
+            }
+            let Waiting { msg, failures, .. } = waiting;
             let effect = update(app, msg);
             if app.session().quitting() && worker.failures() > failures {
                 self.unseen = worker.last_failure().map(Unseen::Failed);
@@ -274,6 +282,14 @@ impl InputQueue {
     pub fn waiting(&self) -> usize {
         self.events.len()
     }
+}
+
+/// Whether the message would answer an invitation otherwise than it did when it came: a
+/// reload, or a key before it, changed what the popup has, or closed it. It is dropped, so
+/// that nothing the user did not see is accepted or declined, and the popup stays as it is.
+fn answers_unseen(waiting: &Waiting, app: &App) -> bool {
+    let now = app.answer_now(&waiting.msg);
+    (waiting.seen.is_some() || now.is_some()) && waiting.seen != now
 }
 
 /// Whether the message would write as things are now: a key that may write, or a click

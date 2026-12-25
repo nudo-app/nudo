@@ -116,7 +116,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             .is_failed()
             .then_some(Effect::Reload),
         Quit | Back | ToggleSidebar | Maximize | ToggleIds | Help | WhatsNew | Versions
-        | FocusLeft | FocusRight | FollowLink => {
+        | Invitations | FocusLeft | FocusRight | FollowLink => {
             panel_key(app, action);
             None
         }
@@ -354,6 +354,7 @@ fn panel_key(app: &mut App, action: Action) {
         Action::Help => app.open(Modal::Help(Help::default())),
         Action::WhatsNew => app.open_news(),
         Action::Versions => app.open_versions(),
+        Action::Invitations => app.open_invitations(),
         // A hidden sidebar is on screen while it has the keys, without changing the choice.
         Action::FocusLeft => app.set_focus(Focus::Sidebar),
         Action::FocusRight | Action::FollowLink => {

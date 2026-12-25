@@ -57,8 +57,8 @@ description: "100x60: the help popup over the list"
 |│           • Help                                                                ? | h            │|
 |│           • What's new                                                              w            │|
 |│           • Versions and how to update                                              v            │|
-|│           • Quit                                                                    q            │|
-|╰─────────                                                                                ─────────╯|
-|▄▄▄▄▄▄▄▄▄▄  esc close                                                                     ▄▄▄▄▄▄▄▄▄▄|
-|  ↑↓ ←→ na                                                                                          |
+|│           • Invitations to projects                                                 I            │|
+|╰─────────  • Quit                                                                    q   ─────────╯|
+|▄▄▄▄▄▄▄▄▄▄                                                                                ▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ na  esc close                                                                               |
 |                                                                                                    |

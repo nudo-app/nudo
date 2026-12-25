@@ -53,6 +53,8 @@ pub(in crate::tui) struct HeaderProps<'a> {
     pub server_api: Option<u32>,
     /// A newer version of nudo, when one is known (ADR 0161).
     pub update: Option<Notice>,
+    /// Pending invitations to projects.
+    pub invitations: usize,
     /// The frame of the spinner, while something is on its way.
     pub spinner: Option<usize>,
     pub icons: bool,
@@ -86,17 +88,20 @@ impl Header {
         let theme = props.filter.theme;
         let mut news = update_notice::News::new(
             version_warning(props.server_api, props.icons, theme),
+            props.invitations,
             props.update.as_ref(),
             props.icons,
             theme,
         );
         // Connected and idle, the news alone are what the right side says, so they decide
         // the layout as the state would.
-        let mut news_widths: Vec<usize> = Vec::new();
+        let mut news_widths: Vec<(usize, HeaderButton)> = Vec::new();
         if right.width() == 0 {
             let fitting = news.take_fitting(1, width);
-            news_widths.extend(fitting.iter().map(Span::width));
-            right.spans.extend(fitting);
+            for (span, button) in fitting {
+                news_widths.push((span.width(), button));
+                right.spans.push(span);
+            }
         }
         // A path takes its own " ()", then a gap before the right side and the last column.
         let path_cells = |path: &str| path.width() + " ()".len() + 2;
@@ -113,8 +118,10 @@ impl Header {
             }
             + SPINNER_COLS;
         let fitting = news.take_fitting(taken, width);
-        news_widths.extend(fitting.iter().map(Span::width));
-        right.spans.splice(0..0, fitting);
+        news_widths.extend(fitting.iter().map(|(span, button)| (span.width(), *button)));
+        right
+            .spans
+            .splice(0..0, fitting.into_iter().map(|(span, _)| span));
         // The spinner is laid out last, in what the rest leaves: it never decides between one
         // line and two, so that the header keeps its height while requests come and go.
         let spinner = spinner(props);
@@ -228,11 +235,15 @@ fn news_column(left: &Line, right: &Line, lead: usize, one_line: bool, width: us
 }
 
 /// Adds the buttons of the notices, each as wide as its span, starting at column `at` of the
-/// first row, where the right side is in both layouts. They open the versions dialog.
-fn put_news_buttons(buttons: &mut Vec<(u16, u16, u16, HeaderButton)>, at: u16, widths: &[usize]) {
+/// first row, where the right side is in both layouts. Each does what its notice is about.
+fn put_news_buttons(
+    buttons: &mut Vec<(u16, u16, u16, HeaderButton)>,
+    at: u16,
+    widths: &[(usize, HeaderButton)],
+) {
     let mut x = at;
-    for &w in widths {
-        buttons.push((0, x, to_u16(w), HeaderButton::Versions));
+    for &(w, button) in widths {
+        buttons.push((0, x, to_u16(w), button));
         x += to_u16(w);
     }
 }
@@ -481,6 +492,7 @@ mod tests {
             server_label: "host:7878",
             server_api: None,
             update: None,
+            invitations: 0,
             spinner: None,
             icons: false,
         }

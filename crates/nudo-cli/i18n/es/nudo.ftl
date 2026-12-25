@@ -950,6 +950,7 @@ tui-help-help = Ayuda
 # Help popup: `w` shows what changed in the latest version.
 tui-help-news = Novedades
 tui-help-versions = Versiones y cómo actualizarlas
+tui-help-invitations = Invitaciones a proyectos
 tui-help-sidebar = Mostrar / ocultar barra lateral
 tui-help-maximize = Panel a pantalla completa / volver
 tui-help-ids = Mostrar / ocultar IDs de tarea
@@ -1189,3 +1190,12 @@ tui-dashboard-hint-add = añadir
 tui-dashboard-hint-reorder = reordenar
 tui-dashboard-hint-delete = borrar
 tui-dashboard-hint-template = plantilla
+
+tui-invitations-heading = Invitaciones
+tui-invitations-hint = a aceptar · d rechazar
+tui-invitations-keys = Tus repos con estas claves usarán el proyecto:
+tui-invitations-from = de { $user }
+tui-invitation-accepted = Te has unido a { $name }
+tui-invitation-declined = Invitación a { $name } rechazada
+tui-invitation-gone = La invitación a { $name } ya no existe
+tui-invitation-key-taken = Ya tienes un proyecto con una de estas claves

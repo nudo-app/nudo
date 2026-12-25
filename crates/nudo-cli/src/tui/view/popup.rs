@@ -1,4 +1,5 @@
-//! The popup open over the panels: the help, the news, the versions or a picker, drawn after the panels are dimmed.
+//! The popup open over the panels: the help, the news, the versions, the invitations or a
+//! picker, drawn after the panels are dimmed.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -24,6 +25,7 @@ pub(super) fn draw_popup(
         rows: None,
         cells: Vec::new(),
         scroll: Some(PopupScroll::Picker(first)),
+        invitation: None,
     };
     map.popup = match app.modal() {
         Modal::Help(help) => {
@@ -69,6 +71,27 @@ pub(super) fn draw_popup(
             Some(PopupDrawn {
                 rows: drawn.command,
                 scroll: Some(PopupScroll::Versions(drawn.scroll, drawn.hidden)),
+                ..base(drawn.popup, 0)
+            })
+        }
+        Modal::Invitations(invitations) => {
+            let drawn = invitations.render(screen, frame.buffer_mut(), theme);
+            popup_scrollbar(
+                map,
+                frame,
+                theme,
+                (drawn.popup, drawn.text),
+                drawn.total,
+                drawn.scroll.offset,
+            );
+            Some(PopupDrawn {
+                rows: Some(drawn.text),
+                cells: drawn.buttons.to_vec(),
+                invitation: invitations.selected().cloned().map(Box::new),
+                scroll: Some(PopupScroll::Invitations(
+                    drawn.scroll,
+                    usize::from(drawn.text.height),
+                )),
                 ..base(drawn.popup, 0)
             })
         }
