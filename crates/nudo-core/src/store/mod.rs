@@ -31,7 +31,7 @@ use crate::model::{
     DueFilter, MAX_AUTHOR_CHARS, SearchHit, StageId, StatusFilter, Task, TaskFilter, is_id_fragment,
 };
 use crate::text::forbidden_in_line;
-use crate::{Entity, Error, Result, TextField};
+use crate::{Entity, Error, Result, TextField, private_files};
 
 mod access;
 mod comments;
@@ -131,8 +131,16 @@ pub struct Store {
 }
 
 impl Store {
-    /// Opens (or creates) the database in WAL mode and applies pending migrations.
+    /// Opens (or creates) the database in WAL mode and applies pending migrations. Only its
+    /// owner can read it: SQLite gives its `-wal` and `-shm` the permissions of the file.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref();
+        private_files::ensure_file(path).map_err(Error::io(path))?;
+        for suffix in ["-wal", "-shm"] {
+            let mut beside = path.as_os_str().to_owned();
+            beside.push(suffix);
+            private_files::restrict(Path::new(&beside));
+        }
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
