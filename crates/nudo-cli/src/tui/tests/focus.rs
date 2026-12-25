@@ -125,15 +125,6 @@ fn a_narrow_window_keeps_the_focus_in_the_sidebar() {
 }
 
 #[test]
-fn a_sidebar_gone_from_the_screen_takes_the_focus_out_of_it() {
-    let mut f = fixture();
-    press(&mut f, KeyCode::Left);
-    let today = f.app.today();
-    assert!(f.app.tick(Instant::now(), today, false));
-    assert_eq!(f.app.focus(), Focus::List);
-}
-
-#[test]
 fn up_and_down_in_the_sidebar_change_the_view_and_stop_at_the_ends() {
     let mut f = fixture();
     press(&mut f, KeyCode::Char('1'));

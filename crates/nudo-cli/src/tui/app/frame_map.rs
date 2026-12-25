@@ -35,7 +35,8 @@ pub struct FrameMap {
     pub columns: Columns,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
-    /// The button at the top right of the sidebar's column that hides it.
+    /// The button at the top right of the sidebar's column that hides it, or keeps it while
+    /// the focus alone shows it.
     pub fold: Option<Rect>,
     /// The buttons at the top right of the list and each detail that put it over the whole
     /// screen or back.

@@ -460,12 +460,6 @@ impl App {
     /// to a new day and lets the footer message expire. Returns whether to redraw.
     pub fn tick(&mut self, now: Instant, today: NaiveDate, sidebar_visible: bool) -> bool {
         let mut redraw = self.chrome.tick(now, sidebar_visible);
-        // The sidebar under the focus is gone: a window wide enough for its column while
-        // that is hidden.
-        if !sidebar_visible && self.focus == Focus::Sidebar {
-            self.focus = Focus::List;
-            redraw = true;
-        }
         if today != self.list.today() {
             self.set_today(today);
             redraw = true;
