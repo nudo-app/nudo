@@ -101,7 +101,7 @@ impl App {
             }
             _ => {}
         }
-        self.forget_press_unless(map.columns.width);
+        self.release_columns_unless(map.columns.width);
         self.frame_map = map;
     }
 
@@ -121,8 +121,14 @@ impl App {
             Modal::None => true,
             modal => modal.typed_in_place() && !self.dashboard.is_open(),
         };
-        let press = event.kind == MouseEventKind::Down(MouseButton::Left);
-        press && open && self.frame_map.writes_at(at)
+        let map = &self.frame_map;
+        let on_pill =
+            (map.details.iter()).any(|d| d.labels.iter().any(|(area, _)| area.contains(at)));
+        let on_send = map.details.iter().any(|d| {
+            (d.buttons.iter())
+                .any(|(area, b)| matches!(b, DetailButton::SendAnswer(_)) && area.contains(at))
+        });
+        event.kind == MouseEventKind::Down(MouseButton::Left) && open && (on_pill || on_send)
     }
 }
 
@@ -211,33 +217,6 @@ pub struct DraftDrawn {
 }
 
 impl FrameMap {
-    /// The panel at `at`, by its scrollbar or by what it drew.
-    pub(super) fn panel_at(&self, at: Position) -> Option<ScrollPanel> {
-        if let Some(bar) = self.scrollbar_at(at) {
-            return Some(bar.panel);
-        }
-        if self.sidebar.as_ref().is_some_and(|s| s.area.contains(at)) {
-            return Some(ScrollPanel::Sidebar);
-        }
-        if self.list.as_ref().is_some_and(|l| l.rows.area.contains(at)) {
-            return Some(ScrollPanel::List);
-        }
-        let detail = self.details.iter().find(|d| d.area.contains(at))?;
-        Some(ScrollPanel::Detail(detail.task))
-    }
-
-    /// Whether a press on `at` writes: on a label's pill, which takes it off, or on the
-    /// send button of a question, which answers it.
-    pub(super) fn writes_at(&self, at: Position) -> bool {
-        let on_pill =
-            (self.details.iter()).any(|d| d.labels.iter().any(|(area, _)| area.contains(at)));
-        let on_send = self.details.iter().any(|d| {
-            (d.buttons.iter())
-                .any(|(area, b)| matches!(b, DetailButton::SendAnswer(_)) && area.contains(at))
-        });
-        on_pill || on_send
-    }
-
     /// Whether there is room for a task beside the list once the keys are there: a sidebar
     /// shown only because it has them goes as they leave.
     pub fn beside_once_on_the_list(&self) -> bool {

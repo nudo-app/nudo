@@ -99,10 +99,9 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
         MouseEventKind::ScrollDown => wheel(app, &map, at, true),
         MouseEventKind::ScrollUp => wheel(app, &map, at, false),
         MouseEventKind::Down(MouseButton::Left) => {
-            let map = app.replayed_press(at, now).unwrap_or(map);
             // The buttons on the edges act on the press alone, and at once.
             if !on_edge_button(&map, at) {
-                app.hold_columns(at, now, map.clone());
+                app.hold_columns(map.columns.clone());
             }
             press(app, &map, at, now, event.modifiers)
         }
