@@ -117,6 +117,8 @@ actions! {
     WhatsNew,
     /// Shows the versions of nudo and nudod, and how to update them.
     Versions,
+    /// Shows the pending invitations to projects, to accept or decline them.
+    Invitations,
 }
 
 /// Every action has exactly one row in [`BINDINGS`], and the rows are the only place where
@@ -323,6 +325,7 @@ pub const BINDINGS: &[Binding] = &[
         .hint("?", || fl!("tui-hint-help")),
     bind(&[Char('w')], WhatsNew, Writes::No).help("w", || fl!("tui-help-news")),
     bind(&[Char('v')], Versions, Writes::No).help("v", || fl!("tui-help-versions")),
+    bind(&[Char('I')], Invitations, Writes::No).help("I", || fl!("tui-help-invitations")),
 ];
 
 /// The footer hints, left to right; a narrow footer drops them from the right.
@@ -420,7 +423,7 @@ pub const HELP: &[HelpGroup] = &[
     },
     HelpGroup {
         title: || fl!("tui-help-group-general"),
-        actions: &[Help, WhatsNew, Versions, Quit],
+        actions: &[Help, WhatsNew, Versions, Invitations, Quit],
     },
 ];
 

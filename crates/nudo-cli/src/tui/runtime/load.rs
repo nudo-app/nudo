@@ -2,6 +2,7 @@
 //! two other reads of the worker: a search and the subtasks of a task.
 
 use chrono::{DateTime, Local, NaiveDate, Utc};
+use nudo_core::api::ProjectInvitation;
 use nudo_core::model::{
     LabelSummary, ProjectId, ProjectPath, ProjectSummary, StatusFilter, Task, TaskCount,
     TaskFilter, TaskId,
@@ -73,6 +74,8 @@ pub struct Loaded {
     older: TaskCount,
     /// Only the header needs them, so a server that can't answer costs just the path.
     paths: Option<Vec<ProjectPath>>,
+    /// The pending invitations to projects, unless the server cannot tell them.
+    invitations: Option<Vec<ProjectInvitation>>,
     /// The answer to [`Load::stats`], when it asked.
     stats: Option<StatsState>,
     /// The labels of the project [`Load::labels`] asked for.
@@ -137,6 +140,8 @@ impl Load {
             // The paths are a nicety: a server that cannot answer them leaves the app
             // with the paths it already had, and the reload goes on.
             paths: client.project_paths(&nudo_core::machine_name()).ok(),
+            // Likewise: a server older than sharing by invitation has no such route.
+            invitations: client.project_invitations().ok(),
         })
     }
 }
@@ -149,8 +154,18 @@ impl Loaded {
             tasks,
             older: TaskCount::default(),
             paths: None,
+            invitations: None,
             stats: None,
             labels: None,
+        }
+    }
+
+    /// With these pending invitations.
+    #[cfg(test)]
+    pub fn with_invitations(self, invitations: Vec<ProjectInvitation>) -> Self {
+        Self {
+            invitations: Some(invitations),
+            ..self
         }
     }
 
@@ -166,6 +181,9 @@ impl Loaded {
             app.set_paths(paths);
         }
         app.set_data(self.projects, self.tasks, self.older);
+        if let Some(invitations) = self.invitations {
+            app.set_invitations(invitations);
+        }
         if let Some(stats) = self.stats {
             app.set_stats(stats);
         }

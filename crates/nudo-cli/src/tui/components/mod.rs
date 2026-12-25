@@ -14,6 +14,7 @@ use crate::tui::shared::theme::Theme;
 pub mod color_picker;
 pub mod confirm;
 pub mod help;
+pub mod invitations;
 pub mod label_picker;
 pub mod news;
 pub mod panel;

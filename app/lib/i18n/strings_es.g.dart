@@ -203,6 +203,9 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get due => 'Vence';
 	@override String get dueSheet => 'Fecha de vencimiento';
 	@override String get noDate => 'Sin fecha';
+	@override String get dueToday => 'Vence hoy';
+	@override String get postpone => 'Posponer un día';
+	@override String get bringForward => 'Adelantar un día';
 	@override String get nextMonday => 'Próximo lunes';
 	@override String get pickDate => 'Elegir fecha';
 	@override String get setTime => 'Poner hora';
@@ -262,6 +265,7 @@ class _Translations$views$es extends Translations$views$en {
 	// Translations
 	@override String get lists => 'Listas';
 	@override String get all => 'Todas';
+	@override String get upcoming => 'Próximas';
 	@override String get sectionOverdue => 'Vencidas';
 	@override String get sectionToday => 'Hoy';
 	@override String get sectionUpcoming => 'Próximas';
@@ -271,10 +275,12 @@ class _Translations$views$es extends Translations$views$en {
 	@override String get emptyToday => 'Nada para hoy';
 	@override String get emptyProject => 'No hay tareas aquí';
 	@override String get emptyAll => 'Aún no hay tareas';
+	@override String get emptyUpcoming => 'No hay tareas próximas';
 	@override String get retry => 'Reintentar';
 	@override String get offline => 'Sin conexión: se muestran los últimos datos';
 	@override String get completedTask => 'Completada';
 	@override String get openTask => 'Sin completar';
+	@override late final _Translations$views$search$es search = _Translations$views$search$es._(_root);
 }
 
 // Path: errors.reason
@@ -327,6 +333,21 @@ class _Translations$tasks$handover$es extends Translations$tasks$handover$en {
 	@override String get needsInput => 'Necesita respuesta otra vez: tiene preguntas abiertas';
 	@override String get completed => 'Una tarea completada no se puede abrir a los agentes';
 	@override String inStage({required Object stage}) => 'Su etapa es «${stage}»: solo se puede alternar una tarea sin etapa o en una etapa «necesita respuesta», «abierta» o «lista»';
+}
+
+// Path: views.search
+class _Translations$views$search$es extends Translations$views$search$en {
+	_Translations$views$search$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get action => 'Buscar';
+	@override String get hint => 'Buscar tareas y proyectos';
+	@override String get hintProject => 'Buscar tareas en este proyecto';
+	@override String get clear => 'Borrar';
+	@override String get noMatches => 'Sin resultados';
+	@override String get completed => 'Completadas';
 }
 
 /// The flat map containing all translations for locale <es>.
@@ -460,6 +481,9 @@ extension on TranslationsEs {
 			'tasks.due' => 'Vence',
 			'tasks.dueSheet' => 'Fecha de vencimiento',
 			'tasks.noDate' => 'Sin fecha',
+			'tasks.dueToday' => 'Vence hoy',
+			'tasks.postpone' => 'Posponer un día',
+			'tasks.bringForward' => 'Adelantar un día',
 			'tasks.nextMonday' => 'Próximo lunes',
 			'tasks.pickDate' => 'Elegir fecha',
 			'tasks.setTime' => 'Poner hora',
@@ -506,6 +530,7 @@ extension on TranslationsEs {
 			'users.another' => 'Otra invitación',
 			'views.lists' => 'Listas',
 			'views.all' => 'Todas',
+			'views.upcoming' => 'Próximas',
 			'views.sectionOverdue' => 'Vencidas',
 			'views.sectionToday' => 'Hoy',
 			'views.sectionUpcoming' => 'Próximas',
@@ -515,10 +540,17 @@ extension on TranslationsEs {
 			'views.emptyToday' => 'Nada para hoy',
 			'views.emptyProject' => 'No hay tareas aquí',
 			'views.emptyAll' => 'Aún no hay tareas',
+			'views.emptyUpcoming' => 'No hay tareas próximas',
 			'views.retry' => 'Reintentar',
 			'views.offline' => 'Sin conexión: se muestran los últimos datos',
 			'views.completedTask' => 'Completada',
 			'views.openTask' => 'Sin completar',
+			'views.search.action' => 'Buscar',
+			'views.search.hint' => 'Buscar tareas y proyectos',
+			'views.search.hintProject' => 'Buscar tareas en este proyecto',
+			'views.search.clear' => 'Borrar',
+			'views.search.noMatches' => 'Sin resultados',
+			'views.search.completed' => 'Completadas',
 			_ => null,
 		};
 	}

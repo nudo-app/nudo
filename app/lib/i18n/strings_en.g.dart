@@ -429,6 +429,15 @@ class Translations$tasks$en {
 	/// en: 'No date'
 	String get noDate => 'No date';
 
+	/// en: 'Due today'
+	String get dueToday => 'Due today';
+
+	/// en: 'Postpone one day'
+	String get postpone => 'Postpone one day';
+
+	/// en: 'Bring forward one day'
+	String get bringForward => 'Bring forward one day';
+
 	/// en: 'Next Monday'
 	String get nextMonday => 'Next Monday';
 
@@ -555,6 +564,9 @@ class Translations$views$en {
 	/// en: 'All'
 	String get all => 'All';
 
+	/// en: 'Upcoming'
+	String get upcoming => 'Upcoming';
+
 	/// en: 'Overdue'
 	String get sectionOverdue => 'Overdue';
 
@@ -582,6 +594,9 @@ class Translations$views$en {
 	/// en: 'No tasks yet'
 	String get emptyAll => 'No tasks yet';
 
+	/// en: 'Nothing upcoming'
+	String get emptyUpcoming => 'Nothing upcoming';
+
 	/// en: 'Try again'
 	String get retry => 'Try again';
 
@@ -593,6 +608,8 @@ class Translations$views$en {
 
 	/// en: 'Not completed'
 	String get openTask => 'Not completed';
+
+	late final Translations$views$search$en search = Translations$views$search$en.internal(_root);
 }
 
 // Path: errors.reason
@@ -695,6 +712,33 @@ class Translations$tasks$handover$en {
 
 	/// en: 'Its stage is “{stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled'
 	String inStage({required Object stage}) => 'Its stage is “${stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled';
+}
+
+// Path: views.search
+class Translations$views$search$en {
+	Translations$views$search$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Search'
+	String get action => 'Search';
+
+	/// en: 'Search tasks and projects'
+	String get hint => 'Search tasks and projects';
+
+	/// en: 'Search tasks in this project'
+	String get hintProject => 'Search tasks in this project';
+
+	/// en: 'Clear'
+	String get clear => 'Clear';
+
+	/// en: 'No matches'
+	String get noMatches => 'No matches';
+
+	/// en: 'Completed'
+	String get completed => 'Completed';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -828,6 +872,9 @@ extension on Translations {
 			'tasks.due' => 'Due',
 			'tasks.dueSheet' => 'Due date',
 			'tasks.noDate' => 'No date',
+			'tasks.dueToday' => 'Due today',
+			'tasks.postpone' => 'Postpone one day',
+			'tasks.bringForward' => 'Bring forward one day',
 			'tasks.nextMonday' => 'Next Monday',
 			'tasks.pickDate' => 'Pick a date',
 			'tasks.setTime' => 'Set a time',
@@ -874,6 +921,7 @@ extension on Translations {
 			'users.another' => 'Another invitation',
 			'views.lists' => 'Lists',
 			'views.all' => 'All',
+			'views.upcoming' => 'Upcoming',
 			'views.sectionOverdue' => 'Overdue',
 			'views.sectionToday' => 'Today',
 			'views.sectionUpcoming' => 'Upcoming',
@@ -883,10 +931,17 @@ extension on Translations {
 			'views.emptyToday' => 'Nothing for today',
 			'views.emptyProject' => 'No tasks here',
 			'views.emptyAll' => 'No tasks yet',
+			'views.emptyUpcoming' => 'Nothing upcoming',
 			'views.retry' => 'Try again',
 			'views.offline' => 'Offline: showing the last data',
 			'views.completedTask' => 'Completed',
 			'views.openTask' => 'Not completed',
+			'views.search.action' => 'Search',
+			'views.search.hint' => 'Search tasks and projects',
+			'views.search.hintProject' => 'Search tasks in this project',
+			'views.search.clear' => 'Clear',
+			'views.search.noMatches' => 'No matches',
+			'views.search.completed' => 'Completed',
 			_ => null,
 		};
 	}

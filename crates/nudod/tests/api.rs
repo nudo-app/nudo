@@ -1766,6 +1766,19 @@ async fn search_finds_tasks() {
 }
 
 #[tokio::test]
+async fn search_answers_long_and_nul_queries() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    add(&app, &project_id, "Target", None).await;
+
+    for query in ["a".repeat(60_000), "%00".to_owned()] {
+        let (status, found) = call(&app, "GET", &format!("/search?q={query}"), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(found, json!([]));
+    }
+}
+
+#[tokio::test]
 async fn search_finds_a_task_by_its_short_id() {
     let app = app(None);
     let project_id = project(&app).await;

@@ -899,6 +899,7 @@ tui-help-help = 帮助
 # Help popup: `w` shows what changed in the latest version.
 tui-help-news = 新功能
 tui-help-versions = 版本及更新方法
+tui-help-invitations = 项目邀请
 tui-help-sidebar = 显示 / 隐藏侧栏
 tui-help-maximize = 面板全屏 / 还原
 tui-help-ids = 显示 / 隐藏任务 ID
@@ -1138,3 +1139,12 @@ tui-dashboard-hint-add = 添加
 tui-dashboard-hint-reorder = 重新排序
 tui-dashboard-hint-delete = 删除
 tui-dashboard-hint-template = 模板
+
+tui-invitations-heading = 邀请
+tui-invitations-hint = a 接受 · d 拒绝
+tui-invitations-keys = 你的带有这些键的仓库将使用该项目：
+tui-invitations-from = 来自 { $user }
+tui-invitation-accepted = 你已加入 { $name }
+tui-invitation-declined = 已拒绝加入 { $name } 的邀请
+tui-invitation-gone = 加入 { $name } 的邀请已不存在
+tui-invitation-key-taken = 你已有一个项目使用了其中某个键

@@ -11,6 +11,7 @@ import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/members/invitation_tile.dart';
+import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
@@ -18,7 +19,7 @@ import 'package:nudo/presentation/widgets/view_frame.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart';
 
-/// The list of lists: Today, All and the projects in the server order (the inbox first),
+/// The list of lists: Today, Upcoming, All and the projects in the server order (the inbox first),
 /// each with its counter, and the overdue ones in red. Invitations to a project come first.
 @RoutePage()
 class HomePage extends ConsumerWidget {
@@ -33,6 +34,7 @@ class HomePage extends ConsumerWidget {
     final invitations = ref.watch(invitationsProvider).value ?? const <ProjectInvitation>[];
     return ViewFrame(
       actions: [
+        const SearchButton(),
         if (isAdmin)
           IconButton(
             key: const Key('invite'),
@@ -77,6 +79,13 @@ class HomePage extends ConsumerWidget {
               open: todayTotals.open,
               overdue: todayTotals.overdue,
               onTap: () => open(const TodayView()),
+            ),
+            _ListTile(
+              key: const Key('list-upcoming'),
+              icon: Icons.event_outlined,
+              title: t.views.upcoming,
+              open: upcomingCount(data, today),
+              onTap: () => open(const UpcomingView()),
             ),
             _ListTile(
               key: const Key('list-all'),

@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use nudo_core::api::ProjectInvitation;
 use nudo_core::model::{CommentId, StageId, TaskId};
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
@@ -99,6 +100,9 @@ impl App {
             (Modal::Versions(versions), _, Some(PopupScroll::Versions(scroll, _))) => {
                 versions.drawn(scroll);
             }
+            (Modal::Invitations(popup), _, Some(PopupScroll::Invitations(scroll, height))) => {
+                popup.drawn(scroll, height);
+            }
             _ => {}
         }
         self.release_columns_unless(map.columns.width);
@@ -128,7 +132,13 @@ impl App {
             (d.buttons.iter())
                 .any(|(area, b)| matches!(b, DetailButton::SendAnswer(_)) && area.contains(at))
         });
-        event.kind == MouseEventKind::Down(MouseButton::Left) && open && (on_pill || on_send)
+        let on_answer = matches!(self.modal, Modal::Invitations(_))
+            && map
+                .popup
+                .as_ref()
+                .is_some_and(|popup| popup.cells.iter().any(|cell| cell.contains(at)));
+        event.kind == MouseEventKind::Down(MouseButton::Left)
+            && (on_answer || open && (on_pill || on_send))
     }
 }
 
@@ -186,6 +196,8 @@ pub enum PopupScroll {
     /// How far the versions dialog is scrolled and can be, and how many rows of its command
     /// are scrolled out of sight above.
     Versions(HelpScroll, usize),
+    /// How far the invitations are scrolled and can be, and how many rows they have room for.
+    Invitations(HelpScroll, usize),
 }
 
 /// What the popup open over the panels drew.
@@ -193,12 +205,16 @@ pub enum PopupScroll {
 pub struct PopupDrawn {
     /// The popup: a click outside it closes it.
     pub area: Rect,
-    /// Where the rows of the popup of labels are, or the command of the versions dialog.
+    /// Where the rows of the popup of labels or of invitations are, or the command of the
+    /// versions dialog.
     pub rows: Option<Rect>,
-    /// Where the swatches of the colour popup are, in the order of the palette.
+    /// Where the swatches of the colour popup are, in the order of the palette, or the
+    /// «accept» and «decline» of the invitations.
     pub cells: Vec<Rect>,
     /// How far it is scrolled, if it scrolls.
     pub scroll: Option<PopupScroll>,
+    /// The invitation whose keys the popup of invitations showed.
+    pub invitation: Option<Box<ProjectInvitation>>,
 }
 
 /// What the list drew of the draft row of a new task, for the mouse and the cursor.
@@ -287,17 +303,21 @@ impl FrameMap {
     pub fn help_scroll(&self) -> Option<HelpScroll> {
         match self.popup.as_ref()?.scroll? {
             PopupScroll::Help(scroll) => Some(scroll),
-            PopupScroll::Picker(_) | PopupScroll::News(_) | PopupScroll::Versions(..) => None,
+            PopupScroll::Picker(_)
+            | PopupScroll::News(_)
+            | PopupScroll::Versions(..)
+            | PopupScroll::Invitations(..) => None,
         }
     }
 
-    /// How far the help, the news or the versions popup is scrolled, when it was drawn.
+    /// How far the popup that scrolls is scrolled, when it was drawn.
     #[cfg(test)]
     pub fn popup_scroll(&self) -> Option<HelpScroll> {
         match self.popup.as_ref()?.scroll? {
             PopupScroll::Help(scroll)
             | PopupScroll::News(scroll)
-            | PopupScroll::Versions(scroll, _) => Some(scroll),
+            | PopupScroll::Versions(scroll, _)
+            | PopupScroll::Invitations(scroll, _) => Some(scroll),
             PopupScroll::Picker(_) => None,
         }
     }
@@ -307,7 +327,10 @@ impl FrameMap {
     pub fn picker_scroll(&self) -> Option<usize> {
         match self.popup.as_ref()?.scroll? {
             PopupScroll::Picker(first) => Some(first),
-            PopupScroll::Help(_) | PopupScroll::News(_) | PopupScroll::Versions(..) => None,
+            PopupScroll::Help(_)
+            | PopupScroll::News(_)
+            | PopupScroll::Versions(..)
+            | PopupScroll::Invitations(..) => None,
         }
     }
 
@@ -335,8 +358,8 @@ pub enum ScrollPanel {
     List,
     /// The detail of this task.
     Detail(TaskId),
-    /// The popup that scrolls (the help, the news or the versions), which has no panel behind
-    /// it: its bar is in the popup's last column.
+    /// The popup that scrolls (the help, the news, the versions or the invitations), which
+    /// has no panel behind it: its bar is in the popup's last column.
     Popup,
 }
 
@@ -472,6 +495,8 @@ pub enum HeaderButton {
     CycleDone,
     /// Opens the versions dialog, as `v` does.
     Versions,
+    /// Opens the pending invitations, as `I` does.
+    Invitations,
     /// Hides the completed tasks, which takes their filter off the header.
     ResetDone,
     /// Takes the label at this place off the filter.

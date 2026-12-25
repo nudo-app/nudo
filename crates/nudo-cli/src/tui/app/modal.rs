@@ -12,6 +12,7 @@ use super::{App, Focus};
 use crate::tui::components::color_picker::ColorPicker;
 use crate::tui::components::confirm::{self, Confirm};
 use crate::tui::components::help::Help;
+use crate::tui::components::invitations::Invitations;
 use crate::tui::components::label_picker::LabelPicker;
 use crate::tui::components::news::News;
 use crate::tui::components::picker::Picker;
@@ -375,6 +376,8 @@ pub enum Modal {
     News(News),
     /// The versions of nudo and nudod, and how to update them.
     Versions(Versions),
+    /// The pending invitations to projects, to accept or decline them.
+    Invitations(Invitations),
     /// Choosing a project by typing part of its name.
     Pick(Picker),
     /// Choosing the labels of a task.
@@ -395,14 +398,15 @@ pub enum Modal {
 }
 
 impl Modal {
-    /// Whether it is a popup over the panels: the help, the release notes, the versions or a
-    /// picker.
+    /// Whether it is a popup over the panels: the help, the release notes, the versions, the
+    /// invitations or a picker.
     pub fn is_popup(&self) -> bool {
         matches!(
             self,
             Self::Help(_)
                 | Self::News(_)
                 | Self::Versions(_)
+                | Self::Invitations(_)
                 | Self::Pick(_)
                 | Self::Labels(_)
                 | Self::AddLabels { .. }
@@ -489,6 +493,7 @@ impl App {
                 self.key_action(key).is_some_and(Action::may_write) || self.enter_sends_answer(key)
             }
             Modal::Help(_) | Modal::News(_) | Modal::Versions(_) | Modal::SidebarSearch(_) => false,
+            Modal::Invitations(_) => Invitations::may_write(key),
             Modal::Input(input) => input.may_write(key),
             Modal::Pick(_) => key.code == KeyCode::Enter,
             Modal::Labels(picker) | Modal::AddLabels { picker, .. } => picker.may_write(key),

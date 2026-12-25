@@ -62,6 +62,7 @@ fn header_action(button: HeaderButton) -> Option<Action> {
         HeaderButton::Factory => Some(Action::ToggleFactory),
         HeaderButton::CycleDone => Some(Action::CycleDone),
         HeaderButton::Versions => Some(Action::Versions),
+        HeaderButton::Invitations => Some(Action::Invitations),
         HeaderButton::ClearLabels
         | HeaderButton::ClearSearch
         | HeaderButton::ResetDone

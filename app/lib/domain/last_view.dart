@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:nudo_api/nudo_api.dart';
 
-/// The list the app was showing when it was closed: Today, All or a project. It opens on it
-/// again ("it opens where you left it").
+/// The list the app was showing when it was closed: Today, Upcoming, All or a project. It opens
+/// on it again ("it opens where you left it").
 @immutable
 sealed class LastView {
   const LastView();
@@ -14,6 +14,7 @@ sealed class LastView {
   static LastView? decode(String? raw) {
     if (raw == null) return null;
     if (raw == _today) return const TodayView();
+    if (raw == _upcoming) return const UpcomingView();
     if (raw == _all) return const AllView();
     if (raw.startsWith(_projectPrefix) && raw.length > _projectPrefix.length) {
       return ProjectView(ProjectId(raw.substring(_projectPrefix.length)));
@@ -23,6 +24,7 @@ sealed class LastView {
 }
 
 const _today = 'today';
+const _upcoming = 'upcoming';
 const _all = 'all';
 const _projectPrefix = 'project:';
 
@@ -37,6 +39,19 @@ class TodayView extends LastView {
 
   @override
   int get hashCode => (TodayView).hashCode;
+}
+
+class UpcomingView extends LastView {
+  const UpcomingView();
+
+  @override
+  String encode() => _upcoming;
+
+  @override
+  bool operator ==(Object other) => other is UpcomingView;
+
+  @override
+  int get hashCode => (UpcomingView).hashCode;
 }
 
 class AllView extends LastView {

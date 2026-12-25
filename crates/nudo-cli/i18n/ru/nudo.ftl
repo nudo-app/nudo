@@ -977,6 +977,7 @@ tui-help-help = Справка
 # Help popup: `w` shows what changed in the latest version.
 tui-help-news = Что нового
 tui-help-versions = Версии и как их обновить
+tui-help-invitations = Приглашения в проекты
 tui-help-sidebar = Показать / скрыть боковую панель
 tui-help-maximize = Панель на весь экран / вернуть
 tui-help-ids = Показать / скрыть ID задач
@@ -1216,3 +1217,12 @@ tui-dashboard-hint-add = добавить
 tui-dashboard-hint-reorder = упорядочить
 tui-dashboard-hint-delete = удалить
 tui-dashboard-hint-template = шаблон
+
+tui-invitations-heading = Приглашения
+tui-invitations-hint = a принять · d отклонить
+tui-invitations-keys = Ваши репозитории с этими ключами будут использовать проект:
+tui-invitations-from = от { $user }
+tui-invitation-accepted = Вы присоединились к проекту { $name }
+tui-invitation-declined = Приглашение в проект { $name } отклонено
+tui-invitation-gone = Приглашения в проект { $name } больше нет
+tui-invitation-key-taken = У вас уже есть проект с одним из этих ключей

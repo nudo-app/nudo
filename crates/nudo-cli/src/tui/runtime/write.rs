@@ -10,6 +10,7 @@
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::Anchor;
 use nudo_core::model::{StageId, Task, TaskId};
+use nudo_core::text::escape_line;
 
 use super::effect::{
     ConfirmDelete, Deleting, EffectResult, Feedback, LabelChoices, LabelEdit, Select,
@@ -409,6 +410,14 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::ProjectDeleted(name) => fl!("tui-project-deleted", name = name.as_str()),
         Feedback::LabelUpdated(name) => fl!("tui-label-updated", name = name.as_str()),
         Feedback::LabelDeleted(name) => fl!("tui-label-deleted", name = name.as_str()),
+        Feedback::InvitationAccepted(name) => {
+            let name = escape_line(name);
+            fl!("tui-invitation-accepted", name = name.as_ref())
+        }
+        Feedback::InvitationDeclined(name) => {
+            let name = escape_line(name);
+            fl!("tui-invitation-declined", name = name.as_ref())
+        }
     }
 }
 

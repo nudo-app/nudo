@@ -125,7 +125,12 @@ void main() {
 
   group('the last view', () {
     test('it reads back each kind of view', () async {
-      for (final view in [const TodayView(), const AllView(), ProjectView(ProjectId('p1'))]) {
+      for (final view in [
+        const TodayView(),
+        const UpcomingView(),
+        const AllView(),
+        ProjectView(ProjectId('p1')),
+      ]) {
         SharedPreferences.setMockInitialValues({});
         await storage().setLastView(view);
 

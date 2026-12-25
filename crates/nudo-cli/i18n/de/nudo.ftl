@@ -941,6 +941,7 @@ tui-help-help = Hilfe
 # Help popup: `w` shows what changed in the latest version.
 tui-help-news = Neuigkeiten
 tui-help-versions = Versionen und wie man sie aktualisiert
+tui-help-invitations = Einladungen zu Projekten
 tui-help-sidebar = Seitenleiste ein- / ausblenden
 tui-help-maximize = Panel im Vollbild / zurück
 tui-help-ids = Aufgaben-IDs anzeigen / ausblenden
@@ -1180,3 +1181,12 @@ tui-dashboard-hint-add = hinzufügen
 tui-dashboard-hint-reorder = umsortieren
 tui-dashboard-hint-delete = löschen
 tui-dashboard-hint-template = Vorlage
+
+tui-invitations-heading = Einladungen
+tui-invitations-hint = a annehmen · d ablehnen
+tui-invitations-keys = Deine Repos mit diesen Schlüsseln nutzen dann das Projekt:
+tui-invitations-from = von { $user }
+tui-invitation-accepted = Du bist { $name } beigetreten
+tui-invitation-declined = Einladung zu { $name } abgelehnt
+tui-invitation-gone = Die Einladung zu { $name } gibt es nicht mehr
+tui-invitation-key-taken = Du hast schon ein Projekt mit einem dieser Schlüssel

@@ -40,9 +40,9 @@ class TaskSections extends StatefulWidget {
 }
 
 class _TaskSectionsState extends State<TaskSections> {
-  final _toggled = <SectionKind, bool>{};
+  final _toggled = <SectionKey, bool>{};
 
-  bool _isOpen(SectionKind kind) => _toggled[kind] ?? !kind.completed;
+  bool _isOpen(SectionKey key) => _toggled[key] ?? !key.completed;
 
   @override
   Widget build(BuildContext context) {
@@ -81,17 +81,18 @@ class _TaskSectionsState extends State<TaskSections> {
           ),
         for (final section in widget.sections) ...[
           _SectionHeader(
-            kind: section.kind,
+            section: section.key,
+            title: sectionTitle(context.t, locale, section.key, widget.today),
             count: section.rows.length,
-            open: _isOpen(section.kind),
-            onToggle: () => setState(() => _toggled[section.kind] = !_isOpen(section.kind)),
+            open: _isOpen(section.key),
+            onToggle: () => setState(() => _toggled[section.key] = !_isOpen(section.key)),
           ),
-          if (_isOpen(section.kind))
+          if (_isOpen(section.key))
             for (final row in section.rows)
               _TaskTile(
                 key: ValueKey(row.task.id.value),
                 row: row,
-                kind: section.kind,
+                section: section.key,
                 data: widget.data,
                 today: widget.today,
                 locale: locale,
@@ -103,24 +104,39 @@ class _TaskSectionsState extends State<TaskSections> {
   }
 }
 
-String sectionTitle(Translations t, SectionKind kind) => switch (kind) {
-  SectionKind.overdue => t.views.sectionOverdue,
-  SectionKind.today => t.views.sectionToday,
-  SectionKind.upcoming => t.views.sectionUpcoming,
-  SectionKind.noDate => t.views.sectionNoDate,
-  SectionKind.completedToday => t.views.sectionCompletedToday,
-  SectionKind.completedYesterday => t.views.sectionCompletedYesterday,
-};
+String sectionTitle(Translations t, String locale, SectionKey section, LocalDate today) =>
+    switch (section) {
+      KindSection(:final kind) => switch (kind) {
+        SectionKind.overdue => t.views.sectionOverdue,
+        SectionKind.today => t.views.sectionToday,
+        SectionKind.upcoming => t.views.sectionUpcoming,
+        SectionKind.noDate => t.views.sectionNoDate,
+        SectionKind.completedToday => t.views.sectionCompletedToday,
+        SectionKind.completedYesterday => t.views.sectionCompletedYesterday,
+      },
+      DaySection(:final day) => _relativeDay(t, locale, day, today),
+    };
+
+String _relativeDay(Translations t, String locale, LocalDate day, LocalDate today) => relativeDate(
+  t,
+  locale,
+  DateTime(day.year, day.month, day.day),
+  DateTime(today.year, today.month, today.day),
+);
+
+const _overdue = KindSection(SectionKind.overdue);
 
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
-    required this.kind,
+    required this.section,
+    required this.title,
     required this.count,
     required this.open,
     required this.onToggle,
   });
 
-  final SectionKind kind;
+  final SectionKey section;
+  final String title;
   final int count;
   final bool open;
   final VoidCallback onToggle;
@@ -128,16 +144,16 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = kind == SectionKind.overdue ? overdueColor : theme.colorScheme.onSurfaceVariant;
+    final color = section == _overdue ? overdueColor : theme.colorScheme.onSurfaceVariant;
     return InkWell(
-      key: Key('section-${kind.name}'),
+      key: Key('section-${section.name}'),
       onTap: onToggle,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 14, 16, 6),
         child: Row(
           children: [
             Text(
-              sectionTitle(context.t, kind),
+              title,
               style: theme.textTheme.titleSmall?.copyWith(
                 color: color,
                 fontWeight: FontWeight.w700,
@@ -158,7 +174,7 @@ class _TaskTile extends StatelessWidget {
   const _TaskTile({
     super.key,
     required this.row,
-    required this.kind,
+    required this.section,
     required this.data,
     required this.today,
     required this.locale,
@@ -166,7 +182,7 @@ class _TaskTile extends StatelessWidget {
   });
 
   final TaskRow row;
-  final SectionKind kind;
+  final SectionKey section;
   final TasksData data;
   final LocalDate today;
   final String locale;
@@ -179,16 +195,12 @@ class _TaskTile extends StatelessWidget {
 
     final meta = <String>[];
     final due = task.dueDate;
-    if (due != null && (kind == SectionKind.overdue || kind == SectionKind.upcoming)) {
-      meta.add(
-        relativeDate(
-          t,
-          locale,
-          DateTime(due.year, due.month, due.day),
-          DateTime(today.year, today.month, today.day),
-        ),
-      );
-    }
+    // Only where the section does not already say the day.
+    final showDay = switch (section) {
+      KindSection(:final kind) => kind == SectionKind.overdue || kind == SectionKind.upcoming,
+      DaySection() => false,
+    };
+    if (due != null && showDay) meta.add(_relativeDay(t, locale, due, today));
     final time = task.dueTime;
     if (time != null) meta.add(formatTime(locale, time.hour, time.minute));
     if (showProject) {
@@ -203,7 +215,7 @@ class _TaskTile extends StatelessWidget {
       child: TaskTree(
         row: row,
         meta: meta.isEmpty ? null : meta.join(' · '),
-        metaColor: kind == SectionKind.overdue
+        metaColor: section == _overdue
             ? overdueColor
             : Theme.of(context).colorScheme.onSurfaceVariant,
       ),

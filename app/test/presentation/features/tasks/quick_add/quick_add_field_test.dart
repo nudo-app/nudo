@@ -356,4 +356,111 @@ void main() {
       expect($.tester.widget<TextField>(find.byKey(field)).controller!.text, 'First');
     },
   );
+
+  group('@date in the text', () {
+    String text(PatrolTester $) => $.tester.widget<TextField>(find.byKey(field)).controller!.text;
+
+    bool chosen(PatrolTester $, String chip) =>
+        $.tester.widget<ChoiceChip>(find.byKey(Key(chip))).selected;
+
+    patrolWidgetTest('wins over the date of the view and its chips', ($) async {
+      final harness = makeHarness();
+      await harness.pump($);
+      await openAdder($);
+      await $(const Key('due-none')).tap();
+
+      await $(field).enterText('Buy milk @tomorrow');
+      await $.pump();
+      expect(chosen($, 'due-tomorrow'), isTrue);
+      expect(chosen($, 'due-none'), isFalse);
+      await $(send).tap();
+
+      final task = sent(harness);
+      expect(task.title, 'Buy milk');
+      expect(task.dueDate, const LocalDate(2026, 11, 29));
+      expect(text($), isEmpty);
+      expect(chosen($, 'due-today'), isTrue);
+    });
+
+    patrolWidgetTest('is taken off the text by a chip tapped afterwards', ($) async {
+      final harness = makeHarness();
+      await harness.pump($);
+      await openAdder($);
+
+      await $(field).enterText('Buy milk @fri');
+      await $(const Key('due-tomorrow')).tap();
+
+      expect(text($), 'Buy milk');
+      await $(send).tap();
+      expect(sent(harness).dueDate, const LocalDate(2026, 11, 29));
+    });
+
+    patrolWidgetTest('that is not a date stops the add and says so', ($) async {
+      final harness = makeHarness();
+      await harness.pump($);
+      await openAdder($);
+
+      await $(field).enterText('Buy milk @someday');
+      await $(send).tap();
+
+      verifyNever(() => harness.api.addTask(any()));
+      expect(text($), 'Buy milk @someday');
+      expect($("Unrecognized date: 'someday'"), findsOneWidget);
+      // A chip leaves a word that is not a date where it is.
+      await $(const Key('due-tomorrow')).tap();
+      expect(text($), 'Buy milk @someday');
+    });
+
+    patrolWidgetTest('alone asks for a title', ($) async {
+      final harness = makeHarness();
+      await harness.pump($);
+      await openAdder($);
+
+      await $(field).enterText('@today');
+      await $(send).tap();
+
+      verifyNever(() => harness.api.addTask(any()));
+      expect(text($), '@today');
+      expect($('A task needs a title'), findsOneWidget);
+    });
+
+    patrolWidgetTest('comes back with the text when sending fails', ($) async {
+      final harness = makeHarness();
+      when(() => harness.api.addTask(any()))
+          .thenThrow(apiFailure(NudoApiExceptionKind.unreachable));
+      await harness.pump($);
+      await openAdder($);
+
+      await $(field).enterText('Buy milk @fri');
+      await $(send).tap();
+
+      expect(text($), 'Buy milk @fri');
+    });
+
+    patrolWidgetTest('dates a subtask too', ($) async {
+      final harness = makeHarness();
+      final parent = aTask(
+        'p1',
+        project: 'inbox',
+        title: 'Trip',
+        due: const LocalDate(2026, 11, 28),
+      );
+      when(() => harness.api.tasks(any())).thenAnswer((call) async {
+        final filter = call.positionalArguments.first as TaskFilter;
+        return filter.parentId == null ? [parent] : <Task>[];
+      });
+      when(() => harness.api.task(any())).thenAnswer((_) async => parent);
+      await harness.pump($);
+      await $('Trip').tap();
+      await openAdder($);
+
+      await $(field).enterText('Book flight @+3d');
+      await $(send).tap();
+
+      final task = sent(harness);
+      expect(task.parentId, const TaskId('p1'));
+      expect(task.title, 'Book flight');
+      expect(task.dueDate, const LocalDate(2026, 12, 1));
+    });
+  });
 }

@@ -1,6 +1,7 @@
 {
   "lists": "Listas",
   "all": "Todas",
+  "upcoming": "Próximas",
   "sectionOverdue": "Vencidas",
   "sectionToday": "Hoy",
   "sectionUpcoming": "Próximas",
@@ -10,8 +11,17 @@
   "emptyToday": "Nada para hoy",
   "emptyProject": "No hay tareas aquí",
   "emptyAll": "Aún no hay tareas",
+  "emptyUpcoming": "No hay tareas próximas",
   "retry": "Reintentar",
   "offline": "Sin conexión: se muestran los últimos datos",
   "completedTask": "Completada",
-  "openTask": "Sin completar"
+  "openTask": "Sin completar",
+  "search": {
+    "action": "Buscar",
+    "hint": "Buscar tareas y proyectos",
+    "hintProject": "Buscar tareas en este proyecto",
+    "clear": "Borrar",
+    "noMatches": "Sin resultados",
+    "completed": "Completadas"
+  }
 }

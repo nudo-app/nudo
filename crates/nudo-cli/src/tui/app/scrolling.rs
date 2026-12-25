@@ -83,6 +83,7 @@ impl App {
                 Modal::Help(help) => help.scroll_to(line),
                 Modal::News(news) => news.scroll_to(line),
                 Modal::Versions(versions) => versions.scroll_to(line),
+                Modal::Invitations(invitations) => invitations.scroll_to(line),
                 _ => {}
             },
         }
