@@ -763,6 +763,11 @@ async fn the_past_notes_of_a_task_stay_with_whoever_reached_them() {
     };
     assert_eq!(history(TOKEN_A).await, ["clean", "a secret"]);
     assert_eq!(history(TOKEN_B).await, ["clean"]);
+    let uri = format!("/projects/{private}");
+    let (status, _) = w.send("DELETE", &uri, TOKEN_A, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(history(TOKEN_A).await, ["clean", "a secret"]);
+    assert_eq!(history(TOKEN_B).await, ["clean"]);
 }
 
 #[tokio::test]

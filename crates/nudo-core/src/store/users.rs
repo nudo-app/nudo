@@ -158,6 +158,7 @@ fn revoke_sessions_of(conn: &Connection, user: &str, now: DateTime<Utc>) -> Resu
         "UPDATE sessions SET revoked_at = ?2 WHERE user_id = ?1 AND revoked_at IS NULL",
         params![user, now],
     )?;
+    super::sessions::drop_codes_of_revoked(conn)?;
     conn.execute(
         "DELETE FROM pairings WHERE user_id = ?1 AND used_at IS NULL",
         [user],

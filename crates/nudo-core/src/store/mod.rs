@@ -136,8 +136,10 @@ impl Store {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         private_files::ensure_file(path).map_err(Error::io(path))?;
+        // SQLite puts them beside the file itself when `path` is a link to it.
+        let file = path.canonicalize().map_err(Error::io(path))?;
         for suffix in ["-wal", "-shm"] {
-            let mut beside = path.as_os_str().to_owned();
+            let mut beside = file.as_os_str().to_owned();
             beside.push(suffix);
             private_files::restrict(Path::new(&beside));
         }
@@ -634,6 +636,47 @@ mod tests {
             })
             .unwrap();
         assert_eq!(violations, 0);
+    }
+
+    #[test]
+    fn v7_leaves_the_past_notes_of_a_shared_project_to_who_created_the_task() {
+        let mut conn = v2_database();
+        super::embedded::migrations::runner()
+            .set_target(refinery::Target::Version(6))
+            .run(&mut conn)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO users (id, name, is_admin, created_at) VALUES
+                 ('u1', 'ana', 0, '2026-01-01T00:00:00Z'), ('u2', 'bob', 0, '2026-01-01T00:00:00Z');
+             INSERT INTO projects (id, owner_id, key, name, kind, created_at, updated_at) VALUES
+                 ('p1', 'u1', 'a', 'a', 'git', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z'),
+                 ('p2', 'u1', 'b', 'b', 'git', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z');
+             INSERT INTO project_members (project_id, user_id, role, added_at) VALUES
+                 ('p1', 'u1', 'owner', '2026-02-01T00:00:00Z'),
+                 ('p2', 'u1', 'owner', '2026-02-01T00:00:00Z'),
+                 ('p2', 'u2', 'editor', '2026-02-02T00:00:00Z');
+             INSERT INTO tasks (id, project_id, title, position, created_at, updated_at, created_by)
+             VALUES
+                 ('own', 'p1', 't', 1, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z', 'u1'),
+                 ('shared', 'p2', 't', 1, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z', 'u2');
+             INSERT INTO task_notes_versions (task_id, seq, notes_md, replaced_at, replaced_by) VALUES
+                 ('own', 1, 'x', '2026-02-01T00:00:00Z', ''),
+                 ('shared', 1, 'x', '2026-02-01T00:00:00Z', '');",
+        )
+        .unwrap();
+        super::embedded::migrations::runner()
+            .run(&mut conn)
+            .unwrap();
+        let read = |task: &str| -> (Option<String>, Option<String>) {
+            conn.query_row(
+                "SELECT project_id, owner_id FROM task_notes_versions WHERE task_id = ?1",
+                [task],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+        };
+        assert_eq!(read("own"), (Some("p1".into()), Some("u1".into())));
+        assert_eq!(read("shared"), (None, Some("u2".into())));
     }
 
     #[test]

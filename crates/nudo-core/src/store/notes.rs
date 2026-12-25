@@ -80,8 +80,9 @@ pub(super) fn record_replaced_notes(
     )?;
     tx.execute(
         "INSERT INTO task_notes_versions
-             (task_id, seq, notes_md, replaced_at, replaced_by, project_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+             (task_id, seq, notes_md, replaced_at, replaced_by, project_id, owner_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+                 (SELECT user_id FROM project_members WHERE project_id = ?6 AND role = 'owner'))",
         params![task.id, seq, task.notes_md, now, author, task.project_id],
     )?;
     tx.execute(
@@ -105,6 +106,7 @@ impl Store {
 
     /// Like [`Self::notes_history`], without the versions from when the task was in a project
     /// that `user` does not reach: moving it to a shared project does not share its past.
+    /// Those of a project that is gone are for who owned it.
     pub fn notes_history_for(&self, user: Uuid, task: TaskId) -> Result<Vec<NotesVersion>> {
         self.live_task(task)?;
         versions(&self.conn, task, Some(user))
@@ -114,7 +116,10 @@ impl Store {
 fn versions(conn: &Connection, task: TaskId, viewer: Option<Uuid>) -> Result<Vec<NotesVersion>> {
     let mut statement = conn.prepare(&format!(
         "SELECT seq, notes_md, replaced_at, replaced_by FROM task_notes_versions
-         WHERE task_id = ?1 AND (?2 IS NULL OR project_id IN {})
+         WHERE task_id = ?1
+           AND (?2 IS NULL OR project_id IN {}
+                OR (owner_id = ?2
+                    AND NOT EXISTS (SELECT 1 FROM projects WHERE id = project_id)))
          ORDER BY seq DESC",
         accessible_sql(2)
     ))?;

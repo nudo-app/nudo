@@ -119,7 +119,7 @@ If `nudod` runs in Docker, publish its port on loopback (`127.0.0.1:7878:7878`) 
 
 ## Backups
 
-The `nudo-backups` volume of `deploy/vps/compose.yaml` holds the backups. Copy them off the VPS, because a VPS disk is not a backup, for example with `docker run --rm -v <project>_nudo-backups:/backups -v "$PWD":/out alpine cp -r /backups /out`, and keep them with your own tool. The restore recipe in [backups.md](backups.md) is for a database file; with the compose volumes, restore between `docker compose stop nudod` and `docker compose start nudod`, with a throwaway container, so the file belongs to the user nudod runs as:
+The `nudo-backups` volume of `deploy/vps/compose.yaml` holds the backups. Copy them off the VPS, because a VPS disk is not a backup, for example with `docker run --rm -v <project>_nudo-backups:/backups -v "$PWD":/out alpine sh -c "cp -r /backups /out && chown -R $(id -u):$(id -g) /out/backups"`, and keep them with your own tool. The restore recipe in [backups.md](backups.md) is for a database file; with the compose volumes, restore between `docker compose stop nudod` and `docker compose start nudod`, with a throwaway container, so the file belongs to the user nudod runs as:
 
 ```sh
 docker run --rm -v <project>_nudo-data:/data -v <project>_nudo-backups:/backups alpine sh -c \

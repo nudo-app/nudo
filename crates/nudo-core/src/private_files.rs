@@ -89,9 +89,15 @@ mod tests {
     fn a_database_from_before_is_restricted_when_it_is_opened() {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("nudo.db");
-        drop(Store::open(&db).unwrap());
-        std::fs::set_permissions(&db, std::fs::Permissions::from_mode(0o644)).unwrap();
-        drop(Store::open(&db).unwrap());
-        assert_eq!(mode(&db), 0o600);
+        let link = dir.path().join("link.db");
+        std::os::unix::fs::symlink(&db, &link).unwrap();
+        // Left open, so that its `-wal` stays.
+        let _server = Store::open(&db).unwrap();
+        let wal = dir.path().join("nudo.db-wal");
+        for file in [&db, &wal] {
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        drop(Store::open(&link).unwrap());
+        assert_eq!((mode(&db), mode(&wal)), (0o600, 0o600));
     }
 }
