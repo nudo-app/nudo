@@ -3904,7 +3904,12 @@ fn an_invitation_is_listed_declined_and_accepted_by_name() {
         "No invitations"
     );
     env.ok(&dir, &["project", "share", "ana"]);
-    let (ok, joined) = as_ana(&["project", "accept", &invitation.name.to_uppercase()]);
+    // With nobody to ask it shows the keys and accepts nothing.
+    let (ok, refused) = as_ana(&["project", "accept", &invitation.name]);
+    assert!(!ok && refused.contains(&invitation.keys[0]), "{refused}");
+    assert!(refused.contains("--yes"), "{refused}");
+    let name = invitation.name.to_uppercase();
+    let (ok, joined) = as_ana(&["project", "accept", &name, "--yes"]);
     assert!(ok && joined.contains(&invitation.keys[0]), "{joined}");
 }
 
@@ -3935,7 +3940,12 @@ fn project_share_unshare_and_members() {
     );
     assert!(!env.ok(&dir, &["projects"]).contains("shared"));
 
-    let accepted = as_user(&env, &dir, &ana_token, &["project", "accept", "here"]);
+    let accepted = as_user(
+        &env,
+        &dir,
+        &ana_token,
+        &["project", "accept", "here", "--yes"],
+    );
     assert!(accepted.0, "{}", accepted.1);
     let again = env.ok(&dir, &["project", "share", "ana"]);
     assert!(again.contains("already a member"), "{again}");

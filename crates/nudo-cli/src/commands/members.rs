@@ -3,6 +3,8 @@
 //! themself to leave. Sharing invites the user, who answers with `nudo project
 //! invitations|accept|decline` (ADR 2026-12-25, sharing a project invites the user).
 
+use std::io::{IsTerminal, stderr, stdin, stdout};
+
 use nudo_core::api::{
     API_VERSION_MEMBERS, API_VERSION_PROJECT_INVITATIONS, AcceptInvitation, AddMember,
     ProjectInvitation, ProjectMember, User,
@@ -14,6 +16,7 @@ use uuid::Uuid;
 
 use super::Ctx;
 use super::devices::when;
+use super::projects::confirm;
 use crate::cli::{ProjectAction, ProjectArgs, ShareRole};
 use crate::error::{Error, Result};
 use crate::i18n::project_name;
@@ -65,7 +68,9 @@ impl Ctx<'_> {
         self.client.require_api_version(API_VERSION_MEMBERS)?;
         match &args.action {
             ProjectAction::Invitations => return self.project_invitations(),
-            ProjectAction::Accept { invitation } => return self.project_accept(invitation),
+            ProjectAction::Accept { invitation, yes } => {
+                return self.project_accept(invitation, *yes);
+            }
             ProjectAction::Decline { invitation } => return self.project_decline(invitation),
             _ => {}
         }
@@ -172,9 +177,33 @@ impl Ctx<'_> {
         })
     }
 
-    fn project_accept(&self, wanted: &str) -> Result<()> {
+    /// Sends the keys that were shown, so that one the project gets meanwhile is not accepted.
+    fn project_accept(&self, wanted: &str, yes: bool) -> Result<()> {
         let invitation = self.find_invitation(wanted)?;
         let keys = invitation.keys;
+        if !yes {
+            let (project, listed) = (escape_line(&invitation.name), key_list(&keys));
+            if self.json || !stdin().is_terminal() || !stdout().is_terminal() {
+                return Err(Error::Refused {
+                    code: "confirmation_required",
+                    message: fl!(
+                        "cli-project-accept-unconfirmed",
+                        project = project.into_owned(),
+                        keys = listed
+                    ),
+                }
+                .with_hint(fl!("cli-hint-accept-yes")));
+            }
+            let question = fl!(
+                "cli-project-accept-question",
+                project = self.style.bold(&project),
+                user = escape_line(&invitation.invited_by).into_owned(),
+                keys = listed
+            );
+            if !confirm(&mut stdin().lock(), &mut stderr(), &question)? {
+                return Ok(());
+            }
+        }
         let project = self.client.accept_invitation(
             invitation.project_id,
             &AcceptInvitation { keys: keys.clone() },

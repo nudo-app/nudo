@@ -185,6 +185,12 @@ cli-project-invitation = { $project }，来自 { $user }（键：{ $keys }）
 cli-no-project-invitations = 没有邀请
 # `nudo project accept`: the user is now `$role` on `$project`; their repos with one of `$keys` use it.
 cli-project-joined = 您现在是 { $project } 的{ $role }。使用以下键的仓库会用到它：{ $keys }
+# `nudo project accept` asks before accepting: `$user` shares `$project`, and `$keys` are the repo keys that will use it. Ends in the [y/N] of the answer.
+cli-project-accept-question = { $user } 想与您共享 { $project }。使用以下键的仓库会用到它：{ $keys }。接受吗？[y/N]
+# Error of `nudo project accept` when there is nobody to ask: `$project` is the project and `$keys` the repo keys that would use it.
+cli-project-accept-unconfirmed = 使用以下键的仓库会用到 { $project }：{ $keys }
+# Hint after the error above.
+cli-hint-accept-yes = 添加 --yes 以接受。
 # `nudo project decline`: `$project` is the project they will not join.
 cli-project-declined = 已拒绝加入 { $project } 的邀请
 # Error: `$name` is what was typed for `nudo project accept` or `decline`.

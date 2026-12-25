@@ -102,7 +102,7 @@ nudo project share ana                           # invite the user `ana` to the 
 nudo project unshare ana                         # stop sharing it with `ana`: the owner removes anyone, and a member can remove themself to leave
 nudo project members                             # who the project is shared with, its owner first
 nudo project invitations                         # the projects others want to share with you, with the keys of the repos that would use them
-nudo project accept app                          # accept the invitation to `app`
+nudo project accept app                          # accept the invitation to `app`, after showing its keys (`--yes` skips the question)
 nudo project decline app                         # discard it
 ```
 

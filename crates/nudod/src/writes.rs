@@ -545,8 +545,13 @@ impl Writer {
         let actor = self.actor;
         self.write_announced(
             |store| {
-                store.check_access(actor, id)?;
-                store.delete_project(id)
+                let members = store.members(actor, id)?;
+                store.delete_project(id)?;
+                // Their clients still show the invitation.
+                for invited in members.iter().filter(|member| member.pending) {
+                    self.state.membership_changed(invited.user_id);
+                }
+                Ok(())
             },
             |()| [Event::ProjectDeleted { id }],
         )

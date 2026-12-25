@@ -621,6 +621,38 @@ mod tests {
     }
 
     #[test]
+    fn v5_lets_the_members_there_are_keep_finding_their_projects() {
+        let mut conn = v2_database();
+        super::embedded::migrations::runner()
+            .set_target(refinery::Target::Version(4))
+            .run(&mut conn)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO users (id, name, is_admin, created_at) VALUES
+                 ('u1', 'ana', 0, '2026-01-01T00:00:00Z'), ('u2', 'bob', 0, '2026-01-01T00:00:00Z');
+             INSERT INTO projects (id, owner_id, key, name, kind, created_at, updated_at) VALUES
+                 ('p1', 'u1', 'forge/a/b', 'b', 'git', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z');
+             INSERT INTO project_keys (owner_id, key, project_id) VALUES ('u1', 'forge/a/old', 'p1');
+             INSERT INTO project_members (project_id, user_id, role, added_at) VALUES
+                 ('p1', 'u1', 'owner', '2026-02-01T00:00:00Z'),
+                 ('p1', 'u2', 'editor', '2026-02-02T00:00:00Z');",
+        )
+        .unwrap();
+        super::embedded::migrations::runner()
+            .run(&mut conn)
+            .unwrap();
+        let mut stmt = conn
+            .prepare("SELECT user_id || ' ' || key FROM project_member_keys ORDER BY key")
+            .unwrap();
+        let keys = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(keys, ["u2 forge/a/b", "u2 forge/a/old"]);
+    }
+
+    #[test]
     fn v3_creates_the_admin_of_an_empty_database() {
         let mut conn = v2_database();
         super::embedded::migrations::runner()
@@ -684,7 +716,14 @@ mod tests {
         let Err(Error::SchemaVersion { database, .. }) = Store::open_existing(&path) else {
             panic!("an older database was expected to be refused");
         };
-        assert_eq!(database, Some(4));
+        let left: i32 = conn
+            .query_row(
+                "SELECT max(version) FROM refinery_schema_history",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(database, Some(left));
 
         conn.execute(
             "INSERT INTO refinery_schema_history VALUES (9999, 'future', '2026-01-01T00:00:00Z', '1')",

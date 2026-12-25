@@ -538,7 +538,8 @@ fn record_path_and_aliases(
     project: ProjectId,
     identity: &ProjectIdentity,
 ) -> Result<()> {
-    match project_at_path(conn, user, machine, path)? {
+    let here = project_at_path(conn, user, machine, path)?;
+    match here {
         Some(existing)
             if existing != project && get_project_in(conn, existing)?.kind == ProjectKind::Dir =>
         {
@@ -555,6 +556,9 @@ fn record_path_and_aliases(
     // Only the owner adds aliases: they are keys of the owner's projects. A member's clone that
     // is already at a path of the project learns the keys the project has got since.
     if role_in(conn, user, project)? != Role::Owner {
+        if here != Some(project) {
+            return Ok(());
+        }
         let keys = keys_of(conn, project)?;
         for key in identity_keys(identity).filter(|key| keys.contains(key)) {
             if project_by_any_key(conn, user, key)?.is_none() {

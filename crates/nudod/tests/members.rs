@@ -560,3 +560,16 @@ async fn an_invitation_is_only_for_the_invited_user_who_can_decline_it() {
     assert_eq!(w.accept(TOKEN_B).await.0, StatusCode::NOT_FOUND);
     assert_eq!(w.titles(TOKEN_B).await, Err(StatusCode::NOT_FOUND));
 }
+
+#[tokio::test]
+async fn deleting_a_project_tells_whoever_was_invited_to_it() {
+    let w = world();
+    w.invite(TOKEN_A, w.second).await;
+    let mut b = w.open(TOKEN_B).await;
+    let uri = format!("/projects/{}", w.project);
+    let (status, _) = w.send("DELETE", &uri, TOKEN_A, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(b.next().await.name, "resync");
+    let (_, none) = w.send("GET", "/invitations", TOKEN_B, None).await;
+    assert_eq!(none, json!([]));
+}

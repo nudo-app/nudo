@@ -193,6 +193,12 @@ cli-project-invitation = { $project } von { $user } (Schlüssel: { $keys })
 cli-no-project-invitations = Keine Einladungen
 # `nudo project accept`: the user is now `$role` on `$project`; their repos with one of `$keys` use it.
 cli-project-joined = Du bist jetzt { $role } von { $project }. Deine Repos mit diesen Schlüsseln nutzen es: { $keys }
+# `nudo project accept` asks before accepting: `$user` shares `$project`, and `$keys` are the repo keys that will use it. Ends in the [y/N] of the answer.
+cli-project-accept-question = { $user } teilt { $project } mit dir. Deine Repos mit diesen Schlüsseln werden es nutzen: { $keys }. Annehmen? [y/N]
+# Error of `nudo project accept` when there is nobody to ask: `$project` is the project and `$keys` the repo keys that would use it.
+cli-project-accept-unconfirmed = deine Repos mit diesen Schlüsseln würden { $project } nutzen: { $keys }
+# Hint after the error above.
+cli-hint-accept-yes = Mit --yes nimmst du sie an.
 # `nudo project decline`: `$project` is the project they will not join.
 cli-project-declined = Einladung zu { $project } abgelehnt
 # Error: `$name` is what was typed for `nudo project accept` or `decline`.

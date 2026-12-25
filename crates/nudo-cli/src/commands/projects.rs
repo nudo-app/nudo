@@ -8,7 +8,8 @@ use nudo_core::api::{
     RenameProjectRequest, ResolveRequest,
 };
 use nudo_core::model::{
-    Project, ProjectId, ProjectKind, ProjectPath, ProjectSummary, StatusFilter, Task, TaskFilter,
+    Project, ProjectId, ProjectKind, ProjectPath, ProjectSummary, Role, StatusFilter, Task,
+    TaskFilter,
 };
 use nudo_core::project::{self, ProjectIdentity};
 use serde::Serialize;
@@ -111,11 +112,15 @@ impl Ctx<'_> {
     /// A project with no path on this machine (one made on another) is attached instead.
     pub(crate) fn link(&self, args: &LinkArgs) -> Result<()> {
         let identity = self.identity_request()?.identity;
-        let rekeys = !keyed_by_path(&identity);
-        if rekeys {
+        let has_remote = !keyed_by_path(&identity);
+        if has_remote {
             self.client.require_api_version(API_VERSION_REKEY)?;
         }
         let project = self.find_project(&args.project)?;
+        // The key is the owner's: a clone of a member is attached by its path, from which the
+        // server learns that they agree to its key.
+        let is_owner = project.role == Role::Owner;
+        let rekeys = is_owner && has_remote;
         if project.kind == ProjectKind::Inbox {
             return Err(Error::Invalid(fl!("cli-project-link-inbox")));
         }
@@ -129,7 +134,7 @@ impl Ctx<'_> {
         if rekeys {
             return self.rekey(&project, &identity, &own, args.from.as_deref());
         }
-        if own.is_empty() && args.from.is_none() {
+        if args.from.is_none() && (own.is_empty() || !is_owner) {
             // No path here: another machine's project, attached to this directory.
             self.client.link_path(
                 project.id,

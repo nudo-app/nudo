@@ -660,9 +660,13 @@ pub(crate) enum ProjectAction {
     /// List the projects that others want to share with you, and their keys.
     Invitations,
     /// Accept an invitation: your repos with the keys it lists use that project from then on.
+    /// It shows them and asks first.
     Accept {
         /// The project: its name or ID (`nudo project invitations`).
         invitation: String,
+        /// Accept the keys it has now without asking, which a script needs.
+        #[arg(short, long)]
+        yes: bool,
     },
     /// Decline an invitation.
     Decline {

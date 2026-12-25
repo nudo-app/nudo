@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 
 use nudo_core::api::Anchor;
 use nudo_core::model::{
-    ProjectId, ProjectKind, ProjectPath, ProjectSummary, StageDef, StageId, Task, TaskCount, TaskId,
+    ProjectId, ProjectKind, ProjectPath, ProjectSummary, Role, StageDef, StageId, Task, TaskCount,
+    TaskId,
 };
 use nudo_core::project::ProjectIdentity;
 
@@ -348,12 +349,15 @@ impl Data {
     }
 
     /// The project loaded with this identity: by its key or one of its aliases, else by
-    /// its path on this machine (a project keyed by a path made elsewhere).
+    /// its path on this machine (a project keyed by a path made elsewhere). The key of a
+    /// project of someone else says nothing: only the server knows which of its keys this
+    /// user agreed to, and it is asked for a place that is not found here.
     pub(super) fn project_of(&self, identity: &ProjectIdentity) -> Option<ProjectId> {
         let keys = || std::iter::once(&identity.key).chain(&identity.aliases);
         self.projects
             .iter()
             .filter(|p| p.project.kind != ProjectKind::Inbox)
+            .filter(|p| p.project.role == Role::Owner)
             .find(|p| keys().any(|key| *key == p.project.key))
             .map(|p| p.project.id)
             .or_else(|| {

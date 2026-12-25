@@ -30,14 +30,19 @@ pub struct MemberChange {
 
 impl Store {
     /// The members of `project`, the owner first and then by when they were added, and after
-    /// them the users who were invited and have not accepted (`pending`).
+    /// them the users who were invited and have not accepted (`pending`), whom only the owner
+    /// is told of.
     ///
     /// # Errors
     ///
     /// Not found (a project) if `actor` can't reach it.
     pub fn members(&self, actor: Uuid, project: ProjectId) -> Result<Vec<ProjectMember>> {
-        role_in(&self.conn, actor, project)?;
-        self.members_of(project)
+        let role = role_in(&self.conn, actor, project)?;
+        let mut members = self.members_of(project)?;
+        if role != Role::Owner {
+            members.retain(|member| !member.pending);
+        }
+        Ok(members)
     }
 
     fn members_of(&self, project: ProjectId) -> Result<Vec<ProjectMember>> {
@@ -405,6 +410,53 @@ mod tests {
                 .unwrap();
             assert_eq!(found.id, project, "{root}");
         }
+    }
+
+    #[test]
+    fn a_clone_at_a_new_path_agrees_to_no_other_key_of_the_project() {
+        let (mut store, owner, b, _, project) = fixture();
+        join(&mut store, owner, project, b);
+        store
+            .resolve_project_for(owner, &repo("foo", &["forge/b/one"], "/src/foo"), "laptop")
+            .unwrap();
+        let both = repo("foo", &["forge/b/one"], "/home/b/foo");
+        let found = store.resolve_project_for(b, &both, "pc").unwrap();
+        assert_eq!(found.id, project);
+        let own = store
+            .resolve_project_for(b, &repo("forge/b/one", &[], "/home/b/one"), "pc")
+            .unwrap();
+        assert_ne!(own.id, project);
+    }
+
+    #[test]
+    fn a_linked_clone_of_a_member_brings_the_new_key() {
+        let (mut store, owner, b, _, project) = fixture();
+        join(&mut store, owner, project, b);
+        store
+            .rekey_project_for(
+                owner,
+                project,
+                &repo("forge/new", &[], "/src/foo"),
+                "laptop",
+                None,
+            )
+            .unwrap();
+        store.link_path_for(b, project, "mac", "/new").unwrap();
+        for (root, machine) in [("/new", "mac"), ("/other", "pc")] {
+            let found = store
+                .resolve_project_for(b, &repo("forge/new", &[], root), machine)
+                .unwrap();
+            assert_eq!(found.id, project, "{root}");
+        }
+    }
+
+    #[test]
+    fn only_the_owner_is_told_who_is_invited() {
+        let (mut store, owner, b, c, project) = fixture();
+        join(&mut store, owner, project, b);
+        store.add_member(owner, project, c, Role::Editor).unwrap();
+        assert_eq!(store.members(owner, project).unwrap().len(), 3);
+        assert_eq!(store.members(b, project).unwrap().len(), 2);
     }
 
     #[test]
