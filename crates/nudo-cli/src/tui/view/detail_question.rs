@@ -98,7 +98,7 @@ pub(super) fn question_rows(
 
 /// The buttons of the options of `comment`, one under another, wrapped onto lines `width`
 /// columns wide, added to `rows`; `state` is whether it is open, that width and the theme.
-/// Each is a box, its number (the key that answers it) and its text, a blank line apart.
+/// Each is a box, its number (the key that answers it) and its text, with no line between them.
 /// While the question waits, the box is in the brightest text and the text in the plain one,
 /// and the picked option has `[X]` and its text in the brightest text. Once answered, the
 /// chosen one stays that way and the others are dim. A text too long for a line goes on over
@@ -118,9 +118,6 @@ fn buttons(
         chosen_option(comment, task)
     };
     for (i, option) in comment.options.iter().enumerate() {
-        if i > 0 {
-            rows.lines.push(Line::default());
-        }
         let look = OptionLook::of(chosen == Some(i), open, theme);
         for line in option_lines(i, option, width, look) {
             let w = line.width();
@@ -256,17 +253,17 @@ mod tests {
     }
 
     #[test]
-    fn an_open_question_shows_a_box_per_option_a_blank_line_apart() {
+    fn an_open_question_shows_a_box_per_option_one_under_another() {
         let mut t = task(1, "t", None);
         let q = question(&mut t, 1, &["Yes", "No"]);
         let rows = question_rows(&t.comments[0], &t, (40, None), Theme::default());
         let lines: Vec<_> = rows.lines.iter().map(text).collect();
-        assert_eq!(lines, ["", "[ ] 1 Yes", "", "[ ] 2 No"]);
+        assert_eq!(lines, ["", "[ ] 1 Yes", "[ ] 2 No"]);
         assert_eq!(
             rows.buttons,
             [
                 (answer_button(q, 0), 1, 40 - 9, 9),
-                (answer_button(q, 1), 3, 40 - 8, 8)
+                (answer_button(q, 1), 2, 40 - 8, 8)
             ]
         );
     }
@@ -282,11 +279,11 @@ mod tests {
         assert_eq!((spans[0].style, spans[2].style), (bright, Style::new()));
         let rows = question_rows(&t.comments[0], &t, (40, Some(1)), theme);
         let lines: Vec<_> = rows.lines.iter().map(text).collect();
-        assert_eq!(lines[1..4], ["[ ] 1 Yes", "", "[X] 2 No"]);
-        assert!(rows.lines[3].spans.iter().all(|s| s.style == bright));
-        assert_eq!(lines[5].trim(), "Send");
+        assert_eq!(lines[1..3], ["[ ] 1 Yes", "[X] 2 No"]);
+        assert!(rows.lines[2].spans.iter().all(|s| s.style == bright));
+        assert_eq!(lines[4].trim(), "Send");
         let send = rows.buttons.last().unwrap();
-        assert_eq!((send.0, send.1), (DetailButton::SendAnswer(q), 5));
+        assert_eq!((send.0, send.1), (DetailButton::SendAnswer(q), 4));
     }
 
     #[test]
@@ -308,6 +305,24 @@ mod tests {
     }
 
     #[test]
+    fn the_option_after_a_long_one_starts_on_the_next_line() {
+        let mut t = task(1, "t", None);
+        let q = question(&mut t, 1, &["one two three", "No"]);
+        let rows = question_rows(&t.comments[0], &t, (14, None), Theme::default());
+        let lines: Vec<_> = rows.lines.iter().map(text).collect();
+        assert_eq!(lines, ["", "[ ] 1 one two", "      three", "[ ] 2 No"]);
+        let on: Vec<_> = rows.buttons.iter().map(|b| (b.0, b.1)).collect();
+        assert_eq!(
+            on,
+            [
+                (answer_button(q, 0), 1),
+                (answer_button(q, 0), 2),
+                (answer_button(q, 1), 3)
+            ]
+        );
+    }
+
+    #[test]
     fn an_answered_question_keeps_the_chosen_option_bright_and_dims_the_rest() {
         let mut t = task(1, "t", None);
         let q = question(&mut t, 1, &["Yes", "No"]);
@@ -318,10 +333,10 @@ mod tests {
         let rows = question_rows(&t.comments[0], &t, (40, Some(0)), theme);
         assert!(rows.buttons.is_empty(), "nothing to click once answered");
         let lines: Vec<_> = rows.lines.iter().map(text).collect();
-        assert_eq!(lines, ["", "[ ] 1 Yes", "", "[X] 2 No"], "no send button");
+        assert_eq!(lines, ["", "[ ] 1 Yes", "[X] 2 No"], "no send button");
         assert!(rows.lines[1].spans.iter().all(|s| s.style == theme.dim()));
         let bright = Style::new().fg(theme.bright_text());
-        assert!(rows.lines[3].spans.iter().all(|s| s.style == bright));
+        assert!(rows.lines[2].spans.iter().all(|s| s.style == bright));
     }
 
     #[test]
