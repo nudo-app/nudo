@@ -248,6 +248,7 @@ void main() {
       ('auth_disabled', 'This server requires no session', 'Este servidor no exige sesión'),
       ('too_many_attempts', 'Too many failed attempts', 'Demasiados intentos fallidos'),
       ('payload_too_large', 'The request is too large', 'La petición es demasiado grande'),
+      ('notes_changed', 'The notes changed elsewhere', 'Las notas cambiaron en otro sitio'),
     ];
     for (final (code, en, es) in cases) {
       test(code, () {

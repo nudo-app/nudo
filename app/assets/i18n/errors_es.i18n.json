@@ -11,6 +11,7 @@
   "invalidCode": "Este código de emparejamiento no es válido: puede ser incorrecto, haber caducado o estar ya usado",
   "authDisabled": "Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar",
   "payloadTooLarge": "La petición es demasiado grande para el servidor (el límite es 1 MiB)",
+  "notesChanged": "Las notas cambiaron en otro sitio mientras las editabas. Lo que escribiste sigue en la tarea",
   "noProject": "'{path}' no está dentro de un repositorio git ni de un proyecto inicializado",
   "notFound": "No encontrado: {what}",
   "notFoundTask": "Tarea no encontrada: {reference}",

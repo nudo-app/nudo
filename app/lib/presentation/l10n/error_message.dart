@@ -51,6 +51,7 @@ String? _body(Translations t, ErrorBody? body) {
     ErrorCode.nameTaken || ErrorCode.keyTaken => null,
     ErrorCode.tooManyAttempts => e.tooManyAttempts,
     ErrorCode.payloadTooLarge => e.payloadTooLarge,
+    ErrorCode.notesChanged => e.notesChanged,
     ErrorCode.controlCharacter => _controlCharacter(t, body.error),
   };
 }

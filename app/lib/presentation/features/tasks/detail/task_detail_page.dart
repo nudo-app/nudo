@@ -10,6 +10,7 @@ import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart'
 import 'package:nudo/presentation/widgets/add_button.dart';
 import 'package:nudo/presentation/features/tasks/detail/delete_action.dart';
 import 'package:nudo/presentation/features/tasks/detail/labels_section.dart';
+import 'package:nudo/presentation/features/tasks/detail/notes_drafts.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/subtasks_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
@@ -53,10 +54,12 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     final messenger = ScaffoldMessenger.of(context);
     final t = context.t;
     final controller = ref.read(taskDetailControllerProvider(TaskId(widget.taskId)).notifier);
+    final drafts = ref.read(notesDraftsProvider.notifier);
     setState(() => _deleting = true);
     controller.deleting = true;
     try {
       await writer.delete(task.id);
+      drafts.drop(task.id);
     } on Object catch (error) {
       controller.deleting = false;
       if (!mounted) return;

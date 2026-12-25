@@ -11,6 +11,7 @@
   "invalidCode": "This pairing code is not valid: it may be wrong, expired or already used",
   "authDisabled": "This server requires no session, so it has no devices to pair or list",
   "payloadTooLarge": "The request is too large for the server (the limit is 1 MiB)",
+  "notesChanged": "The notes changed elsewhere while you were editing. What you wrote is kept in the task",
   "noProject": "'{path}' is not inside a git repo or an initialized project",
   "notFound": "Not found: {what}",
   "notFoundTask": "Task not found: {reference}",

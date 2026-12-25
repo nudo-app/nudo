@@ -20,6 +20,7 @@ enum ErrorCode {
   keyTaken('key_taken'),
   tooManyAttempts('too_many_attempts'),
   payloadTooLarge('payload_too_large'),
+  notesChanged('notes_changed'),
   controlCharacter('control_character');
 
   const ErrorCode(this.wire);
