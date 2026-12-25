@@ -3,6 +3,7 @@
 
 pub(in crate::tui) mod anim;
 pub(in crate::tui) mod at_date;
+pub(in crate::tui) mod comment_rights;
 pub(in crate::tui) mod dates;
 pub(in crate::tui) mod effect;
 pub(in crate::tui) mod keymap;

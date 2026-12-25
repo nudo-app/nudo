@@ -221,6 +221,7 @@ impl Writer {
         self.write_announced(
             |store| {
                 let id = comment_id(store, actor, reference)?;
+                store.check_comment_delete(actor, id)?;
                 let task = store.delete_comment(id)?;
                 store.task(task)
             },
@@ -260,6 +261,7 @@ impl Writer {
             .write_announced(
                 |store| {
                     let id = comment_id(store, actor, reference)?;
+                    store.check_comment_edit(actor, id)?;
                     let comment = store.edit_comment(id, body)?;
                     let task = store.task(comment.task_id)?;
                     Ok((comment, task))

@@ -308,10 +308,15 @@ fn ask_delete_dependency(app: &mut App, open: &Task, task: TaskId, depends_on: T
 /// editor if it spans lines as the notes do, and `del` asks before deleting it. It gives the
 /// action back when it did nothing: for any other key, or with no comment highlighted.
 fn comment_key(app: &mut App, action: Action) -> Result<Option<Effect>, Action> {
-    let Some(id) = app.detail_comment().map(|c| c.id) else {
+    let Some(comment) = app.detail_comment() else {
         return Err(action);
     };
+    let id = comment.id;
+    let (edits, deletes) = app.may_change(comment);
     match action {
+        // Taken, or it would act on the task.
+        Action::EditTitle if !edits => Ok(None),
+        Action::Delete if !deletes => Ok(None),
         Action::EditTitle => Ok(edit_comment(app, id)),
         Action::Delete => {
             ask_delete_comment(app, id);

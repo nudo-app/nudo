@@ -17,7 +17,7 @@ use super::{
 };
 use crate::model::{
     Comment, CommentId, CommentKind, MAX_COMMENT_CHARS, MAX_OPTION_CHARS, MAX_OPTIONS, NewComment,
-    TaskId,
+    Role, TaskId,
 };
 use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
 use crate::{Entity, Error, Rejection, Result, TextField};
@@ -174,6 +174,40 @@ impl Store {
             .query_map(params![fragment, viewer], comment_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         single(found, Entity::Comment, &fragment)
+    }
+
+    /// Checks that `user` may put other words in a comment: only the user who wrote it, by
+    /// their account and not by the name it is signed with, which anyone can type. The owner of
+    /// the project stands in for a comment with no account.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Forbidden`] for anyone else, the owner included, and not found for whoever
+    /// does not reach the comment.
+    pub fn check_comment_edit(&self, user: Uuid, id: CommentId) -> Result<()> {
+        let role = self.check_comment_access(user, id)?;
+        let allowed = self
+            .find_comment(&id.to_string())?
+            .created_by
+            .map_or(role == Role::Owner, |by| by == user);
+        if allowed {
+            return Ok(());
+        }
+        Err(Error::Forbidden(
+            "only the user who wrote a comment can edit it".into(),
+        ))
+    }
+
+    /// Checks that `user` may delete a comment: the user who wrote it, or the owner of the
+    /// project, who moderates it. Fails like [`Self::check_comment_edit`].
+    pub fn check_comment_delete(&self, user: Uuid, id: CommentId) -> Result<()> {
+        let role = self.check_comment_access(user, id)?;
+        if role == Role::Owner || self.find_comment(&id.to_string())?.created_by == Some(user) {
+            return Ok(());
+        }
+        Err(Error::Forbidden(
+            "only the user who wrote a comment or the owner of the project can delete it".into(),
+        ))
     }
 
     /// Replaces the body of a comment, which follows the same rules as when it is added.

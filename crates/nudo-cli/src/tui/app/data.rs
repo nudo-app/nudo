@@ -258,6 +258,11 @@ impl Data {
             })
     }
 
+    /// Whether the user owns the project.
+    pub(super) fn is_owner(&self, id: ProjectId) -> bool {
+        (self.projects.iter()).any(|p| p.project.id == id && p.project.role == Role::Owner)
+    }
+
     pub(super) fn has_project(&self, id: ProjectId) -> bool {
         self.projects.iter().any(|p| p.project.id == id)
     }

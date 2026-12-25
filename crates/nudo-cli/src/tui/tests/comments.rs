@@ -7,6 +7,7 @@ use nudo_core::model::{CommentId, TaskPatch};
 use crate::client::NewComment;
 use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::ScrollPanel;
+use crate::tui::shared::versions::ServerInfo;
 
 use super::undo::{press_u, run, server, session, status};
 use super::*;
@@ -1085,5 +1086,50 @@ fn commenting_on_a_ready_task_asks_the_footer_to_suggest_o() {
             }),
             "{stage:?}"
         );
+    }
+}
+
+#[test]
+fn a_comment_of_someone_else_is_offered_only_what_its_role_allows() {
+    use nudo_core::model::Role;
+    use uuid::Uuid;
+
+    let (me, other) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    // The author, the role, and whether `e` and `del` do something.
+    for (author, role, edits, deletes) in [
+        (me, Role::Editor, true, true),
+        (other, Role::Editor, false, false),
+        (other, Role::Owner, false, true),
+    ] {
+        let mut f = fixture();
+        open_with_comments(&mut f, &["one"]);
+        let mut tasks = f.app.data().tasks().to_vec();
+        for comment in tasks.iter_mut().flat_map(|t| &mut t.comments) {
+            comment.created_by = Some(author);
+        }
+        set_tasks(&mut f.app, tasks);
+        let project = f.app.task(f.today).unwrap().project_id;
+        set_role(&mut f.app, project, role);
+        f.app.set_live(Live::Connected);
+        f.app.server_answered(Some(ServerInfo {
+            api: 1,
+            version: "0.0.0".into(),
+            user: Some(me),
+        }));
+        let id = f.app.task(f.today).unwrap().comments[0].id;
+        let highlight = |app: &mut App| app.highlight_clicked(DetailItem::Comment(id));
+        highlight(&mut f.app);
+        let screen = render(&mut f.app, W, H);
+        let byline = screen.lines().find(|line| line.contains('↩')).unwrap();
+        assert_eq!(byline.contains('✎'), edits, "{byline}");
+        assert_eq!(byline.contains('✕'), deletes, "{byline}");
+        f.app.handle_key(key(KeyCode::Char('e')));
+        assert_eq!(!matches!(f.app.modal(), Modal::None), edits);
+        if edits {
+            f.app.handle_key(key(KeyCode::Esc));
+        }
+        highlight(&mut f.app);
+        f.app.handle_key(key(KeyCode::Delete));
+        assert_eq!(!matches!(f.app.modal(), Modal::None), deletes);
     }
 }

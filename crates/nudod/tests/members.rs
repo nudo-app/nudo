@@ -764,3 +764,43 @@ async fn the_past_notes_of_a_task_stay_with_whoever_reached_them() {
     assert_eq!(history(TOKEN_A).await, ["clean", "a secret"]);
     assert_eq!(history(TOKEN_B).await, ["clean"]);
 }
+
+#[tokio::test]
+async fn a_comment_is_edited_by_its_author_and_deleted_by_them_or_the_owner() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let task = w.task_in(&w.project, "a task").await;
+    let comment = async |token| {
+        // Signed alike: the account decides, not the name.
+        let body = json!({ "body_md": "mine", "author": "sam" });
+        let uri = format!("/tasks/{task}/comments");
+        let (status, comment) = w.send("POST", &uri, token, Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{comment}");
+        format!("/comments/{}", comment["id"].as_str().unwrap())
+    };
+    let (of_owner, of_editor) = (comment(TOKEN_A).await, comment(TOKEN_B).await);
+    let edit = json!({ "body_md": "changed" });
+    for (uri, token, expected) in [
+        (&of_owner, TOKEN_A, StatusCode::OK),
+        (&of_editor, TOKEN_B, StatusCode::OK),
+        (&of_owner, TOKEN_B, StatusCode::FORBIDDEN),
+        (&of_editor, TOKEN_A, StatusCode::FORBIDDEN),
+    ] {
+        let (status, body) = w.send("PATCH", uri, token, Some(edit.clone())).await;
+        assert_eq!(status, expected, "{body}");
+    }
+    let (status, body) = w.send("DELETE", &of_owner, TOKEN_B, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], "forbidden");
+    let (status, _) = w.send("DELETE", &of_editor, TOKEN_A, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let private = w.private_project().await;
+    let hidden = w.task_in(&private, "hidden").await;
+    let uri = format!("/tasks/{hidden}/comments");
+    let body = json!({ "body_md": "x", "author": "sam" });
+    let (_, hidden) = w.send("POST", &uri, TOKEN_A, Some(body)).await;
+    let uri = format!("/comments/{}", hidden["id"].as_str().unwrap());
+    let (status, _) = w.send("PATCH", &uri, TOKEN_B, Some(edit)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
