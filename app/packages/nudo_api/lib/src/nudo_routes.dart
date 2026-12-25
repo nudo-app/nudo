@@ -33,6 +33,12 @@ abstract class NudoRoutes {
   @GET('/projects/inbox')
   Future<Project> inbox();
 
+  @PATCH('/projects/{id}')
+  Future<Project> renameProject(@Path('id') ProjectId id, @Body() RenameProjectRequest request);
+
+  @DELETE('/projects/{id}')
+  Future<void> deleteProject(@Path('id') ProjectId id);
+
   @GET('/projects/{id}/members')
   Future<List<ProjectMember>> members(@Path('id') ProjectId id);
 

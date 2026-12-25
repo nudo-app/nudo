@@ -93,6 +93,22 @@ void main() {
       expect(jsonDecode(adapter.seen[2].body), {'name': 'Ana'});
     });
 
+    test('renameProject and deleteProject', () async {
+      final adapter = FakeAdapter((request) {
+        return request.method == 'DELETE'
+            ? FakeResponse(204)
+            : FakeResponse(200, json: fixture('project_inbox'));
+      });
+      final api = clientOver(adapter).api;
+      await api.renameProject(const ProjectId('p1'), 'Home');
+      await api.deleteProject(const ProjectId('p1'));
+      expect(
+        [for (final r in adapter.seen) '${r.method} ${r.uri.path}'],
+        ['PATCH /projects/p1', 'DELETE /projects/p1'],
+      );
+      expect(jsonDecode(adapter.seen.first.body), {'name': 'Home'});
+    });
+
     test('members, addMember and removeMember', () async {
       final adapter = FakeAdapter((request) {
         return switch (request.method) {
