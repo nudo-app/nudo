@@ -3,6 +3,7 @@
 
 use std::time::Instant;
 
+use nudo_core::model::TaskId;
 use ratatui::layout::Position;
 
 use super::App;
@@ -17,8 +18,8 @@ pub struct Columns {
     pub width: u16,
     /// Whether the sidebar is there only because it has the keys.
     pub peeked: bool,
-    /// The first column on screen of the row of the list and the open tasks.
-    pub first: usize,
+    /// The task of the first column on screen; none when it is the list.
+    pub first: Option<TaskId>,
 }
 
 #[derive(Default)]

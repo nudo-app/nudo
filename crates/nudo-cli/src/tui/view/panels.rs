@@ -33,7 +33,7 @@ pub(super) fn draw_body(
         peeked: panels.sidebar == SidebarAt::Column
             && !app.chrome().sidebar()
             && !app.any_maximized(),
-        first: panels.first,
+        first: (panels.first.checked_sub(1)).and_then(|at| open_panels(app).get(at).copied()),
     };
     if body.width >= PANEL_MIN_WIDTH {
         draw_panels(app, panels, map, body, buf);
@@ -136,10 +136,9 @@ impl Panels {
             () => DetailAt::Hidden,
         };
         let first = match detail {
-            DetailAt::Beside => held.map_or_else(
-                || first_on_screen(app, main),
-                |held| held.first.min(open_panels(app).len()),
-            ),
+            DetailAt::Beside => held
+                .and_then(|held| held_column(app, held.first))
+                .unwrap_or_else(|| first_on_screen(app, main)),
             _ => 0,
         };
         Self {
@@ -154,6 +153,16 @@ impl Panels {
     pub(super) fn list(&self) -> bool {
         self.sidebar != SidebarAt::Alone && self.detail != DetailAt::Alone && self.first == 0
     }
+}
+
+/// Where the column a press keeps first is now: the list, or the panel of `task` while
+/// there is one.
+fn held_column(app: &App, task: Option<TaskId>) -> Option<usize> {
+    let Some(task) = task else {
+        return Some(0);
+    };
+    let at = open_panels(app).iter().position(|id| *id == task)?;
+    Some(at + 1)
 }
 
 /// The first column of the row on screen, with `main` columns for it. The sidebar's keys

@@ -3,7 +3,7 @@
 
 use super::labels_editing::spot_in;
 use super::nesting::{TREE, nested};
-use super::panels::press;
+use super::panels::{drawn, move_under, press};
 use super::scrollbar_drag::{bar, on_track};
 use super::*;
 use crate::tui::app::frame_map::ScrollPanel;
@@ -230,4 +230,24 @@ fn a_double_click_on_a_fold_marker_folds_and_unfolds_though_the_list_moves() {
         click_and_release(&mut f, at, now + Duration::from_millis(100));
         assert_eq!(f.app.rows().len(), rows, "{width}: unfolded");
     }
+}
+
+#[test]
+fn a_panel_closed_on_the_left_while_the_button_is_down_does_not_move_the_row() {
+    let (mut f, ids) = nested(TREE);
+    f.app.set_sidebar(false);
+    f.resize(140, 40);
+    select(&mut f.app, ids["release"]);
+    press(&mut f, KeyCode::Right);
+    for id in ["docs", "guide", "chapter", "section"] {
+        f.app.highlight_subtask(Some(ids[id]));
+        press(&mut f, KeyCode::Right);
+    }
+    let shown = ["guide", "chapter", "section"];
+    assert_eq!(drawn(&f), shown);
+    let title = f.app.frame_map().details[0].area;
+    down(&mut f, (title.x + 2, title.y + 1));
+    // Another client takes `docs` off the way: the panel on the left of the row goes.
+    move_under(&mut f, &ids, "guide", "release");
+    assert_eq!(drawn(&f), shown);
 }
