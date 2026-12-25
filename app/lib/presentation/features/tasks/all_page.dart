@@ -5,8 +5,9 @@ import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
+import 'package:nudo/presentation/features/tasks/completed_task_sections.dart';
 import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
-import 'package:nudo/presentation/widgets/task_sections.dart';
+import 'package:nudo/presentation/features/tasks/view_options_sheet.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
 
 /// Every task of every project.
@@ -18,11 +19,11 @@ class AllPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final today = ref.watch(todayProvider);
     return ViewFrame(
-      actions: const [SearchButton()],
       adder: const QuickAddField(),
-      builder: (context, data) => TaskSections(
+      actions: const [SearchButton(), ViewOptionsButton()],
+      builder: (context, data) => CompletedTaskSections(
         title: context.t.views.all,
-        sections: allView(data, today),
+        sections: (completed, older) => allView(data, today, completed: completed, older: older),
         data: data,
         today: today,
         empty: context.t.views.emptyAll,

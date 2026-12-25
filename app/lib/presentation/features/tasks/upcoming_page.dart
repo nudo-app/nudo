@@ -2,6 +2,8 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
+import 'package:nudo/domain/providers/view_settings_provider.dart';
+import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
@@ -17,11 +19,14 @@ class UpcomingPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final today = ref.watch(todayProvider);
+    final completed =
+        ref.watch(viewSettingsControllerProvider).value?.completed ??
+        const ViewSettings().completed;
     return ViewFrame(
       adder: const QuickAddField(),
       builder: (context, data) => TaskSections(
         title: context.t.views.upcoming,
-        sections: upcomingView(data, today),
+        sections: upcomingView(data, today, completed: completed),
         data: data,
         today: today,
         empty: context.t.views.emptyUpcoming,

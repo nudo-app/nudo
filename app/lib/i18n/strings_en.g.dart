@@ -658,6 +658,30 @@ class Translations$views$en {
 	/// en: 'Not completed'
 	String get openTask => 'Not completed';
 
+	/// en: 'Completed'
+	String get sectionCompletedOlder => 'Completed';
+
+	/// en: 'View'
+	String get options => 'View';
+
+	/// en: 'Completed tasks'
+	String get completedHeading => 'Completed tasks';
+
+	/// en: 'Today'
+	String get completedToday => 'Today';
+
+	/// en: 'Today and yesterday'
+	String get completedTodayAndYesterday => 'Today and yesterday';
+
+	/// en: 'All'
+	String get completedAll => 'All';
+
+	/// en: 'None'
+	String get completedNone => 'None';
+
+	/// en: 'Load more ({n} left)'
+	String loadMore({required Object n}) => 'Load more (${n} left)';
+
 	late final Translations$views$search$en search = Translations$views$search$en.internal(_root);
 }
 
@@ -996,6 +1020,14 @@ extension on Translations {
 			'views.offline' => 'Offline: showing the last data',
 			'views.completedTask' => 'Completed',
 			'views.openTask' => 'Not completed',
+			'views.sectionCompletedOlder' => 'Completed',
+			'views.options' => 'View',
+			'views.completedHeading' => 'Completed tasks',
+			'views.completedToday' => 'Today',
+			'views.completedTodayAndYesterday' => 'Today and yesterday',
+			'views.completedAll' => 'All',
+			'views.completedNone' => 'None',
+			'views.loadMore' => ({required Object n}) => 'Load more (${n} left)',
 			'views.search.action' => 'Search',
 			'views.search.hint' => 'Search tasks and projects',
 			'views.search.hintProject' => 'Search tasks in this project',

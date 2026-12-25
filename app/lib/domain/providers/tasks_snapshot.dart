@@ -9,6 +9,10 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'tasks_snapshot.g.dart';
 
+/// Since when the snapshot brings the completed tasks, and so before when a task is one of
+/// the older ones: the start of yesterday on the device's clock [now].
+DateTime completedCut(DateTime now) => DateTime(now.year, now.month, now.day - 1).toUtc();
+
 /// The one snapshot of the server that every view reads (ADR 0026): a full reload, the same
 /// as the TUI's, and no optimistic updates. Writes call [reloadTasks] after the server
 /// answers, and so does the live stream when someone else changes something.
@@ -44,8 +48,7 @@ class TasksSnapshot extends _$TasksSnapshot {
   /// the tasks, open or completed since the start of yesterday (so that what was completed at
   /// 23:59 can still be undone after midnight).
   Future<TasksData> _fetch(NudoApi api, LocalDate today) async {
-    final now = ref.read(clockProvider)();
-    final since = DateTime(now.year, now.month, now.day - 1).toUtc();
+    final since = completedCut(ref.read(clockProvider)());
     final (List<ProjectSummary> projects, List<Task> tasks) = await _both(
       api.projects(ProjectsQuery(today: today)),
       api.tasks(TaskFilter(status: StatusFilter.all, completedSince: since)),

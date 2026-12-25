@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nudo/domain/task_tree.dart';
 import 'package:nudo/domain/tasks_data.dart';
+import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 
@@ -20,6 +21,95 @@ void main() {
   };
 
   List<String> subtaskIds(TaskRow row) => [for (final line in row.subtasks) line.task.id.value];
+
+  group('which completed tasks', () {
+    Task done(String id, int day, {String? parent}) =>
+        aTask(id, parent: parent, completedAt: DateTime(2026, 11, day, 9).toUtc());
+
+    final loaded = [aTask('open'), done('t', 28), done('y', 27), done('stale', 26)];
+    final older = [done('old', 20), done('older', 10)];
+
+    Map<SectionKind, List<String>> all(CompletedFilter filter) =>
+        ids(allView(data(loaded), today, completed: filter, older: older));
+
+    test('today', () {
+      expect(all(CompletedFilter.today), {
+        SectionKind.noDate: ['open'],
+        SectionKind.completedToday: ['t'],
+      });
+    });
+
+    test('today and yesterday, the default', () {
+      expect(all(CompletedFilter.todayAndYesterday), {
+        SectionKind.noDate: ['open'],
+        SectionKind.completedToday: ['t'],
+        SectionKind.completedYesterday: ['y'],
+      });
+      expect(ids(allView(data(loaded), today)), all(CompletedFilter.todayAndYesterday));
+    });
+
+    test('all: the older ones go last, the most recent first', () {
+      final sections = all(CompletedFilter.all);
+
+      expect(sections.keys.last, SectionKind.completedOlder);
+      expect(sections[SectionKind.completedOlder], ['stale', 'old', 'older']);
+    });
+
+    test('none', () {
+      expect(all(CompletedFilter.none), {
+        SectionKind.noDate: ['open'],
+      });
+    });
+
+    test('a task that is in both places is the one of the reload', () {
+      final sections = allView(
+        data([aTask('again')]),
+        today,
+        completed: CompletedFilter.all,
+        older: [done('again', 20)],
+      );
+
+      expect(ids(sections), {
+        SectionKind.noDate: ['again'],
+      });
+    });
+
+    test('an open child of a hidden completed task has its own row', () {
+      final tasks = data([
+        aTask('root'),
+        done('mid', 27, parent: 'root'),
+        aTask('leaf', parent: 'mid'),
+      ]);
+
+      final hidden = allView(tasks, today, completed: CompletedFilter.today).single;
+      expect([for (final row in hidden.rows) row.task.id.value], ['leaf', 'root']);
+      expect(hidden.rows.last.subtasks, isEmpty);
+
+      final shown = allView(tasks, today).single.rows.single;
+      expect(subtaskIds(shown), ['mid', 'leaf']);
+    });
+
+    test('an older one is drawn under its open task', () {
+      final row = allView(
+        data([aTask('root')]),
+        today,
+        completed: CompletedFilter.all,
+        older: [done('child', 20, parent: 'root')],
+      ).single.rows.single;
+
+      expect(subtaskIds(row), ['child']);
+    });
+
+    test('Upcoming draws under a row only the completed ones shown', () {
+      final tasks = data([aTask('root', due: tomorrow), done('child', 27, parent: 'root')]);
+
+      TaskRow row(CompletedFilter filter) =>
+          upcomingView(tasks, today, completed: filter).single.rows.single;
+
+      expect(subtaskIds(row(CompletedFilter.todayAndYesterday)), ['child']);
+      expect(subtaskIds(row(CompletedFilter.none)), isEmpty);
+    });
+  });
 
   group('subtasks of any level', () {
     test('draws three levels and counts what is open below the last', () {

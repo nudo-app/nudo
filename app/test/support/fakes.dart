@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
+import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 
@@ -20,6 +21,7 @@ class FakeStorage extends Fake implements StorageService {
   Pairing? pairing;
   LastView? view;
   Object? failViewWith;
+  ViewSettings settings = const ViewSettings();
   int writes = 0;
   int deletes = 0;
   Object? failWith;
@@ -41,6 +43,14 @@ class FakeStorage extends Fake implements StorageService {
   Future<void> deletePairing() async {
     deletes++;
     pairing = null;
+  }
+
+  @override
+  Future<ViewSettings> viewSettings() async => settings;
+
+  @override
+  Future<void> setViewSettings(ViewSettings settings) async {
+    this.settings = settings;
   }
 
   @override

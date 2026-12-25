@@ -307,6 +307,14 @@ class _Translations$views$es extends Translations$views$en {
 	@override String get offline => 'Sin conexión: se muestran los últimos datos';
 	@override String get completedTask => 'Completada';
 	@override String get openTask => 'Sin completar';
+	@override String get sectionCompletedOlder => 'Completadas';
+	@override String get options => 'Vista';
+	@override String get completedHeading => 'Tareas completadas';
+	@override String get completedToday => 'Hoy';
+	@override String get completedTodayAndYesterday => 'Hoy y ayer';
+	@override String get completedAll => 'Todas';
+	@override String get completedNone => 'Ninguna';
+	@override String loadMore({required Object n}) => 'Cargar más (restantes: ${n})';
 	@override late final _Translations$views$search$es search = _Translations$views$search$es._(_root);
 }
 
@@ -583,6 +591,14 @@ extension on TranslationsEs {
 			'views.offline' => 'Sin conexión: se muestran los últimos datos',
 			'views.completedTask' => 'Completada',
 			'views.openTask' => 'Sin completar',
+			'views.sectionCompletedOlder' => 'Completadas',
+			'views.options' => 'Vista',
+			'views.completedHeading' => 'Tareas completadas',
+			'views.completedToday' => 'Hoy',
+			'views.completedTodayAndYesterday' => 'Hoy y ayer',
+			'views.completedAll' => 'Todas',
+			'views.completedNone' => 'Ninguna',
+			'views.loadMore' => ({required Object n}) => 'Cargar más (restantes: ${n})',
 			'views.search.action' => 'Buscar',
 			'views.search.hint' => 'Buscar tareas y proyectos',
 			'views.search.hintProject' => 'Buscar tareas en este proyecto',
