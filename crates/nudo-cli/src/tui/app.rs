@@ -40,6 +40,7 @@ use crate::tui::shared::versions::ServerInfo;
 mod add_input;
 mod changes;
 mod chrome;
+mod columns;
 mod dashboard;
 mod data;
 mod detail;
@@ -76,6 +77,7 @@ mod views;
 
 use changes::Changes;
 pub use chrome::{Chrome, Live, Status};
+pub use columns::{Columns, DetailAt, SidebarAt};
 pub use dashboard::factory as stage_list;
 pub use dashboard::{
     Dashboard, DashboardScope, DashboardTab, FactoryStages, Stats, StatsState, heat, heat_cuts,
@@ -90,7 +92,6 @@ pub(in crate::tui) use list::siblings_end;
 pub use list::{ClickTarget, DraftRow, ListView, Row, RowId, SectionKey, Subtasks};
 pub use modal::{AddDraft, AddPlace, Chip, ColorTarget, Input, InputKind, Modal, is_interrupt};
 use outbox::Outbox;
-pub use pointer::Columns;
 #[cfg(test)]
 pub use reorders::REORDER_DEBOUNCE;
 use reorders::Reorders;

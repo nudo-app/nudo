@@ -10,7 +10,7 @@ use unicode_width::UnicodeWidthStr;
 use super::panel::{PanelProps, fold_button, list_buttons, maximize_button, nav_button, top_line};
 use super::{SIDEBAR_WIDTH, draw_detail, draw_list, draw_sidebar};
 use crate::tui::app::frame_map::{FrameMap, Maximize, Nav};
-use crate::tui::app::{App, Columns, Focus};
+use crate::tui::app::{App, Columns, DetailAt, Focus, SidebarAt};
 use crate::tui::shared::layout::{
     DETAIL_SIDE_MIN_WIDTH, LIST_MIN_WIDTH, SIDEBAR_MIN_WIDTH, detail_fit, detail_widths,
     even_widths, first_column,
@@ -23,18 +23,12 @@ const PANEL_MIN_WIDTH: u16 = SIDEBAR_WIDTH;
 /// cut at the right edge, rather than squeezed.
 pub(super) fn draw_body(
     app: &App,
-    panels: &Panels,
+    panels: &Columns,
     map: &mut FrameMap,
     body: Rect,
     buf: &mut Buffer,
 ) {
-    map.columns = Columns {
-        width: body.width,
-        peeked: panels.sidebar == SidebarAt::Column
-            && !app.chrome().sidebar()
-            && !app.any_maximized(),
-        first: (panels.first.checked_sub(1)).and_then(|at| open_panels(app).get(at).copied()),
-    };
+    map.columns = panels.clone();
     if body.width >= PANEL_MIN_WIDTH {
         draw_panels(app, panels, map, body, buf);
         return;
@@ -61,7 +55,7 @@ pub(super) fn draw_body(
     }
 }
 
-fn draw_panels(app: &App, panels: &Panels, map: &mut FrameMap, area: Rect, buf: &mut Buffer) {
+fn draw_panels(app: &App, panels: &Columns, map: &mut FrameMap, area: Rect, buf: &mut Buffer) {
     if panels.sidebar == SidebarAt::Alone {
         // Without room for a column, the sidebar takes the whole width while it has the
         // focus, as the detail does.
@@ -71,98 +65,70 @@ fn draw_panels(app: &App, panels: &Panels, map: &mut FrameMap, area: Rect, buf: 
     }
 }
 
-/// Where the sidebar goes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SidebarAt {
-    /// Too narrow for its column, it takes the whole width.
-    Alone,
-    Column,
-    Hidden,
-}
-
-/// Where the open task goes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum DetailAt {
-    Beside,
-    /// Without room for both, it takes the whole width while it has the focus.
-    Alone,
-    /// None is open, or it leaves the room to the list.
-    Hidden,
-}
-
 /// Which panels a frame `width` columns wide draws.
-pub(super) struct Panels {
-    sidebar: SidebarAt,
-    /// There is room for the detail beside the list.
-    pub(super) room_beside: bool,
-    detail: DetailAt,
-    /// The first column on screen of the row of the list and the details beside it: the
-    /// list is 0, so from 1 on it is off screen.
-    first: usize,
-}
-
-impl Panels {
-    pub(super) fn new(app: &App, width: u16) -> Self {
-        let maximized = app.detail_maximized();
-        let list_maximized = app.list_maximized();
-        // With the button down, the columns stay as they were when it was pressed.
-        let held = app.held_columns().filter(|held| held.width == width);
-        let wanted = app.sidebar_wanted() || held.is_some_and(|held| held.peeked);
-        let sidebar = match () {
-            () if (list_maximized || maximized) && app.focus() == Focus::Sidebar => {
-                if width >= SIDEBAR_MIN_WIDTH {
-                    SidebarAt::Column
-                } else {
-                    SidebarAt::Alone
-                }
+pub(super) fn lay_out(app: &App, width: u16) -> Columns {
+    // With the button down, what was on screen when it was pressed stays.
+    if let Some(held) = app.held_columns().filter(|held| held.width == width) {
+        return held.clone();
+    }
+    let maximized = app.detail_maximized();
+    let list_maximized = app.list_maximized();
+    let sidebar = match () {
+        () if (list_maximized || maximized) && app.focus() == Focus::Sidebar => {
+            if width >= SIDEBAR_MIN_WIDTH {
+                SidebarAt::Column
+            } else {
+                SidebarAt::Alone
             }
-            () if list_maximized => SidebarAt::Hidden,
-            () if maximized => SidebarAt::Hidden,
-            () if width < SIDEBAR_MIN_WIDTH && app.focus() == Focus::Sidebar => SidebarAt::Alone,
-            () if wanted && width >= SIDEBAR_MIN_WIDTH => SidebarAt::Column,
-            () => SidebarAt::Hidden,
-        };
-        let main = match sidebar {
-            SidebarAt::Column => width.saturating_sub(SIDEBAR_WIDTH),
-            _ => width,
-        };
-        // Over the whole screen, the list leaves no room: opening a task goes to it.
-        let room_beside = main >= DETAIL_SIDE_MIN_WIDTH && !list_maximized;
-        let detail = match () {
-            () if !app.detail_open() || list_maximized => DetailAt::Hidden,
-            () if maximized => DetailAt::Alone,
-            () if room_beside => DetailAt::Beside,
-            () if app.focus() == Focus::Detail => DetailAt::Alone,
-            () => DetailAt::Hidden,
-        };
-        let first = match detail {
-            DetailAt::Beside => held
-                .and_then(|held| held_column(app, held.first))
-                .unwrap_or_else(|| first_on_screen(app, main)),
-            _ => 0,
-        };
-        Self {
-            sidebar,
-            room_beside,
-            detail,
-            first,
         }
-    }
-
-    /// Whether the list is on screen.
-    pub(super) fn list(&self) -> bool {
-        self.sidebar != SidebarAt::Alone && self.detail != DetailAt::Alone && self.first == 0
+        () if list_maximized => SidebarAt::Hidden,
+        () if maximized => SidebarAt::Hidden,
+        () if width < SIDEBAR_MIN_WIDTH && app.focus() == Focus::Sidebar => SidebarAt::Alone,
+        () if app.sidebar_wanted() && width >= SIDEBAR_MIN_WIDTH => SidebarAt::Column,
+        () => SidebarAt::Hidden,
+    };
+    let main = match sidebar {
+        SidebarAt::Column => width.saturating_sub(SIDEBAR_WIDTH),
+        _ => width,
+    };
+    // Over the whole screen, the list leaves no room: opening a task goes to it.
+    let room_beside = main >= DETAIL_SIDE_MIN_WIDTH && !list_maximized;
+    let detail = match () {
+        () if !app.detail_open() || list_maximized => DetailAt::Hidden,
+        () if maximized => DetailAt::Alone,
+        () if room_beside => DetailAt::Beside,
+        () if app.focus() == Focus::Detail => DetailAt::Alone,
+        () => DetailAt::Hidden,
+    };
+    let (first, details) = match detail {
+        DetailAt::Beside => row(app, main),
+        _ => (None, Vec::new()),
+    };
+    Columns {
+        width,
+        sidebar,
+        peeked: sidebar == SidebarAt::Column && !app.chrome().sidebar() && !app.any_maximized(),
+        room_beside,
+        detail,
+        first,
+        details,
     }
 }
 
-/// Where the column a press keeps first is now: the list, or the panel of `task` while
-/// there is one.
-fn held_column(app: &App, task: Option<TaskId>) -> Option<usize> {
-    let Some(task) = task else {
-        return Some(0);
-    };
-    let at = open_panels(app).iter().position(|id| *id == task)?;
-    Some(at + 1)
+/// The row of the list and the details beside it in `main` columns: the task of its first
+/// column when the list is off screen, and how wide each detail is.
+fn row(app: &App, main: u16) -> (Option<TaskId>, Vec<u16>) {
+    let ids = open_panels(app);
+    let first = first_on_screen(app, main);
+    if first == 0 {
+        let (shown, width) = detail_widths(main, ids.len());
+        return (None, vec![width; shown]);
+    }
+    let count = u16::try_from(detail_fit(main) + 1).unwrap_or(u16::MAX);
+    (
+        ids.get(first - 1).copied(),
+        even_widths(main, count).collect(),
+    )
 }
 
 /// The first column of the row on screen, with `main` columns for it. The sidebar's keys
@@ -179,7 +145,7 @@ fn first_on_screen(app: &App, main: u16) -> usize {
 }
 
 /// The sidebar's column when it shows, and the list and the detail.
-fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
+fn draw_main(app: &App, panels: &Columns, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
     let with_sidebar = panels.sidebar == SidebarAt::Column;
     let room_beside = panels.room_beside;
     let beside = panels.detail == DetailAt::Beside;
@@ -214,7 +180,7 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
     // There is a button back to the list when it is off screen, over a lone detail or on
     // the first of several, or one that shows the sidebar when it is hidden.
     let nav = match () {
-        () if detail_alone || panels.first > 0 => Some(Nav::List),
+        () if detail_alone || panels.first.is_some() => Some(Nav::List),
         () if !with_sidebar => Some(Nav::Sidebar),
         () => None,
     };
@@ -238,11 +204,7 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
     if panels.list() {
         let edge = Rect {
             width: match panels.detail {
-                DetailAt::Beside => {
-                    let (shown, width) = detail_widths(main.width, open_panels(app).len());
-                    let details = u16::try_from(shown).unwrap_or(0).saturating_mul(width);
-                    main.width.saturating_sub(details)
-                }
+                DetailAt::Beside => main.width.saturating_sub(panels.details.iter().sum()),
                 _ => main.width,
             },
             ..row
@@ -264,7 +226,7 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
 /// whole screen; `row` holds the one that brings a lone panel back.
 fn draw_list_and_detail(
     app: &App,
-    panels: &Panels,
+    panels: &Columns,
     map: &mut FrameMap,
     main: Rect,
     row: Rect,
@@ -280,17 +242,15 @@ fn draw_list_and_detail(
     match panels.detail {
         DetailAt::Beside => {
             let ids = open_panels(app);
-            let constraints: Vec<Constraint> = if panels.list() {
-                let (shown, width) = detail_widths(main.width, ids.len());
-                std::iter::once(Constraint::Min(LIST_MIN_WIDTH))
-                    .chain(std::iter::repeat_n(Constraint::Length(width), shown))
-                    .collect()
-            } else {
-                let count = u16::try_from(detail_fit(main.width) + 1).unwrap_or(u16::MAX);
-                even_widths(main.width, count)
-                    .map(Constraint::Length)
-                    .collect()
-            };
+            let mut constraints: Vec<Constraint> = panels
+                .details
+                .iter()
+                .copied()
+                .map(Constraint::Length)
+                .collect();
+            if panels.list() {
+                constraints.insert(0, Constraint::Min(LIST_MIN_WIDTH));
+            }
             let areas = Layout::horizontal(constraints).split(main);
             let mut areas = areas.iter().copied();
             // The button on the edge is the first column's.
@@ -301,7 +261,12 @@ fn draw_list_and_detail(
                 draw_list(app, map, area, panel(Focus::List, nav.take()), buf);
                 maximize(app, map, buf, (false, area, Maximize::List));
             }
-            let first = panels.first.saturating_sub(1);
+            // A panel closed while the columns are held leaves its column empty, and one
+            // opened waits for them to be let go.
+            let first = panels.first.map_or(0, |task| {
+                let at = ids.iter().position(|id| *id == task);
+                at.unwrap_or_else(|| ids.len().saturating_sub(panels.details.len()))
+            });
             for (&id, area) in ids.iter().skip(first).zip(areas) {
                 let mut props = panel(Focus::Detail, nav.take());
                 props.focused &= app.detail().task() == Some(id);

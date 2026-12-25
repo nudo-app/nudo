@@ -1,6 +1,8 @@
 //! While the button of the mouse is down the columns stay where they were, and they follow
 //! the focus once it is up.
 
+use std::collections::HashMap;
+
 use super::labels_editing::spot_in;
 use super::nesting::{TREE, nested};
 use super::panels::{drawn, move_under, press};
@@ -250,4 +252,88 @@ fn a_panel_closed_on_the_left_while_the_button_is_down_does_not_move_the_row() {
     // Another client takes `docs` off the way: the panel on the left of the row goes.
     move_under(&mut f, &ids, "guide", "release");
     assert_eq!(drawn(&f), shown);
+}
+
+const LONG: &str = "alpha01 bravo02 charlie03 delta04 echo05 foxtrot06 golf07 hotel08 india09";
+
+/// The list and the tasks down to `WAY[levels - 1]` in their panels, in a terminal `width`
+/// columns wide, with `extra` tasks of no parent after the tree.
+fn row(width: u16, levels: usize, extra: &[&str]) -> (Fixture, HashMap<&'static str, TaskId>) {
+    let (mut f, ids) = nested(TREE);
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.extend(extra.iter().map(|title| task(title, f.nudo, None, None)));
+    tasks.push(task("yankee88", f.nudo, None, Some(ids["release"])));
+    set_tasks(&mut f.app, tasks);
+    f.app.set_sidebar(false);
+    f.resize(width, 40);
+    select(&mut f.app, ids["release"]);
+    press(&mut f, KeyCode::Right);
+    for id in &["docs", "guide"][..levels - 1] {
+        f.app.highlight_subtask(Some(ids[id]));
+        press(&mut f, KeyCode::Right);
+    }
+    (f, ids)
+}
+
+/// Drags over `word` as it is on screen within `columns`, with a frame after each event.
+fn drag_over(f: &mut Fixture, word: &str, columns: std::ops::Range<u16>) {
+    let screen = f.screen();
+    let (x, y) = spot_in(&screen, word, columns);
+    let end = x + u16::try_from(word.len()).unwrap() - 1;
+    down(f, (x, y));
+    drag_to(f, (end, y));
+    up(f, (end, y));
+}
+
+#[test]
+fn a_drag_over_a_wrapped_title_of_the_list_holds_while_panels_close() {
+    let (mut f, _) = row(140, 2, &[LONG]);
+    let list = f.app.frame_map().list.as_ref().unwrap().rows.area;
+    drag_over(&mut f, "hotel08", list.x..list.right());
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("hotel08"));
+}
+
+#[test]
+fn a_double_click_below_wrapped_titles_stays_on_its_row_while_panels_close() {
+    // The newest is at the top. Those above the target take two lines beside two panels,
+    // and one beside one.
+    let titles = [
+        "below one",
+        "below two",
+        "target",
+        "alpha01 bravo02 charlie03 delta04 echo05 golf07",
+        "alpha11 bravo12 charlie13 delta14 echo15 golf17",
+    ];
+    let (mut f, _) = row(140, 2, &titles);
+    let screen = f.screen();
+    let list = f.app.frame_map().list.as_ref().unwrap().rows.area;
+    let at = spot_in(&screen, "target", list.x..list.right());
+    double(&mut f, at);
+    let selected = f.app.selected_task().map(|t| t.title.as_str());
+    assert_eq!(selected, Some("target"));
+    assert_eq!(f.app.focus(), Focus::List);
+}
+
+#[test]
+fn a_double_click_on_a_fold_marker_folds_and_unfolds_while_a_panel_closes() {
+    let (mut f, _) = row(140, 2, &[]);
+    let screen = f.screen();
+    let list = f.app.frame_map().list.as_ref().unwrap().rows.area;
+    let (_, y) = spot_in(&screen, "release", list.x..list.right());
+    let at = (list.right() - 2, y);
+    let rows = f.app.rows().len();
+    let now = Instant::now();
+    click_and_release(&mut f, at, now);
+    assert_ne!(f.app.rows().len(), rows, "folded");
+    click_and_release(&mut f, at, now + Duration::from_millis(100));
+    assert_eq!(f.app.rows().len(), rows, "unfolded");
+}
+
+#[test]
+fn a_drag_in_the_first_of_three_panels_holds_while_the_others_close() {
+    let (mut f, ids) = row(185, 3, &[]);
+    let first = f.app.frame_map().details[0].area;
+    drag_over(&mut f, "yankee88", first.x..first.right());
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("yankee88"));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(ids["release"]));
 }

@@ -411,7 +411,9 @@ fn a_list_selection_is_not_drawn_in_the_detail() {
     let s = render(&mut f.app, W, H);
     // `due today` is in the list and, once selected, open beside it.
     let list = spot(&s, "due today");
-    tap(&mut f.app, list, Instant::now());
+    // Long enough ago for the drag not to be the second click of a double one.
+    let before = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
+    tap(&mut f.app, list, before);
     let s = render(&mut f.app, W, H);
     let list_screen = list_only(&s);
     let in_list = spot(&list_screen, "due today");

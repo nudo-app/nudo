@@ -342,7 +342,8 @@ fn the_scrollbar_of_another_panel_is_dragged() {
     f.screen();
     let bar = f.app.frame_map().scrollbar(ScrollPanel::Detail(release));
     let track = bar.expect("a scrollbar").track;
-    click_on(&mut f, (track.x, track.bottom() - 1));
+    button_down(&mut f.app, (track.x, track.bottom() - 1));
+    f.screen();
     assert_eq!(open(&f), Some("release"));
     assert!(f.app.detail_scroll_of(release) > Some(0));
     assert_eq!(drawn(&f), ALL);
@@ -360,7 +361,7 @@ fn text_of_another_panel_is_selected_without_closing_any() {
     edit(&mut f.app, release, |t| t.notes_md = "copy this".into());
     f.screen();
     let (x, y) = spot(&f.screen(), "copy this");
-    click(&mut f.app, (x, y));
+    button_down(&mut f.app, (x, y));
     f.screen();
     for (kind, at) in [
         (MouseEventKind::Drag(MouseButton::Left), (x + 3, y)),

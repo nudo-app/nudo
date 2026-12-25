@@ -1,26 +1,16 @@
 //! What a button of the mouse held down keeps in place: the scrollbar it drags, and the
-//! columns on screen, so that nothing moves from under the pointer until it lets go.
+//! columns on screen and their widths, so that none moves from under the pointer until it
+//! lets go.
 
 use std::time::Instant;
 
-use nudo_core::model::TaskId;
 use ratatui::layout::Position;
 
 use super::App;
+use super::columns::Columns;
 use super::frame_map::FrameMap;
 use super::list::DOUBLE_CLICK;
 use super::scrolling::ScrollDrag;
-
-/// The columns a frame put on screen, which follow the focus.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Columns {
-    /// The width of the screen they were laid out for.
-    pub width: u16,
-    /// Whether the sidebar is there only because it has the keys.
-    pub peeked: bool,
-    /// The task of the first column on screen; none when it is the list.
-    pub first: Option<TaskId>,
-}
 
 #[derive(Default)]
 pub(super) struct Pointer {
@@ -46,8 +36,8 @@ impl App {
     }
 
     /// The columns the button down keeps.
-    pub(in crate::tui) fn held_columns(&self) -> Option<Columns> {
-        self.pointer.held.as_ref().map(|press| press.map.columns)
+    pub(in crate::tui) fn held_columns(&self) -> Option<&Columns> {
+        self.pointer.held.as_ref().map(|press| &press.map.columns)
     }
 
     /// The button is up: the columns follow the focus again.
@@ -70,7 +60,7 @@ impl App {
     }
 
     /// The frame of the last press, for a second click on its cell at `now`, when letting
-    /// go moved the columns: it goes back on screen, scrolled as it was, so that the two
+    /// go changed the columns or their widths: it goes back on screen, scrolled as it was, so that the two
     /// clicks are on the same thing, as on a still screen.
     pub(in crate::tui) fn replayed_press(
         &mut self,

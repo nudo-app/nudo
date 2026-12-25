@@ -223,9 +223,18 @@ fn click(app: &mut App, at: (u16, u16)) -> Option<Effect> {
     click_at(app, at, Instant::now())
 }
 
+/// The button down and no more, for what goes on to drag it.
+fn button_down(app: &mut App, at: (u16, u16)) {
+    let down = mouse(MouseEventKind::Down(MouseButton::Left), at);
+    app.handle_mouse(down, Instant::now());
+}
+
 /// A click that came at `now`, to tell double clicks.
 fn click_at(app: &mut App, at: (u16, u16), now: Instant) -> Option<Effect> {
-    app.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at), now)
+    let pressed = app.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at), now);
+    // The button comes up too: the columns stay as they are while it is down.
+    let released = app.handle_mouse(mouse(MouseEventKind::Up(MouseButton::Left), at), now);
+    pressed.or(released)
 }
 
 /// Two clicks at the same spot, quick enough to be a double click.

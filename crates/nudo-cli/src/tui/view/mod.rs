@@ -30,7 +30,6 @@ use header_filter::FilterProps;
 use list::{Narrowed, TaskList};
 pub(in crate::tui) use open_task::draw_detail;
 use panel::PanelProps;
-use panels::Panels;
 use row_layout::{RowContext, TaskSource};
 use sidebar::{SidebarEntry, SidebarSearchProps, SidebarView};
 
@@ -106,7 +105,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     // Only what this frame draws can be clicked; the offsets start where the state has them.
     let mut map = FrameMap::new(app.scroll());
     let screen = below_the_top_margin(frame.area(), app.chrome().top_margin());
-    let panels = Panels::new(app, screen.width);
+    let panels = panels::lay_out(app, screen.width);
     let header = Header::new(&header_props(app, panels.list()), screen.width);
     let props = footer_props(app);
     let mut footer = Footer::new(&props, screen.width, footer::max_rows(screen.height));
