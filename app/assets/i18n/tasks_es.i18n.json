@@ -40,5 +40,24 @@
     "other": "{n} subtareas abiertas más por debajo"
   },
   "hiddenOverdue": "alguna vencida",
-  "hiddenWaiting": "alguna esperando respuesta"
+  "hiddenWaiting": "alguna esperando respuesta",
+  "handOver": "Pasar a los agentes",
+  "takeBack": "Retirar de los agentes",
+  "stageNames": {
+    "open": "abierta",
+    "planning": "planeando",
+    "ready": "lista",
+    "inProgress": "en curso",
+    "onReview": "en revisión",
+    "needsInput": "necesita respuesta",
+    "unknown": "desconocida"
+  },
+  "handover": {
+    "open": "Pasada a los agentes (abierta)",
+    "openWithIssue": "Pasada a los agentes (abierta); su incidencia {issue} sigue abierta en la forja",
+    "takenBack": "Retirada de los agentes",
+    "needsInput": "Necesita respuesta otra vez: tiene preguntas abiertas",
+    "completed": "Una tarea completada no se puede abrir a los agentes",
+    "inStage": "Su etapa es «{stage}»: solo se puede alternar una tarea sin etapa o en una etapa «necesita respuesta», «abierta» o «lista»"
+  }
 }

@@ -40,5 +40,24 @@
     "other": "{n} more open subtasks below"
   },
   "hiddenOverdue": "some overdue",
-  "hiddenWaiting": "some waiting for an answer"
+  "hiddenWaiting": "some waiting for an answer",
+  "handOver": "Hand over to the agents",
+  "takeBack": "Take back from the agents",
+  "stageNames": {
+    "open": "open",
+    "planning": "planning",
+    "ready": "ready",
+    "inProgress": "in progress",
+    "onReview": "in review",
+    "needsInput": "needs input",
+    "unknown": "unknown"
+  },
+  "handover": {
+    "open": "Handed to agents (open)",
+    "openWithIssue": "Handed to agents (open); its issue {issue} is still open on the forge",
+    "takenBack": "Taken back from agents",
+    "needsInput": "Back in needs-input: it has open questions",
+    "completed": "A completed task can't be opened for agents",
+    "inStage": "Its stage is “{stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled"
+  }
 }

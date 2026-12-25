@@ -10,6 +10,7 @@ import 'package:nudo/presentation/features/tasks/labels/label_chip.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
+import 'package:nudo/presentation/widgets/task_marks.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// A task with its subtasks drawn under it as a tree, each with its own checkbox and
@@ -73,6 +74,7 @@ class TaskTree extends ConsumerWidget {
                       ),
                       if (meta case final meta?)
                         Text(meta, style: theme.textTheme.bodySmall?.copyWith(color: metaColor)),
+                      TaskMarks(task: task),
                       TaskLabels(task: task, dimmed: done),
                       // Room between the task and its first subtask, more under labels.
                       if (row.subtasks.isNotEmpty)
@@ -197,6 +199,7 @@ class _SubtaskLine extends ConsumerWidget {
                       )
                     else
                       title,
+                    TaskMarks(task: task),
                     TaskLabels(task: task, dimmed: done),
                   ],
                 ),

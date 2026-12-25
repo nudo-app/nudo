@@ -1,0 +1,65 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/providers/tasks_snapshot.dart';
+import 'package:nudo/domain/tasks/stage.dart';
+import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/l10n/stage_name.dart';
+import 'package:nudo_api/nudo_api.dart';
+
+/// The marks of a task under its title in a list. Their order is fixed: stage, questions,
+/// waiting, links.
+class TaskMarks extends ConsumerWidget {
+  const TaskMarks({super.key, required this.task});
+
+  final Task task;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final project = ref.watch(
+      tasksSnapshotProvider.select((snapshot) => snapshot.value?.project(task.projectId)),
+    );
+    final marks = <Widget>[?_stage(context, project)];
+    if (marks.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(spacing: 8, runSpacing: 4, children: marks),
+    );
+  }
+
+  Widget? _stage(BuildContext context, ProjectSummary? project) {
+    final stage = task.stage;
+    if (stage == null || stage == StageId.unknown || task.completedAt != null) return null;
+    final def = stageDefOf(project, stage);
+    return TaskMark(
+      text: stageName(context.t, stage, def),
+      color: stageColor(def, Theme.of(context).colorScheme),
+    );
+  }
+}
+
+/// One mark: coloured text and/or an icon, without a box.
+class TaskMark extends StatelessWidget {
+  const TaskMark({super.key, this.icon, this.text, required this.color});
+
+  final IconData? icon;
+  final String? text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon case final icon?) Icon(icon, size: 14, color: color),
+        if (icon != null && text != null) const SizedBox(width: 4),
+        if (text case final text?)
+          Flexible(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+            ),
+          ),
+      ],
+    );
+  }
+}

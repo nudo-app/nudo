@@ -13,6 +13,7 @@ import 'package:nudo/presentation/features/tasks/detail/delete_action.dart';
 import 'package:nudo/presentation/features/tasks/detail/labels_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_drafts.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_section.dart';
+import 'package:nudo/presentation/features/tasks/detail/stage_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/subtasks_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/presentation/features/tasks/detail/title_field.dart';
@@ -105,6 +106,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         children: [
           TitleField(task: value),
           LabelsSection(task: value),
+          StageSection(task: value),
           DueSection(task: value),
           NotesSection(task: value),
           SubtasksSection(task: value),

@@ -52,6 +52,7 @@ String? _body(Translations t, ErrorBody? body) {
     ErrorCode.tooManyAttempts => e.tooManyAttempts,
     ErrorCode.payloadTooLarge => e.payloadTooLarge,
     ErrorCode.notesChanged => e.notesChanged,
+    ErrorCode.openQuestions => e.openQuestions,
     ErrorCode.controlCharacter => _controlCharacter(t, body.error),
   };
 }

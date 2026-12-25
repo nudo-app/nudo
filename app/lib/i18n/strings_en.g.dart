@@ -188,6 +188,9 @@ class Translations$errors$en {
 
 	/// en: 'Only the administrator can do that'
 	String get forbidden => 'Only the administrator can do that';
+
+	/// en: 'The task has open questions: answer or withdraw them first'
+	String get openQuestions => 'The task has open questions: answer or withdraw them first';
 }
 
 // Path: members
@@ -476,6 +479,15 @@ class Translations$tasks$en {
 
 	/// en: 'some waiting for an answer'
 	String get hiddenWaiting => 'some waiting for an answer';
+
+	/// en: 'Hand over to the agents'
+	String get handOver => 'Hand over to the agents';
+
+	/// en: 'Take back from the agents'
+	String get takeBack => 'Take back from the agents';
+
+	late final Translations$tasks$stageNames$en stageNames = Translations$tasks$stageNames$en.internal(_root);
+	late final Translations$tasks$handover$en handover = Translations$tasks$handover$en.internal(_root);
 }
 
 // Path: users
@@ -622,6 +634,63 @@ class Translations$errors$reason$en {
 	String unrecognizedTime({required Object input}) => 'Unrecognized time: \'${input}\'';
 }
 
+// Path: tasks.stageNames
+class Translations$tasks$stageNames$en {
+	Translations$tasks$stageNames$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'open'
+	String get open => 'open';
+
+	/// en: 'planning'
+	String get planning => 'planning';
+
+	/// en: 'ready'
+	String get ready => 'ready';
+
+	/// en: 'in progress'
+	String get inProgress => 'in progress';
+
+	/// en: 'in review'
+	String get onReview => 'in review';
+
+	/// en: 'needs input'
+	String get needsInput => 'needs input';
+
+	/// en: 'unknown'
+	String get unknown => 'unknown';
+}
+
+// Path: tasks.handover
+class Translations$tasks$handover$en {
+	Translations$tasks$handover$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Handed to agents (open)'
+	String get open => 'Handed to agents (open)';
+
+	/// en: 'Handed to agents (open); its issue {issue} is still open on the forge'
+	String openWithIssue({required Object issue}) => 'Handed to agents (open); its issue ${issue} is still open on the forge';
+
+	/// en: 'Taken back from agents'
+	String get takenBack => 'Taken back from agents';
+
+	/// en: 'Back in needs-input: it has open questions'
+	String get needsInput => 'Back in needs-input: it has open questions';
+
+	/// en: 'A completed task can't be opened for agents'
+	String get completed => 'A completed task can\'t be opened for agents';
+
+	/// en: 'Its stage is “{stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled'
+	String inStage({required Object stage}) => 'Its stage is “${stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled';
+}
+
 /// The flat map containing all translations for locale <en>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -682,6 +751,7 @@ extension on Translations {
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Unrecognized date: \'${input}\'',
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Unrecognized time: \'${input}\'',
 			'errors.forbidden' => 'Only the administrator can do that',
+			'errors.openQuestions' => 'The task has open questions: answer or withdraw them first',
 			'members.title' => 'Members',
 			'members.action' => 'Members',
 			'members.owner' => 'Owner',
@@ -767,6 +837,21 @@ extension on Translations {
 			'tasks.hiddenBelow' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} more open subtask below', other: '${n} more open subtasks below', ), 
 			'tasks.hiddenOverdue' => 'some overdue',
 			'tasks.hiddenWaiting' => 'some waiting for an answer',
+			'tasks.handOver' => 'Hand over to the agents',
+			'tasks.takeBack' => 'Take back from the agents',
+			'tasks.stageNames.open' => 'open',
+			'tasks.stageNames.planning' => 'planning',
+			'tasks.stageNames.ready' => 'ready',
+			'tasks.stageNames.inProgress' => 'in progress',
+			'tasks.stageNames.onReview' => 'in review',
+			'tasks.stageNames.needsInput' => 'needs input',
+			'tasks.stageNames.unknown' => 'unknown',
+			'tasks.handover.open' => 'Handed to agents (open)',
+			'tasks.handover.openWithIssue' => ({required Object issue}) => 'Handed to agents (open); its issue ${issue} is still open on the forge',
+			'tasks.handover.takenBack' => 'Taken back from agents',
+			'tasks.handover.needsInput' => 'Back in needs-input: it has open questions',
+			'tasks.handover.completed' => 'A completed task can\'t be opened for agents',
+			'tasks.handover.inStage' => ({required Object stage}) => 'Its stage is “${stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled',
 			'users.invite' => 'Invite someone',
 			'users.title' => 'Invite someone',
 			'users.nameLabel' => 'Name',
