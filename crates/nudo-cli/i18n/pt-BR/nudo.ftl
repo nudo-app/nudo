@@ -288,6 +288,7 @@ error-control-character-comment = um comentário não pode conter caracteres de 
 error-control-character-author = o autor de um comentário não pode conter caracteres de controle (encontrado: { $char })
 error-control-character-device-name = o nome de um dispositivo não pode conter caracteres de controle (encontrado: { $char })
 error-control-character-stage-name = o nome de uma etapa não pode conter caracteres de controle (encontrado: { $char })
+error-control-character-user-name = o nome de um usuário não pode conter caracteres de controle (encontrado: { $char })
 error-unauthorized = este dispositivo não tem uma sessão válida: o token está ausente ou é desconhecido (execute `nudo login`)
 error-session-revoked = a sessão deste dispositivo foi revogada (execute `nudo login` para pareá-lo novamente)
 error-invalid-code = este código de pareamento não é válido: pode estar errado, expirado ou já usado

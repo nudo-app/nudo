@@ -14,10 +14,11 @@ use super::projects::get_project_in;
 
 use super::pairings::{hash_code, random_code};
 use super::sessions::MAX_DEVICE_NAME_CHARS;
-use super::{NewPairing, Store};
+use super::{NewPairing, Store, check_text};
 use crate::api::{INVITATION_CODE_HOURS, User, display_pairing_code};
 use crate::model::{Project, ProjectId};
-use crate::{Entity, Error, Result};
+use crate::text::forbidden_in_line;
+use crate::{Entity, Error, Result, TextField};
 
 /// `name` trimmed, if it can name a user: one line, not empty, at most
 /// [`MAX_DEVICE_NAME_CHARS`] characters.
@@ -32,11 +33,7 @@ pub(super) fn check_user_name(name: &str) -> Result<&str> {
             "a user name can have at most {MAX_DEVICE_NAME_CHARS} characters (this one has {chars})"
         )));
     }
-    if name.chars().any(char::is_control) {
-        return Err(Error::Invalid(
-            "a user name can't contain control characters".into(),
-        ));
-    }
+    check_text(name, TextField::UserName, forbidden_in_line)?;
     Ok(name)
 }
 

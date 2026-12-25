@@ -189,6 +189,13 @@ pub const MAX_TITLE_CHARS: usize = 230;
 /// Longest name a project can be given, in characters.
 pub const MAX_PROJECT_NAME_CHARS: usize = 180;
 
+/// Longest path of a project, in characters: `PATH_MAX` on Linux. It bounds keys too,
+/// since the key of a directory, or of a repo without a remote, is its path.
+pub const MAX_PROJECT_PATH_CHARS: usize = 4096;
+
+/// Longest name of a machine, in characters.
+pub const MAX_MACHINE_CHARS: usize = 255;
+
 /// Longest name a label can be given, in characters: only a safety limit, so that names
 /// synced from a forge go in as they are.
 pub const MAX_LABEL_CHARS: usize = 255;

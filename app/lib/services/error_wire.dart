@@ -82,7 +82,9 @@ enum ControlField {
   label("a label name can't contain control characters"),
   comment("a comment can't contain control characters other than line breaks and tabs"),
   author("a comment author can't contain control characters"),
-  deviceName("a device name can't contain control characters");
+  deviceName("a device name can't contain control characters"),
+  stageName("a stage name can't contain control characters"),
+  userName("a user name can't contain control characters");
 
   const ControlField(this.rule);
 

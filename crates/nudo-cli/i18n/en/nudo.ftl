@@ -509,6 +509,9 @@ error-control-character-device-name = a device name can't contain control charac
 # Error: a control character in a stage name; `$char` is the character, as in
 # `error-control-character-title`.
 error-control-character-stage-name = a stage name can't contain control characters (found { $char })
+# Error: a control character in a user name; `$char` is the character, as in
+# `error-control-character-title`.
+error-control-character-user-name = a user name can't contain control characters (found { $char })
 # Error: the device has no valid session. Names a command the user can type.
 error-unauthorized = this device has no valid session: the token is missing or unknown (run `nudo login`)
 # Error: the device's session was revoked. Names a command the user can type.

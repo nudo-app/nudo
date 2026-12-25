@@ -11,8 +11,9 @@ use uuid::Uuid;
 use super::access::{Role, accessible_sql, role_in};
 use super::invitations::{agree_to_key, keys_of};
 use super::paths::{
-    claim_path, nearest_project_path, paths_below, project_at_path, project_by_any_key,
-    project_by_key, refuse_inside_repo, refuse_path_taken, remove_own_path, upsert_path,
+    check_path_length, check_place, claim_path, nearest_project_path, paths_below, project_at_path,
+    project_by_any_key, project_by_key, refuse_inside_repo, refuse_path_taken, remove_own_path,
+    upsert_path,
 };
 use super::projects::{get_project_in, insert_project, truncate_name};
 use super::sessions::ensure_admin_in;
@@ -86,8 +87,7 @@ impl Store {
         machine: &str,
         create: bool,
     ) -> Result<Project> {
-        refuse_unknown_kind(identity)?;
-        refuse_inbox_keys(identity)?;
+        check_identity(identity, machine)?;
         let path = identity.root.to_string_lossy();
         if identity.kind != ProjectKind::Git {
             return match nearest_project_path(&self.conn, user, machine, &identity.root)? {
@@ -163,8 +163,7 @@ impl Store {
         identity: &ProjectIdentity,
         machine: &str,
     ) -> Result<InitOutcome> {
-        refuse_unknown_kind(identity)?;
-        refuse_inbox_keys(identity)?;
+        check_identity(identity, machine)?;
         if identity.kind == ProjectKind::Git {
             let project = self.resolve_project_for(user, identity, machine)?;
             let nested_paths = paths_below(
@@ -266,6 +265,7 @@ impl Store {
         machine: &str,
         path: &str,
     ) -> Result<Project> {
+        check_place(machine, path)?;
         role_in(&self.conn, user, project_id)?;
         let project = self.project(project_id)?;
         refuse_inbox(&project, "have paths")?;
@@ -302,6 +302,8 @@ impl Store {
         from: &str,
         to: &str,
     ) -> Result<Project> {
+        // `from` is only looked up, so that a project can leave a path stored before the limit.
+        check_place(machine, to)?;
         let tx = self.tx()?;
         let role = role_in(&tx, user, project_id)?;
         let project = get_project_in(&tx, project_id)?;
@@ -377,8 +379,7 @@ impl Store {
         machine: &str,
         from: Option<&str>,
     ) -> Result<Project> {
-        refuse_unknown_kind(identity)?;
-        refuse_inbox_keys(identity)?;
+        check_identity(identity, machine)?;
         if identity.kind != ProjectKind::Git {
             return Err(Error::Invalid("only a git repo has a key to follow".into()));
         }
@@ -491,6 +492,15 @@ fn refuse_inbox_keys(identity: &ProjectIdentity) -> Result<()> {
     identity_keys(identity).try_for_each(|key| refuse_inbox_key(key))
 }
 
+/// What a client says about where it is: a kind this build knows, keys other than the
+/// inbox's, and keys, root and machine name of a length the store takes.
+fn check_identity(identity: &ProjectIdentity, machine: &str) -> Result<()> {
+    refuse_unknown_kind(identity)?;
+    refuse_inbox_keys(identity)?;
+    identity_keys(identity).try_for_each(|key| check_path_length("project key", key))?;
+    check_place(machine, &identity.root.to_string_lossy())
+}
+
 /// The inbox has no directory and is not a repo: `what` is refused for it.
 fn refuse_inbox(project: &Project, what: &str) -> Result<()> {
     if project.kind == ProjectKind::Inbox {
@@ -544,8 +554,8 @@ fn record_path_and_aliases(
             if existing != project && get_project_in(conn, existing)?.kind == ProjectKind::Dir =>
         {
             tracing::warn!(
-                path = %path,
-                machine,
+                path = ?path,
+                machine = ?machine,
                 dir_project = %existing,
                 repo_project = %project,
                 "path belongs to a directory project; not re-pointing it to the repo's project"

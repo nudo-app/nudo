@@ -8,8 +8,30 @@ use uuid::Uuid;
 
 use super::access::accessible_sql;
 use super::projects::{get_project_in, query_project};
-use crate::model::{Project, ProjectId, ProjectKind};
+use crate::model::{MAX_MACHINE_CHARS, MAX_PROJECT_PATH_CHARS, Project, ProjectId, ProjectKind};
 use crate::{Entity, Error, Result};
+
+/// Fails if the machine name or the path is longer than the store takes.
+pub(super) fn check_place(machine: &str, path: &str) -> Result<()> {
+    check_length("machine name", machine, MAX_MACHINE_CHARS)?;
+    check_path_length("project path", path)
+}
+
+/// Fails if `text`, a path or a key that may be one, is longer than a path can be.
+pub(super) fn check_path_length(what: &str, text: &str) -> Result<()> {
+    check_length(what, text, MAX_PROJECT_PATH_CHARS)
+}
+
+/// The message leaves `text` out: it is as long as what is being refused.
+fn check_length(what: &str, text: &str, max: usize) -> Result<()> {
+    let chars = text.chars().count();
+    if chars > max {
+        return Err(Error::Invalid(format!(
+            "a {what} can have at most {max} characters (this one has {chars})"
+        )));
+    }
+    Ok(())
+}
 
 /// Fails with [`Error::PathTaken`] if `path` on `machine` belongs to a project other than `project`.
 pub(super) fn refuse_path_taken(

@@ -34,6 +34,8 @@
   "controlCharacterComment": "Un comentario no puede contener caracteres de control, salvo saltos de línea y tabuladores (se encontró {char})",
   "controlCharacterAuthor": "El autor de un comentario no puede contener caracteres de control (se encontró {char})",
   "controlCharacterDeviceName": "El nombre de un dispositivo no puede contener caracteres de control (se encontró {char})",
+  "controlCharacterStageName": "El nombre de una etapa no puede contener caracteres de control (se encontró {char})",
+  "controlCharacterUserName": "El nombre de un usuario no puede contener caracteres de control (se encontró {char})",
   "reason": {
     "idTooShort": "El ID '{id}' es demasiado corto: usa al menos {min} caracteres",
     "invalidId": "ID no válido: '{id}'",

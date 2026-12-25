@@ -289,6 +289,7 @@ error-control-character-comment = ein Kommentar darf außer Zeilenumbrüchen und
 error-control-character-author = der Autor eines Kommentars darf keine Steuerzeichen enthalten (gefunden: { $char })
 error-control-character-device-name = der Name eines Geräts darf keine Steuerzeichen enthalten (gefunden: { $char })
 error-control-character-stage-name = der Name einer Phase darf keine Steuerzeichen enthalten (gefunden: { $char })
+error-control-character-user-name = der Name eines Benutzers darf keine Steuerzeichen enthalten (gefunden: { $char })
 error-unauthorized = dieses Gerät hat keine gültige Sitzung: das Token fehlt oder ist unbekannt (führe `nudo login` aus)
 error-session-revoked = die Sitzung dieses Geräts wurde widerrufen (führe `nudo login` aus, um es erneut zu koppeln)
 error-invalid-code = dieser Kopplungscode ist ungültig: er ist falsch, abgelaufen oder schon benutzt

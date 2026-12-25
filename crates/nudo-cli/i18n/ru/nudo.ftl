@@ -293,6 +293,7 @@ error-control-character-comment = комментарий не может сод�
 error-control-character-author = автор комментария не может содержать управляющие символы (найден { $char })
 error-control-character-device-name = имя устройства не может содержать управляющие символы (найден { $char })
 error-control-character-stage-name = название этапа не может содержать управляющие символы (найден { $char })
+error-control-character-user-name = имя пользователя не может содержать управляющие символы (найден { $char })
 error-unauthorized = у этого устройства нет действующей сессии: токен отсутствует или неизвестен (выполните `nudo login`)
 error-session-revoked = сессия этого устройства отозвана (выполните `nudo login`, чтобы сопрячь его заново)
 error-invalid-code = этот код сопряжения недействителен: он неверен, просрочен или уже использован

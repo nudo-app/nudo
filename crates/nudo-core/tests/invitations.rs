@@ -2,7 +2,7 @@
 
 use chrono::{TimeDelta, Utc};
 use nudo_core::api::INVITATION_CODE_HOURS;
-use nudo_core::{Error, Store};
+use nudo_core::{Error, Store, TextField};
 
 #[test]
 fn an_invitation_lasts_twenty_four_hours_and_creates_nobody_until_it_is_redeemed() {
@@ -65,10 +65,12 @@ fn a_new_invitation_for_the_same_name_replaces_the_pending_one() {
 fn a_name_must_be_a_name() {
     let mut store = Store::open_in_memory().unwrap();
     let now = Utc::now();
-    for bad in ["", "   ", "a\nb", &"x".repeat(101)] {
+    for bad in ["", "   ", &"x".repeat(101)] {
         let err = store.create_invitation(bad, now).unwrap_err();
         assert!(matches!(err, Error::Invalid(_)), "{bad:?}: {err:?}");
     }
+    let err = store.create_invitation("a\nb", now).unwrap_err();
+    assert!(matches!(err, Error::ControlCharacter { .. }), "{err:?}");
     let err = store.create_invitation("ADMIN", now).unwrap_err();
     assert!(matches!(err, Error::UserNameTaken { .. }), "{err:?}");
 }
@@ -91,4 +93,22 @@ fn the_device_name_of_a_redeem_is_for_invitations_only() {
         .unwrap();
     assert!(!paired.invited);
     assert_eq!(paired.session.device_name, "laptop");
+}
+
+#[test]
+fn a_user_name_follows_the_rule_of_other_names() {
+    let mut store = Store::open_in_memory().unwrap();
+    let now = Utc::now();
+    let err = store.create_invitation("an\u{202e}a", now).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            Error::ControlCharacter {
+                field: TextField::UserName,
+                found: '\u{202e}'
+            }
+        ),
+        "{err:?}"
+    );
+    store.create_invitation("an\u{200f}a", now).unwrap();
 }

@@ -103,6 +103,8 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override String controlCharacterComment({required Object char}) => 'Un comentario no puede contener caracteres de control, salvo saltos de línea y tabuladores (se encontró ${char})';
 	@override String controlCharacterAuthor({required Object char}) => 'El autor de un comentario no puede contener caracteres de control (se encontró ${char})';
 	@override String controlCharacterDeviceName({required Object char}) => 'El nombre de un dispositivo no puede contener caracteres de control (se encontró ${char})';
+	@override String controlCharacterStageName({required Object char}) => 'El nombre de una etapa no puede contener caracteres de control (se encontró ${char})';
+	@override String controlCharacterUserName({required Object char}) => 'El nombre de un usuario no puede contener caracteres de control (se encontró ${char})';
 	@override late final _Translations$errors$reason$es reason = _Translations$errors$reason$es._(_root);
 	@override String get forbidden => 'Solo el administrador puede hacerlo';
 	@override String get openQuestions => 'La tarea tiene preguntas abiertas: antes respóndelas o retíralas';
@@ -374,6 +376,8 @@ extension on TranslationsEs {
 			'errors.controlCharacterComment' => ({required Object char}) => 'Un comentario no puede contener caracteres de control, salvo saltos de línea y tabuladores (se encontró ${char})',
 			'errors.controlCharacterAuthor' => ({required Object char}) => 'El autor de un comentario no puede contener caracteres de control (se encontró ${char})',
 			'errors.controlCharacterDeviceName' => ({required Object char}) => 'El nombre de un dispositivo no puede contener caracteres de control (se encontró ${char})',
+			'errors.controlCharacterStageName' => ({required Object char}) => 'El nombre de una etapa no puede contener caracteres de control (se encontró ${char})',
+			'errors.controlCharacterUserName' => ({required Object char}) => 'El nombre de un usuario no puede contener caracteres de control (se encontró ${char})',
 			'errors.reason.idTooShort' => ({required Object id, required Object min}) => 'El ID \'${id}\' es demasiado corto: usa al menos ${min} caracteres',
 			'errors.reason.invalidId' => ({required Object id}) => 'ID no válido: \'${id}\'',
 			'errors.reason.titleEmpty' => 'Una tarea necesita un título',

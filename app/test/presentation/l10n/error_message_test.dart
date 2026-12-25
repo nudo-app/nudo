@@ -329,6 +329,16 @@ void main() {
         'A device name',
         'El nombre de un dispositivo',
       ),
+      (
+        "a stage name can't contain control characters",
+        'A stage name',
+        'El nombre de una etapa',
+      ),
+      (
+        "a user name can't contain control characters",
+        'A user name',
+        'El nombre de un usuario',
+      ),
     ];
     for (final (rule, en, es) in fields) {
       test('control_character: $rule', () {

@@ -289,6 +289,7 @@ error-control-character-comment = un commentaire ne peut pas contenir de caract�
 error-control-character-author = l'auteur d'un commentaire ne peut pas contenir de caractères de contrôle (trouvé : { $char })
 error-control-character-device-name = le nom d'un appareil ne peut pas contenir de caractères de contrôle (trouvé : { $char })
 error-control-character-stage-name = le nom d'une étape ne peut pas contenir de caractères de contrôle (trouvé : { $char })
+error-control-character-user-name = le nom d'un utilisateur ne peut pas contenir de caractères de contrôle (trouvé : { $char })
 error-unauthorized = cet appareil n'a pas de session valide : le jeton est absent ou inconnu (lancez `nudo login`)
 error-session-revoked = la session de cet appareil a été révoquée (lancez `nudo login` pour le réappairer)
 error-invalid-code = ce code d'appairage n'est pas valide : il est peut-être faux, expiré ou déjà utilisé
