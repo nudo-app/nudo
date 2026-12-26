@@ -583,7 +583,12 @@ void main() {
     });
 
     patrolWidgetTest('empty, Completed shows with 0 and no message', ($) async {
-      await factory().pump($);
+      final harness = factory();
+      harness.storage.settings = const ViewSettings(
+        completed: CompletedFilter.today,
+        factory: true,
+      );
+      await harness.pump($);
 
       expect($(const Key('section-factory-done')), findsOneWidget);
       expect($('0'), findsOneWidget);
