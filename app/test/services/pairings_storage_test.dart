@@ -130,6 +130,16 @@ void main() {
     });
   });
 
+  test('a pairing made by an older app gone back to is added and is the active one', () async {
+    await storage().addPairing(_other);
+    secure.values[pairingKey] = _old;
+    await (await preferences()).setString(lastViewKey, 'all');
+
+    expectPairings(await storage().readPairings(), [_other, aPairing], aPairing);
+    expect(secure.values.keys, [pairingsKey]);
+    expect(await storage().lastView(aPairing.server), const AllView());
+  });
+
   test('the list is one JSON value under one key, written once', () async {
     await storage().addPairing(aPairing);
 

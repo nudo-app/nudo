@@ -61,7 +61,8 @@ class StorageService {
   static final _turns = Expando<Future<void>>();
 
   /// The stored pairings; none if nothing is there, it does not parse or it is left from a
-  /// previous install (which is deleted). The single pairing of an older app is moved over.
+  /// previous install (which is deleted). The single pairing of an older app is moved over,
+  /// also one made by going back to it: it becomes the active one.
   Future<SavedPairings> readPairings() => _inTurn(_read);
 
   /// Stores [pairing] as the active one, in the place of the one of its server.
@@ -72,12 +73,20 @@ class StorageService {
       _change((saved) => saved.activate(pairing));
 
   /// Forgets the session of [pairing], and only that one.
-  Future<SavedPairings> removePairing(Pairing pairing) => _change((saved) => saved.remove(pairing));
+  Future<SavedPairings> removePairing(Pairing pairing) =>
+      _change((saved) => saved.remove(pairing), forgetting: pairing);
 
   /// One write of what [change] makes of what is stored. A read that fails writes nothing,
   /// as that would drop the servers that could not be read.
-  Future<SavedPairings> _change(SavedPairings Function(SavedPairings) change) => _inTurn(() async {
+  Future<SavedPairings> _change(
+    SavedPairings Function(SavedPairings) change, {
+    Pairing? forgetting,
+  }) => _inTurn(() async {
     final next = change(await _read());
+    // An old value that could not be deleted would bring back what is forgotten.
+    if (forgetting != null && (await _readOld())?.token == forgetting.token) {
+      await _retry(() => secure.write(key: pairingKey, value: ''));
+    }
     await _write(next);
     return next;
   });
@@ -99,15 +108,15 @@ class StorageService {
     }
     final raw = await _retry(() => secure.read(key: pairingsKey));
     final stored = raw == null ? null : _decodePairings(raw);
-    if (stored != null) {
-      // Left if the app was closed in the middle of moving it.
+    final pairing = await _readOld();
+    // Nothing to move, or left if the app was closed in the middle of moving it. A session
+    // that the list does not have is newer than the list: an older app paired it.
+    if (pairing == null || (stored?.all.any((p) => p.token == pairing.token) ?? false)) {
+      if (stored == null) return const SavedPairings();
       await _deleteOld(prefs);
       return stored;
     }
-    final old = await _retry(() => secure.read(key: pairingKey));
-    final pairing = old == null ? null : _decodePairing(_json(old));
-    if (pairing == null) return const SavedPairings();
-    final moved = const SavedPairings().add(pairing);
+    final moved = (stored ?? const SavedPairings()).add(pairing);
     try {
       // Copied first and deleted last: closing the app at any point loses nothing.
       final view = prefs.getString(lastViewKey);
@@ -118,6 +127,11 @@ class StorageService {
       // The old one stays, and the next start tries again.
     }
     return moved;
+  }
+
+  Future<Pairing?> _readOld() async {
+    final raw = await _retry(() => secure.read(key: pairingKey));
+    return raw == null ? null : _decodePairing(_json(raw));
   }
 
   Future<void> _deleteOld(SharedPreferences prefs) async {
