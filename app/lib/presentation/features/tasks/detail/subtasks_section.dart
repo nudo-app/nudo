@@ -40,6 +40,7 @@ class _SubtasksSectionState extends ConsumerState<SubtasksSection> {
         row: row,
         keyPrefix: 'subtask', // i18n-ignore: part of a widget key
         dragHandle: dragHandle,
+        highlights: false,
       ),
     );
     return SliverPadding(

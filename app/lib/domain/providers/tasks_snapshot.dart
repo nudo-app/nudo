@@ -1,6 +1,7 @@
 import 'dart:async' as core;
 
 import 'package:nudo/domain/providers/app_startup_provider.dart';
+import 'package:nudo/domain/providers/highlights_provider.dart';
 import 'package:nudo/domain/providers/no_retry.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
@@ -22,14 +23,26 @@ DateTime completedCut(DateTime now) => DateTime(now.year, now.month, now.day - 1
 /// tasks: kept alive, it would show them over the next server while that one loads.
 @Riverpod(retry: noRetry)
 class TasksSnapshot extends _$TasksSnapshot {
-  var _generation = 0;
+  var _started = 0;
+  var _loaded = 0;
+
+  /// The number of the last load started. A change announced now is sure to be shown only
+  /// by a later one.
+  int get startedGeneration => _started;
+
+  /// The number of the load whose data are in the state.
+  int get loadedGeneration => _loaded;
 
   @override
   Future<TasksData> build() {
     final api = ref.watch(nudoClientProvider).api;
     final today = ref.watch(todayProvider);
-    _generation++;
-    return _fetch(api, today);
+    final mine = ++_started;
+    return _fetch(api, today).then((data) {
+      // A later load may have taken its place while this one was on its way.
+      if (ref.mounted && mine == _started) _markLoaded(mine);
+      return data;
+    });
   }
 
   /// Loads everything again, keeping what is shown until the answer comes. When reloads
@@ -38,16 +51,24 @@ class TasksSnapshot extends _$TasksSnapshot {
   Future<void> reloadTasks() async {
     // A write may end after unpairing: there is nothing to load, and it did not fail.
     if (ref.read(appStartupProvider).value?.pairing == null) return;
-    final mine = ++_generation;
+    final mine = ++_started;
     final api = ref.read(nudoClientProvider).api;
     final today = ref.read(todayProvider);
     if (state.hasValue) state = const AsyncLoading<TasksData>();
     try {
       final data = await _fetch(api, today);
-      if (ref.mounted && mine == _generation) state = AsyncData(data);
+      if (ref.mounted && mine == _started) {
+        state = AsyncData(data);
+        _markLoaded(mine);
+      }
     } on Object catch (error, stack) {
-      if (ref.mounted && mine == _generation) state = AsyncError<TasksData>(error, stack);
+      if (ref.mounted && mine == _started) state = AsyncError<TasksData>(error, stack);
     }
+  }
+
+  void _markLoaded(int generation) {
+    _loaded = generation;
+    ref.read(highlightsProvider.notifier).loaded(generation);
   }
 
   /// What the TUI reloads: the projects with their counters, the inbox if it is missing, and
