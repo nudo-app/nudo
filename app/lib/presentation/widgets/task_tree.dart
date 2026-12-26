@@ -74,6 +74,8 @@ class TaskTree extends ConsumerWidget {
     final selection = SelectionScope.maybeOf(context);
     final marked = selection?.marked;
     final titleStyle = theme.textTheme.titleMedium!;
+    // One for the title and the room around the row.
+    void tap() => marked == null ? _open(context, task) : selection!.onToggle(task.id);
     Widget head = IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -101,7 +103,7 @@ class TaskTree extends ConsumerWidget {
           Expanded(
             child: _Openable(
               tapKey: Key('$keyPrefix-${task.id.value}'),
-              onTap: () => marked == null ? _open(context, task) : selection!.onToggle(task.id),
+              onTap: tap,
               selected: marked?.contains(task.id),
               fold: folds && row.subtasks.isNotEmpty
                   ? _FoldButton(
@@ -139,7 +141,7 @@ class TaskTree extends ConsumerWidget {
         behavior: HitTestBehavior.opaque,
         // The title is what a screen reader taps.
         excludeFromSemantics: true,
-        onTap: () => _open(context, task),
+        onTap: tap,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: NudoDensity.of(context).minTapHeight),
           child: lines.isNotEmpty
