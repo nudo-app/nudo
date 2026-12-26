@@ -57,6 +57,7 @@ class CompletedTaskSections extends ConsumerWidget {
       today: today,
       empty: empty,
       showProject: showProject,
+      project: project,
       older: older == null
           ? null
           : OlderTasksFooter(

@@ -740,6 +740,12 @@ class Translations$views$en {
 	/// en: 'Nothing upcoming'
 	String get emptyUpcoming => 'Nothing upcoming';
 
+	/// en: 'Factory view'
+	String get factory => 'Factory view';
+
+	/// en: 'Nothing in the factory'
+	String get emptyFactory => 'Nothing in the factory';
+
 	/// en: 'Try again'
 	String get retry => 'Try again';
 
@@ -1154,6 +1160,8 @@ extension on Translations {
 			'views.emptyProject' => 'No tasks here',
 			'views.emptyAll' => 'No tasks yet',
 			'views.emptyUpcoming' => 'Nothing upcoming',
+			'views.factory' => 'Factory view',
+			'views.emptyFactory' => 'Nothing in the factory',
 			'views.retry' => 'Try again',
 			'views.offline' => 'Offline: showing the last data',
 			'views.completedTask' => 'Completed',

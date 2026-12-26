@@ -12,6 +12,8 @@
   "emptyProject": "No hay tareas aquí",
   "emptyAll": "Aún no hay tareas",
   "emptyUpcoming": "No hay tareas próximas",
+  "factory": "Vista de fábrica",
+  "emptyFactory": "No hay nada en la fábrica",
   "retry": "Reintentar",
   "offline": "Sin conexión: se muestran los últimos datos",
   "completedTask": "Completada",

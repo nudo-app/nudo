@@ -17,9 +17,17 @@ class ViewSettingsController extends _$ViewSettingsController {
         .then<ViewSettings>((v) => v, onError: (Object _) => const ViewSettings());
   }
 
-  /// Shows [completed] and remembers it. A failure to save keeps it until the app closes.
-  Future<void> showCompleted(CompletedFilter completed) async {
-    final next = (state.value ?? const ViewSettings()).copyWith(completed: completed);
+  /// Shows [completed] and remembers it.
+  Future<void> showCompleted(CompletedFilter completed) =>
+      _save((settings) => settings.copyWith(completed: completed));
+
+  /// Shows the factory view or the usual list, and remembers it.
+  Future<void> showFactory(bool factory) =>
+      _save((settings) => settings.copyWith(factory: factory));
+
+  /// Applies [change] and stores it. A failure to save keeps it until the app closes.
+  Future<void> _save(ViewSettings Function(ViewSettings settings) change) async {
+    final next = change(state.value ?? const ViewSettings());
     state = AsyncData(next);
     await ref
         .read(storageServiceProvider)

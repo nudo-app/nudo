@@ -7,6 +7,7 @@ import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/features/search/search_page.dart';
+import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
@@ -497,5 +498,130 @@ void main() {
     // The section of the task with no date; the quick add field is closed.
     expect($('No date'), findsOneWidget);
     expect($('Today'), findsWidgets);
+  });
+
+  group('the factory view', () {
+    const stages = [
+      StageDef(id: 'open', color: '#112233'),
+      StageDef(id: 'needs-input', color: '#112233'),
+      StageDef(id: 'ready', color: '#112233'),
+    ];
+
+    AppHarness factory({List<Task> tasks = const [], bool active = true}) {
+      final harness = AppHarness(
+        projects: [
+          aProject('inbox', kind: ProjectKind.inbox),
+          aProject('p1', stages: stages),
+        ],
+        tasks: tasks,
+        lastView: ProjectView(ProjectId('p1')),
+      );
+      harness.storage.settings = ViewSettings(factory: active);
+      return harness;
+    }
+
+    patrolWidgetTest('the button groups by stage, hides the add button and is remembered', (
+      $,
+    ) async {
+      final harness = factory(
+        active: false,
+        tasks: [
+          aTask('a', title: 'In ready', stage: 'ready'),
+          aTask('b', title: 'No stage'),
+        ],
+      );
+      await harness.pump($);
+      expect($('No stage'), findsOneWidget);
+      expect($(FloatingActionButton), findsOneWidget);
+
+      await $(const Key('factory')).tap();
+
+      expect($(const Key('section-stage-ready')), findsOneWidget);
+      expect($(const Key('section-factory-done')), findsOneWidget);
+      expect($('No stage').exists, isFalse);
+      expect($(FloatingActionButton).exists, isFalse);
+      expect(harness.storage.settings, const ViewSettings(factory: true));
+
+      await $(const Key('factory')).tap();
+
+      expect($('No stage'), findsOneWidget);
+      expect(harness.storage.settings, const ViewSettings());
+    });
+
+    patrolWidgetTest('a project without a factory shows the usual list and keeps the choice', (
+      $,
+    ) async {
+      final harness = AppHarness(
+        projects: [
+          aProject('inbox', kind: ProjectKind.inbox),
+          aProject('p1'),
+        ],
+        tasks: [aTask('a', title: 'No stage')],
+        lastView: ProjectView(ProjectId('p1')),
+      );
+      harness.storage.settings = const ViewSettings(factory: true);
+      await harness.pump($);
+
+      expect($(const Key('factory')).exists, isFalse);
+      expect($('No stage'), findsOneWidget);
+      expect($(FloatingActionButton), findsOneWidget);
+      expect(harness.storage.settings, const ViewSettings(factory: true));
+    });
+
+    patrolWidgetTest('a row shows its date, red only when overdue', ($) async {
+      final harness = factory(
+        tasks: [
+          aTask('a', title: 'Late', stage: 'ready', due: yesterday),
+          aTask('b', title: 'Due now', stage: 'ready', due: today),
+        ],
+      );
+      await harness.pump($);
+
+      Color? colorOf(String text) => $.tester.widget<Text>(find.text(text)).style?.color;
+      expect(colorOf('Yesterday'), overdueColor);
+      expect(colorOf('Today'), isNot(overdueColor));
+    });
+
+    patrolWidgetTest('empty, Completed shows with 0 and no message', ($) async {
+      await factory().pump($);
+
+      expect($(const Key('section-factory-done')), findsOneWidget);
+      expect($('0'), findsOneWidget);
+      expect($('Nothing in the factory').exists, isFalse);
+    });
+
+    patrolWidgetTest('empty without completed tasks, the message and no section', ($) async {
+      final harness = factory();
+      harness.storage.settings = const ViewSettings(completed: CompletedFilter.none, factory: true);
+      await harness.pump($);
+
+      expect($('Nothing in the factory'), findsOneWidget);
+      expect($(const Key('section-factory-done')).exists, isFalse);
+    });
+
+    patrolWidgetTest('with all, the older ones load under its one Completed section', ($) async {
+      final harness = factory();
+      harness.storage.settings = const ViewSettings(completed: CompletedFilter.all, factory: true);
+      final old = aTask(
+        'a',
+        title: 'Old one',
+        completedFrom: 'ready-for-qa',
+        completedAt: DateTime.utc(2026, 11, 20),
+      );
+      when(() => harness.api.tasks(any())).thenAnswer((invocation) async {
+        final filter = invocation.positionalArguments.single as TaskFilter;
+        return filter.limit == null ? <Task>[] : [old];
+      });
+      when(() => harness.api.countTasks(any()))
+          .thenAnswer((_) async => const TaskCount(total: 2, byProject: {}));
+      await harness.pump($);
+      expect($(const Key('section-completedOlder')).exists, isFalse);
+      expect($(const Key('load-more')).exists, isFalse);
+
+      await $(const Key('section-factory-done')).tap();
+
+      expect($('Old one'), findsOneWidget);
+      expect($(const Key('load-more')), findsOneWidget);
+    });
   });
 }
