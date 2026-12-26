@@ -296,6 +296,7 @@ error-invalid-code = ce code d'appairage n'est pas valide : il est peut-être fa
 error-auth-disabled = ce serveur n'exige pas de session, il n'a donc pas d'appareils à appairer ni à lister (définissez NUDO_TOKEN sur le serveur)
 error-too-many-attempts = trop de tentatives échouées depuis cette adresse : attendez quelques minutes et réessayez
 error-payload-too-large = la requête est trop volumineuse pour le serveur (la limite est de 1 Mio)
+error-request-timeout = la requête a mis trop de temps à arriver au serveur et rien n’a changé : réessayez
 
 cli-err-no-log-dir = aucun répertoire trouvé pour le journal de nudod ; définissez HOME
 cli-err-create = impossible de créer { $path } : { $reason }

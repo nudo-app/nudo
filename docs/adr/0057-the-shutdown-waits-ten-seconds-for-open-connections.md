@@ -1,6 +1,6 @@
 # 0057. The shutdown waits ten seconds for open connections
 
-- Status: Accepted; amends [0050](0050-nudod-names-the-client-by-its-trusted-proxies.md)
+- Status: Accepted; amends [0050](0050-nudod-names-the-client-by-its-trusted-proxies.md). Amended by [2026-12-26-nudod-limits-how-long-a-request-may-take-to-arrive](2026-12-26-nudod-limits-how-long-a-request-may-take-to-arrive.md)
 - Date: 2026-11-27
 
 ## Context

@@ -288,6 +288,7 @@ error-invalid-code = 此配对码无效：可能有误、已过期或已被使�
 error-auth-disabled = 此服务器不要求会话，因此没有可配对或列出的设备（请在服务器上设置 NUDO_TOKEN）
 error-too-many-attempts = 此地址的失败尝试次数过多：请等待几分钟后重试
 error-payload-too-large = 请求对服务器来说太大（上限为 1 MiB）
+error-request-timeout = 请求到达服务器耗时过长，未做任何更改：请重试
 
 cli-err-no-log-dir = 找不到存放 nudod 日志的目录；请设置 HOME
 cli-err-create = 无法创建 { $path }：{ $reason }

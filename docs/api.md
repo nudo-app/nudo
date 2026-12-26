@@ -48,6 +48,7 @@ Notes and comments stored before their length limits existed are kept as they ar
 `nudo` sends a `Nudo-Session-Id` header with a UUID, one per process, on every request; nudod echoes it as `session_id` in the events of that request's writes, so that a client can tell its own changes from the others'. It is optional and not a credential, and a value that is not a UUID is ignored.
 Errors are JSON: `{"error": "...", "code": "not_found" | "no_project" | ...}`.
 Malformed requests (a bad path, query or body) answer 400 with code `invalid`.
+A request body that has not arrived in full after 30 s answers 408 with code `request_timeout`, and nothing is written.
 An unknown path answers 404 with code `not_found`; a known path with the wrong method answers 405 with code `method_not_allowed`.
 Without a token, a request a web page could have made answers 403 with code `cross_site` (see [Run the server](server.md#run-the-server)); with one, a missing or wrong token answers 401 with code `unauthorized`.
 

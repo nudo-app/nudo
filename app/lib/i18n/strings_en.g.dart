@@ -133,6 +133,9 @@ class Translations$errors$en {
 	/// en: 'The request is too large for the server (the limit is 1 MiB)'
 	String get payloadTooLarge => 'The request is too large for the server (the limit is 1 MiB)';
 
+	/// en: 'The request took too long to reach the server and nothing changed'
+	String get requestTimeout => 'The request took too long to reach the server and nothing changed';
+
 	/// en: 'The notes changed elsewhere while you were editing. What you wrote is kept in the task'
 	String get notesChanged => 'The notes changed elsewhere while you were editing. What you wrote is kept in the task';
 
@@ -1490,6 +1493,7 @@ extension on Translations {
 			'errors.invalidCode' => 'This pairing code is not valid: it may be wrong, expired or already used',
 			'errors.authDisabled' => 'This server requires no session, so it has no devices to pair or list',
 			'errors.payloadTooLarge' => 'The request is too large for the server (the limit is 1 MiB)',
+			'errors.requestTimeout' => 'The request took too long to reach the server and nothing changed',
 			'errors.notesChanged' => 'The notes changed elsewhere while you were editing. What you wrote is kept in the task',
 			'errors.stageInUse' => ({required Object stage, required Object tasks}) => 'Stage ${stage} still has tasks (${tasks})',
 			'errors.dependencyCycle' => 'It cannot depend on that task: it would be a cycle',

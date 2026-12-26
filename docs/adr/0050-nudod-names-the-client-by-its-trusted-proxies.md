@@ -1,6 +1,6 @@
 # 0050. nudod names the client by its trusted proxies
 
-- Status: Accepted; refines [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md), amended by [0057](0057-the-shutdown-waits-ten-seconds-for-open-connections.md) and [0066](0066-nudo-token-has-at-least-32-characters.md)
+- Status: Accepted; refines [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md), amended by [0057](0057-the-shutdown-waits-ten-seconds-for-open-connections.md), [0066](0066-nudo-token-has-at-least-32-characters.md) and [2026-12-26-nudod-limits-how-long-a-request-may-take-to-arrive](2026-12-26-nudod-limits-how-long-a-request-may-take-to-arrive.md)
 - Date: 2026-11-17
 
 ## Context

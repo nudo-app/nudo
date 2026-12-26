@@ -288,6 +288,7 @@ error-invalid-code = このペアリングコードは無効です。誤って�
 error-auth-disabled = このサーバーはセッションを必要としないため、ペアリングや一覧表示するデバイスがありません（サーバーで NUDO_TOKEN を設定してください）
 error-too-many-attempts = このアドレスからの失敗が多すぎます。数分待ってからもう一度お試しください
 error-payload-too-large = リクエストがサーバーの上限（1 MiB）を超えています
+error-request-timeout = リクエストがサーバーに届くまでに時間がかかりすぎました。何も変更されていません。もう一度お試しください
 
 cli-err-no-log-dir = nudod のログ用ディレクトリが見つかりません。HOME を設定してください
 cli-err-create = { $path } を作成できません：{ $reason }

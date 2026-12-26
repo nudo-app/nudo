@@ -295,6 +295,7 @@ error-invalid-code = este código de pareamento não é válido: pode estar erra
 error-auth-disabled = este servidor não exige sessão, então não tem dispositivos para parear nem listar (defina NUDO_TOKEN no servidor)
 error-too-many-attempts = muitas tentativas malsucedidas deste endereço: aguarde alguns minutos e tente de novo
 error-payload-too-large = a requisição é grande demais para o servidor (o limite é 1 MiB)
+error-request-timeout = a requisição demorou demais para chegar ao servidor e nada mudou: tente de novo
 
 cli-err-no-log-dir = não foi possível achar um diretório para o log do nudod; defina HOME
 cli-err-create = não foi possível criar { $path }: { $reason }

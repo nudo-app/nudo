@@ -296,6 +296,7 @@ error-invalid-code = dieser Kopplungscode ist ungültig: er ist falsch, abgelauf
 error-auth-disabled = dieser Server verlangt keine Sitzung und hat daher keine Geräte zum Koppeln oder Auflisten (setze NUDO_TOKEN auf dem Server)
 error-too-many-attempts = zu viele fehlgeschlagene Versuche von dieser Adresse: warte ein paar Minuten und versuche es erneut
 error-payload-too-large = die Anfrage ist für den Server zu groß (das Limit beträgt 1 MiB)
+error-request-timeout = die Anfrage hat zu lange bis zum Server gebraucht, nichts wurde geändert: versuche es noch einmal
 
 cli-err-no-log-dir = kein Verzeichnis für das nudod-Log gefunden; setze HOME
 cli-err-create = { $path } kann nicht erstellt werden: { $reason }

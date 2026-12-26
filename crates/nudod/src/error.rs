@@ -35,6 +35,8 @@ pub enum ApiError {
     TooManyAttempts(Duration),
     /// The request body is over the limit.
     PayloadTooLarge,
+    /// The request body did not arrive in time.
+    BodyTimeout,
     /// A request axum could not extract (bad path, query or body).
     BadRequest(String),
     /// No route matches the path.
@@ -207,6 +209,11 @@ impl ApiError {
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "payload_too_large",
                 "the request body is too large",
+            ),
+            Self::BodyTimeout => Parts::new(
+                StatusCode::REQUEST_TIMEOUT,
+                "request_timeout",
+                "the request body took too long to arrive",
             ),
             Self::CrossSite(message) => Parts::new(StatusCode::FORBIDDEN, "cross_site", message),
             Self::Backup(err @ BackupError::Disabled) => {

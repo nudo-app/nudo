@@ -22,6 +22,7 @@ enum ErrorCode {
   stageInUse('stage_in_use'),
   tooManyAttempts('too_many_attempts'),
   payloadTooLarge('payload_too_large'),
+  requestTimeout('request_timeout'),
   notesChanged('notes_changed'),
   openQuestions('open_questions'),
   dependencyCycle('dependency_cycle'),
