@@ -47,7 +47,8 @@ pub(super) fn agree_to_key(
 }
 
 impl Store {
-    /// The pending invitations of `user`, the oldest first.
+    /// The pending invitations of `user`, the oldest first. Their keys leave out the
+    /// `project:` ones, which the server makes up for a project that no repo leads to.
     pub fn invitations_of(&self, user: Uuid) -> Result<Vec<ProjectInvitation>> {
         let mut stmt = self.conn.prepare(
             "SELECT i.project_id, p.name, i.role, u.name, i.invited_at
@@ -64,10 +65,12 @@ impl Store {
             .collect::<rusqlite::Result<Vec<(ProjectId, String, String, String, _)>>>()?;
         rows.into_iter()
             .map(|(project_id, name, role, invited_by, invited_at)| {
+                let mut keys = keys_of(&self.conn, project_id)?;
+                keys.retain(|key| !key.starts_with("project:"));
                 Ok(ProjectInvitation {
                     project_id,
                     name,
-                    keys: keys_of(&self.conn, project_id)?,
+                    keys,
                     role: parse_role(&role)?,
                     invited_by,
                     invited_at,

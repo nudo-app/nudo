@@ -40,6 +40,10 @@ final Map<String, WireCodec> wireCodecs = {
     fromJson: CreatePairing.fromJson,
     toJson: (value) => (value as CreatePairing).toJson(),
   ),
+  'CreateProject': (
+    fromJson: CreateProject.fromJson,
+    toJson: (value) => (value as CreateProject).toJson(),
+  ),
   'Device': (fromJson: Device.fromJson, toJson: (value) => (value as Device).toJson()),
   'EditComment': (
     fromJson: EditComment.fromJson,

@@ -5,6 +5,7 @@ Request, response and event types live in `nudo_core::{api,model,backup,project}
 | Route | Purpose |
 |---|---|
 | `GET /health` | Liveness, version and API level, all public on purpose: a client reads them to tell which side to update, and nothing about users or data goes here (no token or `Nudo-Client` header needed; `Host` and `Origin` are not checked) |
+| `POST /projects` | Create a project without a directory, a `dir` project with no paths: body `{"id": "…", "name": "…"}`, both required, the id a UUIDv7 the client chooses. Answers 201 with the project, or 200 with it as it is when the id already is one of the caller's (nothing is validated, written or announced), so the request can be repeated; 404 if the id is of a project the caller does not reach; 400 `invalid` (reason `invalid_id`) for an id that is not a v7, and for a name that is empty, too long or has control characters. The id of a deleted project creates it again (API level 27) |
 | `POST /projects/resolve` | Project for an identity resolved by a client (git repos are created on demand, unless `create` is `false`; creating one answers 400 `control_character` if its name has control characters; a name over 180 characters is cut to 180) |
 | `POST /projects/init` | Turn a plain directory into a project (400 `control_character` if the directory's name has control characters; a name over 180 characters is cut to 180) |
 | `GET /projects?today=`, `GET /projects/inbox` | Projects with their open task count, and with `today` (`YYYY-MM-DD`, the client's) `overdue_tasks`, the open ones due before it (0 without it); the inbox |
@@ -37,7 +38,7 @@ Request, response and event types live in `nudo_core::{api,model,backup,project}
 | `GET /projects/{id}/members` | Any member: `[{user_id, name, role, added_at, pending}]`, the owner first (API level 22) and last the users who were invited and have not accepted (`pending`, level 25; only the owner is told of them); 404 for a project the caller can't reach. A project has `role` (what the caller is on it, `owner` or `editor`) and `shared` (more than one member) |
 | `POST /projects/{id}/members` | Owner only (403 `forbidden` for an editor): body `{"user_id": "…", "role": "editor"}` invites the user, and answers 201 with the member as `pending`, or 200 if they were a member or invited already; 404 for an unknown user, 400 for the inbox or a role other than `editor`. The user reaches nothing of the project until they accept, and their open `/events` streams resync so that they read `GET /invitations` again (API level 22; before 25 it took effect at once, with 409 `key_taken` if the user reached a project with its key) |
 | `DELETE /projects/{id}/members/{user}` | The owner removes anyone, a member removes themself to leave, and the owner takes back an invitation the same way; 204. 403 `forbidden` for a member who removes another, 400 for the owner, who can't leave without deleting the project. The removed user's open `/events` streams resync and hear nothing of the project from then on (API level 22) |
-| `GET /invitations` | The projects others want to share with the caller, the oldest first: `[{project_id, name, keys, role, invited_by, invited_at}]`; `keys` are all the keys of the project, its own first (API level 25) |
+| `GET /invitations` | The projects others want to share with the caller, the oldest first: `[{project_id, name, keys, role, invited_by, invited_at}]`; `keys` are all the keys of the project, its own first (API level 25), except the `project:` one of a project that no repo leads to (level 27) |
 | `POST /invitations/{project}/accept` | Body `{"keys": ["…"]}`, the keys the user was shown: they become a member, and their repos with one of those keys resolve to the project. Answers the project; 404 without an invitation, 409 `key_taken` if one of the keys already leads them to another project, and then the invitation stays (API level 25) |
 | `DELETE /invitations/{project}` | Declines an invitation; 204, or 404 without one (API level 25) |
 | `POST /shutdown` | Stop the server (only from its own machine) |
@@ -54,7 +55,7 @@ Without a token, a request a web page could have made answers 403 with code `cro
 
 Successful responses follow one rule, which new routes keep:
 
-- `201 Created`: a `POST` that always creates a new resource and returns it (`POST /tasks`).
+- `201 Created`: a `POST` that created a new resource and returns it (`POST /tasks`, `POST /projects`).
 - `200 OK`: any other success with a body, including action or idempotent `POST`s such as `/projects/resolve`, `/projects/init` (running it again creates nothing), `/tasks/{id}/complete`, `/tasks/{id}/restore` and `POST /backup`.
 - `204 No Content`: a write with nothing to return (`POST /projects/{id}/paths`, `DELETE /projects/{id}`, `DELETE /tasks/{id}`).
 - `202 Accepted`: accepted, but it finishes after the response (`POST /shutdown`).

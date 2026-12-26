@@ -535,6 +535,16 @@ async fn new_tasks_need_a_project_the_user_reaches() {
 }
 
 #[tokio::test]
+async fn a_project_id_of_someone_else_is_not_found() {
+    let world = world();
+    let ids = admin_makes_things(&world).await;
+    let body = json!({ "id": ids.project, "name": "mine now" });
+    let (status, answer) = call(&world, TOKEN_B, "POST", "/projects", Some(&body)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(answer["entity"], "project");
+}
+
+#[tokio::test]
 async fn every_user_has_an_inbox_and_resolves_their_own_projects() {
     let world = world();
     let ids = admin_makes_things(&world).await;

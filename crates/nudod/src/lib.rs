@@ -5,7 +5,8 @@
 //! New routes follow the same rule as the existing ones:
 //!
 //! - `201 Created`: a `POST` to a collection that always creates a new resource and
-//!   returns it (`POST /tasks`, `POST /tasks/{id}/comments`).
+//!   returns it (`POST /tasks`, `POST /tasks/{id}/comments`). `POST /tasks` and
+//!   `POST /projects` with an id that already exists answer 200 (ADR 0068).
 //! - `200 OK`: any other success with a body: reads, `PATCH` (`PATCH /comments/{id}`
 //!   among them), and action or idempotent `POST`s (`/projects/resolve`, `/projects/init`, `/tasks/{id}/complete`,
 //!   `POST /backup`). `init` is 200 because running it again on the same directory
@@ -272,7 +273,10 @@ fn account_routes() -> Router<AppState> {
 
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
-        .route("/projects", get(projects::list_projects))
+        .route(
+            "/projects",
+            get(projects::list_projects).post(projects::create_project),
+        )
         .route("/projects/resolve", post(projects::resolve_project))
         .route("/projects/init", post(projects::init_project))
         .route("/projects/inbox", get(projects::inbox))

@@ -1,11 +1,12 @@
-//! Project routes: list, resolve, init, the inbox, paths, move, rename and delete.
+//! Project routes: list, create, resolve, init, the inbox, paths, move, rename and delete.
 
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use nudo_core::api::{
-    CompletionHistory, CompletionsQuery, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery,
-    ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ResolveRequest, SetStages,
+    CompletionHistory, CompletionsQuery, CreateProject, LinkPathRequest, MoveProjectRequest,
+    ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ResolveRequest,
+    SetStages,
 };
 use nudo_core::model::{InitOutcome, Project, ProjectId, ProjectPath, ProjectSummary};
 
@@ -22,6 +23,21 @@ pub(crate) async fn list_projects(
     Ok(Json(
         state.store().await.list_projects_for(actor, query.today)?,
     ))
+}
+
+/// Creates a project without a directory, with the id the client chose: 201 when it is new,
+/// 200 with the project as it is when the id already is one of the user's (ADR 0068).
+pub(crate) async fn create_project(
+    writer: Writer,
+    ApiJson(req): ApiJson<CreateProject>,
+) -> ApiResult<(StatusCode, Json<Project>)> {
+    let (project, created) = writer.create_project(&req).await?;
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(project)))
 }
 
 /// Project for an identity resolved by a client. Git repos are created on demand, unless
