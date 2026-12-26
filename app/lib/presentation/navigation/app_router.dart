@@ -37,6 +37,9 @@ class AppRouter extends RootStackRouter {
     AutoRoute(
       page: TaskDetailRoute.page,
       path: '/task/:taskId', // i18n-ignore: a route path, not text
+      // A detail can leave from under the detail of another task: with one key for all of
+      // them the navigator would take the one above for it, and close that one.
+      usesPathAsKey: true,
     ),
     AutoRoute(page: SearchRoute.page, path: '/search'), // i18n-ignore: a route path, not text
     AutoRoute(page: SettingsRoute.page, path: '/settings'), // i18n-ignore: a route path, not text

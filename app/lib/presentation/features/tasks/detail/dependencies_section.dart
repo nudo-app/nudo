@@ -63,13 +63,17 @@ class DependenciesSection extends ConsumerWidget {
   }
 
   Future<void> _add(BuildContext context, WidgetRef ref) async {
+    // Read before the sheet: its keyboard can scroll this section out of the list.
     final writer = ref.read(taskWriterProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    final t = context.t;
     final picked = await showDependencySheet(context, task: task);
-    if (picked == null || !context.mounted) return;
-    await saveOrShow(context, () async {
+    if (picked == null) return;
+    try {
       await writer.addDependency(task.id, picked.id);
-      return true;
-    });
+    } on Object catch (error) {
+      showUndoNotice(messenger, errorMessage(t, error));
+    }
   }
 }
 
