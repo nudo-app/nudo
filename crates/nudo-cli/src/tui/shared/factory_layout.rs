@@ -12,11 +12,14 @@ const AUTO_COLUMNS: usize = 3;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FactoryLayout {
-    /// The board when three columns or more fit, else the list.
-    #[default]
-    Auto,
     List,
     Kanban,
+    /// The board when three columns or more fit, else the list. Also what a layout this
+    /// build does not know reads as, so that it does not lose the rest of `tui.json`.
+    /// Last: serde only takes `other` on the last variant.
+    #[default]
+    #[serde(other)]
+    Auto,
 }
 
 impl FactoryLayout {

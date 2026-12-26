@@ -138,6 +138,26 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_layout_loads_as_auto_and_keeps_the_rest_of_the_file() {
+        let dir = std::env::temp_dir().join(format!("nudo-other-layout-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("tui.json");
+        let json = r#"{"ids": true, "factory_layout": "timeline", "last_news_seen": "0.3.0"}"#;
+        std::fs::write(&file, json).unwrap();
+        let state = load_from(&file);
+        assert_eq!(state.factory_layout, FactoryLayout::Auto);
+        assert!(state.ids);
+        assert_eq!(state.last_news_seen, "0.3.0");
+
+        save_to(&file, &state);
+        let saved = std::fs::read_to_string(&file).unwrap();
+        let again = load_from(&file);
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(saved.contains(r#""factory_layout": "auto""#), "{saved}");
+        assert_eq!(again, state);
+    }
+
+    #[test]
     fn a_file_without_the_news_loads_as_a_first_run() {
         let dir = std::env::temp_dir().join(format!("nudo-no-news-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
