@@ -45,6 +45,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$errors$en errors = Translations$errors$en.internal(_root);
 	late final Translations$labels$en labels = Translations$labels$en.internal(_root);
 	late final Translations$members$en members = Translations$members$en.internal(_root);
+	late final Translations$news$en news = Translations$news$en.internal(_root);
 	late final Translations$pairing$en pairing = Translations$pairing$en.internal(_root);
 	late final Translations$projects$en projects = Translations$projects$en.internal(_root);
 	late final Translations$settings$en settings = Translations$settings$en.internal(_root);
@@ -355,6 +356,18 @@ class Translations$members$en {
 
 	/// en: 'You already have a project with one of these keys.'
 	String get joinKeyTaken => 'You already have a project with one of these keys.';
+}
+
+// Path: news
+class Translations$news$en {
+	Translations$news$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'What's new'
+	String get title => 'What\'s new';
 }
 
 // Path: pairing
@@ -1460,6 +1473,7 @@ extension on Translations {
 			'members.accept' => 'Accept',
 			'members.decline' => 'Decline',
 			'members.joinKeyTaken' => 'You already have a project with one of these keys.',
+			'news.title' => 'What\'s new',
 			'pairing.title' => 'Pair this device',
 			'pairing.intro' => 'Create a pairing code on your computer with `nudo device add`, or use the invitation you were given.',
 			'pairing.tabScan' => 'Scan',

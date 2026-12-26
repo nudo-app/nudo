@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/app_settings.dart';
+import 'package:nudo/domain/providers/app_news_provider.dart';
 import 'package:nudo/domain/providers/app_settings_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/news/news_sheet.dart';
 import 'package:nudo/presentation/features/settings/choice_section.dart';
 import 'package:nudo/presentation/features/settings/comment_name_section.dart';
 import 'package:nudo/presentation/features/settings/server_section.dart';
@@ -31,12 +35,30 @@ class SettingsPage extends ConsumerWidget {
               _LanguageSection(),
               _DensitySection(),
               CommentNameSection(),
+              _NewsRow(),
               ServerSection(),
               UnpairSection(),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Reads the news of the app again. Hidden while there are none to read.
+class _NewsRow extends ConsumerWidget {
+  const _NewsRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final releases = ref.watch(appNewsProvider).all;
+    if (releases.isEmpty) return const SizedBox.shrink();
+    return ListTile(
+      key: const Key('whats-new'),
+      leading: const Icon(Icons.new_releases_outlined),
+      title: Text(context.t.news.title),
+      onTap: () => unawaited(showNewsSheet(context, releases)),
     );
   }
 }

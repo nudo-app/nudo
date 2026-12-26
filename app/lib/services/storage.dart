@@ -29,6 +29,9 @@ const viewSettingsKey = 'view_settings';
 /// How the app looks, in the preferences: see [AppSettings.encode].
 const appSettingsKey = 'app_settings';
 
+/// The last version of the app whose news were seen, in the preferences.
+const lastNewsSeenKey = 'last_news_seen';
+
 const _attempts = 3;
 const _defaultRetryDelay = Duration(milliseconds: 150);
 
@@ -110,6 +113,19 @@ class StorageService {
   Future<void> setAppSettings(AppSettings settings) async {
     final prefs = await preferences();
     await prefs.setString(appSettingsKey, settings.encode());
+  }
+
+  /// The last version whose news were seen, or `null` on a first run.
+  Future<String?> lastNewsSeen() async {
+    final prefs = await preferences();
+    // Not `getString`, which throws on a value of another type.
+    final value = prefs.get(lastNewsSeenKey);
+    return value is String ? value : null;
+  }
+
+  Future<void> setLastNewsSeen(String version) async {
+    final prefs = await preferences();
+    await prefs.setString(lastNewsSeenKey, version);
   }
 
   /// The Keychain answers an error now and then right after the device unlocks or the app

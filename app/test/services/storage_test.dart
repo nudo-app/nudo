@@ -44,6 +44,22 @@ void main() {
     expect(await storage().appSettings(), const AppSettings(theme: ThemeChoice.light));
   });
 
+  test('the last version whose news were seen is saved, and unpairing keeps it', () async {
+    SharedPreferences.setMockInitialValues({installedKey: true});
+    expect(await storage().lastNewsSeen(), isNull);
+
+    await storage().setLastNewsSeen('1.2.0');
+    await storage().deletePairing();
+
+    expect(await storage().lastNewsSeen(), '1.2.0');
+  });
+
+  test('a saved version that is not a text is none', () async {
+    SharedPreferences.setMockInitialValues({lastNewsSeenKey: 3});
+
+    expect(await storage().lastNewsSeen(), isNull);
+  });
+
   test('the pairing is one JSON value under one key, written once', () async {
     SharedPreferences.setMockInitialValues({installedKey: true});
 
