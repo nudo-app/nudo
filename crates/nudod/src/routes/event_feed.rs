@@ -103,7 +103,7 @@ pub(super) async fn open(
                 .inspect_err(|err| tracing::error!("events: cannot check the cursor: {err}"))
                 .unwrap_or(false);
             match head {
-                Some(end) if valid => {
+                Some(end) if valid && !access_changed(&store, user, cursor.seq) => {
                     feed.last = Some(cursor);
                     feed.replay = (end.seq > cursor.seq).then_some(Replay {
                         since: cursor.seq,
@@ -119,6 +119,16 @@ pub(super) async fn open(
     }
     drop(store);
     (head, stream::unfold(feed, Feed::next))
+}
+
+/// Whether the projects of `user` changed after the event `since`, so that replaying the log
+/// is not enough: it says nothing of a project they no longer reach. If the store cannot
+/// say, yes: reloading is better than keeping showing one.
+fn access_changed(store: &nudo_core::Store, user: Uuid, since: u64) -> bool {
+    store
+        .access_changed_since(user, since)
+        .inspect_err(|err| tracing::error!("events: cannot read the changes of access: {err}"))
+        .unwrap_or(true)
 }
 
 /// The projects `user` reaches. If the store cannot say, none: a stream that shows nothing
@@ -326,8 +336,8 @@ impl Feed {
     }
 
     /// The channel dropped events on this stream: what it missed is read from the log, from
-    /// the newest event it covered, unless that was pruned (or it covered none), when it must
-    /// reload.
+    /// the newest event it covered, unless that was pruned (or it covered none) or the
+    /// projects of the user changed since, when it must reload.
     async fn catch_up(&mut self) {
         let store = self.state.store().await;
         // Projects made while it lagged are in the log it reads.
@@ -338,13 +348,13 @@ impl Feed {
             .inspect_err(|err| tracing::error!("events: cannot read the log: {err}"))
             .ok()
             .flatten();
-        let covered = match self.last {
-            Some(last) => store.check_cursor(last).unwrap_or(false),
-            None => false,
-        };
+        let replayable = self.last.is_some_and(|last| {
+            store.check_cursor(last).unwrap_or(false)
+                && !access_changed(&store, self.user, last.seq)
+        });
         drop(store);
         match (self.last, head) {
-            (Some(last), Some(end)) if covered => {
+            (Some(last), Some(end)) if replayable => {
                 if end.seq > last.seq {
                     self.replay = Some(Replay {
                         since: last.seq,

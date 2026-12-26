@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use rusqlite::{OptionalExtension, params};
+use uuid::Uuid;
 
 use super::Store;
 use crate::api::Event;
@@ -225,6 +226,30 @@ impl Store {
             )
             .optional()?;
         Ok(found.is_some())
+    }
+
+    /// Records that the write that logged the event `seq` changed which projects `users`
+    /// reach. The rows are pruned with the event.
+    pub fn log_access_changes(&mut self, users: &[Uuid], seq: u64) -> Result<()> {
+        let seq = i64::try_from(seq).expect("the seq of a logged event fits in an i64");
+        let mut insert = self
+            .conn
+            .prepare_cached("INSERT OR IGNORE INTO event_access (user_id, seq) VALUES (?1, ?2)")?;
+        for user in users {
+            insert.execute(params![user.to_string(), seq])?;
+        }
+        Ok(())
+    }
+
+    /// Whether the projects `user` reaches changed after the event `since`, as far as the log
+    /// goes back.
+    pub fn access_changed_since(&self, user: Uuid, since: u64) -> Result<bool> {
+        let since = i64::try_from(since).unwrap_or(i64::MAX);
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM event_access WHERE user_id = ?1 AND seq > ?2)",
+            params![user.to_string(), since],
+            |r| r.get(0),
+        )?)
     }
 }
 
@@ -576,6 +601,42 @@ mod tests {
         assert_eq!(next.seq, cursor.seq + 1);
         // Windows cannot remove a directory with an open database in it.
         drop(store);
+    }
+
+    #[test]
+    fn a_change_of_access_counts_for_its_user_from_before_it() {
+        let mut store = Store::open_in_memory().unwrap();
+        let (user, other) = (Uuid::now_v7(), Uuid::now_v7());
+        let seq = store.log_events(&[deleted()]).unwrap()[0].unwrap().seq;
+        store.log_access_changes(&[user, user], seq).unwrap();
+        assert!(store.access_changed_since(user, seq - 1).unwrap());
+        assert!(!store.access_changed_since(user, seq).unwrap());
+        assert!(!store.access_changed_since(other, 0).unwrap());
+    }
+
+    #[test]
+    fn a_change_of_access_is_pruned_with_its_event() {
+        let mut store = Store::open_in_memory().unwrap();
+        let user = Uuid::now_v7();
+        let now = Utc::now().timestamp_millis();
+        let day = 24 * 60 * 60 * 1000;
+        let old = store.log_events_at(&[deleted()], now - 8 * day).unwrap()[0].unwrap();
+        store.log_access_changes(&[user], old.seq).unwrap();
+        store.log_events_at(&vec![deleted(); 100], now).unwrap();
+        assert!(!store.access_changed_since(user, 0).unwrap());
+    }
+
+    #[test]
+    fn a_write_that_fails_records_no_change_of_access() {
+        let mut store = Store::open_in_memory().unwrap();
+        let user = Uuid::now_v7();
+        let result: Result<()> = store.immediate(|store| {
+            let seq = store.log_events(&[deleted()])?[0].unwrap().seq;
+            store.log_access_changes(&[user], seq)?;
+            Err(Error::from(rusqlite::Error::QueryReturnedNoRows))
+        });
+        assert!(result.is_err());
+        assert!(!store.access_changed_since(user, 0).unwrap());
     }
 
     #[test]

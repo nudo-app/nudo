@@ -456,14 +456,14 @@ impl Writer {
         role: Role,
     ) -> ApiResult<MemberChange> {
         let actor = self.actor;
-        self.write_announced(
+        self.write_access(
             |store| {
                 let change = store.add_member(actor, project, user, role)?;
                 if change.changed {
                     // Under the lock, before any event of the change is sent.
                     self.state.membership_changed(user);
                 }
-                Ok(change)
+                Ok((change, vec![user]))
             },
             member_events,
         )
@@ -479,11 +479,11 @@ impl Writer {
         user: Uuid,
     ) -> ApiResult<MemberChange> {
         let actor = self.actor;
-        self.write_announced(
+        self.write_access(
             |store| {
                 let change = store.remove_member(actor, project, user)?;
                 self.state.membership_changed(user);
-                Ok(change)
+                Ok((change, vec![user]))
             },
             member_events,
         )
@@ -498,12 +498,12 @@ impl Writer {
         keys: &[String],
     ) -> ApiResult<MemberChange> {
         let actor = self.actor;
-        self.write_announced(
+        self.write_access(
             |store| {
                 let mut change = store.accept_invitation(actor, project, keys)?;
                 change.project.role = change.member.role;
                 self.state.membership_changed(actor);
-                Ok(change)
+                Ok((change, vec![actor]))
             },
             member_events,
         )
@@ -514,11 +514,11 @@ impl Writer {
     /// `project_updated`. The actor's other streams resync, so that it goes from them too.
     pub(crate) async fn decline_invitation(&self, project: ProjectId) -> ApiResult<MemberChange> {
         let actor = self.actor;
-        self.write_announced(
+        self.write_access(
             |store| {
                 let change = store.decline_invitation(actor, project)?;
                 self.state.membership_changed(actor);
-                Ok(change)
+                Ok((change, vec![actor]))
             },
             member_events,
         )
@@ -532,13 +532,14 @@ impl Writer {
     /// access changed are told to resync.
     pub(crate) async fn remove_user(&self, user: Uuid) -> ApiResult<UserRemoval> {
         let actor = self.actor;
-        self.write_announced(
+        self.write_access(
             |store| {
                 let removal = store.remove_user(actor, user, chrono::Utc::now())?;
                 self.state.sessions_revoked(store, &removal.sessions)?;
-                self.state.membership_changed(user);
-                for &member in &removal.affected {
-                    self.state.membership_changed(member);
+                let mut affected = removal.affected.clone();
+                affected.push(user);
+                for &user in &affected {
+                    self.state.membership_changed(user);
                 }
                 tracing::info!(
                     "removed the user {:?}: {} sessions revoked, {} projects handed on, {} trashed",
@@ -547,7 +548,7 @@ impl Writer {
                     removal.projects.len(),
                     removal.trashed_projects
                 );
-                Ok(removal)
+                Ok((removal, affected))
             },
             |removal| {
                 removal
@@ -565,7 +566,7 @@ impl Writer {
     /// Deletes a project and all its tasks, and announces it as `project_deleted`.
     pub(crate) async fn delete_project(&self, id: ProjectId) -> ApiResult<()> {
         let actor = self.actor;
-        self.write_announced(
+        self.write_access(
             |store| {
                 let members = store.members(actor, id)?;
                 store.delete_project(id)?;
@@ -573,7 +574,7 @@ impl Writer {
                 for invited in members.iter().filter(|member| member.pending) {
                     self.state.membership_changed(invited.user_id);
                 }
-                Ok(())
+                Ok(((), members.iter().map(|member| member.user_id).collect()))
             },
             |()| [Event::ProjectDeleted { id }],
         )
@@ -595,13 +596,28 @@ impl Writer {
         write: impl FnOnce(&mut Store) -> nudo_core::Result<T> + Send,
         announce: impl FnOnce(&T) -> E + Send,
     ) -> ApiResult<T> {
+        self.write_access(|store| Ok((write(store)?, Vec::new())), announce)
+            .await
+    }
+
+    /// [`Writer::write_announced`] for a write that changes which projects some users reach:
+    /// `write` also returns them. They are recorded with its last event, in the same
+    /// transaction, so that their clients resync when they resume from before it.
+    async fn write_access<T, E: IntoIterator<Item = Event>>(
+        &self,
+        write: impl FnOnce(&mut Store) -> nudo_core::Result<(T, Vec<Uuid>)> + Send,
+        announce: impl FnOnce(&T) -> E + Send,
+    ) -> ApiResult<T> {
         self.state
             .write_unannounced(|store| {
                 self.state.check_live(store, self.device)?;
                 let (written, events, cursors) = store.immediate(|store| {
-                    let written = write(store)?;
+                    let (written, affected) = write(store)?;
                     let events: Vec<Event> = announce(&written).into_iter().collect();
                     let cursors = store.log_events(&events)?;
+                    if let Some(last) = cursors.iter().flatten().last() {
+                        store.log_access_changes(&affected, last.seq)?;
+                    }
                     Ok((written, events, cursors))
                 })?;
                 for (event, cursor) in events.into_iter().zip(cursors) {
@@ -614,7 +630,7 @@ impl Writer {
 
     /// Sends `event` to every `/events` subscriber, with the session of the request and its
     /// cursor in the event log. Only
-    /// [`Writer::write_announced`] calls it, under the store lock, so events leave the
+    /// [`Writer::write_access`] calls it, under the store lock, so events leave the
     /// server only through here and in commit order. `broadcast::Sender::send` is
     /// synchronous and never touches the store, so holding the lock here can't deadlock.
     fn emit(&self, event: Event, cursor: Option<Cursor>) {
