@@ -8,6 +8,7 @@ import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
 import 'package:nudo/domain/tasks/task_writer.dart';
+import 'package:nudo/domain/tasks/undo.dart';
 import 'package:nudo/infrastructure/nudo_client_factory.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
@@ -190,5 +191,136 @@ void main() {
       {task},
     ]);
     verify(() => setup.api.tasks(any())).called(2);
+  });
+
+  group('undo', () {
+    const task = TaskId('t1');
+
+    _Setup setup() {
+      registerFallbackValue(const TaskPatch());
+      registerFallbackValue(task);
+      final setup = _Setup();
+      when(() => setup.api.editTask(any(), any())).thenAnswer((_) async => aTask('t1'));
+      when(() => setup.api.restore(any())).thenAnswer((_) async => aTask('t1'));
+      when(() => setup.api.uncomplete(any())).thenAnswer((_) async => aTask('t1'));
+      return setup;
+    }
+
+    test('sends only the field that was changed', () async {
+      final fixture = setup();
+      final writer = (await fixture.container()).read(taskWriterProvider.notifier);
+      const date = LocalDate(2026, 11, 28);
+
+      for (final (undo, patch) in [
+        (
+          const UndoDue(task, date: date, time: LocalTime(9, 0)),
+          const TaskPatch(dueDate: Patch.set(date), dueTime: Patch.set(LocalTime(9, 0))),
+        ),
+        (
+          const UndoDue(task, date: null, time: null),
+          const TaskPatch(dueDate: Patch.clear(), dueTime: Patch.clear()),
+        ),
+        (
+          const UndoMoved(task, project: ProjectId('p1')),
+          const TaskPatch(projectId: ProjectId('p1')),
+        ),
+        (
+          const UndoReparented(task, parent: TaskId('t2')),
+          const TaskPatch(parentId: Patch.set(TaskId('t2'))),
+        ),
+        (const UndoReparented(task, parent: null), const TaskPatch(parentId: Patch.clear())),
+        (
+          const UndoLabels(task, add: ['bug'], remove: ['docs']),
+          const TaskPatch(addLabels: ['bug'], removeLabels: ['docs']),
+        ),
+      ]) {
+        await writer.undo(undo);
+
+        final sent = verify(() => fixture.api.editTask('t1', captureAny())).captured.single;
+        expect(sent, patch);
+      }
+    });
+
+    test('several go in order, with every task pending, and reload once', () async {
+      final fixture = setup();
+      final container = await fixture.container();
+      final pending = <Set<TaskId>>[];
+      when(() => fixture.api.uncomplete(any())).thenAnswer((_) async {
+        pending.add(container.read(pendingWritesProvider));
+        return aTask('t2');
+      });
+
+      await container
+          .read(taskWriterProvider.notifier)
+          .undo(const UndoMany([UndoDeleted(task), UndoDone(TaskId('t2'), completedAt: null)]));
+
+      verifyInOrder([
+        () => fixture.api.restore(task),
+        () => fixture.api.uncomplete(const TaskId('t2')),
+        () => fixture.api.tasks(any()),
+      ]);
+      verifyNever(() => fixture.api.tasks(any()));
+      expect(pending, [
+        {task, const TaskId('t2')},
+      ]);
+      expect(container.read(pendingWritesProvider), isEmpty);
+    });
+
+    test('several stop at the first failure and reload what was reverted', () async {
+      final fixture = setup();
+      final container = await fixture.container();
+      final failure = apiFailure(NudoApiExceptionKind.unreachable);
+      when(() => fixture.api.uncomplete(any())).thenAnswer((_) async => throw failure);
+
+      await expectLater(
+        container
+            .read(taskWriterProvider.notifier)
+            .undo(
+              const UndoMany([
+                UndoDeleted(task),
+                UndoDone(TaskId('t2'), completedAt: null),
+                UndoMoved(TaskId('t3'), project: ProjectId('p1')),
+              ]),
+            ),
+        throwsA(failure),
+      );
+
+      verify(() => fixture.api.tasks(any())).called(1);
+      verifyNever(() => fixture.api.editTask(any(), any()));
+      expect(container.read(pendingWritesProvider), isEmpty);
+    });
+
+    test('restoring a task that is not deleted does no harm', () async {
+      final fixture = setup();
+      final container = await fixture.container();
+      when(() => fixture.api.restore(any())).thenAnswer(
+        (_) async => throw apiFailure(
+          NudoApiExceptionKind.invalid,
+          body: const ErrorBody(code: 'invalid', error: 'task is not deleted'),
+        ),
+      );
+      when(() => fixture.api.task(any())).thenAnswer((_) async => aTask('t1'));
+
+      await container.read(taskWriterProvider.notifier).undo(const UndoDeleted(task));
+
+      verify(() => fixture.api.tasks(any())).called(1);
+    });
+
+    test('a refused restore of a task that is not there is thrown', () async {
+      final fixture = setup();
+      final container = await fixture.container();
+      final refusal = apiFailure(
+        NudoApiExceptionKind.invalid,
+        body: const ErrorBody(code: 'invalid', error: 'its parent task is deleted'),
+      );
+      when(() => fixture.api.restore(any())).thenAnswer((_) async => throw refusal);
+      when(() => fixture.api.task(any()))
+          .thenAnswer((_) async => throw apiFailure(NudoApiExceptionKind.notFound));
+
+      await expectLater(
+        container.read(taskWriterProvider.notifier).undo(const UndoDeleted(task)),
+        throwsA(refusal),
+      );
+    });
   });
 }

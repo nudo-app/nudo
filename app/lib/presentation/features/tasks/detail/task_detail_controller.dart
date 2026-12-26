@@ -65,18 +65,17 @@ class TaskDetailController extends _$TaskDetailController {
   }
 
   /// Saves [change] of the due date or time, unless it changes nothing from [date] and [time],
-  /// what the task had when the person opened the due sheet. Returns false if the edit was
-  /// discarded because the task is being deleted. Throws what the write throws.
-  Future<bool> saveDue(
+  /// what the task had when the person opened the due sheet. Returns the saved task, or `null`
+  /// if nothing was written: nothing to change, or the task is being deleted. Throws what the
+  /// write throws.
+  Future<Task?> saveDue(
     DueChange change, {
     required LocalDate? date,
     required LocalTime? time,
   }) async {
     final patch = dueDiff(change, date: date, time: time);
-    if (deleting) return false;
-    if (patch == null) return true;
-    await ref.read(taskWriterProvider.notifier).edit(id, patch);
-    return true;
+    if (deleting || patch == null) return null;
+    return ref.read(taskWriterProvider.notifier).edit(id, patch);
   }
 }
 

@@ -567,6 +567,12 @@ class Translations$tasks$en {
 	/// en: 'No date'
 	String get noDate => 'No date';
 
+	/// en: 'Due {date}'
+	String dueOn({required Object date}) => 'Due ${date}';
+
+	/// en: 'Date removed'
+	String get dateRemoved => 'Date removed';
+
 	/// en: 'Due today'
 	String get dueToday => 'Due today';
 
@@ -596,6 +602,9 @@ class Translations$tasks$en {
 
 	/// en: 'Edit labels'
 	String get editLabels => 'Edit labels';
+
+	/// en: 'Labels changed'
+	String get labelsChanged => 'Labels changed';
 
 	/// en: 'Search or create a label'
 	String get labelSearch => 'Search or create a label';
@@ -1180,6 +1189,8 @@ extension on Translations {
 			'tasks.due' => 'Due',
 			'tasks.dueSheet' => 'Due date',
 			'tasks.noDate' => 'No date',
+			'tasks.dueOn' => ({required Object date}) => 'Due ${date}',
+			'tasks.dateRemoved' => 'Date removed',
 			'tasks.dueToday' => 'Due today',
 			'tasks.postpone' => 'Postpone one day',
 			'tasks.bringForward' => 'Bring forward one day',
@@ -1190,6 +1201,7 @@ extension on Translations {
 			'tasks.removeTime' => 'Remove time',
 			'tasks.labels' => 'Labels',
 			'tasks.editLabels' => 'Edit labels',
+			'tasks.labelsChanged' => 'Labels changed',
 			'tasks.labelSearch' => 'Search or create a label',
 			'tasks.createLabel' => ({required Object name}) => 'Create "${name}"',
 			'tasks.subtasks' => 'Subtasks',

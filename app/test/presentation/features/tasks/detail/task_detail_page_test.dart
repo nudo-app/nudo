@@ -520,4 +520,210 @@ void main() {
 
     expect(container($).read(notesDraftsProvider), isEmpty);
   });
+
+  group('undo', () {
+    const date = LocalDate(2026, 11, 28);
+    const tomorrow = LocalDate(2026, 11, 29);
+    final milk = aTask(
+      't1',
+      project: 'inbox',
+      title: 'Buy milk',
+      due: date,
+      time: const LocalTime(9, 0),
+    );
+
+    /// The server has [milk] and answers each patch with it, changed as asked.
+    AppHarness server() {
+      registerFallbackValue(const TaskPatch());
+      final harness = AppHarness(
+        projects: [
+          aProject('inbox', kind: ProjectKind.inbox),
+          aProject('p2', name: 'Home'),
+        ],
+        tasks: [milk],
+      );
+      var task = milk;
+      when(() => harness.api.task(any())).thenAnswer((_) async => task);
+      when(() => harness.api.labels(any())).thenAnswer((_) async => const []);
+      when(() => harness.api.editTask(any(), any())).thenAnswer((call) async {
+        final patch = call.positionalArguments[1] as TaskPatch;
+        return task = task.copyWith(
+          dueDate: switch (patch.dueDate) {
+            SetValue(:final value) => value,
+            Clear() => null,
+            _ => task.dueDate,
+          },
+          projectId: patch.projectId ?? task.projectId,
+          labels: [
+            for (final label in task.labels)
+              if (!patch.removeLabels.contains(label.name)) label,
+            for (final name in patch.addLabels) aLabel(name, project: 'inbox'),
+          ],
+        );
+      });
+      return harness;
+    }
+
+    List<TaskPatch> patches(AppHarness harness) =>
+        verify(() => harness.api.editTask('t1', captureAny())).captured.cast<TaskPatch>();
+
+    Future<void> postpone(PatrolTester $) async {
+      await $(const Key('due-quick-postpone')).tap();
+      await $.pumpAndSettle();
+    }
+
+    Future<void> tapUndo(PatrolTester $) async {
+      await $('Undo').tap();
+      await $.pumpAndSettle();
+    }
+
+    /// Checks or unchecks a label of the open sheet, creating it the first time.
+    Future<void> toggle(PatrolTester $, String name) async {
+      final chip = find.byKey(Key('label-$name'));
+      if (chip.evaluate().isEmpty) {
+        await $.tester.enterText(find.byKey(const Key('label-search')), name);
+        await $.pumpAndSettle();
+        await $(const Key('label-create')).tap();
+      } else {
+        await $.tester.tap(chip);
+      }
+      await $.pumpAndSettle();
+    }
+
+    Future<void> openLabels(PatrolTester $) async {
+      await $(const Key('labels-empty')).tap();
+      await $.pumpAndSettle();
+    }
+
+    Future<void> closeSheet(PatrolTester $) async {
+      await $.tester.tapAt(const Offset(10, 10));
+      await $.pumpAndSettle();
+    }
+
+    patrolWidgetTest('a date change is undone with the date and the time', ($) async {
+      final harness = server();
+      await open($, harness);
+      await postpone($);
+      expect(find.text('Due Tomorrow, 09:00'), findsOneWidget);
+
+      await tapUndo($);
+
+      expect(patches(harness), [
+        const TaskPatch(dueDate: Patch.set(tomorrow)),
+        const TaskPatch(dueDate: Patch.set(date), dueTime: Patch.set(LocalTime(9, 0))),
+      ]);
+    });
+
+    patrolWidgetTest('a date removed from the sheet is undone too', ($) async {
+      final harness = server();
+      await open($, harness);
+      await $(const Key('task-due')).tap();
+      await $.pumpAndSettle();
+      await $('No date').tap();
+      await $.pumpAndSettle();
+      expect(find.text('Date removed'), findsOneWidget);
+
+      await tapUndo($);
+
+      expect(
+        patches(harness).last,
+        const TaskPatch(dueDate: Patch.set(date), dueTime: Patch.set(LocalTime(9, 0))),
+      );
+    });
+
+    patrolWidgetTest('a move is undone after its page was closed', ($) async {
+      final harness = server();
+      await open($, harness);
+      await $(const Key('task-move')).tap();
+      await $.pumpAndSettle();
+      await $(const Key('move-project-p2')).tap();
+      await $.pumpAndSettle();
+      expect(find.text('Moved to Home'), findsOneWidget);
+      await $(BackButton).tap();
+      await $.pumpAndSettle();
+      expect(find.byKey(title), findsNothing);
+
+      await tapUndo($);
+
+      expect(patches(harness).last, const TaskPatch(projectId: ProjectId('inbox')));
+    });
+
+    patrolWidgetTest('the labels give one notice on closing, with the net change', ($) async {
+      final harness = server();
+      await open($, harness);
+      await openLabels($);
+      await toggle($, 'docs');
+      await toggle($, 'bug');
+      await toggle($, 'bug');
+      expect(find.text('Labels changed'), findsNothing);
+      await closeSheet($);
+      expect(find.text('Labels changed'), findsOneWidget);
+
+      await tapUndo($);
+
+      expect(patches(harness).last, const TaskPatch(removeLabels: ['docs']));
+    });
+
+    patrolWidgetTest('labels left as they were give no notice', ($) async {
+      final harness = server();
+      await open($, harness);
+      await openLabels($);
+      await toggle($, 'docs');
+      await toggle($, 'docs');
+      await closeSheet($);
+
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    patrolWidgetTest('a label still being written when the sheet closes counts', ($) async {
+      final harness = server();
+      final answer = Completer<Task>();
+      when(() => harness.api.editTask(any(), any())).thenAnswer((_) => answer.future);
+      await open($, harness);
+      await openLabels($);
+      await $.tester.enterText(find.byKey(const Key('label-search')), 'docs');
+      await $.tester.pump();
+      await $.tester.tap(find.byKey(const Key('label-create')));
+      await closeSheet($);
+
+      answer.complete(milk.copyWith(labels: [aLabel('docs', project: 'inbox')]));
+      await $.pumpAndSettle();
+
+      expect(find.text('Labels changed'), findsOneWidget);
+    });
+
+    patrolWidgetTest('a failed undo says why and offers it again', ($) async {
+      final harness = server();
+      await open($, harness);
+      await postpone($);
+      when(() => harness.api.editTask(any(), any()))
+          .thenAnswer((_) async => throw apiFailure(NudoApiExceptionKind.unreachable));
+      await tapUndo($);
+      expect(find.text('Due Tomorrow, 09:00'), findsNothing);
+      expect(find.text('Undo'), findsOneWidget);
+
+      when(() => harness.api.editTask(any(), any())).thenAnswer((_) async => milk);
+      await tapUndo($);
+
+      expect(patches(harness), hasLength(3));
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    patrolWidgetTest('an undo of a task that is gone is not offered again', ($) async {
+      final harness = server();
+      await open($, harness);
+      await postpone($);
+      when(() => harness.api.editTask(any(), any())).thenAnswer(
+        (_) async => throw apiFailure(
+          NudoApiExceptionKind.notFound,
+          body: const ErrorBody(code: 'not_found', error: 'no such task'),
+        ),
+      );
+
+      await tapUndo($);
+
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+    });
+  });
 }
