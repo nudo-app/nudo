@@ -13,10 +13,13 @@ part 'subtasks_provider.g.dart';
 /// depth.
 @immutable
 class Subtree {
-  const Subtree({required this.rows, required this.total});
+  const Subtree({required this.rows, required this.total, required this.ids});
 
   final List<TaskRow> rows;
   final int total;
+
+  /// Every task of the subtree, at any depth, also those that have no row.
+  final Set<TaskId> ids;
 }
 
 /// The subtree of [parent], open and completed (`GET /tasks?parent_id=&descendants=true
@@ -36,8 +39,13 @@ Future<Subtree> subtasks(Ref ref, TaskId parent) async {
       .api
       .tasks(TaskFilter(parentId: parent, descendants: true, status: StatusFilter.all));
   final children = childrenByParent(tasks);
+  final ids = {
+    for (final task in tasks)
+      if (task.id != parent) task.id,
+  };
   return Subtree(
     rows: [for (final child in children[parent] ?? const <Task>[]) taskRow(child, children, today)],
-    total: tasks.where((task) => task.id != parent).length,
+    total: ids.length,
+    ids: ids,
   );
 }

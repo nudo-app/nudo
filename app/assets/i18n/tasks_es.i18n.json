@@ -32,6 +32,13 @@
   "createLabel": "Crear «{name}»",
   "subtasks": "Subtareas",
   "addSubtask": "Añadir una subtarea",
+  "move": "Mover",
+  "moveSearch": "Buscar una tarea o un proyecto",
+  "noParent": "Sin tarea madre",
+  "nowhereToMove": "No hay a dónde moverla",
+  "movedToProject": "Movida a {project}",
+  "movedUnder": "Ahora es subtarea de «{parent}»",
+  "movedToTopLevel": "Ahora es una tarea de primer nivel",
   "delete": "Eliminar",
   "deleted": "Eliminada",
   "deletedWithSubtasks": {

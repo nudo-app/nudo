@@ -74,6 +74,7 @@ String? _reason(Translations t, ErrorBody body) {
     ErrorReason.subtaskTooDeep => r.subtaskTooDeep,
     ErrorReason.ownParent => r.ownParent,
     ErrorReason.parentHasSubtasks => r.parentHasSubtasks,
+    ErrorReason.underOwnSubtask => r.underOwnSubtask,
     ErrorReason.commentEmpty => r.commentEmpty,
     ErrorReason.labelAddedAndRemoved => r.labelAddedAndRemoved,
     ErrorReason.unrecognizedDate => a.input?.let((input) => r.unrecognizedDate(input: input)),
