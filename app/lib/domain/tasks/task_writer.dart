@@ -50,6 +50,10 @@ class TaskWriter extends _$TaskWriter {
   Future<Task> edit(TaskId id, TaskPatch patch) =>
       _write(id, (api) => api.editTask(id.value, patch));
 
+  /// Places the task [id] right after or right before one of its siblings.
+  Future<void> reorder(TaskId id, ReorderRequest request) =>
+      _write(id, (api) => api.reorder(id, request));
+
   /// Adds [comment] to the task [id]. A reply to the last open question of a task in
   /// `needs-input` makes the server move it back to `open`.
   Future<void> addComment(TaskId id, AddComment comment) =>

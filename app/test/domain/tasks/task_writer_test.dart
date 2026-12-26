@@ -123,6 +123,19 @@ void main() {
     expect(task, answer);
   });
 
+  test('a reorder sends the neighbour and reloads', () async {
+    final setup = _Setup();
+    const id = TaskId('a');
+    const request = ReorderRequest(after: TaskId('b'));
+    when(() => setup.api.reorder(id, request)).thenAnswer((_) async => aTask('a'));
+    final container = await setup.container();
+
+    await container.read(taskWriterProvider.notifier).reorder(id, request);
+
+    verify(() => setup.api.reorder(id, request)).called(1);
+    verify(() => setup.api.tasks(any())).called(1);
+  });
+
   test('the id is pending while the request is on its way', () async {
     final setup = _Setup();
     final container = await setup.container();
