@@ -88,6 +88,36 @@ Handover handOver(Task task) {
   };
 }
 
+/// What [handOverMany] would do with several tasks.
+typedef HandoverMany = ({
+  /// What is written, in the order of the tasks.
+  List<(Task, HandoverTo)> targets,
+
+  /// How many are left as they are.
+  int skipped,
+
+  /// The first task that cannot be toggled, and why: what to say when none can.
+  (Task, Handover)? blocked,
+});
+
+/// The rules of `o` over several tasks in the TUI (`toggle_open`). When some have no stage,
+/// only those move, to `open` or `needs-input`; when none lacks one, each does what it would
+/// do alone. Completed tasks and those in another stage are left as they are.
+HandoverMany handOverMany(List<Task> tasks) {
+  final anyWithout = tasks.any((task) => task.stage == null);
+  final targets = <(Task, HandoverTo)>[];
+  (Task, Handover)? blocked;
+  for (final task in tasks) {
+    switch (handOver(task)) {
+      case final HandoverTo to:
+        if (!anyWithout || task.stage == null) targets.add((task, to));
+      case final other:
+        blocked ??= (task, other);
+    }
+  }
+  return (targets: targets, skipped: tasks.length - targets.length, blocked: blocked);
+}
+
 /// How to name the first linked issue not known to be closed: `issues/12`, else its URL.
 String? _openIssue(Task task) {
   for (final link in task.links) {

@@ -1,17 +1,25 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/providers/live_sync.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
+import 'package:nudo/domain/tasks/selection_provider.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/tasks/selection/selection_bar.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/presentation/widgets/add_button.dart';
+import 'package:nudo/presentation/widgets/selection_scope.dart';
 
 /// The frame every view shares: the states of the snapshot around [builder], which only
 /// ever sees data. The first load shows an indicator; a reload keeps the list; a failure
 /// without data shows its message with a retry; a failure with data, or no connection to
 /// the server, shows the data with an offline notice. Pulling down reloads. With [adder],
 /// a button centred at the foot opens it in a sheet over the list. [actions] go in the app bar.
+///
+/// With [selection], the view has a selection mode: while it is on, the bar counts the marked
+/// tasks and leaves the mode, the actions on them are at the foot, and going back leaves the
+/// mode and not the page.
 class ViewFrame extends ConsumerWidget {
   const ViewFrame({
     super.key,
@@ -19,7 +27,11 @@ class ViewFrame extends ConsumerWidget {
     this.adder,
     this.actions = const [],
     this.header,
+    this.selection,
   });
+
+  /// The list whose tasks can be selected, or `null` for a page with no selection mode.
+  final LastView? selection;
 
   /// Shown above the list, and also while there is no list to show.
   final Widget? header;
@@ -39,6 +51,9 @@ class ViewFrame extends ConsumerWidget {
     final offline = ref.watch(connectionStateProvider) == ServerLink.offline;
     final reload = ref.read(tasksSnapshotProvider.notifier).reloadTasks;
     final data = snapshot.value;
+    final view = selection;
+    final marked = view == null ? null : ref.watch(selectionProvider(view));
+    Selection mode() => ref.read(selectionProvider(view!).notifier);
 
     final Widget body;
     if (data == null) {
@@ -56,18 +71,43 @@ class ViewFrame extends ConsumerWidget {
       );
     }
     final adder = this.adder;
-    return Scaffold(
-      appBar: AppBar(actions: actions),
-      body: SafeArea(
-        child: Column(
-          children: [
-            ?header,
-            Expanded(child: body),
-          ],
+    final t = context.t.tasks.selection;
+    return PopScope(
+      canPop: marked == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) mode().leave();
+      },
+      child: Scaffold(
+        appBar: marked == null
+            ? AppBar(actions: actions)
+            : AppBar(
+                leading: IconButton(
+                  key: const Key('selection-close'),
+                  icon: const Icon(Icons.close),
+                  tooltip: t.close,
+                  onPressed: () => mode().leave(),
+                ),
+                title: Text(t.count(n: marked.length)),
+              ),
+        body: SafeArea(
+          child: SelectionScope(
+            marked: marked,
+            onToggle: (id) => mode().toggle(id),
+            onRetain: (ids) => mode().retain(ids),
+            child: Column(
+              children: [
+                ?header,
+                Expanded(child: body),
+              ],
+            ),
+          ),
         ),
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+        floatingActionButton: data == null || adder == null || marked != null
+            ? null
+            : AddButton(adder: adder),
+        bottomNavigationBar: marked == null ? null : SelectionBar(view: view!),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: data == null || adder == null ? null : AddButton(adder: adder),
     );
   }
 }

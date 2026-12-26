@@ -4,11 +4,13 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/factory_view.dart';
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/providers/members_provider.dart';
 import 'package:nudo/domain/providers/project_writer.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/providers/view_settings_provider.dart';
+import 'package:nudo/domain/tasks/selection_provider.dart';
 import 'package:nudo/domain/tasks/stage.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
@@ -42,6 +44,7 @@ class ProjectPage extends ConsumerWidget {
     final canGroup = hasFactory(summary);
     final factory = canGroup && (ref.watch(viewSettingsControllerProvider).value?.factory ?? false);
     return ViewFrame(
+      selection: ProjectView(id),
       // A new task has no stage, so the factory view would not show it.
       adder: factory ? null : QuickAddField(project: id),
       actions: [
@@ -111,10 +114,11 @@ class ProjectPage extends ConsumerWidget {
 }
 
 /// What can be done with a project from its menu.
-enum _ProjectAction { stats, labels, stages, rename, delete }
+enum _ProjectAction { select, stats, labels, stages, rename, delete }
 
-/// The `⋮` menu of a project, with what this user may do with it: the statistics and the labels
-/// for any member, and for the owner the stages, renaming and deleting it.
+/// The `⋮` menu of a project, with what this user may do with it: selecting tasks, the
+/// statistics and the labels for any member, and for the owner the stages, renaming and
+/// deleting it.
 class _ProjectMenu extends ConsumerWidget {
   const _ProjectMenu({required this.project});
 
@@ -126,6 +130,7 @@ class _ProjectMenu extends ConsumerWidget {
     // The inbox has a fixed name and stays.
     final owned = project.role == Role.owner && project.kind != ProjectKind.inbox;
     final actions = [
+      (_ProjectAction.select, context.t.tasks.selection.select),
       (_ProjectAction.stats, context.t.stats.title),
       (_ProjectAction.labels, context.t.tasks.labels),
       // A server older than level 12 sends no stages and has no route to set them.
@@ -137,6 +142,9 @@ class _ProjectMenu extends ConsumerWidget {
       key: const Key('project-menu'),
       tooltip: t.menu,
       onSelected: (action) => unawaited(switch (action) {
+        _ProjectAction.select => Future.sync(
+          () => ref.read(selectionProvider(ProjectView(project.id)).notifier).enter(),
+        ),
         _ProjectAction.stats => context.router.push(ProjectStatsRoute(projectId: project.id.value)),
         _ProjectAction.labels => context.router.push(LabelsRoute(projectId: project.id.value)),
         _ProjectAction.stages => context.router.push(StagesRoute(projectId: project.id.value)),

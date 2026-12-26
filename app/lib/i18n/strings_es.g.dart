@@ -468,6 +468,7 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String issueLink({required Object id}) => 'Incidencia #${id}';
 	@override String pullRequestLink({required Object id}) => 'PR #${id}';
 	@override late final _Translations$tasks$linkState$es linkState = _Translations$tasks$linkState$es._(_root);
+	@override late final _Translations$tasks$selection$es selection = _Translations$tasks$selection$es._(_root);
 }
 
 // Path: users
@@ -597,6 +598,43 @@ class _Translations$tasks$linkState$es extends Translations$tasks$linkState$en {
 	@override String get closed => 'cerrado';
 	@override String get merged => 'fusionado';
 	@override String get deleted => 'eliminado';
+}
+
+// Path: tasks.selection
+class _Translations$tasks$selection$es extends Translations$tasks$selection$en {
+	_Translations$tasks$selection$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get select => 'Seleccionar';
+	@override String get close => 'Dejar de seleccionar';
+	@override String count({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} seleccionada',
+		other: '${n} seleccionadas',
+	);
+	@override String deleted({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} tarea eliminada',
+		other: '${n} tareas eliminadas',
+	);
+	@override String partial({required Object done, required Object total, required Object reason}) => '${done} de ${total}: ${reason}';
+	@override String undonePartly({required Object done, required Object total, required Object reason}) => '${done} de ${total} deshechas: ${reason}';
+	@override String opened({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} pasada a los agentes (abierta)',
+		other: '${n} pasadas a los agentes (abiertas)',
+	);
+	@override String held({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} necesita respuesta otra vez: tiene preguntas abiertas',
+		other: '${n} necesitan respuesta otra vez: tienen preguntas abiertas',
+	);
+	@override String cleared({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} retirada de los agentes',
+		other: '${n} retiradas de los agentes',
+	);
+	@override String skipped({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} se queda como estaba',
+		other: '${n} se quedan como estaban',
+	);
 }
 
 // Path: views.search
@@ -944,6 +982,16 @@ extension on TranslationsEs {
 			'tasks.linkState.closed' => 'cerrado',
 			'tasks.linkState.merged' => 'fusionado',
 			'tasks.linkState.deleted' => 'eliminado',
+			'tasks.selection.select' => 'Seleccionar',
+			'tasks.selection.close' => 'Dejar de seleccionar',
+			'tasks.selection.count' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} seleccionada', other: '${n} seleccionadas', ), 
+			'tasks.selection.deleted' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} tarea eliminada', other: '${n} tareas eliminadas', ), 
+			'tasks.selection.partial' => ({required Object done, required Object total, required Object reason}) => '${done} de ${total}: ${reason}',
+			'tasks.selection.undonePartly' => ({required Object done, required Object total, required Object reason}) => '${done} de ${total} deshechas: ${reason}',
+			'tasks.selection.opened' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} pasada a los agentes (abierta)', other: '${n} pasadas a los agentes (abiertas)', ), 
+			'tasks.selection.held' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} necesita respuesta otra vez: tiene preguntas abiertas', other: '${n} necesitan respuesta otra vez: tienen preguntas abiertas', ), 
+			'tasks.selection.cleared' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} retirada de los agentes', other: '${n} retiradas de los agentes', ), 
+			'tasks.selection.skipped' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} se queda como estaba', other: '${n} se quedan como estaban', ), 
 			'users.invite' => 'Invitar a alguien',
 			'users.title' => 'Invitar a alguien',
 			'users.nameLabel' => 'Nombre',

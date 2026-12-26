@@ -1,6 +1,7 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/providers/label_filter_provider.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/providers/view_settings_provider.dart';
@@ -9,6 +10,7 @@ import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
+import 'package:nudo/presentation/features/tasks/selection/select_button.dart';
 import 'package:nudo/presentation/features/tasks/view_options_sheet.dart';
 import 'package:nudo/presentation/widgets/task_sections.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
@@ -28,7 +30,12 @@ class UpcomingPage extends ConsumerWidget {
     final labels = ref.watch(labelFilterControllerProvider);
     return ViewFrame(
       adder: const QuickAddField(),
-      actions: const [SearchButton(), ViewOptionsButton(completedChoices: false)],
+      selection: const UpcomingView(),
+      actions: const [
+        SelectButton(view: UpcomingView()),
+        SearchButton(),
+        ViewOptionsButton(completedChoices: false),
+      ],
       builder: (context, data) => TaskSections(
         title: context.t.views.upcoming,
         sections: upcomingView(data, today, completed: completed, labels: labels),

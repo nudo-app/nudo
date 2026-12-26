@@ -14,6 +14,7 @@ import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/l10n/stage_name.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/reorderable_task_rows.dart';
+import 'package:nudo/presentation/widgets/selection_scope.dart';
 import 'package:nudo/presentation/widgets/task_tree.dart';
 import 'package:nudo_api/nudo_api.dart';
 
@@ -98,6 +99,23 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
       widget.reorderable &&
       (key == const KindSection(SectionKind.today) || key == const KindSection(SectionKind.noDate));
 
+  /// Unmarks what the list no longer shows, because a reload took it out, its task was
+  /// folded or its section collapsed: nothing that is not seen stays marked.
+  void _retain(SelectionScope selection, Set<TaskId> marked, Set<TaskId> folded) {
+    final shown = {
+      for (final section in widget.sections)
+        if (_isOpen(section.key))
+          for (final row in section.rows) ...[
+            row.task.id,
+            for (final line in visibleSubtasks(row, folded)) line.task.id,
+          ],
+    };
+    if (shown.containsAll(marked)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) selection.onRetain(shown);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -121,6 +139,13 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
           widget.sections.every((s) => s.key != olderKey))
         TaskSection(olderKey, const []),
     ];
+    final selection = SelectionScope.maybeOf(context);
+    final marked = selection?.marked;
+    final selecting = marked != null;
+    final folded = ref.watch(
+      viewSettingsControllerProvider.select((settings) => settings.value?.folded),
+    );
+    if (marked != null) _retain(selection!, marked, folded ?? const {});
     Widget tile(SectionKey section, TaskRow row, [DragHandle? dragHandle]) => _TaskTile(
       key: ValueKey(row.task.id.value),
       row: row,
@@ -188,7 +213,8 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
                 reversed: section.key == const KindSection(SectionKind.noDate),
                 saving: _saving,
                 // A subtask whose task is not here has no siblings among these rows.
-                canDrag: (row) => row.task.parentId == null,
+                // Nothing is dragged while selecting.
+                canDrag: (row) => !selecting && row.task.parentId == null,
                 itemBuilder: (row, dragHandle) => tile(section.key, row, dragHandle),
               )
             else

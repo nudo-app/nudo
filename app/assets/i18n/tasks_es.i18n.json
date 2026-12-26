@@ -126,5 +126,35 @@
     "closed": "cerrado",
     "merged": "fusionado",
     "deleted": "eliminado"
+  },
+  "selection": {
+    "select": "Seleccionar",
+    "close": "Dejar de seleccionar",
+    "count": {
+      "one": "{n} seleccionada",
+      "other": "{n} seleccionadas"
+    },
+    "deleted": {
+      "one": "{n} tarea eliminada",
+      "other": "{n} tareas eliminadas"
+    },
+    "partial": "{done} de {total}: {reason}",
+    "undonePartly": "{done} de {total} deshechas: {reason}",
+    "opened": {
+      "one": "{n} pasada a los agentes (abierta)",
+      "other": "{n} pasadas a los agentes (abiertas)"
+    },
+    "held": {
+      "one": "{n} necesita respuesta otra vez: tiene preguntas abiertas",
+      "other": "{n} necesitan respuesta otra vez: tienen preguntas abiertas"
+    },
+    "cleared": {
+      "one": "{n} retirada de los agentes",
+      "other": "{n} retiradas de los agentes"
+    },
+    "skipped": {
+      "one": "{n} se queda como estaba",
+      "other": "{n} se quedan como estaban"
+    }
   }
 }

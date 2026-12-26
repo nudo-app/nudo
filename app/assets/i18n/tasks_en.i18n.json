@@ -126,5 +126,35 @@
     "closed": "closed",
     "merged": "merged",
     "deleted": "deleted"
+  },
+  "selection": {
+    "select": "Select",
+    "close": "Stop selecting",
+    "count": {
+      "one": "{n} selected",
+      "other": "{n} selected"
+    },
+    "deleted": {
+      "one": "{n} task deleted",
+      "other": "{n} tasks deleted"
+    },
+    "partial": "{done} of {total}: {reason}",
+    "undonePartly": "{done} of {total} undone: {reason}",
+    "opened": {
+      "one": "{n} handed to agents (open)",
+      "other": "{n} handed to agents (open)"
+    },
+    "held": {
+      "one": "{n} back in needs-input: it has open questions",
+      "other": "{n} back in needs-input: they have open questions"
+    },
+    "cleared": {
+      "one": "{n} taken back from agents",
+      "other": "{n} taken back from agents"
+    },
+    "skipped": {
+      "one": "{n} left as it was",
+      "other": "{n} left as they were"
+    }
   }
 }

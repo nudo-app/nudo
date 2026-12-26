@@ -16,6 +16,7 @@ import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/highlight.dart';
 import 'package:nudo/presentation/widgets/reorderable_task_rows.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
+import 'package:nudo/presentation/widgets/selection_scope.dart';
 import 'package:nudo/presentation/widgets/task_marks.dart';
 import 'package:nudo_api/nudo_api.dart';
 
@@ -70,6 +71,8 @@ class TaskTree extends ConsumerWidget {
     );
     final hidden = folds ? folded ?? const <TaskId>{} : const <TaskId>{};
     final lines = visibleSubtasks(row, hidden);
+    final selection = SelectionScope.maybeOf(context);
+    final marked = selection?.marked;
     final titleStyle = theme.textTheme.titleMedium!;
     Widget head = IntrinsicHeight(
       child: Row(
@@ -78,11 +81,18 @@ class TaskTree extends ConsumerWidget {
           Column(
             children: [
               SizedBox(height: _checkboxTop(theme)),
-              RoundCheckbox(
-                checked: done,
-                busy: busy,
-                onChanged: (_) => toggleTask(context, ref, task),
-              ),
+              if (marked == null)
+                RoundCheckbox(
+                  checked: done,
+                  busy: busy,
+                  onChanged: (_) => toggleTask(context, ref, task),
+                )
+              else
+                SelectionMark(
+                  selected: marked.contains(task.id),
+                  size: RoundCheckbox.defaultSize,
+                  onTap: () => selection!.onToggle(task.id),
+                ),
               // The trunk of the subtasks' tree starts under the checkbox.
               if (lines.isNotEmpty) const _Trunk(width: RoundCheckbox.defaultSize),
             ],
@@ -91,7 +101,8 @@ class TaskTree extends ConsumerWidget {
           Expanded(
             child: _Openable(
               tapKey: Key('$keyPrefix-${task.id.value}'),
-              onTap: () => _open(context, task),
+              onTap: () => marked == null ? _open(context, task) : selection!.onToggle(task.id),
+              selected: marked?.contains(task.id),
               fold: folds && row.subtasks.isNotEmpty
                   ? _FoldButton(
                       task: task,
@@ -208,27 +219,34 @@ class _Openable extends StatelessWidget {
   const _Openable({
     required this.tapKey,
     required this.onTap,
+    required this.selected,
     required this.fold,
     required this.child,
   });
 
   final Key tapKey;
   final VoidCallback onTap;
+
+  /// Whether the task is marked, to tell a screen reader; `null` outside the selection mode.
+  final bool? selected;
   final Widget? fold;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final button = fold;
-    final open = InkWell(
-      key: tapKey,
-      onTap: onTap,
-      child: button == null
-          ? child
-          : Padding(
-              padding: const EdgeInsets.only(right: _FoldButton.size),
-              child: child,
-            ),
+    final open = Semantics(
+      selected: selected,
+      child: InkWell(
+        key: tapKey,
+        onTap: onTap,
+        child: button == null
+            ? child
+            : Padding(
+                padding: const EdgeInsets.only(right: _FoldButton.size),
+                child: child,
+              ),
+      ),
     );
     if (button == null) return open;
     // Neither is positioned, so the row is never lower than the button.
@@ -351,6 +369,8 @@ class _SubtaskLine extends ConsumerWidget {
     final busy = ref.watch(pendingWritesProvider.select((pending) => pending.contains(task.id)));
     final done = task.completedAt != null;
     final colors = NudoColors.of(context);
+    final selection = SelectionScope.maybeOf(context);
+    final marked = selection?.marked;
     final titleStyle = theme.textTheme.bodyMedium!;
     final title = _Title(
       task: task,
@@ -370,12 +390,19 @@ class _SubtaskLine extends ConsumerWidget {
           Column(
             children: [
               const SizedBox(height: _branchY - _subtaskCheckbox / 2),
-              RoundCheckbox(
-                checked: done,
-                busy: busy,
-                size: _subtaskCheckbox,
-                onChanged: (_) => toggleTask(context, ref, task),
-              ),
+              if (marked == null)
+                RoundCheckbox(
+                  checked: done,
+                  busy: busy,
+                  size: _subtaskCheckbox,
+                  onChanged: (_) => toggleTask(context, ref, task),
+                )
+              else
+                SelectionMark(
+                  selected: marked.contains(task.id),
+                  size: _subtaskCheckbox,
+                  onTap: () => selection!.onToggle(task.id),
+                ),
               if (hasSubtasks) const _Trunk(width: _subtaskCheckbox),
             ],
           ),
@@ -383,7 +410,8 @@ class _SubtaskLine extends ConsumerWidget {
           Expanded(
             child: _Openable(
               tapKey: Key('$keyPrefix-${task.id.value}'),
-              onTap: () => _open(context, task),
+              onTap: () => marked == null ? _open(context, task) : selection!.onToggle(task.id),
+              selected: marked?.contains(task.id),
               fold: switch (fold) {
                 final folded? => _FoldButton(
                   task: task,

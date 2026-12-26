@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/services/error_wire.dart';
@@ -8,9 +9,10 @@ import 'package:nudo_api/nudo_api.dart';
 
 /// The one notice of the app for a change that can be taken back: shows [text] for 4 seconds,
 /// with an Undo action when [undo] is given. It replaces the previous one, so only the last
-/// thing is undone. If [undo] fails, a notice says why and offers it again, unless the task
-/// no longer exists. [messenger], [t] and whatever [undo] uses must be read before the write,
-/// because the page may be gone by the time of the notice.
+/// thing is undone. If [undo] fails, a notice says why, and how many were undone when there
+/// were several, and offers it again unless what is missing no longer exists. [messenger], [t]
+/// and whatever [undo] uses must be read before the write, because the page may be gone by the
+/// time of the notice.
 void showUndoNotice(
   ScaffoldMessengerState messenger,
   Translations t,
@@ -21,9 +23,23 @@ void showUndoNotice(
     try {
       await undo();
     } on Object catch (error) {
+      final partial = error is PartialUndo ? error : null;
+      final cause = partial?.error ?? error;
       final gone =
-          error is NudoApiException && ErrorCode.parse(error.body?.code) == ErrorCode.notFound;
-      showUndoNotice(messenger, t, errorMessage(t, error), undo: gone ? null : undo);
+          cause is NudoApiException && ErrorCode.parse(cause.body?.code) == ErrorCode.notFound;
+      final reason = errorMessage(t, cause);
+      showUndoNotice(
+        messenger,
+        t,
+        partial == null
+            ? reason
+            : t.tasks.selection.undonePartly(
+                done: partial.done,
+                total: partial.total,
+                reason: reason,
+              ),
+        undo: gone ? null : undo,
+      );
     }
   }
 
