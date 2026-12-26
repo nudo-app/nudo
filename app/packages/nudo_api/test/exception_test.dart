@@ -40,6 +40,7 @@ void main() {
       (413, 'payload_too_large', NudoApiExceptionKind.invalid),
       (404, 'not_found', NudoApiExceptionKind.notFound),
       (404, 'no_project', NudoApiExceptionKind.notFound),
+      (408, 'request_timeout', NudoApiExceptionKind.timeout),
       (409, 'ambiguous', NudoApiExceptionKind.conflict),
       (409, 'nested_project', NudoApiExceptionKind.conflict),
       (409, 'path_taken', NudoApiExceptionKind.conflict),

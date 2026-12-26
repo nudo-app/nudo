@@ -18,7 +18,9 @@ String? _network(Translations t, NudoApiException e) {
     case NudoApiExceptionKind.unreachable:
       return t.errors.unreachable;
     case NudoApiExceptionKind.timeout:
-      return t.errors.timeout;
+      // The server's 408 says that nothing changed, which a lost answer cannot.
+      final answered = ErrorCode.parse(e.body?.code) == ErrorCode.requestTimeout;
+      return answered ? null : t.errors.timeout;
     case NudoApiExceptionKind.serverTooOld:
       return t.errors.serverTooOld(have: e.have ?? '?', need: e.need ?? '?');
     case NudoApiExceptionKind.badResponse:
@@ -51,6 +53,7 @@ String? _body(Translations t, ErrorBody? body) {
     ErrorCode.nameTaken || ErrorCode.keyTaken || ErrorCode.labelExists => null,
     ErrorCode.tooManyAttempts => e.tooManyAttempts,
     ErrorCode.payloadTooLarge => e.payloadTooLarge,
+    ErrorCode.requestTimeout => e.requestTimeout,
     ErrorCode.stageInUse => _stageInUse(t, body.error),
     ErrorCode.notesChanged => e.notesChanged,
     ErrorCode.openQuestions => e.openQuestions,

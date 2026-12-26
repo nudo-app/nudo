@@ -298,6 +298,7 @@ error-invalid-code = este código de emparejamiento no es válido: puede ser inc
 error-auth-disabled = este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar (define NUDO_TOKEN en el servidor)
 error-too-many-attempts = demasiados intentos fallidos desde esta dirección: espera unos minutos y vuelve a intentarlo
 error-payload-too-large = la petición es demasiado grande para el servidor (el límite es 1 MiB)
+error-request-timeout = la petición tardó demasiado en llegar al servidor y no ha cambiado nada: inténtalo de nuevo
 
 cli-err-no-log-dir = no se encuentra un directorio para el registro de nudod; define HOME
 cli-err-create = no se puede crear { $path }: { $reason }

@@ -344,6 +344,7 @@ fn localize(
         "auth_disabled" => Some(fl!("error-auth-disabled")),
         "too_many_attempts" => Some(fl!("error-too-many-attempts")),
         "payload_too_large" => Some(fl!("error-payload-too-large")),
+        "request_timeout" => Some(fl!("error-request-timeout")),
         "control_character" => {
             let (field, rest) = TextField::ALL
                 .into_iter()
@@ -588,6 +589,11 @@ mod tests {
                 "payload_too_large",
                 "the request body is too large",
                 "the request is too large for the server (the limit is 1 MiB)",
+            ),
+            (
+                "request_timeout",
+                "the request body took too long to arrive",
+                "the request took too long to reach the server and nothing changed: try again",
             ),
         ];
         for (code, text, shown) in cases {

@@ -82,6 +82,7 @@ NudoApiExceptionKind _byStatus(int status, String? code) {
   return switch (status) {
     403 => NudoApiExceptionKind.forbidden,
     404 => NudoApiExceptionKind.notFound,
+    408 => NudoApiExceptionKind.timeout,
     409 => NudoApiExceptionKind.conflict,
     400 || 413 || 422 => NudoApiExceptionKind.invalid,
     429 => NudoApiExceptionKind.tooManyAttempts,

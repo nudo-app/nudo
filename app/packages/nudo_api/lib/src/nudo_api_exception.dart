@@ -8,7 +8,8 @@ enum NudoApiExceptionKind {
   /// Nothing answered: connection refused, DNS failure, no network or a bad certificate.
   unreachable,
 
-  /// The server did not answer in time.
+  /// The server did not answer in time, or answered 408 `request_timeout`: the request did
+  /// not reach it in time.
   timeout,
 
   /// 401 `unauthorized`: the token is missing or unknown.

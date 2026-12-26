@@ -90,6 +90,7 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override String get invalidCode => 'Este código de emparejamiento no es válido: puede ser incorrecto, haber caducado o estar ya usado';
 	@override String get authDisabled => 'Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar';
 	@override String get payloadTooLarge => 'La petición es demasiado grande para el servidor (el límite es 1 MiB)';
+	@override String get requestTimeout => 'La petición tardó demasiado en llegar al servidor y no ha cambiado nada';
 	@override String get notesChanged => 'Las notas cambiaron en otro sitio mientras las editabas. Lo que escribiste sigue en la tarea';
 	@override String stageInUse({required Object stage, required Object tasks}) => 'La etapa ${stage} aún tiene tareas (${tasks})';
 	@override String get dependencyCycle => 'No puede depender de esa tarea: sería un ciclo';
@@ -695,6 +696,7 @@ extension on TranslationsEs {
 			'errors.invalidCode' => 'Este código de emparejamiento no es válido: puede ser incorrecto, haber caducado o estar ya usado',
 			'errors.authDisabled' => 'Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar',
 			'errors.payloadTooLarge' => 'La petición es demasiado grande para el servidor (el límite es 1 MiB)',
+			'errors.requestTimeout' => 'La petición tardó demasiado en llegar al servidor y no ha cambiado nada',
 			'errors.notesChanged' => 'Las notas cambiaron en otro sitio mientras las editabas. Lo que escribiste sigue en la tarea',
 			'errors.stageInUse' => ({required Object stage, required Object tasks}) => 'La etapa ${stage} aún tiene tareas (${tasks})',
 			'errors.dependencyCycle' => 'No puede depender de esa tarea: sería un ciclo',

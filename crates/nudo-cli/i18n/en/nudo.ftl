@@ -525,6 +525,8 @@ error-auth-disabled = this server requires no session, so it has no devices to p
 error-too-many-attempts = too many failed attempts from this address: wait a few minutes and try again
 # Error of the server for a request over its size limit. `1 MiB` is the limit.
 error-payload-too-large = the request is too large for the server (the limit is 1 MiB)
+# Error of the server for a request whose body did not arrive in time.
+error-request-timeout = the request took too long to reach the server and nothing changed: try again
 
 # Error of the autostart of nudod. `HOME` is an environment variable and stays.
 cli-err-no-log-dir = cannot find a directory for the nudod log; set HOME

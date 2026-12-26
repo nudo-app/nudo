@@ -259,6 +259,7 @@ void main() {
       ('auth_disabled', 'This server requires no session', 'Este servidor no exige sesión'),
       ('too_many_attempts', 'Too many failed attempts', 'Demasiados intentos fallidos'),
       ('payload_too_large', 'The request is too large', 'La petición es demasiado grande'),
+      ('request_timeout', 'The request took too long', 'La petición tardó demasiado'),
       ('notes_changed', 'The notes changed elsewhere', 'Las notas cambiaron en otro sitio'),
       ('open_questions', 'The task has open questions', 'La tarea tiene preguntas abiertas'),
     ];
@@ -269,6 +270,13 @@ void main() {
         expect(errorMessage(tEs, e), startsWith(es));
       });
     }
+
+    test('a 408 says that nothing changed, a lost answer does not', () {
+      final refused = coded('request_timeout', kind: NudoApiExceptionKind.timeout);
+      expect(errorMessage(tEn, refused), endsWith('nothing changed'));
+      final lost = failure(NudoApiExceptionKind.timeout);
+      expect(errorMessage(tEn, lost), tEn.errors.timeout);
+    });
 
     test('ambiguous by entity', () {
       String en(String? entity) => errorMessage(

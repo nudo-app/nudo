@@ -11,6 +11,7 @@
   "invalidCode": "This pairing code is not valid: it may be wrong, expired or already used",
   "authDisabled": "This server requires no session, so it has no devices to pair or list",
   "payloadTooLarge": "The request is too large for the server (the limit is 1 MiB)",
+  "requestTimeout": "The request took too long to reach the server and nothing changed",
   "notesChanged": "The notes changed elsewhere while you were editing. What you wrote is kept in the task",
   "stageInUse": "Stage {stage} still has tasks ({tasks})",
   "dependencyCycle": "It cannot depend on that task: it would be a cycle",
