@@ -13,6 +13,7 @@ import 'package:nudo/presentation/features/tasks/complete/complete_action.dart';
 import 'package:nudo/presentation/features/tasks/labels/label_chip.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
+import 'package:nudo/presentation/widgets/details_with_parent.dart';
 import 'package:nudo/presentation/widgets/highlight.dart';
 import 'package:nudo/presentation/widgets/reorderable_task_rows.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
@@ -121,26 +122,7 @@ class TaskTree extends ConsumerWidget {
                     ),
                   ),
                   if (row.parent case final parent?)
-                    // Beside the other details if it fits, else on a line under them, so
-                    // that it never cuts the date or the project.
-                    Wrap(
-                      spacing: 4,
-                      children: [
-                        if (meta case final meta?)
-                          Text(
-                            '$meta ·', // i18n-ignore: a separator
-                            style: theme.textTheme.bodySmall?.copyWith(color: metaColor),
-                          ),
-                        Text(
-                          context.t.tasks.subtaskOf(title: parent.title),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    )
+                    _parentDetails(context, parent)
                   else if (meta case final meta?)
                     Text(meta, style: theme.textTheme.bodySmall?.copyWith(color: metaColor)),
                   TaskMarks(task: task),
@@ -195,6 +177,26 @@ class TaskTree extends ConsumerWidget {
             fold: folds && _hasChildren(row, line) ? hidden.contains(line.task.id) : null,
           ),
       ],
+    );
+  }
+
+  /// The details of a row that names [parent], which is never red like a late date.
+  Widget _parentDetails(BuildContext context, Task parent) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall;
+    final name = Text(
+      context.t.tasks.subtaskOf(title: parent.title),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+    );
+    final details = meta;
+    if (details == null) return name;
+    return DetailsWithParent(
+      key: Key('$keyPrefix-details-${row.task.id.value}'),
+      details: Text(details, style: style?.copyWith(color: metaColor)),
+      separator: Text('·', style: style?.copyWith(color: metaColor)),
+      parent: name,
     );
   }
 }

@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/i18n/strings.g.dart';
@@ -1289,6 +1291,48 @@ void main() {
       semantics.dispose();
     });
 
+    final line = find.byKey(const Key('task-details-b'));
+
+    patrolWidgetTest('goes after the details, with a separator, when it fits', ($) async {
+      await AppHarness(
+        tasks: [
+          trip,
+          aTask('b', title: 'Book', parent: 'a', due: yesterday),
+        ],
+      ).pump($);
+
+      final details = find.textContaining('Yesterday');
+      expect($.tester.getTopLeft(text).dy, $.tester.getTopLeft(details).dy);
+      // The date and project, the separator and the parent.
+      expect(line, paintsExactlyCountTimes(#drawParagraph, 3));
+    });
+
+    patrolWidgetTest('keeps its colour in a late row of the factory', ($) async {
+      final harness = AppHarness(
+        projects: [
+          aProject('inbox', kind: ProjectKind.inbox),
+          aProject(
+            'p1',
+            stages: const [
+              StageDef(id: 'open', color: '#112233'),
+              StageDef(id: 'ready', color: '#112233'),
+            ],
+          ),
+        ],
+        tasks: [
+          trip.copyWith(stage: 'open'),
+          aTask('b', title: 'Book', parent: 'a', stage: 'ready', due: yesterday),
+        ],
+        lastView: ProjectView(ProjectId('p1')),
+      );
+      harness.storage.settings = const ViewSettings(factory: true);
+      await harness.pump($);
+
+      final details = find.textContaining('Yesterday');
+      expect(colorOf($, details), NudoColors.of($.tester.element(details)).overdue);
+      expect(colorOf($, text), scheme($).onSurfaceVariant);
+    });
+
     patrolWidgetTest('keeps its colour in Overdue, where the date is red', ($) async {
       await AppHarness(
         tasks: [
@@ -1353,6 +1397,8 @@ void main() {
       final details = find.textContaining('Yesterday');
       expect($.tester.widget<Text>(details).maxLines, isNull);
       expect($.tester.getTopLeft(parent).dy, $.tester.getBottomLeft(details).dy);
+      // Without the separator, which would hang at the end of the date.
+      expect(line, paintsExactlyCountTimes(#drawParagraph, 2));
       expect($.tester.takeException(), isNull);
     });
   });

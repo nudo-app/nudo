@@ -167,6 +167,21 @@ void main() {
     expect($('Subtask of Web'), findsOneWidget);
   });
 
+  patrolWidgetTest('a parent that is found but not loaded is named too', ($) async {
+    final harness = _harness();
+    _answer(harness, {
+      'web': [
+        aTask('a', title: 'Web', completedAt: DateTime.utc(2026, 11, 2)),
+        aTask('b', title: 'Web child', parent: 'a'),
+      ],
+    });
+    await harness.pump($);
+    await _open($);
+    await _search($, 'web');
+
+    expect($('Subtask of Web'), findsOneWidget);
+  });
+
   patrolWidgetTest('a task found opens its detail', ($) async {
     final harness = _harness();
     final task = aTask('a', title: 'Found');
