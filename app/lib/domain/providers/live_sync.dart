@@ -1,4 +1,5 @@
 import 'package:nudo/domain/providers/app_startup_provider.dart';
+import 'package:nudo/domain/providers/highlights_provider.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/reload_debouncer.dart';
@@ -29,8 +30,8 @@ enum ServerLink {
   offline,
 }
 
-/// Follows [liveEventsProvider]: any change reloads the snapshot (debounced) and the
-/// connection state follows the stream. The stream reconnects by itself; this closes it with
+/// Follows [liveEventsProvider]: any change reloads the snapshot (debounced), the tasks it
+/// names are queued to stand out, and the connection state follows the stream. The stream reconnects by itself; this closes it with
 /// [liveActiveProvider], and opening it again reloads, as every connection starts with a
 /// change.
 @Riverpod(keepAlive: true)
@@ -48,7 +49,11 @@ class ConnectionState extends _$ConnectionState {
           state = ServerLink.online;
         case LiveDisconnected():
           state = ServerLink.offline;
-        case LiveChanged() || LiveTaskChanged():
+        case LiveChanged():
+          debouncer.poke();
+        case final LiveTaskChanged change:
+          final started = ref.read(tasksSnapshotProvider.notifier).startedGeneration;
+          ref.read(highlightsProvider.notifier).queue(change, shownBy: started + 1);
           debouncer.poke();
         case null:
           break;

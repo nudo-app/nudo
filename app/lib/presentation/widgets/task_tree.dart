@@ -13,6 +13,7 @@ import 'package:nudo/presentation/features/tasks/complete/complete_action.dart';
 import 'package:nudo/presentation/features/tasks/labels/label_chip.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
+import 'package:nudo/presentation/widgets/highlight.dart';
 import 'package:nudo/presentation/widgets/reorderable_task_rows.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
 import 'package:nudo/presentation/widgets/task_marks.dart';
@@ -29,6 +30,7 @@ class TaskTree extends ConsumerWidget {
     this.metaColor,
     this.dragHandle,
     this.folds = false,
+    this.highlights = true,
     this.headInset,
   });
 
@@ -46,6 +48,9 @@ class TaskTree extends ConsumerWidget {
 
   /// Whether the subtasks can be folded: in the lists, not in the detail of a task.
   final bool folds;
+
+  /// Whether what changed elsewhere stands out: in the lists, not in the detail of a task.
+  final bool highlights;
 
   /// Room above and below the task, without its subtasks, which opens it too: with it, the
   /// task is at least as high as [NudoDensity.minTapHeight]. A task alone is centred in it;
@@ -136,6 +141,12 @@ class TaskTree extends ConsumerWidget {
         ),
       );
     }
+    head = Highlight(
+      id: highlights ? task.id : null,
+      // With an inset, the task has its own room above and below.
+      bleed: headInset == null ? 4 : 0,
+      child: head,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -147,6 +158,7 @@ class TaskTree extends ConsumerWidget {
             hasSubtasks: i + 1 < lines.length && lines[i + 1].depth > line.depth,
             keyPrefix: keyPrefix,
             showId: showIds,
+            highlights: highlights,
             // Folded or not, as long as the row has lines under this one.
             fold: folds && _hasChildren(row, line) ? hidden.contains(line.task.id) : null,
           ),
@@ -314,6 +326,7 @@ class _SubtaskLine extends ConsumerWidget {
     required this.hasSubtasks,
     required this.keyPrefix,
     required this.showId,
+    required this.highlights,
     this.fold,
   });
 
@@ -325,6 +338,8 @@ class _SubtaskLine extends ConsumerWidget {
   final String keyPrefix;
 
   final bool showId;
+
+  final bool highlights;
 
   /// Whether this line is folded; `null` when it cannot be.
   final bool? fold;
@@ -342,7 +357,7 @@ class _SubtaskLine extends ConsumerWidget {
       showId: showId,
       style: titleStyle.copyWith(color: done ? colors.completed : colors.subtask),
     );
-    return IntrinsicHeight(
+    final content = IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -404,6 +419,7 @@ class _SubtaskLine extends ConsumerWidget {
         ],
       ),
     );
+    return Highlight(id: highlights ? task.id : null, child: content);
   }
 }
 

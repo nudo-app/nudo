@@ -7,6 +7,7 @@ import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/features/search/search_page.dart';
+import 'package:nudo/presentation/widgets/highlight.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
@@ -1252,6 +1253,109 @@ void main() {
       await $.pumpAndSettle();
 
       expect(find.text('m7w2ht Child'), findsOneWidget);
+    });
+  });
+
+  group('highlighting what changed elsewhere', () {
+    List<Task> family({LocalDate? due = today, String title = 'Parent'}) => [
+      aTask('a', title: title, due: due),
+      aTask('b', title: 'Child', parent: 'a'),
+      aTask('d', title: 'Other', due: today),
+    ];
+
+    /// How strong the background of the row with [key] is, from 0 to its 16 %.
+    double strength(PatrolTester $, String key) {
+      final paint = find.ancestor(
+        of: find.byKey(Key(key)),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is CustomPaint && widget.painter is HighlightPainter,
+        ),
+      );
+      return ($.tester.widget<CustomPaint>(paint).painter! as HighlightPainter).color.a;
+    }
+
+    void answer(AppHarness harness, List<Task> tasks) =>
+        when(() => harness.api.tasks(any())).thenAnswer((_) async => tasks);
+
+    /// The server announces a change of [ids]; the debounced reload shows it.
+    Future<void> announce(PatrolTester $, AppHarness harness, List<String> ids) async {
+      for (final id in ids) {
+        harness.events.add(
+          LiveTaskChanged(
+            id: TaskId(id),
+            projectId: const ProjectId('p1'),
+            kind: ChangeKind.updated,
+          ),
+        );
+      }
+      await $.tester.pump();
+      await $.tester.pump(const Duration(milliseconds: 300));
+      await $.tester.pump();
+    }
+
+    patrolWidgetTest('a row and a subtask line fade in, and out after 5 seconds', ($) async {
+      final harness = AppHarness(tasks: family());
+      await harness.pump($);
+      expect(strength($, 'task-a'), 0);
+
+      await announce($, harness, ['a', 'b']);
+      await $.tester.pump(const Duration(milliseconds: 150));
+      expect(strength($, 'task-a'), inExclusiveRange(0, 0.16));
+
+      await $.tester.pump(const Duration(milliseconds: 150));
+      expect(strength($, 'task-a'), closeTo(0.16, 0.005));
+      expect(strength($, 'task-b'), closeTo(0.16, 0.005));
+      expect(strength($, 'task-d'), 0);
+
+      await $.tester.pump(const Duration(seconds: 5));
+      await $.pumpAndSettle();
+      expect(strength($, 'task-a'), 0);
+      expect(strength($, 'task-b'), 0);
+    });
+
+    patrolWidgetTest('stays on a task that moves to another section', ($) async {
+      final harness = AppHarness(tasks: family());
+      await harness.pump($);
+
+      answer(harness, family(due: yesterday, title: 'Now late'));
+      await announce($, harness, ['a']);
+      await $.pumpAndSettle();
+
+      expect($('Now late'), findsOneWidget);
+      expect(strength($, 'task-a'), closeTo(0.16, 0.005));
+      await $.tester.pump(const Duration(seconds: 5));
+      await $.pumpAndSettle();
+      expect(strength($, 'task-a'), 0);
+    });
+
+    patrolWidgetTest('comes and goes at once without animations', ($) async {
+      $.tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+      addTearDown($.tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final harness = AppHarness(tasks: family());
+      await harness.pump($);
+
+      await announce($, harness, ['a']);
+      expect(strength($, 'task-a'), closeTo(0.16, 0.005));
+
+      await $.tester.pump(const Duration(seconds: 5));
+      await $.tester.pump();
+      expect(strength($, 'task-a'), 0);
+    });
+
+    patrolWidgetTest('is not drawn on the subtasks in the detail of a task', ($) async {
+      final harness = AppHarness(tasks: family());
+      when(() => harness.api.task(any())).thenAnswer((_) async => family().first);
+      await harness.pump($);
+      await $(const Key('task-a')).tap();
+      await $.pumpAndSettle();
+
+      await announce($, harness, ['b']);
+      await $.pumpAndSettle();
+
+      expect(strength($, 'subtask-b'), 0);
+      await $.tester.pump(const Duration(seconds: 5));
     });
   });
 }
