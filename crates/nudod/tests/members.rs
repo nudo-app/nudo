@@ -1059,3 +1059,56 @@ async fn a_stream_hears_a_project_made_after_it_opened_without_a_reload() {
     assert_eq!(b.next().await.name, "task_created");
     b.silent().await;
 }
+
+// A list is a `dir` project without paths, made with `POST /projects`.
+#[tokio::test]
+async fn a_list_is_shared_renamed_given_stages_and_deleted_like_any_project() {
+    let mut world = world();
+    let body = json!({ "id": Uuid::now_v7(), "name": "Groceries" });
+    let (status, list) = world.send("POST", "/projects", TOKEN_A, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{list}");
+    world.project = list["id"].as_str().unwrap().into();
+    let uri = format!("/projects/{}", world.project);
+
+    let (status, _) = world.share(TOKEN_A, world.second).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(world.add_task(TOKEN_B, "milk").await, StatusCode::CREATED);
+
+    let body = json!({ "name": "Food" });
+    let (status, renamed) = world.send("PATCH", &uri, TOKEN_A, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    assert_eq!(renamed["name"], "Food");
+
+    let stages: Vec<Value> = ["open", "needs-input", "buy"]
+        .iter()
+        .map(|id| json!({ "id": id, "color": "5fafff", "tone": "blue", "blink": false }))
+        .collect();
+    let body = json!({ "stages": stages });
+    let (status, set) = world
+        .send("PUT", &format!("{uri}/stages"), TOKEN_A, Some(body))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{set}");
+
+    let (_, seen) = world.send("GET", "/projects", TOKEN_B, None).await;
+    let mine = seen
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == world.project.as_str())
+        .unwrap();
+    assert_eq!(mine["name"], "Food");
+    assert_eq!(mine["shared"], true);
+    assert_eq!(mine["open_tasks"], 1);
+    assert_eq!(mine["stages"].as_array().unwrap().len(), 3);
+
+    assert!(world.unshare(TOKEN_B, world.second).await.0.is_success());
+    let (status, body) = world.send("DELETE", &uri, TOKEN_A, None).await;
+    assert!(status.is_success(), "{body}");
+    let (_, left) = world.send("GET", "/projects", TOKEN_A, None).await;
+    assert!(
+        left.as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["id"] != world.project.as_str())
+    );
+}
