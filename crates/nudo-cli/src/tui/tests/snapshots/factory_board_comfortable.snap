@@ -1,0 +1,34 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "150x30: the board in the comfortable density: a line under each header and between cards"
+---
+| ⚙ nudo [git] (/srv/code/nudo)                                                                                                        done: today ✕   |
+|                                                                                                                                                      |
+|╭────────────────────────── « ─╮╭──────────────────────────────────────────  factory   completed   labels  ──────────────────────────────────────────╮|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││  ⏷ open  3                  │  ⏷ needs input  1          │  ⏷ ready  3                │  ⏷ in progress  2         ›│|
+|│  ╵╵ ╰╯ └╯ ╰╯                 ││ ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄│                            │                            │                            │|
+|│  vx.y.z                      ││▐  ○ Write the migration   ⏶ │   ○ Pick a name for the    │   ○ Cache the rows of      │   ○ Draw the board  tui  ⏶ │|
+|│  ● host:7878                 ││▐  │ guide ◷ today           │     release                │     the list ◷ 10 Oct      │   │                        │|
+|│───────────────────────────── ││ ▀▀│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀│                            │   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │   ╰──○ Move through its    │|
+|│  Today                     2 ││   ╰──○ Ship the new         │                            │   ○ Supercalifragilistic   │        columns             │|
+|│  Upcoming                    ││        importer             │                            │     expialidocious-ident   │                            │|
+|│  All                      10 ││                             │                            │     ifier-that-never-bre   │                            │|
+|│───────────────────────────── ││   ○ 翻訳をレビューする 🚀   │                            │     aks                    │                            │|
+|│  Inbox                       ││     and check every wide    │                            │   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │                            │|
+|│───────────────────────────── ││     title wraps             │                            │   ○ Scroll each column     │                            │|
+|│▌ nudo                     10 ││                             │                            │                            │                            │|
+|│  other                       ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|╰──────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navigate  x done  d due  e edit  n notes  del delete  ? help                                                                                  |
+|                                                                                                                                                      |

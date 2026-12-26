@@ -7,6 +7,7 @@ use super::nesting::{TREE, edit, nested};
 use super::panels::{delete, drawn, press};
 use super::*;
 use crate::tui::app::select::LinkTo;
+use crate::tui::shared::factory_layout::FactoryLayout;
 
 type Ids = HashMap<&'static str, TaskId>;
 
@@ -72,6 +73,7 @@ fn a_search_with_the_list_in_sight_leaves_the_keys_where_they_are() {
 #[test]
 fn the_factory_view_brings_the_list_into_sight() {
     let (mut f, _) = deep();
+    f.app.set_factory_layout(FactoryLayout::List);
     press(&mut f, KeyCode::Char('f'));
     assert!(f.app.list().factory());
     assert_eq!(f.app.focus(), Focus::List);

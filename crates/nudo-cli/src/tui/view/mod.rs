@@ -17,11 +17,13 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::widgets::Widget;
 
 use super::app::{
-    App, CompletedFilter, DashboardScope, DashboardTab, Focus, InputKind, Modal, View,
+    App, CompletedFilter, DashboardScope, DashboardTab, DraftRow, Focus, InputKind, LoadState,
+    Modal, View,
 };
-use crate::tui::app::frame_map::FrameMap;
+use crate::tui::app::frame_map::{FrameMap, ScrollPanel};
 use crate::tui::shared::anim;
 use crate::tui::shared::settings::Setting;
+use board::Board;
 use dashboard::{Dashboard, DashboardProps};
 use dim::{dim_around, dim_behind, dim_behind_except};
 use footer::{Footer, FooterProps};
@@ -35,6 +37,7 @@ use sidebar::{SidebarEntry, SidebarSearchProps, SidebarView};
 
 // The modules the TUI's tests reach into are visible to them; the others are the view's.
 mod add_row;
+mod board;
 mod dashboard;
 pub(in crate::tui) mod detail;
 mod detail_comments;
@@ -226,6 +229,14 @@ fn welcome(app: &App) -> Option<String> {
 /// The list in `area`, and where it drew its rows, its button and its scrollbar.
 fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: &mut Buffer) {
     let draft = app.list_draft();
+    if map.columns.board
+        && app.list().factory()
+        && *app.session().load_state() == LoadState::Ready
+        && !app.rows().is_empty()
+    {
+        draw_board(app, draft, map, area, panel, buf);
+        return;
+    }
     let narrowed_by = match (app.search_active(), app.list().factory()) {
         (true, _) => Narrowed::Search,
         (false, true) => Narrowed::Factory,
@@ -241,14 +252,50 @@ fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: 
         welcome: (narrowed_by == Narrowed::Nothing)
             .then(|| welcome(app))
             .flatten(),
-        free: app.scroll().list_free,
+        // Coming from a board, the list goes to the selection: it was not scrolled with it.
+        free: app.scroll().list_free && app.frame_map().board.is_none(),
         selection: app.list_selection(),
         draft,
         panel,
+        scroll_panel: ScrollPanel::List,
     };
     let drawn = list.render(area, buf, &mut map.scroll.list);
     map.list = Some(drawn.drawn);
     map.scrollbars.extend(drawn.scrollbar);
+    map.take_draft(drawn.draft);
+    if drawn.nav.is_some() {
+        map.nav = drawn.nav;
+    }
+}
+
+/// The factory view as a board in `area`, and where it drew its columns.
+fn draw_board(
+    app: &App,
+    draft: Option<DraftRow<'_>>,
+    map: &mut FrameMap,
+    area: Rect,
+    panel: PanelProps,
+    buf: &mut Buffer,
+) {
+    let board = Board {
+        rows: app.rows(),
+        context: RowContext {
+            stage_pills: false,
+            ..row_context(app)
+        },
+        selected: app.list().selected(),
+        show_selection: app.has_selection() && draft.is_none(),
+        free: app.scroll().list_free,
+        last_width: app.frame_map().board.as_ref().map(|board| board.width),
+        scroll: app.board_scroll(),
+        selection: app.list_selection(),
+        draft,
+        panel,
+    };
+    let drawn = board.render(area, buf);
+    map.list = Some(drawn.list);
+    map.board = Some(drawn.board);
+    map.scrollbars.extend(drawn.scrollbars);
     map.take_draft(drawn.draft);
     if drawn.nav.is_some() {
         map.nav = drawn.nav;
@@ -369,6 +416,7 @@ pub(in crate::tui) fn row_context(app: &App) -> RowContext<'_> {
         density: app.chrome().density(),
         global: app.is_global(),
         ids: app.chrome().ids(),
+        stage_pills: true,
     }
 }
 

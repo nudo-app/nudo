@@ -1,0 +1,30 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "80x26: a board forced on a narrow terminal, moved two columns to the right: the arrows tell there are more on both sides"
+---
+| ⚙ nudo [git] (/srv/code/nudo)                                  done: today ✕   |
+|                                                                                |
+| «  ────────────────────  factory   completed   labels  ────────────────────────|
+| ‹ ⏷ needs input  1                     │  ⏷ ready  3                          ›|
+|    ○ Pick a name for the release       │▐  ○ Cache the rows of the list        |
+|                                        │▐    ◷ 10 Oct                          |
+|                                        │   ○ Supercalifragilisticexpialidoci   |
+|                                        │     ous-identifier-that-never-break   |
+|                                        │     s                                 |
+|                                        │   ○ Scroll each column                |
+|                                        │                                       |
+|                                        │                                       |
+|                                        │                                       |
+|                                        │                                       |
+|                                        │                                       |
+|                                        │                                       |
+|                                        │                                       |
+|                                        │                                       |
+|                                        │                                       |
+|                                        │                                       |
+|                                        │                                       |
+|                                        │                                       |
+|                                        │                                       |
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navigate  x done  d due  e edit  n notes  del delete  ? help            |
+|                                                                                |

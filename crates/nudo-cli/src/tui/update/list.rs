@@ -33,6 +33,9 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
     {
         return None;
     }
+    if super::board::key(app, action) {
+        return None;
+    }
     match action {
         SelectDown | SelectUp => {
             app.extend_marked(action == SelectDown);

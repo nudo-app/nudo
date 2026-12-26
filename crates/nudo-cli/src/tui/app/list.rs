@@ -21,9 +21,12 @@ use super::data::{Data, RowsStale};
 use super::label_filter::LabelFilter;
 use super::select::Point;
 use super::{CompletedFilter, View, tree};
+use crate::tui::shared::factory_layout::FactoryLayout;
+pub(in crate::tui) use board::board_columns;
 pub use draft::DraftRow;
 pub(in crate::tui) use draft::siblings_end;
 
+mod board;
 mod build;
 mod draft;
 mod factory;
@@ -155,6 +158,8 @@ pub struct ListView {
     labels: LabelFilter,
     /// The factory view: grouped by stage, in every view.
     factory_wanted: bool,
+    /// Whether the factory view is drawn as a list or as a board.
+    factory_layout: FactoryLayout,
     /// The stages of the projects the view shows, in the order of the factory view's
     /// sections (see [`ListView::stage_key`]).
     stages: Vec<StageDef>,
@@ -187,6 +192,7 @@ impl ListView {
             done: CompletedFilter::DEFAULT,
             labels: LabelFilter::default(),
             factory_wanted: false,
+            factory_layout: FactoryLayout::default(),
             stages: Vec::new(),
             collapsed: HashSet::new(),
             folded: HashSet::new(),

@@ -1,0 +1,34 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "150x30: the factory view as a board: a column per stage with tasks, each with its header and count, and a window of them with an arrow to the rest"
+---
+| ⚙ nudo [git] (/srv/code/nudo)                                                                                                        done: today ✕   |
+|                                                                                                                                                      |
+|╭────────────────────────── « ─╮╭──────────────────────────────────────────  factory   completed   labels  ──────────────────────────────────────────╮|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││  ⏷ open  3                  │  ⏷ needs input  1          │  ⏷ ready  3                │  ⏷ in progress  2         ›│|
+|│  ╵╵ ╰╯ └╯ ╰╯                 ││▐  ○ Write the migration   ⏶ │   ○ Pick a name for the    │   ○ Cache the rows of      │   ○ Draw the board       ⏶ │|
+|│  vx.y.z                      ││▐  │ guide                   │     release                │     the list               │   │  tui                   │|
+|│  ● host:7878                 ││▐  │ ◷ today                 │                            │     ◷ 10 Oct               │   ╰──○ Move through its    │|
+|│───────────────────────────── ││   ╰──○ Ship the new         │                            │   ○ Supercalifragilistic   │        columns             │|
+|│  Today                     2 ││        importer             │                            │     expialidocious-ident   │                            │|
+|│  Upcoming                    ││   ○ 翻訳をレビューする 🚀   │                            │     ifier-that-never-bre   │                            │|
+|│  All                      10 ││     and check every wide    │                            │     aks                    │                            │|
+|│───────────────────────────── ││     title wraps             │                            │   ○ Scroll each column     │                            │|
+|│  Inbox                       ││                             │                            │                            │                            │|
+|│───────────────────────────── ││                             │                            │                            │                            │|
+|│▌ nudo                     10 ││                             │                            │                            │                            │|
+|│  other                       ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|│                              ││                             │                            │                            │                            │|
+|╰──────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navigate  x done  d due  e edit  n notes  del delete  ? help                                                                                  |
+|                                                                                                                                                      |

@@ -170,6 +170,7 @@ impl ThemePreview {
             density: self.density,
             global: false,
             ids: false,
+            stage_pills: true,
         };
         let mut rows = ListRows::new(context, width);
         let mut tasks: Vec<Line<'static>> = Vec::new();

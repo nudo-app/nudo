@@ -71,6 +71,8 @@ pub(in crate::tui) struct TaskList<'a> {
     /// selection is not shown and the list follows the draft.
     pub draft: Option<DraftRow<'a>>,
     pub panel: PanelProps,
+    /// What its scrollbar scrolls.
+    pub scroll_panel: ScrollPanel,
 }
 
 /// What the list drew, and what goes to the shared fields of the map.
@@ -308,8 +310,9 @@ impl<'a> TaskList<'a> {
         let scrollbar = (content_rows > height).then(|| {
             // One more row: the room below the last task.
             let total = content_rows + 1;
-            let thick = focused || !framed;
-            let panel = ScrollPanel::List;
+            let panel = self.scroll_panel;
+            // A column of the board has no frame of its own to tell the focus by.
+            let thick = focused || (!framed && panel == ScrollPanel::List);
             PanelScrollbar {
                 panel,
                 total,
@@ -490,6 +493,7 @@ mod tests {
             free: false,
             selection: None,
             draft: None,
+            scroll_panel: ScrollPanel::List,
             panel: PanelProps {
                 focused: true,
                 framed: false,

@@ -200,6 +200,7 @@ mod tests {
     use super::super::panel::PanelProps;
     use super::super::row_layout::testing::{Tasks, task};
     use super::*;
+    use crate::tui::app::frame_map::ScrollPanel;
     use crate::tui::app::{LoadState, SectionKey, Subtasks};
 
     fn id(n: u128) -> TaskId {
@@ -238,6 +239,7 @@ mod tests {
             free: false,
             selection: None,
             draft: None,
+            scroll_panel: ScrollPanel::List,
             panel: PanelProps {
                 focused: true,
                 framed: false,

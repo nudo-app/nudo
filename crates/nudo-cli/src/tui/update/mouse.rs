@@ -210,7 +210,7 @@ pub(super) fn on_sidebar_field(app: &App, event: MouseEvent) -> bool {
 /// The panel under the pointer.
 enum Under<'a> {
     Sidebar(&'a PanelMap<View>),
-    List(&'a PanelMap<usize>),
+    List,
     Detail(&'a DetailDrawn),
 }
 
@@ -218,8 +218,8 @@ enum Under<'a> {
 fn under(map: &FrameMap, at: Position) -> Option<Under<'_>> {
     if let Some(sidebar) = map.sidebar.as_ref().filter(|s| s.area.contains(at)) {
         Some(Under::Sidebar(sidebar))
-    } else if let Some(list) = map.list.as_ref().filter(|l| l.rows.area.contains(at)) {
-        Some(Under::List(&list.rows))
+    } else if map.list.as_ref().is_some_and(|l| l.rows.area.contains(at)) {
+        Some(Under::List)
     } else {
         (map.details.iter())
             .find(|d| d.area.contains(at))
@@ -237,8 +237,15 @@ fn wheel(app: &mut App, map: &FrameMap, at: Position, down: bool) -> Option<Effe
     let delta = if down { WHEEL_LINES } else { -WHEEL_LINES };
     match under(map, at)? {
         Under::Sidebar(_) => app.scroll_sidebar(delta),
-        Under::List(_) => {
-            app.scroll_list(delta);
+        Under::List => {
+            match &map.board {
+                // Each column of the board scrolls on its own.
+                Some(board) => {
+                    let column = (board.columns.iter()).find(|c| c.rows.area.contains(at))?;
+                    app.scroll_column(column.key, delta);
+                }
+                None => app.scroll_list(delta),
+            }
             return super::load_more_near_the_end(app);
         }
         Under::Detail(drawn) => {
@@ -305,13 +312,18 @@ fn press(
     if let Some((_, button)) = map.header.iter().find(|(area, _)| area.contains(at)) {
         return header_click(app, *button);
     }
+    let mut arrows = map.board.iter().flat_map(|board| &board.arrows);
+    if let Some(&(_, row)) = arrows.find(|(area, _)| area.contains(at)) {
+        app.show_board_column(row);
+        return None;
+    }
     match under(map, at)? {
         Under::Sidebar(sidebar) => press_sidebar(app, sidebar, at),
-        Under::List(list) => {
-            if !modifiers.is_empty() && mouse_list::extend_range(app, list, at) {
+        Under::List => {
+            if !modifiers.is_empty() && mouse_list::extend_range(app, map, at) {
                 return None;
             }
-            press_list(app, map, list, click);
+            press_list(app, map, click);
             mouse_list::anchor_in_list(app, map, at);
             None
         }
@@ -363,11 +375,11 @@ fn press_sidebar(app: &mut App, sidebar: &PanelMap<View>, at: Position) -> Optio
 /// must find it under the pointer again. A task also opens beside the list, when there is room for both. A click on the
 /// marker of a task with subtasks selects it and folds or unfolds them instead, and is
 /// not remembered, so that a second one folds them back rather than opening the task.
-fn press_list(app: &mut App, map: &FrameMap, list: &PanelMap<usize>, click: Click) {
+fn press_list(app: &mut App, map: &FrameMap, click: Click) {
     let Click { at, now, last } = click;
     let beside = map.beside_once_on_the_list();
     app.set_focus(Focus::List);
-    let Some(i) = list.line_at(at).filter(|i| *i < app.rows().len()) else {
+    let Some(i) = map.list_row_at(at).filter(|i| *i < app.rows().len()) else {
         return;
     };
     app.select_row(i);
@@ -470,7 +482,7 @@ pub(super) fn popup_bar(app: &mut App, event: MouseEvent) -> bool {
 fn press_track(app: &mut App, bar: PanelScroll, row: u16) -> Option<Effect> {
     match bar.panel {
         ScrollPanel::Sidebar => app.set_focus(Focus::Sidebar),
-        ScrollPanel::List => app.set_focus(Focus::List),
+        ScrollPanel::List | ScrollPanel::Column(_) => app.set_focus(Focus::List),
         // As a click on the open task.
         ScrollPanel::Detail(task) => app.enter_panel(task),
         ScrollPanel::Popup => {}
@@ -511,7 +523,7 @@ fn drag(app: &mut App, map: &FrameMap, at: Position) -> Option<Effect> {
 fn scroll_by_thumb(app: &mut App, bar: PanelScroll, row: u16, grab: u16) -> Option<Effect> {
     app.scroll_to(bar.panel, bar.top_at(row, grab));
     match bar.panel {
-        ScrollPanel::List => super::load_more_near_the_end(app),
+        ScrollPanel::List | ScrollPanel::Column(_) => super::load_more_near_the_end(app),
         ScrollPanel::Sidebar | ScrollPanel::Detail(_) | ScrollPanel::Popup => None,
     }
 }

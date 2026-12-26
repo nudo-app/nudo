@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use nudo_core::config::Density;
 use nudo_core::model::{Project, ProjectKind, ProjectSummary, Task};
-use nudo_core::model::{ProjectId, TaskId};
+use nudo_core::model::{ProjectId, StageId, TaskId};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::KeyCode;
@@ -27,6 +27,7 @@ use super::fixture::{dismiss_status, load, set_tasks};
 use super::{Drive, TODAY, buffer_text, day, draw, found_tasks, key, selected_section, type_text};
 use crate::tui::app::{App, CompletedFilter, Row, SectionKey, View};
 use crate::tui::runtime::load::Loaded;
+use crate::tui::shared::factory_layout::FactoryLayout;
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 use crate::tui::view;
 use crate::tui::view::row_layout::ListRows;
@@ -551,3 +552,55 @@ fn frame_time() {
 
 /// What a frame of 5,000 tasks may take in a release build, in milliseconds.
 pub(super) const FRAME_BUDGET_MS: f64 = 10.0;
+
+/// The factory view of one project with 5,000 tasks spread over its stages, as a board.
+fn seeded_board(width: u16) -> App {
+    let stages = [
+        StageId::OPEN,
+        StageId::NEEDS_INPUT,
+        StageId::READY,
+        StageId::IN_PROGRESS,
+        StageId::ON_REVIEW,
+    ];
+    let tasks = seeded_tasks(5_000).into_iter().enumerate();
+    let tasks = tasks.map(|(i, task)| Task {
+        project_id: project_id(0),
+        stage: Some(stages[i % stages.len()]),
+        ..task
+    });
+    let mut app = App::new(None, day(TODAY), "bench:7878".into());
+    app.set_sidebar_fits(width >= SIDEBAR_MIN_WIDTH);
+    load(&mut app, seeded_projects(), tasks.collect());
+    app.open_view(View::Project(project_id(0)));
+    app.set_factory_layout(FactoryLayout::Kanban);
+    app.set_factory(true);
+    dismiss_status(&mut app);
+    app
+}
+
+#[test]
+#[ignore = "a benchmark: run it in release, see the module docs"]
+#[expect(clippy::print_stdout, reason = "a benchmark reports its timings")]
+fn board_frame_time() {
+    let width = 200;
+    let mut app = seeded_board(width);
+    let mut terminal = Terminal::new(TestBackend::new(width, HEIGHT)).unwrap();
+    for _ in 0..WARM_UP {
+        timed_frame(&mut terminal, &mut app);
+    }
+    assert!(app.frame_map().board.is_some());
+    let top = (0..FRAMES).map(|_| timed_frame(&mut terminal, &mut app));
+    let top = stats(top.collect());
+    app.handle_key(key(KeyCode::End));
+    let end = (0..FRAMES).map(|_| timed_frame(&mut terminal, &mut app));
+    let end = stats(end.collect());
+    println!("board of 5000 tasks at {width} columns: top {top:?} ms, end {end:?} ms");
+    if !cfg!(debug_assertions) {
+        for (place, (median, _)) in [("top", top), ("end", end)] {
+            assert!(
+                median < FRAME_BUDGET_MS,
+                "a frame of the board at the {place} takes {median:.3} ms"
+            );
+        }
+    }
+}

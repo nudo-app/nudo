@@ -24,6 +24,7 @@ use crate::tui::shared::keymap::Action;
 use crate::tui::shared::msg::Msg;
 
 mod answer;
+mod board;
 mod dashboard;
 pub(in crate::tui) mod delete_question;
 mod detail;

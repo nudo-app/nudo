@@ -174,7 +174,9 @@ impl ListRows<'_> {
             _ => None,
         };
         let mut pills = Vec::new();
-        pills.extend(self.stage_pill(task));
+        if self.context.stage_pills {
+            pills.extend(self.stage_pill(task));
+        }
         pills.extend(self.due_pill(task, section_date));
         if task.is_blocked() {
             pills.push(waiting_pill(theme));

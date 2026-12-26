@@ -32,11 +32,13 @@
 
 use std::collections::HashMap;
 
-use nudo_core::model::{Comment, CommentId, LinkState, ProjectPath};
+use nudo_core::model::{Comment, CommentId, LinkState, ProjectPath, StageId};
 use unicode_width::UnicodeWidthStr;
 
+use super::nesting::{Spec, edit, with_tree};
 use super::*;
 use crate::tui::shared::anim;
+use crate::tui::shared::factory_layout::FactoryLayout;
 
 /// When every task was created and last changed: a week before [`TODAY`].
 const MADE: &str = "2026-10-12";
@@ -1462,6 +1464,115 @@ fn edit_row_all_ids() {
     assert_screen(
         "edit_row_all_ids",
         "the All view with ids: a task edited in its row keeps its project and its id",
+        &mut f,
+    );
+}
+
+/// Tasks in four stages, with subtasks, dates, labels, wide characters and a long column,
+/// and one completed today.
+const BOARD: &[Spec] = &[
+    (
+        "Write the migration guide",
+        0,
+        Some(TODAY),
+        Some(StageId::OPEN),
+    ),
+    ("Ship the new importer", 1, None, Some(StageId::OPEN)),
+    (
+        "翻訳をレビューする 🚀 and check every wide title wraps",
+        0,
+        None,
+        Some(StageId::OPEN),
+    ),
+    (
+        "Pick a name for the release",
+        0,
+        None,
+        Some(StageId::NEEDS_INPUT),
+    ),
+    (
+        "Cache the rows of the list",
+        0,
+        Some("2026-10-10"),
+        Some(StageId::READY),
+    ),
+    (
+        "Supercalifragilisticexpialidocious-identifier-that-never-breaks",
+        0,
+        None,
+        Some(StageId::READY),
+    ),
+    ("Draw the board", 0, None, Some(StageId::IN_PROGRESS)),
+    (
+        "Move through its columns",
+        1,
+        None,
+        Some(StageId::IN_PROGRESS),
+    ),
+    ("Scroll each column", 1, None, Some(StageId::READY)),
+    ("Sync after an outage", 0, None, Some(StageId::ON_REVIEW)),
+    ("Publish the notes", 0, None, Some(StageId::ON_REVIEW)),
+];
+
+/// The factory view of [`BOARD`] as `layout` draws it.
+fn board_screen(width: u16, height: u16, layout: FactoryLayout) -> Fixture {
+    let (mut f, ids) = with_tree(standard(width, height), BOARD);
+    let nudo = f.nudo;
+    edit(&mut f.app, ids["Draw the board"], |t| {
+        t.labels = vec![label("tui", "#00ff00", nudo)];
+    });
+    edit(&mut f.app, ids["Publish the notes"], |t| {
+        t.completed_at = Some(local_noon(TODAY));
+        t.completed_from = t.stage.take();
+    });
+    f.app.set_factory_layout(layout);
+    f.screen();
+    f.press(KeyCode::Char('f'));
+    dismiss_status(&mut f.app);
+    select(&mut f.app, ids["Write the migration guide"]);
+    f
+}
+
+#[test]
+fn factory_board() {
+    let mut f = board_screen(150, 30, FactoryLayout::Auto);
+    assert_screen(
+        "factory_board",
+        "the factory view as a board: a column per stage with tasks, each with its header and count, and a window of them with an arrow to the rest",
+        &mut f,
+    );
+}
+
+#[test]
+fn factory_board_more_columns() {
+    let mut f = board_screen(80, 26, FactoryLayout::Kanban);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Right);
+    assert_screen(
+        "factory_board_more_columns",
+        "a board forced on a narrow terminal, moved two columns to the right: the arrows tell there are more on both sides",
+        &mut f,
+    );
+}
+
+#[test]
+fn factory_board_with_detail() {
+    let mut f = board_screen(160, 30, FactoryLayout::Auto);
+    f.press(KeyCode::Enter);
+    assert_screen(
+        "factory_board_with_detail",
+        "the board beside an open task: it stays a board, with the columns that fit and the selected one in sight",
+        &mut f,
+    );
+}
+
+#[test]
+fn factory_board_comfortable() {
+    let mut f = board_screen(150, 30, FactoryLayout::Auto);
+    f.app.set_density(nudo_core::config::Density::Comfortable);
+    assert_screen(
+        "factory_board_comfortable",
+        "the board in the comfortable density: a line under each header and between cards",
         &mut f,
     );
 }

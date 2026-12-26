@@ -8,6 +8,7 @@ use nudo_core::model::{Completion, NewTask};
 use super::nesting::{TREE, edit, nested, with_tree};
 use super::screens::{assert_screen, standard};
 use super::*;
+use crate::tui::shared::factory_layout::FactoryLayout;
 use crate::tui::update::delete_question;
 
 type Ids = HashMap<&'static str, TaskId>;
@@ -178,6 +179,7 @@ fn left_undoes_every_step_down_whatever_the_list_shows() {
         for id in TREE.iter().skip(1).map(|spec| ids[spec.0]) {
             edit(&mut f.app, id, |t| t.stage = None);
         }
+        f.app.set_factory_layout(FactoryLayout::List);
         f.press(KeyCode::Char('f'));
         assert!(f.app.list().factory());
         select(&mut f.app, ids["release"]);

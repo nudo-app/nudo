@@ -5,7 +5,7 @@
 
 use ratatui::layout::Position;
 
-use crate::tui::app::frame_map::{FrameMap, PanelMap};
+use crate::tui::app::frame_map::FrameMap;
 use crate::tui::app::select::{Selection, TextPanel};
 use crate::tui::app::{App, Focus, Row};
 
@@ -13,8 +13,8 @@ use crate::tui::app::{App, Focus, Row};
 /// any of them counts) on a task of the list extends the range of marked tasks to it, with the
 /// rules of `shift+↑`/`shift+↓`; it neither opens the task nor starts selecting its text.
 /// Returns whether the click was on a task: on anything else it is a plain click.
-pub(super) fn extend_range(app: &mut App, list: &PanelMap<usize>, at: Position) -> bool {
-    let Some(i) = list.line_at(at).filter(|i| *i < app.rows().len()) else {
+pub(super) fn extend_range(app: &mut App, map: &FrameMap, at: Position) -> bool {
+    let Some(i) = map.list_row_at(at).filter(|i| *i < app.rows().len()) else {
         return false;
     };
     if !matches!(app.rows()[i], Row::Task { .. }) {

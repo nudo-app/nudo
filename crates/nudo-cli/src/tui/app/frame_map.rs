@@ -11,7 +11,7 @@ use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use super::select::{DetailLines, ListText};
-use super::{App, Chip, Columns, CommentAnchor, DetailItem, Modal, View};
+use super::{App, BoardScroll, Chip, Columns, CommentAnchor, DetailItem, Modal, SectionKey, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
 use crate::tui::shared::layout::DETAIL_SIDE_MIN_WIDTH;
@@ -30,6 +30,9 @@ pub struct FrameMap {
     pub text_cursor: Option<Position>,
     /// What the list drew, when it was drawn.
     pub list: Option<ListDrawn>,
+    /// The columns of the factory view's board, when the list is one: `list` then has the
+    /// whole panel and every title, and no lines.
+    pub board: Option<BoardDrawn>,
     /// What each detail on screen drew, left to right.
     pub details: Vec<DetailDrawn>,
     /// The columns on screen, which a press keeps.
@@ -82,6 +85,9 @@ impl App {
     /// after each frame, with nothing in between.
     pub fn drawn(&mut self, map: FrameMap) {
         self.scroll = map.scroll;
+        if let Some(board) = &map.board {
+            self.board.clone_from(&board.scroll);
+        }
         for drawn in &map.details {
             self.detail.settle(drawn.task, drawn.scroll, drawn.anchor);
         }
@@ -182,6 +188,27 @@ pub struct ListDrawn {
     /// The id and the title of each task on screen, to select them. Shared like
     /// [`DetailDrawn::text`].
     pub text: Arc<Vec<ListText>>,
+}
+
+/// What the factory view's board drew.
+#[derive(Debug, Clone)]
+pub struct BoardDrawn {
+    /// The columns it had for all of them.
+    pub width: u16,
+    /// How far it is scrolled, settled for this frame.
+    pub scroll: BoardScroll,
+    /// The columns on screen, left to right.
+    pub columns: Vec<BoardColumn>,
+    /// The `‹` and `›` on screen, with the row each one selects.
+    pub arrows: Vec<(Rect, usize)>,
+}
+
+/// A column of the board on screen.
+#[derive(Debug, Clone)]
+pub struct BoardColumn {
+    pub key: SectionKey,
+    /// The row of the list each line of the column shows, its header first.
+    pub rows: PanelMap<usize>,
 }
 
 /// How far a popup is scrolled.
@@ -293,6 +320,14 @@ impl FrameMap {
         self.detail()?.items.as_ref()
     }
 
+    /// The row of the list under the pointer, in the list or in a column of the board.
+    pub(in crate::tui) fn list_row_at(&self, at: Position) -> Option<usize> {
+        match &self.board {
+            Some(board) => (board.columns.iter()).find_map(|column| column.rows.line_at(at)),
+            None => self.list.as_ref()?.rows.line_at(at),
+        }
+    }
+
     /// The id and the title of each task of the list on screen, to select them.
     pub fn list_text(&self) -> &[ListText] {
         self.list.as_ref().map_or(&[], |list| &list.text)
@@ -356,6 +391,8 @@ impl FrameMap {
 pub enum ScrollPanel {
     Sidebar,
     List,
+    /// The column of the board of this section.
+    Column(SectionKey),
     /// The detail of this task.
     Detail(TaskId),
     /// The popup that scrolls (the help, the news, the versions or the invitations), which

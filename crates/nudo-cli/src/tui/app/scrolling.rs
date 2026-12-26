@@ -78,6 +78,10 @@ impl App {
                 self.scroll.list = line;
                 self.leave_list_scrolled();
             }
+            ScrollPanel::Column(key) => {
+                self.board.tops.insert(key, line);
+                self.leave_list_scrolled();
+            }
             ScrollPanel::Detail(task) => self.detail.set_scroll_of(task, line),
             ScrollPanel::Popup => match &mut self.modal {
                 Modal::Help(help) => help.scroll_to(line),
@@ -135,9 +139,13 @@ impl App {
 
     /// The last row of the list the last frame showed, or 0.
     pub(super) fn last_row_shown(&self) -> usize {
-        let lines = self.frame_map.list.as_ref().map(|list| &list.rows.lines);
-        lines
-            .and_then(|lines| lines.iter().rev().find_map(|row| *row))
+        let map = &self.frame_map;
+        let columns = (map.board.iter()).flat_map(|board| &board.columns);
+        let lists = (map.list.iter()).map(|list| &list.rows);
+        lists
+            .chain(columns.map(|column| &column.rows))
+            .flat_map(|drawn| drawn.lines.iter().flatten().copied())
+            .max()
             .unwrap_or(0)
     }
 }
