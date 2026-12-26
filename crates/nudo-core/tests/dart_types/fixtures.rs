@@ -364,6 +364,19 @@ fn patches() -> Vec<(&'static str, Value)> {
     ]
 }
 
+fn history() -> Vec<(&'static str, Value)> {
+    vec![
+        (
+            "completion_slot",
+            exact::<CompletionSlot>(json!({ "start": T0, "count": 3 })),
+        ),
+        (
+            "completion_history",
+            exact::<CompletionHistory>(json!({ "slots": [{ "start": T0, "count": 1 }] })),
+        ),
+    ]
+}
+
 fn server() -> Vec<(&'static str, Value)> {
     vec![
         (
@@ -459,14 +472,6 @@ fn server() -> Vec<(&'static str, Value)> {
                 "current": false,
             })),
         ),
-        (
-            "completion_slot",
-            exact::<CompletionSlot>(json!({ "start": T0, "count": 3 })),
-        ),
-        (
-            "completion_history",
-            exact::<CompletionHistory>(json!({ "slots": [{ "start": T0, "count": 1 }] })),
-        ),
     ]
 }
 
@@ -533,7 +538,14 @@ fn events() -> Vec<(String, Value)> {
 /// Every fixture by file name, without the extension.
 pub fn all() -> BTreeMap<String, Value> {
     let mut all: BTreeMap<String, Value> = BTreeMap::new();
-    let groups = [tasks(), projects(), requests(), patches(), server()];
+    let groups = [
+        tasks(),
+        projects(),
+        requests(),
+        patches(),
+        history(),
+        server(),
+    ];
     for (name, fixture) in groups.into_iter().flatten() {
         all.insert(name.to_string(), fixture);
     }

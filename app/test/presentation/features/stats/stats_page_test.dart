@@ -191,6 +191,26 @@ void main() {
     expect($.tester.widget<Text>(_day).data, 'Mon, Nov 16, 2026: 0 tasks completed');
   });
 
+  patrolWidgetTest('nothing of them stays once the page is left', ($) async {
+    final harness = _harness();
+    await _openAll($, harness);
+    await $.tester.pageBack();
+    await $.pumpAndSettle();
+
+    final next = Completer<CompletionHistory>();
+    when(() => harness.api.allCompletions(since: any(named: 'since')))
+        .thenAnswer((_) => next.future);
+    await $(const Key('stats')).tap(settlePolicy: SettlePolicy.noSettle);
+    await $.tester.pump(const Duration(seconds: 1));
+
+    // The figures read before are not there to be shown while the new ones come.
+    expect(find.byKey(const ValueKey('stat-today')), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    next.complete(const CompletionHistory());
+    await $.pumpAndSettle();
+    _expectCard('today', '0');
+  });
+
   patrolWidgetTest('it closes when the project is gone', ($) async {
     final harness = _harness(lastView: const ProjectView(_project));
     await _openProject($, harness);
