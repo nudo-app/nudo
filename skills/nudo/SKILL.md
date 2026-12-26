@@ -10,7 +10,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 ## Rules
 
 - Use only the `nudo` CLI, always with `--json`. Never touch the database or the HTTP API directly.
-- The project comes from the working directory. To act on another one, pass `-C <dir>`; for the global view, `ls --all`.
+- The project comes from the working directory. To act on another one, pass `-C <dir>`, or `--project <name or id>` to `add` and `ls` (the only way for a project with no folder; `nudo projects` lists them all, and a name several share fails with `ambiguous`); for the global view, `ls --all`.
 - Never run `nudo init`, `nudo link`, `nudo rename`, `nudo projects rm`, `nudo rm`, `nudo comment rm`, `nudo remote rm`, `nudo dep rm`, `nudo stop`, `nudo backup` or `nudo config set/unset` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`. If its hint mentions `nudo link`, or `nudo init` fails with code `project_moved`, the project may have moved: tell the user and offer the hint's commands instead, and never run them unasked. The same goes for `nudo init` failing with `project_exists`: the project exists but has no path on this machine, so tell the user and offer the hint (`nudo link <project>`).
 - Never run plain `nudo config` (with or without `--json`): it prints the whole config file, the server's token included. Use `nudo config get <key> --json`.
 - Write titles as the user would: short and imperative, in the user's language. Put details in `--notes` (Markdown), not in the title (to add text to notes that already exist use `--append-notes` or `--prepend-notes`; never read the notes, modify them and write them back with `--notes`, a failed read would wipe them; if you must rewrite them, read `notes_md` and `notes_hash` with `nudo show <id> --json`, edit, and write with `--notes "…" --if-unchanged <notes_hash>`: if someone changed the notes meanwhile it fails with `notes_changed` and writes nothing, so read again and redo the edit): titles are limited to 230 characters on one line, with no tabs or other control characters.
@@ -24,8 +24,8 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 ## Commands
 
 ```sh
-nudo add "Title" --json [--due <date>[ HH:MM]] [--notes "…"] [--parent <id>] [--inbox] [-l <label>]... [--stage <stage>]
-nudo ls --json [--all] [--today | --overdue | --upcoming | --no-date] [--done | --unblocked] [--stage <stage>]
+nudo add "Title" --json [--due <date>[ HH:MM]] [--notes "…"] [--parent <id>] [--inbox | --project <name or id>] [-l <label>]... [--stage <stage>]
+nudo ls --json [--all | --project <name or id>] [--today | --overdue | --upcoming | --no-date] [--done | --unblocked] [--stage <stage>]
 nudo standup [<project>...] [--date <date>] --json    # yesterday (+ weekend on Mondays)/today/tomorrow; every project if none (names or ids)
 nudo show <id> --json                 # task (with its comments, links and dependencies) + subtasks (everything under it, flat, in tree order; `parent_id` gives the tree)
 nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339
