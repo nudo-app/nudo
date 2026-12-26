@@ -48,7 +48,7 @@ String? _body(Translations t, ErrorBody? body) {
     ErrorCode.authDisabled => e.authDisabled,
     ErrorCode.forbidden => e.forbidden,
     // They name no one on the wire: the page that sent the name words them.
-    ErrorCode.nameTaken || ErrorCode.keyTaken => null,
+    ErrorCode.nameTaken || ErrorCode.keyTaken || ErrorCode.labelExists => null,
     ErrorCode.tooManyAttempts => e.tooManyAttempts,
     ErrorCode.payloadTooLarge => e.payloadTooLarge,
     ErrorCode.notesChanged => e.notesChanged,

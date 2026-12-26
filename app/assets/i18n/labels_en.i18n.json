@@ -1,0 +1,13 @@
+{
+  "title": "Labels",
+  "empty": "This project has no labels yet",
+  "editTitle": "Edit label",
+  "name": "Name",
+  "color": "Color",
+  "save": "Save",
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "deleteTitle": "Delete {name}?",
+  "deleteBody": "It has {open}. It will be taken off every task that has it, completed ones too. This cannot be undone.",
+  "nameTaken": "This project already has a label called {name}"
+}

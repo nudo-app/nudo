@@ -12,13 +12,25 @@ part 'labels_provider.g.dart';
 /// by a write shows up.
 @Riverpod(retry: noRetry)
 Future<List<LabelSummary>> projectLabels(Ref ref, ProjectId project) async {
+  _refreshOnReload(ref);
+  final labels = await ref.watch(nudoClientProvider).api.labels(project);
+  return sortLabels(labels);
+}
+
+/// Fails when the server can't rename or delete labels ([apiVersionLabelEdit]), and when its
+/// level can't be read, which is asked again with the next reload.
+@Riverpod(retry: noRetry)
+Future<void> labelEditSupported(Ref ref) {
+  _refreshOnReload(ref);
+  return ref.watch(nudoClientProvider).requireApiVersion(apiVersionLabelEdit);
+}
+
+void _refreshOnReload(Ref ref) {
   ref.listen(tasksSnapshotProvider, (previous, next) {
     if (next.hasValue && !next.isLoading && !identical(previous?.value, next.value)) {
       ref.invalidateSelf();
     }
   });
-  final labels = await ref.watch(nudoClientProvider).api.labels(project);
-  return sortLabels(labels);
 }
 
 /// [labels] most used first (`openTasks`) and, on a tie, by name without regard to case.

@@ -8,9 +8,9 @@ import 'package:nudo/domain/providers/members_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
+import 'package:nudo/presentation/navigation/leave_gone_project.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
 import 'package:nudo/services/error_wire.dart';
-import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// The people a project is shared with, and the invited ones. The owner invites people from the instance and removes
@@ -31,7 +31,7 @@ class MembersPage extends ConsumerWidget {
           // Lost while the page was open (removed by the owner, or deleted): there is
           // nothing left to show. Only with data, so offline never gets here.
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (context.mounted) unawaited(_goToToday(context, ref));
+            if (context.mounted) unawaited(leaveGoneProject(context, ref));
           });
           return ListView();
         }
@@ -39,16 +39,6 @@ class MembersPage extends ConsumerWidget {
       },
     );
   }
-}
-
-/// Forgets the last view and shows Today over the Home, as [ProjectPage] does for a project
-/// that is gone.
-Future<void> _goToToday(BuildContext context, WidgetRef ref) async {
-  unawaited(
-    ref.read(storageServiceProvider).setLastView(null).then<void>((_) {}, onError: (Object _) {}),
-  );
-  context.router.popUntilRoot();
-  await context.router.push(const TodayRoute());
 }
 
 class _Members extends ConsumerWidget {
@@ -183,7 +173,7 @@ class _Members extends ConsumerWidget {
       return;
     }
     // Already gone if the live stream got there first.
-    if (context.mounted) await _goToToday(context, ref);
+    if (context.mounted) await leaveGoneProject(context, ref);
     unawaited(writer.reload().then<void>((_) {}, onError: (Object _) {}));
   }
 

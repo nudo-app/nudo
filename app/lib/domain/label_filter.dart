@@ -34,6 +34,18 @@ class LabelFilter {
     ]);
   }
 
+  /// With the label called [from] replaced by [to], in its place: renamed or recoloured, it
+  /// keeps filtering as the same one. Another of the filter with the new name is dropped.
+  LabelFilter edited(String from, FilterLabel to) {
+    final old = asciiLower(from);
+    if (!contains(from)) return this;
+    final renamed = asciiLower(to.name);
+    return LabelFilter([
+      for (final label in labels)
+        if (asciiLower(label.name) == old) to else if (asciiLower(label.name) != renamed) label,
+    ]);
+  }
+
   /// Whether a list shows a task: it has every label of the filter, or one above it does.
   /// The ones above are looked for in [loaded], which should be everything loaded.
   bool Function(Task task) passing(Iterable<Task> loaded) {
