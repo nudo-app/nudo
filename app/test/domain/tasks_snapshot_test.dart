@@ -84,6 +84,8 @@ void main() {
   test('a reload keeps the data while it runs and replaces it after', () async {
     final setup = _Setup();
     final container = await setup.container();
+    // The pages that show the snapshot keep it alive.
+    container.listen(tasksSnapshotProvider, (_, _) {});
     await container.read(tasksSnapshotProvider.future);
     final answer = Completer<List<Task>>();
     when(() => setup.api.tasks(any())).thenAnswer((_) => answer.future);

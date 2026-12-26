@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo_api/nudo_api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -8,7 +10,10 @@ part 'pending_writes_provider.g.dart';
 @Riverpod(keepAlive: true)
 class PendingWrites extends _$PendingWrites {
   @override
-  Set<TaskId> build() => const {};
+  Set<TaskId> build() {
+    ref.watch(appStartupProvider.select((session) => session.value?.pairing));
+    return const {};
+  }
 
   void begin(TaskId id) => state = {...state, id};
 

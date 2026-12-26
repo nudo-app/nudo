@@ -8,10 +8,14 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'app_startup_provider.g.dart';
 
 /// Where the app stands with its server: it starts by reading the stored pairing, and the
-/// router goes to pairing or to the home page by it. The session changes in two places: the
-/// pairing screen ([pair]) and any request that the server stops accepting ([lose]).
+/// router goes to pairing or to the home page by it. The session changes in three places: the
+/// pairing screen ([pair]), any request that the server stops accepting ([lose]) and the
+/// settings ([unpair]).
 @Riverpod(keepAlive: true)
 class AppStartup extends _$AppStartup {
+  /// The token whose session [unpair] is ending: the 401 that follows is not a loss.
+  String? _leaving;
+
   @override
   Future<AppSession> build() async {
     // A storage that cannot be read is a device without a pairing: it pairs again.
@@ -41,19 +45,47 @@ class AppStartup extends _$AppStartup {
     state = AsyncData(AppSession(pairing: pairing));
   }
 
+  /// Forgets the pairing because the user asked to. [revoke] ends the session on the server
+  /// first; if it throws, the pairing stays and this throws the same. Without it the session
+  /// stays on the server.
+  Future<void> unpair({Future<void> Function()? revoke}) async {
+    final token = state.value?.pairing?.token;
+    if (token == null) return;
+    if (revoke != null) {
+      _leaving = token;
+      try {
+        await revoke();
+      } finally {
+        _leaving = null;
+      }
+      if (state.value?.pairing?.token != token) return;
+    }
+    await _forget(const AppSession());
+  }
+
   /// The server stopped accepting the token: the pairing is deleted and the user pairs
   /// again, told why. Many requests fail at once, so only the first one counts. [token] is
   /// the one the failed request carried: a late answer to an old token must not delete a
   /// newer pairing.
   Future<void> lose(SessionLoss loss, {required String token}) async {
-    if (state.value?.pairing?.token != token) return;
-    state = AsyncData(AppSession(loss: loss));
+    if (token == _leaving || state.value?.pairing?.token != token) return;
+    await _forget(AppSession(loss: loss));
+  }
+
+  /// Leaves the app unpaired as [session] and deletes what was stored of the server: the
+  /// pairing and the last view. The settings of the device stay.
+  Future<void> _forget(AppSession session) async {
+    state = AsyncData(session);
+    final storage = ref.read(storageServiceProvider);
     try {
-      final storage = ref.read(storageServiceProvider);
       await storage.deletePairing();
+    } on Object {
+      // The token stays in the Keychain; it is replaced when pairing.
+    }
+    try {
       await storage.setLastView(null);
     } on Object {
-      // The token stays in the Keychain but is useless; it is replaced when pairing.
+      // Pairing clears it too.
     }
   }
 }

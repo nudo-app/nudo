@@ -6,8 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/domain/providers/app_settings_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/settings/section_title.dart';
+import 'package:nudo/presentation/features/settings/server_section.dart';
+import 'package:nudo/presentation/features/settings/unpair_section.dart';
 
-/// The settings of this device: for now, its theme.
+/// The settings of this device: its theme, the server it is paired with and unpairing.
 @RoutePage()
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -17,7 +20,9 @@ class SettingsPage extends ConsumerWidget {
     final t = context.t.settings;
     return Scaffold(
       appBar: AppBar(title: Text(t.title)),
-      body: SafeArea(child: ListView(children: const [_ThemeSection()])),
+      body: SafeArea(
+        child: ListView(children: const [_ThemeSection(), ServerSection(), UnpairSection()]),
+      ),
     );
   }
 }
@@ -28,18 +33,11 @@ class _ThemeSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.t.settings;
-    final theme = Theme.of(context);
     final settings = ref.watch(appSettingsControllerProvider).value ?? const AppSettings();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-          child: Text(
-            t.theme,
-            style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          ),
-        ),
+        SectionTitle(t.theme),
         RadioGroup<ThemeChoice>(
           groupValue: settings.theme,
           onChanged: (choice) {

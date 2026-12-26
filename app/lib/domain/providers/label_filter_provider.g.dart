@@ -8,18 +8,21 @@ part of 'label_filter_provider.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The [LabelFilter] of every list. It lives only while the app runs: a forgotten filter
-/// would hide tasks on opening it.
+/// The [LabelFilter] of every list. It lives only while the app runs, as a forgotten filter
+/// would hide tasks on opening it, and is emptied when the pairing changes: the labels are of
+/// one server.
 
 @ProviderFor(LabelFilterController)
 final labelFilterControllerProvider = LabelFilterControllerProvider._();
 
-/// The [LabelFilter] of every list. It lives only while the app runs: a forgotten filter
-/// would hide tasks on opening it.
+/// The [LabelFilter] of every list. It lives only while the app runs, as a forgotten filter
+/// would hide tasks on opening it, and is emptied when the pairing changes: the labels are of
+/// one server.
 final class LabelFilterControllerProvider
     extends $NotifierProvider<LabelFilterController, LabelFilter> {
-  /// The [LabelFilter] of every list. It lives only while the app runs: a forgotten filter
-  /// would hide tasks on opening it.
+  /// The [LabelFilter] of every list. It lives only while the app runs, as a forgotten filter
+  /// would hide tasks on opening it, and is emptied when the pairing changes: the labels are of
+  /// one server.
   LabelFilterControllerProvider._()
     : super(
         from: null,
@@ -47,10 +50,11 @@ final class LabelFilterControllerProvider
   }
 }
 
-String _$labelFilterControllerHash() => r'b67387081fafc9a73958ac2130e735ebf33b774f';
+String _$labelFilterControllerHash() => r'09a4915bdd786c4016754b90edc02ccc6aec61ec';
 
-/// The [LabelFilter] of every list. It lives only while the app runs: a forgotten filter
-/// would hide tasks on opening it.
+/// The [LabelFilter] of every list. It lives only while the app runs, as a forgotten filter
+/// would hide tasks on opening it, and is emptied when the pairing changes: the labels are of
+/// one server.
 
 abstract class _$LabelFilterController extends $Notifier<LabelFilter> {
   LabelFilter build();

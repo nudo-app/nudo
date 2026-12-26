@@ -170,6 +170,9 @@ class FakeClient extends Fake implements NudoClient {
   int opened = 0;
 
   @override
+  Future<Health> health() => api.health();
+
+  @override
   Future<void> requireApiVersion(int needed) async {
     if (apiVersion < needed) {
       throw apiFailure(NudoApiExceptionKind.serverTooOld, have: apiVersion, need: needed);
@@ -197,6 +200,10 @@ NudoApiException apiFailure(
   have: have,
   need: need,
 );
+
+/// A device with a session, as `GET /devices` answers it.
+Device aDevice(String id, {bool current = false}) =>
+    Device(id: id, deviceName: id, createdAt: _epoch, current: current);
 
 /// A user of the instance; the admin unless [isAdmin] says otherwise.
 User aUser({String name = 'Diego', bool isAdmin = false}) =>

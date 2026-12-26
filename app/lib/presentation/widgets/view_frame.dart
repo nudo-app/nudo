@@ -13,7 +13,16 @@ import 'package:nudo/presentation/widgets/add_button.dart';
 /// the server, shows the data with an offline notice. Pulling down reloads. With [adder],
 /// a button centred at the foot opens it in a sheet over the list. [actions] go in the app bar.
 class ViewFrame extends ConsumerWidget {
-  const ViewFrame({super.key, required this.builder, this.adder, this.actions = const []});
+  const ViewFrame({
+    super.key,
+    required this.builder,
+    this.adder,
+    this.actions = const [],
+    this.header,
+  });
+
+  /// Shown above the list, and also while there is no list to show.
+  final Widget? header;
 
   /// The list for [data]. It must scroll (a `ListView`), so that pulling down works.
   final Widget Function(BuildContext context, TasksData data) builder;
@@ -49,7 +58,14 @@ class ViewFrame extends ConsumerWidget {
     final adder = this.adder;
     return Scaffold(
       appBar: AppBar(actions: actions),
-      body: SafeArea(child: body),
+      body: SafeArea(
+        child: Column(
+          children: [
+            ?header,
+            Expanded(child: body),
+          ],
+        ),
+      ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       floatingActionButton: data == null || adder == null ? null : AddButton(adder: adder),
     );

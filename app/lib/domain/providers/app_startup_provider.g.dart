@@ -9,19 +9,22 @@ part of 'app_startup_provider.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 /// Where the app stands with its server: it starts by reading the stored pairing, and the
-/// router goes to pairing or to the home page by it. The session changes in two places: the
-/// pairing screen ([pair]) and any request that the server stops accepting ([lose]).
+/// router goes to pairing or to the home page by it. The session changes in three places: the
+/// pairing screen ([pair]), any request that the server stops accepting ([lose]) and the
+/// settings ([unpair]).
 
 @ProviderFor(AppStartup)
 final appStartupProvider = AppStartupProvider._();
 
 /// Where the app stands with its server: it starts by reading the stored pairing, and the
-/// router goes to pairing or to the home page by it. The session changes in two places: the
-/// pairing screen ([pair]) and any request that the server stops accepting ([lose]).
+/// router goes to pairing or to the home page by it. The session changes in three places: the
+/// pairing screen ([pair]), any request that the server stops accepting ([lose]) and the
+/// settings ([unpair]).
 final class AppStartupProvider extends $AsyncNotifierProvider<AppStartup, AppSession> {
   /// Where the app stands with its server: it starts by reading the stored pairing, and the
-  /// router goes to pairing or to the home page by it. The session changes in two places: the
-  /// pairing screen ([pair]) and any request that the server stops accepting ([lose]).
+  /// router goes to pairing or to the home page by it. The session changes in three places: the
+  /// pairing screen ([pair]), any request that the server stops accepting ([lose]) and the
+  /// settings ([unpair]).
   AppStartupProvider._()
     : super(
         from: null,
@@ -41,11 +44,12 @@ final class AppStartupProvider extends $AsyncNotifierProvider<AppStartup, AppSes
   AppStartup create() => AppStartup();
 }
 
-String _$appStartupHash() => r'dc0be73c148578565f02f773656b6e2625bd49f6';
+String _$appStartupHash() => r'5cfb5d01d979391649459f21b51e1132bd628eac';
 
 /// Where the app stands with its server: it starts by reading the stored pairing, and the
-/// router goes to pairing or to the home page by it. The session changes in two places: the
-/// pairing screen ([pair]) and any request that the server stops accepting ([lose]).
+/// router goes to pairing or to the home page by it. The session changes in three places: the
+/// pairing screen ([pair]), any request that the server stops accepting ([lose]) and the
+/// settings ([unpair]).
 
 abstract class _$AppStartup extends $AsyncNotifier<AppSession> {
   FutureOr<AppSession> build();

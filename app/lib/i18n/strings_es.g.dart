@@ -245,6 +245,27 @@ class _Translations$settings$es extends Translations$settings$en {
 	@override String get themeSystem => 'Sistema';
 	@override String get themeLight => 'Claro';
 	@override String get themeDark => 'Oscuro';
+	@override String get server => 'Servidor';
+	@override String get address => 'Dirección';
+	@override String get device => 'Este dispositivo';
+	@override String get account => 'Cuenta';
+	@override String get appVersion => 'Versión de la app';
+	@override String get serverVersion => 'Versión del servidor';
+	@override String version({required Object version, required Object level}) => '${version} · nivel de API ${level}';
+	@override String get checking => 'Comprobando…';
+	@override String get unreachable => 'No se ha podido conectar con el servidor.';
+	@override String get serverTooOld => 'Este servidor es demasiado antiguo para la app: actualiza nudod.';
+	@override String get featuresMissing => 'Faltan algunas funciones hasta que se actualice nudod.';
+	@override String get unpair => 'Desemparejar este dispositivo';
+	@override String get unpairTitle => '¿Desemparejar este dispositivo?';
+	@override String get unpairBody => 'La app cerrará la sesión de este dispositivo en el servidor y lo olvidará.';
+	@override String get unpairDrafts => 'Lo que has escrito y no está guardado se perderá.';
+	@override String get unpairConfirm => 'Desemparejar';
+	@override String get cancel => 'Cancelar';
+	@override String get revokeFailed => 'No se ha podido cerrar la sesión';
+	@override String get revokeFailedHint => 'Puedes desemparejar solo aquí. El dispositivo sigue en el servidor hasta que lo revoques con `nudo device rm`.';
+	@override String get noCurrentDevice => 'El servidor no ha dicho qué dispositivo es este.';
+	@override String get unpairHere => 'Desemparejar solo aquí';
 }
 
 // Path: tasks
@@ -615,6 +636,27 @@ extension on TranslationsEs {
 			'settings.themeSystem' => 'Sistema',
 			'settings.themeLight' => 'Claro',
 			'settings.themeDark' => 'Oscuro',
+			'settings.server' => 'Servidor',
+			'settings.address' => 'Dirección',
+			'settings.device' => 'Este dispositivo',
+			'settings.account' => 'Cuenta',
+			'settings.appVersion' => 'Versión de la app',
+			'settings.serverVersion' => 'Versión del servidor',
+			'settings.version' => ({required Object version, required Object level}) => '${version} · nivel de API ${level}',
+			'settings.checking' => 'Comprobando…',
+			'settings.unreachable' => 'No se ha podido conectar con el servidor.',
+			'settings.serverTooOld' => 'Este servidor es demasiado antiguo para la app: actualiza nudod.',
+			'settings.featuresMissing' => 'Faltan algunas funciones hasta que se actualice nudod.',
+			'settings.unpair' => 'Desemparejar este dispositivo',
+			'settings.unpairTitle' => '¿Desemparejar este dispositivo?',
+			'settings.unpairBody' => 'La app cerrará la sesión de este dispositivo en el servidor y lo olvidará.',
+			'settings.unpairDrafts' => 'Lo que has escrito y no está guardado se perderá.',
+			'settings.unpairConfirm' => 'Desemparejar',
+			'settings.cancel' => 'Cancelar',
+			'settings.revokeFailed' => 'No se ha podido cerrar la sesión',
+			'settings.revokeFailedHint' => 'Puedes desemparejar solo aquí. El dispositivo sigue en el servidor hasta que lo revoques con `nudo device rm`.',
+			'settings.noCurrentDevice' => 'El servidor no ha dicho qué dispositivo es este.',
+			'settings.unpairHere' => 'Desemparejar solo aquí',
 			'tasks.placeholder' => 'Añadir una tarea',
 			'tasks.restore' => 'Recuperar texto',
 			'tasks.add' => 'Añadir',

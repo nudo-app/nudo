@@ -5,6 +5,9 @@ import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/domain/providers/app_settings_provider.dart';
 import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/live_sync.dart';
+import 'package:nudo/domain/providers/me_provider.dart';
+import 'package:nudo/domain/providers/members_provider.dart';
+import 'package:nudo/domain/providers/server_health_provider.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
@@ -59,6 +62,15 @@ class _NudoAppState extends ConsumerState<NudoApp> {
     };
     // Keeps the live stream following: it reloads the snapshot when the server changes.
     ref.listen(connectionStateProvider, (_, _) {});
+    // Asks the server its version at startup and on reconnecting. What depends on its level
+    // is asked again when it changes.
+    ref.listen(serverHealthProvider, (previous, next) {
+      final before = previous?.value?.apiVersion;
+      final now = next.value?.apiVersion;
+      if (before == null || now == null || before == now) return;
+      ref.invalidate(meProvider);
+      ref.invalidate(invitationsProvider);
+    });
 
     ref.listen(appStartupProvider, (previous, next) {
       final before = previous?.value;
