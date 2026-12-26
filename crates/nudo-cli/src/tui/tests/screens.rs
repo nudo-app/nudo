@@ -1530,6 +1530,8 @@ fn board_screen(width: u16, height: u16, layout: FactoryLayout) -> Fixture {
     f.press(KeyCode::Char('f'));
     dismiss_status(&mut f.app);
     select(&mut f.app, ids["Write the migration guide"]);
+    // The keys move through what is on screen.
+    f.screen();
     f
 }
 
