@@ -27,6 +27,7 @@ class LabelWriter extends _$LabelWriter {
         await _reload();
       });
 
+  /// Deletes the label [id], called [name], taking it off its tasks.
   Future<void> delete(LabelId id, String name) => answerWhileMounted(ref, () async {
     await ref
         .read(tasksSnapshotProvider.notifier)

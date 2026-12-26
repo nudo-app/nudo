@@ -73,18 +73,16 @@ class StorageService {
       _change((saved) => saved.activate(pairing));
 
   /// Forgets the session of [pairing], and only that one.
-  Future<SavedPairings> removePairing(Pairing pairing) =>
-      _change((saved) => saved.remove(pairing), forgetting: pairing);
+  Future<SavedPairings> removePairing(Pairing pairing) => _change((saved) => saved.remove(pairing));
 
   /// One write of what [change] makes of what is stored. A read that fails writes nothing,
   /// as that would drop the servers that could not be read.
-  Future<SavedPairings> _change(
-    SavedPairings Function(SavedPairings) change, {
-    Pairing? forgetting,
-  }) => _inTurn(() async {
+  Future<SavedPairings> _change(SavedPairings Function(SavedPairings) change) => _inTurn(() async {
     final next = change(await _read());
-    // An old value that could not be deleted would bring back what is forgotten.
-    if (forgetting != null && (await _readOld())?.token == forgetting.token) {
+    // An old value that could not be deleted must not outlive its session in the list:
+    // the next read would take it for a newer one, and bring it back.
+    final old = await _readOld();
+    if (old != null && !next.all.any((p) => p.token == old.token)) {
       await _retry(() => secure.write(key: pairingKey, value: ''));
     }
     await _write(next);

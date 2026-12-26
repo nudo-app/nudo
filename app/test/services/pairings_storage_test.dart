@@ -123,6 +123,29 @@ void main() {
       expect(secure.values.keys, [pairingsKey]);
     });
 
+    test('does not replace a newer pairing of its server', () async {
+      const again = Pairing(server: 'https://nudo.example', token: 'new-token', device: 'phone');
+      secure.failDeletes = true;
+      await storage().readPairings();
+      await storage().addPairing(again);
+
+      expectPairings(await storage().readPairings(), [again], again);
+      secure.failDeletes = false;
+      expectPairings(await storage().readPairings(), [again], again);
+      expect(secure.values.keys, [pairingsKey]);
+    });
+
+    test('that cannot be blanked leaves the list as it was', () async {
+      secure.failDeletes = true;
+      await storage().readPairings();
+      secure.failWrites = true;
+
+      await expectLater(storage().removePairing(aPairing), throwsException);
+      secure.failWrites = false;
+
+      expectPairings(await storage().readPairings(), [aPairing], aPairing);
+    });
+
     test('is used when the list does not parse', () async {
       secure.values[pairingsKey] = 'nope';
 
