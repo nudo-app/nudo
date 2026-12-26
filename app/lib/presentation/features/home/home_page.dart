@@ -15,6 +15,7 @@ import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
+import 'package:nudo/presentation/widgets/server_notice.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart';
@@ -33,6 +34,7 @@ class HomePage extends ConsumerWidget {
     // Extra to the lists: if they fail to load, the Home is still whole.
     final invitations = ref.watch(invitationsProvider).value ?? const <ProjectInvitation>[];
     return ViewFrame(
+      header: const ServerTooOldNotice(),
       actions: [
         const SearchButton(),
         IconButton(

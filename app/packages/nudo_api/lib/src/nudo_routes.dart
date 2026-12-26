@@ -21,6 +21,12 @@ abstract class NudoRoutes {
   @GET('/me')
   Future<User> me();
 
+  @GET('/devices')
+  Future<List<Device>> devices();
+
+  @DELETE('/devices/{id}')
+  Future<void> revokeDevice(@Path('id') String id);
+
   @GET('/users')
   Future<List<User>> users();
 

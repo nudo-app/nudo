@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
+import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/infrastructure/nudo_client_factory.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
@@ -189,6 +191,55 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(container.read(appStartupProvider).value?.loss, SessionLoss.unknown);
+    });
+  });
+
+  group('unpairing', () {
+    Future<(ProviderContainer, AppStartup)> paired(FakeStorage storage) async {
+      final container = containerWith(storage);
+      await container.read(appStartupProvider.future);
+      return (container, container.read(appStartupProvider.notifier));
+    }
+
+    test('forgets the pairing and the last view, and keeps the settings', () async {
+      final storage = FakeStorage(aPairing, const AllView())
+        ..looks = const AppSettings(theme: ThemeChoice.dark)
+        ..settings = const ViewSettings(completed: CompletedFilter.all);
+      final (container, startup) = await paired(storage);
+
+      await startup.unpair(revoke: () async {});
+
+      expect(container.read(appStartupProvider).value?.pairing, isNull);
+      expect(container.read(appStartupProvider).value?.loss, isNull);
+      expect(storage.pairing, isNull);
+      expect(storage.view, isNull);
+      expect(storage.looks.theme, ThemeChoice.dark);
+      expect(storage.settings.completed, CompletedFilter.all);
+    });
+
+    test('the 401 that revoking causes is not a lost session', () async {
+      final (container, startup) = await paired(FakeStorage(aPairing));
+
+      await startup.unpair(revoke: () => startup.lose(SessionLoss.revoked, token: aPairing.token));
+
+      expect(container.read(appStartupProvider).value?.loss, isNull);
+      expect(container.read(appStartupProvider).value?.pairing, isNull);
+    });
+
+    test('keeps the pairing if revoking fails, and a later 401 counts', () async {
+      final storage = FakeStorage(aPairing);
+      final (container, startup) = await paired(storage);
+
+      await expectLater(
+        startup.unpair(revoke: () async => throw StateError('offline')),
+        throwsStateError,
+      );
+      expect(storage.pairing, aPairing);
+      expect(container.read(appStartupProvider).value?.pairing, aPairing);
+
+      await startup.lose(SessionLoss.revoked, token: aPairing.token);
+
+      expect(container.read(appStartupProvider).value?.loss, SessionLoss.revoked);
     });
   });
 }

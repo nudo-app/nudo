@@ -26,6 +26,14 @@ class NudoApi {
   /// `GET /me`: who this device's session belongs to. Needs [apiVersionUsers].
   Future<User> me() => _routes.me();
 
+  /// `GET /devices`: the devices with a session, the one that asks marked as current.
+  /// Needs [apiVersionDevices].
+  Future<List<Device>> devices() => _routes.devices();
+
+  /// `DELETE /devices/{id}`: ends the session of a device, which may be the one that asks.
+  /// Needs [apiVersionDevices].
+  Future<void> revokeDevice(String id) => _routes.revokeDevice(Uri.encodeComponent(id));
+
   /// `GET /users`: everyone on the instance. Needs [apiVersionUsers].
   Future<List<User>> users() => _routes.users();
 

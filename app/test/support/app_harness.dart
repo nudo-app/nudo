@@ -32,6 +32,8 @@ class AppHarness {
     registerFallbackValue(const ProjectsQuery());
     when(() => api.projects(any())).thenAnswer((_) async => projects ?? _defaultProjects);
     when(() => api.tasks(any())).thenAnswer((_) async => tasks ?? const []);
+    when(() => api.health())
+        .thenAnswer((_) async => Health(status: 'ok', version: '0.4.3', apiVersion: apiVersion));
     when(() => api.me()).thenAnswer((_) async => me ?? aUser());
     when(() => api.invitations()).thenAnswer((_) async => const []);
   }

@@ -1,5 +1,6 @@
 import 'dart:async' as core;
 
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/no_retry.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
@@ -16,7 +17,10 @@ DateTime completedCut(DateTime now) => DateTime(now.year, now.month, now.day - 1
 /// The one snapshot of the server that every view reads (ADR 0026): a full reload, the same
 /// as the TUI's, and no optimistic updates. Writes call [reloadTasks] after the server
 /// answers, and so does the live stream when someone else changes something.
-@Riverpod(keepAlive: true, retry: noRetry)
+///
+/// The pages that show it keep it alive. Unpairing removes them all, and with them the
+/// tasks: kept alive, it would show them over the next server while that one loads.
+@Riverpod(retry: noRetry)
 class TasksSnapshot extends _$TasksSnapshot {
   var _generation = 0;
 
@@ -32,15 +36,17 @@ class TasksSnapshot extends _$TasksSnapshot {
   /// overlap only the last one counts. A failure keeps the previous data and is in the
   /// state; it does not throw.
   Future<void> reloadTasks() async {
+    // A write may end after unpairing: there is nothing to load, and it did not fail.
+    if (ref.read(appStartupProvider).value?.pairing == null) return;
     final mine = ++_generation;
     final api = ref.read(nudoClientProvider).api;
     final today = ref.read(todayProvider);
     if (state.hasValue) state = const AsyncLoading<TasksData>();
     try {
       final data = await _fetch(api, today);
-      if (mine == _generation) state = AsyncData(data);
+      if (ref.mounted && mine == _generation) state = AsyncData(data);
     } on Object catch (error, stack) {
-      if (mine == _generation) state = AsyncError<TasksData>(error, stack);
+      if (ref.mounted && mine == _generation) state = AsyncError<TasksData>(error, stack);
     }
   }
 

@@ -106,6 +106,8 @@ void main() {
 
     Future<void> startUp() async {
       await container.read(appStartupProvider.future);
+      // The pages that show the snapshot keep it alive.
+      container.listen(tasksSnapshotProvider, (_, _) {});
       await container.read(tasksSnapshotProvider.future);
       container.listen(connectionStateProvider, (_, _) {});
       await pumpEventQueue();

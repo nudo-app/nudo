@@ -9,6 +9,7 @@ import 'interceptors/headers_interceptor.dart';
 import 'nudo_api.dart';
 import 'nudo_api_exception.dart';
 import 'settings.dart';
+import 'wire/wire.dart';
 
 /// How long to wait for the server to accept the connection.
 const _connectTimeout = Duration(seconds: 10);
@@ -50,12 +51,21 @@ class NudoClient {
 
   int? _apiVersion;
 
+  /// `GET /health`, keeping the level it says for [requireApiVersion]: the server may have
+  /// been updated since it was last asked.
+  Future<Health> health() async {
+    final health = await api.health();
+    _apiVersion = health.apiVersion;
+    return health;
+  }
+
   /// Throws a [NudoApiExceptionKind.serverTooOld] unless the server speaks API level [needed]
   /// or later (ADR 0051). A route an older server does not have would answer a 404
   /// `not_found`, which looks like a task that does not exist, so a call that needs a newer
-  /// route checks first. It asks `/health` once per client, and not again after it answered.
+  /// route checks first. It asks `/health` only if the client has no level yet: [health]
+  /// renews it.
   Future<void> requireApiVersion(int needed) async {
-    final have = _apiVersion ??= (await api.health()).apiVersion;
+    final have = _apiVersion ??= (await health()).apiVersion;
     if (have < needed) {
       throw NudoApiException(
         requestOptions: RequestOptions(path: '/health', baseUrl: settings.baseUrl),

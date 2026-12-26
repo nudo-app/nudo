@@ -1,14 +1,11 @@
 import 'dart:math';
 
 import 'package:native_dio_adapter/native_dio_adapter.dart';
+import 'package:nudo/domain/app_version.dart';
 import 'package:nudo_api/nudo_api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'nudo_client_factory.g.dart';
-
-/// The version the app sends in `nudo-client: nudo-app/<version>`; the release build sets it
-/// with `--dart-define=NUDO_APP_VERSION=<version>`.
-const appVersion = String.fromEnvironment('NUDO_APP_VERSION', defaultValue: '0.0.0');
 
 /// Builds the client of nudod for some settings. A provider, so that tests swap it for a fake.
 typedef NudoClientFactory = NudoClient Function(NudoApiSettings settings);

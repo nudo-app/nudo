@@ -500,6 +500,69 @@ class Translations$settings$en {
 
 	/// en: 'Dark'
 	String get themeDark => 'Dark';
+
+	/// en: 'Server'
+	String get server => 'Server';
+
+	/// en: 'Address'
+	String get address => 'Address';
+
+	/// en: 'This device'
+	String get device => 'This device';
+
+	/// en: 'Account'
+	String get account => 'Account';
+
+	/// en: 'App version'
+	String get appVersion => 'App version';
+
+	/// en: 'Server version'
+	String get serverVersion => 'Server version';
+
+	/// en: '{version} · API level {level}'
+	String version({required Object version, required Object level}) => '${version} · API level ${level}';
+
+	/// en: 'Checking…'
+	String get checking => 'Checking…';
+
+	/// en: 'Could not reach the server.'
+	String get unreachable => 'Could not reach the server.';
+
+	/// en: 'This server is too old for the app: update nudod.'
+	String get serverTooOld => 'This server is too old for the app: update nudod.';
+
+	/// en: 'Some features are missing until nudod is updated.'
+	String get featuresMissing => 'Some features are missing until nudod is updated.';
+
+	/// en: 'Unpair this device'
+	String get unpair => 'Unpair this device';
+
+	/// en: 'Unpair this device?'
+	String get unpairTitle => 'Unpair this device?';
+
+	/// en: 'The app will end the session of this device on the server and forget it.'
+	String get unpairBody => 'The app will end the session of this device on the server and forget it.';
+
+	/// en: 'What you have written and is not saved will be lost.'
+	String get unpairDrafts => 'What you have written and is not saved will be lost.';
+
+	/// en: 'Unpair'
+	String get unpairConfirm => 'Unpair';
+
+	/// en: 'Cancel'
+	String get cancel => 'Cancel';
+
+	/// en: 'Could not end the session'
+	String get revokeFailed => 'Could not end the session';
+
+	/// en: 'You can unpair only here. The device stays on the server until you revoke it with `nudo device rm`.'
+	String get revokeFailedHint => 'You can unpair only here. The device stays on the server until you revoke it with `nudo device rm`.';
+
+	/// en: 'The server did not say which device this is.'
+	String get noCurrentDevice => 'The server did not say which device this is.';
+
+	/// en: 'Unpair only here'
+	String get unpairHere => 'Unpair only here';
 }
 
 // Path: tasks
@@ -1170,6 +1233,27 @@ extension on Translations {
 			'settings.themeSystem' => 'System',
 			'settings.themeLight' => 'Light',
 			'settings.themeDark' => 'Dark',
+			'settings.server' => 'Server',
+			'settings.address' => 'Address',
+			'settings.device' => 'This device',
+			'settings.account' => 'Account',
+			'settings.appVersion' => 'App version',
+			'settings.serverVersion' => 'Server version',
+			'settings.version' => ({required Object version, required Object level}) => '${version} · API level ${level}',
+			'settings.checking' => 'Checking…',
+			'settings.unreachable' => 'Could not reach the server.',
+			'settings.serverTooOld' => 'This server is too old for the app: update nudod.',
+			'settings.featuresMissing' => 'Some features are missing until nudod is updated.',
+			'settings.unpair' => 'Unpair this device',
+			'settings.unpairTitle' => 'Unpair this device?',
+			'settings.unpairBody' => 'The app will end the session of this device on the server and forget it.',
+			'settings.unpairDrafts' => 'What you have written and is not saved will be lost.',
+			'settings.unpairConfirm' => 'Unpair',
+			'settings.cancel' => 'Cancel',
+			'settings.revokeFailed' => 'Could not end the session',
+			'settings.revokeFailedHint' => 'You can unpair only here. The device stays on the server until you revoke it with `nudo device rm`.',
+			'settings.noCurrentDevice' => 'The server did not say which device this is.',
+			'settings.unpairHere' => 'Unpair only here',
 			'tasks.placeholder' => 'Add a task',
 			'tasks.restore' => 'Restore text',
 			'tasks.add' => 'Add',

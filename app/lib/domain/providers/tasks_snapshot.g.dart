@@ -11,6 +11,9 @@ part of 'tasks_snapshot.dart';
 /// The one snapshot of the server that every view reads (ADR 0026): a full reload, the same
 /// as the TUI's, and no optimistic updates. Writes call [reloadTasks] after the server
 /// answers, and so does the live stream when someone else changes something.
+///
+/// The pages that show it keep it alive. Unpairing removes them all, and with them the
+/// tasks: kept alive, it would show them over the next server while that one loads.
 
 @ProviderFor(TasksSnapshot)
 final tasksSnapshotProvider = TasksSnapshotProvider._();
@@ -18,17 +21,23 @@ final tasksSnapshotProvider = TasksSnapshotProvider._();
 /// The one snapshot of the server that every view reads (ADR 0026): a full reload, the same
 /// as the TUI's, and no optimistic updates. Writes call [reloadTasks] after the server
 /// answers, and so does the live stream when someone else changes something.
+///
+/// The pages that show it keep it alive. Unpairing removes them all, and with them the
+/// tasks: kept alive, it would show them over the next server while that one loads.
 final class TasksSnapshotProvider extends $AsyncNotifierProvider<TasksSnapshot, TasksData> {
   /// The one snapshot of the server that every view reads (ADR 0026): a full reload, the same
   /// as the TUI's, and no optimistic updates. Writes call [reloadTasks] after the server
   /// answers, and so does the live stream when someone else changes something.
+  ///
+  /// The pages that show it keep it alive. Unpairing removes them all, and with them the
+  /// tasks: kept alive, it would show them over the next server while that one loads.
   TasksSnapshotProvider._()
     : super(
         from: null,
         argument: null,
         retry: noRetry,
         name: r'tasksSnapshotProvider',
-        isAutoDispose: false,
+        isAutoDispose: true,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
@@ -41,11 +50,14 @@ final class TasksSnapshotProvider extends $AsyncNotifierProvider<TasksSnapshot, 
   TasksSnapshot create() => TasksSnapshot();
 }
 
-String _$tasksSnapshotHash() => r'f36b4d5cd4c450afcd3e4fe71fb1cef7d6a41c14';
+String _$tasksSnapshotHash() => r'8199168fd31e434cc2d74521281c8b7978edaa80';
 
 /// The one snapshot of the server that every view reads (ADR 0026): a full reload, the same
 /// as the TUI's, and no optimistic updates. Writes call [reloadTasks] after the server
 /// answers, and so does the live stream when someone else changes something.
+///
+/// The pages that show it keep it alive. Unpairing removes them all, and with them the
+/// tasks: kept alive, it would show them over the next server while that one loads.
 
 abstract class _$TasksSnapshot extends $AsyncNotifier<TasksData> {
   core.FutureOr<TasksData> build();

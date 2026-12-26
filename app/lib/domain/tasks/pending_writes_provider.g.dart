@@ -46,7 +46,7 @@ final class PendingWritesProvider extends $NotifierProvider<PendingWrites, Set<T
   }
 }
 
-String _$pendingWritesHash() => r'beb220045747323880eb8627939257eab9ab6527';
+String _$pendingWritesHash() => r'f9a82639c709a32600f2101631c2208ee35c6b4a';
 
 /// The tasks with a write on its way to the server. `TaskWriter` is the only one that
 /// changes it; the views read it to disable what would write the same task again.
