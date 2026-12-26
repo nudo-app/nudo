@@ -885,6 +885,15 @@ tui-factory-off = Usual view
 tui-factory-hint = This project has no factory yet. Set one up with p › 4 Factory.
 # Status line when `f` is pressed in Today, Upcoming or All, which have no factory view.
 tui-factory-hint-all = The factory view is per project: open one and press f.
+# Layout of the factory view, in its popup and on the button of the list: a kanban or a
+# list depending on the width.
+tui-factory-layout-auto = auto
+# Layout of the factory view, as `tui-factory-layout-auto`: one list with a section per stage.
+tui-factory-layout-list = list
+# Layout of the factory view, as `tui-factory-layout-auto`: one column per stage.
+tui-factory-layout-kanban = kanban
+# Footer notice after choosing the layout of the factory view; `{ $what }` is its name.
+tui-factory-layout-set = Factory view: { $what }
 
 ## TUI: connection and header
 
@@ -1462,6 +1471,12 @@ tui-picker-theme-hint = enter set · esc restore
 # Line under the theme picker's list: `◐` marks dark themes and `◑` light ones; the others
 # follow the terminal's colours.
 tui-picker-theme-note = ◐ dark · ◑ light · no mark: follows the terminal
+# Title of the popup that chooses the layout of the factory view (`F`).
+tui-picker-factory-layout-title = Factory layout
+# Foot of that popup; same format as `tui-picker-move-hint`.
+tui-picker-factory-layout-hint = enter set · esc close
+# Line under that popup's list: what the `auto` layout does.
+tui-picker-factory-layout-note = auto: kanban when three columns fit
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = No parent task
 # Row of the move picker: the task `$title` that the moved task goes under.
@@ -1771,6 +1786,8 @@ tui-help-undo = Undo last change
 tui-help-cycle-done = Done: today/yesterday, all, none…
 # Help popup: `f` switches the factory view, which groups tasks by stage.
 tui-help-factory = Factory view: tasks grouped by stage
+# Help popup: `F` chooses the layout of the factory view.
+tui-help-factory-layout = Factory layout: auto, list or kanban
 # Help popup: `s` and `/` search; in the sidebar they search the projects.
 tui-help-search = Search (sidebar: projects; esc clears)
 # Help popup: `?` and `h` open this popup.

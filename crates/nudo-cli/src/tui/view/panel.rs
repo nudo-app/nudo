@@ -1,6 +1,7 @@
 //! What the sidebar, the list and the detail share: the frame of a panel, the selection bar
 //! against it, the scrollbar in its last column and the buttons across its top edge.
 
+use crate::tui::shared::factory_layout::FactoryLayout;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::Style;
@@ -269,13 +270,15 @@ pub(super) fn top_line(row: Rect, buf: &mut Buffer, theme: Theme) {
 /// key in brackets, with a bit of the line between each two; when they do not fit the keys
 /// go first, then the bits of line. Without icons each one is its name in a box, and when the
 /// names do not all fit, its key; those that still do not fit go, from the first. The factory
-/// view has the completed button too, but no search. `factory` is
-/// `None` when the view has no factory (only a project's view can), which has no button, and otherwise
-/// whether the factory view is on.
+/// view has the completed button too, but no search, and after its own the one that chooses its
+/// `layout`, which always says which it is. `factory` is `None` when the view has no factory
+/// (only a project's view can), which has no button, and otherwise whether the factory view is
+/// on.
 pub(super) fn list_buttons(
     icons: bool,
     key_hints: bool,
     factory: Option<bool>,
+    layout: FactoryLayout,
     row: Rect,
     buf: &mut Buffer,
     theme: Theme,
@@ -287,7 +290,7 @@ pub(super) fn list_buttons(
     // (five columns, `maximize_button`), then three `─` and the blank after the last button.
     let last_end = row.right().saturating_sub(9);
     let room = usize::from(last_end.saturating_sub(row.x + 4));
-    let mut buttons = list_button_texts(factory, icons, key_hints, room);
+    let mut buttons = list_button_texts((factory, layout), icons, key_hints, room);
     let gap = fit_list_buttons(&mut buttons, icons, room);
     if buttons.is_empty() {
         return Vec::new();
@@ -318,7 +321,7 @@ struct ListButton {
 /// icon, followed by their key with `key_hints`, or their name in a box; when the names do
 /// not all fit, the key that does the same in a box.
 fn list_button_texts(
-    factory: Option<bool>,
+    (factory, layout): (Option<bool>, FactoryLayout),
     icons: bool,
     key_hints: bool,
     room: usize,
@@ -331,6 +334,14 @@ fn list_button_texts(
             fl!("tui-header-factory-button"),
             "f",
             HeaderButton::Factory,
+        ));
+    }
+    if on {
+        buttons.push((
+            icons::COLUMNS,
+            layout.label(),
+            "F",
+            HeaderButton::FactoryLayout,
         ));
     }
     buttons.push((
@@ -357,6 +368,11 @@ fn list_button_texts(
     let names: usize = buttons.iter().map(|(_, name, ..)| name.width() + 3).sum();
     let short = names.saturating_sub(1) > room;
     let texts = buttons.into_iter().map(|(icon, name, key, which)| {
+        // The layout is read on its button, so its name stays beside the icon.
+        let icon = match which {
+            HeaderButton::FactoryLayout => format!("{icon} {name}"),
+            _ => icon.to_string(),
+        };
         let (text, key) = match (icons, short) {
             (true, _) if key_hints => (format!("{icon} "), format!("[{key}]")),
             (true, _) => (format!("{icon} "), String::new()),
@@ -491,7 +507,7 @@ mod tests {
     #[test]
     fn a_view_without_a_factory_has_no_factory_button() {
         let has = |factory| {
-            list_button_texts(factory, true, true, 80)
+            list_button_texts((factory, FactoryLayout::Auto), true, true, 80)
                 .iter()
                 .any(|b| b.which == HeaderButton::Factory)
         };
@@ -499,7 +515,7 @@ mod tests {
         assert!(has(Some(false)));
         assert!(has(Some(true)));
         for factory in [None, Some(false), Some(true)] {
-            let buttons = list_button_texts(factory, true, true, 80);
+            let buttons = list_button_texts((factory, FactoryLayout::Auto), true, true, 80);
             assert!(buttons.iter().any(|b| b.which == HeaderButton::CycleDone));
         }
     }

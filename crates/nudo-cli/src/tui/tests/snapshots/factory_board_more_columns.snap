@@ -4,7 +4,7 @@ description: "80x26: a board forced on a narrow terminal, moved two columns to t
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                  done: today ✕   |
 |                                                                                |
-| «  ────────────────────  factory   completed   labels  ────────────────────────|
+| «  ────────────────  factory   kanban   completed   labels  ───────────────────|
 | ‹ ⏷ needs input  1                     │  ⏷ ready  3                          ›|
 |    ○ Pick a name for the release       │▐  ○ Cache the rows of the list        |
 |                                        │▐    ◷ 10 Oct                          |

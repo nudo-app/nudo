@@ -286,6 +286,17 @@ fn factory_view() {
 }
 
 #[test]
+fn factory_layout_picker() {
+    let mut f = standard(100, 26);
+    f.press(KeyCode::Char('F'));
+    assert_screen(
+        "factory_layout_picker",
+        "the popup of the factory layout, on auto, with what auto does under the list",
+        &mut f,
+    );
+}
+
+#[test]
 fn the_stage_row_has_the_bolt_of_the_stage_pill_with_icons() {
     let mut f = standard(127, 34);
     f.app.set_icons(true);
@@ -774,7 +785,7 @@ fn list_with_ids_comfortable() {
 
 #[test]
 fn help_popup() {
-    let mut f = standard(100, 60);
+    let mut f = standard(100, 61);
     f.press(KeyCode::Char('?'));
     assert!(matches!(f.app.modal(), Modal::Help(_)));
     assert_screen("help_popup", "the help popup over the list", &mut f);

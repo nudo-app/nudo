@@ -403,7 +403,7 @@ fn a_press_on_the_help_track_off_the_thumb_jumps_there() {
 
 #[test]
 fn a_help_that_fits_has_no_scrollbar() {
-    let f = open_help((120, 60));
+    let f = open_help((120, 61));
     assert!(f.app.frame_map().scrollbar(ScrollPanel::Popup).is_none());
 }
 

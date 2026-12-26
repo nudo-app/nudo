@@ -60,6 +60,7 @@ fn header_action(button: HeaderButton) -> Option<Action> {
         HeaderButton::FilterLabels => Some(Action::FilterLabels),
         HeaderButton::Search => Some(Action::Search),
         HeaderButton::Factory => Some(Action::ToggleFactory),
+        HeaderButton::FactoryLayout => Some(Action::FactoryLayout),
         HeaderButton::CycleDone => Some(Action::CycleDone),
         HeaderButton::Versions => Some(Action::Versions),
         HeaderButton::Invitations => Some(Action::Invitations),

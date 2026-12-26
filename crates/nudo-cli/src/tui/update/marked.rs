@@ -62,7 +62,10 @@ pub(super) fn move_many(app: &mut App, ids: &[TaskId], target: Destination) -> O
             name: None,
         },
         // Moving only offers places.
-        Destination::Task(_) | Destination::Stage(_) | Destination::Theme(_) => return None,
+        Destination::Task(_)
+        | Destination::Stage(_)
+        | Destination::Theme(_)
+        | Destination::FactoryLayout(_) => return None,
     };
     let tasks = ids.iter().map(|id| (*id, app.task(*id).cloned())).collect();
     app.clear_marked();

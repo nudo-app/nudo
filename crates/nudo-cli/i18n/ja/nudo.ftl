@@ -479,6 +479,10 @@ tui-factory-on = ファクトリービュー：ステージ別のタスク
 tui-factory-off = 通常のビュー
 tui-factory-hint = このプロジェクトにはまだファクトリーがありません。p › 4 ファクトリー で設定できます。
 tui-factory-hint-all = ファクトリー表示はプロジェクトごとです。プロジェクトを開いて f を押してください。
+tui-factory-layout-auto = 自動
+tui-factory-layout-list = リスト
+tui-factory-layout-kanban = カンバン
+tui-factory-layout-set = ファクトリービュー：{ $what }
 
 ## TUI: connection and header
 
@@ -740,6 +744,9 @@ tui-picker-move-many-title = { $count } 件のタスクを移動
 tui-picker-theme-title = テーマ
 tui-picker-theme-hint = enter で設定 · esc で戻す
 tui-picker-theme-note = ◐ ダーク · ◑ ライト · 印なし：ターミナルに従う
+tui-picker-factory-layout-title = ファクトリーのレイアウト
+tui-picker-factory-layout-hint = enter 適用 · esc 閉じる
+tui-picker-factory-layout-note = 自動：3 列が収まるときはカンバン
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = 親タスクなし
 tui-picker-parent = 配下：{ $title }
@@ -897,6 +904,7 @@ tui-help-reorder = タスクを下へ / 上へ
 tui-help-undo = 直前の変更を取り消す
 tui-help-cycle-done = 完了済み：今日/昨日、すべて、なし…
 tui-help-factory = ファクトリービュー：ステージ別にタスクをグループ化
+tui-help-factory-layout = ファクトリーのレイアウト：自動、リスト、カンバン
 tui-help-search = 検索（サイドバー：プロジェクト、esc で解除）
 tui-help-help = ヘルプ
 # Help popup: `w` shows what changed in the latest version.

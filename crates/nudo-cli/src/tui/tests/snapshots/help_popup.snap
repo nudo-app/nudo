@@ -1,6 +1,6 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x60: the help popup over the list"
+description: "100x61: the help popup over the list"
 ---
 | ⚙ nudo [g                                                                                today ✕   |
 |            Keys                                                                     esc            |
@@ -17,7 +17,8 @@ description: "100x60: the help popup over the list"
 |│  Inbox    • Today, Upcoming, All, Inbox                                       1 2 3 4            │|
 |│─────────  • Starting project                                                        0            │|
 |│▌ nudo     • Factory view: tasks grouped by stage                                    f            │|
-|│  other    • Done: today/yesterday, all, none…                                       c            │|
+|│  other    • Factory layout: auto, list or kanban                                    F            │|
+|│           • Done: today/yesterday, all, none…                                       c            │|
 |│           • Fold subtasks or section (click ⏵ ⏷ ⏶)                              space            │|
 |│           • Close task, clear search                                              esc            │|
 |│                                                                                                  │|

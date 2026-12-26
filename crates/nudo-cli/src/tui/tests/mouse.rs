@@ -444,7 +444,7 @@ fn the_wheel_moves_through_a_popup() {
 fn the_wheel_leaves_a_help_that_fits_open() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
-    screen(&mut f.app, (120, 60));
+    screen(&mut f.app, (120, 61));
     let scroll = f.app.frame_map().help_scroll().expect("the help is drawn");
     assert_eq!(scroll.last, 0, "the help fits");
     let popup = f.app.frame_map().popup.as_ref().unwrap().area;

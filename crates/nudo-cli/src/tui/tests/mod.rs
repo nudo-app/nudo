@@ -312,6 +312,7 @@ mod edit_row;
 mod effects;
 mod event_loop;
 mod factory;
+mod factory_layout;
 mod fake_io;
 mod focus;
 mod folding;

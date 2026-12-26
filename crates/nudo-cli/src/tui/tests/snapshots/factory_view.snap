@@ -4,7 +4,7 @@ description: "100x26: the factory view with icons: a section per stage that has 
 ---
 |   nudo  (/srv/code/nudo)                                                         done: today ✕   |
 |                                                                                                    |
-|╭──────────────────────────  ─╮╭──────────────────────  [f] ─  [c] ─  [l] ─────────────────────╮|
+|╭──────────────────────────  ─╮╭───────────────  [f] ─  auto [F] ─  [c] ─  [l] ───────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ ready  1                                                       │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 │▐  ○ next week                                                     │|
 |│  vx.y.z                      │▐     ready ⏰ Sat                                                │|
