@@ -80,7 +80,7 @@ final class PairControllerProvider extends $NotifierProvider<PairController, Pai
   }
 }
 
-String _$pairControllerHash() => r'16b48a9a6fb7e6b04cff1661e1323115ef86f152';
+String _$pairControllerHash() => r'c39221e747d672b27cb96316094a09ddffb86df7';
 
 abstract class _$PairController extends $Notifier<PairState> {
   PairState build();

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
+import 'package:nudo/domain/providers/run_answer.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo_api/nudo_api.dart';
@@ -16,41 +17,41 @@ class ProjectWriter extends _$ProjectWriter {
   @override
   void build() {}
 
-  Future<void> rename(ProjectId project, String name) async {
+  Future<void> rename(ProjectId project, String name) => answerWhileMounted(ref, () async {
     await ref
         .read(tasksSnapshotProvider.notifier)
         .noteIfUnknown(() => ref.read(nudoClientProvider).api.renameProject(project, name));
     await reload();
-  }
+  });
 
   /// What deleting [project] takes with it, counted by the server: the snapshot only has
   /// the recently completed tasks.
-  Future<ProjectTaskCounts> counts(ProjectId project) async {
+  Future<ProjectTaskCounts> counts(ProjectId project) => answerWhileMounted(ref, () async {
     final api = ref.read(nudoClientProvider).api;
     Future<int> count(StatusFilter status) async =>
         (await api.countTasks(TaskFilter(projectId: project, status: status))).total;
     return (open: await count(StatusFilter.open), completed: await count(StatusFilter.completed));
-  }
+  });
 
   /// Deletes [project] and its tasks for good.
-  Future<void> delete(ProjectId project) async {
+  Future<void> delete(ProjectId project) => answerWhileMounted(ref, () async {
     await ref
         .read(tasksSnapshotProvider.notifier)
         .noteIfUnknown(() => ref.read(nudoClientProvider).api.deleteProject(project));
     await reload();
-  }
+  });
 
   /// The stages the server has now, which the snapshot may be behind; null when the
   /// project is gone.
-  Future<List<StageDef>?> stages(ProjectId project) async {
+  Future<List<StageDef>?> stages(ProjectId project) => answerWhileMounted(ref, () async {
     final query = ProjectsQuery(today: ref.read(todayProvider));
     final projects = await ref.read(nudoClientProvider).api.projects(query);
     return projects.where((other) => other.id == project).firstOrNull?.stages;
-  }
+  });
 
   /// Replaces the stages of [project]. It reloads after a failure too: what the list was
   /// computed from may be out of date.
-  Future<void> setStages(ProjectId project, SetStages stages) async {
+  Future<void> setStages(ProjectId project, SetStages stages) => answerWhileMounted(ref, () async {
     try {
       await ref
           .read(tasksSnapshotProvider.notifier)
@@ -58,7 +59,7 @@ class ProjectWriter extends _$ProjectWriter {
     } finally {
       await reload();
     }
-  }
+  });
 
   /// The server announces the change, but waiting for it would show the old data meanwhile.
   Future<void> reload() => ref.read(tasksSnapshotProvider.notifier).reloadTasks();
@@ -87,7 +88,10 @@ class StageEdits extends _$StageEdits {
   /// Reads the stages and sends what [change] makes of them; `null` from it says that it
   /// no longer applies. [change] is also asked about the stages of the snapshot, to show
   /// the result at once. Nothing is sent if the read fails, which is thrown.
-  Future<StageEdit> apply(SetStages? Function(List<StageDef> stages) change) async {
+  Future<StageEdit> apply(SetStages? Function(List<StageDef> stages) change) =>
+      answerWhileMounted(ref, () => _apply(change));
+
+  Future<StageEdit> _apply(SetStages? Function(List<StageDef> stages) change) async {
     if (state != null) return StageEdit.busy;
     final shown = ref.read(tasksSnapshotProvider).value?.project(project)?.stages ?? const [];
     final writer = ref.read(projectWriterProvider.notifier);

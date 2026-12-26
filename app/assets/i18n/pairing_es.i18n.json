@@ -1,5 +1,6 @@
 {
   "title": "Vincular este dispositivo",
+  "saved": "O vuelve a un servidor que ya tienes vinculado:",
   "intro": "Crea un código de vinculación en tu ordenador con `nudo device add`, o usa la invitación que te han dado.",
   "tabScan": "Escanear",
   "tabManual": "A mano",

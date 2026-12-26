@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/factory_view.dart';
 import 'package:nudo/domain/last_view.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/members_provider.dart';
 import 'package:nudo/domain/providers/project_writer.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
@@ -14,16 +15,15 @@ import 'package:nudo/domain/tasks/selection_provider.dart';
 import 'package:nudo/domain/tasks/stage.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
-import 'package:nudo/presentation/l10n/error_message.dart';
-import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/features/tasks/completed_task_sections.dart';
 import 'package:nudo/presentation/features/tasks/project_dialogs.dart';
 import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
 import 'package:nudo/presentation/features/tasks/view_options_sheet.dart';
+import 'package:nudo/presentation/l10n/error_message.dart';
+import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
-import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// The tasks of one project.
@@ -78,10 +78,7 @@ class ProjectPage extends ConsumerWidget {
             // Not while the members, labels, stages or stats page is over it: that one takes the
             // way out.
             if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
-            ref
-                .read(storageServiceProvider)
-                .setLastView(null)
-                .then<void>((_) {}, onError: (Object _) {});
+            unawaited(ref.read(appStartupProvider.notifier).remember(null));
             unawaited(context.router.replace(const TodayRoute()));
           });
         }

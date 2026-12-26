@@ -1,49 +1,94 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/pairing.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/pairing/handle_scan.dart';
 import 'package:nudo/presentation/features/pairing/pair_controller.dart';
 import 'package:nudo/presentation/features/pairing/pair_error_message.dart';
 import 'package:nudo/presentation/features/pairing/qr_scanner.dart';
-import 'package:nudo_api/nudo_api.dart';
+import 'package:nudo/presentation/widgets/saved_server_tile.dart';
+import 'package:nudo_api/nudo_api.dart' hide Pairing;
 
 /// Pairs this device with a server: by reading the QR of `nudo device add` or by typing the
-/// address and the code. [reason] is why the app is back here after losing its session.
+/// address and the code. It is the whole app while there is no server, with the ones left to
+/// go back to, and a page over the settings to add another. [reason] is why the app is back
+/// here after losing its session.
 @RoutePage()
-class PairPage extends StatelessWidget {
+class PairPage extends ConsumerWidget {
   const PairPage({super.key, this.reason});
 
   final SessionLoss? reason;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = context.t.pairing;
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(t.title),
-          bottom: TabBar(
-            tabs: [
-              Tab(text: t.tabScan),
-              Tab(text: t.tabManual),
-            ],
+    final session = ref.watch(appStartupProvider).value;
+    // Not while adding one: the settings list them.
+    final saved = session?.pairing == null ? session?.saved ?? const [] : const <Pairing>[];
+    // Left in the middle, a code already redeemed would be lost.
+    final working = ref.watch(pairControllerProvider) is PairWorking;
+    return PopScope(
+      canPop: !working,
+      child: DefaultTabController(
+        length: 2,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(t.title),
+            bottom: TabBar(
+              tabs: [
+                Tab(text: t.tabScan),
+                Tab(text: t.tabManual),
+              ],
+            ),
           ),
-        ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              if (reason != null) _LossBanner(reason: reason!),
-              const Expanded(child: TabBarView(children: [_ScanTab(), _ManualTab()])),
-            ],
+          body: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) => Column(
+                children: [
+                  if (reason != null) _LossBanner(reason: reason!),
+                  if (saved.isNotEmpty)
+                    // It leaves room for the form, with the keyboard up too.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: constraints.maxHeight / 3),
+                      child: _SavedServers(saved),
+                    ),
+                  const Expanded(child: TabBarView(children: [_ScanTab(), _ManualTab()])),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _SavedServers extends ConsumerWidget {
+  const _SavedServers(this.saved);
+
+  final List<Pairing> saved;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ListView(
+    shrinkWrap: true,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: Text(context.t.pairing.saved),
+      ),
+      for (final pairing in saved)
+        SavedServerTile(
+          pairing: pairing,
+          onTap: () =>
+              unawaited(switchServer(context, ref.read(appStartupProvider.notifier), pairing)),
+        ),
+    ],
+  );
 }
 
 class _LossBanner extends StatelessWidget {

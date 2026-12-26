@@ -197,6 +197,7 @@ class _Translations$pairing$es extends Translations$pairing$en {
 
 	// Translations
 	@override String get title => 'Vincular este dispositivo';
+	@override String get saved => 'O vuelve a un servidor que ya tienes vinculado:';
 	@override String get intro => 'Crea un código de vinculación en tu ordenador con `nudo device add`, o usa la invitación que te han dado.';
 	@override String get tabScan => 'Escanear';
 	@override String get tabManual => 'A mano';
@@ -277,6 +278,10 @@ class _Translations$settings$es extends Translations$settings$en {
 	@override String get unreachable => 'No se ha podido conectar con el servidor.';
 	@override String get serverTooOld => 'Este servidor es demasiado antiguo para la app: actualiza nudod.';
 	@override String get featuresMissing => 'Faltan algunas funciones hasta que se actualice nudod.';
+	@override String get servers => 'Servidores';
+	@override String get addServer => 'Añadir un servidor';
+	@override String get switchTitle => '¿Cambiar de servidor?';
+	@override String get switchConfirm => 'Cambiar';
 	@override String get unpair => 'Desemparejar este dispositivo';
 	@override String get unpairTitle => '¿Desemparejar este dispositivo?';
 	@override String get unpairBody => 'La app cerrará la sesión de este dispositivo en el servidor y lo olvidará.';
@@ -773,6 +778,7 @@ extension on TranslationsEs {
 			'members.joinKeyTaken' => 'Ya tienes un proyecto con una de estas claves.',
 			'news.title' => 'Novedades',
 			'pairing.title' => 'Vincular este dispositivo',
+			'pairing.saved' => 'O vuelve a un servidor que ya tienes vinculado:',
 			'pairing.intro' => 'Crea un código de vinculación en tu ordenador con `nudo device add`, o usa la invitación que te han dado.',
 			'pairing.tabScan' => 'Escanear',
 			'pairing.tabManual' => 'A mano',
@@ -829,6 +835,10 @@ extension on TranslationsEs {
 			'settings.unreachable' => 'No se ha podido conectar con el servidor.',
 			'settings.serverTooOld' => 'Este servidor es demasiado antiguo para la app: actualiza nudod.',
 			'settings.featuresMissing' => 'Faltan algunas funciones hasta que se actualice nudod.',
+			'settings.servers' => 'Servidores',
+			'settings.addServer' => 'Añadir un servidor',
+			'settings.switchTitle' => '¿Cambiar de servidor?',
+			'settings.switchConfirm' => 'Cambiar',
 			'settings.unpair' => 'Desemparejar este dispositivo',
 			'settings.unpairTitle' => '¿Desemparejar este dispositivo?',
 			'settings.unpairBody' => 'La app cerrará la sesión de este dispositivo en el servidor y lo olvidará.',

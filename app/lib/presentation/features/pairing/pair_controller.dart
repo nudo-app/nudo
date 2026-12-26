@@ -52,7 +52,8 @@ class PairController extends _$PairController {
 
   /// Pairs with the server at [serverUrl] using [code], as `nudo login` does: validate the
   /// URL, check the API level, redeem the code, store the pairing in one write and enter
-  /// (the router follows the session). A failure is left in the state.
+  /// (the router follows the session, and going from a server to another starts the app
+  /// again). A failure is left in the state.
   Future<void> pair({required String serverUrl, required String code}) async {
     if (state is PairWorking) return;
     state = const PairWorking();
@@ -66,10 +67,10 @@ class PairController extends _$PairController {
       );
       await client.requireApiVersion(appMinApiVersion);
       final paired = await client.api.pair(PairRequest(code: normalized));
-      await ref
-          .read(appStartupProvider.notifier)
-          .pair(Pairing(server: server, token: paired.token, device: paired.device));
-      if (ref.mounted) state = const PairIdle();
+      final startup = ref.read(appStartupProvider.notifier);
+      await startup.pair(Pairing(server: server, token: paired.token, device: paired.device));
+      // While the app starts again the page stays busy, so that nothing is sent twice.
+      if (ref.mounted && !startup.restarting) state = const PairIdle();
     } on Object catch (error) {
       if (ref.mounted) state = PairFailed(error);
     }

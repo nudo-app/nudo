@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
+import 'package:nudo/domain/providers/app_restart.dart';
 import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/view_settings_provider.dart';
@@ -131,7 +132,22 @@ void main() {
 
     expect(storage.pairing, newer);
     expect(storage.deletes, 0);
-    expect(container.read(appStartupProvider).value?.pairing, newer);
+    // Entered by the providers of the next run.
+    expect(container.read(appRestartProvider), 1);
+  });
+
+  test('providers that are gone hold nothing and lose nothing', () async {
+    final storage = FakeStorage(aPairing);
+    final container = containerWith(storage);
+    await container.read(appStartupProvider.future);
+    final notifier = container.read(appStartupProvider.notifier);
+    expect(notifier.holds(aPairing), isTrue);
+
+    container.dispose();
+    await notifier.lose(SessionLoss.revoked, token: aPairing.token);
+
+    expect(notifier.holds(aPairing), isFalse);
+    expect(storage.pairing, aPairing);
   });
 
   test('the session carries the last view', () async {

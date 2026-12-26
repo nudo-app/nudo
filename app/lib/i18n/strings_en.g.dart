@@ -381,6 +381,9 @@ class Translations$pairing$en {
 	/// en: 'Pair this device'
 	String get title => 'Pair this device';
 
+	/// en: 'Or go back to a server you have paired:'
+	String get saved => 'Or go back to a server you have paired:';
+
 	/// en: 'Create a pairing code on your computer with `nudo device add`, or use the invitation you were given.'
 	String get intro => 'Create a pairing code on your computer with `nudo device add`, or use the invitation you were given.';
 
@@ -572,6 +575,18 @@ class Translations$settings$en {
 
 	/// en: 'Some features are missing until nudod is updated.'
 	String get featuresMissing => 'Some features are missing until nudod is updated.';
+
+	/// en: 'Servers'
+	String get servers => 'Servers';
+
+	/// en: 'Add a server'
+	String get addServer => 'Add a server';
+
+	/// en: 'Change server?'
+	String get switchTitle => 'Change server?';
+
+	/// en: 'Change'
+	String get switchConfirm => 'Change';
 
 	/// en: 'Unpair this device'
 	String get unpair => 'Unpair this device';
@@ -1558,6 +1573,7 @@ extension on Translations {
 			'members.joinKeyTaken' => 'You already have a project with one of these keys.',
 			'news.title' => 'What\'s new',
 			'pairing.title' => 'Pair this device',
+			'pairing.saved' => 'Or go back to a server you have paired:',
 			'pairing.intro' => 'Create a pairing code on your computer with `nudo device add`, or use the invitation you were given.',
 			'pairing.tabScan' => 'Scan',
 			'pairing.tabManual' => 'By hand',
@@ -1614,6 +1630,10 @@ extension on Translations {
 			'settings.unreachable' => 'Could not reach the server.',
 			'settings.serverTooOld' => 'This server is too old for the app: update nudod.',
 			'settings.featuresMissing' => 'Some features are missing until nudod is updated.',
+			'settings.servers' => 'Servers',
+			'settings.addServer' => 'Add a server',
+			'settings.switchTitle' => 'Change server?',
+			'settings.switchConfirm' => 'Change',
 			'settings.unpair' => 'Unpair this device',
 			'settings.unpairTitle' => 'Unpair this device?',
 			'settings.unpairBody' => 'The app will end the session of this device on the server and forget it.',

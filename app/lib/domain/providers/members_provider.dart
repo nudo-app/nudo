@@ -1,5 +1,6 @@
 import 'package:nudo/domain/providers/no_retry.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
+import 'package:nudo/domain/providers/run_answer.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo_api/nudo_api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -63,31 +64,34 @@ class MemberWriter extends _$MemberWriter {
   void build() {}
 
   /// Invites [userId] to [project] as an editor.
-  Future<void> add(ProjectId project, String userId) async {
+  Future<void> add(ProjectId project, String userId) => answerWhileMounted(ref, () async {
     await ref
         .read(tasksSnapshotProvider.notifier)
         .noteIfUnknown(
           () => ref.read(nudoClientProvider).api.addMember(project, AddMember(userId: userId)),
         );
     await _changed(project);
-  }
+  });
 
   /// The owner removes the editor [userId] from [project].
-  Future<void> remove(ProjectId project, String userId) async {
+  Future<void> remove(ProjectId project, String userId) => answerWhileMounted(ref, () async {
     await ref
         .read(tasksSnapshotProvider.notifier)
         .noteIfUnknown(() => ref.read(nudoClientProvider).api.removeMember(project, userId));
     await _changed(project);
-  }
+  });
 
   /// The editor [userId] leaves [project]. It does not reload: the project goes from the
   /// snapshot, and the page that asked leaves the project first, then calls [reload].
-  Future<void> leave(ProjectId project, String userId) => ref
-      .read(tasksSnapshotProvider.notifier)
-      .noteIfUnknown(() => ref.read(nudoClientProvider).api.removeMember(project, userId));
+  Future<void> leave(ProjectId project, String userId) => answerWhileMounted(
+    ref,
+    () => ref
+        .read(tasksSnapshotProvider.notifier)
+        .noteIfUnknown(() => ref.read(nudoClientProvider).api.removeMember(project, userId)),
+  );
 
   /// Accepts [invitation] with the keys it shows, and reads the project that arrives.
-  Future<void> accept(ProjectInvitation invitation) async {
+  Future<void> accept(ProjectInvitation invitation) => answerWhileMounted(ref, () async {
     await ref
         .read(tasksSnapshotProvider.notifier)
         .noteIfUnknown(
@@ -98,16 +102,16 @@ class MemberWriter extends _$MemberWriter {
         );
     ref.invalidate(invitationsProvider);
     await reload();
-  }
+  });
 
-  Future<void> decline(ProjectInvitation invitation) async {
+  Future<void> decline(ProjectInvitation invitation) => answerWhileMounted(ref, () async {
     await ref
         .read(tasksSnapshotProvider.notifier)
         .noteIfUnknown(
           () => ref.read(nudoClientProvider).api.declineInvitation(invitation.projectId),
         );
     ref.invalidate(invitationsProvider);
-  }
+  });
 
   /// Reads the snapshot again, which is what a membership change ends in.
   Future<void> reload() => ref.read(tasksSnapshotProvider.notifier).reloadTasks();

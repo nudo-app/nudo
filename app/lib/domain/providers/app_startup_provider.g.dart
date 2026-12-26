@@ -8,23 +8,32 @@ part of 'app_startup_provider.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Where the app stands with its server: it starts by reading the stored pairing, and the
-/// router goes to pairing or to the home page by it. The session changes in three places: the
-/// pairing screen ([pair]), any request that the server stops accepting ([lose]) and the
-/// settings ([unpair]).
+/// Where the app stands with its servers: it starts by reading the stored pairings, and the
+/// router goes to pairing or to the home page by the active one. The session changes in four
+/// places: the pairing screen ([pair]), another server chosen ([switchTo]), any request that
+/// the server stops accepting ([lose]) and the settings ([unpair]).
+///
+/// The providers hold what one server said, so one run of them is of one server: once they
+/// have had one, going to another starts the app again (see [AppRestart]).
 
 @ProviderFor(AppStartup)
 final appStartupProvider = AppStartupProvider._();
 
-/// Where the app stands with its server: it starts by reading the stored pairing, and the
-/// router goes to pairing or to the home page by it. The session changes in three places: the
-/// pairing screen ([pair]), any request that the server stops accepting ([lose]) and the
-/// settings ([unpair]).
+/// Where the app stands with its servers: it starts by reading the stored pairings, and the
+/// router goes to pairing or to the home page by the active one. The session changes in four
+/// places: the pairing screen ([pair]), another server chosen ([switchTo]), any request that
+/// the server stops accepting ([lose]) and the settings ([unpair]).
+///
+/// The providers hold what one server said, so one run of them is of one server: once they
+/// have had one, going to another starts the app again (see [AppRestart]).
 final class AppStartupProvider extends $AsyncNotifierProvider<AppStartup, AppSession> {
-  /// Where the app stands with its server: it starts by reading the stored pairing, and the
-  /// router goes to pairing or to the home page by it. The session changes in three places: the
-  /// pairing screen ([pair]), any request that the server stops accepting ([lose]) and the
-  /// settings ([unpair]).
+  /// Where the app stands with its servers: it starts by reading the stored pairings, and the
+  /// router goes to pairing or to the home page by the active one. The session changes in four
+  /// places: the pairing screen ([pair]), another server chosen ([switchTo]), any request that
+  /// the server stops accepting ([lose]) and the settings ([unpair]).
+  ///
+  /// The providers hold what one server said, so one run of them is of one server: once they
+  /// have had one, going to another starts the app again (see [AppRestart]).
   AppStartupProvider._()
     : super(
         from: null,
@@ -44,12 +53,15 @@ final class AppStartupProvider extends $AsyncNotifierProvider<AppStartup, AppSes
   AppStartup create() => AppStartup();
 }
 
-String _$appStartupHash() => r'b91a4de8ef5922641c73fff7ab354fa4ed365991';
+String _$appStartupHash() => r'7fcddaa91504d60e532ed5a405b67f48dde6e985';
 
-/// Where the app stands with its server: it starts by reading the stored pairing, and the
-/// router goes to pairing or to the home page by it. The session changes in three places: the
-/// pairing screen ([pair]), any request that the server stops accepting ([lose]) and the
-/// settings ([unpair]).
+/// Where the app stands with its servers: it starts by reading the stored pairings, and the
+/// router goes to pairing or to the home page by the active one. The session changes in four
+/// places: the pairing screen ([pair]), another server chosen ([switchTo]), any request that
+/// the server stops accepting ([lose]) and the settings ([unpair]).
+///
+/// The providers hold what one server said, so one run of them is of one server: once they
+/// have had one, going to another starts the app again (see [AppRestart]).
 
 abstract class _$AppStartup extends $AsyncNotifier<AppSession> {
   FutureOr<AppSession> build();

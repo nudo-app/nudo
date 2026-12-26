@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/last_view.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/me_provider.dart';
 import 'package:nudo/domain/providers/members_provider.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
@@ -18,7 +19,6 @@ import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/server_notice.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
-import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// The list of lists: Today, Upcoming, All and the projects in the server order (the inbox first),
@@ -61,12 +61,7 @@ class HomePage extends ConsumerWidget implements AutoRouteWrapper {
         // Remembers the list without waiting for the write: a failure only means the app
         // opens on Today next time.
         void open(LastView view) {
-          unawaited(
-            ref
-                .read(storageServiceProvider)
-                .setLastView(view)
-                .then<void>((_) {}, onError: (Object _) {}),
-          );
+          unawaited(ref.read(appStartupProvider.notifier).remember(view));
           unawaited(context.router.push(routeFor(view)));
         }
 
