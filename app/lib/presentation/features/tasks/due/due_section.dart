@@ -3,11 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/tasks/due_patch.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
+import 'package:nudo/domain/tasks/task_writer.dart';
+import 'package:nudo/domain/tasks/undo.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/detail/save_failure.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/presentation/features/tasks/due/due_sheet.dart';
 import 'package:nudo/presentation/l10n/dates.dart';
+import 'package:nudo/presentation/widgets/undo_notice.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// The due date and time of [task]: a row that opens the due sheet, and buttons that make it
@@ -31,17 +34,62 @@ class DueSection extends ConsumerWidget {
       time: time,
     );
     if (change == null || !context.mounted) return;
-    final notifier = ref.read(taskDetailControllerProvider(task.id).notifier);
-    await saveOrShow(context, () => notifier.saveDue(change, date: date, time: time));
+    await _save(context, ref, change, date: date, time: time);
   }
 
   /// Moves the task to [date] without opening the sheet. The time stays.
-  Future<void> _move(BuildContext context, WidgetRef ref, LocalDate date) async {
+  Future<void> _move(BuildContext context, WidgetRef ref, LocalDate date) =>
+      _save(context, ref, DueChange.date(date), date: task.dueDate, time: task.dueTime);
+
+  /// Saves [change], measured against [date] and [time], and offers to undo it.
+  Future<void> _save(
+    BuildContext context,
+    WidgetRef ref,
+    DueChange change, {
+    required LocalDate? date,
+    required LocalTime? time,
+  }) async {
     final notifier = ref.read(taskDetailControllerProvider(task.id).notifier);
-    await saveOrShow(
-      context,
-      () => notifier.saveDue(DueChange.date(date), date: task.dueDate, time: task.dueTime),
+    // Read before the write: the page may be gone by the time of the notice or of its Undo.
+    final writer = ref.read(taskWriterProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    final t = context.t;
+    final locale = Localizations.localeOf(context).toString();
+    final today = ref.read(todayProvider);
+    Task? saved;
+    await saveOrShow(context, () async {
+      saved = await notifier.saveDue(change, date: date, time: time);
+      return true;
+    });
+    final after = saved;
+    if (after == null) return;
+    final undo = undoBetween(UndoField.due, task, after);
+    if (undo == null) return;
+    final due = after.dueDate;
+    showUndoNotice(
+      messenger,
+      t,
+      due == null
+          ? t.tasks.dateRemoved
+          : t.tasks.dueOn(date: _dueText(t, locale, today, due, after.dueTime)),
+      undo: () => writer.undo(undo),
     );
+  }
+
+  static String _dueText(
+    Translations t,
+    String locale,
+    LocalDate today,
+    LocalDate date,
+    LocalTime? time,
+  ) {
+    final day = relativeDate(
+      t,
+      locale,
+      DateTime(date.year, date.month, date.day),
+      DateTime(today.year, today.month, today.day),
+    );
+    return time == null ? day : '$day, ${formatTime(locale, time.hour, time.minute)}';
   }
 
   @override

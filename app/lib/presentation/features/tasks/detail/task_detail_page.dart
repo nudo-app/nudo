@@ -23,6 +23,7 @@ import 'package:nudo/presentation/features/tasks/detail/title_field.dart';
 import 'package:nudo/presentation/features/tasks/due/due_section.dart';
 import 'package:nudo/presentation/features/tasks/move/move_action.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
+import 'package:nudo/presentation/widgets/undo_notice.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// One task, in full. Each section is a widget of its own that takes the task and saves
@@ -96,7 +97,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       if (isTaskGone(error)) {
         _closeAsGone();
       } else {
-        showUndoNotice(messenger, errorMessage(t, error));
+        showUndoNotice(messenger, t, errorMessage(t, error));
       }
       return;
     }

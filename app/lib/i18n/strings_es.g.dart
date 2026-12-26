@@ -273,6 +273,8 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get due => 'Vence';
 	@override String get dueSheet => 'Fecha de vencimiento';
 	@override String get noDate => 'Sin fecha';
+	@override String dueOn({required Object date}) => 'Vence: ${date}';
+	@override String get dateRemoved => 'Fecha quitada';
 	@override String get dueToday => 'Vence hoy';
 	@override String get postpone => 'Posponer un día';
 	@override String get bringForward => 'Adelantar un día';
@@ -283,6 +285,7 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get removeTime => 'Quitar hora';
 	@override String get labels => 'Etiquetas';
 	@override String get editLabels => 'Editar etiquetas';
+	@override String get labelsChanged => 'Etiquetas cambiadas';
 	@override String get labelSearch => 'Buscar o crear una etiqueta';
 	@override String createLabel({required Object name}) => 'Crear «${name}»';
 	@override String get subtasks => 'Subtareas';
@@ -629,6 +632,8 @@ extension on TranslationsEs {
 			'tasks.due' => 'Vence',
 			'tasks.dueSheet' => 'Fecha de vencimiento',
 			'tasks.noDate' => 'Sin fecha',
+			'tasks.dueOn' => ({required Object date}) => 'Vence: ${date}',
+			'tasks.dateRemoved' => 'Fecha quitada',
 			'tasks.dueToday' => 'Vence hoy',
 			'tasks.postpone' => 'Posponer un día',
 			'tasks.bringForward' => 'Adelantar un día',
@@ -639,6 +644,7 @@ extension on TranslationsEs {
 			'tasks.removeTime' => 'Quitar hora',
 			'tasks.labels' => 'Etiquetas',
 			'tasks.editLabels' => 'Editar etiquetas',
+			'tasks.labelsChanged' => 'Etiquetas cambiadas',
 			'tasks.labelSearch' => 'Buscar o crear una etiqueta',
 			'tasks.createLabel' => ({required Object name}) => 'Crear «${name}»',
 			'tasks.subtasks' => 'Subtareas',

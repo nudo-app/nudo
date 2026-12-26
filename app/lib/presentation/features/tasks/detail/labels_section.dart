@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/tasks/task_writer.dart';
+import 'package:nudo/domain/tasks/undo.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/labels/label_chip.dart';
 import 'package:nudo/presentation/features/tasks/labels/label_sheet.dart';
+import 'package:nudo/presentation/widgets/undo_notice.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// The labels of [task] as chips under its title; a tap on them, or on the empty chip when it
@@ -15,17 +17,34 @@ class LabelsSection extends ConsumerWidget {
 
   final Task task;
 
-  Future<void> _open(BuildContext context, WidgetRef ref) {
+  /// The sheet writes on each tap, so one notice follows its closing, with the net change.
+  Future<void> _open(BuildContext context, WidgetRef ref) async {
     final writer = ref.read(taskWriterProvider.notifier);
-    return showLabelSheet(
+    final messenger = ScaffoldMessenger.of(context);
+    final t = context.t;
+    final asked = <String>{};
+    var after = task;
+    // The sheet can be closed while a write is on its way; it shows the failures itself.
+    var writing = Future<void>.value();
+    await showLabelSheet(
       context,
       project: task.projectId,
       selected: [for (final label in task.labels) label.name],
-      onChange: (name, checked) => writer.edit(
-        task.id,
-        checked ? TaskPatch(addLabels: [name]) : TaskPatch(removeLabels: [name]),
-      ),
+      onChange: (name, checked) {
+        final write = writer
+            .edit(task.id, checked ? TaskPatch(addLabels: [name]) : TaskPatch(removeLabels: [name]))
+            .then((saved) {
+              after = saved;
+              asked.add(name);
+            });
+        writing = write.onError((_, _) {});
+        return write;
+      },
     );
+    await writing;
+    final undo = undoLabels(task, after, asked);
+    if (undo == null) return;
+    showUndoNotice(messenger, t, t.tasks.labelsChanged, undo: () => writer.undo(undo));
   }
 
   @override
