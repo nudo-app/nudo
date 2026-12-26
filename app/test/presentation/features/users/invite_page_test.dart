@@ -13,6 +13,8 @@ import '../../../support/fakes.dart';
 
 final _invite = find.byKey(const Key('invite'));
 final _name = find.byKey(const Key('invite-name'));
+final _intro = find.textContaining('will not see your projects');
+final _shareHint = find.textContaining('from its Members');
 
 final _pairing = api.Pairing(code: 'ABCD-EFGH', expiresAt: DateTime.utc(2026, 11, 29, 10));
 
@@ -33,6 +35,8 @@ void main() {
 
     await $(_invite).tap();
     expect($(InvitePage), findsOneWidget);
+    expect(_intro, findsOneWidget);
+    expect(_shareHint, findsNothing);
     await $(_name).enterText('  Ana ');
     await $('Create invitation').tap();
 
@@ -47,8 +51,10 @@ void main() {
     expect($('ABCD-EFGH'), findsOneWidget);
     expect($(RegExp(r'^Valid until .*2026')), findsOneWidget);
     expect($(RegExp('Ana can scan')), findsOneWidget);
+    expect(_shareHint, findsOneWidget);
+    expect(_intro, findsNothing);
 
-    await $('Another invitation').tap();
+    await $('Another invitation').scrollTo().tap();
     expect(_name, findsOneWidget);
     expect($.tester.widget<TextField>(_name).controller!.text, isEmpty);
   });

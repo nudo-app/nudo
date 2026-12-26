@@ -1,6 +1,7 @@
 {
-  "invite": "Invite someone",
-  "title": "Invite someone",
+  "invite": "Invite to your server",
+  "title": "Invite to your server",
+  "intro": "They will have their own account on this server and will not see your projects.",
   "nameLabel": "Name",
   "nameHint": "Ana",
   "emptyName": "Type a name.",
@@ -9,6 +10,7 @@
   "scanHint": "{name} can scan this code from the pairing screen of the nudo app.",
   "codeLabel": "Or type this pairing code:",
   "validUntil": "Valid until {when}.",
+  "shareHint": "Once they have joined, you can share a project with them from its Members.",
   "serverLabel": "Server: {server}",
   "another": "Another invitation"
 }
