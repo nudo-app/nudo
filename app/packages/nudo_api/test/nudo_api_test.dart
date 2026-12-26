@@ -145,6 +145,24 @@ void main() {
       );
     });
 
+    test('editComment sends the new body, and deleteComment', () async {
+      final adapter = FakeAdapter((request) {
+        return switch (request.method) {
+          'PATCH' => FakeResponse(200, json: fixture('comment')),
+          _ => FakeResponse(204),
+        };
+      });
+      final api = clientOver(adapter).api;
+      await api.editComment(const CommentId('c1'), const EditComment(bodyMd: 'New text'));
+      await api.deleteComment(const CommentId('c1'));
+
+      expect(
+        [for (final request in adapter.seen) '${request.method} ${request.uri.path}'],
+        ['PATCH /comments/c1', 'DELETE /comments/c1'],
+      );
+      expect(jsonDecode(adapter.seen[0].body), {'body_md': 'New text'});
+    });
+
     test('members, addMember and removeMember', () async {
       final adapter = FakeAdapter((request) {
         return switch (request.method) {

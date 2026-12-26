@@ -2,15 +2,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/me_provider.dart';
+import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
+import 'package:nudo/domain/tasks/comment_rights.dart';
 import 'package:nudo/domain/tasks/comments.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/tasks/detail/comment_delete.dart';
 import 'package:nudo/presentation/features/tasks/detail/comment_drafts.dart';
 import 'package:nudo/presentation/features/tasks/detail/comment_sheet.dart';
 import 'package:nudo/presentation/features/tasks/detail/question_options.dart';
 import 'package:nudo/presentation/l10n/dates.dart';
 import 'package:nudo/presentation/widgets/markdown_text.dart';
 import 'package:nudo_api/nudo_api.dart';
+
+enum _CommentAction { edit, delete }
 
 /// The comments of [task], oldest first, each reply under the comment it answers.
 class CommentsSection extends ConsumerWidget {
@@ -22,8 +27,12 @@ class CommentsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.t;
     final theme = Theme.of(context);
-    // Read while the page is open, for the author of what is written here.
-    ref.watch(meProvider);
+    // Also the author of what is written here.
+    final me = ref.watch(meProvider).value;
+    final role = ref.watch(
+      tasksSnapshotProvider.select((snapshot) => snapshot.value?.project(task.projectId)?.role),
+    );
+    final rights = CommentRights(user: me?.id, owner: role == Role.owner);
     final comments = threadedComments(task);
     final byId = {for (final comment in comments) comment.id: comment};
     return Padding(
@@ -58,6 +67,7 @@ class CommentsSection extends ConsumerWidget {
               task: task,
               comment: comment,
               parent: byId[comment.replyTo],
+              rights: rights,
             ),
         ],
       ),
@@ -68,10 +78,17 @@ class CommentsSection extends ConsumerWidget {
 /// One comment: who and when, its text, its question and "Reply". A reply has one indent,
 /// however deep it is, and says whom it answers.
 class _CommentTile extends ConsumerWidget {
-  const _CommentTile({super.key, required this.task, required this.comment, this.parent});
+  const _CommentTile({
+    super.key,
+    required this.task,
+    required this.comment,
+    required this.rights,
+    this.parent,
+  });
 
   final Task task;
   final Comment comment;
+  final CommentRights rights;
 
   /// The comment it replies to, if the task still has it.
   final Comment? parent;
@@ -99,16 +116,49 @@ class _CommentTile extends ConsumerWidget {
           const SizedBox(height: 4),
           MarkdownText(comment.bodyMd),
           if (comment.kind == CommentKind.question) QuestionOptions(task: task, question: comment),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              key: Key('comment-reply-${comment.id.value}'),
-              onPressed: () => showCommentSheet(context, task: task, replyTo: comment),
-              child: Text(t.tasks.reply),
-            ),
+          Row(
+            children: [
+              TextButton(
+                key: Key('comment-reply-${comment.id.value}'),
+                onPressed: () => showCommentSheet(context, task: task, replyTo: comment),
+                child: Text(t.tasks.reply),
+              ),
+              const Spacer(),
+              _menu(context, ref),
+            ],
           ),
         ],
       ),
+    );
+  }
+
+  /// Edit and Delete, only what the server would accept.
+  Widget _menu(BuildContext context, WidgetRef ref) {
+    final t = context.t;
+    final edits = rights.edits(comment);
+    final deletes = rights.deletes(comment);
+    if (!edits && !deletes) return const SizedBox.shrink();
+    return PopupMenuButton<_CommentAction>(
+      key: Key('comment-menu-${comment.id.value}'),
+      iconSize: 20,
+      onSelected: (action) => switch (action) {
+        _CommentAction.edit => showCommentSheet(context, task: task, edit: comment),
+        _CommentAction.delete => confirmCommentDeletion(context, ref, task, comment),
+      },
+      itemBuilder: (context) => [
+        if (edits)
+          PopupMenuItem(
+            key: const Key('comment-edit'),
+            value: _CommentAction.edit,
+            child: Text(t.tasks.edit),
+          ),
+        if (deletes)
+          PopupMenuItem(
+            key: const Key('comment-delete'),
+            value: _CommentAction.delete,
+            child: Text(t.tasks.delete),
+          ),
+      ],
     );
   }
 

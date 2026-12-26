@@ -52,6 +52,6 @@
     "unrecognizedDate": "Fecha no reconocida: '{input}'",
     "unrecognizedTime": "Hora no reconocida: '{input}'"
   },
-  "forbidden": "Solo el administrador puede hacerlo",
+  "forbidden": "No tienes permiso para hacerlo",
   "openQuestions": "La tarea tiene preguntas abiertas: antes respóndelas o retíralas"
 }

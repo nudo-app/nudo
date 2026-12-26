@@ -114,7 +114,7 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override String controlCharacterStageName({required Object char}) => 'El nombre de una etapa no puede contener caracteres de control (se encontró ${char})';
 	@override String controlCharacterUserName({required Object char}) => 'El nombre de un usuario no puede contener caracteres de control (se encontró ${char})';
 	@override late final _Translations$errors$reason$es reason = _Translations$errors$reason$es._(_root);
-	@override String get forbidden => 'Solo el administrador puede hacerlo';
+	@override String get forbidden => 'No tienes permiso para hacerlo';
 	@override String get openQuestions => 'La tarea tiene preguntas abiertas: antes respóndelas o retíralas';
 }
 
@@ -352,6 +352,22 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get questionOpen => 'espera respuesta';
 	@override String get questionAnswered => 'respondida';
 	@override String get questionWithdrawn => 'retirada';
+	@override String get editComment => 'Editar comentario';
+	@override String get edit => 'Editar';
+	@override String get save => 'Guardar';
+	@override String get cancel => 'Cancelar';
+	@override String get commentEdited => 'Comentario editado';
+	@override String get commentDeleted => 'Comentario eliminado';
+	@override String get commentChanged => 'Este comentario ha cambiado en otro sitio. Si guardas, se sustituye por tu texto';
+	@override String get commentGone => 'Este comentario se ha eliminado en otro sitio';
+	@override String get commentGoneKeepsText => 'Este comentario se ha eliminado en otro sitio. Tu texto se conserva: cierra esto y pulsa «Comentar» para enviarlo como uno nuevo';
+	@override String get deleteCommentTitle => '¿Eliminar este comentario?';
+	@override String get deleteCommentBody => 'No se puede deshacer.';
+	@override String get deleteCommentReopens => 'Responde a una pregunta: la pregunta volverá a quedar abierta y la tarea volverá a necesitar respuesta.';
+	@override String get deleteCommentReopensQuestion => 'Responde a una pregunta: la pregunta volverá a quedar abierta.';
+	@override String get deleteCommentChanged => 'Este comentario ha cambiado en otro sitio después de que pidieras eliminarlo.';
+	@override String get deleteCommentGone => 'Este comentario ya se había eliminado.';
+	@override String get close => 'Cerrar';
 	@override String get openQuestions => 'Tiene preguntas abiertas';
 	@override String get handOver => 'Pasar a los agentes';
 	@override String get takeBack => 'Retirar de los agentes';
@@ -556,7 +572,7 @@ extension on TranslationsEs {
 			'errors.reason.labelAddedAndRemoved' => 'Una etiqueta no puede añadirse y quitarse a la vez',
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Fecha no reconocida: \'${input}\'',
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Hora no reconocida: \'${input}\'',
-			'errors.forbidden' => 'Solo el administrador puede hacerlo',
+			'errors.forbidden' => 'No tienes permiso para hacerlo',
 			'errors.openQuestions' => 'La tarea tiene preguntas abiertas: antes respóndelas o retíralas',
 			'labels.title' => 'Etiquetas',
 			'labels.empty' => 'Este proyecto aún no tiene etiquetas',
@@ -728,6 +744,22 @@ extension on TranslationsEs {
 			'tasks.questionOpen' => 'espera respuesta',
 			'tasks.questionAnswered' => 'respondida',
 			'tasks.questionWithdrawn' => 'retirada',
+			'tasks.editComment' => 'Editar comentario',
+			'tasks.edit' => 'Editar',
+			'tasks.save' => 'Guardar',
+			'tasks.cancel' => 'Cancelar',
+			'tasks.commentEdited' => 'Comentario editado',
+			'tasks.commentDeleted' => 'Comentario eliminado',
+			'tasks.commentChanged' => 'Este comentario ha cambiado en otro sitio. Si guardas, se sustituye por tu texto',
+			'tasks.commentGone' => 'Este comentario se ha eliminado en otro sitio',
+			'tasks.commentGoneKeepsText' => 'Este comentario se ha eliminado en otro sitio. Tu texto se conserva: cierra esto y pulsa «Comentar» para enviarlo como uno nuevo',
+			'tasks.deleteCommentTitle' => '¿Eliminar este comentario?',
+			'tasks.deleteCommentBody' => 'No se puede deshacer.',
+			'tasks.deleteCommentReopens' => 'Responde a una pregunta: la pregunta volverá a quedar abierta y la tarea volverá a necesitar respuesta.',
+			'tasks.deleteCommentReopensQuestion' => 'Responde a una pregunta: la pregunta volverá a quedar abierta.',
+			'tasks.deleteCommentChanged' => 'Este comentario ha cambiado en otro sitio después de que pidieras eliminarlo.',
+			'tasks.deleteCommentGone' => 'Este comentario ya se había eliminado.',
+			'tasks.close' => 'Cerrar',
 			'tasks.openQuestions' => 'Tiene preguntas abiertas',
 			'tasks.handOver' => 'Pasar a los agentes',
 			'tasks.takeBack' => 'Retirar de los agentes',

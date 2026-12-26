@@ -228,6 +228,7 @@ void main() {
       (c) => c.read(commentDraftsProvider.notifier).write((
         task: const TaskId('t1'),
         replyTo: null,
+        edit: null,
       ), 'a'),
     ),
   ]) {

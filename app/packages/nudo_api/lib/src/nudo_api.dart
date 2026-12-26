@@ -128,6 +128,13 @@ class NudoApi {
   Future<Comment> addComment(String reference, AddComment comment) =>
       _routes.addComment(Uri.encodeComponent(reference), comment);
 
+  /// `PATCH /comments/{id}`: the new body. Only its author may (403 `forbidden`).
+  Future<Comment> editComment(CommentId id, EditComment edit) => _routes.editComment(id, edit);
+
+  /// `DELETE /comments/{id}`: for good. Only its author and the owner of the project may.
+  /// Deleting the answer to a question reopens it.
+  Future<void> deleteComment(CommentId id) => _routes.deleteComment(id);
+
   /// `GET /labels`: the labels of a project, with their counts.
   Future<List<LabelSummary>> labels(ProjectId project) =>
       _routes.labels(LabelsQuery(project: project).toQueryParameters());

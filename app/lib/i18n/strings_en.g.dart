@@ -210,8 +210,8 @@ class Translations$errors$en {
 
 	late final Translations$errors$reason$en reason = Translations$errors$reason$en.internal(_root);
 
-	/// en: 'Only the administrator can do that'
-	String get forbidden => 'Only the administrator can do that';
+	/// en: 'You are not allowed to do this'
+	String get forbidden => 'You are not allowed to do this';
 
 	/// en: 'The task has open questions: answer or withdraw them first'
 	String get openQuestions => 'The task has open questions: answer or withdraw them first';
@@ -792,6 +792,54 @@ class Translations$tasks$en {
 	/// en: 'withdrawn'
 	String get questionWithdrawn => 'withdrawn';
 
+	/// en: 'Edit comment'
+	String get editComment => 'Edit comment';
+
+	/// en: 'Edit'
+	String get edit => 'Edit';
+
+	/// en: 'Save'
+	String get save => 'Save';
+
+	/// en: 'Cancel'
+	String get cancel => 'Cancel';
+
+	/// en: 'Comment edited'
+	String get commentEdited => 'Comment edited';
+
+	/// en: 'Comment deleted'
+	String get commentDeleted => 'Comment deleted';
+
+	/// en: 'This comment changed elsewhere. Saving replaces it with your text'
+	String get commentChanged => 'This comment changed elsewhere. Saving replaces it with your text';
+
+	/// en: 'This comment was deleted elsewhere'
+	String get commentGone => 'This comment was deleted elsewhere';
+
+	/// en: 'This comment was deleted elsewhere. Your text is kept: close this and tap “Comment” to send it as a new one'
+	String get commentGoneKeepsText => 'This comment was deleted elsewhere. Your text is kept: close this and tap “Comment” to send it as a new one';
+
+	/// en: 'Delete this comment?'
+	String get deleteCommentTitle => 'Delete this comment?';
+
+	/// en: 'This can’t be undone.'
+	String get deleteCommentBody => 'This can’t be undone.';
+
+	/// en: 'It answers a question: the question will be open again and the task goes back to needs input.'
+	String get deleteCommentReopens => 'It answers a question: the question will be open again and the task goes back to needs input.';
+
+	/// en: 'It answers a question: the question will be open again.'
+	String get deleteCommentReopensQuestion => 'It answers a question: the question will be open again.';
+
+	/// en: 'This comment changed elsewhere after you asked to delete it.'
+	String get deleteCommentChanged => 'This comment changed elsewhere after you asked to delete it.';
+
+	/// en: 'This comment was already deleted.'
+	String get deleteCommentGone => 'This comment was already deleted.';
+
+	/// en: 'Close'
+	String get close => 'Close';
+
 	/// en: 'Has open questions'
 	String get openQuestions => 'Has open questions';
 
@@ -1153,7 +1201,7 @@ extension on Translations {
 			'errors.reason.labelAddedAndRemoved' => 'A label can\'t be added and removed at once',
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Unrecognized date: \'${input}\'',
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Unrecognized time: \'${input}\'',
-			'errors.forbidden' => 'Only the administrator can do that',
+			'errors.forbidden' => 'You are not allowed to do this',
 			'errors.openQuestions' => 'The task has open questions: answer or withdraw them first',
 			'labels.title' => 'Labels',
 			'labels.empty' => 'This project has no labels yet',
@@ -1325,6 +1373,22 @@ extension on Translations {
 			'tasks.questionOpen' => 'waiting for an answer',
 			'tasks.questionAnswered' => 'answered',
 			'tasks.questionWithdrawn' => 'withdrawn',
+			'tasks.editComment' => 'Edit comment',
+			'tasks.edit' => 'Edit',
+			'tasks.save' => 'Save',
+			'tasks.cancel' => 'Cancel',
+			'tasks.commentEdited' => 'Comment edited',
+			'tasks.commentDeleted' => 'Comment deleted',
+			'tasks.commentChanged' => 'This comment changed elsewhere. Saving replaces it with your text',
+			'tasks.commentGone' => 'This comment was deleted elsewhere',
+			'tasks.commentGoneKeepsText' => 'This comment was deleted elsewhere. Your text is kept: close this and tap “Comment” to send it as a new one',
+			'tasks.deleteCommentTitle' => 'Delete this comment?',
+			'tasks.deleteCommentBody' => 'This can’t be undone.',
+			'tasks.deleteCommentReopens' => 'It answers a question: the question will be open again and the task goes back to needs input.',
+			'tasks.deleteCommentReopensQuestion' => 'It answers a question: the question will be open again.',
+			'tasks.deleteCommentChanged' => 'This comment changed elsewhere after you asked to delete it.',
+			'tasks.deleteCommentGone' => 'This comment was already deleted.',
+			'tasks.close' => 'Close',
 			'tasks.openQuestions' => 'Has open questions',
 			'tasks.handOver' => 'Hand over to the agents',
 			'tasks.takeBack' => 'Take back from the agents',

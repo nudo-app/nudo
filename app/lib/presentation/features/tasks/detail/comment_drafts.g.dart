@@ -50,7 +50,7 @@ final class CommentDraftsProvider
   }
 }
 
-String _$commentDraftsHash() => r'222b1407d0d2dab789a82a07dac0c344fcb7d152';
+String _$commentDraftsHash() => r'338644c26cfb967320e46aba8f5da5f7ae4efc6e';
 
 /// The comments being written, so that what was written outlives the sheet it was written
 /// in: a send may fail once the sheet or the page is closed. In memory only, and emptied
