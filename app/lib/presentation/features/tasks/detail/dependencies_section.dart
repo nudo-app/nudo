@@ -141,7 +141,7 @@ class _Entry extends ConsumerWidget {
                   Text(
                     other.title,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: done ? completedColor : null,
+                      color: done ? NudoColors.of(context).completed : null,
                     ),
                   ),
                   if (project != null)
@@ -152,7 +152,9 @@ class _Entry extends ConsumerWidget {
                         name: project.name,
                       ),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: done ? completedColor : theme.colorScheme.onSurfaceVariant,
+                        color: done
+                            ? NudoColors.of(context).completed
+                            : theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                 ],

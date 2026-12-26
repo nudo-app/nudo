@@ -8,14 +8,15 @@ import '../../support/app_harness.dart';
 import '../../support/fakes.dart';
 
 void main() {
-  Task task({bool blocked = false, String? stage, DateTime? completedAt}) => aTask(
-    't1',
-    project: 'inbox',
-    title: 'Buy milk',
-    due: const LocalDate(2026, 11, 28),
-    stage: stage,
-    completedAt: completedAt,
-  ).copyWith(blocked: blocked);
+  Task task({bool blocked = false, bool asks = false, String? stage, DateTime? completedAt}) =>
+      aTask(
+        't1',
+        project: 'inbox',
+        title: 'Buy milk',
+        due: const LocalDate(2026, 11, 28),
+        stage: stage,
+        completedAt: completedAt,
+      ).copyWith(blocked: blocked, comments: [if (asks) aComment('q1', question: true)]);
 
   /// The row of [shown] in the list, with the completed section open.
   Future<void> list(PatrolTester $, Task shown) async {
@@ -57,12 +58,14 @@ void main() {
     expect(waiting, findsNothing);
   });
 
-  patrolWidgetTest('the stage comes before the waiting mark', ($) async {
-    await list($, task(blocked: true, stage: 'ready'));
+  patrolWidgetTest('the waiting mark comes after the stage and the questions', ($) async {
+    await list($, task(blocked: true, asks: true, stage: 'ready'));
 
+    final questions = inMarks(find.byIcon(Icons.help_outline));
     expect(
       $.tester.getTopRight(inMarks(find.text('ready'))).dx,
-      lessThan($.tester.getTopLeft(inMarks(waiting)).dx),
+      lessThan($.tester.getTopLeft(questions).dx),
     );
+    expect($.tester.getTopRight(questions).dx, lessThan($.tester.getTopLeft(inMarks(waiting)).dx));
   });
 }

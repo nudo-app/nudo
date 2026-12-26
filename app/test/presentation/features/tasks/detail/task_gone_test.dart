@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/app.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
+import 'package:nudo/presentation/features/tasks/detail/comment_drafts.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
 
@@ -75,10 +76,11 @@ void main() {
     await $.pumpAndSettle();
   }
 
+  ProviderContainer container(PatrolTester $) =>
+      ProviderScope.containerOf($.tester.element(find.byType(NudoApp)));
+
   Future<void> reload(PatrolTester $) async {
-    await ProviderScope.containerOf($.tester.element(find.byType(NudoApp)))
-        .read(tasksSnapshotProvider.notifier)
-        .reloadTasks();
+    await container($).read(tasksSnapshotProvider.notifier).reloadTasks();
     await $.pumpAndSettle();
   }
 
@@ -135,6 +137,22 @@ void main() {
     expect($(const Key('dependency-search')), findsNothing);
     expect(find.byKey(title), findsNothing);
     expect($(gone), findsOneWidget);
+  });
+
+  patrolWidgetTest('the comment sheet closes too, and keeps what was written', ($) async {
+    final (harness, deleted) = setup();
+    await openTrip($, harness);
+    await $(const Key('comment-add')).scrollTo().tap();
+    await $.pumpAndSettle();
+    await $(const Key('comment-text')).enterText('Half a thought');
+
+    deleted.add('trip');
+    await reload($);
+
+    expect($(const Key('comment-text')), findsNothing);
+    expect(find.byKey(title), findsNothing);
+    expect($(gone), findsOneWidget);
+    expect(container($).read(commentDraftsProvider).values.single.text, 'Half a thought');
   });
 
   patrolWidgetTest('the choice of the sheet is kept when the section scrolls out', ($) async {
