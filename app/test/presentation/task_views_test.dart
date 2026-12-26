@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/view_settings.dart';
+import 'package:nudo/presentation/features/search/search_button.dart';
+import 'package:nudo/presentation/features/search/search_page.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
@@ -269,6 +271,14 @@ void main() {
 
     expect($(const Key('filter-bug')), findsOneWidget);
     expect($(const Key('filter-chore')).exists, isFalse);
+  });
+
+  patrolWidgetTest('Upcoming has the magnifying glass', ($) async {
+    await AppHarness(lastView: const UpcomingView()).pump($);
+
+    await $(SearchButton).tap();
+
+    expect($(SearchPage), findsOneWidget);
   });
 
   patrolWidgetTest('an empty Upcoming says so', ($) async {
