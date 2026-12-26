@@ -9,6 +9,7 @@ import 'package:nudo/presentation/features/tasks/complete/complete_action.dart';
 import 'package:nudo/presentation/features/tasks/labels/label_chip.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
+import 'package:nudo/presentation/widgets/reorderable_task_rows.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
 import 'package:nudo/presentation/widgets/task_marks.dart';
 import 'package:nudo_api/nudo_api.dart';
@@ -22,6 +23,7 @@ class TaskTree extends ConsumerWidget {
     this.keyPrefix = 'task', // i18n-ignore: part of a widget key
     this.meta,
     this.metaColor,
+    this.dragHandle,
   });
 
   final TaskRow row;
@@ -33,59 +35,62 @@ class TaskTree extends ConsumerWidget {
   final String? meta;
   final Color? metaColor;
 
+  /// Wraps the task, without its subtasks, when a long press on it drags the whole tree.
+  final DragHandle? dragHandle;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final task = row.task;
     final busy = ref.watch(pendingWritesProvider.select((pending) => pending.contains(task.id)));
     final done = task.completedAt != null;
+    final head = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Column(
+            children: [
+              SizedBox(height: _checkboxTop(theme)),
+              RoundCheckbox(
+                checked: done,
+                busy: busy,
+                onChanged: (_) => toggleTask(context, ref, task),
+              ),
+              // The trunk of the subtasks' tree starts under the checkbox.
+              if (row.subtasks.isNotEmpty) const _Trunk(width: RoundCheckbox.defaultSize),
+            ],
+          ),
+          const SizedBox(width: _titleGap),
+          Expanded(
+            child: InkWell(
+              key: Key('$keyPrefix-${task.id.value}'),
+              onTap: () => _open(context, task),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    task.title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: done ? NudoColors.of(context).completed : null,
+                    ),
+                  ),
+                  if (meta case final meta?)
+                    Text(meta, style: theme.textTheme.bodySmall?.copyWith(color: metaColor)),
+                  TaskMarks(task: task),
+                  TaskLabels(task: task, dimmed: done),
+                  // Room between the task and its first subtask, more under labels.
+                  if (row.subtasks.isNotEmpty) SizedBox(height: task.labels.isNotEmpty ? 12 : 6),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Column(
-                children: [
-                  SizedBox(height: _checkboxTop(theme)),
-                  RoundCheckbox(
-                    checked: done,
-                    busy: busy,
-                    onChanged: (_) => toggleTask(context, ref, task),
-                  ),
-                  // The trunk of the subtasks' tree starts under the checkbox.
-                  if (row.subtasks.isNotEmpty) const _Trunk(width: RoundCheckbox.defaultSize),
-                ],
-              ),
-              const SizedBox(width: _titleGap),
-              Expanded(
-                child: InkWell(
-                  key: Key('$keyPrefix-${task.id.value}'),
-                  onTap: () => _open(context, task),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        task.title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: done ? NudoColors.of(context).completed : null,
-                        ),
-                      ),
-                      if (meta case final meta?)
-                        Text(meta, style: theme.textTheme.bodySmall?.copyWith(color: metaColor)),
-                      TaskMarks(task: task),
-                      TaskLabels(task: task, dimmed: done),
-                      // Room between the task and its first subtask, more under labels.
-                      if (row.subtasks.isNotEmpty)
-                        SizedBox(height: task.labels.isNotEmpty ? 12 : 6),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        dragHandle?.call(head) ?? head,
         for (final (i, line) in row.subtasks.indexed)
           _SubtaskLine(
             key: ValueKey(line.task.id.value),

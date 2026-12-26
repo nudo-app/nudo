@@ -6,6 +6,7 @@ import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
 
 import '../../../../support/app_harness.dart';
+import '../../../../support/drag.dart';
 import '../../../../support/fakes.dart';
 
 void main() {
@@ -174,5 +175,121 @@ void main() {
     verify(() => harness.api.complete(const TaskId('s1'), any())).called(1);
     verify(() => harness.api.tasks(any())).called(greaterThanOrEqualTo(1));
     expect($('Completed'), findsOneWidget);
+  });
+  group('dragging a subtask', () {
+    final one = aTask('o1', project: 'inbox', title: 'One', parent: 'parent');
+    final grandchild = aTask('g', project: 'inbox', title: 'Grandchild', parent: 'o1');
+    final two = aTask('o2', project: 'inbox', title: 'Two', parent: 'parent');
+    final done = aTask(
+      'd1',
+      project: 'inbox',
+      title: 'Done one',
+      parent: 'parent',
+      completedAt: DateTime.utc(2026, 11, 28, 7),
+    );
+    final alsoDone = aTask(
+      'd2',
+      project: 'inbox',
+      title: 'Done two',
+      parent: 'parent',
+      completedAt: DateTime.utc(2026, 11, 28, 6),
+    );
+    const titles = ['One', 'Grandchild', 'Two'];
+
+    /// The server's subtree of `parent`, which [subtree] holds.
+    AppHarness tree(List<Task> subtree) {
+      registerFallbackValue(const ReorderRequest());
+      final harness = setup();
+      when(() => harness.api.tasks(any())).thenAnswer((call) async {
+        final filter = call.positionalArguments.single as TaskFilter;
+        return filter.parentId == null ? [parent] : [...subtree];
+      });
+      when(() => harness.api.reorder(any(), any())).thenAnswer((_) async => one);
+      return harness;
+    }
+
+    patrolWidgetTest('moves it with what hangs from it, among its siblings', ($) async {
+      final subtree = [one, grandchild, two, done, alsoDone];
+      final harness = tree(subtree);
+      await open($, harness, 'Plan trip');
+      when(() => harness.api.reorder(any(), any())).thenAnswer((_) async {
+        subtree
+          ..remove(two)
+          ..insert(0, two);
+        return two;
+      });
+
+      await dragTask($, 'Two', 'One');
+
+      verify(
+        () => harness.api.reorder(const TaskId('o2'), const ReorderRequest(before: TaskId('o1'))),
+      ).called(1);
+      expect(paintedOrder($, titles), ['Two', 'One', 'Grandchild']);
+    });
+
+    patrolWidgetTest('leaves the completed ones where they are', ($) async {
+      final harness = tree([one, two, done, alsoDone]);
+      await open($, harness, 'Plan trip');
+
+      await dragTask($, 'Done one', 'Done two');
+      await dragTask($, 'Done two', 'One');
+
+      verifyNever(() => harness.api.reorder(any(), any()));
+    });
+
+    patrolWidgetTest('scrolls the page when held at an edge', ($) async {
+      final harness = tree([
+        for (var i = 0; i < 30; i++)
+          aTask('o$i', project: 'inbox', title: 'Step $i', parent: 'parent'),
+      ]);
+      await open($, harness, 'Plan trip');
+      final page = $.tester.state<ScrollableState>(
+        find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first,
+      );
+      await $.scrollUntilVisible(finder: $('Step 1'), view: find.byType(CustomScrollView));
+      await $.pumpAndSettle();
+      final before = page.position.pixels;
+
+      final gesture = await $.tester.startGesture($.tester.getCenter(find.text('Step 1')));
+      await $.pump(const Duration(seconds: 1));
+      await gesture.moveTo(
+        $.tester.getBottomLeft(find.byType(CustomScrollView)) + const Offset(100, 0),
+      );
+      for (var frame = 0; frame < 20; frame++) {
+        await $.pump(const Duration(milliseconds: 50));
+      }
+      expect(page.position.pixels, greaterThan(before));
+
+      await gesture.up();
+      await $.pumpAndSettle();
+      verify(() => harness.api.reorder(const TaskId('o1'), any())).called(1);
+    });
+
+    patrolWidgetTest('also moves with the accessibility action, with no drag', ($) async {
+      final harness = tree([one, two]);
+      await open($, harness, 'Plan trip');
+
+      $.tester.widget<SliverReorderableList>(find.byType(SliverReorderableList)).onReorderItem!(
+        0,
+        1,
+      );
+      await $.pumpAndSettle();
+
+      verify(
+        () => harness.api.reorder(const TaskId('o1'), const ReorderRequest(after: TaskId('o2'))),
+      ).called(1);
+    });
+
+    patrolWidgetTest('that fails to save puts it back and says why', ($) async {
+      final harness = tree([one, two]);
+      when(() => harness.api.reorder(any(), any()))
+          .thenAnswer((_) async => throw apiFailure(NudoApiExceptionKind.unreachable));
+      await open($, harness, 'Plan trip');
+
+      await dragTask($, 'One', 'Two');
+
+      expect(paintedOrder($, ['One', 'Two']), ['One', 'Two']);
+      expect($(SnackBar), findsOneWidget);
+    });
   });
 }

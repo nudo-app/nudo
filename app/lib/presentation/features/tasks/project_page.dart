@@ -101,6 +101,8 @@ class ProjectPage extends ConsumerWidget {
           data: data,
           today: today,
           empty: factory ? context.t.views.emptyFactory : context.t.views.emptyProject,
+          // The stages of the factory view are not an order.
+          reorderable: !factory,
         );
       },
     );
