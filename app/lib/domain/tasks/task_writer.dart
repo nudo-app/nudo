@@ -276,8 +276,11 @@ class TaskWriter extends _$TaskWriter {
     } finally {
       if (!answered || !pendingOnReload) ids.forEach(pending.end);
     }
-    await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
-    if (pendingOnReload) ids.forEach(pending.end);
+    try {
+      await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
+    } finally {
+      if (pendingOnReload) ids.forEach(pending.end);
+    }
     return result;
   }
 }
