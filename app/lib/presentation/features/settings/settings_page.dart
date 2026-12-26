@@ -11,10 +11,11 @@ import 'package:nudo/presentation/features/news/news_sheet.dart';
 import 'package:nudo/presentation/features/settings/choice_section.dart';
 import 'package:nudo/presentation/features/settings/comment_name_section.dart';
 import 'package:nudo/presentation/features/settings/server_section.dart';
+import 'package:nudo/presentation/features/settings/servers_section.dart';
 import 'package:nudo/presentation/features/settings/unpair_section.dart';
 
-/// The settings of this device: how it looks, how it signs, the server it is paired with and
-/// unpairing.
+/// The settings of this device: how it looks, how it signs, the server it is on, the others
+/// it is paired with and unpairing.
 @RoutePage()
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -37,6 +38,7 @@ class SettingsPage extends ConsumerWidget {
               CommentNameSection(),
               _NewsRow(),
               ServerSection(),
+              ServersSection(),
               UnpairSection(),
             ],
           ),

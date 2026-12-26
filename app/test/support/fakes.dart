@@ -15,12 +15,40 @@ class MockNudoClient extends Mock implements NudoClient {}
 
 class MockNudoApi extends Mock implements NudoApi {}
 
-/// A [StorageService] that keeps the pairing in memory.
+/// A [StorageService] that keeps the pairings in memory.
 class FakeStorage extends Fake implements StorageService {
-  FakeStorage([this.pairing, this.view]);
+  FakeStorage([Pairing? pairing, LastView? view]) {
+    this.pairing = pairing;
+    this.view = view;
+  }
 
-  Pairing? pairing;
-  LastView? view;
+  SavedPairings saved = const SavedPairings();
+
+  /// The active pairing. Setting one adds it; `null` removes the active one.
+  Pairing? get pairing => saved.active;
+  set pairing(Pairing? pairing) {
+    if (pairing != null) {
+      saved = saved.add(pairing);
+    } else if (saved.active case final active?) {
+      saved = saved.remove(active);
+    }
+  }
+
+  /// The last view of each server, by its address.
+  final views = <String, LastView>{};
+
+  /// The one of [aPairing]'s server, which is where a test without others is.
+  LastView? get view => views[aPairing.server];
+  set view(LastView? view) => _setView(aPairing.server, view);
+
+  void _setView(String server, LastView? view) {
+    if (view == null) {
+      views.remove(server);
+    } else {
+      views[server] = view;
+    }
+  }
+
   Object? failViewWith;
   ViewSettings settings = const ViewSettings();
   Object? failSettingsWith;
@@ -56,22 +84,29 @@ class FakeStorage extends Fake implements StorageService {
   }
 
   @override
-  Future<Pairing?> readPairing() async {
+  Future<SavedPairings> readPairings() async {
     if (failWith != null) throw failWith!;
-    return pairing;
+    return saved;
   }
 
   @override
-  Future<void> writePairing(Pairing pairing) async {
+  Future<SavedPairings> addPairing(Pairing pairing) async {
     if (failWith != null) throw failWith!;
     writes++;
-    this.pairing = pairing;
+    return saved = saved.add(pairing);
   }
 
   @override
-  Future<void> deletePairing() async {
+  Future<SavedPairings> activatePairing(Pairing pairing) async {
+    if (failWith != null) throw failWith!;
+    writes++;
+    return saved = saved.activate(pairing);
+  }
+
+  @override
+  Future<SavedPairings> removePairing(Pairing pairing) async {
     deletes++;
-    pairing = null;
+    return saved = saved.remove(pairing);
   }
 
   @override
@@ -86,15 +121,13 @@ class FakeStorage extends Fake implements StorageService {
   }
 
   @override
-  Future<LastView?> lastView() async {
+  Future<LastView?> lastView(String server) async {
     if (failViewWith != null) throw failViewWith!;
-    return view;
+    return views[server];
   }
 
   @override
-  Future<void> setLastView(LastView? view) async {
-    this.view = view;
-  }
+  Future<void> setLastView(String server, LastView? view) async => _setView(server, view);
 }
 
 const aPairing = Pairing(server: 'https://nudo.example', token: 'secret', device: 'phone');

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/app_news.dart';
 import 'package:nudo/domain/providers/app_news_provider.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/settings/section_title.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
@@ -88,6 +89,9 @@ class _NewsAtStartOpenerState extends ConsumerState<NewsAtStartOpener> {
     // If something else was opened meanwhile, they wait for the next run.
     if (releases.isEmpty || !mounted || !_lists.contains(context.router.topRoute.name)) return;
     await showNewsSheet(context, releases);
+    // Closed with the session, they were not read. The Home is still mounted by then, so it
+    // is the session that tells.
+    if (!mounted || ref.read(appStartupProvider).value?.pairing == null) return;
     await news.seen();
   }
 

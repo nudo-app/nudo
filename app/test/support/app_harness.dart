@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:mocktail/mocktail.dart';
-import 'package:nudo/app.dart';
+import 'package:nudo/app_root.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
@@ -62,7 +62,7 @@ class AppHarness {
   ];
 
   Widget app() => TranslationProvider(
-    child: ProviderScope(overrides: providerOverrides, child: const NudoApp()),
+    child: AppRoot(newContainer: () => ProviderContainer(overrides: providerOverrides)),
   );
 
   Future<void> pump(PatrolTester $) => $.pumpWidgetAndSettle(app());

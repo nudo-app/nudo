@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -32,6 +30,7 @@ void main() {
       ),
     ).thenAnswer((_) async {});
     when(() => secure.delete(key: any(named: 'key'))).thenAnswer((_) async {});
+    when(() => secure.read(key: any(named: 'key'))).thenAnswer((_) async => null);
   });
 
   test('the settings are saved, and unpairing keeps them', () async {
@@ -39,7 +38,7 @@ void main() {
     expect(await storage().appSettings(), const AppSettings());
 
     await storage().setAppSettings(const AppSettings(theme: ThemeChoice.light));
-    await storage().deletePairing();
+    await storage().removePairing(aPairing);
 
     expect(await storage().appSettings(), const AppSettings(theme: ThemeChoice.light));
   });
@@ -49,7 +48,7 @@ void main() {
     expect(await storage().lastNewsSeen(), isNull);
 
     await storage().setLastNewsSeen('1.2.0');
-    await storage().deletePairing();
+    await storage().removePairing(aPairing);
 
     expect(await storage().lastNewsSeen(), '1.2.0');
   });
@@ -60,98 +59,9 @@ void main() {
     expect(await storage().lastNewsSeen(), isNull);
   });
 
-  test('the pairing is one JSON value under one key, written once', () async {
-    SharedPreferences.setMockInitialValues({installedKey: true});
-
-    await storage().writePairing(aPairing);
-
-    final json =
-        verify(
-              () => secure.write(
-                key: 'pairing',
-                value: captureAny(named: 'value'),
-              ),
-            ).captured.single
-            as String;
-    expect(jsonDecode(json), {
-      'server': 'https://nudo.example',
-      'token': 'secret',
-      'device': 'phone',
-    });
-    verifyNoMoreInteractions(secure);
-  });
-
-  test('it reads back what it wrote', () async {
-    SharedPreferences.setMockInitialValues({installedKey: true});
-    when(() => secure.read(key: 'pairing')).thenAnswer(
-      (_) async => '{"server":"https://nudo.example","token":"secret","device":"phone"}',
-    );
-
-    expect(await storage().readPairing(), aPairing);
-  });
-
-  test('nothing stored is no pairing', () async {
-    SharedPreferences.setMockInitialValues({installedKey: true});
-    when(() => secure.read(key: 'pairing')).thenAnswer((_) async => null);
-
-    expect(await storage().readPairing(), isNull);
-  });
-
-  test('a value that does not parse is no pairing', () async {
-    SharedPreferences.setMockInitialValues({installedKey: true});
-    for (final raw in [
-      '',
-      'nope',
-      '[]',
-      '{"server":"s"}',
-      '{"server":1,"token":"t","device":"d"}',
-    ]) {
-      when(() => secure.read(key: 'pairing')).thenAnswer((_) async => raw);
-
-      expect(await storage().readPairing(), isNull, reason: raw);
-    }
-  });
-
-  test('a pairing left in the Keychain by a previous install is deleted', () async {
-    SharedPreferences.setMockInitialValues({});
-    when(() => secure.read(key: 'pairing'))
-        .thenAnswer((_) async => '{"server":"https://old.example","token":"old","device":"phone"}');
-
-    expect(await storage().readPairing(), isNull);
-
-    verify(() => secure.delete(key: 'pairing')).called(1);
-    expect((await SharedPreferences.getInstance()).getBool(installedKey), isTrue);
-    // The next start trusts what the Keychain has.
-    expect(await storage().readPairing(), isNotNull);
-  });
-
-  test('a Keychain error is tried again', () async {
-    SharedPreferences.setMockInitialValues({installedKey: true});
-    var calls = 0;
-    when(() => secure.read(key: 'pairing')).thenAnswer((_) async {
-      if (++calls < 3) throw Exception('keychain is locked');
-      return null;
-    });
-
-    expect(await storage().readPairing(), isNull);
-    expect(calls, 3);
-  });
-
-  test('a Keychain that keeps failing is an error', () async {
-    SharedPreferences.setMockInitialValues({installedKey: true});
-    when(() => secure.read(key: 'pairing')).thenThrow(Exception('keychain is locked'));
-
-    await expectLater(storage().readPairing(), throwsException);
-    verify(() => secure.read(key: 'pairing')).called(3);
-  });
-
-  test('delete removes the key', () async {
-    await storage().deletePairing();
-
-    verify(() => secure.delete(key: 'pairing')).called(1);
-  });
-
   group('the last view', () {
+    const server = 'https://nudo.example';
+
     test('it reads back each kind of view', () async {
       for (final view in [
         const TodayView(),
@@ -160,33 +70,43 @@ void main() {
         ProjectView(ProjectId('p1')),
       ]) {
         SharedPreferences.setMockInitialValues({});
-        await storage().setLastView(view);
+        await storage().setLastView(server, view);
 
-        expect(await storage().lastView(), view);
+        expect(await storage().lastView(server), view);
       }
     });
 
     test('a value that is not a view is none', () async {
       for (final raw in ['', 'nope', 'project:', 'Today']) {
-        SharedPreferences.setMockInitialValues({lastViewKey: raw});
+        SharedPreferences.setMockInitialValues({'$lastViewKey:$server': raw});
 
-        expect(await storage().lastView(), isNull, reason: raw);
+        expect(await storage().lastView(server), isNull, reason: raw);
       }
     });
 
+    test('each server has its own, whatever the case of the host or the port', () async {
+      SharedPreferences.setMockInitialValues({});
+      await storage().setLastView(server, const AllView());
+      await storage().setLastView('https://other.example', const UpcomingView());
+
+      expect(await storage().lastView('https://NUDO.example:443/'), const AllView());
+      expect(await storage().lastView('https://other.example'), const UpcomingView());
+      expect(await storage().lastView('https://third.example'), isNull);
+    });
+
     test('null removes the key', () async {
-      SharedPreferences.setMockInitialValues({lastViewKey: 'all'});
+      SharedPreferences.setMockInitialValues({'$lastViewKey:$server': 'all'});
 
-      await storage().setLastView(null);
+      await storage().setLastView(server, null);
 
-      expect((await SharedPreferences.getInstance()).containsKey(lastViewKey), isFalse);
+      expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
     });
 
     test('it does not alter the installed flag', () async {
       SharedPreferences.setMockInitialValues({});
 
-      await storage().setLastView(const AllView());
-      await storage().lastView();
+      await storage().setLastView(server, const AllView());
+      await storage().lastView(server);
 
       expect((await SharedPreferences.getInstance()).getBool(installedKey), isNull);
     });

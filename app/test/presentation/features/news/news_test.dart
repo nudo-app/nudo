@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
+import 'package:nudo/domain/pairing.dart';
+import 'package:nudo/app.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nudo/domain/app_news.dart';
 import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/domain/providers/app_news_provider.dart';
@@ -14,6 +18,7 @@ import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:patrol_finders/patrol_finders.dart';
 
 import '../../../support/app_harness.dart';
+import '../../../support/fakes.dart';
 
 /// The notes are keys without a text, which show themselves, and one of the real ones.
 const _releases = [
@@ -79,6 +84,22 @@ void main() {
     final app = _app(seen: '1.1.0')..storage.pairing = null;
 
     await app.pump($);
+
+    expect($(PairPage), findsOneWidget);
+    expect($(NewsSheet), findsNothing);
+    expect(app.storage.newsSeen, '1.1.0');
+  });
+
+  patrolWidgetTest('a session lost with the sheet open leaves the news unseen', ($) async {
+    final app = _app(seen: '1.1.0');
+    await app.pump($);
+    expect($(NewsSheet), findsOneWidget);
+
+    final container = ProviderScope.containerOf($.tester.element(find.byType(NudoApp)));
+    await container
+        .read(appStartupProvider.notifier)
+        .lose(SessionLoss.revoked, token: aPairing.token);
+    await $.pumpAndSettle();
 
     expect($(PairPage), findsOneWidget);
     expect($(NewsSheet), findsNothing);

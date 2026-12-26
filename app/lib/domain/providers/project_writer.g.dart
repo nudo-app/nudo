@@ -40,7 +40,7 @@ final class ProjectWriterProvider extends $NotifierProvider<ProjectWriter, void>
   }
 }
 
-String _$projectWriterHash() => r'6a8aff9739aaa354bcdf0685f1d5f544e113d8da';
+String _$projectWriterHash() => r'4aa9ef758dff3af130176612988b1bb5d5b6205c';
 
 /// The writes on a project. A failure is thrown for the page to word.
 
@@ -112,7 +112,7 @@ final class StageEditsProvider extends $NotifierProvider<StageEdits, List<StageD
   }
 }
 
-String _$stageEditsHash() => r'fd26d3e6688018cf8b9639a0195008311f34202b';
+String _$stageEditsHash() => r'e836ea00a94cb00407b2debc8d77c50aad60257b';
 
 /// The edits of the stages of a project, one at a time: each sends the list whole, so it
 /// is computed from the stages the server has just before. The state is the list shown

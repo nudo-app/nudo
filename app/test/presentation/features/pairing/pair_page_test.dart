@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:nudo/app.dart';
+import 'package:nudo/app_root.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
@@ -107,7 +107,7 @@ void main() {
 
   Future<void> pumpApp(PatrolTester $, ProviderContainer container) => $.pumpWidgetAndSettle(
     TranslationProvider(
-      child: UncontrolledProviderScope(container: container, child: const NudoApp()),
+      child: AppRoot(container: container, newContainer: newContainer),
     ),
   );
 

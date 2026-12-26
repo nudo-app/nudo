@@ -1,9 +1,10 @@
 import 'package:nudo/domain/providers/highlights_provider.dart';
 import 'package:nudo/domain/providers/live_sync.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
+import 'package:nudo/domain/providers/run_answer.dart';
+import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/view_settings_provider.dart';
 import 'package:nudo/domain/result_unknown.dart';
-import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
 import 'package:nudo/domain/tasks/undo.dart';
 import 'package:nudo/services/error_wire.dart';
@@ -288,21 +289,21 @@ class TaskWriter extends _$TaskWriter {
   }
 
   /// The inbox, where a task goes when the view has no project of its own.
-  Future<ProjectId> inbox() async {
+  Future<ProjectId> inbox() => answerWhileMounted(ref, () async {
     final snapshot = ref.read(tasksSnapshotProvider).value;
     for (final project in snapshot?.projects ?? const <ProjectSummary>[]) {
       if (project.kind == ProjectKind.inbox) return project.id;
     }
     return (await ref.read(nudoClientProvider).api.inbox()).id;
-  }
+  });
 
   /// Unfolds [parent], so that a task moved under it can be seen, as the TUI does.
-  Future<void> _unfold(TaskId parent) async {
+  Future<void> _unfold(TaskId parent) => answerWhileMounted(ref, () async {
     // What is stored has to be read before it can be changed. Neither of the two fails when
     // the preferences do: the write is already on the server.
     await ref.read(viewSettingsControllerProvider.future);
     await ref.read(viewSettingsControllerProvider.notifier).unfold(parent);
-  }
+  });
 
   /// Whether the live stream is open. Asking does not open it.
   bool _isListening() =>
@@ -324,7 +325,7 @@ class TaskWriter extends _$TaskWriter {
     bool Function()? changed,
     Set<TaskId> Function()? written,
     bool pendingOnReload = false,
-  }) async {
+  }) => answerWhileMounted(ref, () async {
     final pending = ref.read(pendingWritesProvider.notifier);
     ids.forEach(pending.begin);
     // A write that ends with nothing listening comes back, when the stream resumes, as an
@@ -362,5 +363,5 @@ class TaskWriter extends _$TaskWriter {
       if (pendingOnReload) ids.forEach(pending.end);
     }
     return result;
-  }
+  });
 }

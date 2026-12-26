@@ -1,5 +1,6 @@
 {
   "title": "Pair this device",
+  "saved": "Or go back to a server you have paired:",
   "intro": "Create a pairing code on your computer with `nudo device add`, or use the invitation you were given.",
   "tabScan": "Scan",
   "tabManual": "By hand",

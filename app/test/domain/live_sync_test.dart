@@ -541,9 +541,9 @@ void main() {
       expect(kept.read(nudoClientProvider), same(first));
       expect(made, 1);
 
+      // Pairing again is of the providers of the next run.
       await kept.read(appStartupProvider.notifier).unpair();
-      await kept.read(appStartupProvider.notifier).pair(aPairing);
-      expect(kept.read(nudoClientProvider), isNot(same(first)));
+      expect(() => kept.read(nudoClientProvider), throwsA(anything));
     });
   });
 }

@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudo/app.dart';
 import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/i18n/strings.g.dart';
-import 'package:nudo/main.dart';
+import 'package:nudo/app_root.dart';
 import 'package:nudo/presentation/features/settings/settings_page.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo_api/nudo_api.dart';
