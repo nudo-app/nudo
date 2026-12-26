@@ -128,6 +128,8 @@ String? _controlCharacter(Translations t, String message) {
     ControlField.comment => e.controlCharacterComment(char: char),
     ControlField.author => e.controlCharacterAuthor(char: char),
     ControlField.deviceName => e.controlCharacterDeviceName(char: char),
+    ControlField.stageName => e.controlCharacterStageName(char: char),
+    ControlField.userName => e.controlCharacterUserName(char: char),
   };
 }
 

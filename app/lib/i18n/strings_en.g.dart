@@ -185,6 +185,12 @@ class Translations$errors$en {
 	/// en: 'A device name can't contain control characters (found {char})'
 	String controlCharacterDeviceName({required Object char}) => 'A device name can\'t contain control characters (found ${char})';
 
+	/// en: 'A stage name can't contain control characters (found {char})'
+	String controlCharacterStageName({required Object char}) => 'A stage name can\'t contain control characters (found ${char})';
+
+	/// en: 'A user name can't contain control characters (found {char})'
+	String controlCharacterUserName({required Object char}) => 'A user name can\'t contain control characters (found ${char})';
+
 	late final Translations$errors$reason$en reason = Translations$errors$reason$en.internal(_root);
 
 	/// en: 'Only the administrator can do that'
@@ -837,6 +843,8 @@ extension on Translations {
 			'errors.controlCharacterComment' => ({required Object char}) => 'A comment can\'t contain control characters other than line breaks and tabs (found ${char})',
 			'errors.controlCharacterAuthor' => ({required Object char}) => 'A comment author can\'t contain control characters (found ${char})',
 			'errors.controlCharacterDeviceName' => ({required Object char}) => 'A device name can\'t contain control characters (found ${char})',
+			'errors.controlCharacterStageName' => ({required Object char}) => 'A stage name can\'t contain control characters (found ${char})',
+			'errors.controlCharacterUserName' => ({required Object char}) => 'A user name can\'t contain control characters (found ${char})',
 			'errors.reason.idTooShort' => ({required Object id, required Object min}) => 'ID \'${id}\' is too short: use at least ${min} characters',
 			'errors.reason.invalidId' => ({required Object id}) => 'Invalid ID: \'${id}\'',
 			'errors.reason.titleEmpty' => 'A task needs a title',

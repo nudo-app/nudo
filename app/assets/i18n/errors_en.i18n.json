@@ -34,6 +34,8 @@
   "controlCharacterComment": "A comment can't contain control characters other than line breaks and tabs (found {char})",
   "controlCharacterAuthor": "A comment author can't contain control characters (found {char})",
   "controlCharacterDeviceName": "A device name can't contain control characters (found {char})",
+  "controlCharacterStageName": "A stage name can't contain control characters (found {char})",
+  "controlCharacterUserName": "A user name can't contain control characters (found {char})",
   "reason": {
     "idTooShort": "ID '{id}' is too short: use at least {min} characters",
     "invalidId": "Invalid ID: '{id}'",

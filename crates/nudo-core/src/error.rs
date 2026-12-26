@@ -421,10 +421,11 @@ pub enum TextField {
     Author,
     DeviceName,
     StageName,
+    UserName,
 }
 
 impl TextField {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Title,
         Self::Notes,
         Self::ProjectName,
@@ -433,6 +434,7 @@ impl TextField {
         Self::Author,
         Self::DeviceName,
         Self::StageName,
+        Self::UserName,
     ];
 
     /// The rule this text breaks, which starts the error's English message. Clients find
@@ -451,6 +453,7 @@ impl TextField {
             Self::Author => "a comment author can't contain control characters",
             Self::DeviceName => "a device name can't contain control characters",
             Self::StageName => "a stage name can't contain control characters",
+            Self::UserName => "a user name can't contain control characters",
         }
     }
 }

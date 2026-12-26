@@ -362,6 +362,7 @@ fn localize(
                     fl!("error-control-character-device-name", char = found)
                 }
                 TextField::StageName => fl!("error-control-character-stage-name", char = found),
+                TextField::UserName => fl!("error-control-character-user-name", char = found),
             })
         }
         _ => None,
@@ -816,6 +817,14 @@ mod tests {
             Core::ControlCharacter {
                 field: TextField::DeviceName,
                 found: '\u{7}',
+            },
+            Core::ControlCharacter {
+                field: TextField::StageName,
+                found: '\u{7}',
+            },
+            Core::ControlCharacter {
+                field: TextField::UserName,
+                found: '\u{202e}',
             },
         ];
         for core in cases {
