@@ -145,6 +145,19 @@ void main() {
     expect(_sent(harness), const UpdateLabel(color: '#12abef'));
   });
 
+  patrolWidgetTest('a color takes one # and six hexadecimal digits, no more', ($) async {
+    await _pumpLabels($);
+
+    await $(_row).tap();
+    await $(_color).tap();
+    for (final typed in ['##12abef', '#12abef#', '12#abef', '#12abef0']) {
+      await $(_hex).enterText(typed);
+      expect($.tester.widget<FilledButton>(_use).onPressed, isNull, reason: typed);
+    }
+    await $(_hex).enterText('12abef');
+    expect($.tester.widget<FilledButton>(_use).onPressed, isNotNull);
+  });
+
   patrolWidgetTest('a color that is not a swatch is marked as the current one', ($) async {
     await _pumpLabels($, labels: [_label(color: '#123456')]);
 

@@ -6,6 +6,9 @@ import 'package:nudo/presentation/features/tasks/labels/label_chip.dart';
 /// What the hexadecimal field takes.
 final _hexInput = RegExp('[#0-9a-fA-F]'); // i18n-ignore: a pattern, not text
 
+/// A color as it can be typed: one optional `#` and six hexadecimal digits.
+final _hexColor = RegExp(r'^#?([0-9a-fA-F]{6})$'); // i18n-ignore: a pattern, not text
+
 /// Opens a sheet to choose a color among [swatches], as `#rrggbb`, with [current] marked even
 /// if it is not one of them. With [hex], any other can be typed. Null if it was dismissed.
 Future<String?> showColorSheet(
@@ -70,8 +73,8 @@ class _ColorSheetState extends State<_ColorSheet> {
 
   /// The color typed, as the server takes it; null while it is not six hexadecimal digits.
   String? get _typed {
-    final digits = _hex.text.trim().replaceFirst('#', '').toLowerCase();
-    return parseLabelColor(digits) == null ? null : '#$digits';
+    final digits = _hexColor.firstMatch(_hex.text.trim())?.group(1);
+    return digits == null ? null : '#${digits.toLowerCase()}';
   }
 
   void _useTyped() {
