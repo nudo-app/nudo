@@ -111,5 +111,9 @@
     "needsInput": "Necesita respuesta otra vez: tiene preguntas abiertas",
     "completed": "Una tarea completada no se puede abrir a los agentes",
     "inStage": "Su etapa es «{stage}»: solo se puede alternar una tarea sin etapa o en una etapa «necesita respuesta», «abierta» o «lista»"
-  }
+  },
+  "foldSubtasks": "Plegar subtareas",
+  "unfoldSubtasks": "Desplegar subtareas",
+  "shortId": "ID {id}",
+  "idCopied": "Copiado"
 }

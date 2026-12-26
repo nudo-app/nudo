@@ -979,4 +979,279 @@ void main() {
       });
     }
   });
+
+  group('folding subtasks', () {
+    const fold = Key('fold-a');
+
+    List<Task> family() => [
+      aTask('a', title: 'Parent', due: today),
+      aTask('b', title: 'Child', parent: 'a'),
+      aTask('c', title: 'Grandchild', parent: 'b'),
+      aTask('d', title: 'Other', due: today),
+    ];
+
+    AppHarness project([List<Task>? tasks]) {
+      registerFallbackValue(const TaskId('x'));
+      registerFallbackValue(const ReorderRequest());
+      final all = tasks ?? family();
+      final harness = AppHarness(
+        projects: [
+          aProject('inbox', kind: ProjectKind.inbox),
+          aProject('p1'),
+        ],
+        lastView: ProjectView(ProjectId('p1')),
+        tasks: all,
+      );
+      when(() => harness.api.reorder(any(), any())).thenAnswer((_) async => all.first);
+      return harness;
+    }
+
+    patrolWidgetTest('the button folds without opening, and only tasks with them have it', (
+      $,
+    ) async {
+      final harness = project();
+      await harness.pump($);
+      expect(find.byKey(const Key('fold-d')), findsNothing);
+      expect(find.byKey(const Key('fold-c')), findsNothing);
+      expect(find.bySemanticsLabel('Fold subtasks'), findsNWidgets(2));
+      expect($.tester.getSize(find.byKey(fold)), const Size(48, 48));
+
+      await $(fold).tap();
+
+      expect($('Child').exists, isFalse);
+      expect($('Grandchild').exists, isFalse);
+      expect($(const Key('task-title')).exists, isFalse);
+      expect(find.bySemanticsLabel('Unfold subtasks'), findsOneWidget);
+      expect(harness.storage.settings.folded, {const TaskId('a')});
+
+      await $(fold).tap();
+
+      expect($('Grandchild'), findsOneWidget);
+      expect(harness.storage.settings.folded, isEmpty);
+    });
+
+    patrolWidgetTest('a subtask folds too, and stays folded under a folded task', ($) async {
+      final harness = project();
+      await harness.pump($);
+
+      await $(const Key('fold-b')).tap();
+      expect($('Child'), findsOneWidget);
+      expect($('Grandchild').exists, isFalse);
+
+      await $(fold).tap();
+      await $(fold).tap();
+
+      expect($('Child'), findsOneWidget);
+      expect($('Grandchild').exists, isFalse);
+    });
+
+    patrolWidgetTest('is kept in another view and on reopening, not in the detail', ($) async {
+      final harness = project();
+      harness.storage.settings = const ViewSettings(folded: {TaskId('a')});
+      when(() => harness.api.task(any())).thenAnswer((_) async => family().first);
+      await harness.pump($);
+      expect($('Child').exists, isFalse);
+
+      await $('Parent').tap();
+      await $.pumpAndSettle();
+
+      expect($('Child'), findsOneWidget);
+      expect(find.byKey(const Key('fold-b')), findsNothing);
+
+      await $.tester.pageBack();
+      await $.pumpAndSettle();
+      await $.tester.pageBack();
+      await $.pumpAndSettle();
+      await $(const Key('list-today')).tap();
+
+      expect($('Parent'), findsOneWidget);
+      expect($('Child').exists, isFalse);
+    });
+
+    patrolWidgetTest('does not hide a subtask that the label filter shows on its own', ($) async {
+      final harness = project([
+        aTask('a', title: 'Parent', due: today),
+        aTask('b', title: 'Child', parent: 'a', due: today, labels: [aLabel('bug')]),
+      ]);
+      harness.storage.settings = const ViewSettings(folded: {TaskId('a')});
+      await harness.pump($);
+      expect($('Child').exists, isFalse);
+
+      await $(const Key('view-options')).tap();
+      await $(const Key('filter-bug')).tap();
+      await $.tester.tapAt(const Offset(10, 10));
+      await $.pumpAndSettle();
+
+      expect($('Parent').exists, isFalse);
+      expect($('Child'), findsOneWidget);
+      expect(find.byKey(fold), findsNothing);
+      expect(harness.storage.settings.folded, {const TaskId('a')});
+    });
+
+    patrolWidgetTest('works in the factory view, with the subtasks of the same stage', ($) async {
+      const stages = [StageDef(id: 'ready', color: '#112233')];
+      final harness = AppHarness(
+        projects: [
+          aProject('inbox', kind: ProjectKind.inbox),
+          aProject('p1', stages: stages),
+        ],
+        tasks: [
+          aTask('a', title: 'Parent', stage: 'ready'),
+          aTask('b', title: 'Child', parent: 'a', stage: 'ready'),
+        ],
+        lastView: ProjectView(ProjectId('p1')),
+      );
+      harness.storage.settings = const ViewSettings(factory: true);
+      await harness.pump($);
+
+      await $(fold).tap();
+
+      expect($('Parent'), findsOneWidget);
+      expect($('Child').exists, isFalse);
+    });
+
+    patrolWidgetTest('a long press on the button drags the folded tree', ($) async {
+      final harness = project();
+      harness.storage.settings = const ViewSettings(folded: {TaskId('a')});
+      await harness.pump($);
+
+      final from = $.tester.getCenter(find.byKey(fold));
+      final to = $.tester.getCenter(find.text('Other'));
+      final gesture = await $.tester.startGesture(from);
+      await $.pump(const Duration(milliseconds: 600));
+      for (var step = 1; step <= 10; step++) {
+        await gesture.moveTo(Offset.lerp(from, Offset(from.dx, to.dy + 20), step / 10)!);
+        await $.pump(const Duration(milliseconds: 100));
+      }
+      await gesture.up();
+      await $.pumpAndSettle();
+
+      verify(() => harness.api.reorder(const TaskId('a'), const ReorderRequest(after: TaskId('d'))))
+          .called(1);
+      // The long press did not fold or unfold.
+      expect(harness.storage.settings.folded, {const TaskId('a')});
+    });
+
+    patrolWidgetTest('during a save folds, and the list can still be dragged', ($) async {
+      final harness = project();
+      final answer = Completer<Task>();
+      when(() => harness.api.reorder(any(), any())).thenAnswer((_) => answer.future);
+      await harness.pump($);
+
+      await dragTask($, 'Parent', 'Other');
+      await $(fold).tap();
+      expect($('Child').exists, isFalse);
+      answer.complete(family().first);
+      await $.pumpAndSettle();
+      await dragTask($, 'Parent', 'Other');
+
+      verify(() => harness.api.reorder(any(), any())).called(2);
+    });
+
+    patrolWidgetTest('folds while a dropped row lands, and the row still moves', ($) async {
+      final harness = project();
+      await harness.pump($);
+
+      final gesture = await dragTask($, 'Other', 'Parent', drop: false);
+      await gesture.up();
+      await $.pump(const Duration(milliseconds: 50));
+      await $.tester.tap(find.byKey(fold), pointer: 7);
+      await $.pumpAndSettle();
+
+      expect($('Child').exists, isFalse);
+      verify(
+        () => harness.api.reorder(const TaskId('d'), const ReorderRequest(before: TaskId('a'))),
+      ).called(1);
+    });
+
+    patrolWidgetTest('of a subtask line during a drag folds, and the drag goes on', ($) async {
+      final harness = project();
+      await harness.pump($);
+
+      final gesture = await dragTask($, 'Other', 'Parent', drop: false);
+      await $.tester.tap(find.byKey(const Key('fold-b')), pointer: 7);
+      await $.pump();
+      await gesture.up();
+      await $.pumpAndSettle();
+
+      expect($('Grandchild').exists, isFalse);
+      verify(
+        () => harness.api.reorder(const TaskId('d'), const ReorderRequest(before: TaskId('a'))),
+      ).called(1);
+    });
+
+    patrolWidgetTest('with a second finger while another row is dragged folds, and lets go', (
+      $,
+    ) async {
+      final harness = project();
+      await harness.pump($);
+
+      final gesture = await dragTask($, 'Other', 'Parent', drop: false);
+      await $.tester.tap(find.byKey(fold), pointer: 7);
+      await gesture.up();
+      await $.pumpAndSettle();
+
+      expect($('Child').exists, isFalse);
+      verifyNever(() => harness.api.reorder(any(), any()));
+      await dragTask($, 'Other', 'Parent');
+      verify(() => harness.api.reorder(any(), any())).called(1);
+    });
+  });
+
+  group('the fold button of a tall row', () {
+    final long = List.filled(12, 'a long title').join(' ');
+
+    for (final (name, id) in [('a task', 'a'), ('a subtask', 'b')]) {
+      patrolWidgetTest('of $name is a square on the first line, and below it opens', ($) async {
+        final tasks = [
+          aTask('a', title: id == 'a' ? long : 'Parent', due: today, labels: [aLabel('bug')]),
+          aTask('b', title: id == 'b' ? long : 'Child', parent: 'a', labels: [aLabel('bug')]),
+          aTask('c', title: 'Grandchild', parent: 'b'),
+        ];
+        final harness = AppHarness(tasks: tasks);
+        when(() => harness.api.task(any()))
+            .thenAnswer((_) async => tasks.firstWhere((task) => task.id.value == id));
+        registerFallbackValue(const TaskId('x'));
+        await harness.pump($);
+        final button = $.tester.getRect(find.byKey(Key('fold-$id')));
+        final row = $.tester.getRect(find.byKey(Key('task-$id')));
+        expect(button.size, const Size(48, 48));
+        expect(button.topRight, row.topRight);
+        expect(row.height, greaterThan(90));
+
+        await $.tester.tapAt(Offset(button.center.dx, button.bottom + 20));
+        await $.pumpAndSettle();
+
+        expect($(const Key('task-title')), findsOneWidget);
+        expect(harness.storage.settings.folded, isEmpty);
+      });
+    }
+  });
+
+  group('the short ids', () {
+    final task = aTask('a', title: 'Parent', due: today).copyWith(shortId: 'k3x9qd');
+    final child = aTask('b', title: 'Child', parent: 'a').copyWith(shortId: 'm7w2ht');
+
+    patrolWidgetTest('are hidden until the View sheet shows them, also in the detail', ($) async {
+      final harness = AppHarness(tasks: [task, child]);
+      when(() => harness.api.task(any())).thenAnswer((_) async => task);
+      await harness.pump($);
+      expect(find.text('Parent'), findsOneWidget);
+      expect(find.textContaining('k3x9qd'), findsNothing);
+
+      await $(const Key('view-options')).tap();
+      await $(const Key('show-ids')).tap();
+      await $.tester.tapAt(const Offset(10, 10));
+      await $.pumpAndSettle();
+
+      expect(harness.storage.settings.showIds, isTrue);
+      expect(find.text('k3x9qd Parent'), findsOneWidget);
+      expect(find.text('m7w2ht Child'), findsOneWidget);
+
+      await $(const Key('task-a')).tap();
+      await $.pumpAndSettle();
+
+      expect(find.text('m7w2ht Child'), findsOneWidget);
+    });
+  });
 }

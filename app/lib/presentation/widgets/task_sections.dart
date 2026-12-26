@@ -374,6 +374,7 @@ class _TaskTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       child: TaskTree(
         row: row,
+        folds: true,
         dragHandle: dragHandle,
         meta: meta.isEmpty ? null : meta.join(' · '),
         metaColor: late

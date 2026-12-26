@@ -77,7 +77,7 @@ class AppStartup extends _$AppStartup {
   }
 
   /// Leaves the app unpaired as [session] and deletes what was stored of the server: the
-  /// pairing and the last view. The settings of the device stay.
+  /// pairing, the last view and what is folded. The other settings of the device stay.
   Future<void> _forget(AppSession session) async {
     state = AsyncData(session);
     final storage = ref.read(storageServiceProvider);
@@ -91,5 +91,8 @@ class AppStartup extends _$AppStartup {
     } on Object {
       // Pairing clears it too.
     }
+    // Neither fails when the preferences do.
+    await ref.read(viewSettingsControllerProvider.future);
+    await ref.read(viewSettingsControllerProvider.notifier).unfoldAll();
   }
 }

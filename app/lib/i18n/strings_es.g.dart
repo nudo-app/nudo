@@ -373,6 +373,10 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get takeBack => 'Retirar de los agentes';
 	@override late final _Translations$tasks$stageNames$es stageNames = _Translations$tasks$stageNames$es._(_root);
 	@override late final _Translations$tasks$handover$es handover = _Translations$tasks$handover$es._(_root);
+	@override String get foldSubtasks => 'Plegar subtareas';
+	@override String get unfoldSubtasks => 'Desplegar subtareas';
+	@override String shortId({required Object id}) => 'ID ${id}';
+	@override String get idCopied => 'Copiado';
 }
 
 // Path: users
@@ -435,6 +439,7 @@ class _Translations$views$es extends Translations$views$en {
 	@override String get emptyLabels => 'No hay tareas con estas etiquetas';
 	@override String removeLabel({required Object name}) => 'Dejar de filtrar por ${name}';
 	@override late final _Translations$views$search$es search = _Translations$views$search$es._(_root);
+	@override String get showIds => 'Mostrar ids';
 }
 
 // Path: errors.reason
@@ -776,6 +781,10 @@ extension on TranslationsEs {
 			'tasks.handover.needsInput' => 'Necesita respuesta otra vez: tiene preguntas abiertas',
 			'tasks.handover.completed' => 'Una tarea completada no se puede abrir a los agentes',
 			'tasks.handover.inStage' => ({required Object stage}) => 'Su etapa es «${stage}»: solo se puede alternar una tarea sin etapa o en una etapa «necesita respuesta», «abierta» o «lista»',
+			'tasks.foldSubtasks' => 'Plegar subtareas',
+			'tasks.unfoldSubtasks' => 'Desplegar subtareas',
+			'tasks.shortId' => ({required Object id}) => 'ID ${id}',
+			'tasks.idCopied' => 'Copiado',
 			'users.invite' => 'Invitar a alguien',
 			'users.title' => 'Invitar a alguien',
 			'users.nameLabel' => 'Nombre',
@@ -825,6 +834,7 @@ extension on TranslationsEs {
 			'views.search.clear' => 'Borrar',
 			'views.search.noMatches' => 'Sin resultados',
 			'views.search.completed' => 'Completadas',
+			'views.showIds' => 'Mostrar ids',
 			_ => null,
 		};
 	}

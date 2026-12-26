@@ -1,7 +1,11 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/providers/view_settings_provider.dart';
 import 'package:nudo/domain/task_tree.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
@@ -24,6 +28,7 @@ class TaskTree extends ConsumerWidget {
     this.meta,
     this.metaColor,
     this.dragHandle,
+    this.folds = false,
   });
 
   final TaskRow row;
@@ -38,12 +43,23 @@ class TaskTree extends ConsumerWidget {
   /// Wraps the task, without its subtasks, when a long press on it drags the whole tree.
   final DragHandle? dragHandle;
 
+  /// Whether the subtasks can be folded: in the lists, not in the detail of a task.
+  final bool folds;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final task = row.task;
     final busy = ref.watch(pendingWritesProvider.select((pending) => pending.contains(task.id)));
     final done = task.completedAt != null;
+    final (folded, showIds) = ref.watch(
+      viewSettingsControllerProvider.select(
+        (settings) => (settings.value?.folded, settings.value?.showIds ?? false),
+      ),
+    );
+    final hidden = folds ? folded ?? const <TaskId>{} : const <TaskId>{};
+    final lines = visibleSubtasks(row, hidden);
+    final titleStyle = theme.textTheme.titleMedium!;
     final head = IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -57,20 +73,28 @@ class TaskTree extends ConsumerWidget {
                 onChanged: (_) => toggleTask(context, ref, task),
               ),
               // The trunk of the subtasks' tree starts under the checkbox.
-              if (row.subtasks.isNotEmpty) const _Trunk(width: RoundCheckbox.defaultSize),
+              if (lines.isNotEmpty) const _Trunk(width: RoundCheckbox.defaultSize),
             ],
           ),
           const SizedBox(width: _titleGap),
           Expanded(
-            child: InkWell(
-              key: Key('$keyPrefix-${task.id.value}'),
+            child: _Openable(
+              tapKey: Key('$keyPrefix-${task.id.value}'),
               onTap: () => _open(context, task),
+              fold: folds && row.subtasks.isNotEmpty
+                  ? _FoldButton(
+                      task: task,
+                      folded: hidden.contains(task.id),
+                      lineCentre: titleStyle.fontSize! * (titleStyle.height ?? 1.2) / 2,
+                    )
+                  : null,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    task.title,
-                    style: theme.textTheme.titleMedium?.copyWith(
+                  _Title(
+                    task: task,
+                    showId: showIds,
+                    style: titleStyle.copyWith(
                       color: done ? NudoColors.of(context).completed : null,
                     ),
                   ),
@@ -79,7 +103,7 @@ class TaskTree extends ConsumerWidget {
                   TaskMarks(task: task),
                   TaskLabels(task: task, dimmed: done),
                   // Room between the task and its first subtask, more under labels.
-                  if (row.subtasks.isNotEmpty) SizedBox(height: task.labels.isNotEmpty ? 12 : 6),
+                  if (lines.isNotEmpty) SizedBox(height: task.labels.isNotEmpty ? 12 : 6),
                 ],
               ),
             ),
@@ -91,14 +115,138 @@ class TaskTree extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         dragHandle?.call(head) ?? head,
-        for (final (i, line) in row.subtasks.indexed)
+        for (final (i, line) in lines.indexed)
           _SubtaskLine(
             key: ValueKey(line.task.id.value),
             line: line,
-            hasSubtasks: i + 1 < row.subtasks.length && row.subtasks[i + 1].depth > line.depth,
+            hasSubtasks: i + 1 < lines.length && lines[i + 1].depth > line.depth,
             keyPrefix: keyPrefix,
+            showId: showIds,
+            // Folded or not, as long as the row has lines under this one.
+            fold: folds && _hasChildren(row, line) ? hidden.contains(line.task.id) : null,
           ),
       ],
+    );
+  }
+}
+
+/// Whether [line] has lines of [row] under it, shown or not.
+bool _hasChildren(TaskRow row, SubtaskRow line) {
+  final next = row.subtasks.indexOf(line) + 1;
+  return next < row.subtasks.length && row.subtasks[next].depth > line.depth;
+}
+
+/// A title, after the short id of the task when [showId].
+class _Title extends StatelessWidget {
+  const _Title({required this.task, required this.showId, required this.style});
+
+  final Task task;
+  final bool showId;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!showId) return Text(task.title, style: style);
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '${task.shortId} ',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          TextSpan(text: task.title),
+        ],
+      ),
+      style: style,
+    );
+  }
+}
+
+/// [child], which opens a task when tapped, with [fold] over its end at the first line. The
+/// button takes only its own square: below it, a tap still opens the task.
+class _Openable extends StatelessWidget {
+  const _Openable({
+    required this.tapKey,
+    required this.onTap,
+    required this.fold,
+    required this.child,
+  });
+
+  final Key tapKey;
+  final VoidCallback onTap;
+  final Widget? fold;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = fold;
+    final open = InkWell(
+      key: tapKey,
+      onTap: onTap,
+      child: button == null
+          ? child
+          : Padding(
+              padding: const EdgeInsets.only(right: _FoldButton.size),
+              child: child,
+            ),
+    );
+    if (button == null) return open;
+    // Neither is positioned, so the row is never lower than the button.
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        open,
+        Align(alignment: Alignment.topRight, child: button),
+      ],
+    );
+  }
+}
+
+/// Folds or unfolds the subtasks of [task], at the end of its first line. It has no tooltip,
+/// whose long press would take the one that drags the row.
+class _FoldButton extends ConsumerWidget {
+  const _FoldButton({required this.task, required this.folded, required this.lineCentre});
+
+  final Task task;
+  final bool folded;
+
+  /// How far down the middle of the first line is.
+  final double lineCentre;
+
+  static const double size = 48;
+  static const double _icon = 20;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.t.tasks;
+    return Semantics(
+      container: true,
+      button: true,
+      label: folded ? t.unfoldSubtasks : t.foldSubtasks,
+      child: InkResponse(
+        key: Key('fold-${task.id.value}'),
+        radius: size / 2,
+        onTap: () =>
+            unawaited(ref.read(viewSettingsControllerProvider.notifier).toggleFolded(task.id)),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Align(
+            alignment: Alignment.topRight,
+            child: Padding(
+              padding: EdgeInsets.only(top: math.max(0, lineCentre - _icon / 2)),
+              child: Icon(
+                folded ? Icons.expand_more : Icons.expand_less,
+                size: _icon,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -139,6 +287,8 @@ class _SubtaskLine extends ConsumerWidget {
     required this.line,
     required this.hasSubtasks,
     required this.keyPrefix,
+    required this.showId,
+    this.fold,
   });
 
   final SubtaskRow line;
@@ -148,6 +298,11 @@ class _SubtaskLine extends ConsumerWidget {
 
   final String keyPrefix;
 
+  final bool showId;
+
+  /// Whether this line is folded; `null` when it cannot be.
+  final bool? fold;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -155,9 +310,11 @@ class _SubtaskLine extends ConsumerWidget {
     final busy = ref.watch(pendingWritesProvider.select((pending) => pending.contains(task.id)));
     final done = task.completedAt != null;
     final colors = NudoColors.of(context);
-    final title = Text(
-      task.title,
-      style: theme.textTheme.bodyMedium?.copyWith(color: done ? colors.completed : colors.subtask),
+    final titleStyle = theme.textTheme.bodyMedium!;
+    final title = _Title(
+      task: task,
+      showId: showId,
+      style: titleStyle.copyWith(color: done ? colors.completed : colors.subtask),
     );
     return IntrinsicHeight(
       child: Row(
@@ -183,9 +340,18 @@ class _SubtaskLine extends ConsumerWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: InkWell(
-              key: Key('$keyPrefix-${task.id.value}'),
+            child: _Openable(
+              tapKey: Key('$keyPrefix-${task.id.value}'),
               onTap: () => _open(context, task),
+              fold: switch (fold) {
+                final folded? => _FoldButton(
+                  task: task,
+                  folded: folded,
+                  lineCentre:
+                      _subtaskPadding + titleStyle.fontSize! * (titleStyle.height ?? 1.2) / 2,
+                ),
+                null => null,
+              },
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: _subtaskPadding),
                 child: Column(

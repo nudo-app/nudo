@@ -98,6 +98,14 @@ class ViewOptionsSheet extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
             ],
+            SwitchListTile(
+              key: const Key('show-ids'),
+              value: settings.showIds,
+              title: Text(t.views.showIds),
+              onChanged: (value) =>
+                  unawaited(ref.read(viewSettingsControllerProvider.notifier).showIds(value)),
+            ),
+            const SizedBox(height: 12),
             heading(t.views.labelsHeading),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),

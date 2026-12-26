@@ -1,3 +1,4 @@
+import 'package:nudo/domain/providers/view_settings_provider.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
@@ -47,8 +48,11 @@ class TaskWriter extends _$TaskWriter {
   /// Applies [patch] to the task [id]. The patch carries only what changes; the server
   /// leaves every other field as it is, so the last writer of a field wins, unless the patch
   /// sets a condition (`ifNotesHash`). Returns the task as the server left it.
-  Future<Task> edit(TaskId id, TaskPatch patch) =>
-      _write(id, (api) => api.editTask(id.value, patch));
+  Future<Task> edit(TaskId id, TaskPatch patch) async {
+    final task = await _write(id, (api) => api.editTask(id.value, patch));
+    if (patch.parentId case SetValue(:final value)) await _unfold(value);
+    return task;
+  }
 
   /// Places the task [id] right after or right before one of its siblings.
   Future<void> reorder(TaskId id, ReorderRequest request) =>
@@ -132,6 +136,7 @@ class TaskWriter extends _$TaskWriter {
           id,
           TaskPatch(parentId: parent == null ? const Patch.clear() : Patch.set(parent)),
         );
+        if (parent != null) await _unfold(parent);
       case UndoDue(:final id, :final date, :final time):
         await patch(
           id,
@@ -175,6 +180,14 @@ class TaskWriter extends _$TaskWriter {
       if (project.kind == ProjectKind.inbox) return project.id;
     }
     return (await ref.read(nudoClientProvider).api.inbox()).id;
+  }
+
+  /// Unfolds [parent], so that a task moved under it can be seen, as the TUI does.
+  Future<void> _unfold(TaskId parent) async {
+    // What is stored has to be read before it can be changed. Neither of the two fails when
+    // the preferences do: the write is already on the server.
+    await ref.read(viewSettingsControllerProvider.future);
+    await ref.read(viewSettingsControllerProvider.notifier).unfold(parent);
   }
 
   /// Runs [request] for the task [id]: marks it pending, and reloads when the request

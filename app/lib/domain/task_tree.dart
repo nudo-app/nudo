@@ -134,3 +134,17 @@ TaskRow taskRow(Task task, Map<TaskId, List<Task>> children, LocalDate today) {
   add(task, const []);
   return TaskRow(task, lines);
 }
+
+/// The subtasks of [row] that are drawn with [folded] tasks: not what hangs from a folded one.
+List<SubtaskRow> visibleSubtasks(TaskRow row, Set<TaskId> folded) {
+  if (folded.contains(row.task.id)) return const [];
+  final lines = <SubtaskRow>[];
+  // The depth of the folded line whose subtree is being skipped.
+  int? skip;
+  for (final line in row.subtasks) {
+    if (skip != null && line.depth > skip) continue;
+    skip = folded.contains(line.task.id) ? line.depth : null;
+    lines.add(line);
+  }
+  return lines;
+}
