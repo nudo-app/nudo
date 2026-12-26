@@ -9,6 +9,7 @@ import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
 import 'package:nudo/presentation/widgets/add_button.dart';
+import 'package:nudo/presentation/features/tasks/detail/comments_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/delete_action.dart';
 import 'package:nudo/presentation/features/tasks/detail/labels_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_drafts.dart';
@@ -113,6 +114,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           DueSection(task: value),
           NotesSection(task: value, deleting: _deleting),
           SubtasksSection(task: value),
+          CommentsSection(task: value),
         ],
       );
     } else if (task.hasError && !isTaskGone(task.error!)) {

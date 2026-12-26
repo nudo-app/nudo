@@ -258,6 +258,20 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	);
 	@override String get hiddenOverdue => 'alguna vencida';
 	@override String get hiddenWaiting => 'alguna esperando respuesta';
+	@override String get comments => 'Comentarios';
+	@override String get comment => 'Comentar';
+	@override String get reply => 'Responder';
+	@override String replyTo({required Object author}) => 'Responder a ${author}';
+	@override String replyingTo({required Object author}) => 'en respuesta a ${author}';
+	@override String get commentHint => 'Escribe un comentario';
+	@override String get send => 'Enviar';
+	@override String get commentAdded => 'Comentario añadido';
+	@override String get commentAddedOpen => 'Respuesta enviada: no quedan preguntas, la tarea vuelve a abierta';
+	@override String get commentAddedReady => 'Comentario añadido. La tarea está lista: encárgasela de nuevo a los agentes para que vuelva a abierta';
+	@override String get questionOpen => 'espera respuesta';
+	@override String get questionAnswered => 'respondida';
+	@override String get questionWithdrawn => 'retirada';
+	@override String get openQuestions => 'Tiene preguntas abiertas';
 	@override String get handOver => 'Pasar a los agentes';
 	@override String get takeBack => 'Retirar de los agentes';
 	@override late final _Translations$tasks$stageNames$es stageNames = _Translations$tasks$stageNames$es._(_root);
@@ -543,6 +557,20 @@ extension on TranslationsEs {
 			'tasks.hiddenBelow' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} subtarea abierta más por debajo', other: '${n} subtareas abiertas más por debajo', ), 
 			'tasks.hiddenOverdue' => 'alguna vencida',
 			'tasks.hiddenWaiting' => 'alguna esperando respuesta',
+			'tasks.comments' => 'Comentarios',
+			'tasks.comment' => 'Comentar',
+			'tasks.reply' => 'Responder',
+			'tasks.replyTo' => ({required Object author}) => 'Responder a ${author}',
+			'tasks.replyingTo' => ({required Object author}) => 'en respuesta a ${author}',
+			'tasks.commentHint' => 'Escribe un comentario',
+			'tasks.send' => 'Enviar',
+			'tasks.commentAdded' => 'Comentario añadido',
+			'tasks.commentAddedOpen' => 'Respuesta enviada: no quedan preguntas, la tarea vuelve a abierta',
+			'tasks.commentAddedReady' => 'Comentario añadido. La tarea está lista: encárgasela de nuevo a los agentes para que vuelva a abierta',
+			'tasks.questionOpen' => 'espera respuesta',
+			'tasks.questionAnswered' => 'respondida',
+			'tasks.questionWithdrawn' => 'retirada',
+			'tasks.openQuestions' => 'Tiene preguntas abiertas',
 			'tasks.handOver' => 'Pasar a los agentes',
 			'tasks.takeBack' => 'Retirar de los agentes',
 			'tasks.stageNames.open' => 'abierta',

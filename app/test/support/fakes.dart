@@ -175,3 +175,25 @@ ProjectInvitation anInvitation(String project, {String from = 'Ana', List<String
       invitedBy: from,
       invitedAt: _epoch,
     );
+
+/// A comment of the task `t1`; [id] and [replyTo] are short names that become ids.
+Comment aComment(
+  String id, {
+  String? body,
+  String author = 'Ana',
+  String? replyTo,
+  List<String> options = const [],
+  bool question = false,
+  DateTime? withdrawnAt,
+}) => Comment(
+  id: CommentId(id),
+  shortId: id,
+  taskId: const TaskId('t1'),
+  bodyMd: body ?? 'Comment $id',
+  author: author,
+  createdAt: _epoch,
+  kind: question || options.isNotEmpty ? CommentKind.question : CommentKind.note,
+  options: options,
+  replyTo: replyTo == null ? null : CommentId(replyTo),
+  withdrawnAt: withdrawnAt,
+);
