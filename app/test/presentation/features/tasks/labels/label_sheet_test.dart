@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -201,5 +203,228 @@ void main() {
 
     // É and é are different names, so this one is a new label.
     expect($(const Key('label-create')), findsOneWidget);
+  });
+
+  group('several tasks', () {
+    const due = LocalDate(2026, 11, 28);
+
+    /// Today's tasks: `t1` with `bug` and `urgent`, `t2` with `urgent`, `t3` with none and
+    /// `x` in another project. Edits change [tasks], but those that [failing] refuses.
+    ({AppHarness harness, List<Task> tasks, List<(String, TaskPatch)> sent}) several({
+      Object? Function(String id, TaskPatch patch)? failing,
+      Future<void>? held,
+    }) {
+      registerFallbackValue(const TaskPatch());
+      final tasks = [
+        aTask('t1', project: 'inbox', due: due, labels: [label('bug'), label('urgent')]),
+        aTask('t2', project: 'inbox', due: due, labels: [label('urgent')]),
+        aTask('t3', project: 'inbox', due: due),
+        aTask('x', project: 'p2', due: due),
+      ];
+      final sent = <(String, TaskPatch)>[];
+      final harness = AppHarness(
+        projects: [
+          aProject('inbox', kind: ProjectKind.inbox),
+          aProject('p2'),
+        ],
+      );
+      when(() => harness.api.tasks(any())).thenAnswer((_) async => [...tasks]);
+      when(() => harness.api.labels(any()))
+          .thenAnswer((_) async => [summary('docs', 1), summary('bug', 1), summary('urgent', 4)]);
+      when(() => harness.api.editTask(any(), any())).thenAnswer((invocation) async {
+        final id = invocation.positionalArguments[0] as String;
+        final patch = invocation.positionalArguments[1] as TaskPatch;
+        sent.add((id, patch));
+        await held;
+        if (failing?.call(id, patch) case final error?) throw error;
+        final at = tasks.indexWhere((task) => task.id.value == id);
+        final task = tasks[at];
+        return tasks[at] = task.copyWith(
+          labels: [
+            for (final has in task.labels)
+              if (!patch.removeLabels.contains(has.name)) has,
+            for (final name in patch.addLabels)
+              if (!task.labels.any((has) => has.name == name)) label(name),
+          ],
+        );
+      });
+      return (harness: harness, tasks: tasks, sent: sent);
+    }
+
+    Future<void> open(PatrolTester $, AppHarness harness, List<String> ids) async {
+      await harness.pump($);
+      await $(const Key('select')).tap();
+      for (final id in ids) {
+        await $(Key('task-$id')).tap();
+      }
+      await $(const Key('selection-labels')).tap();
+    }
+
+    Future<void> close(PatrolTester $) async {
+      await $.tester.binding.handlePopRoute();
+      await $.pumpAndSettle();
+    }
+
+    bool dashed(String name) => find
+        .descendant(of: find.byKey(Key('label-$name')), matching: find.byIcon(Icons.remove))
+        .evaluate()
+        .isNotEmpty;
+
+    Map<String, List<String>> labelsOf(List<Task> tasks) => {
+      for (final task in tasks) task.id.value: [for (final l in task.labels) l.name]..sort(),
+    };
+
+    patrolWidgetTest('a label that only some have shows a dash and says so', ($) async {
+      final semantics = $.tester.ensureSemantics();
+      final (:harness, tasks: _, :sent) = several();
+      await open($, harness, ['t1', 't2']);
+
+      expect(checked($, 'urgent'), isTrue);
+      expect(dashed('bug'), isTrue);
+      expect(checked($, 'bug'), isFalse);
+      expect(
+        $.tester.getSemantics(find.byKey(const Key('label-bug'))),
+        matchesSemantics(
+          label: 'bug',
+          hint: 'on some of them',
+          hasCheckedState: true,
+          isCheckStateMixed: true,
+          isButton: false,
+          isFocusable: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+        ),
+      );
+      await close($);
+      expect(sent, isEmpty);
+      expect($('Undo').exists, isFalse);
+      expect($('2 selected'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    patrolWidgetTest('a partial label goes to all, then off all; undo is the net', ($) async {
+      final (:harness, :tasks, :sent) = several();
+      final before = labelsOf(tasks);
+      await open($, harness, ['t1', 't2', 't3']);
+
+      await $(const Key('label-bug')).tap();
+      expect([for (final (id, _) in sent) id], ['t2', 't3']);
+      expect(checked($, 'bug'), isTrue);
+      sent.clear();
+      await $(const Key('label-bug')).tap();
+      expect([for (final (id, _) in sent) id], ['t1', 't2', 't3']);
+      await close($);
+
+      expect($('Labels changed'), findsOneWidget);
+      expect($(const Key('selection-labels')).exists, isFalse);
+      sent.clear();
+      await $('Undo').tap();
+      // Only the task that had it gets it back.
+      expect([for (final (id, _) in sent) id], ['t1']);
+      expect(labelsOf(tasks), before);
+    });
+
+    patrolWidgetTest('going back to how it was leaves no notice and the mode on', ($) async {
+      final (:harness, tasks: _, :sent) = several();
+      await open($, harness, ['t1', 't2']);
+
+      await $(const Key('label-docs')).tap();
+      await $(const Key('label-docs')).tap();
+      await close($);
+
+      expect(sent, hasLength(4));
+      expect($('Labels changed').exists, isFalse);
+      expect($('2 selected'), findsOneWidget);
+    });
+
+    patrolWidgetTest('a partial failure shows in the sheet and in the notice', ($) async {
+      var fail = true;
+      final (:harness, :tasks, :sent) = several(
+        failing: (id, _) =>
+            fail && id == 't2' ? apiFailure(NudoApiExceptionKind.unreachable) : null,
+      );
+      final before = labelsOf(tasks);
+      await open($, harness, ['t1', 't2', 't3']);
+
+      await $(const Key('label-docs')).tap();
+      expect($(const Key('label-failure')).text, startsWith('1 of 3: '));
+      expect(dashed('docs'), isTrue);
+      await close($);
+
+      expect($(RegExp('^1 of 3: ')), findsOneWidget);
+      expect($('3 selected'), findsOneWidget);
+      fail = false;
+      sent.clear();
+      await $('Undo').tap();
+      expect([for (final (id, _) in sent) id], ['t1']);
+      expect(labelsOf(tasks), before);
+    });
+
+    patrolWidgetTest('a label deleted meanwhile does not keep the rest from undoing', ($) async {
+      var deleted = false;
+      final (:harness, :tasks, sent: _) = several(
+        failing: (_, patch) => deleted && patch.removeLabels.contains('docs')
+            ? apiFailure(
+                NudoApiExceptionKind.notFound,
+                body: const ErrorBody(
+                  code: 'not_found',
+                  error: 'not found',
+                  entity: 'label',
+                  reference: 'docs',
+                ),
+              )
+            : null,
+      );
+      await open($, harness, ['t2', 't3']);
+      await $(const Key('label-docs')).tap();
+      await $(const Key('label-bug')).tap();
+      await close($);
+
+      deleted = true;
+      await $('Undo').tap();
+
+      expect($("Undone, except: Label not found: 'docs'"), findsOneWidget);
+      expect($('Undo').exists, isFalse);
+      expect(tasks[1].labels.map((l) => l.name), isNot(contains('bug')));
+      expect(tasks[2].labels.map((l) => l.name), isNot(contains('bug')));
+    });
+
+    patrolWidgetTest('closing the sheet with a write under way waits for it', ($) async {
+      final held = Completer<void>();
+      final (:harness, tasks: _, :sent) = several(held: held.future);
+      await open($, harness, ['t2', 't3']);
+      await $(const Key('label-docs')).tap(settlePolicy: SettlePolicy.noSettle);
+
+      await $.tester.binding.handlePopRoute();
+      await $.pump(const Duration(seconds: 1));
+      expect($('Labels changed').exists, isFalse);
+      held.complete();
+      await $.pumpAndSettle();
+
+      expect(sent, hasLength(2));
+      expect($('Labels changed'), findsOneWidget);
+    });
+
+    patrolWidgetTest('a task deleted while the sheet is open is not written', ($) async {
+      final (:harness, :tasks, :sent) = several();
+      await open($, harness, ['t2', 't3']);
+
+      tasks.removeWhere((task) => task.id.value == 't3');
+      harness.events.add(const LiveChanged());
+      // Past the debounce of the reloads.
+      await $.pump(const Duration(seconds: 1));
+      await $.pumpAndSettle();
+      await $(const Key('label-docs')).tap();
+
+      expect([for (final (id, _) in sent) id], ['t2']);
+    });
+
+    patrolWidgetTest('tasks of several projects have no labels to share', ($) async {
+      final (:harness, tasks: _, sent: _) = several();
+      await open($, harness, ['t1', 'x']);
+
+      expect($('Labels belong to a project: select tasks of only one'), findsOneWidget);
+      expect($(const Key('label-search')).exists, isFalse);
+    });
   });
 }

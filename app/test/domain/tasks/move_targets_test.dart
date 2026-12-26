@@ -114,4 +114,64 @@ void main() {
     expect(Under(task).patch, TaskPatch(parentId: Patch.set(task.id)));
     expect(ToProject(aProject('p2')).patch, const TaskPatch(projectId: ProjectId('p2')));
   });
+
+  group('several at once', () {
+    List<String> common(List<Task> tasks, List<String> moved) => commonMoveTargets(
+      TasksData(projects: projects, tasks: tasks),
+      [for (final id in moved) tasks.singleWhere((task) => task.id.value == id)],
+    ).map(describe).toList();
+
+    test('first-level tasks of one project go under another task or to another project', () {
+      final tasks = [aTask('a'), aTask('a1', parent: 'a'), aTask('b'), aTask('c')];
+
+      expect(common(tasks, ['a', 'b']), ['c', 'project p3', 'project p2']);
+    });
+
+    test('subtasks of one parent lose it, or go under another task of their project', () {
+      final tasks = [aTask('p'), aTask('a', parent: 'p'), aTask('b', parent: 'p'), aTask('c')];
+
+      expect(common(tasks, ['a', 'b']), ['top', 'c']);
+    });
+
+    test('a parent that only some have is offered', () {
+      final tasks = [aTask('p'), aTask('a', parent: 'p'), aTask('q'), aTask('b', parent: 'q')];
+
+      expect(common(tasks, ['a', 'b']), ['top', 'p', 'q']);
+    });
+
+    test('a mix of levels has neither no parent nor projects', () {
+      final tasks = [aTask('p'), aTask('a', parent: 'p'), aTask('b'), aTask('c')];
+
+      expect(common(tasks, ['a', 'b']), ['p', 'c']);
+    });
+
+    test('a mix of projects offers every project and no task', () {
+      final tasks = [aTask('a'), aTask('b', project: 'p2'), aTask('c')];
+
+      expect(common(tasks, ['a', 'b']), ['project p1', 'project p3', 'project p2']);
+    });
+
+    test('a mix of projects and levels leaves nowhere, unless all are subtasks', () {
+      final tasks = [
+        aTask('p'),
+        aTask('a', parent: 'p'),
+        aTask('q', project: 'p2'),
+        aTask('b', project: 'p2', parent: 'q'),
+      ];
+
+      expect(common(tasks, ['a', 'q']), isEmpty);
+      expect(common(tasks, ['a', 'b']), ['top']);
+      expect(common(tasks, []), isEmpty);
+    });
+
+    test('a task is at a target that would not change it', () {
+      final top = aTask('a');
+      final sub = aTask('b', parent: 'a');
+
+      expect([isAt(top, const TopLevel()), isAt(sub, const TopLevel())], [true, false]);
+      expect([isAt(top, Under(top)), isAt(sub, Under(top))], [false, true]);
+      expect(isAt(top, ToProject(aProject('p1'))), isTrue);
+      expect(isAt(top, ToProject(aProject('p2'))), isFalse);
+    });
+  });
 }

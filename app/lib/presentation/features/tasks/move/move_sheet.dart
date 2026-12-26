@@ -13,21 +13,25 @@ import 'package:nudo_api/nudo_api.dart';
 Future<MoveTarget?> showMoveSheet(
   BuildContext context, {
   required List<MoveTarget> Function(TasksData data) targets,
+  String? empty,
 }) {
   return showModalBottomSheet<MoveTarget>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (context) => MoveSheet(targets: targets),
+    builder: (context) => MoveSheet(targets: targets, empty: empty),
   );
 }
 
 /// The destinations of a move: no parent, tasks and projects, in that order. Typing filters
 /// them as the pickers of the TUI do, the best match first within each of the three groups.
 class MoveSheet extends ConsumerStatefulWidget {
-  const MoveSheet({super.key, required this.targets});
+  const MoveSheet({super.key, required this.targets, this.empty});
 
   final List<MoveTarget> Function(TasksData data) targets;
+
+  /// What it says when there is nowhere to move to, when not the one of a single task.
+  final String? empty;
 
   @override
   ConsumerState<MoveSheet> createState() => _MoveSheetState();
@@ -98,7 +102,9 @@ class _MoveSheetState extends ConsumerState<MoveSheet> {
       return Padding(
         padding: const EdgeInsets.all(24),
         // Without a filter, the destinations went away while the sheet was open.
-        child: Text(query.isEmpty ? t.tasks.nowhereToMove : t.views.search.noMatches),
+        child: Text(
+          query.isEmpty ? widget.empty ?? t.tasks.nowhereToMove : t.views.search.noMatches,
+        ),
       );
     }
     return ListView.builder(

@@ -127,7 +127,17 @@
     "merged": "fusionado",
     "deleted": "eliminado"
   },
+  "formerPlaceGone": "El sitio donde estaba ya no existe",
   "selection": {
+    "move": "Mover",
+    "moved": {
+      "one": "{n} tarea movida",
+      "other": "{n} tareas movidas"
+    },
+    "nowhereToMove": "No hay ningún sitio al que moverlas",
+    "labelsOfOneProject": "Las etiquetas son de cada proyecto: selecciona tareas de uno solo",
+    "onSome": "en algunas de ellas",
+    "undoneExcept": "Deshecho, salvo: {reason}",
     "select": "Seleccionar",
     "close": "Dejar de seleccionar",
     "count": {

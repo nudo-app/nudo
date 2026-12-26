@@ -24,6 +24,12 @@ final class PartialUndo implements Exception {
   final Object error;
 }
 
+/// Why a move could not be undone although the task is still there: the project or the parent
+/// it was moved out of no longer exists.
+class FormerPlaceGone implements Exception {
+  const FormerPlaceGone();
+}
+
 /// The single point through which the app writes tasks. Every write (add and complete today;
 /// edit and delete in the next tasks) is a method here, so that the offline outbox can
 /// replace the implementation and nothing else. A new write is a method that calls `_write`
@@ -128,30 +134,52 @@ class TaskWriter extends _$TaskWriter {
     return (done: done, error: null);
   }
 
+  /// [many] of edits: sends each task of [patches] its own, in that order, and unfolds the
+  /// parents that tasks were moved under.
+  Future<ManyWritten> editMany(Map<TaskId, TaskPatch> patches) async {
+    final written = await many([
+      ...patches.keys,
+    ], (api, id) => api.editTask(id.value, patches[id]!));
+    final parents = <TaskId>{};
+    for (final id in written.done.keys) {
+      if (patches[id]!.parentId case SetValue(:final value)) parents.add(value);
+    }
+    for (final parent in parents) {
+      await _unfold(parent);
+    }
+    return written;
+  }
+
   /// Reverts [undo], writing only the field it names. An [UndoMany] goes in the order in
-  /// which its changes were made and reloads once; repeating it does no harm. A task that no
-  /// longer exists is passed over, so that it does not keep the others from coming back, and
-  /// any other failure stops the rest. With more than one change, a failure is thrown as a
-  /// [PartialUndo].
+  /// which its changes were made and reloads once; repeating it does no harm. What no longer
+  /// exists is passed over (the task, the place a move left, which is a [FormerPlaceGone], or
+  /// a label), so that it does not keep the rest from coming back, and any other failure stops
+  /// the rest. With more than one change, a failure is thrown as a [PartialUndo].
   Future<void> undo(Undo undo) {
     final entries = _flatten(undo).toList();
     final several = entries.length > 1;
     var reverted = 0;
-    NudoApiException? gone;
+    Object? gone;
     return _writeAll(
       {for (final entry in entries) _taskOf(entry)},
       (api) async {
         for (final entry in entries) {
           try {
-            await _revert(api, entry);
+            gone = await _revert(api, entry, labelByLabel: several) ?? gone;
             reverted++;
           } on Object catch (error) {
-            if (!several) rethrow;
-            if (error is! NudoApiException ||
-                ErrorCode.parse(error.body?.code) != ErrorCode.notFound) {
-              throw PartialUndo(reverted, entries.length, error);
+            final notFound = _isNotFound(error);
+            final placeGone =
+                notFound &&
+                (entry is UndoMoved || entry is UndoReparented) &&
+                await _isThere(api, _taskOf(entry));
+            if (placeGone) gone = const FormerPlaceGone();
+            if (!several) {
+              if (placeGone) throw const FormerPlaceGone();
+              rethrow;
             }
-            gone = error;
+            if (!notFound) throw PartialUndo(reverted, entries.length, error);
+            if (!placeGone) gone = error;
           }
         }
         if (gone case final error?) throw PartialUndo(reverted, entries.length, error);
@@ -160,6 +188,9 @@ class TaskWriter extends _$TaskWriter {
       changed: () => reverted > 0 || gone != null,
     );
   }
+
+  static bool _isNotFound(Object error) =>
+      error is NudoApiException && ErrorCode.parse(error.body?.code) == ErrorCode.notFound;
 
   static Iterable<Undo> _flatten(Undo undo) =>
       undo is UndoMany ? undo.entries.expand(_flatten) : [undo];
@@ -174,7 +205,10 @@ class TaskWriter extends _$TaskWriter {
     UndoMany() => throw StateError('an UndoMany is flattened before'),
   };
 
-  Future<void> _revert(NudoApi api, Undo undo) async {
+  /// Reverts one change. With [labelByLabel], labels that fail because one of them no longer
+  /// exists are sent one by one: if any of them comes back, the change counts as reverted and
+  /// the failure is returned.
+  Future<Object?> _revert(NudoApi api, Undo undo, {required bool labelByLabel}) async {
     Future<void> patch(TaskId id, TaskPatch patch) => api.editTask(id.value, patch);
     switch (undo) {
       case UndoDone(:final id, :final completedAt?):
@@ -200,10 +234,29 @@ class TaskWriter extends _$TaskWriter {
           ),
         );
       case UndoLabels(:final id, :final add, :final remove):
-        await patch(id, TaskPatch(addLabels: add, removeLabels: remove));
+        try {
+          await patch(id, TaskPatch(addLabels: add, removeLabels: remove));
+        } on NudoApiException catch (error) {
+          if (!labelByLabel || !_isNotFound(error) || add.length + remove.length < 2) rethrow;
+          var back = 0;
+          for (final one in [
+            for (final name in add) TaskPatch(addLabels: [name]),
+            for (final name in remove) TaskPatch(removeLabels: [name]),
+          ]) {
+            try {
+              await patch(id, one);
+              back++;
+            } on NudoApiException catch (alone) {
+              if (!_isNotFound(alone)) rethrow;
+            }
+          }
+          if (back == 0) rethrow;
+          return error;
+        }
       case UndoMany():
         throw StateError('an UndoMany is flattened before');
     }
+    return null;
   }
 
   /// Restores the task [id]. The server refuses to restore a task that is not deleted: that

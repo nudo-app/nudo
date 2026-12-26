@@ -26,13 +26,17 @@ void showUndoNotice(
       final partial = error is PartialUndo ? error : null;
       final cause = partial?.error ?? error;
       final gone =
+          cause is FormerPlaceGone ||
           cause is NudoApiException && ErrorCode.parse(cause.body?.code) == ErrorCode.notFound;
-      final reason = errorMessage(t, cause);
+      final reason = cause is FormerPlaceGone ? t.tasks.formerPlaceGone : errorMessage(t, cause);
       showUndoNotice(
         messenger,
         t,
         partial == null
             ? reason
+            // All came back but for a part of some that no longer exists.
+            : partial.done == partial.total
+            ? t.tasks.selection.undoneExcept(reason: reason)
             : t.tasks.selection.undonePartly(
                 done: partial.done,
                 total: partial.total,
