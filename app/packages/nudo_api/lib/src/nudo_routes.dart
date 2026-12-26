@@ -102,6 +102,12 @@ abstract class NudoRoutes {
   @POST('/tasks/{reference}/comments')
   Future<Comment> addComment(@Path('reference') String reference, @Body() AddComment comment);
 
+  @PATCH('/comments/{id}')
+  Future<Comment> editComment(@Path('id') CommentId id, @Body() EditComment edit);
+
+  @DELETE('/comments/{id}')
+  Future<void> deleteComment(@Path('id') CommentId id);
+
   @GET('/labels')
   Future<List<LabelSummary>> labels(@Queries() Map<String, dynamic> query);
 
