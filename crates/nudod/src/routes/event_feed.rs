@@ -46,8 +46,8 @@ struct Feed {
     membership: broadcast::Receiver<Uuid>,
     /// Whose stream this is, and the projects they reach: what is not in the set is neither
     /// replayed nor sent live. Loaded when the stream opens, and again when their membership
-    /// changes. A project deleted while the stream is open stays in it, so its
-    /// `project_deleted` passes.
+    /// changes. A project deleted while the stream is open stays in it until its
+    /// `project_deleted` has passed.
     user: Uuid,
     projects: HashSet<ProjectId>,
     /// Projects seen live that the user did not reach when they were seen, so the store is
@@ -180,23 +180,7 @@ impl Feed {
             };
             match received {
                 Ok(envelope) => {
-                    let cursor = envelope
-                        .cursor
-                        .as_deref()
-                        .and_then(|c| c.parse::<Cursor>().ok());
-                    if let Some(cursor) = cursor {
-                        if self.last.is_some_and(|last| cursor.seq <= last.seq) {
-                            continue;
-                        }
-                        self.last = Some(cursor);
-                    }
-                    // Covered either way, so a later catching up does not read it again.
-                    if let Some(id) = envelope.event.project_id()
-                        && !self.reaches(id).await
-                    {
-                        continue;
-                    }
-                    if let Some(envelope) = self.viewed(envelope).await {
+                    if let Some(envelope) = self.live(envelope).await {
                         return Some((envelope, self));
                     }
                 }
@@ -204,6 +188,38 @@ impl Feed {
                 Err(RecvError::Closed) => return None,
             }
         }
+    }
+
+    /// An envelope from the channel as this user gets it, if they do at all.
+    async fn live(&mut self, envelope: EventEnvelope) -> Option<EventEnvelope> {
+        let cursor = envelope
+            .cursor
+            .as_deref()
+            .and_then(|c| c.parse::<Cursor>().ok());
+        if let Some(cursor) = cursor {
+            if self.last.is_some_and(|last| cursor.seq <= last.seq) {
+                return None;
+            }
+            self.last = Some(cursor);
+        }
+        // Covered either way, so a later catching up does not read it again.
+        if !self.passes(&envelope.event).await {
+            return None;
+        }
+        self.viewed(envelope).await
+    }
+
+    /// Whether `event` is of a project the user reaches, or of none. After its
+    /// `project_deleted` the stream forgets the project.
+    async fn passes(&mut self, event: &Event) -> bool {
+        let Some(project) = event.project_id() else {
+            return true;
+        };
+        let reached = self.reaches(project).await;
+        if matches!(event, Event::ProjectDeleted { .. }) {
+            self.forget(project);
+        }
+        reached
     }
 
     /// `envelope` as this user sees it: a project that is announced says what they are on it,
@@ -273,6 +289,13 @@ impl Feed {
                 false
             }
         }
+    }
+
+    /// Nothing of `project` comes after its deletion. Forgetting it leaves the stream with
+    /// nothing to say about its id, however long the log that knows it was used is kept.
+    fn forget(&mut self, project: ProjectId) {
+        self.projects.remove(&project);
+        self.denied.remove(&project);
     }
 
     /// The projects of the user changed: what was queued or being replayed was chosen with

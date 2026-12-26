@@ -1,7 +1,7 @@
 //! Store behavior on an in-memory database.
 
 use chrono::{Days, NaiveDate, NaiveTime, TimeDelta, Utc};
-use nudo_core::api::{AddLink, Anchor, CreateProject, SetStages};
+use nudo_core::api::{AddLink, Anchor, CreateProject, Event, SetStages};
 use nudo_core::model::{
     DueFilter, MAX_NOTES_CHARS, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN,
     NewComment, NewTask, Project, ProjectId, ProjectKind, Role, StageDef, StageId, StatusFilter,
@@ -3115,14 +3115,61 @@ fn a_project_is_created_from_a_name_and_once_per_id() {
         .unwrap();
     assert!(created);
     assert_ne!(other.id, id);
+}
 
-    // A deleted project is created again.
-    store.delete_project(id).unwrap();
-    let (again, created) = store
-        .create_project_for(user, &new_project(id, "Again"))
+#[test]
+fn the_id_of_a_deleted_project_with_events_in_the_log_is_not_given_out_again() {
+    let mut store = Store::open_in_memory().unwrap();
+    let user = store.ensure_admin().unwrap();
+    let id = ProjectId::now_v7();
+    store
+        .create_project_for(user, &new_project(id, "Groceries"))
         .unwrap();
-    assert!(created);
-    assert_eq!(again.name, "Again");
+    store.delete_project(id).unwrap();
+    store.log_events(&[Event::ProjectDeleted { id }]).unwrap();
+
+    // Not for who owned it either, and not for anyone else.
+    for who in [user, Uuid::now_v7()] {
+        let again = store.create_project_for(who, &new_project(id, "Again"));
+        assert!(matches!(again, Err(Error::NotFound { .. })), "{again:?}");
+    }
+    assert!(store.project(id).is_err());
+}
+
+#[test]
+fn the_id_of_a_deleted_project_with_notes_written_in_it_is_not_given_out_again() {
+    let mut store = Store::open_in_memory().unwrap();
+    let user = store.ensure_admin().unwrap();
+    let id = ProjectId::now_v7();
+    store
+        .create_project_for(user, &new_project(id, "Groceries"))
+        .unwrap();
+    let inbox = store.inbox().unwrap();
+    let task = store
+        .add_task(&NewTask {
+            project_id: id,
+            title: "milk".into(),
+            notes_md: "before".into(),
+            ..NewTask::default()
+        })
+        .unwrap();
+    for patch in [
+        TaskPatch {
+            notes_md: Some("after".into()),
+            ..TaskPatch::default()
+        },
+        TaskPatch {
+            project_id: Some(inbox.id),
+            ..TaskPatch::default()
+        },
+    ] {
+        store.update_task(task.id, patch).unwrap();
+    }
+    // Nothing is in the log, as once it is pruned.
+    store.delete_project(id).unwrap();
+
+    let again = store.create_project_for(user, &new_project(id, "Again"));
+    assert!(matches!(again, Err(Error::NotFound { .. })), "{again:?}");
 }
 
 #[test]

@@ -100,11 +100,12 @@ impl Store {
     /// Creates a project of `user` without a directory: a `dir` project with no paths,
     /// whose key no repo has. Returns it and whether it was created. With an id that exists
     /// the project is returned as it is (`created: false`), without validating or writing
-    /// (ADR 0068); a deleted one is created again.
+    /// (ADR 0068). An id that a deleted project had is not given out again.
     ///
     /// # Errors
     ///
-    /// Not found (a project) if the id is taken by a project that `user` can't reach;
+    /// Not found (a project) if the id is taken by a project that `user` can't reach, or
+    /// was that of one that is gone;
     /// `invalid_id` if a new id is not a UUID v7; invalid if the name can't be used.
     pub fn create_project_for(
         &mut self,
@@ -124,8 +125,11 @@ impl Store {
                 let id = new.id.to_string();
                 return Err(Error::Rejected(Rejection::InvalidId { id }));
             }
+            if id_was_used(&store.conn, new.id)? {
+                return Err(Error::not_found(Entity::Project, new.id));
+            }
             let name = clean_project_name(&new.name)?;
-            let key = format!("project:{}", new.id);
+            let key = own_key(new.id);
             let (kind, now) = (ProjectKind::Dir, Utc::now());
             let project = insert_project(&store.conn, user, new.id, &key, name, kind, now)?;
             Ok((project, true))
@@ -160,6 +164,25 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
+}
+
+/// What the key of a project starts with when no repo leads to it.
+pub(super) const OWN_KEY_PREFIX: &str = "project:";
+
+/// The key of the project `id` when no repo leads to it.
+pub(super) fn own_key(id: impl std::fmt::Display) -> String {
+    format!("{OWN_KEY_PREFIX}{id}")
+}
+
+/// Whether something is kept of a project `id` that is gone: its events, until the log is
+/// pruned, or versions of notes written in it.
+fn id_was_used(conn: &Connection, id: ProjectId) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM events WHERE project_id = ?1)
+             OR EXISTS (SELECT 1 FROM task_notes_versions WHERE project_id = ?1)",
+        params![id],
+        |r| r.get(0),
+    )?)
 }
 
 /// Deletes the project `id` with everything that belongs to it.

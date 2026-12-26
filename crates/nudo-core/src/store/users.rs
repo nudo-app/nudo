@@ -10,7 +10,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use rusqlite::{Connection, params};
 use uuid::Uuid;
 
-use super::projects::get_project_in;
+use super::projects::{get_project_in, own_key};
 
 use super::pairings::{hash_code, random_code};
 use super::sessions::MAX_DEVICE_NAME_CHARS;
@@ -196,7 +196,7 @@ fn hand_over(
     )?
     .into_iter();
     // With none left it is found by its paths, and its own id is a key that no repo has.
-    let key = keys.next().unwrap_or_else(|| format!("project:{project}"));
+    let key = keys.next().unwrap_or_else(|| own_key(project));
     conn.execute(
         "UPDATE projects SET owner_id = ?2, key = ?3, updated_at = ?4 WHERE id = ?1",
         params![project, heir, key, now],

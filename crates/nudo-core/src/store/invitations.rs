@@ -14,7 +14,7 @@ use super::Store;
 use super::access::parse_role;
 use super::members::MemberChange;
 use super::paths::project_by_any_key;
-use super::projects::get_project_in;
+use super::projects::{OWN_KEY_PREFIX, get_project_in};
 use crate::api::ProjectInvitation;
 use crate::model::ProjectId;
 use crate::{Entity, Error, Result};
@@ -66,7 +66,7 @@ impl Store {
         rows.into_iter()
             .map(|(project_id, name, role, invited_by, invited_at)| {
                 let mut keys = keys_of(&self.conn, project_id)?;
-                keys.retain(|key| !key.starts_with("project:"));
+                keys.retain(|key| !key.starts_with(OWN_KEY_PREFIX));
                 Ok(ProjectInvitation {
                     project_id,
                     name,

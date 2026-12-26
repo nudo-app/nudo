@@ -31,7 +31,7 @@ struct World {
     second: Uuid,
     third: Uuid,
     project: String,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 fn identity(key: &str) -> ProjectIdentity {
@@ -80,7 +80,7 @@ fn world() -> World {
         second,
         third,
         project,
-        _dir: dir,
+        dir,
     }
 }
 
@@ -946,4 +946,80 @@ async fn a_project_deleted_while_a_stream_lags_is_told_to_reload() {
         assert_eq!(stream.next().await.name, "resync");
         stream.silent().await;
     }
+}
+
+/// Asks for a project with the id of a deleted one.
+async fn recreate(w: &World, token: &str, id: &str) -> StatusCode {
+    let body = json!({ "id": id, "name": "again" });
+    w.send("POST", "/projects", token, Some(body)).await.0
+}
+
+async fn delete(w: &World, id: &str) {
+    let uri = format!("/projects/{id}");
+    let (status, _) = w.send("DELETE", &uri, TOKEN_A, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn a_former_member_hears_nothing_under_the_id_of_a_deleted_project() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let mut b = w.open(TOKEN_B).await;
+    delete(&w, &w.project).await;
+    assert_eq!(b.next().await.name, "project_deleted");
+
+    assert_eq!(
+        recreate(&w, TOKEN_A, &w.project).await,
+        StatusCode::NOT_FOUND
+    );
+    b.silent().await;
+}
+
+#[tokio::test]
+async fn a_stream_forgets_a_deleted_project_whatever_is_left_in_the_log() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let mut b = w.open(TOKEN_B).await;
+    delete(&w, &w.project).await;
+    assert_eq!(b.next().await.name, "project_deleted");
+
+    // As after the log is pruned: the server no longer knows the id was used.
+    let db = rusqlite::Connection::open(w.dir.path().join("nudo.db")).unwrap();
+    db.execute("DELETE FROM events", []).unwrap();
+    assert_eq!(recreate(&w, TOKEN_A, &w.project).await, StatusCode::CREATED);
+    w.add_task(TOKEN_A, "secret").await;
+    b.silent().await;
+}
+
+#[tokio::test]
+async fn what_is_queued_of_a_deleted_project_is_not_given_to_who_asks_for_its_id() {
+    let w = world();
+    let mut b = w.open(TOKEN_B).await;
+    w.add_task(TOKEN_A, "secret").await;
+    delete(&w, &w.project).await;
+
+    assert_eq!(
+        recreate(&w, TOKEN_B, &w.project).await,
+        StatusCode::NOT_FOUND
+    );
+    b.silent().await;
+}
+
+#[tokio::test]
+async fn the_past_notes_of_a_deleted_project_stay_with_its_owner() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let private = w.private_project().await;
+    let task = w.task_in(&private, "a task").await;
+    w.patch(&task, json!({ "notes_md": "a secret" })).await;
+    w.patch(&task, json!({ "notes_md": "clean" })).await;
+    w.patch(&task, json!({ "project_id": w.project })).await;
+    delete(&w, &private).await;
+
+    assert_eq!(recreate(&w, TOKEN_B, &private).await, StatusCode::NOT_FOUND);
+    let uri = format!("/tasks/{task}/notes/history");
+    let (_, theirs) = w.send("GET", &uri, TOKEN_B, None).await;
+    assert!(!theirs.to_string().contains("a secret"), "{theirs}");
+    let (_, owners) = w.send("GET", &uri, TOKEN_A, None).await;
+    assert!(owners.to_string().contains("a secret"), "{owners}");
 }
