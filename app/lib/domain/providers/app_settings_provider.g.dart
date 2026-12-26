@@ -9,17 +9,17 @@ part of 'app_settings_provider.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 /// The [AppSettings] of this device, read once at startup (so that the app does not open with
-/// another theme) and saved on every change.
+/// another theme or language) and saved on every change.
 
 @ProviderFor(AppSettingsController)
 final appSettingsControllerProvider = AppSettingsControllerProvider._();
 
 /// The [AppSettings] of this device, read once at startup (so that the app does not open with
-/// another theme) and saved on every change.
+/// another theme or language) and saved on every change.
 final class AppSettingsControllerProvider
     extends $AsyncNotifierProvider<AppSettingsController, AppSettings> {
   /// The [AppSettings] of this device, read once at startup (so that the app does not open with
-  /// another theme) and saved on every change.
+  /// another theme or language) and saved on every change.
   AppSettingsControllerProvider._()
     : super(
         from: null,
@@ -39,10 +39,10 @@ final class AppSettingsControllerProvider
   AppSettingsController create() => AppSettingsController();
 }
 
-String _$appSettingsControllerHash() => r'081288a2502479c94d21d1d926be438a90fa7491';
+String _$appSettingsControllerHash() => r'503d4547f54d55896a7cc6abe0dc2908ab90c99e';
 
 /// The [AppSettings] of this device, read once at startup (so that the app does not open with
-/// another theme) and saved on every change.
+/// another theme or language) and saved on every change.
 
 abstract class _$AppSettingsController extends $AsyncNotifier<AppSettings> {
   FutureOr<AppSettings> build();

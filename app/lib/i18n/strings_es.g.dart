@@ -245,6 +245,13 @@ class _Translations$settings$es extends Translations$settings$en {
 	@override String get themeSystem => 'Sistema';
 	@override String get themeLight => 'Claro';
 	@override String get themeDark => 'Oscuro';
+	@override String get language => 'Idioma';
+	@override String get languageSystem => 'Automático';
+	@override String get density => 'Densidad';
+	@override String get densityComfortable => 'Cómoda';
+	@override String get densityCompact => 'Compacta';
+	@override String get commentName => 'Nombre en los comentarios';
+	@override String get commentNameHelp => 'Firma tus comentarios y respuestas. Si se deja vacío, usan el nombre de tu cuenta.';
 	@override String get server => 'Servidor';
 	@override String get address => 'Dirección';
 	@override String get device => 'Este dispositivo';
@@ -657,6 +664,13 @@ extension on TranslationsEs {
 			'settings.themeSystem' => 'Sistema',
 			'settings.themeLight' => 'Claro',
 			'settings.themeDark' => 'Oscuro',
+			'settings.language' => 'Idioma',
+			'settings.languageSystem' => 'Automático',
+			'settings.density' => 'Densidad',
+			'settings.densityComfortable' => 'Cómoda',
+			'settings.densityCompact' => 'Compacta',
+			'settings.commentName' => 'Nombre en los comentarios',
+			'settings.commentNameHelp' => 'Firma tus comentarios y respuestas. Si se deja vacío, usan el nombre de tu cuenta.',
 			'settings.server' => 'Servidor',
 			'settings.address' => 'Dirección',
 			'settings.device' => 'Este dispositivo',

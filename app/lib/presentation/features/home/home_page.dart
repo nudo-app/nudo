@@ -151,28 +151,32 @@ class _ListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final density = NudoDensity.of(context);
     return InkWell(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        child: Row(
-          children: [
-            Icon(icon, color: muted),
-            const SizedBox(width: 16),
-            Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
-            if (overdue > 0)
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Text(
-                  '$overdue',
-                  key: const Key('overdue-count'),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: NudoColors.of(context).overdue,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: density.minTapHeight),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 20, vertical: density.homeRow),
+          child: Row(
+            children: [
+              Icon(icon, color: muted),
+              const SizedBox(width: 16),
+              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+              if (overdue > 0)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Text(
+                    '$overdue',
+                    key: const Key('overdue-count'),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: NudoColors.of(context).overdue,
+                    ),
                   ),
                 ),
-              ),
-            Text('$open', style: theme.textTheme.titleMedium?.copyWith(color: muted)),
-          ],
+              Text('$open', style: theme.textTheme.titleMedium?.copyWith(color: muted)),
+            ],
+          ),
         ),
       ),
     );
