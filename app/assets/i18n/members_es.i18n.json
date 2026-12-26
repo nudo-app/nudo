@@ -24,6 +24,7 @@
   "invitationFrom": "{name} quiere compartirlo contigo",
   "joinTitle": "¿Unirte a {project}?",
   "joinBody": "{name} quiere compartir este proyecto contigo. Lo usarán tus repositorios con estas claves:",
+  "joinBodyNoKeys": "{name} quiere compartir este proyecto contigo.",
   "accept": "Aceptar",
   "decline": "Rechazar",
   "joinKeyTaken": "Ya tienes un proyecto con una de estas claves."

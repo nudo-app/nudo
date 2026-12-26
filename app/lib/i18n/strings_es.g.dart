@@ -175,6 +175,7 @@ class _Translations$members$es extends Translations$members$en {
 	@override String invitationFrom({required Object name}) => '${name} quiere compartirlo contigo';
 	@override String joinTitle({required Object project}) => '¿Unirte a ${project}?';
 	@override String joinBody({required Object name}) => '${name} quiere compartir este proyecto contigo. Lo usarán tus repositorios con estas claves:';
+	@override String joinBodyNoKeys({required Object name}) => '${name} quiere compartir este proyecto contigo.';
 	@override String get accept => 'Aceptar';
 	@override String get decline => 'Rechazar';
 	@override String get joinKeyTaken => 'Ya tienes un proyecto con una de estas claves.';
@@ -229,6 +230,9 @@ class _Translations$projects$es extends Translations$projects$en {
 
 	// Translations
 	@override String get menu => 'Opciones del proyecto';
+	@override String get newList => 'Nueva lista';
+	@override String get create => 'Crear';
+	@override String get newListGone => 'Esa lista se ha eliminado. Vuelve a crearla para hacer una nueva.';
 	@override String get rename => 'Renombrar';
 	@override String get delete => 'Eliminar';
 	@override String get renameTitle => 'Renombrar proyecto';
@@ -777,6 +781,7 @@ extension on TranslationsEs {
 			'members.invitationFrom' => ({required Object name}) => '${name} quiere compartirlo contigo',
 			'members.joinTitle' => ({required Object project}) => '¿Unirte a ${project}?',
 			'members.joinBody' => ({required Object name}) => '${name} quiere compartir este proyecto contigo. Lo usarán tus repositorios con estas claves:',
+			'members.joinBodyNoKeys' => ({required Object name}) => '${name} quiere compartir este proyecto contigo.',
 			'members.accept' => 'Aceptar',
 			'members.decline' => 'Rechazar',
 			'members.joinKeyTaken' => 'Ya tienes un proyecto con una de estas claves.',
@@ -804,6 +809,9 @@ extension on TranslationsEs {
 			'pairing.emptyCode' => 'Escribe el código de vinculación.',
 			'pairing.invalidCode' => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`, o una invitación nueva.',
 			'projects.menu' => 'Opciones del proyecto',
+			'projects.newList' => 'Nueva lista',
+			'projects.create' => 'Crear',
+			'projects.newListGone' => 'Esa lista se ha eliminado. Vuelve a crearla para hacer una nueva.',
 			'projects.rename' => 'Renombrar',
 			'projects.delete' => 'Eliminar',
 			'projects.renameTitle' => 'Renombrar proyecto',

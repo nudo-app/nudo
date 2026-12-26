@@ -12,13 +12,17 @@ const _keys = ['forge/ana/shop', 'forge/ana/old'];
 final _tile = find.byKey(const ValueKey('invitation-shop'));
 
 /// The Home of an app whose user Ana invited to the project `shop`.
-Future<AppHarness> _home(PatrolTester $, {int apiVersion = apiVersionProjectInvitations}) async {
+Future<AppHarness> _home(
+  PatrolTester $, {
+  int apiVersion = apiVersionProjectInvitations,
+  List<String> keys = _keys,
+}) async {
   final harness = AppHarness(
     projects: [aProject('inbox', kind: ProjectKind.inbox)],
     apiVersion: apiVersion,
   );
   registerFallbackValue(const ProjectId('p'));
-  var pending = [anInvitation('shop', keys: _keys)];
+  var pending = [anInvitation('shop', keys: keys)];
   when(() => harness.api.invitations()).thenAnswer((_) async => pending);
   when(() => harness.api.acceptInvitation(any(), any())).thenAnswer((_) async {
     pending = [];
@@ -53,6 +57,18 @@ void main() {
     await $(const Key('accept-invitation')).tap();
 
     verify(() => harness.api.acceptInvitation(const ProjectId('shop'), _keys)).called(1);
+    expect(_tile, findsNothing);
+  });
+
+  patrolWidgetTest('an invitation to a list says nothing about keys', ($) async {
+    final harness = await _home($, keys: const []);
+
+    await $(_tile).tap();
+    expect($('Ana wants to share this project with you.'), findsOneWidget);
+    expect($(RegExp('keys')), findsNothing);
+    await $(const Key('accept-invitation')).tap();
+
+    verify(() => harness.api.acceptInvitation(const ProjectId('shop'), const [])).called(1);
     expect(_tile, findsNothing);
   });
 

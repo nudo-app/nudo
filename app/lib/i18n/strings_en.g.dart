@@ -351,6 +351,9 @@ class Translations$members$en {
 	/// en: '{name} wants to share this project with you. Your repos with these keys will use it:'
 	String joinBody({required Object name}) => '${name} wants to share this project with you. Your repos with these keys will use it:';
 
+	/// en: '{name} wants to share this project with you.'
+	String joinBodyNoKeys({required Object name}) => '${name} wants to share this project with you.';
+
 	/// en: 'Accept'
 	String get accept => 'Accept';
 
@@ -458,6 +461,15 @@ class Translations$projects$en {
 
 	/// en: 'Project options'
 	String get menu => 'Project options';
+
+	/// en: 'New list'
+	String get newList => 'New list';
+
+	/// en: 'Create'
+	String get create => 'Create';
+
+	/// en: 'That list has been deleted. Create it again to make a new one.'
+	String get newListGone => 'That list has been deleted. Create it again to make a new one.';
 
 	/// en: 'Rename'
 	String get rename => 'Rename';
@@ -1578,6 +1590,7 @@ extension on Translations {
 			'members.invitationFrom' => ({required Object name}) => '${name} wants to share it with you',
 			'members.joinTitle' => ({required Object project}) => 'Join ${project}?',
 			'members.joinBody' => ({required Object name}) => '${name} wants to share this project with you. Your repos with these keys will use it:',
+			'members.joinBodyNoKeys' => ({required Object name}) => '${name} wants to share this project with you.',
 			'members.accept' => 'Accept',
 			'members.decline' => 'Decline',
 			'members.joinKeyTaken' => 'You already have a project with one of these keys.',
@@ -1605,6 +1618,9 @@ extension on Translations {
 			'pairing.emptyCode' => 'Type the pairing code.',
 			'pairing.invalidCode' => 'This code is invalid, expired or already used: ask for another with `nudo device add`, or for a new invitation.',
 			'projects.menu' => 'Project options',
+			'projects.newList' => 'New list',
+			'projects.create' => 'Create',
+			'projects.newListGone' => 'That list has been deleted. Create it again to make a new one.',
 			'projects.rename' => 'Rename',
 			'projects.delete' => 'Delete',
 			'projects.renameTitle' => 'Rename project',

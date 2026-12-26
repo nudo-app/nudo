@@ -1,5 +1,8 @@
 {
   "menu": "Project options",
+  "newList": "New list",
+  "create": "Create",
+  "newListGone": "That list has been deleted. Create it again to make a new one.",
   "rename": "Rename",
   "delete": "Delete",
   "renameTitle": "Rename project",

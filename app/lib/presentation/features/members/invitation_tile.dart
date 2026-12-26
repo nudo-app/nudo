@@ -66,8 +66,12 @@ class _InvitationDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(t.joinBody(name: invitation.invitedBy)),
-            const SizedBox(height: 12),
+            if (invitation.keys.isEmpty)
+              Text(t.joinBodyNoKeys(name: invitation.invitedBy))
+            else ...[
+              Text(t.joinBody(name: invitation.invitedBy)),
+              const SizedBox(height: 12),
+            ],
             for (final key in invitation.keys)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
