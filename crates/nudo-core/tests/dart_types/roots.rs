@@ -1,10 +1,11 @@
 //! The wire types that the app reads and writes, and their schemas.
 
 use nudo_core::api::{
-    AcceptInvitation, AddComment, AddDependency, AddLink, AddMember, CreateInvitation,
-    CreatePairing, Device, EditComment, ErrorBody, Event, EventEnvelope, Health, LabelsQuery,
-    LinkQuery, PairRequest, Paired, Pairing, ProjectInvitation, ProjectMember, ProjectsQuery,
-    RenameProjectRequest, ReorderRequest, SearchQuery, SetStages, UpdateLabel, User,
+    AcceptInvitation, AddComment, AddDependency, AddLink, AddMember, CompletionHistory,
+    CompletionsQuery, CreateInvitation, CreatePairing, Device, EditComment, ErrorBody, Event,
+    EventEnvelope, Health, LabelsQuery, LinkQuery, PairRequest, Paired, Pairing, ProjectInvitation,
+    ProjectMember, ProjectsQuery, RenameProjectRequest, ReorderRequest, SearchQuery, SetStages,
+    UpdateLabel, User,
 };
 use nudo_core::model::{
     Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit, Task,
@@ -23,6 +24,7 @@ pub const QUERIES: &[&str] = &[
     "SearchQuery",
     "LabelsQuery",
     "LinkQuery",
+    "CompletionsQuery",
 ];
 
 /// Registers every root, and what they reach, in `generator`.
@@ -73,6 +75,8 @@ fn register(generator: &mut SchemaGenerator) {
     root::<SearchQuery>(generator);
     root::<LabelsQuery>(generator);
     root::<LinkQuery>(generator);
+    root::<CompletionsQuery>(generator);
+    root::<CompletionHistory>(generator);
 }
 
 fn definitions(settings: SchemaSettings) -> Map<String, Value> {

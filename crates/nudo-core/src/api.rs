@@ -516,6 +516,7 @@ pub struct ProjectsQuery {
 /// Query of `GET /projects/{id}/completions`: only the completions at or after `since`; the
 /// whole history without it (ADR 0088).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct CompletionsQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<DateTime<Utc>>,
@@ -524,6 +525,7 @@ pub struct CompletionsQuery {
 /// Answer of `GET /projects/{id}/completions`: the quarter hours with a completion, oldest
 /// first (ADR 0088).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct CompletionHistory {
     #[serde(default)]
     pub slots: Vec<CompletionSlot>,
@@ -533,6 +535,7 @@ pub struct CompletionHistory {
 /// multiple of 15 minutes, so a client assigns the slot to its local day without the server
 /// knowing which day it is (ADR 0088).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct CompletionSlot {
     /// Start of the quarter hour.
     pub start: DateTime<Utc>,

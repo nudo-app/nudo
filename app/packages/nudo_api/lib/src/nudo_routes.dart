@@ -54,6 +54,15 @@ abstract class NudoRoutes {
   @DELETE('/projects/{id}/members/{user}')
   Future<void> removeMember(@Path('id') ProjectId id, @Path('user') String user);
 
+  @GET('/projects/{id}/completions')
+  Future<CompletionHistory> completions(
+    @Path('id') ProjectId id,
+    @Queries() Map<String, dynamic> query,
+  );
+
+  @GET('/completions')
+  Future<CompletionHistory> allCompletions(@Queries() Map<String, dynamic> query);
+
   @GET('/invitations')
   Future<List<ProjectInvitation>> invitations();
 

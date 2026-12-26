@@ -48,6 +48,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$pairing$en pairing = Translations$pairing$en.internal(_root);
 	late final Translations$projects$en projects = Translations$projects$en.internal(_root);
 	late final Translations$settings$en settings = Translations$settings$en.internal(_root);
+	late final Translations$stats$en stats = Translations$stats$en.internal(_root);
 	late final Translations$tasks$en tasks = Translations$tasks$en.internal(_root);
 	late final Translations$users$en users = Translations$users$en.internal(_root);
 	late final Translations$views$en views = Translations$views$en.internal(_root);
@@ -563,6 +564,63 @@ class Translations$settings$en {
 
 	/// en: 'Unpair only here'
 	String get unpairHere => 'Unpair only here';
+}
+
+// Path: stats
+class Translations$stats$en {
+	Translations$stats$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Stats'
+	String get title => 'Stats';
+
+	/// en: 'Open'
+	String get open => 'Open';
+
+	/// en: 'This week'
+	String get week => 'This week';
+
+	/// en: 'This month'
+	String get month => 'This month';
+
+	/// en: 'Active days'
+	String get activeDays => 'Active days';
+
+	/// en: 'Streak'
+	String get streak => 'Streak';
+
+	/// en: '(one) {{n} overdue} (other) {{n} overdue}'
+	String overdue({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '${n} overdue',
+		other: '${n} overdue',
+	);
+
+	/// en: 'The server has no stats; update nudod'
+	String get unsupported => 'The server has no stats; update nudod';
+
+	/// en: 'No tasks completed yet'
+	String get empty => 'No tasks completed yet';
+
+	/// en: '(one) {{n} task completed} (other) {{n} tasks completed}'
+	String tasksCompleted({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '${n} task completed',
+		other: '${n} tasks completed',
+	);
+
+	/// en: '(one) {{n} day} (other) {{n} days}'
+	String days({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '${n} day',
+		other: '${n} days',
+	);
+
+	/// en: '{date}: {tasks}'
+	String day({required Object date, required Object tasks}) => '${date}: ${tasks}';
+
+	/// en: 'Last 53 weeks: {tasks} on {days}'
+	String yearSummary({required Object tasks, required Object days}) => 'Last 53 weeks: ${tasks} on ${days}';
 }
 
 // Path: tasks
@@ -1317,6 +1375,19 @@ extension on Translations {
 			'settings.revokeFailedHint' => 'You can unpair only here. The device stays on the server until you revoke it with `nudo device rm`.',
 			'settings.noCurrentDevice' => 'The server did not say which device this is.',
 			'settings.unpairHere' => 'Unpair only here',
+			'stats.title' => 'Stats',
+			'stats.open' => 'Open',
+			'stats.week' => 'This week',
+			'stats.month' => 'This month',
+			'stats.activeDays' => 'Active days',
+			'stats.streak' => 'Streak',
+			'stats.overdue' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} overdue', other: '${n} overdue', ), 
+			'stats.unsupported' => 'The server has no stats; update nudod',
+			'stats.empty' => 'No tasks completed yet',
+			'stats.tasksCompleted' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} task completed', other: '${n} tasks completed', ), 
+			'stats.days' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} day', other: '${n} days', ), 
+			'stats.day' => ({required Object date, required Object tasks}) => '${date}: ${tasks}',
+			'stats.yearSummary' => ({required Object tasks, required Object days}) => 'Last 53 weeks: ${tasks} on ${days}',
 			'tasks.placeholder' => 'Add a task',
 			'tasks.restore' => 'Restore text',
 			'tasks.add' => 'Add',
