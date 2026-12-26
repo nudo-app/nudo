@@ -4,11 +4,10 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:nudo/app.dart';
 import 'package:nudo/domain/providers/app_settings_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/l10n/app_language.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // The language is the system's: there is no setting in the app.
-  await LocaleSettings.useDeviceLocale();
   await initializeDateFormatting();
   final container = await startContainer();
   runApp(
@@ -19,11 +18,12 @@ Future<void> main() async {
 }
 
 /// The providers of the app with its settings already read, so that the first frame has the
-/// chosen theme.
+/// chosen theme and language.
 Future<ProviderContainer> startContainer([
   ProviderContainer Function() create = ProviderContainer.new,
 ]) async {
   final container = create();
-  await container.read(appSettingsControllerProvider.future);
+  final settings = await container.read(appSettingsControllerProvider.future);
+  await applyLanguage(settings.language);
   return container;
 }

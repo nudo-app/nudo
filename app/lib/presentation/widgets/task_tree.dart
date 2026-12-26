@@ -29,6 +29,7 @@ class TaskTree extends ConsumerWidget {
     this.metaColor,
     this.dragHandle,
     this.folds = false,
+    this.headInset,
   });
 
   final TaskRow row;
@@ -46,6 +47,11 @@ class TaskTree extends ConsumerWidget {
   /// Whether the subtasks can be folded: in the lists, not in the detail of a task.
   final bool folds;
 
+  /// Room above and below the task, without its subtasks, which opens it too: with it, the
+  /// task is at least as high as [NudoDensity.minTapHeight]. A task alone is centred in it;
+  /// one with subtasks under it fills it, so that the tree's trunk reaches them.
+  final EdgeInsets? headInset;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -60,7 +66,7 @@ class TaskTree extends ConsumerWidget {
     final hidden = folds ? folded ?? const <TaskId>{} : const <TaskId>{};
     final lines = visibleSubtasks(row, hidden);
     final titleStyle = theme.textTheme.titleMedium!;
-    final head = IntrinsicHeight(
+    Widget head = IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -111,6 +117,25 @@ class TaskTree extends ConsumerWidget {
         ],
       ),
     );
+    if (headInset case final inset?) {
+      head = GestureDetector(
+        key: Key('$keyPrefix-area-${task.id.value}'),
+        behavior: HitTestBehavior.opaque,
+        // The title is what a screen reader taps.
+        excludeFromSemantics: true,
+        onTap: () => _open(context, task),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: NudoDensity.of(context).minTapHeight),
+          child: lines.isNotEmpty
+              ? Padding(padding: inset, child: head)
+              : Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  heightFactor: 1,
+                  child: Padding(padding: inset, child: head),
+                ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -166,7 +191,7 @@ class _Title extends StatelessWidget {
 }
 
 /// [child], which opens a task when tapped, with [fold] over its end at the first line. The
-/// button takes only its own square: below it, a tap still opens the task.
+/// button takes only its own box: below it, a tap still opens the task.
 class _Openable extends StatelessWidget {
   const _Openable({
     required this.tapKey,
@@ -216,6 +241,7 @@ class _FoldButton extends ConsumerWidget {
   /// How far down the middle of the first line is.
   final double lineCentre;
 
+  /// Its width; its height is [NudoDensity.foldHeight].
   static const double size = 48;
   static const double _icon = 20;
 
@@ -233,7 +259,7 @@ class _FoldButton extends ConsumerWidget {
             unawaited(ref.read(viewSettingsControllerProvider.notifier).toggleFolded(task.id)),
         child: SizedBox(
           width: size,
-          height: size,
+          height: NudoDensity.of(context).foldHeight,
           child: Align(
             alignment: Alignment.topRight,
             child: Padding(

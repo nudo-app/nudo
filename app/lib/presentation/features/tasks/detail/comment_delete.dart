@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/tasks/stage.dart';
 import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/i18n/strings.g.dart';
@@ -19,6 +20,9 @@ Future<void> confirmCommentDeletion(
   final writer = ref.read(taskWriterProvider.notifier);
   final messenger = ScaffoldMessenger.of(context);
   final t = context.t;
+  // A deletion that ends once this pairing is gone says nothing.
+  final startup = ref.read(appStartupProvider.notifier);
+  final pairing = ref.read(appStartupProvider).value?.pairing;
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => _DeleteCommentDialog(task: task, comment: comment),
@@ -31,6 +35,7 @@ Future<void> confirmCommentDeletion(
     // Deleted elsewhere, or the answer to an earlier try was lost: it is done.
     if (!_isCommentGone(error)) notice = errorMessage(t, error);
   }
+  if (!startup.holds(pairing)) return;
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(notice)));

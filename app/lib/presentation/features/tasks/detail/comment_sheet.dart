@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/providers/app_settings_provider.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/me_provider.dart';
 import 'package:nudo/domain/tasks/comments.dart';
 import 'package:nudo/i18n/strings.g.dart';
@@ -66,16 +68,26 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
 
   Future<void> _send(Task task) async {
     final drafts = ref.read(commentDraftsProvider.notifier);
-    final author = defaultAuthor(ref.read(meProvider).value);
+    final author = commentAuthor(
+      ref.read(appSettingsControllerProvider).value?.commentName ?? '',
+      ref.read(meProvider).value,
+    );
+    // A send that ends once this pairing is gone says nothing.
+    final startup = ref.read(appStartupProvider.notifier);
+    final pairing = ref.read(appStartupProvider).value?.pairing;
     // The sheet may be closed by the time the server answers: these belong to the app.
     final messenger = ScaffoldMessenger.of(context);
     final t = context.t;
     final notice = _target.edit == null
         ? commentNotice(t, task, replyTo: _target.replyTo)
         : t.tasks.commentEdited;
-    void show(String text) => messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+    void show(String text) {
+      if (!startup.holds(pairing)) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(text)));
+    }
+
     try {
       if (await drafts.send(_target, author: author)) show(notice);
     } on Object catch (error) {

@@ -53,4 +53,11 @@ void main() {
     expect(defaultAuthor(aUser(name: 'Ana')), 'Ana');
     expect(defaultAuthor(null), '');
   });
+
+  test('the name in comments of the device goes before the account\'s', () {
+    expect(commentAuthor('Ana Ruiz', aUser()), 'Ana Ruiz');
+    expect(commentAuthor('Ana Ruiz', null), 'Ana Ruiz');
+    expect(commentAuthor('', aUser()), 'Diego');
+    expect(commentAuthor('', aUser(name: 'admin', isAdmin: true)), '');
+  });
 }

@@ -502,6 +502,27 @@ class Translations$settings$en {
 	/// en: 'Dark'
 	String get themeDark => 'Dark';
 
+	/// en: 'Language'
+	String get language => 'Language';
+
+	/// en: 'Automatic'
+	String get languageSystem => 'Automatic';
+
+	/// en: 'Density'
+	String get density => 'Density';
+
+	/// en: 'Comfortable'
+	String get densityComfortable => 'Comfortable';
+
+	/// en: 'Compact'
+	String get densityCompact => 'Compact';
+
+	/// en: 'Name in comments'
+	String get commentName => 'Name in comments';
+
+	/// en: 'Signs your comments and answers. Left empty, they use your account name.'
+	String get commentNameHelp => 'Signs your comments and answers. Left empty, they use your account name.';
+
 	/// en: 'Server'
 	String get server => 'Server';
 
@@ -1354,6 +1375,13 @@ extension on Translations {
 			'settings.themeSystem' => 'System',
 			'settings.themeLight' => 'Light',
 			'settings.themeDark' => 'Dark',
+			'settings.language' => 'Language',
+			'settings.languageSystem' => 'Automatic',
+			'settings.density' => 'Density',
+			'settings.densityComfortable' => 'Comfortable',
+			'settings.densityCompact' => 'Compact',
+			'settings.commentName' => 'Name in comments',
+			'settings.commentNameHelp' => 'Signs your comments and answers. Left empty, they use your account name.',
 			'settings.server' => 'Server',
 			'settings.address' => 'Address',
 			'settings.device' => 'This device',

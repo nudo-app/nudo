@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/app.dart';
+import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
@@ -122,6 +123,23 @@ void main() {
     await tap($, menu('b'));
     expect(find.byKey(edit), findsNothing);
     expect(find.byKey(delete), findsOneWidget);
+  });
+
+  patrolWidgetTest('an edit with a name in comments set signs nothing', ($) async {
+    final harness = setup();
+    harness.storage.looks = const AppSettings(commentName: 'Someone else');
+    await open($, harness);
+
+    await choose($, 'a', edit);
+    await write($, 'Better');
+    await tap($, send);
+
+    final sent =
+        verify(() => harness.api.editComment(const CommentId('a'), captureAny())).captured.single
+            as EditComment;
+    expect(sent.toJson(), {'body_md': 'Better'});
+    verifyNever(() => harness.api.addComment(any(), any()));
+    expect(stored.single.author, 'Ana');
   });
 
   patrolWidgetTest('editing saves the new text', ($) async {

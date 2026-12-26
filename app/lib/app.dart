@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import 'package:nudo/domain/providers/members_provider.dart';
 import 'package:nudo/domain/providers/server_health_provider.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/l10n/app_language.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
 
@@ -60,6 +63,12 @@ class _NudoAppState extends ConsumerState<NudoApp> {
       ThemeChoice.light => ThemeMode.light,
       ThemeChoice.dark => ThemeMode.dark,
     };
+    final light = withDensity(nudoLightTheme, settings.density);
+    final dark = withDensity(nudoDarkTheme, settings.density);
+    // The one stored is applied at startup; this follows the changes made in the settings.
+    ref.listen(appSettingsControllerProvider.select((s) => s.value?.language), (_, language) {
+      if (language != null) unawaited(applyLanguage(language));
+    });
     // Keeps the live stream following: it reloads the snapshot when the server changes.
     ref.listen(connectionStateProvider, (_, _) {});
     // Asks the server its version at startup and on reconnecting. What depends on its level
@@ -87,16 +96,16 @@ class _NudoAppState extends ConsumerState<NudoApp> {
     if (session == null) {
       return MaterialApp(
         title: 'nudo',
-        theme: nudoLightTheme,
-        darkTheme: nudoDarkTheme,
+        theme: light,
+        darkTheme: dark,
         themeMode: themeMode,
         home: const Scaffold(),
       );
     }
     return MaterialApp.router(
       title: 'nudo',
-      theme: nudoLightTheme,
-      darkTheme: nudoDarkTheme,
+      theme: light,
+      darkTheme: dark,
       themeMode: themeMode,
       locale: locale,
       supportedLocales: AppLocaleUtils.supportedLocales,

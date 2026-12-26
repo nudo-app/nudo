@@ -15,6 +15,7 @@ import 'package:nudo/presentation/features/tasks/detail/comment_drafts.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_drafts.dart';
 import 'package:nudo/presentation/features/tasks/detail/title_drafts.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
+import 'package:nudo/presentation/features/settings/server_section.dart';
 import 'package:patrol_finders/patrol_finders.dart';
 
 import '../../../support/app_harness.dart';
@@ -61,7 +62,8 @@ void main() {
 
     expect($('https://nudo.example'), findsOneWidget);
     expect($('phone'), findsOneWidget);
-    expect($('Diego'), findsOneWidget);
+    // The name field hints it too.
+    expect($(ServerSection).$('Diego'), findsOneWidget);
     expect($('1.0.0 · API level $apiVersionLatest'), findsOneWidget);
     expect($('0.4.3 · API level $apiVersionLatest'), findsOneWidget);
     expect($(tooOld), findsNothing);

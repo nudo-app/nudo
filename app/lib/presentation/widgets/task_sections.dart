@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/label_filter_provider.dart';
+import 'package:nudo/domain/providers/view_settings_provider.dart';
 import 'package:nudo/domain/task_tree.dart';
 import 'package:nudo/domain/tasks/stage.dart';
 import 'package:nudo/domain/tasks_data.dart';
@@ -292,35 +293,39 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final density = NudoDensity.of(context);
     final color = section == _overdue
         ? NudoColors.of(context).overdue
         : theme.colorScheme.onSurfaceVariant;
     return InkWell(
       key: Key('section-${section.name}'),
       onTap: onToggle,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 16, 6),
-        child: Row(
-          children: [
-            Text(
-              title,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: density.minTapHeight),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, density.sectionTop, 16, density.sectionBottom),
+          child: Row(
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text('$count', style: theme.textTheme.titleSmall?.copyWith(color: color)),
-            const Spacer(),
-            Icon(open ? Icons.expand_less : Icons.expand_more, color: color),
-          ],
+              const SizedBox(width: 8),
+              Text('$count', style: theme.textTheme.titleSmall?.copyWith(color: color)),
+              const Spacer(),
+              Icon(open ? Icons.expand_less : Icons.expand_more, color: color),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _TaskTile extends StatelessWidget {
+class _TaskTile extends ConsumerWidget {
   const _TaskTile({
     super.key,
     required this.row,
@@ -341,7 +346,7 @@ class _TaskTile extends StatelessWidget {
   final DragHandle? dragHandle;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = context.t;
     final task = row.task;
 
@@ -370,9 +375,26 @@ class _TaskTile extends StatelessWidget {
       }
     }
 
+    // With a minimum to tap, the room above and below is part of what is tapped; under a
+    // task with subtasks it goes after the last one.
+    final density = NudoDensity.of(context);
+    final inside = density.minTapHeight > 0;
+    // Folded ones are not under it.
+    final folded = ref.watch(
+      viewSettingsControllerProvider.select((settings) => settings.value?.folded),
+    );
+    final last = visibleSubtasks(row, folded ?? const {}).isEmpty;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        inside ? 0 : density.taskRow,
+        20,
+        inside && last ? 0 : density.taskRow,
+      ),
       child: TaskTree(
+        headInset: inside
+            ? EdgeInsets.only(top: density.taskRow, bottom: last ? density.taskRow : 0)
+            : null,
         row: row,
         folds: true,
         dragHandle: dragHandle,

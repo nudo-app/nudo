@@ -44,3 +44,8 @@ const _adminName = 'admin';
 /// of the administrator's account, which cannot be renamed.
 String defaultAuthor(User? me) =>
     me == null || (me.isAdmin && me.name == _adminName) ? '' : me.name;
+
+/// The author of what [me] writes on a device whose "name in comments" is [commentName]:
+/// that name, or [defaultAuthor] when it is empty.
+String commentAuthor(String commentName, User? me) =>
+    commentName.isEmpty ? defaultAuthor(me) : commentName;

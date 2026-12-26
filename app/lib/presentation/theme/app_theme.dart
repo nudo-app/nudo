@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/app_settings.dart';
 
 /// Superlist style, in dark and in light: large type, round checkboxes and quiet surfaces.
 /// The system font, with a large title.
@@ -87,6 +88,89 @@ class NudoColors extends ThemeExtension<NudoColors> {
       subtask: Color.lerp(subtask, other.subtask, t)!,
     );
   }
+}
+
+/// [theme] with the margins of [density].
+ThemeData withDensity(ThemeData theme, AppDensity density) => theme.copyWith(
+  extensions: [
+    ...theme.extensions.values,
+    switch (density) {
+      AppDensity.comfortable => NudoDensity.comfortable,
+      AppDensity.compact => NudoDensity.compact,
+    },
+  ],
+);
+
+/// The vertical room of the rows of the lists. A widget takes it from its theme, with
+/// [NudoDensity.of].
+@immutable
+class NudoDensity extends ThemeExtension<NudoDensity> {
+  const NudoDensity({
+    required this.taskRow,
+    required this.sectionTop,
+    required this.sectionBottom,
+    required this.homeRow,
+    required this.minTapHeight,
+    required this.foldHeight,
+  });
+
+  static const comfortable = NudoDensity(
+    taskRow: 10,
+    sectionTop: 14,
+    sectionBottom: 6,
+    homeRow: 14,
+    minTapHeight: 0,
+    foldHeight: 48,
+  );
+
+  static const compact = NudoDensity(
+    taskRow: 5,
+    sectionTop: 8,
+    sectionBottom: 4,
+    homeRow: 8,
+    minTapHeight: 44,
+    foldHeight: 44,
+  );
+
+  /// Above and below a task of a list.
+  final double taskRow;
+
+  /// Above and below the header of a section.
+  final double sectionTop;
+  final double sectionBottom;
+
+  /// Above and below a list of the home page.
+  final double homeRow;
+
+  /// The least height of what is tapped in those; 0 leaves it as its content.
+  final double minTapHeight;
+
+  /// The height of the button that folds subtasks.
+  final double foldHeight;
+
+  static NudoDensity of(BuildContext context) =>
+      Theme.of(context).extension<NudoDensity>() ?? comfortable;
+
+  @override
+  NudoDensity copyWith({
+    double? taskRow,
+    double? sectionTop,
+    double? sectionBottom,
+    double? homeRow,
+    double? minTapHeight,
+    double? foldHeight,
+  }) => NudoDensity(
+    taskRow: taskRow ?? this.taskRow,
+    sectionTop: sectionTop ?? this.sectionTop,
+    sectionBottom: sectionBottom ?? this.sectionBottom,
+    homeRow: homeRow ?? this.homeRow,
+    minTapHeight: minTapHeight ?? this.minTapHeight,
+    foldHeight: foldHeight ?? this.foldHeight,
+  );
+
+  /// The margins change at once.
+  @override
+  NudoDensity lerp(NudoDensity? other, double t) => other == null || t < 0.5 ? this : other;
 }
 
 ThemeData _build(ColorScheme scheme, NudoColors colors) {

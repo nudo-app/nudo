@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/providers/app_settings_provider.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/me_provider.dart';
 import 'package:nudo/domain/tasks/comments.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
@@ -45,7 +47,13 @@ class _QuestionOptionsState extends ConsumerState<QuestionOptions> {
 
   Future<void> _send(String option) async {
     final writer = ref.read(taskWriterProvider.notifier);
-    final author = defaultAuthor(ref.read(meProvider).value);
+    final author = commentAuthor(
+      ref.read(appSettingsControllerProvider).value?.commentName ?? '',
+      ref.read(meProvider).value,
+    );
+    // A send that ends once this pairing is gone says nothing.
+    final startup = ref.read(appStartupProvider.notifier);
+    final pairing = ref.read(appStartupProvider).value?.pairing;
     final messenger = ScaffoldMessenger.of(context);
     final t = context.t;
     final task = widget.task;
@@ -61,6 +69,7 @@ class _QuestionOptionsState extends ConsumerState<QuestionOptions> {
       notice = errorMessage(t, error);
       if (mounted) setState(() => _sending = false);
     }
+    if (!startup.holds(pairing)) return;
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(notice)));
