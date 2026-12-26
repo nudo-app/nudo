@@ -9,7 +9,7 @@ use nudo_core::api::{
     API_VERSION_MEMBERS, API_VERSION_PROJECT_INVITATIONS, AcceptInvitation, AddMember,
     ProjectInvitation, ProjectMember, User,
 };
-use nudo_core::model::{Project, Role, SHORT_ID_LEN};
+use nudo_core::model::{Project, ProjectId, Role, SHORT_ID_LEN};
 use nudo_core::text::escape_line;
 use serde::Serialize;
 use uuid::Uuid;
@@ -20,7 +20,7 @@ use super::projects::confirm;
 use crate::cli::{ProjectAction, ProjectArgs, ShareRole};
 use crate::error::{Error, Result};
 use crate::i18n::project_name;
-use crate::output::{JsonOutput, Style};
+use crate::output::{JsonOutput, Style, is_no_folder_key};
 use crate::width::{display_width, pad_to_width};
 
 /// The fewest characters of the end of an ID that name a user.
@@ -180,43 +180,83 @@ impl Ctx<'_> {
     /// Sends the keys that were shown, so that one the project gets meanwhile is not accepted.
     fn project_accept(&self, wanted: &str, yes: bool) -> Result<()> {
         let invitation = self.find_invitation(wanted)?;
-        let keys = invitation.keys;
-        if !yes {
-            let (project, listed) = (escape_line(&invitation.name), key_list(&keys));
-            if self.json || !stdin().is_terminal() || !stdout().is_terminal() {
-                return Err(Error::Refused {
-                    code: "confirmation_required",
-                    message: fl!(
-                        "cli-project-accept-unconfirmed",
-                        project = project.into_owned(),
-                        keys = listed
-                    ),
-                }
-                .with_hint(fl!("cli-hint-accept-yes")));
-            }
-            let question = fl!(
-                "cli-project-accept-question",
-                project = self.style.bold(&project),
-                user = escape_line(&invitation.invited_by).into_owned(),
-                keys = listed
-            );
-            if !confirm(&mut stdin().lock(), &mut stderr(), &question)? {
-                return Ok(());
-            }
+        if !yes && !self.confirm_invitation(&invitation)? {
+            return Ok(());
         }
+        let keys = invitation.keys;
         let project = self.client.accept_invitation(
             invitation.project_id,
             &AcceptInvitation { keys: keys.clone() },
         )?;
         let out = Joined { project, keys };
         self.emit(&out, || {
-            fl!(
-                "cli-project-joined",
-                project = self.style.bold(&project_name(&out.project)),
-                role = role_name(out.project.role),
-                keys = key_list(&out.keys)
-            )
+            let project = self.style.bold(&project_name(&out.project));
+            let role = role_name(out.project.role);
+            let shown = repo_keys(out.project.id, &out.keys);
+            if shown.is_empty() {
+                fl!(
+                    "cli-project-joined-no-folder",
+                    project = project,
+                    role = role
+                )
+            } else {
+                fl!(
+                    "cli-project-joined",
+                    project = project,
+                    role = role,
+                    keys = key_list(&shown)
+                )
+            }
         })
+    }
+
+    /// Asks whether to accept `invitation`, showing the repo keys that would use the
+    /// project; an error when there is nobody to ask.
+    fn confirm_invitation(&self, invitation: &ProjectInvitation) -> Result<bool> {
+        let shown = repo_keys(invitation.project_id, &invitation.keys);
+        let (project, listed) = (escape_line(&invitation.name), key_list(&shown));
+        if self.json || !stdin().is_terminal() || !stdout().is_terminal() {
+            let (message, hint) = if shown.is_empty() {
+                (
+                    fl!(
+                        "cli-project-accept-unconfirmed-no-folder",
+                        project = project.into_owned()
+                    ),
+                    fl!("cli-hint-accept-yes-no-folder"),
+                )
+            } else {
+                (
+                    fl!(
+                        "cli-project-accept-unconfirmed",
+                        project = project.into_owned(),
+                        keys = listed
+                    ),
+                    fl!("cli-hint-accept-yes"),
+                )
+            };
+            return Err(Error::Refused {
+                code: "confirmation_required",
+                message,
+            }
+            .with_hint(hint));
+        }
+        let project = self.style.bold(&project);
+        let user = escape_line(&invitation.invited_by).into_owned();
+        let question = if shown.is_empty() {
+            fl!(
+                "cli-project-accept-question-no-folder",
+                project = project,
+                user = user
+            )
+        } else {
+            fl!(
+                "cli-project-accept-question",
+                project = project,
+                user = user,
+                keys = listed
+            )
+        };
+        confirm(&mut stdin().lock(), &mut stderr(), &question)
     }
 
     fn project_decline(&self, wanted: &str) -> Result<()> {
@@ -311,8 +351,17 @@ fn role_name(role: Role) -> String {
     }
 }
 
+/// The keys of `project` that a repo can have: without the one of a project with no folder,
+/// which a server older than API 27 lists in the invitations to it.
+fn repo_keys(project: ProjectId, keys: &[String]) -> Vec<&str> {
+    keys.iter()
+        .map(String::as_str)
+        .filter(|key| !is_no_folder_key(project, key))
+        .collect()
+}
+
 /// The keys of a project on one line.
-fn key_list(keys: &[String]) -> String {
+fn key_list(keys: &[&str]) -> String {
     let keys: Vec<_> = keys.iter().map(|k| escape_line(k)).collect();
     keys.join(", ")
 }
@@ -324,16 +373,24 @@ fn invitation_list(invitations: &[ProjectInvitation], style: &Style) -> String {
         .iter()
         .map(|i| {
             let id = i.project_id.to_string();
-            format!(
-                "{}  {}",
-                style.dim(&id[id.len() - SHORT_ID_LEN..]),
+            let project = style.bold(&escape_line(&i.name));
+            let user = escape_line(&i.invited_by).into_owned();
+            let keys = repo_keys(i.project_id, &i.keys);
+            let text = if keys.is_empty() {
+                fl!(
+                    "cli-project-invitation-no-folder",
+                    project = project,
+                    user = user
+                )
+            } else {
                 fl!(
                     "cli-project-invitation",
-                    project = style.bold(&escape_line(&i.name)),
-                    user = escape_line(&i.invited_by).into_owned(),
-                    keys = key_list(&i.keys)
+                    project = project,
+                    user = user,
+                    keys = key_list(&keys)
                 )
-            )
+            };
+            format!("{}  {text}", style.dim(&id[id.len() - SHORT_ID_LEN..]))
         })
         .collect::<Vec<_>>()
         .join("\n")

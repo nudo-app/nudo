@@ -81,6 +81,7 @@ cli-hint-no-project-labels = выполните `nudo init`, чтобы сдел
 cli-no-projects = Нет проектов.
 cli-no-labels = Нет меток.
 cli-project-path-missing = (путь не найден, см. `nudo link`)
+cli-project-no-folder = без папки
 cli-project-git = { $name } — это git-репозиторий: он уже является проектом.
 cli-project-at = Проект { $name } в { $path }
 cli-project-now-also-at = Проект { $name } теперь также в { $path }
@@ -193,16 +194,21 @@ cli-project-already-invited = У { $user } уже есть приглашени�
 cli-member-invited = приглашение
 # `nudo project invitations`: one line per project; `$project` is its name, `$user` shares it and `$keys` are the repo keys that will use it.
 cli-project-invitation = { $project } от { $user } (ключи: { $keys })
+cli-project-invitation-no-folder = { $project } от { $user } (без папки)
 # `nudo project invitations` when there are none.
 cli-no-project-invitations = Приглашений нет
 # `nudo project accept`: the user is now `$role` on `$project`; their repos with one of `$keys` use it.
 cli-project-joined = Ваша роль в проекте { $project }: { $role }. Его используют ваши репозитории с ключами: { $keys }
+cli-project-joined-no-folder = Ваша роль в проекте { $project }: { $role }. У него нет папки: выбирайте его через --project
 # `nudo project accept` asks before accepting: `$user` shares `$project`, and `$keys` are the repo keys that will use it. Ends in the [y/N] of the answer.
 cli-project-accept-question = { $user } открывает вам проект { $project }. Его будут использовать ваши репозитории с ключами: { $keys }. Принять? [y/N]
+cli-project-accept-question-no-folder = { $user } открывает вам проект { $project }. У него нет папки. Принять? [y/N]
 # Error of `nudo project accept` when there is nobody to ask: `$project` is the project and `$keys` the repo keys that would use it.
 cli-project-accept-unconfirmed = проект { $project } использовали бы ваши репозитории с ключами: { $keys }
+cli-project-accept-unconfirmed-no-folder = приглашение в проект { $project } нужно подтвердить
 # Hint after the error above.
 cli-hint-accept-yes = Добавьте --yes, чтобы принять их.
+cli-hint-accept-yes-no-folder = Добавьте --yes, чтобы принять его.
 # `nudo project decline`: `$project` is the project they will not join.
 cli-project-declined = Приглашение в проект { $project } отклонено
 # Error: `$name` is what was typed for `nudo project accept` or `decline`.

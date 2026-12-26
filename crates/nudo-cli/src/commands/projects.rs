@@ -18,7 +18,7 @@ use super::{Ctx, keyed_by_path};
 use crate::cli::{InitArgs, LinkArgs, ProjectsAction, ProjectsArgs, RenameArgs};
 use crate::error::{Error, Result};
 use crate::i18n::project_name;
-use crate::output::{self, JsonLayout, JsonOutput, shown_path};
+use crate::output::{self, JsonLayout, JsonOutput, is_no_folder_key, shown_path};
 
 /// A project in `nudo projects`.
 #[derive(Serialize)]
@@ -295,7 +295,14 @@ impl Ctx<'_> {
             _ => {
                 let matches: Vec<String> = found
                     .iter()
-                    .map(|p| format!("{}  {}", p.id, p.key))
+                    .map(|p| {
+                        let key = if is_no_folder_key(p.id, &p.key) {
+                            fl!("cli-project-no-folder")
+                        } else {
+                            p.key.clone()
+                        };
+                        format!("{}  {key}", p.id)
+                    })
                     .collect();
                 Err(Error::Refused {
                     code: "ambiguous",

@@ -69,6 +69,7 @@ cli-hint-no-project-labels = 运行 `nudo init` 将此目录设为项目，或�
 cli-no-projects = 没有项目。
 cli-no-labels = 没有标签。
 cli-project-path-missing = （路径不存在，参见 `nudo link`）
+cli-project-no-folder = 无文件夹
 cli-project-git = { $name } 是一个 git 仓库：它已经是项目。
 cli-project-at = 项目 { $name }，位于 { $path }
 cli-project-now-also-at = 项目 { $name } 现在也位于 { $path }
@@ -181,16 +182,21 @@ cli-project-already-invited = { $user } 已收到 { $project } 的邀请，尚�
 cli-member-invited = 已邀请
 # `nudo project invitations`: one line per project; `$project` is its name, `$user` shares it and `$keys` are the repo keys that will use it.
 cli-project-invitation = { $project }，来自 { $user }（键：{ $keys }）
+cli-project-invitation-no-folder = { $project }，来自 { $user }（无文件夹）
 # `nudo project invitations` when there are none.
 cli-no-project-invitations = 没有邀请
 # `nudo project accept`: the user is now `$role` on `$project`; their repos with one of `$keys` use it.
 cli-project-joined = 您现在是 { $project } 的{ $role }。使用以下键的仓库会用到它：{ $keys }
+cli-project-joined-no-folder = 您现在是 { $project } 的{ $role }。它没有文件夹：请用 --project 选择它
 # `nudo project accept` asks before accepting: `$user` shares `$project`, and `$keys` are the repo keys that will use it. Ends in the [y/N] of the answer.
 cli-project-accept-question = { $user } 想与您共享 { $project }。使用以下键的仓库会用到它：{ $keys }。接受吗？[y/N]
+cli-project-accept-question-no-folder = { $user } 想与您共享 { $project }。它没有文件夹。接受吗？[y/N]
 # Error of `nudo project accept` when there is nobody to ask: `$project` is the project and `$keys` the repo keys that would use it.
 cli-project-accept-unconfirmed = 使用以下键的仓库会用到 { $project }：{ $keys }
+cli-project-accept-unconfirmed-no-folder = 接受 { $project } 的邀请需要确认
 # Hint after the error above.
 cli-hint-accept-yes = 添加 --yes 以接受。
+cli-hint-accept-yes-no-folder = 添加 --yes 以接受。
 # `nudo project decline`: `$project` is the project they will not join.
 cli-project-declined = 已拒绝加入 { $project } 的邀请
 # Error: `$name` is what was typed for `nudo project accept` or `decline`.

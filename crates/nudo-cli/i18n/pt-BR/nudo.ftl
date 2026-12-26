@@ -76,6 +76,7 @@ cli-hint-no-project-labels = execute `nudo init` para transformar este diretóri
 cli-no-projects = Nenhum projeto.
 cli-no-labels = Nenhuma etiqueta.
 cli-project-path-missing = (caminho não encontrado, veja `nudo link`)
+cli-project-no-folder = sem pasta
 cli-project-git = { $name } é um repositório git: já é um projeto.
 cli-project-at = Projeto { $name } em { $path }
 cli-project-now-also-at = O projeto { $name } agora também está em { $path }
@@ -188,16 +189,21 @@ cli-project-already-invited = { $user } já tem um convite para { $project } e a
 cli-member-invited = com convite
 # `nudo project invitations`: one line per project; `$project` is its name, `$user` shares it and `$keys` are the repo keys that will use it.
 cli-project-invitation = { $project } de { $user } (chaves: { $keys })
+cli-project-invitation-no-folder = { $project } de { $user } (sem pasta)
 # `nudo project invitations` when there are none.
 cli-no-project-invitations = Nenhum convite
 # `nudo project accept`: the user is now `$role` on `$project`; their repos with one of `$keys` use it.
 cli-project-joined = Agora você é { $role } de { $project }. Seus repositórios com estas chaves o usam: { $keys }
+cli-project-joined-no-folder = Agora você é { $role } de { $project }. Ele não tem pasta: escolha-o com --project
 # `nudo project accept` asks before accepting: `$user` shares `$project`, and `$keys` are the repo keys that will use it. Ends in the [y/N] of the answer.
 cli-project-accept-question = { $user } compartilha { $project } com você. Seus repositórios com estas chaves vão usá-lo: { $keys }. Aceitar? [y/N]
+cli-project-accept-question-no-folder = { $user } compartilha { $project } com você. Ele não tem pasta. Aceitar? [y/N]
 # Error of `nudo project accept` when there is nobody to ask: `$project` is the project and `$keys` the repo keys that would use it.
 cli-project-accept-unconfirmed = seus repositórios com estas chaves usariam { $project }: { $keys }
+cli-project-accept-unconfirmed-no-folder = aceitar o convite para { $project } precisa de confirmação
 # Hint after the error above.
 cli-hint-accept-yes = Adicione --yes para aceitá-las.
+cli-hint-accept-yes-no-folder = Adicione --yes para aceitá-lo.
 # `nudo project decline`: `$project` is the project they will not join.
 cli-project-declined = Convite para { $project } recusado
 # Error: `$name` is what was typed for `nudo project accept` or `decline`.

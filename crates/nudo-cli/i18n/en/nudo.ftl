@@ -156,6 +156,8 @@ cli-no-projects = No projects.
 cli-no-labels = No labels.
 # Line of a project in `nudo projects`: its path no longer exists on this machine.
 cli-project-path-missing = (path missing, see `nudo link`)
+# Line of a project in `nudo projects`, and in the list of ids of projects with the same name: it has no repo or directory. In place of its key.
+cli-project-no-folder = no folder
 # `$name` is a project name.
 cli-project-git = { $name } is a git repo: it is a project already.
 # `$name` is a project name and `$path` a directory.
@@ -351,16 +353,26 @@ cli-project-already-invited = { $user } is already invited to { $project } and h
 cli-member-invited = invited
 # `nudo project invitations`: one line per project; `$project` is its name, `$user` shares it and `$keys` are the repo keys that will use it.
 cli-project-invitation = { $project } from { $user } (keys: { $keys })
+# As `cli-project-invitation`, for a project that no repo or directory leads to: `$project` is its name and `$user` shares it.
+cli-project-invitation-no-folder = { $project } from { $user } (no folder)
 # `nudo project invitations` when there are none.
 cli-no-project-invitations = No invitations
 # `nudo project accept`: the user is now `$role` on `$project`; their repos with one of `$keys` use it.
 cli-project-joined = You are now { $role } of { $project }. Your repos with these keys use it: { $keys }
+# As `cli-project-joined`, for a project with no folder: the user is now `$role` on `$project`; `--project` is the option of `nudo add` and `ls`.
+cli-project-joined-no-folder = You are now { $role } of { $project }. It has no folder: choose it with --project
 # `nudo project accept` asks before accepting: `$user` shares `$project`, and `$keys` are the repo keys that will use it. Ends in the [y/N] of the answer.
 cli-project-accept-question = { $user } shares { $project } with you. Your repos with these keys will use it: { $keys }. Accept? [y/N]
+# As `cli-project-accept-question`, for a project with no folder: `$user` shares `$project`.
+cli-project-accept-question-no-folder = { $user } shares { $project } with you. It has no folder. Accept? [y/N]
 # Error of `nudo project accept` when there is nobody to ask: `$project` is the project and `$keys` the repo keys that would use it.
 cli-project-accept-unconfirmed = your repos with these keys would use { $project }: { $keys }
+# As `cli-project-accept-unconfirmed`, for a project with no folder: `$project` is its name.
+cli-project-accept-unconfirmed-no-folder = accepting the invitation to { $project } needs confirmation
 # Hint after the error above.
 cli-hint-accept-yes = Add --yes to accept them.
+# Hint after `cli-project-accept-unconfirmed-no-folder`.
+cli-hint-accept-yes-no-folder = Add --yes to accept it.
 # `nudo project decline`: `$project` is the project they will not join.
 cli-project-declined = Declined the invitation to { $project }
 # Error: `$name` is what was typed for `nudo project accept` or `decline`.

@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use nudo_core::config::tilde;
-use nudo_core::model::{InitOutcome, Label, LabelSummary, Project, ProjectKind};
+use nudo_core::model::{InitOutcome, Label, LabelSummary, Project, ProjectId, ProjectKind};
 use nudo_core::project::ProjectIdentity;
 use nudo_core::text::escape_line;
 
@@ -13,6 +13,13 @@ use crate::i18n::project_name;
 /// A directory as printed for a person, its control characters escaped.
 pub fn shown_path(path: &Path) -> String {
     escape_line(&path.display().to_string()).into_owned()
+}
+
+/// Whether `key` is the one the server gives `project` when no repo or directory has one:
+/// an internal key, never shown to a person.
+pub(crate) fn is_no_folder_key(project: ProjectId, key: &str) -> bool {
+    key.strip_prefix("project:")
+        .is_some_and(|id| id == project.to_string())
 }
 
 /// The lines of `nudo projects`, with the name column padded to the display width of the
@@ -32,18 +39,7 @@ pub fn project_table(rows: &[ProjectRow], show_paths: bool, style: &Style) -> St
             ProjectKind::Inbox => style.accent(&name),
             _ => name.to_string(),
         };
-        let key = escape_line(&p.project.key);
-        let (mut key_text, mut key_painted) = (key.to_string(), style.dim(&key));
-        if p.project.shared {
-            let shared = fl!("cli-project-shared-mark");
-            key_text = format!("{key_text}  {shared}");
-            key_painted = format!("{key_painted}  {}", style.dim(&shared));
-        }
-        if row.missing_path {
-            let missing = fl!("cli-project-path-missing");
-            key_text = format!("{key_text}  {missing}");
-            key_painted = format!("{key_painted}  {}", style.warning(&missing));
-        }
+        let (key_text, key_painted) = key_cell(row, style);
         table.row([
             Cell::painted(&name, painted),
             count_cell(p.open_tasks, style),
@@ -61,6 +57,37 @@ pub fn project_table(rows: &[ProjectRow], show_paths: bool, style: &Style) -> St
         }
     }
     out.join("\n")
+}
+
+/// The last column of a project in `nudo projects`: its key and what else there is to say
+/// about it, as plain text and as painted.
+fn key_cell(row: &ProjectRow, style: &Style) -> (String, String) {
+    let p = row.summary;
+    // A project with no key of its own says that it has no folder, unless it was given one
+    // here since: then `--paths` shows it.
+    let key = if !is_no_folder_key(p.project.id, &p.project.key) {
+        Some(escape_line(&p.project.key))
+    } else if row.paths.is_empty() {
+        Some(fl!("cli-project-no-folder").into())
+    } else {
+        None
+    };
+    let mut notes: Vec<(String, String)> = Vec::new();
+    if let Some(key) = key {
+        notes.push((key.to_string(), style.dim(&key)));
+    }
+    if p.project.shared {
+        let shared = fl!("cli-project-shared-mark");
+        let painted = style.dim(&shared);
+        notes.push((shared, painted));
+    }
+    if row.missing_path {
+        let missing = fl!("cli-project-path-missing");
+        let painted = style.warning(&missing);
+        notes.push((missing, painted));
+    }
+    let (text, painted): (Vec<_>, Vec<_>) = notes.into_iter().unzip();
+    (text.join("  "), painted.join("  "))
 }
 
 /// A count of open tasks, at least three wide; dimmed when it is nothing.
@@ -256,6 +283,17 @@ mod tests {
             .collect();
         assert_eq!(columns.len(), 3, "{table}");
         assert!(columns.iter().all(|c| *c == columns[0]), "{table}");
+    }
+
+    #[test]
+    fn the_key_of_a_project_with_no_folder_is_recognised() {
+        let id = ProjectId::now_v7();
+        assert!(is_no_folder_key(id, &format!("project:{id}")));
+        assert!(!is_no_folder_key(
+            id,
+            &format!("project:{}", ProjectId::now_v7())
+        ));
+        assert!(!is_no_folder_key(id, "project:notes"));
     }
 
     #[test]

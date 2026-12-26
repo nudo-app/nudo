@@ -36,6 +36,20 @@ impl Env {
         Self::start(None, true, false)
     }
 
+    /// [`Env::with_token`] on a database file, as [`Env::with_db`].
+    pub fn with_token_and_db(token: &str) -> Self {
+        Self::start(Some(token), true, false)
+    }
+
+    /// Takes the key of the project called `name` away from it, leaving the one of a
+    /// project with no folder ([`Env::with_db`]): what a member without keys inherits.
+    pub fn leave_without_folder_key(&self, name: &str) {
+        self.sql(
+            "UPDATE projects SET key = 'project:' || id WHERE name = ?1",
+            [name],
+        );
+    }
+
     /// A server whose `/projects/paths` fails, as a server that is unwell would.
     pub fn with_failing_paths() -> Self {
         Self::start(None, false, true)

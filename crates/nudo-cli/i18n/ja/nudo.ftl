@@ -69,6 +69,7 @@ cli-hint-no-project-labels = `nudo init` でこのディレクトリをプロジ
 cli-no-projects = プロジェクトはありません。
 cli-no-labels = ラベルはありません。
 cli-project-path-missing = （パスが存在しません。`nudo link` を参照）
+cli-project-no-folder = フォルダーなし
 cli-project-git = { $name } は git リポジトリです。すでにプロジェクトになっています。
 cli-project-at = プロジェクト { $name }（{ $path }）
 cli-project-now-also-at = プロジェクト { $name } は { $path } にも置かれるようになりました
@@ -181,16 +182,21 @@ cli-project-already-invited = { $user } はすでに { $project } に招待さ�
 cli-member-invited = 招待中
 # `nudo project invitations`: one line per project; `$project` is its name, `$user` shares it and `$keys` are the repo keys that will use it.
 cli-project-invitation = { $project } ({ $user } から、キー: { $keys })
+cli-project-invitation-no-folder = { $project } ({ $user } から、フォルダーなし)
 # `nudo project invitations` when there are none.
 cli-no-project-invitations = 招待はありません
 # `nudo project accept`: the user is now `$role` on `$project`; their repos with one of `$keys` use it.
 cli-project-joined = { $project } の{ $role }になりました。次のキーのリポジトリで使われます: { $keys }
+cli-project-joined-no-folder = { $project } の{ $role }になりました。フォルダーがないため、--project で指定してください
 # `nudo project accept` asks before accepting: `$user` shares `$project`, and `$keys` are the repo keys that will use it. Ends in the [y/N] of the answer.
 cli-project-accept-question = { $user } が { $project } を共有しようとしています。次のキーのリポジトリで使われます: { $keys }。承認しますか? [y/N]
+cli-project-accept-question-no-folder = { $user } が { $project } を共有しようとしています。フォルダーはありません。承認しますか? [y/N]
 # Error of `nudo project accept` when there is nobody to ask: `$project` is the project and `$keys` the repo keys that would use it.
 cli-project-accept-unconfirmed = 次のキーのリポジトリで { $project } が使われることになります: { $keys }
+cli-project-accept-unconfirmed-no-folder = { $project } への招待を承認するには確認が必要です
 # Hint after the error above.
 cli-hint-accept-yes = 承認するには --yes を付けてください。
+cli-hint-accept-yes-no-folder = 承認するには --yes を付けてください。
 # `nudo project decline`: `$project` is the project they will not join.
 cli-project-declined = { $project } への招待を辞退しました
 # Error: `$name` is what was typed for `nudo project accept` or `decline`.

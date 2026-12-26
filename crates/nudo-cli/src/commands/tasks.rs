@@ -68,6 +68,8 @@ impl Ctx<'_> {
         } else if let Some(parent) = &args.parent {
             let parent = self.client.task(parent)?;
             (parent.project_id, Some(parent.id))
+        } else if let Some(wanted) = &args.project {
+            (self.find_project(wanted)?.id, None)
         } else {
             let project = self
                 .current_project()
@@ -145,9 +147,12 @@ impl Ctx<'_> {
         let header = if args.all {
             None
         } else {
-            let project = self
-                .current_project()
-                .map_err(|f| f.hint_if("no_project", &fl!("cli-hint-no-project-ls")))?;
+            let project = match &args.project {
+                Some(wanted) => self.find_project(wanted)?,
+                None => self
+                    .current_project()
+                    .map_err(|f| f.hint_if("no_project", &fl!("cli-hint-no-project-ls")))?,
+            };
             filter.project_id = Some(project.id);
             Some(crate::i18n::project_name(&project).into_owned())
         };
@@ -824,6 +829,7 @@ mod tests {
             notes: None,
             parent: Some(task.id.to_string()),
             inbox: false,
+            project: None,
             labels: vec!["bug".into()],
             stage: None,
         };
