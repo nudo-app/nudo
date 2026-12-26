@@ -21,5 +21,6 @@
   "templateBody": "Sustituye las etapas del proyecto. Las tareas de las etapas que desaparecen se quedan sin etapa.",
   "templateConfirm": "Sustituir",
   "drag": "Arrastra para reordenar",
-  "busy": "Las etapas se están actualizando: inténtalo de nuevo"
+  "busy": "Las etapas se están actualizando: inténtalo de nuevo",
+  "changed": "Las etapas habían cambiado: no se ha guardado nada"
 }

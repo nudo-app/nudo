@@ -91,7 +91,7 @@ List<StageDef>? added(List<StageDef> stages, String id) {
 
 /// The list with the stage [id] just after the stage [after], or first without one. `open`
 /// is always first: it does not move and nothing goes before it (ADR 2026-12-17). The same
-/// list when either is not in it.
+/// list, not a copy, when the stage stays where it was or either is not in it.
 List<StageDef> movedAfter(List<StageDef> stages, String id, String? after) {
   final from = stages.indexWhere((stage) => stage.id == id);
   if (from < 0 || id == StageId.open || id == after) return stages;
@@ -105,7 +105,7 @@ List<StageDef> movedAfter(List<StageDef> stages, String id, String? after) {
   }
   if (to == 0 && list.isNotEmpty && list.first.id == StageId.open) to = 1;
   list.insert(to, stage);
-  return list;
+  return to == from ? stages : list;
 }
 
 /// The list with what [edit] makes of the stage [id].

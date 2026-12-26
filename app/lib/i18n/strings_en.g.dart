@@ -646,6 +646,9 @@ class Translations$stages$en {
 
 	/// en: 'The stages are being updated: try again'
 	String get busy => 'The stages are being updated: try again';
+
+	/// en: 'The stages had changed: nothing was saved'
+	String get changed => 'The stages had changed: nothing was saved';
 }
 
 // Path: stats
@@ -1481,6 +1484,7 @@ extension on Translations {
 			'stages.templateConfirm' => 'Replace',
 			'stages.drag' => 'Drag to reorder',
 			'stages.busy' => 'The stages are being updated: try again',
+			'stages.changed' => 'The stages had changed: nothing was saved',
 			'stats.title' => 'Stats',
 			'stats.open' => 'Open',
 			'stats.week' => 'This week',

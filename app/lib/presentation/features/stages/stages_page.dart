@@ -72,7 +72,14 @@ class _StagesState extends ConsumerState<_Stages> {
     final t = context.t;
     final edits = ref.read(stageEditsProvider(_id).notifier);
     try {
-      if (!await edits.apply(change)) showUndoNotice(messenger, t, t.stages.busy);
+      switch (await edits.apply(change)) {
+        case StageEdit.done:
+          break;
+        case StageEdit.busy:
+          showUndoNotice(messenger, t, t.stages.busy);
+        case StageEdit.outdated:
+          showUndoNotice(messenger, t, t.stages.changed);
+      }
     } on Object catch (error) {
       showUndoNotice(messenger, t, errorMessage(t, error));
     }
@@ -82,6 +89,7 @@ class _StagesState extends ConsumerState<_Stages> {
     if (_held != null) setState(() => _held = null);
   }
 
+  /// [shown] are the rows that move, those below `open`.
   void _move(List<StageDef> shown, int from, int to) {
     _release();
     if (from == to) return;
@@ -90,16 +98,23 @@ class _StagesState extends ConsumerState<_Stages> {
     final after = to == 0 ? null : rest[to - 1].id;
     unawaited(
       _apply((current) {
-        final stages = movedAfter(current, id, after);
-        return identical(stages, current) ? null : SetStages(stages: stages);
+        bool has(String? other) => other == null || current.any((stage) => stage.id == other);
+        if (!has(id) || !has(after)) return null;
+        return SetStages(stages: movedAfter(current, id, after));
       }),
     );
   }
 
   Future<void> _template() async {
-    final custom = widget.project.stages.any((stage) => !isMandatoryStage(stage.id));
-    if (custom && !await showTemplateDialog(context)) return;
-    if (mounted) await _apply(templateChange);
+    bool custom(List<StageDef> stages) => stages.any((stage) => !isMandatoryStage(stage.id));
+    final asked = custom(widget.project.stages);
+    if (asked && !await showTemplateDialog(context)) return;
+    if (!mounted) return;
+    await _apply((current) {
+      // Stages of its own added meanwhile would go without having been asked about.
+      if (!asked && custom(current)) return null;
+      return templateChange(current) ?? SetStages(stages: current);
+    });
   }
 
   @override
@@ -112,6 +127,23 @@ class _StagesState extends ConsumerState<_Stages> {
     final owner = project.role == Role.owner;
     final locked = !owner || sending != null || snapshot.isLoading || snapshot.hasError;
     final stages = _held ?? sending ?? project.stages;
+    // `open` is always first, so it is out of the list that reorders: it has no handle,
+    // nor the actions to move it that the list gives each of its rows.
+    final rest = [
+      for (final stage in stages)
+        if (stage.id != StageId.open) stage,
+    ];
+    _StageRow row(StageDef stage, [int? index]) => _StageRow(
+      stage: stage,
+      index: index,
+      open: widget.data.tasks
+          .where(
+            (task) => task.projectId == _id && task.stage == stage.id && task.completedAt == null,
+          )
+          .length,
+      locked: locked,
+      onTap: () => unawaited(showStageSheet(context, _id, stage)),
+    );
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
@@ -132,10 +164,13 @@ class _StagesState extends ConsumerState<_Stages> {
                 style: theme.textTheme.titleMedium,
               ),
             ),
+            for (final stage in stages)
+              if (stage.id == StageId.open)
+                KeyedSubtree(key: ValueKey('stage-row-${stage.id}'), child: row(stage)),
           ],
         ),
         SliverReorderableList(
-          itemCount: stages.length,
+          itemCount: rest.length,
           onReorderStart: (index) {
             _from = index;
             setState(() => _held = stages);
@@ -145,32 +180,17 @@ class _StagesState extends ConsumerState<_Stages> {
           onReorderEnd: (gap) {
             if (gap == _from || gap == _from + 1) _release();
           },
-          onReorderItem: (from, to) => _move(stages, from, to),
+          onReorderItem: (from, to) => _move(rest, from, to),
           proxyDecorator: (child, index, animation) =>
               Material(color: theme.colorScheme.surfaceContainerHigh, elevation: 4, child: child),
-          itemBuilder: (context, index) {
-            final stage = stages[index];
-            final row = _StageRow(
-              stage: stage,
-              index: index,
-              open: widget.data.tasks
-                  .where(
-                    (task) =>
-                        task.projectId == _id && task.stage == stage.id && task.completedAt == null,
-                  )
-                  .length,
-              locked: locked,
-              onTap: () => unawaited(showStageSheet(context, _id, stage)),
-            );
-            // The list drops a drag without any call when its pointer is cancelled or
-            // another touch lands on a row.
-            return Listener(
-              key: ValueKey('stage-row-${stage.id}'),
-              onPointerDown: (_) => _release(),
-              onPointerCancel: (_) => _release(),
-              child: row,
-            );
-          },
+          // The list drops a drag without any call when its pointer is cancelled or
+          // another touch lands on a row.
+          itemBuilder: (context, index) => Listener(
+            key: ValueKey('stage-row-${rest[index].id}'),
+            onPointerDown: (_) => _release(),
+            onPointerCancel: (_) => _release(),
+            child: row(rest[index], index),
+          ),
         ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
@@ -208,7 +228,9 @@ class _StageRow extends StatelessWidget {
   });
 
   final StageDef stage;
-  final int index;
+
+  /// Its place among the rows that reorder; null for `open`.
+  final int? index;
 
   /// The open tasks in the stage.
   final int open;
@@ -226,30 +248,29 @@ class _StageRow extends StatelessWidget {
           stageName(context.t, stage.id, stage),
           style: TextStyle(color: stageColor(stage, scheme)),
         ),
-        subtitle: Text(stage.id),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
+        // Under the name, where it wraps with large text instead of squeezing it.
+        subtitle: Wrap(
+          spacing: 12,
           children: [
+            Text(stage.id),
             Text(context.t.projects.openTasks(n: open)),
-            // `open` is always first, so it has no handle; the space keeps the counts in
-            // line.
-            if (stage.id == StageId.open)
-              const SizedBox(width: 40)
-            else
-              ReorderableDragStartListener(
-                index: index,
-                enabled: !locked,
-                child: Semantics(
-                  label: context.t.stages.drag,
-                  child: Padding(
-                    key: ValueKey('stage-handle-${stage.id}'),
-                    padding: const EdgeInsets.only(left: 16),
-                    child: const Icon(Icons.drag_handle),
-                  ),
-                ),
-              ),
           ],
         ),
+        trailing: switch (index) {
+          null => null,
+          final index => ReorderableDragStartListener(
+            index: index,
+            enabled: !locked,
+            child: Semantics(
+              label: context.t.stages.drag,
+              child: Padding(
+                key: ValueKey('stage-handle-${stage.id}'),
+                padding: const EdgeInsets.only(left: 8),
+                child: const Icon(Icons.drag_handle),
+              ),
+            ),
+          ),
+        },
         onTap: locked ? null : onTap,
       ),
     );

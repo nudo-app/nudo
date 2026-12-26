@@ -10,6 +10,7 @@ import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/presentation/l10n/stage_name.dart';
 import 'package:nudo/presentation/widgets/color_sheet.dart';
+import 'package:nudo/presentation/widgets/undo_notice.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// The colour [stage] is painted with on a background of [brightness], as `rrggbb`.
@@ -76,8 +77,13 @@ mixin _Writing<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         snapshot.hasError;
   }
 
+  /// Whether what the sheet edits is no longer there.
+  bool get _gone => false;
+
   Future<void> _write(ProjectId project, SetStages? Function(List<StageDef>) change) async {
     final t = context.t;
+    // Of the page: it outlives the sheet.
+    final messenger = ScaffoldMessenger.of(context);
     final edits = ref.read(stageEditsProvider(project).notifier);
     setState(() {
       _busy = true;
@@ -85,9 +91,18 @@ mixin _Writing<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     });
     String? failure;
     try {
-      if (!await edits.apply(change)) failure = t.stages.busy;
+      failure = switch (await edits.apply(change)) {
+        StageEdit.done => null,
+        StageEdit.busy => t.stages.busy,
+        StageEdit.outdated => t.stages.changed,
+      };
     } on Object catch (error) {
       failure = errorMessage(t, error);
+    }
+    // Dismissed meanwhile, or nothing left to show it for: the page says it.
+    if (failure != null && (!mounted || _gone)) {
+      showUndoNotice(messenger, t, failure);
+      failure = null;
     }
     if (!mounted) return;
     if (failure != null) {
@@ -141,6 +156,12 @@ class _StageSheetState extends ConsumerState<_StageSheet> with _Writing {
 
   /// The colour chosen, as what it does to a stage; null while it is the one it had.
   StageDef Function(StageDef)? _paint;
+
+  @override
+  bool get _gone {
+    final project = ref.read(tasksSnapshotProvider).value?.project(widget.project);
+    return !(project?.stages.any((stage) => stage.id == widget.stage.id) ?? false);
+  }
 
   @override
   void dispose() {
@@ -248,7 +269,9 @@ class _StageSheetState extends ConsumerState<_StageSheet> with _Writing {
     );
     if (destination == null || !mounted) return;
     await _write(widget.project, (current) {
-      if (!current.any((other) => other.id == stage.id)) return null;
+      bool has(String id) => current.any((other) => other.id == id);
+      final to = destination.stage;
+      if (!has(stage.id) || (to != null && !has(to))) return null;
       return SetStages(
         stages: without(current, stage.id),
         moves: open == 0 ? const {} : {stage.id: destination.stage},

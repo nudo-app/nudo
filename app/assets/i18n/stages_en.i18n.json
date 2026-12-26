@@ -21,5 +21,6 @@
   "templateBody": "It replaces the stages of the project. The tasks of the stages that go are left with no stage.",
   "templateConfirm": "Replace",
   "drag": "Drag to reorder",
-  "busy": "The stages are being updated: try again"
+  "busy": "The stages are being updated: try again",
+  "changed": "The stages had changed: nothing was saved"
 }

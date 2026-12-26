@@ -80,6 +80,10 @@ void main() {
     expect(_ids(movedAfter(_template, 'ready', 'open')).take(3), ['open', 'ready', 'needs-input']);
     expect(_ids(movedAfter(_template, 'ready', null)).take(3), ['open', 'ready', 'needs-input']);
     expect(_ids(movedAfter(_template, 'needs-input', 'on-review')).last, 'needs-input');
+    // Where it was already.
+    expect(movedAfter(_template, 'needs-input', null), same(_template));
+    expect(movedAfter(_template, 'needs-input', 'open'), same(_template));
+    expect(movedAfter(_template, 'ready', 'planning'), same(_template));
     expect(movedAfter(_template, 'open', 'ready'), same(_template));
     expect(movedAfter(_template, 'gone', 'ready'), same(_template));
     expect(movedAfter(_template, 'ready', 'gone'), same(_template));

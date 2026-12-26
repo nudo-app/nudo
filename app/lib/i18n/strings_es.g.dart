@@ -301,6 +301,7 @@ class _Translations$stages$es extends Translations$stages$en {
 	@override String get templateConfirm => 'Sustituir';
 	@override String get drag => 'Arrastra para reordenar';
 	@override String get busy => 'Las etapas se están actualizando: inténtalo de nuevo';
+	@override String get changed => 'Las etapas habían cambiado: no se ha guardado nada';
 }
 
 // Path: stats
@@ -768,6 +769,7 @@ extension on TranslationsEs {
 			'stages.templateConfirm' => 'Sustituir',
 			'stages.drag' => 'Arrastra para reordenar',
 			'stages.busy' => 'Las etapas se están actualizando: inténtalo de nuevo',
+			'stages.changed' => 'Las etapas habían cambiado: no se ha guardado nada',
 			'stats.title' => 'Cifras',
 			'stats.open' => 'Abiertas',
 			'stats.week' => 'Semana',

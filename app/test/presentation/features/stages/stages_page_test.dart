@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
@@ -37,12 +38,14 @@ class _Server {
     harness = AppHarness(lastView: const ProjectView(_project));
     registerFallbackValue(const ProjectId('p'));
     registerFallbackValue(const SetStages(stages: []));
-    when(() => harness.api.projects(any())).thenAnswer(
-      (_) async => [
+    when(() => harness.api.projects(any())).thenAnswer((_) async {
+      await holdRead?.future;
+      if (readFailure case final failure?) throw failure;
+      return [
         aProject('inbox', kind: ProjectKind.inbox),
         aProject('p1', name: 'Home', role: role, stages: this.stages),
-      ],
-    );
+      ];
+    });
     when(() => harness.api.tasks(any())).thenAnswer((_) async => tasks);
     when(() => harness.api.setStages(any(), any())).thenAnswer((invocation) async {
       final sent = invocation.positionalArguments[1] as SetStages;
@@ -61,6 +64,10 @@ class _Server {
   /// What a write waits for.
   Completer<void>? hold;
   NudoApiException? failure;
+
+  /// What a read of the projects waits for, and why it fails.
+  Completer<void>? holdRead;
+  NudoApiException? readFailure;
 
   /// Every list sent since the last call.
   List<SetStages> sent() => [
@@ -405,5 +412,192 @@ void main() {
 
     expect(_name, findsNothing);
     expect(_row('ready'), findsNothing);
+  });
+  patrolWidgetTest('nothing else is taken while the stages are read before writing', ($) async {
+    final server = _Server(stages: mandatoryStages);
+    await server.open($);
+    server.holdRead = Completer<void>();
+
+    await $(_templateButton).tap(settlePolicy: SettlePolicy.noSettle);
+    await $.pump();
+
+    expect($.tester.widget<ButtonStyleButton>(_add).onPressed, isNull);
+    server.verifyNothingSent();
+
+    server.holdRead!.complete();
+    await $.pumpAndSettle();
+
+    expect(server.sent(), hasLength(1));
+  });
+
+  patrolWidgetTest('back from the background, a save keeps what changed meanwhile', ($) async {
+    final server = _Server();
+    await server.open($);
+    await $(_row('planning')).tap();
+
+    // Paused, the app hears of no change.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      $.tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    server.stages = added(edited(_template, 'ready', (stage) => stage.copyWith(name: 'Go')), 'qa')!;
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      $.tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await $.pump();
+    await $(_name).enterText('Plan');
+    await $(_save).tap();
+
+    final sent = server.sent().single.stages;
+    expect(_ids(sent).last, 'qa');
+    expect(sent[3].name, 'Go');
+    expect(sent[2].name, 'Plan');
+  });
+
+  patrolWidgetTest('nothing is sent when the stages cannot be read', ($) async {
+    final server = _Server();
+    await server.open($);
+    await $(_row('planning')).tap();
+    server.readFailure = apiFailure(NudoApiExceptionKind.timeout);
+
+    await $(_name).enterText('Plan');
+    await $(_save).tap();
+
+    server.verifyNothingSent();
+    expect($(const Key('stage-failure')), findsOneWidget);
+    expect(_name, findsOneWidget);
+  });
+
+  const changed = 'The stages had changed: nothing was saved';
+
+  patrolWidgetTest('an id added elsewhere is not added again', ($) async {
+    final server = _Server();
+    await server.open($);
+    await $(_add).scrollTo().tap();
+    await $(_id).enterText('qa');
+    server.stages = added(_template, 'qa')!;
+
+    await $(_addConfirm).tap();
+
+    server.verifyNothingSent();
+    expect($(changed), findsOneWidget);
+    expect($('The project already has a stage qa'), findsOneWidget);
+  });
+
+  patrolWidgetTest('a stage deleted elsewhere is not saved, and that is said', ($) async {
+    final server = _Server();
+    await server.open($);
+    await $(_row('ready')).tap();
+    await $(_name).enterText('Go');
+    server.stages = without(_template, 'ready');
+
+    await $(_save).tap();
+
+    server.verifyNothingSent();
+    expect(_name, findsNothing);
+    expect($(changed), findsOneWidget);
+    expect(_row('ready'), findsNothing);
+  });
+
+  patrolWidgetTest('tasks are not moved to a stage deleted elsewhere', ($) async {
+    final server = _Server(tasks: [aTask('a', stage: 'ready')]);
+    await server.open($);
+    await $(_row('ready')).tap();
+    await $(_delete).tap();
+    server.stages = without(_template, 'planning');
+
+    await $(const ValueKey('stage-to-planning')).tap();
+
+    server.verifyNothingSent();
+    expect($(changed), findsOneWidget);
+  });
+
+  patrolWidgetTest('a stage that is gone is not moved', ($) async {
+    final server = _Server();
+    await server.open($);
+    server.stages = without(_template, 'ready');
+
+    await _drag($, 'ready', 'needs-input');
+
+    server.verifyNothingSent();
+    expect($(changed), findsOneWidget);
+    expect(_row('ready'), findsNothing);
+  });
+
+  patrolWidgetTest('the template does not replace stages it has not asked about', ($) async {
+    final server = _Server(stages: mandatoryStages);
+    await server.open($);
+    server.stages = added(mandatoryStages, 'qa')!;
+
+    await $(_templateButton).tap();
+
+    server.verifyNothingSent();
+    expect($(changed), findsOneWidget);
+    expect(_row('qa'), findsOneWidget);
+  });
+
+  patrolWidgetTest('a stage dropped where it was sends nothing', ($) async {
+    final server = _Server();
+    await server.open($);
+
+    // `open` is above it, and nothing goes before that one.
+    await _drag($, 'needs-input', 'open');
+
+    server.verifyNothingSent();
+  });
+
+  patrolWidgetTest('the actions to move a row work, and open has none', ($) async {
+    final server = _Server();
+    await server.open($);
+    Map<CustomSemanticsAction, VoidCallback> actions(String id) => {
+      for (final widget in $.tester.widgetList<Semantics>(
+        find.ancestor(of: _row(id), matching: find.byType(Semantics)),
+      ))
+        ...?widget.properties.customSemanticsActions,
+    };
+
+    expect(actions('open'), isEmpty);
+    expect(actions('needs-input').keys.map((action) => action.label), isNot(contains('Move up')));
+    actions('needs-input')[const CustomSemanticsAction(label: 'Move down')]!();
+    await $.pumpAndSettle();
+
+    expect(_ids(server.sent().single.stages).take(3), ['open', 'planning', 'needs-input']);
+  });
+
+  patrolWidgetTest('with large text the name keeps its room and the count wraps', ($) async {
+    $.tester.view
+      ..physicalSize = const Size(360, 1600)
+      ..devicePixelRatio = 1;
+    $.tester.platformDispatcher.textScaleFactorTestValue = 3;
+    addTearDown($.tester.view.reset);
+    addTearDown($.tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final server = _Server(
+      tasks: [for (var i = 0; i < 12; i++) aTask('t$i', stage: 'in-progress')],
+    );
+    // The section headers of the project page, under this one, do not fit at this scale:
+    // only the errors of this page count.
+    final errors = <String>[];
+    final report = FlutterError.onError;
+    FlutterError.onError = (details) => errors.add(details.toString());
+    await server.open($);
+
+    final row = _row('in-progress');
+    await $.tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).last);
+    final name = find.descendant(of: row, matching: find.text('in progress'));
+    final count = find.descendant(of: row, matching: find.text('12 open tasks'));
+
+    expect($.tester.getSize(name).width, greaterThan(200));
+    expect($.tester.getTopLeft(count).dy, greaterThan($.tester.getTopLeft(name).dy));
+    // The test font is wider than a real one: every letter is a square.
+    expect($.tester.getSize(row).height, lessThan(700));
+    FlutterError.onError = report;
+    expect(errors.where((error) => error.contains('features/stages/')), isEmpty);
   });
 }
