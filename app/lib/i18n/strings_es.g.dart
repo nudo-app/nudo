@@ -46,6 +46,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$pairing$es pairing = _Translations$pairing$es._(_root);
 	@override late final _Translations$projects$es projects = _Translations$projects$es._(_root);
 	@override late final _Translations$settings$es settings = _Translations$settings$es._(_root);
+	@override late final _Translations$stages$es stages = _Translations$stages$es._(_root);
 	@override late final _Translations$stats$es stats = _Translations$stats$es._(_root);
 	@override late final _Translations$tasks$es tasks = _Translations$tasks$es._(_root);
 	@override late final _Translations$users$es users = _Translations$users$es._(_root);
@@ -89,6 +90,7 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override String get authDisabled => 'Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar';
 	@override String get payloadTooLarge => 'La petición es demasiado grande para el servidor (el límite es 1 MiB)';
 	@override String get notesChanged => 'Las notas cambiaron en otro sitio mientras las editabas. Lo que escribiste sigue en la tarea';
+	@override String stageInUse({required Object stage, required Object tasks}) => 'La etapa ${stage} aún tiene tareas (${tasks})';
 	@override String get dependencyCycle => 'No puede depender de esa tarea: sería un ciclo';
 	@override String noProject({required Object path}) => '\'${path}\' no está dentro de un repositorio git ni de un proyecto inicializado';
 	@override String notFound({required Object what}) => 'No encontrado: ${what}';
@@ -267,6 +269,38 @@ class _Translations$settings$es extends Translations$settings$en {
 	@override String get revokeFailedHint => 'Puedes desemparejar solo aquí. El dispositivo sigue en el servidor hasta que lo revoques con `nudo device rm`.';
 	@override String get noCurrentDevice => 'El servidor no ha dicho qué dispositivo es este.';
 	@override String get unpairHere => 'Desemparejar solo aquí';
+}
+
+// Path: stages
+class _Translations$stages$es extends Translations$stages$en {
+	_Translations$stages$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Etapas';
+	@override String get add => 'Añadir etapa';
+	@override String get addTitle => 'Nueva etapa';
+	@override String get id => 'Id';
+	@override String get idHelp => 'Minúsculas, dígitos y guiones';
+	@override String get invalidId => 'Id de etapa no válido: usa minúsculas, dígitos y guiones (hasta 32 caracteres)';
+	@override String idTaken({required Object id}) => 'El proyecto ya tiene una etapa ${id}';
+	@override String get addConfirm => 'Añadir';
+	@override String get editTitle => 'Editar etapa';
+	@override String get name => 'Nombre';
+	@override String get color => 'Color';
+	@override String get save => 'Guardar';
+	@override String get cancel => 'Cancelar';
+	@override String get delete => 'Borrar';
+	@override String deleteTitle({required Object name}) => '¿Borrar ${name}?';
+	@override String deleteBody({required Object open}) => 'Tiene ${open}. ¿Adónde van?';
+	@override String get noStage => 'Sin etapa';
+	@override String get template => 'Usar la plantilla';
+	@override String get templateTitle => '¿Usar la plantilla?';
+	@override String get templateBody => 'Sustituye las etapas del proyecto. Las tareas de las etapas que desaparecen se quedan sin etapa.';
+	@override String get templateConfirm => 'Sustituir';
+	@override String get drag => 'Arrastra para reordenar';
+	@override String get busy => 'Las etapas se están actualizando: inténtalo de nuevo';
 }
 
 // Path: stats
@@ -571,6 +605,7 @@ extension on TranslationsEs {
 			'errors.authDisabled' => 'Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar',
 			'errors.payloadTooLarge' => 'La petición es demasiado grande para el servidor (el límite es 1 MiB)',
 			'errors.notesChanged' => 'Las notas cambiaron en otro sitio mientras las editabas. Lo que escribiste sigue en la tarea',
+			'errors.stageInUse' => ({required Object stage, required Object tasks}) => 'La etapa ${stage} aún tiene tareas (${tasks})',
 			'errors.dependencyCycle' => 'No puede depender de esa tarea: sería un ciclo',
 			'errors.noProject' => ({required Object path}) => '\'${path}\' no está dentro de un repositorio git ni de un proyecto inicializado',
 			'errors.notFound' => ({required Object what}) => 'No encontrado: ${what}',
@@ -710,6 +745,29 @@ extension on TranslationsEs {
 			'settings.revokeFailedHint' => 'Puedes desemparejar solo aquí. El dispositivo sigue en el servidor hasta que lo revoques con `nudo device rm`.',
 			'settings.noCurrentDevice' => 'El servidor no ha dicho qué dispositivo es este.',
 			'settings.unpairHere' => 'Desemparejar solo aquí',
+			'stages.title' => 'Etapas',
+			'stages.add' => 'Añadir etapa',
+			'stages.addTitle' => 'Nueva etapa',
+			'stages.id' => 'Id',
+			'stages.idHelp' => 'Minúsculas, dígitos y guiones',
+			'stages.invalidId' => 'Id de etapa no válido: usa minúsculas, dígitos y guiones (hasta 32 caracteres)',
+			'stages.idTaken' => ({required Object id}) => 'El proyecto ya tiene una etapa ${id}',
+			'stages.addConfirm' => 'Añadir',
+			'stages.editTitle' => 'Editar etapa',
+			'stages.name' => 'Nombre',
+			'stages.color' => 'Color',
+			'stages.save' => 'Guardar',
+			'stages.cancel' => 'Cancelar',
+			'stages.delete' => 'Borrar',
+			'stages.deleteTitle' => ({required Object name}) => '¿Borrar ${name}?',
+			'stages.deleteBody' => ({required Object open}) => 'Tiene ${open}. ¿Adónde van?',
+			'stages.noStage' => 'Sin etapa',
+			'stages.template' => 'Usar la plantilla',
+			'stages.templateTitle' => '¿Usar la plantilla?',
+			'stages.templateBody' => 'Sustituye las etapas del proyecto. Las tareas de las etapas que desaparecen se quedan sin etapa.',
+			'stages.templateConfirm' => 'Sustituir',
+			'stages.drag' => 'Arrastra para reordenar',
+			'stages.busy' => 'Las etapas se están actualizando: inténtalo de nuevo',
 			'stats.title' => 'Cifras',
 			'stats.open' => 'Abiertas',
 			'stats.week' => 'Semana',

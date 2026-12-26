@@ -48,6 +48,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$pairing$en pairing = Translations$pairing$en.internal(_root);
 	late final Translations$projects$en projects = Translations$projects$en.internal(_root);
 	late final Translations$settings$en settings = Translations$settings$en.internal(_root);
+	late final Translations$stages$en stages = Translations$stages$en.internal(_root);
 	late final Translations$stats$en stats = Translations$stats$en.internal(_root);
 	late final Translations$tasks$en tasks = Translations$tasks$en.internal(_root);
 	late final Translations$users$en users = Translations$users$en.internal(_root);
@@ -133,6 +134,9 @@ class Translations$errors$en {
 
 	/// en: 'The notes changed elsewhere while you were editing. What you wrote is kept in the task'
 	String get notesChanged => 'The notes changed elsewhere while you were editing. What you wrote is kept in the task';
+
+	/// en: 'Stage {stage} still has tasks ({tasks})'
+	String stageInUse({required Object stage, required Object tasks}) => 'Stage ${stage} still has tasks (${tasks})';
 
 	/// en: 'It cannot depend on that task: it would be a cycle'
 	String get dependencyCycle => 'It cannot depend on that task: it would be a cycle';
@@ -564,6 +568,84 @@ class Translations$settings$en {
 
 	/// en: 'Unpair only here'
 	String get unpairHere => 'Unpair only here';
+}
+
+// Path: stages
+class Translations$stages$en {
+	Translations$stages$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Stages'
+	String get title => 'Stages';
+
+	/// en: 'Add stage'
+	String get add => 'Add stage';
+
+	/// en: 'New stage'
+	String get addTitle => 'New stage';
+
+	/// en: 'Id'
+	String get id => 'Id';
+
+	/// en: 'Lowercase letters, digits and hyphens'
+	String get idHelp => 'Lowercase letters, digits and hyphens';
+
+	/// en: 'Invalid stage id: use lowercase letters, digits and hyphens (up to 32 characters)'
+	String get invalidId => 'Invalid stage id: use lowercase letters, digits and hyphens (up to 32 characters)';
+
+	/// en: 'The project already has a stage {id}'
+	String idTaken({required Object id}) => 'The project already has a stage ${id}';
+
+	/// en: 'Add'
+	String get addConfirm => 'Add';
+
+	/// en: 'Edit stage'
+	String get editTitle => 'Edit stage';
+
+	/// en: 'Name'
+	String get name => 'Name';
+
+	/// en: 'Color'
+	String get color => 'Color';
+
+	/// en: 'Save'
+	String get save => 'Save';
+
+	/// en: 'Cancel'
+	String get cancel => 'Cancel';
+
+	/// en: 'Delete'
+	String get delete => 'Delete';
+
+	/// en: 'Delete {name}?'
+	String deleteTitle({required Object name}) => 'Delete ${name}?';
+
+	/// en: 'It has {open}. Where do they go?'
+	String deleteBody({required Object open}) => 'It has ${open}. Where do they go?';
+
+	/// en: 'No stage'
+	String get noStage => 'No stage';
+
+	/// en: 'Use the template'
+	String get template => 'Use the template';
+
+	/// en: 'Use the template?'
+	String get templateTitle => 'Use the template?';
+
+	/// en: 'It replaces the stages of the project. The tasks of the stages that go are left with no stage.'
+	String get templateBody => 'It replaces the stages of the project. The tasks of the stages that go are left with no stage.';
+
+	/// en: 'Replace'
+	String get templateConfirm => 'Replace';
+
+	/// en: 'Drag to reorder'
+	String get drag => 'Drag to reorder';
+
+	/// en: 'The stages are being updated: try again'
+	String get busy => 'The stages are being updated: try again';
 }
 
 // Path: stats
@@ -1236,6 +1318,7 @@ extension on Translations {
 			'errors.authDisabled' => 'This server requires no session, so it has no devices to pair or list',
 			'errors.payloadTooLarge' => 'The request is too large for the server (the limit is 1 MiB)',
 			'errors.notesChanged' => 'The notes changed elsewhere while you were editing. What you wrote is kept in the task',
+			'errors.stageInUse' => ({required Object stage, required Object tasks}) => 'Stage ${stage} still has tasks (${tasks})',
 			'errors.dependencyCycle' => 'It cannot depend on that task: it would be a cycle',
 			'errors.noProject' => ({required Object path}) => '\'${path}\' is not inside a git repo or an initialized project',
 			'errors.notFound' => ({required Object what}) => 'Not found: ${what}',
@@ -1375,6 +1458,29 @@ extension on Translations {
 			'settings.revokeFailedHint' => 'You can unpair only here. The device stays on the server until you revoke it with `nudo device rm`.',
 			'settings.noCurrentDevice' => 'The server did not say which device this is.',
 			'settings.unpairHere' => 'Unpair only here',
+			'stages.title' => 'Stages',
+			'stages.add' => 'Add stage',
+			'stages.addTitle' => 'New stage',
+			'stages.id' => 'Id',
+			'stages.idHelp' => 'Lowercase letters, digits and hyphens',
+			'stages.invalidId' => 'Invalid stage id: use lowercase letters, digits and hyphens (up to 32 characters)',
+			'stages.idTaken' => ({required Object id}) => 'The project already has a stage ${id}',
+			'stages.addConfirm' => 'Add',
+			'stages.editTitle' => 'Edit stage',
+			'stages.name' => 'Name',
+			'stages.color' => 'Color',
+			'stages.save' => 'Save',
+			'stages.cancel' => 'Cancel',
+			'stages.delete' => 'Delete',
+			'stages.deleteTitle' => ({required Object name}) => 'Delete ${name}?',
+			'stages.deleteBody' => ({required Object open}) => 'It has ${open}. Where do they go?',
+			'stages.noStage' => 'No stage',
+			'stages.template' => 'Use the template',
+			'stages.templateTitle' => 'Use the template?',
+			'stages.templateBody' => 'It replaces the stages of the project. The tasks of the stages that go are left with no stage.',
+			'stages.templateConfirm' => 'Replace',
+			'stages.drag' => 'Drag to reorder',
+			'stages.busy' => 'The stages are being updated: try again',
 			'stats.title' => 'Stats',
 			'stats.open' => 'Open',
 			'stats.week' => 'This week',

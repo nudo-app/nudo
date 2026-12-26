@@ -19,6 +19,7 @@ enum ErrorCode {
   nameTaken('name_taken'),
   keyTaken('key_taken'),
   labelExists('label_exists'),
+  stageInUse('stage_in_use'),
   tooManyAttempts('too_many_attempts'),
   payloadTooLarge('payload_too_large'),
   notesChanged('notes_changed'),

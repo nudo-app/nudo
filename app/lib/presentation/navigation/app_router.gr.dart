@@ -378,6 +378,58 @@ class SettingsRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
+/// [StagesPage]
+class StagesRoute extends PageRouteInfo<StagesRouteArgs> {
+  StagesRoute({
+    Key? key,
+    required String projectId,
+    List<PageRouteInfo>? children,
+  }) : super(
+         StagesRoute.name,
+         args: StagesRouteArgs(key: key, projectId: projectId),
+         rawPathParams: {'projectId': projectId},
+         initialChildren: children,
+       );
+
+  static const String name = 'StagesRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<StagesRouteArgs>(
+        orElse: () =>
+            StagesRouteArgs(projectId: pathParams.getString('projectId')),
+      );
+      return StagesPage(key: args.key, projectId: args.projectId);
+    },
+  );
+}
+
+class StagesRouteArgs {
+  const StagesRouteArgs({this.key, required this.projectId});
+
+  final Key? key;
+
+  final String projectId;
+
+  @override
+  String toString() {
+    return 'StagesRouteArgs{key: $key, projectId: $projectId}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! StagesRouteArgs) return false;
+    return key == other.key && projectId == other.projectId;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ projectId.hashCode;
+}
+
+/// generated route for
 /// [StatsPage]
 class StatsRoute extends PageRouteInfo<void> {
   const StatsRoute({List<PageRouteInfo>? children})
