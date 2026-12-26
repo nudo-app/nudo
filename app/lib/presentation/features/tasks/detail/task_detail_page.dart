@@ -11,6 +11,7 @@ import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart'
 import 'package:nudo/presentation/widgets/add_button.dart';
 import 'package:nudo/presentation/features/tasks/detail/comments_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/delete_action.dart';
+import 'package:nudo/presentation/features/tasks/detail/dependencies_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/labels_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_drafts.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_section.dart';
@@ -42,10 +43,29 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   /// not "another session deleted it": the page closes with the deleted notice instead.
   var _deleting = false;
 
+  /// Takes this page off the stack, never another one. When it is in sight, the sheets and
+  /// dialogs opened over it go first, and it returns true. When the detail of another task
+  /// covers it, it leaves from below and returns false.
+  bool _close() {
+    final route = ModalRoute.of(context)!;
+    // Already on its way out.
+    if (!route.isActive) return false;
+    final router = context.router;
+    // Sheets and dialogs are not pages of the router: under them this is still the last one.
+    if (router.stack.last != route.settings) {
+      router.removeRoute(context.routeData);
+      return false;
+    }
+    route.navigator!.popUntil((top) => top == route);
+    unawaited(context.maybePop());
+    return true;
+  }
+
+  /// Closes the page of a task that is gone, with a notice unless it was covered.
   void _closeAsGone() {
     final messenger = ScaffoldMessenger.of(context);
     final text = context.t.tasks.gone;
-    context.maybePop();
+    if (!_close()) return;
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
@@ -80,7 +100,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       }
       return;
     }
-    if (mounted) unawaited(context.maybePop());
+    if (mounted) _close();
     showDeletedNotice(messenger, t, writer, task, subtasks: subtasks);
   }
 
@@ -115,6 +135,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           DueSection(task: value),
           NotesSection(task: value, deleting: _deleting),
           SubtasksSection(task: value),
+          DependenciesSection(task: value),
           CommentsSection(task: value),
         ],
       );

@@ -19,7 +19,7 @@ class TaskMarks extends ConsumerWidget {
     final project = ref.watch(
       tasksSnapshotProvider.select((snapshot) => snapshot.value?.project(task.projectId)),
     );
-    final marks = <Widget>[?_stage(context, project), ?_questions(context)];
+    final marks = <Widget>[?_stage(context, project), ?_questions(context), ?_waiting(context)];
     if (marks.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 4),
@@ -43,6 +43,16 @@ class TaskMarks extends ConsumerWidget {
       icon: Icons.help_outline,
       color: NudoColors.of(context).warning,
       semanticLabel: context.t.tasks.openQuestions,
+    );
+  }
+
+  /// An open task with an open dependency. A completed one waits for nothing, as in the TUI.
+  Widget? _waiting(BuildContext context) {
+    if (!task.blocked || task.completedAt != null) return null;
+    return TaskMark(
+      icon: Icons.pause,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      semanticLabel: context.t.tasks.waitingMark,
     );
   }
 }

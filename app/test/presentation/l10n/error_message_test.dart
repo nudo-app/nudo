@@ -237,6 +237,11 @@ void main() {
   group('known codes', () {
     final cases = <(String, String, String)>[
       (
+        'dependency_cycle',
+        'It cannot depend on that task: it would be a cycle',
+        'No puede depender de esa tarea: sería un ciclo',
+      ),
+      (
         'unauthorized',
         'This device has no valid session',
         'Este dispositivo no tiene una sesión válida',
@@ -354,9 +359,9 @@ void main() {
 
   group('fallbacks', () {
     test('an unknown code shows the server text', () {
-      final e = coded('dependency_cycle', error: 'that would be a cycle');
-      expect(errorMessage(tEn, e), 'that would be a cycle');
-      expect(errorMessage(tEs, e), 'that would be a cycle');
+      final e = coded('quota_exceeded', error: 'over the quota');
+      expect(errorMessage(tEn, e), 'over the quota');
+      expect(errorMessage(tEs, e), 'over the quota');
     });
 
     test('a failure without a body is generic', () {

@@ -133,6 +133,9 @@ class Translations$errors$en {
 	/// en: 'The notes changed elsewhere while you were editing. What you wrote is kept in the task'
 	String get notesChanged => 'The notes changed elsewhere while you were editing. What you wrote is kept in the task';
 
+	/// en: 'It cannot depend on that task: it would be a cycle'
+	String get dependencyCycle => 'It cannot depend on that task: it would be a cycle';
+
 	/// en: ''{path}' is not inside a git repo or an initialized project'
 	String noProject({required Object path}) => '\'${path}\' is not inside a git repo or an initialized project';
 
@@ -627,6 +630,33 @@ class Translations$tasks$en {
 	/// en: 'Now a top-level task'
 	String get movedToTopLevel => 'Now a top-level task';
 
+	/// en: 'Depends on'
+	String get dependsOn => 'Depends on';
+
+	/// en: 'Waiting for'
+	String get waitingFor => 'Waiting for';
+
+	/// en: 'Waiting'
+	String get waitingMark => 'Waiting';
+
+	/// en: 'Blocks'
+	String get blocks => 'Blocks';
+
+	/// en: 'Add dependency'
+	String get addDependency => 'Add dependency';
+
+	/// en: 'Remove dependency'
+	String get removeDependency => 'Remove dependency';
+
+	/// en: 'Dependency removed'
+	String get dependencyRemoved => 'Dependency removed';
+
+	/// en: 'Search by title or ID'
+	String get dependencySearch => 'Search by title or ID';
+
+	/// en: 'No open tasks to choose'
+	String get noDependencyCandidates => 'No open tasks to choose';
+
 	/// en: 'Delete'
 	String get delete => 'Delete';
 
@@ -1007,6 +1037,7 @@ extension on Translations {
 			'errors.authDisabled' => 'This server requires no session, so it has no devices to pair or list',
 			'errors.payloadTooLarge' => 'The request is too large for the server (the limit is 1 MiB)',
 			'errors.notesChanged' => 'The notes changed elsewhere while you were editing. What you wrote is kept in the task',
+			'errors.dependencyCycle' => 'It cannot depend on that task: it would be a cycle',
 			'errors.noProject' => ({required Object path}) => '\'${path}\' is not inside a git repo or an initialized project',
 			'errors.notFound' => ({required Object what}) => 'Not found: ${what}',
 			'errors.notFoundTask' => ({required Object reference}) => 'Task not found: ${reference}',
@@ -1164,6 +1195,15 @@ extension on Translations {
 			'tasks.movedToProject' => ({required Object project}) => 'Moved to ${project}',
 			'tasks.movedUnder' => ({required Object parent}) => 'Now a subtask of “${parent}”',
 			'tasks.movedToTopLevel' => 'Now a top-level task',
+			'tasks.dependsOn' => 'Depends on',
+			'tasks.waitingFor' => 'Waiting for',
+			'tasks.waitingMark' => 'Waiting',
+			'tasks.blocks' => 'Blocks',
+			'tasks.addDependency' => 'Add dependency',
+			'tasks.removeDependency' => 'Remove dependency',
+			'tasks.dependencyRemoved' => 'Dependency removed',
+			'tasks.dependencySearch' => 'Search by title or ID',
+			'tasks.noDependencyCandidates' => 'No open tasks to choose',
 			'tasks.delete' => 'Delete',
 			'tasks.deleted' => 'Deleted',
 			'tasks.deletedWithSubtasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: 'Deleted with ${n} subtask', other: 'Deleted with ${n} subtasks', ), 

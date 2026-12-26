@@ -165,4 +165,30 @@ void main() {
     expect(await container.read(taskWriterProvider.notifier).inbox(), const ProjectId('the-inbox'));
     verify(() => setup.api.inbox()).called(1);
   });
+
+  test('adding and removing a dependency write on the task that waits and reload', () async {
+    final setup = _Setup();
+    final container = await setup.container();
+    final writer = container.read(taskWriterProvider.notifier);
+    const task = TaskId('t1');
+    const other = TaskId('t2');
+    final pending = <Set<TaskId>>[];
+    when(() => setup.api.addDependency(task, const AddDependency(dependsOn: 't2')))
+        .thenAnswer((_) async {
+          pending.add(container.read(pendingWritesProvider));
+          return aTask('t1');
+        });
+    when(() => setup.api.removeDependency(task, other)).thenAnswer((_) async {
+      pending.add(container.read(pendingWritesProvider));
+    });
+
+    await writer.addDependency(task, other);
+    await writer.removeDependency(task, other);
+
+    expect(pending, [
+      {task},
+      {task},
+    ]);
+    verify(() => setup.api.tasks(any())).called(2);
+  });
 }

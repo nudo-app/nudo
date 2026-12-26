@@ -94,6 +94,15 @@ class NudoApi {
   /// `DELETE /tasks/{id}`: moves the task to the trash.
   Future<void> deleteTask(TaskId id) => _routes.deleteTask(id);
 
+  /// `POST /tasks/{id}/dependencies`: [id] waits for the task in [dependency]. Returns the
+  /// task that waits, also when it already had the dependency.
+  Future<Task> addDependency(TaskId id, AddDependency dependency) =>
+      _routes.addDependency(id, dependency);
+
+  /// `DELETE /tasks/{id}/dependencies/{depends_on}`: [id] stops waiting for [dependsOn].
+  Future<void> removeDependency(TaskId id, TaskId dependsOn) =>
+      _routes.removeDependency(id, dependsOn);
+
   /// `POST /tasks/{id}/complete`, completed now unless [completion] says when.
   Future<Task> complete(TaskId id, [Completion completion = const Completion()]) =>
       _routes.complete(id, completion);

@@ -301,6 +301,29 @@ void main() {
     });
   });
 
+  group('dependencies', () {
+    const other = '0190a8a0-0000-7000-8000-000000000011';
+
+    test('addDependency posts the other task and returns the one that waits', () async {
+      final adapter = FakeAdapter((_) => FakeResponse(201, json: fixture('task_full')));
+      final waits = await clientOver(adapter).api
+          .addDependency(const TaskId(task), const AddDependency(dependsOn: other));
+      final request = adapter.seen.single;
+      expect(request.method, 'POST');
+      expect(request.uri.path, '/tasks/$task/dependencies');
+      expect(jsonDecode(request.body), {'depends_on': other});
+      expect(waits.shortId, isNotEmpty);
+    });
+
+    test('removeDependency deletes it', () async {
+      final adapter = FakeAdapter((_) => FakeResponse(204));
+      await clientOver(adapter).api.removeDependency(const TaskId(task), const TaskId(other));
+      final request = adapter.seen.single;
+      expect(request.method, 'DELETE');
+      expect(request.uri.path, '/tasks/$task/dependencies/$other');
+    });
+  });
+
   group('requireApiVersion', () {
     test('accepts a server at or above the level, and asks /health once', () async {
       final adapter = FakeAdapter.json(fixture('health'));
