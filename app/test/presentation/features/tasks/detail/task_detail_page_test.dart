@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -80,6 +82,34 @@ void main() {
 
   TaskPatch sentPatch(AppHarness harness) =>
       verify(() => harness.api.editTask('t1', captureAny())).captured.single as TaskPatch;
+
+  patrolWidgetTest('shows the short id at the end, and a tap copies it', ($) async {
+    final harness = setup();
+    when(() => harness.api.task(any()))
+        .thenAnswer((_) async => withNotes('Notes').copyWith(shortId: 'k3x9qd'));
+    final copied = <Object?>[];
+    $.tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (
+      call,
+    ) async {
+      if (call.method == 'Clipboard.setData') copied.add(call.arguments);
+      return null;
+    });
+    addTearDown(
+      () => $.tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await open($, harness);
+
+    await $(const Key('copy-id')).scrollTo().tap();
+
+    expect($('ID k3x9qd'), findsOneWidget);
+    expect(copied, [
+      {'text': 'k3x9qd'},
+    ]);
+    expect($('Copied'), findsOneWidget);
+  });
 
   patrolWidgetTest('a task opens with its title and its notes rendered', ($) async {
     final harness = setup();

@@ -7,7 +7,7 @@ import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/services/storage.dart';
-import 'package:nudo_api/nudo_api.dart' show ProjectId;
+import 'package:nudo_api/nudo_api.dart' show ProjectId, TaskId;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fakes.dart';
@@ -177,6 +177,15 @@ void main() {
   });
 
   group('the view settings', () {
+    test('keep the folded tasks and the ids', () async {
+      SharedPreferences.setMockInitialValues({});
+      const settings = ViewSettings(folded: {TaskId('b'), TaskId('a')}, showIds: true);
+
+      await storage().setViewSettings(settings);
+
+      expect(await storage().viewSettings(), settings);
+    });
+
     test('each filter reads back', () async {
       for (final completed in CompletedFilter.values) {
         SharedPreferences.setMockInitialValues({});

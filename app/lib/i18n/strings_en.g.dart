@@ -851,6 +851,18 @@ class Translations$tasks$en {
 
 	late final Translations$tasks$stageNames$en stageNames = Translations$tasks$stageNames$en.internal(_root);
 	late final Translations$tasks$handover$en handover = Translations$tasks$handover$en.internal(_root);
+
+	/// en: 'Fold subtasks'
+	String get foldSubtasks => 'Fold subtasks';
+
+	/// en: 'Unfold subtasks'
+	String get unfoldSubtasks => 'Unfold subtasks';
+
+	/// en: 'ID {id}'
+	String shortId({required Object id}) => 'ID ${id}';
+
+	/// en: 'Copied'
+	String get idCopied => 'Copied';
 }
 
 // Path: users
@@ -1000,6 +1012,9 @@ class Translations$views$en {
 	String removeLabel({required Object name}) => 'Stop filtering by ${name}';
 
 	late final Translations$views$search$en search = Translations$views$search$en.internal(_root);
+
+	/// en: 'Show ids'
+	String get showIds => 'Show ids';
 }
 
 // Path: errors.reason
@@ -1405,6 +1420,10 @@ extension on Translations {
 			'tasks.handover.needsInput' => 'Back in needs-input: it has open questions',
 			'tasks.handover.completed' => 'A completed task can\'t be opened for agents',
 			'tasks.handover.inStage' => ({required Object stage}) => 'Its stage is “${stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled',
+			'tasks.foldSubtasks' => 'Fold subtasks',
+			'tasks.unfoldSubtasks' => 'Unfold subtasks',
+			'tasks.shortId' => ({required Object id}) => 'ID ${id}',
+			'tasks.idCopied' => 'Copied',
 			'users.invite' => 'Invite someone',
 			'users.title' => 'Invite someone',
 			'users.nameLabel' => 'Name',
@@ -1454,6 +1473,7 @@ extension on Translations {
 			'views.search.clear' => 'Clear',
 			'views.search.noMatches' => 'No matches',
 			'views.search.completed' => 'Completed',
+			'views.showIds' => 'Show ids',
 			_ => null,
 		};
 	}

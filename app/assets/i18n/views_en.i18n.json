@@ -37,5 +37,6 @@
     "clear": "Clear",
     "noMatches": "No matches",
     "completed": "Completed"
-  }
+  },
+  "showIds": "Show ids"
 }

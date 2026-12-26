@@ -39,7 +39,7 @@ final class ViewSettingsControllerProvider
   ViewSettingsController create() => ViewSettingsController();
 }
 
-String _$viewSettingsControllerHash() => r'6992c3ce4bf108f9135f826f423dc7de9e18ab64';
+String _$viewSettingsControllerHash() => r'90cfb4e204ed91475c6df2ab823892b2d3c9565e';
 
 /// The [ViewSettings] of this device, read once at startup (so that a list does not change
 /// right after it opens) and saved on every change.

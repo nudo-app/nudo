@@ -9,6 +9,7 @@ import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
 import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/domain/tasks/undo.dart';
+import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/infrastructure/nudo_client_factory.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
@@ -29,12 +30,13 @@ class _Setup {
   }
 
   final api = MockNudoApi();
+  FakeStorage storage = FakeStorage(aPairing);
   late final client = FakeClient(api);
 
   Future<ProviderContainer> container({bool loaded = true}) async {
     final container = ProviderContainer(
       overrides: [
-        storageServiceProvider.overrideWithValue(FakeStorage(aPairing)),
+        storageServiceProvider.overrideWithValue(storage),
         nudoClientFactoryProvider.overrideWithValue((_) => client),
         clockProvider.overrideWithValue(() => DateTime(2026, 11, 28, 10, 30)),
       ],
@@ -336,4 +338,72 @@ void main() {
       );
     });
   });
+
+  group('moving a task under a folded one', () {
+    const folded = ViewSettings(folded: {TaskId('p'), TaskId('q')});
+    const under = TaskPatch(parentId: Patch.set(TaskId('p')));
+
+    Future<(_Setup, ProviderContainer)> ready({FakeStorage? storage}) async {
+      final setup = _Setup();
+      if (storage != null) setup.storage = storage;
+      setup.storage.settings = folded;
+      when(() => setup.api.editTask(any(), any())).thenAnswer((_) async => aTask('t'));
+      return (setup, await setup.container());
+    }
+
+    test('unfolds it and leaves the others folded', () async {
+      final (setup, container) = await ready();
+
+      await container.read(taskWriterProvider.notifier).edit(const TaskId('t'), under);
+
+      expect(setup.storage.settings.folded, {const TaskId('q')});
+    });
+
+    test('so does undoing the move out of it', () async {
+      final (setup, container) = await ready();
+
+      await container
+          .read(taskWriterProvider.notifier)
+          .undo(const UndoReparented(TaskId('t'), parent: TaskId('p')));
+
+      expect(setup.storage.settings.folded, {const TaskId('q')});
+    });
+
+    test('nothing changes without a new parent', () async {
+      final (setup, container) = await ready();
+      final writer = container.read(taskWriterProvider.notifier);
+
+      await writer.edit(const TaskId('t'), const TaskPatch(parentId: Patch.clear()));
+      await writer.edit(const TaskId('t'), const TaskPatch(title: 'New'));
+      await writer.undo(const UndoReparented(TaskId('t'), parent: null));
+
+      expect(setup.storage.settings, folded);
+    });
+
+    test('nothing changes when the server refuses', () async {
+      final (setup, container) = await ready();
+      when(() => setup.api.editTask(any(), any()))
+          .thenThrow(apiFailure(NudoApiExceptionKind.invalid));
+
+      await expectLater(
+        container.read(taskWriterProvider.notifier).edit(const TaskId('t'), under),
+        throwsA(isA<NudoApiException>()),
+      );
+
+      expect(setup.storage.settings, folded);
+    });
+
+    test('preferences that cannot be saved do not make the edit fail', () async {
+      final (_, container) = await ready(storage: _ReadOnlyStorage());
+
+      await container.read(taskWriterProvider.notifier).edit(const TaskId('t'), under);
+    });
+  });
+}
+
+class _ReadOnlyStorage extends FakeStorage {
+  _ReadOnlyStorage() : super(aPairing);
+
+  @override
+  Future<void> setViewSettings(ViewSettings settings) async => throw Exception('read only');
 }

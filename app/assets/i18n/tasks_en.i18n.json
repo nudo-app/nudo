@@ -111,5 +111,9 @@
     "needsInput": "Back in needs-input: it has open questions",
     "completed": "A completed task can't be opened for agents",
     "inStage": "Its stage is “{stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled"
-  }
+  },
+  "foldSubtasks": "Fold subtasks",
+  "unfoldSubtasks": "Unfold subtasks",
+  "shortId": "ID {id}",
+  "idCopied": "Copied"
 }
