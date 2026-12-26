@@ -38,9 +38,9 @@ pub(crate) enum Command {
     Link(LinkArgs),
     /// Rename the current project, or the one given with --project.
     Rename(RenameArgs),
-    /// Add a task to the current project.
+    /// Add a task to the current project, or the one given with --project.
     Add(AddArgs),
-    /// List tasks of the current project.
+    /// List tasks of the current project, or the one given with --project.
     Ls(LsArgs),
     /// Show a task with its notes and everything under it.
     Show(ShowArgs),
@@ -177,6 +177,9 @@ pub(crate) struct AddArgs {
     /// Add to the inbox instead of the current project.
     #[arg(long, conflicts_with = "parent")]
     pub(crate) inbox: bool,
+    /// Add to this project instead of the current one: its name or id.
+    #[arg(long, value_name = "PROJECT", conflicts_with_all = ["parent", "inbox"])]
+    pub(crate) project: Option<String>,
     /// Add a label, created in the task's project if it has none by that name (repeatable).
     #[arg(short, long = "label", value_name = "NAME")]
     pub(crate) labels: Vec<String>,
@@ -774,6 +777,9 @@ pub(crate) struct LsArgs {
     /// Every project, not just the current one.
     #[arg(short, long)]
     pub(crate) all: bool,
+    /// This project instead of the current one: its name or id.
+    #[arg(short, long, conflicts_with = "all")]
+    pub(crate) project: Option<String>,
     /// Only tasks due today.
     #[arg(long)]
     pub(crate) today: bool,

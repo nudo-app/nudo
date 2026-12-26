@@ -9,6 +9,8 @@ nudo add "Write the Dockerfile" --due tomorrow   # today, friday, +3d, 2026-10-2
 nudo add "Pin the base image" --parent ca7389    # subtask, of a task or of another subtask (IDs are the last 6 characters shown)
 nudo ls                                          # open tasks of this project
 nudo ls --all --today                            # every project; also --overdue, --upcoming, --no-date, --done
+nudo add "Buy milk" --project groceries          # to a project by name or id, wherever you are
+nudo ls -p groceries                             # the open tasks of that project
 nudo show ca7389                                 # a task with its notes and everything under it
 nudo done ca7389                                 # mark it done
 nudo done ca7389 --at yesterday                  # done at a past time
@@ -101,7 +103,7 @@ nudo user rm ana                                 # admin only, and it can't be u
 nudo project share ana                           # invite the user `ana` to the current project, who is an editor of it once they accept (owner only; `-p` names another project)
 nudo project unshare ana                         # stop sharing it with `ana`: the owner removes anyone, and a member can remove themself to leave
 nudo project members                             # who the project is shared with, its owner first
-nudo project invitations                         # the projects others want to share with you, with the keys of the repos that would use them
+nudo project invitations                         # the projects others want to share with you, with the keys of the repos that would use them, if they have a folder
 nudo project accept app                          # accept the invitation to `app`, after showing its keys (`--yes` skips the question)
 nudo project decline app                         # discard it
 ```
@@ -147,5 +149,6 @@ nudo uninstall --purge                           # also delete the config, tasks
 - To use a plain directory project on another machine, `cd` to the directory there and run `nudo link <project>`: when the project has no path on that machine, `link` adds this one instead of moving anything. `nudo init` there fails with `project_exists` (the key is taken) and points to that command.
 - `nudo rename <name>` renames the current project, or another one with `--project <name or id>`. Only the name changes: the project is still found by its key and paths, and a later `resolve` or `link` keeps the new name. Names need not be unique, so two directories called the same can be told apart this way; the inbox can't be renamed. `nudo projects rm <project>` deletes a project, by name or id, with all its tasks and labels, on every machine. In a terminal it asks first (unless the project is empty); without one, or with `--json`, it needs `--yes` and fails with the code `confirm_required` otherwise. The inbox can't be deleted, and a git repo gets a new, empty project the next time you run `nudo` in it.
 - `--inbox` adds a task to the inbox from anywhere.
+- `--project <name or id>` (`add`, and `ls` where it is also `-p`) chooses the project by its name instead of the directory, which is how to reach one that has no folder. If several projects share the name, nudo lists their ids to use instead.
 - `-C <dir>` runs as if started in another directory.
 - `--json` prints JSON (errors go to stderr as JSON too), for scripts and agents.

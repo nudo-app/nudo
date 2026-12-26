@@ -5301,3 +5301,119 @@ fn any_command_leaves_the_skill_on_disk_and_a_failure_to_write_it_is_silent() {
     let out = blocked.run(blocked.tmp.path(), &["skill", "path"]);
     assert!(!out.status.success());
 }
+
+#[test]
+fn add_and_ls_take_a_project_by_name_or_id() {
+    let env = Env::new();
+    let here = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let list = env.path("areas/groceries");
+    env.ok(&list, &["init"]);
+    let added = env.json(&list, &["add", "milk"]);
+    let id = added["project_id"].as_str().unwrap().to_string();
+    // A directory of no project: the one named needs none.
+    let nowhere = env.path("nowhere");
+
+    env.ok(&here, &["add", "bread", "--project", "GROCERIES"]);
+    env.ok(&nowhere, &["add", "eggs", "--project", &id]);
+    let listed = env.json(&nowhere, &["ls", "-p", "groceries"]);
+    assert_eq!(titles(&listed), ["milk", "bread", "eggs"]);
+    assert_eq!(env.json(&here, &["ls", "--project", &id]), listed);
+    let text = env.ok(&here, &["ls", "--project", "groceries"]);
+    assert!(text.starts_with("groceries\n"), "{text}");
+    assert_eq!(titles(&env.json(&here, &["ls"])), [""; 0]);
+
+    env.ok(&here, &["add", "--inbox", "a note"]);
+    env.ok(&here, &["add", "another", "--project", "inbox"]);
+    let inbox = env.json(&here, &["ls", "-p", "inbox"]);
+    assert_eq!(titles(&inbox), ["a note", "another"]);
+
+    for args in [
+        &["add", "x", "--project", "groceries", "--inbox"][..],
+        &["add", "x", "--project", "groceries", "--parent", &id],
+        &["ls", "--project", "groceries", "--all"],
+    ] {
+        assert_eq!(env.run(&here, args).status.code(), Some(2), "{args:?}");
+    }
+    for args in [
+        &["add", "x", "--project", "none"][..],
+        &["ls", "-p", "none"],
+    ] {
+        let err = env.fails(&here, args);
+        assert!(err.contains("no project named 'none'"), "{err}");
+    }
+}
+
+#[test]
+fn a_project_name_that_several_have_asks_for_the_id() {
+    let env = Env::with_db();
+    let first = env.path("a/notes");
+    env.ok(&first, &["init"]);
+    let second = env.path("b/notes");
+    env.ok(&second, &["init"]);
+    env.leave_without_folder_key("notes");
+
+    for args in [
+        &["add", "x", "--project", "notes"][..],
+        &["ls", "--project", "notes"],
+    ] {
+        let err = env.fails(&first, args);
+        assert!(err.contains("several projects are named 'notes'"), "{err}");
+        assert!(err.contains("no folder"), "{err}");
+        assert!(!err.contains("project:"), "{err}");
+    }
+    assert_eq!(titles(&env.json(&first, &["ls", "--all"])), [""; 0]);
+}
+
+#[test]
+fn a_project_with_no_folder_says_so_instead_of_its_key() {
+    let env = Env::with_db();
+    let dir = env.path("groceries");
+    env.ok(&dir, &["init"]);
+    env.leave_without_folder_key("groceries");
+
+    // With a folder here it does not claim to have none.
+    let out = env.ok(&dir, &["projects"]);
+    assert!(
+        !out.contains("no folder") && !out.contains("project:"),
+        "{out}"
+    );
+
+    env.sql("DELETE FROM project_paths", []);
+    let out = env.ok(&dir, &["projects"]);
+    assert!(
+        out.contains("no folder") && !out.contains("project:"),
+        "{out}"
+    );
+    let projects = env.json(&dir, &["projects"]);
+    let keys: Vec<&str> = projects
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["key"].as_str().unwrap())
+        .collect();
+    assert!(keys.iter().any(|k| k.starts_with("project:")), "{keys:?}");
+}
+
+#[test]
+fn an_invitation_to_a_project_with_no_folder_names_no_keys() {
+    let env = Env::with_token_and_db("s3cret");
+    let dir = env.path("groceries");
+    env.ok(&dir, &["init"]);
+    env.leave_without_folder_key("groceries");
+    let token = add_user(&env, &dir, "ana");
+    let as_ana = |args: &[&str]| as_user(&env, &dir, &token, args);
+    env.ok(&dir, &["project", "share", "ana"]);
+
+    let (_, text) = as_ana(&["project", "invitations"]);
+    assert!(text.contains("groceries from"), "{text}");
+    assert!(text.trim_end().ends_with("(no folder)"), "{text}");
+    let (ok, refused) = as_ana(&["project", "accept", "groceries"]);
+    assert!(!ok && refused.contains("--yes"), "{refused}");
+    assert!(refused.contains("needs confirmation"), "{refused}");
+    assert!(!refused.contains("project:"), "{refused}");
+    let (ok, joined) = as_ana(&["project", "accept", "groceries", "--yes"]);
+    assert!(ok && joined.contains("It has no folder"), "{joined}");
+    assert!(!joined.contains("project:"), "{joined}");
+    let (ok, out) = as_ana(&["add", "milk", "--project", "groceries"]);
+    assert!(ok, "{out}");
+}

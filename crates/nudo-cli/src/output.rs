@@ -41,6 +41,7 @@ use due::due_label;
 pub(crate) use due::with_time;
 use group::group_lines;
 pub(crate) use group::subtree;
+pub(crate) use projects::is_no_folder_key;
 pub use projects::{
     label_deleted, label_recolored, label_renamed, label_table, project_deleted,
     project_initialized, project_linked, project_renamed, project_table, shown_path,
