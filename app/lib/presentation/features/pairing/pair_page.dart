@@ -55,7 +55,7 @@ class PairPage extends ConsumerWidget {
                     // It leaves room for the form, with the keyboard up too.
                     ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: constraints.maxHeight / 3),
-                      child: _SavedServers(saved),
+                      child: _SavedServers(saved, enabled: !working),
                     ),
                   const Expanded(child: TabBarView(children: [_ScanTab(), _ManualTab()])),
                 ],
@@ -69,9 +69,12 @@ class PairPage extends ConsumerWidget {
 }
 
 class _SavedServers extends ConsumerWidget {
-  const _SavedServers(this.saved);
+  const _SavedServers(this.saved, {required this.enabled});
 
   final List<Pairing> saved;
+
+  /// Not while pairing: the app would start again under a code on its way.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ListView(
@@ -84,8 +87,10 @@ class _SavedServers extends ConsumerWidget {
       for (final pairing in saved)
         SavedServerTile(
           pairing: pairing,
-          onTap: () =>
-              unawaited(switchServer(context, ref.read(appStartupProvider.notifier), pairing)),
+          onTap: enabled
+              ? () =>
+                    unawaited(switchServer(context, ref.read(appStartupProvider.notifier), pairing))
+              : null,
         ),
     ],
   );

@@ -390,4 +390,25 @@ void main() {
     await $.pumpAndSettle();
     expect($('Theirs'), findsOneWidget);
   });
+
+  patrolWidgetTest('no saved server is chosen while another is being paired', ($) async {
+    final two = _TwoServers();
+    two.storage.saved = two.storage.saved.remove(aPairing);
+    final paired = Completer<Paired>();
+    when(() => two.here.api.pair(any())).thenAnswer((_) => paired.future);
+    await $.pumpWidgetAndSettle(two.app());
+    await $(t.pairing.tabManual).tap();
+    await $(const Key('server-field')).enterText(aPairing.server);
+    await $(const Key('code-field')).enterText('abcd-efgh');
+    await $(const Key('pair-button')).tap(settlePolicy: SettlePolicy.noSettle);
+
+    await $.tester.tap(find.byKey(_saved(_other)));
+    await $.pump(const Duration(seconds: 1));
+    expect($(PairPage), findsOneWidget);
+    expect(two.storage.pairing, isNull);
+
+    paired.complete(const Paired(token: 'secret', device: 'phone'));
+    await $.pumpAndSettle();
+    expect($('Mine'), findsOneWidget);
+  });
 }
