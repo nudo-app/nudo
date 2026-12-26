@@ -1,6 +1,7 @@
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
+import 'package:nudo/domain/tasks/undo.dart';
 import 'package:nudo/services/error_wire.dart';
 import 'package:nudo_api/nudo_api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -70,6 +71,90 @@ class TaskWriter extends _$TaskWriter {
   Future<void> removeDependency(TaskId id, TaskId dependsOn) =>
       _write(id, (api) => api.removeDependency(id, dependsOn));
 
+  /// Reverts [undo], writing only the field it names. An [UndoMany] goes in the order in
+  /// which its changes were made, stops at the first failure and reloads once; repeating it
+  /// does no harm.
+  Future<void> undo(Undo undo) {
+    final entries = _flatten(undo).toList();
+    var reverted = 0;
+    return _writeAll(
+      {for (final entry in entries) _taskOf(entry)},
+      (api) async {
+        for (final entry in entries) {
+          await _revert(api, entry);
+          reverted++;
+        }
+      },
+      // What was reverted before a failure is already on the server.
+      changed: () => reverted > 0,
+    );
+  }
+
+  static Iterable<Undo> _flatten(Undo undo) =>
+      undo is UndoMany ? undo.entries.expand(_flatten) : [undo];
+
+  static TaskId _taskOf(Undo undo) => switch (undo) {
+    UndoDone(:final id) ||
+    UndoDeleted(:final id) ||
+    UndoMoved(:final id) ||
+    UndoReparented(:final id) ||
+    UndoDue(:final id) ||
+    UndoLabels(:final id) => id,
+    UndoMany() => throw StateError('an UndoMany is flattened before'),
+  };
+
+  Future<void> _revert(NudoApi api, Undo undo) async {
+    Future<void> patch(TaskId id, TaskPatch patch) => api.editTask(id.value, patch);
+    switch (undo) {
+      case UndoDone(:final id, :final completedAt?):
+        await api.complete(id, Completion(completedAt: completedAt));
+      case UndoDone(:final id):
+        await api.uncomplete(id);
+      case UndoDeleted(:final id):
+        await _restoreIfDeleted(api, id);
+      case UndoMoved(:final id, :final project):
+        await patch(id, TaskPatch(projectId: project));
+      case UndoReparented(:final id, :final parent):
+        await patch(
+          id,
+          TaskPatch(parentId: parent == null ? const Patch.clear() : Patch.set(parent)),
+        );
+      case UndoDue(:final id, :final date, :final time):
+        await patch(
+          id,
+          TaskPatch(
+            dueDate: date == null ? const Patch.clear() : Patch.set(date),
+            dueTime: time == null ? const Patch.clear() : Patch.set(time),
+          ),
+        );
+      case UndoLabels(:final id, :final add, :final remove):
+        await patch(id, TaskPatch(addLabels: add, removeLabels: remove));
+      case UndoMany():
+        throw StateError('an UndoMany is flattened before');
+    }
+  }
+
+  /// Restores the task [id]. The server refuses to restore a task that is not deleted: that
+  /// one is already as the undo wants it (restored elsewhere, or by an earlier try).
+  Future<void> _restoreIfDeleted(NudoApi api, TaskId id) async {
+    try {
+      await api.restore(id);
+    } on NudoApiException catch (error) {
+      if (ErrorCode.parse(error.body?.code) != ErrorCode.invalid || !await _isThere(api, id)) {
+        rethrow;
+      }
+    }
+  }
+
+  static Future<bool> _isThere(NudoApi api, TaskId id) async {
+    try {
+      return (await api.task(id.value)).deletedAt == null;
+    } on NudoApiException {
+      // The reason of the refusal says more than this one.
+      return false;
+    }
+  }
+
   /// The inbox, where a task goes when the view has no project of its own.
   Future<ProjectId> inbox() async {
     final snapshot = ref.read(tasksSnapshotProvider).value;
@@ -81,20 +166,31 @@ class TaskWriter extends _$TaskWriter {
 
   /// Runs [request] for the task [id]: marks it pending, and reloads when the request
   /// succeeds (or fails with `not_found` or `notes_changed`). The writes use this.
-  Future<T> _write<T>(TaskId id, Future<T> Function(NudoApi api) request) async {
+  Future<T> _write<T>(TaskId id, Future<T> Function(NudoApi api) request) =>
+      _writeAll({id}, request);
+
+  /// [_write] for a request that writes the tasks [ids]. A failure also reloads when
+  /// [changed] says that part of the request was applied.
+  Future<T> _writeAll<T>(
+    Set<TaskId> ids,
+    Future<T> Function(NudoApi api) request, {
+    bool Function()? changed,
+  }) async {
     final pending = ref.read(pendingWritesProvider.notifier);
-    pending.begin(id);
+    ids.forEach(pending.begin);
     final T result;
     try {
       result = await request(ref.read(nudoClientProvider).api);
-    } on NudoApiException catch (error) {
-      final code = ErrorCode.parse(error.body?.code);
-      if (code == ErrorCode.notFound || code == ErrorCode.notesChanged) {
+    } on Object catch (error) {
+      final code = error is NudoApiException ? ErrorCode.parse(error.body?.code) : null;
+      if (code == ErrorCode.notFound ||
+          code == ErrorCode.notesChanged ||
+          (changed?.call() ?? false)) {
         await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
       }
       rethrow;
     } finally {
-      pending.end(id);
+      ids.forEach(pending.end);
     }
     await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
     return result;
