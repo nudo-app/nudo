@@ -5,6 +5,7 @@ import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo_api/nudo_api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:uuid/uuid.dart';
 
 part 'project_writer.g.dart';
 
@@ -16,6 +17,25 @@ typedef ProjectTaskCounts = ({int open, int completed});
 class ProjectWriter extends _$ProjectWriter {
   @override
   void build() {}
+
+  /// Throws unless the server can create a list: an older one has no route for it.
+  Future<void> checkCanCreate() => answerWhileMounted(
+    ref,
+    () => ref.read(nudoClientProvider).requireApiVersion(apiVersionCreateProject),
+  );
+
+  /// The id of a list to be created, a UUID v7 as the server asks.
+  ProjectId newId() => ProjectId(const Uuid().v7());
+
+  /// Creates a list, a project without keys, called [name]. Sent again with the same [id]
+  /// it creates nothing more, so a send that got no answer can be repeated. The id of a
+  /// project that was deleted is not found.
+  Future<void> create(ProjectId id, String name) => answerWhileMounted(ref, () async {
+    await ref
+        .read(tasksSnapshotProvider.notifier)
+        .noteIfUnknown(() => ref.read(nudoClientProvider).api.createProject(id, name));
+    await reload();
+  });
 
   Future<void> rename(ProjectId project, String name) => answerWhileMounted(ref, () async {
     await ref

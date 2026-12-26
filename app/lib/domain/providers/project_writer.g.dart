@@ -40,7 +40,7 @@ final class ProjectWriterProvider extends $NotifierProvider<ProjectWriter, void>
   }
 }
 
-String _$projectWriterHash() => r'4aa9ef758dff3af130176612988b1bb5d5b6205c';
+String _$projectWriterHash() => r'5bfb0e304d74abbd872c7799908a0cd5badcfcde';
 
 /// The writes on a project. A failure is thrown for the page to word.
 

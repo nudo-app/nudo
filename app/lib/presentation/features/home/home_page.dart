@@ -7,6 +7,8 @@ import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/me_provider.dart';
 import 'package:nudo/domain/providers/members_provider.dart';
+import 'package:nudo/domain/providers/project_writer.dart';
+import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
@@ -14,6 +16,8 @@ import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/members/invitation_tile.dart';
 import 'package:nudo/presentation/features/news/news_sheet.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
+import 'package:nudo/presentation/features/tasks/project_dialogs.dart';
+import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
@@ -22,7 +26,8 @@ import 'package:nudo/presentation/widgets/view_frame.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// The list of lists: Today, Upcoming, All and the projects in the server order (the inbox first),
-/// each with its counter, and the overdue ones in red. Invitations to a project come first.
+/// each with its counter, and the overdue ones in red. Invitations to a project come first,
+/// and the way to a new list last.
 @RoutePage()
 class HomePage extends ConsumerWidget implements AutoRouteWrapper {
   const HomePage({super.key});
@@ -119,6 +124,15 @@ class HomePage extends ConsumerWidget implements AutoRouteWrapper {
                 overdue: project.overdueTasks,
                 onTap: () => open(ProjectView(project.id)),
               ),
+            _NewListTile(
+              key: const Key('new-list'),
+              onCreated: (id) {
+                // The reload after creating it may have failed, and its page needs it.
+                if (!context.mounted) return;
+                if (ref.read(tasksSnapshotProvider).value?.project(id) == null) return;
+                open(ProjectView(id));
+              },
+            ),
           ],
         );
       },
@@ -130,19 +144,72 @@ class HomePage extends ConsumerWidget implements AutoRouteWrapper {
       data.projects.fold(0, (sum, project) => sum + project.openTasks);
 }
 
+/// Creates a list, once the server is known to be able to.
+class _NewListTile extends ConsumerStatefulWidget {
+  const _NewListTile({super.key, required this.onCreated});
+
+  final void Function(ProjectId id) onCreated;
+
+  @override
+  ConsumerState<_NewListTile> createState() => _NewListTileState();
+}
+
+class _NewListTileState extends ConsumerState<_NewListTile> {
+  /// Set from the tap until the dialog closes, so that a second tap opens nothing.
+  var _busy = false;
+
+  Future<void> _create() async {
+    if (_busy) return;
+    _busy = true;
+    // The row may scroll away, and be disposed, while the new list is added above it.
+    final onCreated = widget.onCreated;
+    final t = context.t;
+    final messenger = ScaffoldMessenger.of(context);
+    final writer = ref.read(projectWriterProvider.notifier);
+    try {
+      await writer.checkCanCreate();
+      // Not over another page, if the person moved on while it was checking.
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      var unanswered = false;
+      final id = await showNewListDialog(context, onUnanswered: () => unanswered = true);
+      if (id != null) {
+        onCreated(id);
+      } else if (unanswered) {
+        // The list may have been made: unseen, it would be made again.
+        await writer.reload();
+      }
+    } on Object catch (error) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(errorMessage(t, error))));
+    } finally {
+      _busy = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _ListTile(
+    icon: Icons.add,
+    title: context.t.projects.newList,
+    onTap: () => unawaited(_create()),
+  );
+}
+
 class _ListTile extends StatelessWidget {
   const _ListTile({
     super.key,
     required this.icon,
     required this.title,
-    required this.open,
+    this.open,
     this.overdue = 0,
     required this.onTap,
   });
 
   final IconData icon;
   final String title;
-  final int open;
+
+  /// The open tasks; null for a row that is not a list.
+  final int? open;
   final int overdue;
   final VoidCallback onTap;
 
@@ -173,7 +240,8 @@ class _ListTile extends StatelessWidget {
                     ),
                   ),
                 ),
-              Text('$open', style: theme.textTheme.titleMedium?.copyWith(color: muted)),
+              if (open case final open?)
+                Text('$open', style: theme.textTheme.titleMedium?.copyWith(color: muted)),
             ],
           ),
         ),

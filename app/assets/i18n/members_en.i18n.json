@@ -24,6 +24,7 @@
   "invitationFrom": "{name} wants to share it with you",
   "joinTitle": "Join {project}?",
   "joinBody": "{name} wants to share this project with you. Your repos with these keys will use it:",
+  "joinBodyNoKeys": "{name} wants to share this project with you.",
   "accept": "Accept",
   "decline": "Decline",
   "joinKeyTaken": "You already have a project with one of these keys."

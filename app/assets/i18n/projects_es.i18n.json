@@ -1,5 +1,8 @@
 {
   "menu": "Opciones del proyecto",
+  "newList": "Nueva lista",
+  "create": "Crear",
+  "newListGone": "Esa lista se ha eliminado. Vuelve a crearla para hacer una nueva.",
   "rename": "Renombrar",
   "delete": "Eliminar",
   "renameTitle": "Renombrar proyecto",
