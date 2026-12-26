@@ -49,6 +49,11 @@ class TaskWriter extends _$TaskWriter {
   Future<Task> edit(TaskId id, TaskPatch patch) =>
       _write(id, (api) => api.editTask(id.value, patch));
 
+  /// Adds [comment] to the task [id]. A reply to the last open question of a task in
+  /// `needs-input` makes the server move it back to `open`.
+  Future<void> addComment(TaskId id, AddComment comment) =>
+      _write(id, (api) => api.addComment(id.value, comment));
+
   /// Moves the task [id] to the trash; the server deletes its subtasks with it (ADR 0025).
   Future<void> delete(TaskId id) => _write(id, (api) => api.deleteTask(id));
 

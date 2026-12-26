@@ -75,7 +75,7 @@ Subtasks nest to any depth, and the list shows three levels: each task under its
 
 ### Comments
 
-`C` comment on the task, or on the highlighted subtask (the same input as `n`'s; the `+ comment` button at the right end of the open task's Comments header opens it too, and once the comment is saved it is highlighted at the top of the comments, which the open task shows newest first, scrolling to it; with the header's button out of sight, another `+ comment` button closes the comments; `u` does not take a comment back).
+`C` comment on the task, or on the highlighted subtask (the same input as `n`'s; the `+ comment` button at the right end of the open task's Comments header opens it too, and once the comment is saved it is highlighted among the comments, which the open task shows oldest first, each reply under the comment it answers, scrolling to it; with the header's button out of sight, another `+ comment` button closes the comments; `u` does not take a comment back).
 
 ### Order and moving
 

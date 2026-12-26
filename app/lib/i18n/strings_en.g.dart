@@ -571,6 +571,48 @@ class Translations$tasks$en {
 	/// en: 'some waiting for an answer'
 	String get hiddenWaiting => 'some waiting for an answer';
 
+	/// en: 'Comments'
+	String get comments => 'Comments';
+
+	/// en: 'Comment'
+	String get comment => 'Comment';
+
+	/// en: 'Reply'
+	String get reply => 'Reply';
+
+	/// en: 'Reply to {author}'
+	String replyTo({required Object author}) => 'Reply to ${author}';
+
+	/// en: 'replying to {author}'
+	String replyingTo({required Object author}) => 'replying to ${author}';
+
+	/// en: 'Write a comment'
+	String get commentHint => 'Write a comment';
+
+	/// en: 'Send'
+	String get send => 'Send';
+
+	/// en: 'Comment added'
+	String get commentAdded => 'Comment added';
+
+	/// en: 'Reply sent: no questions left, the task goes back to open'
+	String get commentAddedOpen => 'Reply sent: no questions left, the task goes back to open';
+
+	/// en: 'Comment added. The task is ready: hand it over to the agents again to send it back to open'
+	String get commentAddedReady => 'Comment added. The task is ready: hand it over to the agents again to send it back to open';
+
+	/// en: 'waiting for an answer'
+	String get questionOpen => 'waiting for an answer';
+
+	/// en: 'answered'
+	String get questionAnswered => 'answered';
+
+	/// en: 'withdrawn'
+	String get questionWithdrawn => 'withdrawn';
+
+	/// en: 'Has open questions'
+	String get openQuestions => 'Has open questions';
+
 	/// en: 'Hand over to the agents'
 	String get handOver => 'Hand over to the agents';
 
@@ -1016,6 +1058,20 @@ extension on Translations {
 			'tasks.hiddenBelow' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} more open subtask below', other: '${n} more open subtasks below', ), 
 			'tasks.hiddenOverdue' => 'some overdue',
 			'tasks.hiddenWaiting' => 'some waiting for an answer',
+			'tasks.comments' => 'Comments',
+			'tasks.comment' => 'Comment',
+			'tasks.reply' => 'Reply',
+			'tasks.replyTo' => ({required Object author}) => 'Reply to ${author}',
+			'tasks.replyingTo' => ({required Object author}) => 'replying to ${author}',
+			'tasks.commentHint' => 'Write a comment',
+			'tasks.send' => 'Send',
+			'tasks.commentAdded' => 'Comment added',
+			'tasks.commentAddedOpen' => 'Reply sent: no questions left, the task goes back to open',
+			'tasks.commentAddedReady' => 'Comment added. The task is ready: hand it over to the agents again to send it back to open',
+			'tasks.questionOpen' => 'waiting for an answer',
+			'tasks.questionAnswered' => 'answered',
+			'tasks.questionWithdrawn' => 'withdrawn',
+			'tasks.openQuestions' => 'Has open questions',
 			'tasks.handOver' => 'Hand over to the agents',
 			'tasks.takeBack' => 'Take back from the agents',
 			'tasks.stageNames.open' => 'open',

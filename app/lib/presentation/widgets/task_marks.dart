@@ -4,6 +4,7 @@ import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/tasks/stage.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/l10n/stage_name.dart';
+import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// The marks of a task under its title in a list. Their order is fixed: stage, questions,
@@ -18,7 +19,7 @@ class TaskMarks extends ConsumerWidget {
     final project = ref.watch(
       tasksSnapshotProvider.select((snapshot) => snapshot.value?.project(task.projectId)),
     );
-    final marks = <Widget>[?_stage(context, project)];
+    final marks = <Widget>[?_stage(context, project), ?_questions(context)];
     if (marks.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 4),
@@ -35,11 +36,23 @@ class TaskMarks extends ConsumerWidget {
       color: stageColor(def, Theme.of(context).colorScheme),
     );
   }
+
+  Widget? _questions(BuildContext context) {
+    if (task.completedAt != null || openQuestions(task).isEmpty) return null;
+    return TaskMark(
+      icon: Icons.help_outline,
+      color: warningColor,
+      semanticLabel: context.t.tasks.openQuestions,
+    );
+  }
 }
 
 /// One mark: coloured text and/or an icon, without a box.
 class TaskMark extends StatelessWidget {
-  const TaskMark({super.key, this.icon, this.text, required this.color});
+  const TaskMark({super.key, this.icon, this.text, this.semanticLabel, required this.color});
+
+  /// What a mark with no text means, for a screen reader.
+  final String? semanticLabel;
 
   final IconData? icon;
   final String? text;
@@ -50,7 +63,7 @@ class TaskMark extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon case final icon?) Icon(icon, size: 14, color: color),
+        if (icon case final icon?) Icon(icon, size: 14, color: color, semanticLabel: semanticLabel),
         if (icon != null && text != null) const SizedBox(width: 4),
         if (text case final text?)
           Flexible(
