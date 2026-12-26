@@ -203,7 +203,7 @@ impl Feed {
             self.last = Some(cursor);
         }
         // Covered either way, so a later catching up does not read it again.
-        if !self.passes(&envelope.event).await {
+        if !self.passes(&envelope.event, cursor).await {
             return None;
         }
         self.viewed(envelope).await
@@ -211,15 +211,38 @@ impl Feed {
 
     /// Whether `event` is of a project the user reaches, or of none. After its
     /// `project_deleted` the stream forgets the project.
-    async fn passes(&mut self, event: &Event) -> bool {
+    ///
+    /// A project that was not in the set must have its event still in the log: only then is
+    /// the id sure to be of the same project. An event that waited in the channel longer than
+    /// the log is kept may be of a deleted one whose id the user has since taken, so the
+    /// stream reloads instead.
+    async fn passes(&mut self, event: &Event, cursor: Option<Cursor>) -> bool {
         let Some(project) = event.project_id() else {
             return true;
         };
+        let known = self.projects.contains(&project);
         let reached = self.reaches(project).await;
         if matches!(event, Event::ProjectDeleted { .. }) {
             self.forget(project);
         }
+        if reached && !known && !self.in_log(cursor).await {
+            self.reload().await;
+            return false;
+        }
         reached
+    }
+
+    /// Whether the log still has the event of `cursor`; not, if it cannot say.
+    async fn in_log(&self, cursor: Option<Cursor>) -> bool {
+        let Some(cursor) = cursor else {
+            return false;
+        };
+        self.state
+            .store()
+            .await
+            .check_cursor(cursor)
+            .inspect_err(|err| tracing::error!("events: cannot check the cursor: {err}"))
+            .unwrap_or(false)
     }
 
     /// `envelope` as this user sees it: a project that is announced says what they are on it,

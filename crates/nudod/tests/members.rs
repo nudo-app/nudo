@@ -948,7 +948,7 @@ async fn a_project_deleted_while_a_stream_lags_is_told_to_reload() {
     }
 }
 
-/// Asks for a project with the id of a deleted one.
+/// Asks for a project with `id` and answers the status.
 async fn recreate(w: &World, token: &str, id: &str) -> StatusCode {
     let body = json!({ "id": id, "name": "again" });
     w.send("POST", "/projects", token, Some(body)).await.0
@@ -1022,4 +1022,40 @@ async fn the_past_notes_of_a_deleted_project_stay_with_its_owner() {
     assert!(!theirs.to_string().contains("a secret"), "{theirs}");
     let (_, owners) = w.send("GET", &uri, TOKEN_A, None).await;
     assert!(owners.to_string().contains("a secret"), "{owners}");
+}
+
+#[tokio::test]
+async fn a_stream_not_read_for_longer_than_the_log_is_kept_is_told_to_reload() {
+    let w = world();
+    let mut b = w.open(TOKEN_B).await;
+    w.add_task(TOKEN_A, "secret").await;
+    delete(&w, &w.project).await;
+
+    // Eight days pass with the stream not read, and fewer writes than its channel holds,
+    // enough to prune the log.
+    let db = rusqlite::Connection::open(w.dir.path().join("nudo.db")).unwrap();
+    db.execute("UPDATE events SET at = at - 8 * 24 * 3600 * 1000", [])
+        .unwrap();
+    let other = w.private_project().await;
+    for n in 0..100 {
+        w.task_in(&other, &format!("task {n}")).await;
+    }
+    assert_eq!(recreate(&w, TOKEN_B, &w.project).await, StatusCode::CREATED);
+
+    assert_eq!(b.next().await.name, "resync");
+    b.silent().await;
+}
+
+#[tokio::test]
+async fn a_stream_hears_a_project_made_after_it_opened_without_a_reload() {
+    let w = world();
+    let mut b = w.open(TOKEN_B).await;
+    let id = Uuid::now_v7().to_string();
+    assert_eq!(recreate(&w, TOKEN_B, &id).await, StatusCode::CREATED);
+    let task = json!({ "project_id": id, "title": "milk" });
+    w.send("POST", "/tasks", TOKEN_B, Some(task)).await;
+
+    assert_eq!(b.next().await.name, "project_updated");
+    assert_eq!(b.next().await.name, "task_created");
+    b.silent().await;
 }
