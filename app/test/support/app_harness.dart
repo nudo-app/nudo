@@ -51,16 +51,16 @@ class AppHarness {
 
   static final _defaultProjects = [aProject('inbox', kind: ProjectKind.inbox)];
 
+  /// What the providers of the app are overridden with: the fakes and [overrides].
+  List<Override> get providerOverrides => [
+    storageServiceProvider.overrideWithValue(storage),
+    nudoClientFactoryProvider.overrideWithValue((_) => client),
+    clockProvider.overrideWithValue(() => testNow),
+    ...overrides,
+  ];
+
   Widget app() => TranslationProvider(
-    child: ProviderScope(
-      overrides: [
-        storageServiceProvider.overrideWithValue(storage),
-        nudoClientFactoryProvider.overrideWithValue((_) => client),
-        clockProvider.overrideWithValue(() => testNow),
-        ...overrides,
-      ],
-      child: const NudoApp(),
-    ),
+    child: ProviderScope(overrides: providerOverrides, child: const NudoApp()),
   );
 
   Future<void> pump(PatrolTester $) => $.pumpWidgetAndSettle(app());

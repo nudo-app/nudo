@@ -21,6 +21,9 @@ String stageName(Translations t, String id, StageDef? def) {
       };
 }
 
-/// The colour of a stage: the one the server filled in for a dark background (ADR 0137).
-Color stageColor(StageDef? def, ColorScheme scheme) =>
-    parseLabelColor(def?.color) ?? scheme.onSurfaceVariant;
+/// The colour of a stage: the one the server filled in for the background of [scheme]
+/// (ADR 0137). A server that sends no light one gives the dark one.
+Color stageColor(StageDef? def, ColorScheme scheme) {
+  final light = scheme.brightness == Brightness.light ? def?.colorLight : null;
+  return parseLabelColor(light ?? def?.color) ?? scheme.onSurfaceVariant;
+}

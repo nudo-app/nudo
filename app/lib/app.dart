@@ -1,6 +1,8 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/app_settings.dart';
+import 'package:nudo/domain/providers/app_settings_provider.dart';
 import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/live_sync.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
@@ -49,6 +51,12 @@ class _NudoAppState extends ConsumerState<NudoApp> {
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     final locale = TranslationProvider.of(context).flutterLocale;
+    final settings = ref.watch(appSettingsControllerProvider).value ?? const AppSettings();
+    final themeMode = switch (settings.theme) {
+      ThemeChoice.system => ThemeMode.system,
+      ThemeChoice.light => ThemeMode.light,
+      ThemeChoice.dark => ThemeMode.dark,
+    };
     // Keeps the live stream following: it reloads the snapshot when the server changes.
     ref.listen(connectionStateProvider, (_, _) {});
 
@@ -67,15 +75,17 @@ class _NudoAppState extends ConsumerState<NudoApp> {
     if (session == null) {
       return MaterialApp(
         title: 'nudo',
-        theme: nudoDarkTheme,
-        themeMode: ThemeMode.dark,
+        theme: nudoLightTheme,
+        darkTheme: nudoDarkTheme,
+        themeMode: themeMode,
         home: const Scaffold(),
       );
     }
     return MaterialApp.router(
       title: 'nudo',
-      theme: nudoDarkTheme,
-      themeMode: ThemeMode.dark,
+      theme: nudoLightTheme,
+      darkTheme: nudoDarkTheme,
+      themeMode: themeMode,
       locale: locale,
       supportedLocales: AppLocaleUtils.supportedLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,

@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/domain/view_settings.dart';
@@ -26,6 +27,20 @@ class FakeStorage extends Fake implements StorageService {
   int writes = 0;
   int deletes = 0;
   Object? failWith;
+  AppSettings looks = const AppSettings();
+  Object? failLooksWith;
+
+  @override
+  Future<AppSettings> appSettings() async {
+    if (failLooksWith != null) throw failLooksWith!;
+    return looks;
+  }
+
+  @override
+  Future<void> setAppSettings(AppSettings settings) async {
+    if (failLooksWith != null) throw failLooksWith!;
+    looks = settings;
+  }
 
   @override
   Future<Pairing?> readPairing() async {

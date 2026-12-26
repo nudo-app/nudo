@@ -6,6 +6,7 @@ import 'package:nudo/presentation/features/home/home_page.dart';
 import 'package:nudo/presentation/features/members/members_page.dart';
 import 'package:nudo/presentation/features/pairing/pair_page.dart';
 import 'package:nudo/presentation/features/search/search_page.dart';
+import 'package:nudo/presentation/features/settings/settings_page.dart';
 import 'package:nudo/presentation/features/tasks/all_page.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_page.dart';
 import 'package:nudo/presentation/features/tasks/project_page.dart';
@@ -38,6 +39,7 @@ class AppRouter extends RootStackRouter {
       path: '/task/:taskId', // i18n-ignore: a route path, not text
     ),
     AutoRoute(page: SearchRoute.page, path: '/search'), // i18n-ignore: a route path, not text
+    AutoRoute(page: SettingsRoute.page, path: '/settings'), // i18n-ignore: a route path, not text
     AutoRoute(page: PairRoute.page, path: '/pair'), // i18n-ignore: a route path, not text
     AutoRoute(page: InviteRoute.page, path: '/invite'), // i18n-ignore: a route path, not text
   ];

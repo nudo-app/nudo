@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/services/storage.dart';
@@ -31,6 +32,16 @@ void main() {
       ),
     ).thenAnswer((_) async {});
     when(() => secure.delete(key: any(named: 'key'))).thenAnswer((_) async {});
+  });
+
+  test('the settings are saved, and unpairing keeps them', () async {
+    SharedPreferences.setMockInitialValues({installedKey: true});
+    expect(await storage().appSettings(), const AppSettings());
+
+    await storage().setAppSettings(const AppSettings(theme: ThemeChoice.light));
+    await storage().deletePairing();
+
+    expect(await storage().appSettings(), const AppSettings(theme: ThemeChoice.light));
   });
 
   test('the pairing is one JSON value under one key, written once', () async {

@@ -35,6 +35,12 @@ class HomePage extends ConsumerWidget {
     return ViewFrame(
       actions: [
         const SearchButton(),
+        IconButton(
+          key: const Key('settings'),
+          icon: const Icon(Icons.settings_outlined),
+          tooltip: context.t.settings.title,
+          onPressed: () => unawaited(context.router.push(const SettingsRoute())),
+        ),
         if (isAdmin)
           IconButton(
             key: const Key('invite'),
@@ -158,7 +164,9 @@ class _ListTile extends StatelessWidget {
                 child: Text(
                   '$overdue',
                   key: const Key('overdue-count'),
-                  style: theme.textTheme.titleMedium?.copyWith(color: overdueColor),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: NudoColors.of(context).overdue,
+                  ),
                 ),
               ),
             Text('$open', style: theme.textTheme.titleMedium?.copyWith(color: muted)),
