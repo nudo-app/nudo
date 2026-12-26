@@ -8,6 +8,7 @@ import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/detail/autosaver.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_conflict.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_drafts.dart';
+import 'package:nudo/presentation/features/tasks/detail/sent_texts.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/services/link_opener.dart';
@@ -53,6 +54,13 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
 
   /// Whether a save of this edit has changed the notes: the ones that follow continue it.
   var _continues = false;
+
+  final _sent = SentTexts();
+
+  /// The texts of the saves that failed without saying whether the server applied them, since
+  /// the last one that worked. While there is any, what the server has is not known, and
+  /// finding one of them there is no conflict: they are of this edit.
+  var _lost = <String>{};
 
   /// Whether the failure of a save has been shown and none has worked since.
   var _warned = false;
@@ -107,7 +115,7 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
       }
     }
     final notes = widget.task.notesMd;
-    if (old.task.notesMd == notes) return;
+    if (old.task.notesMd == notes || !_sent.isChange(notes)) return;
     _shown = notes;
     _shownHash = widget.task.notesHash;
     if (!_editing) _text.text = notes;
@@ -128,6 +136,7 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
       _base = _shownHash;
       _text.text = _typed = _started;
       _continues = false;
+      _lost = {};
       _editing = true;
       _autofocus = true;
     });
@@ -141,6 +150,7 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
     _started = draft.started;
     _base = draft.base;
     _continues = false;
+    _lost = {...draft.lost};
     _text.text = _typed = draft.text;
   }
 
@@ -148,6 +158,7 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
   void _close() {
     _saver.cancel();
     _drafts.drop(widget.task.id);
+    _lost = {};
     setState(() {
       _editing = false;
       _conflict = false;
@@ -166,7 +177,7 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
       _close();
     } else if (_conflict) {
       _drafts.put(widget.task.id, _draft());
-    } else if (_typed == _started && !_saver.busy) {
+    } else if (!_unsaved && !_saver.busy) {
       _close();
     } else {
       _leave();
@@ -188,8 +199,16 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
     _close();
   }
 
-  NotesDraft _draft({bool saving = false}) =>
-      NotesDraft(text: _typed, started: _started, base: _base, saving: saving, conflict: _conflict);
+  NotesDraft _draft({bool saving = false}) => NotesDraft(
+    text: _typed,
+    started: _started,
+    base: _base,
+    saving: saving,
+    conflict: _conflict,
+    lost: _lost,
+  );
+
+  bool get _unsaved => _typed != _started || _lost.isNotEmpty;
 
   /// Closes the field and saves what is missing. Meanwhile the draft shows the text.
   Future<void> _leave() async {
@@ -197,7 +216,7 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
     setState(() => _editing = false);
     _drafts.put(id, _draft(saving: true));
     await _saver.now();
-    if (_gone || _controller.deleting || (!_conflict && _typed == _started)) {
+    if (_gone || _controller.deleting || (!_conflict && !_unsaved)) {
       _drafts.drop(id);
       if (mounted) setState(() => _text.text = _shown);
     } else {
@@ -249,25 +268,42 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
   /// Sends the notes typed, if they are a change.
   Future<void> _store() async {
     _gone = false;
-    if (_conflict || _controller.deleting || _typed == _started) return;
-    final base = _base;
+    if (_conflict || _controller.deleting || !_unsaved) return;
+    var base = _base;
     var sent = _typed;
     Task? saved;
     var theirs = false;
+    var written = false;
+    final changes = _sent.changes;
     try {
       final continues = _continues && await _keepsOneVersion();
       sent = _typed;
+      _sent.sending(sent);
+      written = true;
       try {
         saved = await _controller.saveNotes(sent, base: base, continuesEdit: continues);
       } on NudoApiException catch (error) {
         if (!isNotesConflict(error)) rethrow;
-        // The server may already have them: the answer of an earlier save was lost.
+        // The server may have the text of a save whose answer was lost.
         final task = await _controller.read().then<Task?>((task) => task, onError: (_) => null);
-        if (task == null || task.notesMd != sent) rethrow;
-        saved = task;
-        theirs = true;
+        if (task == null) rethrow;
+        if (task.notesMd == sent) {
+          saved = task;
+          theirs = true;
+        } else if (_lost.contains(task.notesMd)) {
+          _continues = false;
+          base = task.notesHash;
+          saved = await _controller.saveNotes(sent, base: base);
+        } else {
+          rethrow;
+        }
       }
     } on Object catch (error) {
+      // Not when the failure came before the notes were sent.
+      if (written) {
+        _sent.failed(sent);
+        if (isResultUnknown(error)) _lost = {..._lost, sent};
+      }
       if (_controller.deleting || isTaskGone(error)) {
         _gone = true;
         return;
@@ -286,12 +322,17 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
     }
     if (saved == null) return;
     _warned = false;
+    _lost = {};
     _started = sent;
+    _sent.confirmed(sent);
     _base = saved.notesHash;
     // A save that changes nothing records no version, so there is nothing to continue yet.
     _continues = !theirs && (_continues || saved.notesHash != base);
-    _shown = saved.notesMd;
-    _shownHash = saved.notesHash;
+    // Unless somebody else's notes were read while these were on their way.
+    if (_sent.changes == changes) {
+      _shown = saved.notesMd;
+      _shownHash = saved.notesHash;
+    }
     if (mounted) setState(() {});
   }
 

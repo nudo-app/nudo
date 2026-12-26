@@ -367,6 +367,123 @@ void main() {
     expect(server.patches.last.continuesEdit, isFalse);
   });
 
+  /// Keeps the read that follows the first save waiting until the answer is completed, with
+  /// what it found when it was asked.
+  Completer<void> holdFirstRead(Server server) {
+    final read = Completer<void>();
+    var reads = 0;
+    when(() => server.harness.api.task(any())).thenAnswer((_) async {
+      final found = server.task;
+      if (++reads == 1) await read.future;
+      return found;
+    });
+    return read;
+  }
+
+  /// With the second save of a field waiting behind the first one: lets both answer, and the
+  /// read of the first one while the second is on its way or, if [late], after it. No read
+  /// that follows the second save answers.
+  Future<void> answerOutOfOrder(
+    PatrolTester $,
+    Server server,
+    Completer<void> read, {
+    required bool late,
+  }) async {
+    final first = server.held!;
+    server.held = Completer<void>();
+    first.complete();
+    await $.pumpAndSettle();
+    if (!late) read.complete();
+    await $.pumpAndSettle();
+    when(() => server.harness.api.task(any())).thenAnswer((_) => Completer<Task>().future);
+    server.held!.complete();
+    await $.pumpAndSettle();
+    if (late) read.complete();
+    await $.pumpAndSettle();
+  }
+
+  for (final late in [false, true]) {
+    final moment = late ? 'after' : 'while';
+    patrolWidgetTest('the read of a title save that lands $moment the next one travels', ($) async {
+      final server = Server();
+      await open($, server);
+      final read = holdFirstRead(server);
+      server.held = Completer<void>();
+
+      await type($, titleKey, 'Buy oat');
+      await $.pump(pause);
+      await type($, titleKey, 'Buy oat milk');
+      await leaveField($);
+      await answerOutOfOrder($, server, read, late: late);
+
+      expect(controller($, titleKey).text, 'Buy oat milk');
+    });
+
+    patrolWidgetTest('the read of a notes save that lands $moment the next one travels', ($) async {
+      final server = Server();
+      await open($, server);
+      final read = holdFirstRead(server);
+      server.held = Completer<void>();
+
+      await editNotes($, 'One');
+      await $.pump(pause);
+      await type($, notesKey, 'One, two');
+      await leaveField($);
+      await answerOutOfOrder($, server, read, late: late);
+
+      expect(find.text('One, two', findRichText: true), findsOneWidget);
+    });
+  }
+
+  /// Makes the server apply the next patch and lose its answer.
+  void loseAnswer(Server server) {
+    var lost = false;
+    when(() => server.harness.api.editTask(any(), any())).thenAnswer((call) async {
+      final patch = call.positionalArguments[1] as TaskPatch;
+      server.patches.add(patch);
+      final task = server.apply(patch);
+      if (!lost) {
+        lost = true;
+        throw NudoApiException(
+          requestOptions: RequestOptions(path: '/'),
+          kind: NudoApiExceptionKind.timeout,
+        );
+      }
+      return task;
+    });
+  }
+
+  patrolWidgetTest('typing back the title after a lost answer sends it again', ($) async {
+    final server = Server();
+    await open($, server);
+    loseAnswer(server);
+
+    await type($, titleKey, 'Buy oat milk');
+    await wait($);
+    await type($, titleKey, 'Buy milk');
+    await leaveField($);
+
+    expect(server.title, 'Buy milk');
+    expect(container($).read(titleDraftsProvider), isEmpty);
+  });
+
+  for (final text in ['Old', 'One, two']) {
+    patrolWidgetTest('notes typed as "$text" after a lost answer are not a conflict', ($) async {
+      final server = Server();
+      await open($, server);
+      loseAnswer(server);
+
+      await editNotes($, 'One');
+      await wait($);
+      await type($, notesKey, text);
+      await leaveField($);
+
+      expect(server.notes, text);
+      expect(find.byKey(const Key('notes-conflict')), findsNothing);
+      expect(container($).read(notesDraftsProvider), isEmpty);
+    });
+  }
+
   for (final deleted in [true, false]) {
     final name = deleted ? 'saves nothing' : 'that fails leaves the save pending';
     patrolWidgetTest('a deletion $name', ($) async {

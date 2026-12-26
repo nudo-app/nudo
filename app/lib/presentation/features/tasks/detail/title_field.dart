@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/detail/autosaver.dart';
+import 'package:nudo/presentation/features/tasks/detail/sent_texts.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/presentation/features/tasks/detail/title_drafts.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
@@ -48,6 +49,12 @@ class _TitleFieldState extends ConsumerState<TitleField> {
   /// focus, then the last one sent. Only a difference from it is a change of the person's.
   late String _started = widget.task.title;
 
+  final _sent = SentTexts();
+
+  /// Whether a save failed without saying whether the server applied it: until one works,
+  /// what the server has is not known.
+  var _unsure = false;
+
   /// Whether the failure of a save has been shown and none has worked since.
   var _warned = false;
 
@@ -74,7 +81,7 @@ class _TitleFieldState extends ConsumerState<TitleField> {
     super.didUpdateWidget(old);
     // Only when the task's title changes: while a write is on its way the task still has the
     // old title, and the field keeps what was typed.
-    if (old.task.title != widget.task.title) {
+    if (old.task.title != widget.task.title && _sent.isChange(widget.task.title)) {
       _latest = widget.task.title;
       final unsaved = ref.read(titleDraftsProvider).containsKey(widget.task.id);
       if (!_focus.hasFocus && !unsaved) _show(_latest);
@@ -99,7 +106,7 @@ class _TitleFieldState extends ConsumerState<TitleField> {
 
   bool get _unsaved {
     final typed = _typed.trim();
-    return typed.isNotEmpty && typed != _started.trim();
+    return typed.isNotEmpty && (_unsure || typed != _started.trim());
   }
 
   void _show(String title) {
@@ -147,10 +154,13 @@ class _TitleFieldState extends ConsumerState<TitleField> {
     if (_controller.deleting || !_unsaved) return;
     final id = widget.task.id;
     final sent = _typed;
-    final before = widget.task.title;
+    final changes = _sent.changes;
+    _sent.sending(sent.trim());
     try {
       if (!await _controller.save(title: sent)) return;
     } on Object catch (error) {
+      _sent.failed(sent.trim());
+      _unsure = _unsure || isResultUnknown(error);
       if (_controller.deleting || isTaskGone(error)) {
         _drafts.drop(id);
         _started = _typed;
@@ -166,8 +176,11 @@ class _TitleFieldState extends ConsumerState<TitleField> {
       return;
     }
     _warned = false;
+    _unsure = false;
     _started = sent;
-    if (widget.task.title == before) _latest = sent.trim();
+    _sent.confirmed(sent.trim());
+    // Unless somebody else's title was read while this one was on its way.
+    if (_sent.changes == changes) _latest = sent.trim();
     if (_typed == sent) {
       _drafts.drop(id);
     } else {

@@ -15,6 +15,7 @@ class NotesDraft {
     required this.base,
     this.saving = false,
     this.conflict = false,
+    this.lost = const {},
   });
 
   final String text;
@@ -22,6 +23,9 @@ class NotesDraft {
   final String base;
   final bool saving;
   final bool conflict;
+
+  /// Texts sent by saves that did not say whether the server applied them.
+  final Set<String> lost;
 }
 
 /// The notes drafts by task, so that what was written outlives the page it was written on:

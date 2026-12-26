@@ -87,3 +87,19 @@ bool isTaskGone(Object error) =>
 /// Whether [error] says that the notes are not the ones the edit started from.
 bool isNotesConflict(Object error) =>
     error is NudoApiException && ErrorCode.parse(error.body?.code) == ErrorCode.notesChanged;
+
+/// Whether the write that threw [error] may have been applied: the server did not say that
+/// it refused it.
+bool isResultUnknown(Object error) =>
+    error is! NudoApiException ||
+    switch (error.kind) {
+      NudoApiExceptionKind.invalid ||
+      NudoApiExceptionKind.conflict ||
+      NudoApiExceptionKind.notFound ||
+      NudoApiExceptionKind.unauthorized ||
+      NudoApiExceptionKind.sessionRevoked ||
+      NudoApiExceptionKind.forbidden ||
+      NudoApiExceptionKind.tooManyAttempts ||
+      NudoApiExceptionKind.serverTooOld => false,
+      _ => true,
+    };
