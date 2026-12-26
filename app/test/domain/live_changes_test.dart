@@ -34,7 +34,7 @@ void main() {
     expect(changes.takeShown(3), hasLength(1));
   });
 
-  test('one sent again of a write of this device is dropped, once per write', () {
+  test('one sent again of a task this device wrote is dropped, once', () {
     const sent = LiveTaskChanged(
       id: TaskId('a'),
       projectId: ProjectId('p1'),
@@ -42,13 +42,13 @@ void main() {
       replayed: true,
     );
     final changes = LiveChanges()
+      // Written twice, resent once.
       ..noteOwn(const TaskId('a'))
       ..noteOwn(const TaskId('a'))
       // One that names its session is someone else's.
       ..queue(_change('a'), shownBy: 2)
-      ..queue(sent, shownBy: 3)
-      ..queue(sent, shownBy: 4);
-    expect(changes.takeShown(4), hasLength(1));
+      ..queue(sent, shownBy: 3);
+    expect(changes.takeShown(3), hasLength(1));
 
     changes.queue(sent, shownBy: 5);
     expect(changes.takeShown(5), hasLength(1));

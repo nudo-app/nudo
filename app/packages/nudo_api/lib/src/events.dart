@@ -41,11 +41,14 @@ sealed class LiveEvent {
 /// The stream is open. Unless it is [resumed], a [LiveChanged] follows: reload what the app
 /// shows.
 final class LiveConnected extends LiveEvent {
-  const LiveConnected({this.resumed = false});
+  const LiveConnected({this.resumed = false, this.behind = false});
 
-  /// Whether the server brings what happened since the last connection: nothing was missed
-  /// unless an event says so.
+  /// Whether the server brings what happened since the last connection.
   final bool resumed;
+
+  /// Whether the log of a [resumed] stream moved since the last event it delivered. What it
+  /// resends does not say all of it (a project deleted, or one this user lost), so reload.
+  final bool behind;
 }
 
 /// The stream is down, for [reason]; it is opened again after a pause unless the reason is
@@ -208,9 +211,12 @@ class _Follower {
         final since = _cursor.value;
         final opened = await _open(request, since);
         final resumed = since != null && opened.resumable;
-        out.add(_step(LiveConnected(resumed: resumed)));
-        // The cursor moves with the reload: were it lost, the next connection must ask for
-        // one again.
+        final behind = resumed && opened.head != since;
+        // The cursor moves to the head with what asks for the reload: were that lost, the
+        // next connection must ask for one again.
+        out.add(
+          _step(LiveConnected(resumed: resumed, behind: behind), behind ? (to: opened.head) : null),
+        );
         if (!resumed) out.add(_step(const LiveChanged(), (to: opened.head)));
         final broughtBytes = _Counter();
         try {

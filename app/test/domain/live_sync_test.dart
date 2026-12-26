@@ -8,11 +8,13 @@ import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/highlights_provider.dart';
 import 'package:nudo/domain/providers/live_sync.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
+import 'package:nudo/domain/providers/project_writer.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/reload_debouncer.dart';
 import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/infrastructure/nudo_client_factory.dart';
+import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 
@@ -312,33 +314,96 @@ void main() {
       });
     });
 
-    test('with a project of someone else it reloads, as losing it is no event', () {
-      when(() => api.projects(any())).thenAnswer(
-        (_) async => [
-          aProject('inbox', kind: ProjectKind.inbox),
-          aProject('shared').copyWith(role: Role.editor),
-        ],
-      );
+    const behind = LiveConnected(resumed: true, behind: true);
+
+    /// The server sends again a change of the task: whether it stands out.
+    void expectHighlighted(
+      FakeAsync async,
+      void Function(LiveEvent) announce, {
+      required bool highlighted,
+    }) {
+      announce(changed);
+      async.elapse(const Duration(seconds: 1));
+      expect(container.read(highlightsProvider), highlighted ? {task} : isEmpty);
+      async.elapse(highlightTime);
+    }
+
+    /// Runs [write], whatever becomes of it.
+    void attempt(FakeAsync async, Future<void> write) {
+      unawaited(write.then<void>((_) {}, onError: (Object _) {}));
+      async.elapse(Duration.zero);
+    }
+
+    TaskWriter writer() => container.read(taskWriterProvider.notifier);
+
+    void comeBack(FakeAsync async, void Function(LiveEvent) announce, LiveConnected how) {
+      background(async);
+      foreground(async);
+      announce(how);
+    }
+
+    test('a log that moved with no events reloads, as some changes send none', () {
       connected((async, announce) {
-        background(async);
-        foreground(async);
-        announce(const LiveConnected(resumed: true));
+        comeBack(async, announce, behind);
         async.elapse(const Duration(seconds: 1));
 
         expect(reloads(), 1);
       });
     });
 
-    test('what is sent again is one reload, however long it takes', () {
+    test('what is sent again is one reload, also with gaps between its pages', () {
       connected((async, announce) {
-        background(async);
-        foreground(async);
-        announce(const LiveConnected(resumed: true));
-        for (var i = 0; i < 40; i++) {
+        comeBack(async, announce, behind);
+        for (var i = 0; i < 6; i++) {
+          async.elapse(const Duration(milliseconds: 700));
           announce(changed);
-          async.elapse(const Duration(milliseconds: 100));
         }
         expectNoReload();
+        async.elapse(const Duration(seconds: 1));
+
+        expect(reloads(), 1);
+      });
+    });
+
+    test('what failed to be read beside the snapshot is read again on resuming', () {
+      when(() => api.task(any())).thenAnswer((_) async => throw Exception('no network'));
+      connected((async, announce) {
+        container.listen(taskDetailControllerProvider(task), (_, _) {});
+        async.elapse(Duration.zero);
+        expect(container.read(taskDetailControllerProvider(task)).hasError, isTrue);
+        when(() => api.task(any())).thenAnswer((_) async => aTask('t1'));
+
+        announce(const LiveDisconnected(OfflineReason.dropped));
+        announce(const LiveConnected(resumed: true));
+        async.elapse(Duration.zero);
+
+        expect(container.read(taskDetailControllerProvider(task)).value?.id, task);
+        expectNoReload();
+      });
+    });
+
+    test('a write whose answer is lost is loaded on coming back', () {
+      when(() => api.complete(task, any())).thenAnswer((_) async => throw Exception('lost'));
+      connected((async, announce) {
+        attempt(async, writer().complete(task));
+        expectNoReload();
+
+        comeBack(async, announce, const LiveConnected(resumed: true));
+        async.elapse(const Duration(seconds: 1));
+
+        expect(reloads(), 1);
+      });
+    });
+
+    test('a write of a project whose answer is lost is loaded on the next connection', () {
+      const project = ProjectId('p1');
+      when(() => api.renameProject(project, any()))
+          .thenAnswer((_) async => throw Exception('lost'));
+      connected((async, announce) {
+        attempt(async, container.read(projectWriterProvider.notifier).rename(project, 'new'));
+
+        announce(const LiveDisconnected(OfflineReason.dropped));
+        announce(const LiveConnected(resumed: true));
         async.elapse(const Duration(seconds: 1));
 
         expect(reloads(), 1);
@@ -349,22 +414,69 @@ void main() {
       when(() => api.complete(task, any())).thenAnswer((_) async => aTask('t1'));
       connected((async, announce) {
         background(async);
-        unawaited(container.read(taskWriterProvider.notifier).complete(task));
-        async.elapse(Duration.zero);
+        attempt(async, writer().complete(task));
         clearInteractions(api);
-
         foreground(async);
-        announce(const LiveConnected(resumed: true));
-        announce(changed);
-        async.elapse(const Duration(seconds: 1));
+        announce(behind);
+        expectHighlighted(async, announce, highlighted: false);
         expect(reloads(), 1);
-        expect(container.read(highlightsProvider), isEmpty);
 
         // The note is gone with its event.
-        announce(changed);
-        async.elapse(const Duration(seconds: 1));
-        expect(container.read(highlightsProvider), {task});
-        async.elapse(highlightTime);
+        expectHighlighted(async, announce, highlighted: true);
+      });
+    });
+
+    test('two writes of a task are one event sent again, and leave no note', () {
+      when(() => api.complete(task, any())).thenAnswer((_) async => aTask('t1'));
+      connected((async, announce) {
+        background(async);
+        attempt(async, writer().complete(task));
+        attempt(async, writer().complete(task));
+        foreground(async);
+        announce(behind);
+
+        expectHighlighted(async, announce, highlighted: false);
+        expectHighlighted(async, announce, highlighted: true);
+      });
+    });
+
+    for (final (name, how, pause) in [
+      ('with what is sent again', behind, const Duration(seconds: 2)),
+      ('at once with nothing to send', const LiveConnected(resumed: true), Duration.zero),
+    ]) {
+      test('a note whose event never comes ends $name', () {
+        when(() => api.complete(task, any())).thenAnswer((_) async => aTask('t1'));
+        connected((async, announce) {
+          background(async);
+          attempt(async, writer().complete(task));
+          foreground(async);
+          announce(how);
+          async.elapse(pause);
+
+          expectHighlighted(async, announce, highlighted: true);
+        });
+      });
+    }
+
+    Future<void> complete(NudoApi api, TaskId id) => api.complete(id, const Completion());
+
+    test('a selection that fails half way notes only what it wrote', () {
+      const other = TaskId('t2');
+      when(() => api.complete(other, any())).thenAnswer((_) async => aTask('t2'));
+      when(() => api.complete(task, any())).thenAnswer((_) async => throw Exception('refused'));
+      connected((async, announce) {
+        background(async);
+        attempt(
+          async,
+          writer().many([other, task], (api, id) async {
+            await complete(api, id);
+            return null;
+          }),
+        );
+        foreground(async);
+        announce(behind);
+
+        expectHighlighted(async, announce, highlighted: true);
       });
     });
 
@@ -372,25 +484,23 @@ void main() {
       when(() => api.complete(task, any())).thenAnswer((_) async => aTask('t1'));
       connected((async, announce) {
         background(async);
-        unawaited(
-          container.read(taskWriterProvider.notifier).many([
-            task,
-          ], (api, id) => api.complete(id, const Completion())),
+        attempt(
+          async,
+          writer().many([task], (api, id) async {
+            await complete(api, id);
+            return null;
+          }),
         );
-        async.elapse(Duration.zero);
-
         foreground(async);
-        announce(const LiveConnected(resumed: true));
-        announce(changed);
-        async.elapse(const Duration(seconds: 1));
+        announce(behind);
 
-        expect(container.read(highlightsProvider), isEmpty);
+        expectHighlighted(async, announce, highlighted: false);
       });
     });
 
     for (final (name, lost) in <(String, List<LiveEvent>)>[
       ('a connection that is not resumed', [const LiveConnected(), const LiveChanged()]),
-      ('a resync', [const LiveConnected(resumed: true), const LiveChanged(resynced: true)]),
+      ('a resync', [behind, const LiveChanged(resynced: true)]),
     ]) {
       test('$name forgets the writes noted', () {
         when(() => api.complete(task, any())).thenAnswer((_) async => aTask('t1'));

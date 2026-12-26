@@ -2,6 +2,7 @@ import 'package:nudo/domain/providers/highlights_provider.dart';
 import 'package:nudo/domain/providers/live_sync.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/view_settings_provider.dart';
+import 'package:nudo/domain/result_unknown.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
 import 'package:nudo/domain/tasks/undo.dart';
@@ -128,6 +129,7 @@ class TaskWriter extends _$TaskWriter {
           }
         },
         changed: () => done.isNotEmpty,
+        written: () => done.keys.toSet(),
         pendingOnReload: true,
       );
     } on Object catch (error) {
@@ -161,6 +163,7 @@ class TaskWriter extends _$TaskWriter {
     final entries = _flatten(undo).toList();
     final several = entries.length > 1;
     var reverted = 0;
+    final written = <TaskId>{};
     Object? gone;
     return _writeAll(
       {for (final entry in entries) _taskOf(entry)},
@@ -169,6 +172,7 @@ class TaskWriter extends _$TaskWriter {
           try {
             gone = await _revert(api, entry, labelByLabel: several) ?? gone;
             reverted++;
+            written.add(_taskOf(entry));
           } on Object catch (error) {
             final notFound = _isNotFound(error);
             final placeGone =
@@ -188,6 +192,7 @@ class TaskWriter extends _$TaskWriter {
       },
       // What was reverted before a failure is already on the server.
       changed: () => reverted > 0 || gone != null,
+      written: () => written,
     );
   }
 
@@ -310,21 +315,23 @@ class TaskWriter extends _$TaskWriter {
       _writeAll({id}, request);
 
   /// [_write] for a request that writes the tasks [ids]. A failure also reloads when
-  /// [changed] says that part of the request was applied. The tasks stop being pending when
+  /// [changed] says that part of the request was applied, and [written] then says which
+  /// tasks it did write. The tasks stop being pending when
   /// the server answers, or once the reload has ended too with [pendingOnReload].
   Future<T> _writeAll<T>(
     Set<TaskId> ids,
     Future<T> Function(NudoApi api) request, {
     bool Function()? changed,
+    Set<TaskId> Function()? written,
     bool pendingOnReload = false,
   }) async {
     final pending = ref.read(pendingWritesProvider.notifier);
     ids.forEach(pending.begin);
-    // A write made or ended with nothing listening comes back, when the stream resumes, as
-    // an event that does not say whose it is.
-    final wasListening = _isListening();
-    void noteOwn() {
-      if (wasListening && _isListening()) return;
+    // A write that ends with nothing listening comes back, when the stream resumes, as an
+    // event that does not say whose it is. One ended while listening is not noted: if in
+    // doubt it stands out, rather than hiding a change of someone else.
+    void noteOwn(Set<TaskId> ids) {
+      if (_isListening()) return;
       ids.forEach(ref.read(highlightsProvider.notifier).noteOwn);
     }
 
@@ -334,18 +341,21 @@ class TaskWriter extends _$TaskWriter {
       result = await request(ref.read(nudoClientProvider).api);
       answered = true;
     } on Object catch (error) {
+      if (written != null) noteOwn(written());
+      // Without an answer it may have been applied, and its event, of this session, is
+      // dropped: the next connection or return reloads.
+      if (isResultUnknown(error)) ref.read(tasksSnapshotProvider.notifier).noteChange();
       final code = error is NudoApiException ? ErrorCode.parse(error.body?.code) : null;
       if (code == ErrorCode.notFound ||
           code == ErrorCode.notesChanged ||
           (changed?.call() ?? false)) {
-        if (changed?.call() ?? false) noteOwn();
         await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
       }
       rethrow;
     } finally {
       if (!answered || !pendingOnReload) ids.forEach(pending.end);
     }
-    noteOwn();
+    noteOwn(written?.call() ?? ids);
     try {
       await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
     } finally {

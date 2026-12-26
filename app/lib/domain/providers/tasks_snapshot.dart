@@ -5,6 +5,7 @@ import 'package:nudo/domain/providers/highlights_provider.dart';
 import 'package:nudo/domain/providers/no_retry.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
+import 'package:nudo/domain/result_unknown.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo_api/nudo_api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -38,6 +39,26 @@ class TasksSnapshot extends _$TasksSnapshot {
   /// Whether what is shown misses something known: a change noted that no load has brought,
   /// or a load that has not come in, because it failed or is on its way.
   bool get isStale => _loaded < _needed || _loaded < _started;
+
+  /// Runs [write], one of something the snapshot shows. Without an answer of the server it
+  /// may have been applied, and nothing will say so: its event names this session, which
+  /// drops it.
+  Future<T> noteIfUnknown<T>(Future<T> Function() write) async {
+    try {
+      return await write();
+    } on Object catch (error) {
+      if (ref.mounted && isResultUnknown(error)) noteChange();
+      rethrow;
+    }
+  }
+
+  /// Gives what is shown again as new data, so that what is read beside the snapshot (a
+  /// detail, a search, the statistics) is read again, as after a reload.
+  void announceAgain() {
+    final data = state.value;
+    if (data == null || state.isLoading) return;
+    state = AsyncData(TasksData(projects: data.projects, tasks: data.tasks));
+  }
 
   @override
   Future<TasksData> build() {

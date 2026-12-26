@@ -398,7 +398,7 @@ void main() {
     test('adopts the cursor of the header, sends it back and does not ask for a reload', () {
       final first = StreamController<List<int>>();
       final second = StreamController<List<int>>();
-      following(Attempts([resumes(first, '5.1'), resumes(second, '7.1')]), (
+      following(Attempts([resumes(first, '5.1'), resumes(second, '5.1')]), (
         async,
         events,
         adapter,
@@ -412,8 +412,27 @@ void main() {
 
         expect(sent(adapter), ['', '5.1']);
         expect(events.map(describe), ['down:dropped', 'connected']);
-        expect((events.last as LiveConnected).resumed, isTrue);
+        final connected = events.last as LiveConnected;
+        expect((connected.resumed, connected.behind), (true, false));
       });
+    });
+
+    test('a head that moved with no events is behind, once', () {
+      final bodies = List.generate(3, (_) => StreamController<List<int>>());
+      following(
+        Attempts([resumes(bodies[0], '5.1'), resumes(bodies[1], '7.1'), resumes(bodies[2], '7.1')]),
+        (async, events, adapter, _) {
+          events.clear();
+          cut(async, bodies[0]);
+          cut(async, bodies[1]);
+
+          expect(sent(adapter), ['', '5.1', '7.1']);
+          expect(
+            [for (final e in events.whereType<LiveConnected>()) (e.resumed, e.behind)],
+            [(true, true), (true, false)],
+          );
+        },
+      );
     });
 
     test('every event with a cursor advances it, also those that say nothing', () {
