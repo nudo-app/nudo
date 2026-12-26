@@ -250,10 +250,14 @@ fn file_address(path: &str, windows: bool) -> String {
     }) {
         share.replace('\\', "/")
     } else {
-        url.push('/');
-        path.strip_prefix(r"\\?\")
+        let path = path
+            .strip_prefix(r"\\?\")
             .unwrap_or(path)
-            .replace('\\', "/")
+            .replace('\\', "/");
+        if !path.starts_with('/') {
+            url.push('/');
+        }
+        path
     };
     for byte in path.bytes() {
         match byte {
@@ -479,6 +483,12 @@ mod tests {
             0
         );
         assert_eq!(paths("a/b:x v1.2:3 12:30 :5").len(), 1);
+    }
+
+    #[test]
+    fn a_windows_path_without_a_drive_gets_no_second_slash() {
+        assert_eq!(file_address("/tmp/a b", true), "file:///tmp/a%20b");
+        assert_eq!(file_address(r"\\?\C:\a b", true), "file:///C:/a%20b");
     }
 
     #[test]
