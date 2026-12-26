@@ -468,6 +468,7 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String issueLink({required Object id}) => 'Incidencia #${id}';
 	@override String pullRequestLink({required Object id}) => 'PR #${id}';
 	@override late final _Translations$tasks$linkState$es linkState = _Translations$tasks$linkState$es._(_root);
+	@override String get formerPlaceGone => 'El sitio donde estaba ya no existe';
 	@override late final _Translations$tasks$selection$es selection = _Translations$tasks$selection$es._(_root);
 }
 
@@ -607,6 +608,15 @@ class _Translations$tasks$selection$es extends Translations$tasks$selection$en {
 	final TranslationsEs _root; // ignore: unused_field
 
 	// Translations
+	@override String get move => 'Mover';
+	@override String moved({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} tarea movida',
+		other: '${n} tareas movidas',
+	);
+	@override String get nowhereToMove => 'No hay ningún sitio al que moverlas';
+	@override String get labelsOfOneProject => 'Las etiquetas son de cada proyecto: selecciona tareas de uno solo';
+	@override String get onSome => 'en algunas de ellas';
+	@override String undoneExcept({required Object reason}) => 'Deshecho, salvo: ${reason}';
 	@override String get select => 'Seleccionar';
 	@override String get close => 'Dejar de seleccionar';
 	@override String count({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
@@ -982,6 +992,13 @@ extension on TranslationsEs {
 			'tasks.linkState.closed' => 'cerrado',
 			'tasks.linkState.merged' => 'fusionado',
 			'tasks.linkState.deleted' => 'eliminado',
+			'tasks.formerPlaceGone' => 'El sitio donde estaba ya no existe',
+			'tasks.selection.move' => 'Mover',
+			'tasks.selection.moved' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} tarea movida', other: '${n} tareas movidas', ), 
+			'tasks.selection.nowhereToMove' => 'No hay ningún sitio al que moverlas',
+			'tasks.selection.labelsOfOneProject' => 'Las etiquetas son de cada proyecto: selecciona tareas de uno solo',
+			'tasks.selection.onSome' => 'en algunas de ellas',
+			'tasks.selection.undoneExcept' => ({required Object reason}) => 'Deshecho, salvo: ${reason}',
 			'tasks.selection.select' => 'Seleccionar',
 			'tasks.selection.close' => 'Dejar de seleccionar',
 			'tasks.selection.count' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} seleccionada', other: '${n} seleccionadas', ), 

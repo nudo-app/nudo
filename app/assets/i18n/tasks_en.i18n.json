@@ -127,7 +127,17 @@
     "merged": "merged",
     "deleted": "deleted"
   },
+  "formerPlaceGone": "The place it was in no longer exists",
   "selection": {
+    "move": "Move",
+    "moved": {
+      "one": "{n} task moved",
+      "other": "{n} tasks moved"
+    },
+    "nowhereToMove": "There is nowhere to move them",
+    "labelsOfOneProject": "Labels belong to a project: select tasks of only one",
+    "onSome": "on some of them",
+    "undoneExcept": "Undone, except: {reason}",
     "select": "Select",
     "close": "Stop selecting",
     "count": {

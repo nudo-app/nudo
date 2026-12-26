@@ -1057,6 +1057,10 @@ class Translations$tasks$en {
 	String pullRequestLink({required Object id}) => 'PR #${id}';
 
 	late final Translations$tasks$linkState$en linkState = Translations$tasks$linkState$en.internal(_root);
+
+	/// en: 'The place it was in no longer exists'
+	String get formerPlaceGone => 'The place it was in no longer exists';
+
 	late final Translations$tasks$selection$en selection = Translations$tasks$selection$en.internal(_root);
 }
 
@@ -1345,6 +1349,27 @@ class Translations$tasks$selection$en {
 	final Translations _root; // ignore: unused_field
 
 	// Translations
+
+	/// en: 'Move'
+	String get move => 'Move';
+
+	/// en: '(one) {{n} task moved} (other) {{n} tasks moved}'
+	String moved({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '${n} task moved',
+		other: '${n} tasks moved',
+	);
+
+	/// en: 'There is nowhere to move them'
+	String get nowhereToMove => 'There is nowhere to move them';
+
+	/// en: 'Labels belong to a project: select tasks of only one'
+	String get labelsOfOneProject => 'Labels belong to a project: select tasks of only one';
+
+	/// en: 'on some of them'
+	String get onSome => 'on some of them';
+
+	/// en: 'Undone, except: {reason}'
+	String undoneExcept({required Object reason}) => 'Undone, except: ${reason}';
 
 	/// en: 'Select'
 	String get select => 'Select';
@@ -1752,6 +1777,13 @@ extension on Translations {
 			'tasks.linkState.closed' => 'closed',
 			'tasks.linkState.merged' => 'merged',
 			'tasks.linkState.deleted' => 'deleted',
+			'tasks.formerPlaceGone' => 'The place it was in no longer exists',
+			'tasks.selection.move' => 'Move',
+			'tasks.selection.moved' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} task moved', other: '${n} tasks moved', ), 
+			'tasks.selection.nowhereToMove' => 'There is nowhere to move them',
+			'tasks.selection.labelsOfOneProject' => 'Labels belong to a project: select tasks of only one',
+			'tasks.selection.onSome' => 'on some of them',
+			'tasks.selection.undoneExcept' => ({required Object reason}) => 'Undone, except: ${reason}',
 			'tasks.selection.select' => 'Select',
 			'tasks.selection.close' => 'Stop selecting',
 			'tasks.selection.count' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} selected', other: '${n} selected', ), 
