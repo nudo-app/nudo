@@ -110,22 +110,28 @@ abstract class _$LiveEvents extends $StreamNotifier<LiveEvent> {
 }
 
 /// Follows [liveEventsProvider]: any change reloads the snapshot (debounced), the tasks it
-/// names are queued to stand out, and the connection state follows the stream. The stream reconnects by itself; this closes it with
-/// [liveActiveProvider], and opening it again reloads, as every connection starts with a
-/// change.
+/// names are queued to stand out, and the connection state follows the stream. The stream
+/// reconnects by itself; this closes it with [liveActiveProvider], and opening it again
+/// resumes it. It reloads unless that stream is sure that nothing changed and nothing known
+/// before is missing; then only what is read beside the snapshot is read again. A connection
+/// that cannot resume starts with a change.
 
 @ProviderFor(ConnectionState)
 final connectionStateProvider = ConnectionStateProvider._();
 
 /// Follows [liveEventsProvider]: any change reloads the snapshot (debounced), the tasks it
-/// names are queued to stand out, and the connection state follows the stream. The stream reconnects by itself; this closes it with
-/// [liveActiveProvider], and opening it again reloads, as every connection starts with a
-/// change.
+/// names are queued to stand out, and the connection state follows the stream. The stream
+/// reconnects by itself; this closes it with [liveActiveProvider], and opening it again
+/// resumes it. It reloads unless that stream is sure that nothing changed and nothing known
+/// before is missing; then only what is read beside the snapshot is read again. A connection
+/// that cannot resume starts with a change.
 final class ConnectionStateProvider extends $NotifierProvider<ConnectionState, ServerLink> {
   /// Follows [liveEventsProvider]: any change reloads the snapshot (debounced), the tasks it
-  /// names are queued to stand out, and the connection state follows the stream. The stream reconnects by itself; this closes it with
-  /// [liveActiveProvider], and opening it again reloads, as every connection starts with a
-  /// change.
+  /// names are queued to stand out, and the connection state follows the stream. The stream
+  /// reconnects by itself; this closes it with [liveActiveProvider], and opening it again
+  /// resumes it. It reloads unless that stream is sure that nothing changed and nothing known
+  /// before is missing; then only what is read beside the snapshot is read again. A connection
+  /// that cannot resume starts with a change.
   ConnectionStateProvider._()
     : super(
         from: null,
@@ -150,12 +156,14 @@ final class ConnectionStateProvider extends $NotifierProvider<ConnectionState, S
   }
 }
 
-String _$connectionStateHash() => r'a16d1aa08e828a71f6beaab47e418568164b54ad';
+String _$connectionStateHash() => r'50dfe6d4c586e92d9a965222e72ad48f24d633e8';
 
 /// Follows [liveEventsProvider]: any change reloads the snapshot (debounced), the tasks it
-/// names are queued to stand out, and the connection state follows the stream. The stream reconnects by itself; this closes it with
-/// [liveActiveProvider], and opening it again reloads, as every connection starts with a
-/// change.
+/// names are queued to stand out, and the connection state follows the stream. The stream
+/// reconnects by itself; this closes it with [liveActiveProvider], and opening it again
+/// resumes it. It reloads unless that stream is sure that nothing changed and nothing known
+/// before is missing; then only what is read beside the snapshot is read again. A connection
+/// that cannot resume starts with a change.
 
 abstract class _$ConnectionState extends $Notifier<ServerLink> {
   ServerLink build();

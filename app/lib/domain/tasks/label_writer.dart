@@ -15,7 +15,9 @@ class LabelWriter extends _$LabelWriter {
 
   /// Writes [patch] on the label [id], which is called [name] now.
   Future<void> update(LabelId id, String name, UpdateLabel patch) async {
-    final label = await ref.read(nudoClientProvider).api.updateLabel(id, patch);
+    final label = await ref
+        .read(tasksSnapshotProvider.notifier)
+        .noteIfUnknown(() => ref.read(nudoClientProvider).api.updateLabel(id, patch));
     ref.read(labelFilterControllerProvider.notifier).edited(name, (
       name: label.name,
       color: label.color,
@@ -25,7 +27,9 @@ class LabelWriter extends _$LabelWriter {
 
   /// Deletes the label [id], called [name], taking it off its tasks.
   Future<void> delete(LabelId id, String name) async {
-    await ref.read(nudoClientProvider).api.deleteLabel(id);
+    await ref
+        .read(tasksSnapshotProvider.notifier)
+        .noteIfUnknown(() => ref.read(nudoClientProvider).api.deleteLabel(id));
     ref.read(labelFilterControllerProvider.notifier).remove(name);
     await _reload();
   }

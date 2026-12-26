@@ -1410,7 +1410,7 @@ void main() {
       aTask('d', title: 'Other', due: today),
     ];
 
-    /// How strong the background of the row with [key] is, from 0 to its 16 %.
+    /// How strong the background of the row with [key] is, from 0 to its 12 %.
     double strength(PatrolTester $, String key) {
       final paint = find.ancestor(
         of: find.byKey(Key(key)),
@@ -1419,6 +1419,17 @@ void main() {
         ),
       );
       return ($.tester.widget<CustomPaint>(paint).painter! as HighlightPainter).color.a;
+    }
+
+    /// How far below the row with [key] its background goes.
+    double bleedBelow(PatrolTester $, String key) {
+      final paint = find.ancestor(
+        of: find.byKey(Key(key)),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is CustomPaint && widget.painter is HighlightPainter,
+        ),
+      );
+      return ($.tester.widget<CustomPaint>(paint).painter! as HighlightPainter).bleedBelow;
     }
 
     void answer(AppHarness harness, List<Task> tasks) =>
@@ -1447,17 +1458,25 @@ void main() {
 
       await announce($, harness, ['a', 'b']);
       await $.tester.pump(const Duration(milliseconds: 150));
-      expect(strength($, 'task-a'), inExclusiveRange(0, 0.16));
+      expect(strength($, 'task-a'), inExclusiveRange(0, 0.12));
 
       await $.tester.pump(const Duration(milliseconds: 150));
-      expect(strength($, 'task-a'), closeTo(0.16, 0.005));
-      expect(strength($, 'task-b'), closeTo(0.16, 0.005));
+      expect(strength($, 'task-a'), closeTo(0.12, 0.005));
+      expect(strength($, 'task-b'), closeTo(0.12, 0.005));
       expect(strength($, 'task-d'), 0);
 
       await $.tester.pump(const Duration(seconds: 5));
       await $.pumpAndSettle();
       expect(strength($, 'task-a'), 0);
       expect(strength($, 'task-b'), 0);
+    });
+
+    patrolWidgetTest('of a task and its first subtask do not overlap', ($) async {
+      final harness = AppHarness(tasks: family());
+      await harness.pump($);
+
+      expect(bleedBelow($, 'task-a'), 0);
+      expect(bleedBelow($, 'task-d'), 4);
     });
 
     patrolWidgetTest('stays on a task that moves to another section', ($) async {
@@ -1469,7 +1488,7 @@ void main() {
       await $.pumpAndSettle();
 
       expect($('Now late'), findsOneWidget);
-      expect(strength($, 'task-a'), closeTo(0.16, 0.005));
+      expect(strength($, 'task-a'), closeTo(0.12, 0.005));
       await $.tester.pump(const Duration(seconds: 5));
       await $.pumpAndSettle();
       expect(strength($, 'task-a'), 0);
@@ -1484,7 +1503,7 @@ void main() {
       await harness.pump($);
 
       await announce($, harness, ['a']);
-      expect(strength($, 'task-a'), closeTo(0.16, 0.005));
+      expect(strength($, 'task-a'), closeTo(0.12, 0.005));
 
       await $.tester.pump(const Duration(seconds: 5));
       await $.tester.pump();

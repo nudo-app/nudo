@@ -9,7 +9,8 @@ part of 'highlights_provider.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 /// The tasks changed elsewhere that stand out in the lists. What this device changes is not
-/// among them: the client drops the events of its own session.
+/// among them: the client drops the events of its own session, and what it wrote while not
+/// connected is noted with [noteOwn], as the events sent again name no session.
 ///
 /// The live stream [queue]s what the server announces and the snapshot tells when it is
 /// [loaded]; only then does a task stand out, for [highlightTime] from the last load that
@@ -19,14 +20,16 @@ part of 'highlights_provider.dart';
 final highlightsProvider = HighlightsProvider._();
 
 /// The tasks changed elsewhere that stand out in the lists. What this device changes is not
-/// among them: the client drops the events of its own session.
+/// among them: the client drops the events of its own session, and what it wrote while not
+/// connected is noted with [noteOwn], as the events sent again name no session.
 ///
 /// The live stream [queue]s what the server announces and the snapshot tells when it is
 /// [loaded]; only then does a task stand out, for [highlightTime] from the last load that
 /// showed a change of it.
 final class HighlightsProvider extends $NotifierProvider<Highlights, Set<TaskId>> {
   /// The tasks changed elsewhere that stand out in the lists. What this device changes is not
-  /// among them: the client drops the events of its own session.
+  /// among them: the client drops the events of its own session, and what it wrote while not
+  /// connected is noted with [noteOwn], as the events sent again name no session.
   ///
   /// The live stream [queue]s what the server announces and the snapshot tells when it is
   /// [loaded]; only then does a task stand out, for [highlightTime] from the last load that
@@ -58,10 +61,11 @@ final class HighlightsProvider extends $NotifierProvider<Highlights, Set<TaskId>
   }
 }
 
-String _$highlightsHash() => r'a2d17e6b94e59de44972c783f76032afcba8deec';
+String _$highlightsHash() => r'80f653f0149f59839522d341cc7a770711a5834a';
 
 /// The tasks changed elsewhere that stand out in the lists. What this device changes is not
-/// among them: the client drops the events of its own session.
+/// among them: the client drops the events of its own session, and what it wrote while not
+/// connected is noted with [noteOwn], as the events sent again name no session.
 ///
 /// The live stream [queue]s what the server announces and the snapshot tells when it is
 /// [loaded]; only then does a task stand out, for [highlightTime] from the last load that

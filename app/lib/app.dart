@@ -36,8 +36,9 @@ class _NudoAppState extends ConsumerState<NudoApp> {
   @override
   void initState() {
     super.initState();
-    // The live stream is closed in the background and opened again on return, which
-    // reloads. Today may have changed meanwhile, as a timer does not run suspended.
+    // The live stream is closed in the background and resumed on return, which reloads only
+    // if something changed. Today may have changed meanwhile, as a timer does not run
+    // suspended.
     _lifecycle = AppLifecycleListener(
       onPause: () => ref.read(liveActiveProvider.notifier).set(false),
       onResume: () {

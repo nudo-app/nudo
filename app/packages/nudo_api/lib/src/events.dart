@@ -38,9 +38,17 @@ sealed class LiveEvent {
   const LiveEvent();
 }
 
-/// The stream is open. Always followed by a [LiveChanged]: reload what the app shows.
+/// The stream is open. Unless it is [resumed], a [LiveChanged] follows: reload what the app
+/// shows.
 final class LiveConnected extends LiveEvent {
-  const LiveConnected();
+  const LiveConnected({this.resumed = false, this.behind = false});
+
+  /// Whether the server brings what happened since the last connection.
+  final bool resumed;
+
+  /// Whether the log of a [resumed] stream moved since the last event it delivered. What it
+  /// resends does not say all of it (a project deleted, or one this user lost), so reload.
+  final bool behind;
 }
 
 /// The stream is down, for [reason]; it is opened again after a pause unless the reason is
@@ -55,22 +63,41 @@ final class LiveDisconnected extends LiveEvent {
 }
 
 /// Something changed on the server; reload. It says nothing about what, which is also the
-/// case for a resync and for the reload after connecting.
+/// case for a resync and for the reload after connecting without resuming.
 final class LiveChanged extends LiveEvent {
-  const LiveChanged();
+  const LiveChanged({this.resynced = false});
+
+  /// The server could not resume: what happened in the gap does not come.
+  final bool resynced;
 }
 
 /// How a task changed.
 enum ChangeKind { created, updated, deleted }
 
-/// Another session created, updated or deleted a task; reload. Which task and how is only
-/// for a highlight.
+/// A task was created, updated or deleted, and not by this session as far as the event
+/// says; reload. Which task and how is only for a highlight.
 final class LiveTaskChanged extends LiveEvent {
-  const LiveTaskChanged({required this.id, required this.projectId, required this.kind});
+  const LiveTaskChanged({
+    required this.id,
+    required this.projectId,
+    required this.kind,
+    this.replayed = false,
+  });
 
   final TaskId id;
   final ProjectId projectId;
   final ChangeKind kind;
+
+  /// The event names no session, as those the server resends when it resumes: this device
+  /// may have caused it.
+  final bool replayed;
+}
+
+/// Where the stream got to, to resume it from there (ADR 2026-12-19). Of one server: keep it
+/// with the client of that server.
+class EventCursor {
+  /// What is sent as `Last-Event-ID`; `null` if there is nothing to resume.
+  String? value;
 }
 
 /// Pauses and limits of the stream (the constants of `tui/runtime/live.rs`), apart so that
@@ -109,30 +136,56 @@ class EventsPolicy {
 /// Follows `/events` over [dio] (which adds the headers and converts the errors), and opens
 /// it again whenever it fails or ends, until the subscription is cancelled or the server says
 /// the session is revoked. The events of session [ownSession] are dropped: the reload after a
-/// write shows them already. Reconnection follows `tui/runtime/live.rs`, without its renewal
+/// write shows them already.
+///
+/// Each connection resumes from [cursor], which moves as the events are delivered: one that
+/// is cancelled before its listener has it is sent again. Without a [cursor] given, one of
+/// this stream alone is used.
+///
+/// Reconnection follows `tui/runtime/live.rs`, without its renewal
 /// every 600 s (cancelling the request closes the socket here).
 ///
 /// [random] draws the jitter of the pauses.
 Stream<LiveEvent> followEvents(
   Dio dio, {
   required String ownSession,
+  EventCursor? cursor,
   EventsPolicy policy = const EventsPolicy(),
   Random? random,
 }) {
-  final follower = _Follower(dio, ownSession, policy, random ?? Random());
-  late final StreamController<LiveEvent> controller;
-  controller = StreamController<LiveEvent>(
+  final at = cursor ?? EventCursor();
+  final follower = _Follower(dio, ownSession, at, policy, random ?? Random());
+  late final StreamController<_Step> controller;
+  controller = StreamController<_Step>(
     onListen: () => unawaited(follower.run(controller)),
     onCancel: follower.stop,
   );
-  return controller.stream;
+  return controller.stream
+      .map((step) {
+        final move = step.move;
+        if (move != null) at.value = move.to;
+        return step.event;
+      })
+      .where((event) => event != null)
+      .cast<LiveEvent>();
 }
 
+/// What the follower hands to the stream: an event, where the cursor goes once it is
+/// delivered, or both.
+typedef _Step = ({LiveEvent? event, ({String? to})? move});
+
+_Step _step(LiveEvent? event, [({String? to})? move]) => (event: event, move: move);
+
+/// An answer to `GET /events`: its body, whether the server resumes streams and the cursor of
+/// its newest event.
+typedef _Opened = ({ResponseBody body, bool resumable, String? head});
+
 class _Follower {
-  _Follower(this._dio, this._own, this._policy, this._random);
+  _Follower(this._dio, this._own, this._cursor, this._policy, this._random);
 
   final Dio _dio;
   final String _own;
+  final EventCursor _cursor;
   final EventsPolicy _policy;
   final Random _random;
 
@@ -149,18 +202,25 @@ class _Follower {
     if (sleeping != null && !sleeping.isCompleted) sleeping.complete();
   }
 
-  Future<void> run(StreamController<LiveEvent> out) async {
+  Future<void> run(StreamController<_Step> out) async {
     var failures = 0;
     while (!_stopped) {
       LiveDisconnected down;
       final request = _request = CancelToken();
       try {
-        final body = await _open(request);
-        out.add(const LiveConnected());
-        out.add(const LiveChanged());
+        final since = _cursor.value;
+        final opened = await _open(request, since);
+        final resumed = since != null && opened.resumable;
+        final behind = resumed && opened.head != since;
+        // The cursor moves to the head with what asks for the reload: were that lost, the
+        // next connection must ask for one again.
+        out.add(
+          _step(LiveConnected(resumed: resumed, behind: behind), behind ? (to: opened.head) : null),
+        );
+        if (!resumed) out.add(_step(const LiveChanged(), (to: opened.head)));
         final broughtBytes = _Counter();
         try {
-          await _read(body, request, out, broughtBytes);
+          await _read(opened, request, out, broughtBytes);
         } on Object {
           // A stream that fails in the middle, or that was cancelled for its silence, is a
           // stream that closed.
@@ -176,7 +236,7 @@ class _Follower {
         down = const LiveDisconnected(OfflineReason.unreachable);
       }
       request.cancel();
-      out.add(down);
+      out.add(_step(down));
       if (down.reason == OfflineReason.revoked) break;
       final pause = switch (down.reason) {
         OfflineReason.unauthorized ||
@@ -189,7 +249,7 @@ class _Follower {
     if (!out.isClosed) await out.close();
   }
 
-  Future<ResponseBody> _open(CancelToken request) async {
+  Future<_Opened> _open(CancelToken request, String? since) async {
     final response = await _dio
         .get<ResponseBody>(
           '/events',
@@ -197,7 +257,7 @@ class _Follower {
             responseType: ResponseType.stream,
             // No timeout between chunks: the silence is watched by `_read`.
             receiveTimeout: Duration.zero,
-            headers: {'Accept': 'text/event-stream'},
+            headers: {'Accept': 'text/event-stream', 'Last-Event-ID': ?since},
           ),
           cancelToken: request,
         )
@@ -211,7 +271,11 @@ class _Follower {
             );
           },
         );
-    return response.data!;
+    return (
+      body: response.data!,
+      resumable: response.headers.value('nudo-events-resumable') != null,
+      head: response.headers.value('nudo-events-cursor'),
+    );
   }
 
   Duration _backoff(int failures) {
@@ -243,12 +307,12 @@ class _Follower {
 
   /// Sends the events of an open stream until it ends, fails or goes silent.
   Future<void> _read(
-    ResponseBody body,
+    _Opened opened,
     CancelToken request,
-    StreamController<LiveEvent> out,
+    StreamController<_Step> out,
     _Counter counter,
   ) async {
-    final parser = _Parser(_own);
+    final parser = _Parser(_own, opened.head);
     // Cancelling the request ends the stream with an error, which the caller takes as a
     // stream that closed.
     Timer? watchdog;
@@ -258,7 +322,7 @@ class _Follower {
     }
 
     rearm();
-    final bytes = body.stream.map((chunk) {
+    final bytes = opened.body.stream.map((chunk) {
       counter.any = true;
       rearm();
       return chunk;
@@ -266,8 +330,8 @@ class _Follower {
     try {
       await for (final line in splitLines(bytes, _policy.maxLineBytes)) {
         if (_stopped) return;
-        final event = parser.line(line);
-        if (event != null) out.add(event);
+        final step = parser.line(line);
+        if (step != null) out.add(step);
       }
     } finally {
       watchdog?.cancel();
@@ -332,20 +396,24 @@ Stream<String> splitLines(Stream<List<int>> chunks, int max) async* {
 /// Turns the lines of the stream into events. The `event:` line comes first and its `data:`
 /// line follows.
 class _Parser {
-  _Parser(this._own);
+  _Parser(this._own, this._head);
 
   /// This session, whose events are dropped.
   final String _own;
 
+  /// The newest event of the log when the stream opened, where to go on from after a
+  /// `resync`.
+  final String? _head;
+
   /// The name of the event whose data has not come yet.
   String? _name;
 
-  LiveEvent? line(String line) {
+  _Step? line(String line) {
     if (line.startsWith('event:')) {
       // A name whose data never came still means something changed.
       final previous = _name;
       _name = line.substring('event:'.length).trim();
-      return previous == null ? null : const LiveChanged();
+      return previous == null ? null : _step(const LiveChanged());
     } else if (line.startsWith('data:')) {
       final name = _name;
       _name = null;
@@ -353,42 +421,54 @@ class _Parser {
     } else if (line.isEmpty) {
       final name = _name;
       _name = null;
-      return name == null ? null : const LiveChanged();
+      return name == null ? null : _step(const LiveChanged());
     }
     return null; // A comment (the keep-alive) or a field nobody uses.
   }
 
   /// Turns an event of the stream into what the app cares about, or into nothing if this
-  /// session caused it. An event without a session is someone else's. Anything that is not a
-  /// task event, or does not parse (a newer server's, for one), is just a [LiveChanged]; a
-  /// `comment_added` is nothing, as the `task_updated` before it already said (ADR 0100).
-  LiveEvent? _event(String name, String data) {
+  /// session caused it. An event without a session is someone else's, or one sent again.
+  /// Anything that is not a task event, or does not parse (a newer server's, for one), is
+  /// just a [LiveChanged]; a `comment_added` is nothing, as the `task_updated` before it
+  /// already said (ADR 0100). Every event with a cursor moves to it, also the dropped ones.
+  _Step _event(String name, String data) {
     final EventEnvelope envelope;
     try {
       envelope = EventEnvelope.fromJson(jsonDecode(data) as Map<String, dynamic>);
     } on Object {
-      return const LiveChanged();
+      return _step(const LiveChanged());
     }
-    if (envelope.sessionId == _own) return null;
+    final cursor = envelope.cursor;
+    final move = cursor == null ? null : (to: cursor);
+    if (envelope.sessionId == _own) return _step(null, move);
+    final replayed = envelope.sessionId == null;
     return switch (envelope.event) {
-      EventTaskCreated(:final task) when name == 'task_created' => LiveTaskChanged(
-        id: task.id,
-        projectId: task.projectId,
-        kind: ChangeKind.created,
+      EventTaskCreated(:final task) when name == 'task_created' => _step(
+        LiveTaskChanged(
+          id: task.id,
+          projectId: task.projectId,
+          kind: ChangeKind.created,
+          replayed: replayed,
+        ),
+        move,
       ),
-      EventTaskUpdated(:final task) when name == 'task_updated' => LiveTaskChanged(
-        id: task.id,
-        projectId: task.projectId,
-        kind: ChangeKind.updated,
+      EventTaskUpdated(:final task) when name == 'task_updated' => _step(
+        LiveTaskChanged(
+          id: task.id,
+          projectId: task.projectId,
+          kind: ChangeKind.updated,
+          replayed: replayed,
+        ),
+        move,
       ),
-      EventTaskDeleted(:final id, :final projectId) when name == 'task_deleted' => LiveTaskChanged(
-        id: id,
-        projectId: projectId,
-        kind: ChangeKind.deleted,
+      EventTaskDeleted(:final id, :final projectId) when name == 'task_deleted' => _step(
+        LiveTaskChanged(id: id, projectId: projectId, kind: ChangeKind.deleted, replayed: replayed),
+        move,
       ),
       // The `task_updated` of the same write already told the app to reload.
-      EventCommentAdded() when name == 'comment_added' => null,
-      _ => const LiveChanged(),
+      EventCommentAdded() when name == 'comment_added' => _step(null, move),
+      EventResync() => _step(const LiveChanged(resynced: true), (to: _head)),
+      _ => _step(const LiveChanged(), move),
     };
   }
 }

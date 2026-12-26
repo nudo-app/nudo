@@ -258,7 +258,7 @@ final class MemberWriterProvider extends $NotifierProvider<MemberWriter, void> {
   }
 }
 
-String _$memberWriterHash() => r'b0b4db48808a7c4806dfe75d5da1a3b88a4e7057';
+String _$memberWriterHash() => r'8c06084efcab6f5d71e1e8b84202995db9e41a64';
 
 /// The writes on the members of a project. A failure is thrown for the page to word.
 

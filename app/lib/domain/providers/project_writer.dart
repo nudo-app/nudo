@@ -17,7 +17,9 @@ class ProjectWriter extends _$ProjectWriter {
   void build() {}
 
   Future<void> rename(ProjectId project, String name) async {
-    await ref.read(nudoClientProvider).api.renameProject(project, name);
+    await ref
+        .read(tasksSnapshotProvider.notifier)
+        .noteIfUnknown(() => ref.read(nudoClientProvider).api.renameProject(project, name));
     await reload();
   }
 
@@ -32,7 +34,9 @@ class ProjectWriter extends _$ProjectWriter {
 
   /// Deletes [project] and its tasks for good.
   Future<void> delete(ProjectId project) async {
-    await ref.read(nudoClientProvider).api.deleteProject(project);
+    await ref
+        .read(tasksSnapshotProvider.notifier)
+        .noteIfUnknown(() => ref.read(nudoClientProvider).api.deleteProject(project));
     await reload();
   }
 
@@ -48,7 +52,9 @@ class ProjectWriter extends _$ProjectWriter {
   /// computed from may be out of date.
   Future<void> setStages(ProjectId project, SetStages stages) async {
     try {
-      await ref.read(nudoClientProvider).api.setStages(project, stages);
+      await ref
+          .read(tasksSnapshotProvider.notifier)
+          .noteIfUnknown(() => ref.read(nudoClientProvider).api.setStages(project, stages));
     } finally {
       await reload();
     }

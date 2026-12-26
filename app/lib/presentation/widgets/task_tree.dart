@@ -161,6 +161,8 @@ class TaskTree extends ConsumerWidget {
       id: highlights ? task.id : null,
       // With an inset, the task has its own room above and below.
       bleed: headInset == null ? 4 : 0,
+      // The first subtask line starts right under it: the two backgrounds must not overlap.
+      bleedBelow: lines.isEmpty ? null : 0,
       child: head,
     );
     return Column(

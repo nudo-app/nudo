@@ -38,10 +38,17 @@ enum ServerLink {
   offline,
 }
 
+/// The quiet time and the limit of the reload while a resumed stream sends events again: it
+/// reads them from its log in pages, which may come apart.
+const _replayDelay = Duration(seconds: 1);
+const _replayCap = Duration(seconds: 10);
+
 /// Follows [liveEventsProvider]: any change reloads the snapshot (debounced), the tasks it
-/// names are queued to stand out, and the connection state follows the stream. The stream reconnects by itself; this closes it with
-/// [liveActiveProvider], and opening it again reloads, as every connection starts with a
-/// change.
+/// names are queued to stand out, and the connection state follows the stream. The stream
+/// reconnects by itself; this closes it with [liveActiveProvider], and opening it again
+/// resumes it. It reloads unless that stream is sure that nothing changed and nothing known
+/// before is missing; then only what is read beside the snapshot is read again. A connection
+/// that cannot resume starts with a change.
 @Riverpod(keepAlive: true)
 class ConnectionState extends _$ConnectionState {
   @override
@@ -49,20 +56,35 @@ class ConnectionState extends _$ConnectionState {
     final paired = ref.watch(appStartupProvider).value?.pairing != null;
     if (!paired || !ref.watch(liveActiveProvider)) return ServerLink.unknown;
 
-    final debouncer = ReloadDebouncer(() => ref.read(tasksSnapshotProvider.notifier).reloadTasks());
+    final debouncer = ReloadDebouncer(() {
+      // What a resumed stream sends again is in by now. While down it may not be.
+      if (state == ServerLink.online) ref.read(highlightsProvider.notifier).forgetOwn();
+      ref.read(tasksSnapshotProvider.notifier).reloadTasks();
+    });
     ref.onDispose(debouncer.dispose);
     ref.listen(liveEventsProvider, (_, next) {
       switch (next.value) {
-        case LiveConnected():
+        case LiveConnected(:final resumed, :final behind):
           state = ServerLink.online;
+          // With nothing to send again, no noted write is waiting for its event.
+          if (!behind) ref.read(highlightsProvider.notifier).forgetOwn();
+          final snapshot = ref.read(tasksSnapshotProvider.notifier);
+          if (behind) {
+            snapshot.noteChange();
+            debouncer.poke(delay: _replayDelay, cap: _replayCap);
+          } else if (resumed) {
+            snapshot.isStale ? debouncer.poke() : snapshot.announceAgain();
+          }
         case LiveDisconnected():
           state = ServerLink.offline;
-        case LiveChanged():
+        case LiveChanged(:final resynced):
+          if (resynced) ref.read(highlightsProvider.notifier).forgetOwn();
+          ref.read(tasksSnapshotProvider.notifier).noteChange();
           debouncer.poke();
         case final LiveTaskChanged change:
-          final started = ref.read(tasksSnapshotProvider.notifier).startedGeneration;
-          ref.read(highlightsProvider.notifier).queue(change, shownBy: started + 1);
-          debouncer.poke();
+          final shownBy = ref.read(tasksSnapshotProvider.notifier).noteChange();
+          ref.read(highlightsProvider.notifier).queue(change, shownBy: shownBy);
+          change.replayed ? debouncer.poke(delay: _replayDelay, cap: _replayCap) : debouncer.poke();
         case null:
           break;
       }

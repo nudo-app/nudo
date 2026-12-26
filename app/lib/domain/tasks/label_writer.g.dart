@@ -43,7 +43,7 @@ final class LabelWriterProvider extends $NotifierProvider<LabelWriter, void> {
   }
 }
 
-String _$labelWriterHash() => r'7c23bb0ecb6fa5cdfbc87a746f69e103e40098c0';
+String _$labelWriterHash() => r'6f74e6c92c2251ffd2af2ffea034e76b8584000c';
 
 /// The writes on a label. Once the server accepts one, the filter of the lists follows it, as
 /// in the TUI, and the snapshot is reloaded. A failure is thrown for the sheet to word.
