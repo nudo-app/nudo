@@ -14,14 +14,26 @@ Future<void> showLabelSheet(
   BuildContext context, {
   required ProjectId project,
   required Iterable<String> selected,
+  Iterable<String> partial = const [],
   required Future<void> Function(String name, bool checked) onChange,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (context) => LabelSheet(project: project, selected: selected, onChange: onChange),
+    builder: (context) =>
+        LabelSheet(project: project, selected: selected, partial: partial, onChange: onChange),
   );
+}
+
+/// What [LabelSheet.onChange] throws when the change reached only [done] of the [total]
+/// tasks it was for.
+class PartlyLabeled implements Exception {
+  const PartlyLabeled(this.done, this.total, this.error);
+
+  final int done;
+  final int total;
+  final Object error;
 }
 
 /// The labels of a project as chips that a tap checks or unchecks: the checked ones first,
@@ -33,11 +45,16 @@ class LabelSheet extends ConsumerStatefulWidget {
     super.key,
     required this.project,
     required this.selected,
+    this.partial = const [],
     required this.onChange,
   });
 
   final ProjectId project;
   final Iterable<String> selected;
+
+  /// With several tasks, the labels that only some have. A tap checks one, which puts it on
+  /// all, and from then on it is as any other.
+  final Iterable<String> partial;
   final Future<void> Function(String name, bool checked) onChange;
 
   @override
@@ -47,6 +64,7 @@ class LabelSheet extends ConsumerStatefulWidget {
 class _LabelSheetState extends ConsumerState<LabelSheet> {
   final _query = TextEditingController();
   late final _checked = {...widget.selected};
+  late final _partial = {...widget.partial};
 
   /// Names created from this sheet. The label list reloads after the write, but until it
   /// does the name has to stay in the list.
@@ -75,9 +93,18 @@ class _LabelSheetState extends ConsumerState<LabelSheet> {
     });
     final t = context.t;
     var saved = true;
+    var partly = false;
     String? failure;
     try {
       await widget.onChange(name, checked);
+    } on PartlyLabeled catch (error) {
+      saved = false;
+      partly = error.done > 0;
+      failure = t.tasks.selection.partial(
+        done: error.done,
+        total: error.total,
+        reason: errorMessage(t, error.error),
+      );
     } on Object catch (error) {
       saved = false;
       failure = errorMessage(t, error);
@@ -87,7 +114,11 @@ class _LabelSheetState extends ConsumerState<LabelSheet> {
       _busy = false;
       _failure = failure;
       if (saved) {
+        _partial.remove(name);
         checked ? _checked.add(name) : _checked.remove(name);
+      } else if (partly) {
+        _checked.remove(name);
+        _partial.add(name);
       }
     });
   }
@@ -171,10 +202,12 @@ class _LabelSheetState extends ConsumerState<LabelSheet> {
       for (final row in rows)
         if (asciiLower(row.name).contains(lower)) row,
     ];
-    // The checked labels first; the rest keep the order of the list.
+    // The checked labels first, also those only some have; the rest keep the order of the
+    // list.
+    bool on(String name) => _checked.contains(name) || _partial.contains(name);
     final shown = [
-      ...matching.where((row) => _checked.contains(row.name)),
-      ...matching.where((row) => !_checked.contains(row.name)),
+      ...matching.where((row) => on(row.name)),
+      ...matching.where((row) => !on(row.name)),
     ];
     final exists = rows.any((row) => asciiLower(row.name) == lower);
     return SingleChildScrollView(
@@ -197,6 +230,7 @@ class _LabelSheetState extends ConsumerState<LabelSheet> {
                 name: row.name,
                 color: row.color,
                 checked: _checked.contains(row.name),
+                partial: _partial.contains(row.name),
                 onTap: _busy ? null : () => _change(row.name, !_checked.contains(row.name)),
               ),
           ],
@@ -207,19 +241,23 @@ class _LabelSheetState extends ConsumerState<LabelSheet> {
 }
 
 /// A label of a sheet that a tap checks or unchecks: filled with its colour and with a
-/// check when [checked], only outlined in its colour when not.
+/// check when [checked], only outlined in its colour when not, with a dash when [partial].
 class LabelToggleChip extends StatelessWidget {
   const LabelToggleChip({
     super.key,
     required this.name,
     required this.color,
     required this.checked,
+    this.partial = false,
     required this.onTap,
   });
 
   final String name;
   final String? color;
   final bool checked;
+
+  /// Only some of several tasks have it.
+  final bool partial;
   final VoidCallback? onTap;
 
   @override
@@ -237,7 +275,10 @@ class LabelToggleChip extends StatelessWidget {
       side: BorderSide(color: border, width: 1.5),
     );
     return Semantics(
-      checked: checked,
+      checked: partial ? null : checked,
+      mixed: partial ? true : null,
+      // Not every screen reader tells a mixed state.
+      hint: partial ? context.t.tasks.selection.onSome : null,
       child: Material(
         color: checked ? fill : Colors.transparent,
         shape: shape,
@@ -249,8 +290,8 @@ class LabelToggleChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (checked) ...[
-                  Icon(Icons.check, size: 16, color: text),
+                if (checked || partial) ...[
+                  Icon(partial ? Icons.remove : Icons.check, size: 16, color: text),
                   const SizedBox(width: 4),
                 ],
                 Text(name, style: theme.textTheme.labelLarge?.copyWith(color: text)),
