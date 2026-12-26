@@ -94,6 +94,13 @@ class _MoveSheetState extends ConsumerState<MoveSheet> {
       ...matchingByName(targets.whereType<Under>(), query, name),
       ...matchingByName(targets.whereType<ToProject>(), query, name),
     ];
+    if (shown.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        // Without a filter, the destinations went away while the sheet was open.
+        child: Text(query.isEmpty ? t.tasks.nowhereToMove : t.views.search.noMatches),
+      );
+    }
     return ListView.builder(
       shrinkWrap: true,
       itemCount: shown.length,

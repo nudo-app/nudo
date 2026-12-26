@@ -48,12 +48,17 @@ final class ToProject extends MoveTarget {
 /// of its project in tree order, but itself, its parent and what is under it; then, for a
 /// first-level task only (a subtask does not change project), the other projects in the order
 /// of the server. It takes along everything under it wherever it goes.
-List<MoveTarget> moveTargets(TasksData data, Task task) {
+///
+/// [below] are the tasks known to hang from [task], which the reload alone may not show: it
+/// does not bring the tasks completed before yesterday, so what is under one of them looks
+/// like first-level.
+List<MoveTarget> moveTargets(TasksData data, Task task, {Set<TaskId> below = const {}}) {
   final inProject = [
     for (final other in data.tasks)
       if (other.projectId == task.projectId) other,
   ];
-  final ids = {for (final other in inProject) other.id};
+  // The task counts even if the reload did not bring it, or its children would look first-level.
+  final ids = {task.id, for (final other in inProject) other.id};
   // Under `null`, the first level: also a task whose parent the reload did not bring.
   final children = <TaskId?, List<Task>>{};
   for (final other in inProject) {
@@ -61,8 +66,9 @@ List<MoveTarget> moveTargets(TasksData data, Task task) {
     (children[parent] ??= []).add(other);
   }
 
-  // Starts with the task itself, so that what is under it is never walked. It also ends a cycle.
-  final seen = {task.id};
+  // Starts with the task and what is known to be under it, which is then never walked. It
+  // also ends a cycle.
+  final seen = {task.id, ...below};
   final parents = <Under>[];
   void walk(TaskId? parent, List<String> path) {
     for (final child in children[parent] ?? const <Task>[]) {

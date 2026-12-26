@@ -13,10 +13,20 @@ void main() {
   final milk = aTask('t1', project: 'inbox', title: 'Buy milk', due: const LocalDate(2026, 11, 28));
   final other = aTask('t2', project: 'inbox', title: 'Errands');
 
-  AppHarness setup({Task? moved, List<Task>? tasks, List<ProjectSummary>? withProjects}) {
+  /// [under] is what the server has under the moved task.
+  AppHarness setup({
+    Task? moved,
+    List<Task>? tasks,
+    List<ProjectSummary>? withProjects,
+    List<Task> under = const [],
+  }) {
     registerFallbackValue(const TaskPatch());
     final task = moved ?? milk;
-    final harness = AppHarness(projects: withProjects ?? projects, tasks: tasks ?? [task, other]);
+    final harness = AppHarness(projects: withProjects ?? projects);
+    when(() => harness.api.tasks(any())).thenAnswer((call) async {
+      final filter = call.positionalArguments.first as TaskFilter;
+      return filter.parentId == null ? tasks ?? [task, other] : under;
+    });
     when(() => harness.api.task(any())).thenAnswer((_) async => task);
     when(() => harness.api.editTask(any(), any())).thenAnswer((_) async => task);
     return harness;
@@ -92,6 +102,22 @@ void main() {
     expect(find.text('Project not found: p2'), findsOneWidget);
     expect(find.byKey(const Key('task-title')), findsOneWidget);
     expect(find.text('This task no longer exists'), findsNothing);
+  });
+
+  patrolWidgetTest('what is under an old completed subtask is not offered', ($) async {
+    final done = aTask(
+      't3',
+      project: 'inbox',
+      parent: 't1',
+      completedAt: DateTime.utc(2026, 11, 1),
+    );
+    final below = aTask('t4', project: 'inbox', title: 'Deep', parent: 't3');
+    // The reload has the open task but not its completed parent.
+    final harness = setup(tasks: [milk, other, below], under: [done, below]);
+    await openSheet($, harness);
+
+    expect(find.byKey(const Key('move-task-t2')), findsOneWidget);
+    expect(find.byKey(const Key('move-task-t4')), findsNothing);
   });
 
   patrolWidgetTest('with nowhere to go it only says so', ($) async {

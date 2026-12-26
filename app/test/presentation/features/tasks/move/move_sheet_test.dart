@@ -24,7 +24,11 @@ void main() {
   /// [projects] as they are at each reload.
   Future<AppHarness> openSheet(PatrolTester $) async {
     final harness = AppHarness();
-    when(() => harness.api.tasks(any())).thenAnswer((_) async => tasks);
+    // Nothing is under `t1`, which is what its subtasks are asked for.
+    when(() => harness.api.tasks(any())).thenAnswer((call) async {
+      final filter = call.positionalArguments.first as TaskFilter;
+      return filter.parentId == null ? tasks : <Task>[];
+    });
     when(() => harness.api.projects(any())).thenAnswer((_) async => projects);
     when(() => harness.api.task('t1')).thenAnswer((_) async => tasks.first);
     await harness.pump($);
@@ -68,6 +72,18 @@ void main() {
     expect(find.byKey(const Key('move-task-t3')), findsOneWidget);
     expect(find.byKey(const Key('move-task-t2')), findsNothing);
     expect(find.byKey(const Key('move-project-p2')), findsNothing);
+  });
+
+  patrolWidgetTest('a filter that matches nothing says so', ($) async {
+    await openSheet($);
+
+    await $(const Key('move-search')).enterText('zzz');
+
+    expect(inSheet('No matches'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(BottomSheet), matching: find.byType(ListTile)),
+      findsNothing,
+    );
   });
 
   patrolWidgetTest('a destination renamed or deleted elsewhere is updated', ($) async {

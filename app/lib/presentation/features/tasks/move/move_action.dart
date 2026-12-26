@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/tasks/move_targets.dart';
+import 'package:nudo/domain/tasks/subtasks_provider.dart';
 import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/i18n/strings.g.dart';
@@ -20,13 +21,15 @@ Future<void> moveTask(BuildContext context, WidgetRef ref, Task task) async {
   final writer = ref.read(taskWriterProvider.notifier);
   final messenger = ScaffoldMessenger.of(context);
   final t = context.t;
+  // The page keeps it loaded; it has what is under old completed tasks, which the reload lacks.
+  final below = ref.read(subtasksProvider(task.id)).value?.ids ?? const <TaskId>{};
   List<MoveTarget> targets(TasksData data) {
     // As the last reload has it, which may be under another parent by now.
     var current = task;
     for (final other in data.tasks) {
       if (other.id == task.id) current = other;
     }
-    return moveTargets(data, current);
+    return moveTargets(data, current, below: below);
   }
 
   final data = ref.read(tasksSnapshotProvider).value;

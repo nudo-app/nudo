@@ -69,7 +69,7 @@ final class SubtasksProvider
   }
 }
 
-String _$subtasksHash() => r'47be4704b041f725b0ae28d886816025c7eb4c0b';
+String _$subtasksHash() => r'88fc339387007f70bc5d2dbb8f3fa213586a241e';
 
 /// The subtree of [parent], open and completed (`GET /tasks?parent_id=&descendants=true
 /// &status=all`; a server before API level 24 gives the direct subtasks only). Read again

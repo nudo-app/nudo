@@ -62,6 +62,28 @@ void main() {
     expect(targets(tasks, 'a'), ['b', 'project p3', 'project p2']);
   });
 
+  test('what hangs from a task that the reload did not bring is left out', () {
+    final done = aTask('a', completedAt: DateTime.utc(2026, 11, 1));
+    final tasks = [aTask('a1', parent: 'a'), aTask('b')];
+
+    final targets = moveTargets(TasksData(projects: projects, tasks: tasks), done);
+
+    expect(targets.map(describe), ['b', 'project p3', 'project p2']);
+  });
+
+  test('what is known to be under the task is left out, whatever the reload shows', () {
+    final task = aTask('a');
+    final tasks = [task, aTask('a11', parent: 'a1'), aTask('a111', parent: 'a11'), aTask('b')];
+
+    final targets = moveTargets(
+      TasksData(projects: projects, tasks: tasks),
+      task,
+      below: {const TaskId('a1'), const TaskId('a11')},
+    );
+
+    expect(targets.map(describe), ['b', 'project p3', 'project p2']);
+  });
+
   test('an open task under a completed one is offered, the completed one is not', () {
     final tasks = [
       aTask('a'),
