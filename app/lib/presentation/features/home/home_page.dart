@@ -11,6 +11,7 @@ import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/members/invitation_tile.dart';
+import 'package:nudo/presentation/features/news/news_sheet.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
@@ -23,8 +24,11 @@ import 'package:nudo_api/nudo_api.dart';
 /// The list of lists: Today, Upcoming, All and the projects in the server order (the inbox first),
 /// each with its counter, and the overdue ones in red. Invitations to a project come first.
 @RoutePage()
-class HomePage extends ConsumerWidget {
+class HomePage extends ConsumerWidget implements AutoRouteWrapper {
   const HomePage({super.key});
+
+  @override
+  Widget wrappedRoute(BuildContext context) => NewsAtStartOpener(child: this);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

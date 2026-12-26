@@ -43,6 +43,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$errors$es errors = _Translations$errors$es._(_root);
 	@override late final _Translations$labels$es labels = _Translations$labels$es._(_root);
 	@override late final _Translations$members$es members = _Translations$members$es._(_root);
+	@override late final _Translations$news$es news = _Translations$news$es._(_root);
 	@override late final _Translations$pairing$es pairing = _Translations$pairing$es._(_root);
 	@override late final _Translations$projects$es projects = _Translations$projects$es._(_root);
 	@override late final _Translations$settings$es settings = _Translations$settings$es._(_root);
@@ -176,6 +177,16 @@ class _Translations$members$es extends Translations$members$en {
 	@override String get accept => 'Aceptar';
 	@override String get decline => 'Rechazar';
 	@override String get joinKeyTaken => 'Ya tienes un proyecto con una de estas claves.';
+}
+
+// Path: news
+class _Translations$news$es extends Translations$news$en {
+	_Translations$news$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Novedades';
 }
 
 // Path: pairing
@@ -712,6 +723,7 @@ extension on TranslationsEs {
 			'members.accept' => 'Aceptar',
 			'members.decline' => 'Rechazar',
 			'members.joinKeyTaken' => 'Ya tienes un proyecto con una de estas claves.',
+			'news.title' => 'Novedades',
 			'pairing.title' => 'Vincular este dispositivo',
 			'pairing.intro' => 'Crea un código de vinculación en tu ordenador con `nudo device add`, o usa la invitación que te han dado.',
 			'pairing.tabScan' => 'Escanear',

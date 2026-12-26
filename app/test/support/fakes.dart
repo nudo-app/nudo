@@ -28,6 +28,19 @@ class FakeStorage extends Fake implements StorageService {
   int deletes = 0;
   Object? failWith;
   AppSettings looks = const AppSettings();
+  String? newsSeen;
+
+  /// What a read of [newsSeen] waits for, if anything.
+  Future<void>? newsDelay;
+
+  @override
+  Future<String?> lastNewsSeen() async {
+    await newsDelay;
+    return newsSeen;
+  }
+
+  @override
+  Future<void> setLastNewsSeen(String version) async => newsSeen = version;
   Object? failLooksWith;
 
   @override
