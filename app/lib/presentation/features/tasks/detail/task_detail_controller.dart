@@ -19,43 +19,49 @@ part 'task_detail_controller.g.dart';
 class TaskDetailController extends _$TaskDetailController {
   @override
   Future<Task> build(TaskId id) {
+    // Kept in fields: the fields save through this after the page is closed, when `ref` can
+    // no longer be used.
+    _writer = ref.watch(taskWriterProvider.notifier);
+    _client = ref.watch(nudoClientProvider);
     ref.listen(tasksSnapshotProvider, (previous, next) {
       // A reload goes loading, then data (a new object); only the data is a reason to read.
       if (next.hasValue && !next.isLoading && !identical(previous?.value, next.value)) {
         ref.invalidateSelf();
       }
     });
-    return ref.watch(nudoClientProvider).api.task(id.value);
+    return read();
   }
+
+  late TaskWriter _writer;
+  late NudoClient _client;
+
+  /// The task as the server has it now.
+  Future<Task> read() => _client.api.task(id.value);
 
   /// Set while the task is being deleted: the edits that the sections save when they lose the
   /// focus (the page closing does it) belong to a task that is going away, and are dropped.
   bool deleting = false;
 
-  /// Saves [title] if it differs from the task's and is not empty once trimmed. Returns false
-  /// if the edit was discarded because the task is being deleted, so the caller can show what
-  /// the task has. Throws what the write throws (for `errorMessage`).
+  /// Saves [title] unless it is empty once trimmed. Returns false if the edit was discarded
+  /// because the task is being deleted. Throws what the write throws (for `errorMessage`).
   Future<bool> save({required String title}) async {
-    final task = state.value;
-    if (deleting) return false;
     final newTitle = title.trim();
-    if (task == null || newTitle.isEmpty || newTitle == task.title) return true;
-    await ref.read(taskWriterProvider.notifier).edit(id, TaskPatch(title: newTitle));
+    if (deleting) return false;
+    if (newTitle.isNotEmpty) await _writer.edit(id, TaskPatch(title: newTitle));
     return true;
   }
 
   /// Saves [notes], written over the notes whose hash is [base]: the server refuses them
-  /// with `notes_changed` if it has other notes by now (see [isNotesConflict]). Returns the
-  /// task with the saved notes, or `null` if the edit was discarded because the task is being
-  /// deleted. Sends nothing if the task already has that text, unless it is being read again,
-  /// when what it has may be old. Throws what the write throws.
-  Future<Task?> saveNotes(String notes, {required String base}) async {
-    final task = state.value;
+  /// with `notes_changed` if it has other notes by now (see [isNotesConflict]). With
+  /// [continuesEdit] they replace the ones an earlier save of the same edit wrote, without
+  /// another version of the notes. Returns the task with the saved notes, or `null` if the
+  /// edit was discarded because the task is being deleted. Throws what the write throws.
+  Future<Task?> saveNotes(String notes, {required String base, bool continuesEdit = false}) async {
     if (deleting) return null;
-    if (task != null && !state.isLoading && task.notesMd == notes) return task;
-    return ref
-        .read(taskWriterProvider.notifier)
-        .edit(id, TaskPatch(notesMd: notes, ifNotesHash: base));
+    return _writer.edit(
+      id,
+      TaskPatch(notesMd: notes, ifNotesHash: base, continuesEdit: continuesEdit),
+    );
   }
 
   /// Saves [change] of the due date or time, unless it changes nothing from [date] and [time],
@@ -81,3 +87,19 @@ bool isTaskGone(Object error) =>
 /// Whether [error] says that the notes are not the ones the edit started from.
 bool isNotesConflict(Object error) =>
     error is NudoApiException && ErrorCode.parse(error.body?.code) == ErrorCode.notesChanged;
+
+/// Whether the write that threw [error] may have been applied: the server did not say that
+/// it refused it.
+bool isResultUnknown(Object error) =>
+    error is! NudoApiException ||
+    switch (error.kind) {
+      NudoApiExceptionKind.invalid ||
+      NudoApiExceptionKind.conflict ||
+      NudoApiExceptionKind.notFound ||
+      NudoApiExceptionKind.unauthorized ||
+      NudoApiExceptionKind.sessionRevoked ||
+      NudoApiExceptionKind.forbidden ||
+      NudoApiExceptionKind.tooManyAttempts ||
+      NudoApiExceptionKind.serverTooOld => false,
+      _ => true,
+    };

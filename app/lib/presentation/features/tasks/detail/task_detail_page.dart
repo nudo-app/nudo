@@ -16,6 +16,7 @@ import 'package:nudo/presentation/features/tasks/detail/notes_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/stage_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/subtasks_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
+import 'package:nudo/presentation/features/tasks/detail/title_drafts.dart';
 import 'package:nudo/presentation/features/tasks/detail/title_field.dart';
 import 'package:nudo/presentation/features/tasks/due/due_section.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
@@ -59,11 +60,13 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     final subtasks = ref.read(subtasksProvider(task.id)).value?.total ?? 0;
     final controller = ref.read(taskDetailControllerProvider(TaskId(widget.taskId)).notifier);
     final drafts = ref.read(notesDraftsProvider.notifier);
+    final titles = ref.read(titleDraftsProvider.notifier);
     setState(() => _deleting = true);
     controller.deleting = true;
     try {
       await writer.delete(task.id);
       drafts.drop(task.id);
+      titles.drop(task.id);
     } on Object catch (error) {
       controller.deleting = false;
       if (!mounted) return;
@@ -104,11 +107,11 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         // cursor must not end the edit. The field is saved with its done button or on leaving.
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
         children: [
-          TitleField(task: value),
+          TitleField(task: value, deleting: _deleting),
           LabelsSection(task: value),
           StageSection(task: value),
           DueSection(task: value),
-          NotesSection(task: value),
+          NotesSection(task: value, deleting: _deleting),
           SubtasksSection(task: value),
         ],
       );
