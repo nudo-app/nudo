@@ -78,9 +78,16 @@ class TaskTree extends ConsumerWidget {
           ),
           const SizedBox(width: _titleGap),
           Expanded(
-            child: InkWell(
-              key: Key('$keyPrefix-${task.id.value}'),
+            child: _Openable(
+              tapKey: Key('$keyPrefix-${task.id.value}'),
               onTap: () => _open(context, task),
+              fold: folds && row.subtasks.isNotEmpty
+                  ? _FoldButton(
+                      task: task,
+                      folded: hidden.contains(task.id),
+                      lineCentre: titleStyle.fontSize! * (titleStyle.height ?? 1.2) / 2,
+                    )
+                  : null,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -101,12 +108,6 @@ class TaskTree extends ConsumerWidget {
               ),
             ),
           ),
-          if (folds && row.subtasks.isNotEmpty)
-            _FoldButton(
-              task: task,
-              folded: hidden.contains(task.id),
-              lineCentre: titleStyle.fontSize! * (titleStyle.height ?? 1.2) / 2,
-            ),
         ],
       ),
     );
@@ -164,6 +165,46 @@ class _Title extends StatelessWidget {
   }
 }
 
+/// [child], which opens a task when tapped, with [fold] over its end at the first line. The
+/// button takes only its own square: below it, a tap still opens the task.
+class _Openable extends StatelessWidget {
+  const _Openable({
+    required this.tapKey,
+    required this.onTap,
+    required this.fold,
+    required this.child,
+  });
+
+  final Key tapKey;
+  final VoidCallback onTap;
+  final Widget? fold;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = fold;
+    final open = InkWell(
+      key: tapKey,
+      onTap: onTap,
+      child: button == null
+          ? child
+          : Padding(
+              padding: const EdgeInsets.only(right: _FoldButton.size),
+              child: child,
+            ),
+    );
+    if (button == null) return open;
+    // Neither is positioned, so the row is never lower than the button.
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        open,
+        Align(alignment: Alignment.topRight, child: button),
+      ],
+    );
+  }
+}
+
 /// Folds or unfolds the subtasks of [task], at the end of its first line. It has no tooltip,
 /// whose long press would take the one that drags the row.
 class _FoldButton extends ConsumerWidget {
@@ -175,7 +216,7 @@ class _FoldButton extends ConsumerWidget {
   /// How far down the middle of the first line is.
   final double lineCentre;
 
-  static const double _size = 48;
+  static const double size = 48;
   static const double _icon = 20;
 
   @override
@@ -187,12 +228,12 @@ class _FoldButton extends ConsumerWidget {
       label: folded ? t.unfoldSubtasks : t.foldSubtasks,
       child: InkResponse(
         key: Key('fold-${task.id.value}'),
-        radius: _size / 2,
+        radius: size / 2,
         onTap: () =>
             unawaited(ref.read(viewSettingsControllerProvider.notifier).toggleFolded(task.id)),
         child: SizedBox(
-          width: _size,
-          height: _size,
+          width: size,
+          height: size,
           child: Align(
             alignment: Alignment.topRight,
             child: Padding(
@@ -299,9 +340,18 @@ class _SubtaskLine extends ConsumerWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: InkWell(
-              key: Key('$keyPrefix-${task.id.value}'),
+            child: _Openable(
+              tapKey: Key('$keyPrefix-${task.id.value}'),
               onTap: () => _open(context, task),
+              fold: switch (fold) {
+                final folded? => _FoldButton(
+                  task: task,
+                  folded: folded,
+                  lineCentre:
+                      _subtaskPadding + titleStyle.fontSize! * (titleStyle.height ?? 1.2) / 2,
+                ),
+                null => null,
+              },
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: _subtaskPadding),
                 child: Column(
@@ -325,12 +375,6 @@ class _SubtaskLine extends ConsumerWidget {
               ),
             ),
           ),
-          if (fold case final folded?)
-            _FoldButton(
-              task: task,
-              folded: folded,
-              lineCentre: _subtaskPadding + titleStyle.fontSize! * (titleStyle.height ?? 1.2) / 2,
-            ),
         ],
       ),
     );

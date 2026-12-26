@@ -1148,6 +1148,38 @@ void main() {
       verify(() => harness.api.reorder(any(), any())).called(2);
     });
 
+    patrolWidgetTest('folds while a dropped row lands, and the row still moves', ($) async {
+      final harness = project();
+      await harness.pump($);
+
+      final gesture = await dragTask($, 'Other', 'Parent', drop: false);
+      await gesture.up();
+      await $.pump(const Duration(milliseconds: 50));
+      await $.tester.tap(find.byKey(fold), pointer: 7);
+      await $.pumpAndSettle();
+
+      expect($('Child').exists, isFalse);
+      verify(
+        () => harness.api.reorder(const TaskId('d'), const ReorderRequest(before: TaskId('a'))),
+      ).called(1);
+    });
+
+    patrolWidgetTest('of a subtask line during a drag folds, and the drag goes on', ($) async {
+      final harness = project();
+      await harness.pump($);
+
+      final gesture = await dragTask($, 'Other', 'Parent', drop: false);
+      await $.tester.tap(find.byKey(const Key('fold-b')), pointer: 7);
+      await $.pump();
+      await gesture.up();
+      await $.pumpAndSettle();
+
+      expect($('Grandchild').exists, isFalse);
+      verify(
+        () => harness.api.reorder(const TaskId('d'), const ReorderRequest(before: TaskId('a'))),
+      ).called(1);
+    });
+
     patrolWidgetTest('with a second finger while another row is dragged folds, and lets go', (
       $,
     ) async {
@@ -1164,6 +1196,36 @@ void main() {
       await dragTask($, 'Other', 'Parent');
       verify(() => harness.api.reorder(any(), any())).called(1);
     });
+  });
+
+  group('the fold button of a tall row', () {
+    final long = List.filled(12, 'a long title').join(' ');
+
+    for (final (name, id) in [('a task', 'a'), ('a subtask', 'b')]) {
+      patrolWidgetTest('of $name is a square on the first line, and below it opens', ($) async {
+        final tasks = [
+          aTask('a', title: id == 'a' ? long : 'Parent', due: today, labels: [aLabel('bug')]),
+          aTask('b', title: id == 'b' ? long : 'Child', parent: 'a', labels: [aLabel('bug')]),
+          aTask('c', title: 'Grandchild', parent: 'b'),
+        ];
+        final harness = AppHarness(tasks: tasks);
+        when(() => harness.api.task(any()))
+            .thenAnswer((_) async => tasks.firstWhere((task) => task.id.value == id));
+        registerFallbackValue(const TaskId('x'));
+        await harness.pump($);
+        final button = $.tester.getRect(find.byKey(Key('fold-$id')));
+        final row = $.tester.getRect(find.byKey(Key('task-$id')));
+        expect(button.size, const Size(48, 48));
+        expect(button.topRight, row.topRight);
+        expect(row.height, greaterThan(90));
+
+        await $.tester.tapAt(Offset(button.center.dx, button.bottom + 20));
+        await $.pumpAndSettle();
+
+        expect($(const Key('task-title')), findsOneWidget);
+        expect(harness.storage.settings.folded, isEmpty);
+      });
+    }
   });
 
   group('the short ids', () {

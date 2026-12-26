@@ -5,6 +5,7 @@ import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
+import 'package:nudo/domain/providers/view_settings_provider.dart';
 import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/infrastructure/nudo_client_factory.dart';
 import 'package:nudo/services/storage.dart';
@@ -74,6 +75,35 @@ void main() {
     final session = container.read(appStartupProvider).value!;
     expect(session.pairing, isNull);
     expect(session.loss, SessionLoss.revoked);
+  });
+
+  for (final (name, leave) in <(String, Future<void> Function(AppStartup))>[
+    ('unpairing', (notifier) => notifier.unpair()),
+    ('losing the session', (notifier) => notifier.lose(SessionLoss.revoked, token: aPairing.token)),
+  ]) {
+    test('$name unfolds every task and keeps the other view settings', () async {
+      const kept = ViewSettings(completed: CompletedFilter.all, factory: true, showIds: true);
+      final storage = FakeStorage(aPairing)..settings = kept.copyWith(folded: {const TaskId('a')});
+      final container = containerWith(storage);
+      await container.read(appStartupProvider.future);
+
+      await leave(container.read(appStartupProvider.notifier));
+
+      expect(container.read(viewSettingsControllerProvider).value, kept);
+      expect(storage.settings, kept);
+    });
+  }
+
+  test('preferences that fail do not stop the unpairing', () async {
+    final storage = _ReadOnlyStorage()..settings = const ViewSettings(folded: {TaskId('a')});
+    final container = containerWith(storage);
+    await container.read(appStartupProvider.future);
+
+    await container.read(appStartupProvider.notifier).unpair();
+
+    expect(container.read(appStartupProvider).value?.pairing, isNull);
+    expect(storage.pairing, isNull);
+    expect(container.read(viewSettingsControllerProvider).value?.folded, isEmpty);
   });
 
   test('requests that fail together lose the session once', () async {
@@ -242,4 +272,11 @@ void main() {
       expect(container.read(appStartupProvider).value?.loss, SessionLoss.revoked);
     });
   });
+}
+
+class _ReadOnlyStorage extends FakeStorage {
+  _ReadOnlyStorage() : super(aPairing);
+
+  @override
+  Future<void> setViewSettings(ViewSettings settings) async => throw Exception('read only');
 }

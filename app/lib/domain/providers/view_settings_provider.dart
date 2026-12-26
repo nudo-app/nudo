@@ -39,6 +39,12 @@ class ViewSettingsController extends _$ViewSettingsController {
     await _save((settings) => settings.copyWith(folded: {...settings.folded}..remove(task)));
   }
 
+  /// Forgets what is folded: the ids are those of the tasks of a server.
+  Future<void> unfoldAll() async {
+    if (state.value?.folded.isEmpty ?? true) return;
+    await _save((settings) => settings.copyWith(folded: const {}));
+  }
+
   /// Shows the short ids in the lists or hides them, and remembers it.
   Future<void> showIds(bool showIds) => _save((settings) => settings.copyWith(showIds: showIds));
 
