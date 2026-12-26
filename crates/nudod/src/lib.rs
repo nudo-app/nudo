@@ -50,6 +50,7 @@ mod auth;
 mod backup;
 pub mod cli;
 mod client_ip;
+mod connections;
 mod cross_site;
 mod device_add;
 mod error;

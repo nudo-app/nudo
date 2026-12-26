@@ -13,6 +13,7 @@ use nudo_core::api::CLIENT_HEADER;
 use nudo_core::config::{self, resolve, resolve_opt};
 use tokio::task::JoinSet;
 
+use crate::connections::{Drain, HEADER_TIMEOUT, serve_until_shutdown};
 use crate::sessions::EnvToken;
 use crate::{AppState, BackupSettings, Cidr, router};
 
@@ -289,7 +290,8 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         state.clone().run_session_flush(),
     );
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
-    let served = serve_until_shutdown(listener, app, state.clone(), DRAIN_TIMEOUT).await;
+    let served =
+        serve_until_shutdown(listener, app, state.clone(), DRAIN_TIMEOUT, HEADER_TIMEOUT).await;
     // Whatever ended the server, the loops must end too.
     state.shutdown();
     // The loops end on shutdown, the session flush included; the last snapshot comes after
@@ -355,36 +357,6 @@ fn with_options(
 
 /// How long open connections get to finish once a shutdown is requested (ADR 0057).
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// How the server stopped: every connection finished, or the drain timed out.
-#[derive(Debug, PartialEq, Eq)]
-enum Drain {
-    Finished,
-    TimedOut,
-}
-
-/// Serves until a shutdown is requested, then gives open connections `drain` to finish.
-/// Connections still open after that are not waited for: they close when the runtime
-/// shuts down as `nudod` exits.
-async fn serve_until_shutdown(
-    listener: tokio::net::TcpListener,
-    app: axum::extract::connect_info::IntoMakeServiceWithConnectInfo<axum::Router, SocketAddr>,
-    state: AppState,
-    drain: Duration,
-) -> std::io::Result<Drain> {
-    let watcher = state.clone();
-    let serving = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal(state));
-    tokio::select! {
-        served = serving => served.map(|()| Drain::Finished),
-        () = async {
-            watcher.shutdown_requested().await;
-            tokio::time::sleep(drain).await;
-        } => {
-            tracing::warn!("open connections did not finish in {drain:?}; closing them");
-            Ok(Drain::TimedOut)
-        }
-    }
-}
 
 /// Runs a background loop so that a panic is logged when it happens, not at shutdown, and
 /// reported by [`drain_loops`]. A loop that panics shuts the server down; one that returns
@@ -574,7 +546,7 @@ fn probe(addr: SocketAddr, timeout: Duration) -> bool {
 }
 
 /// Waits for Ctrl-C, SIGTERM or `POST /shutdown`, then tells open streams to end.
-async fn shutdown_signal(state: AppState) {
+pub(crate) async fn shutdown_signal(state: AppState) {
     tokio::select! {
         () = ctrl_c_or_never() => {},
         () = terminate_or_never() => {},
@@ -866,6 +838,7 @@ mod tests {
             app,
             state.clone(),
             Duration::from_secs(5),
+            HEADER_TIMEOUT,
         ));
         state.shutdown();
         let done = tokio::time::timeout(Duration::from_secs(4), server)
@@ -888,6 +861,7 @@ mod tests {
             app,
             state.clone(),
             Duration::from_millis(300),
+            HEADER_TIMEOUT,
         ));
 
         // Headers that never end keep the connection open.
