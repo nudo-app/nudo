@@ -1,0 +1,24 @@
+{
+  "title": "Cifras",
+  "open": "Abiertas",
+  "week": "Semana",
+  "month": "Mes",
+  "activeDays": "Actividad",
+  "streak": "Racha",
+  "overdue": {
+    "one": "{n} vencida",
+    "other": "{n} vencidas"
+  },
+  "unsupported": "El servidor no tiene estadísticas; actualiza nudod",
+  "empty": "Aún no se ha completado ninguna tarea",
+  "tasksCompleted": {
+    "one": "{n} tarea completada",
+    "other": "{n} tareas completadas"
+  },
+  "days": {
+    "one": "{n} día",
+    "other": "{n} días"
+  },
+  "day": "{date}: {tasks}",
+  "yearSummary": "Últimas 53 semanas: {tasks} en {days}"
+}

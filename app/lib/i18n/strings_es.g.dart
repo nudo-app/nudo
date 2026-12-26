@@ -46,6 +46,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$pairing$es pairing = _Translations$pairing$es._(_root);
 	@override late final _Translations$projects$es projects = _Translations$projects$es._(_root);
 	@override late final _Translations$settings$es settings = _Translations$settings$es._(_root);
+	@override late final _Translations$stats$es stats = _Translations$stats$es._(_root);
 	@override late final _Translations$tasks$es tasks = _Translations$tasks$es._(_root);
 	@override late final _Translations$users$es users = _Translations$users$es._(_root);
 	@override late final _Translations$views$es views = _Translations$views$es._(_root);
@@ -266,6 +267,37 @@ class _Translations$settings$es extends Translations$settings$en {
 	@override String get revokeFailedHint => 'Puedes desemparejar solo aquí. El dispositivo sigue en el servidor hasta que lo revoques con `nudo device rm`.';
 	@override String get noCurrentDevice => 'El servidor no ha dicho qué dispositivo es este.';
 	@override String get unpairHere => 'Desemparejar solo aquí';
+}
+
+// Path: stats
+class _Translations$stats$es extends Translations$stats$en {
+	_Translations$stats$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Cifras';
+	@override String get open => 'Abiertas';
+	@override String get week => 'Semana';
+	@override String get month => 'Mes';
+	@override String get activeDays => 'Actividad';
+	@override String get streak => 'Racha';
+	@override String overdue({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} vencida',
+		other: '${n} vencidas',
+	);
+	@override String get unsupported => 'El servidor no tiene estadísticas; actualiza nudod';
+	@override String get empty => 'Aún no se ha completado ninguna tarea';
+	@override String tasksCompleted({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} tarea completada',
+		other: '${n} tareas completadas',
+	);
+	@override String days({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '${n} día',
+		other: '${n} días',
+	);
+	@override String day({required Object date, required Object tasks}) => '${date}: ${tasks}';
+	@override String yearSummary({required Object tasks, required Object days}) => 'Últimas 53 semanas: ${tasks} en ${days}';
 }
 
 // Path: tasks
@@ -657,6 +689,19 @@ extension on TranslationsEs {
 			'settings.revokeFailedHint' => 'Puedes desemparejar solo aquí. El dispositivo sigue en el servidor hasta que lo revoques con `nudo device rm`.',
 			'settings.noCurrentDevice' => 'El servidor no ha dicho qué dispositivo es este.',
 			'settings.unpairHere' => 'Desemparejar solo aquí',
+			'stats.title' => 'Cifras',
+			'stats.open' => 'Abiertas',
+			'stats.week' => 'Semana',
+			'stats.month' => 'Mes',
+			'stats.activeDays' => 'Actividad',
+			'stats.streak' => 'Racha',
+			'stats.overdue' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} vencida', other: '${n} vencidas', ), 
+			'stats.unsupported' => 'El servidor no tiene estadísticas; actualiza nudod',
+			'stats.empty' => 'Aún no se ha completado ninguna tarea',
+			'stats.tasksCompleted' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} tarea completada', other: '${n} tareas completadas', ), 
+			'stats.days' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} día', other: '${n} días', ), 
+			'stats.day' => ({required Object date, required Object tasks}) => '${date}: ${tasks}',
+			'stats.yearSummary' => ({required Object tasks, required Object days}) => 'Últimas 53 semanas: ${tasks} en ${days}',
 			'tasks.placeholder' => 'Añadir una tarea',
 			'tasks.restore' => 'Recuperar texto',
 			'tasks.add' => 'Añadir',

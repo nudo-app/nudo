@@ -1,0 +1,24 @@
+{
+  "title": "Stats",
+  "open": "Open",
+  "week": "This week",
+  "month": "This month",
+  "activeDays": "Active days",
+  "streak": "Streak",
+  "overdue": {
+    "one": "{n} overdue",
+    "other": "{n} overdue"
+  },
+  "unsupported": "The server has no stats; update nudod",
+  "empty": "No tasks completed yet",
+  "tasksCompleted": {
+    "one": "{n} task completed",
+    "other": "{n} tasks completed"
+  },
+  "days": {
+    "one": "{n} day",
+    "other": "{n} days"
+  },
+  "day": "{date}: {tasks}",
+  "yearSummary": "Last 53 weeks: {tasks} on {days}"
+}

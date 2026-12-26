@@ -261,6 +261,58 @@ class ProjectRouteArgs {
 }
 
 /// generated route for
+/// [ProjectStatsPage]
+class ProjectStatsRoute extends PageRouteInfo<ProjectStatsRouteArgs> {
+  ProjectStatsRoute({
+    Key? key,
+    required String projectId,
+    List<PageRouteInfo>? children,
+  }) : super(
+         ProjectStatsRoute.name,
+         args: ProjectStatsRouteArgs(key: key, projectId: projectId),
+         rawPathParams: {'projectId': projectId},
+         initialChildren: children,
+       );
+
+  static const String name = 'ProjectStatsRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<ProjectStatsRouteArgs>(
+        orElse: () =>
+            ProjectStatsRouteArgs(projectId: pathParams.getString('projectId')),
+      );
+      return ProjectStatsPage(key: args.key, projectId: args.projectId);
+    },
+  );
+}
+
+class ProjectStatsRouteArgs {
+  const ProjectStatsRouteArgs({this.key, required this.projectId});
+
+  final Key? key;
+
+  final String projectId;
+
+  @override
+  String toString() {
+    return 'ProjectStatsRouteArgs{key: $key, projectId: $projectId}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! ProjectStatsRouteArgs) return false;
+    return key == other.key && projectId == other.projectId;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ projectId.hashCode;
+}
+
+/// generated route for
 /// [SearchPage]
 class SearchRoute extends PageRouteInfo<SearchRouteArgs> {
   SearchRoute({Key? key, String? projectId, List<PageRouteInfo>? children})
@@ -321,6 +373,22 @@ class SettingsRoute extends PageRouteInfo<void> {
     name,
     builder: (data) {
       return const SettingsPage();
+    },
+  );
+}
+
+/// generated route for
+/// [StatsPage]
+class StatsRoute extends PageRouteInfo<void> {
+  const StatsRoute({List<PageRouteInfo>? children})
+    : super(StatsRoute.name, initialChildren: children);
+
+  static const String name = 'StatsRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const StatsPage();
     },
   );
 }
