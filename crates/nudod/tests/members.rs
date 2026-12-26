@@ -11,7 +11,7 @@ use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use nudo_core::Store;
-use nudo_core::api::CLIENT_HEADER;
+use nudo_core::api::{CLIENT_HEADER, CURSOR_HEADER};
 use nudo_core::model::ProjectKind;
 use nudo_core::project::ProjectIdentity;
 use nudo_core::store::hash_token;
@@ -200,9 +200,15 @@ impl World {
         let req = req.body(Body::empty()).unwrap();
         let res = self.app.clone().oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
+        let head = res
+            .headers()
+            .get(CURSOR_HEADER)
+            .map(|value| value.to_str().unwrap().to_string())
+            .unwrap_or_default();
         Stream {
             body: res.into_body(),
             buf: String::new(),
+            head,
         }
     }
 }
@@ -210,6 +216,8 @@ impl World {
 struct Stream {
     body: Body,
     buf: String,
+    /// The newest event of the log when it opened, empty if there was none.
+    head: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -844,4 +852,98 @@ async fn an_editor_moves_only_their_own_path_and_only_the_owner_moves_the_key() 
     assert_eq!(paths(TOKEN_B, "desk").await, at("/b/moved"));
     assert_eq!(paths(TOKEN_A, "laptop").await, at(&root));
     assert_eq!(paths(TOKEN_A, "desk").await, json!([]));
+}
+
+/// A cursor of `token` from before what the test does next: the event of a task it adds.
+async fn cursor_of(w: &World, token: &str) -> String {
+    let mut live = w.open(token).await;
+    assert_eq!(w.add_task(TOKEN_A, "marker").await, StatusCode::CREATED);
+    live.next().await.id.unwrap()
+}
+
+/// Resuming from `cursor`, `token` is told to reload and nothing else, and resuming again
+/// from where the log then was, nothing at all.
+async fn resyncs_once(w: &World, token: &str, cursor: &str) {
+    let mut resumed = w.open_from(token, Some(cursor)).await;
+    assert_eq!(resumed.next().await.name, "resync");
+    resumed.silent().await;
+    let head = resumed.head.clone();
+    w.open_from(token, Some(&head)).await.silent().await;
+}
+
+/// The names of what `token` gets when resuming from `cursor`.
+async fn replayed(w: &World, token: &str, cursor: &str) -> Vec<String> {
+    let mut resumed = w.open_from(token, Some(cursor)).await;
+    let mut names = Vec::new();
+    while let Some(message) = resumed.next_within(Duration::from_millis(300)).await {
+        names.push(message.name);
+    }
+    names
+}
+
+#[tokio::test]
+async fn a_user_removed_while_away_is_told_to_reload_and_nobody_else_is() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    w.share(TOKEN_A, w.third).await;
+    let cursor = cursor_of(&w, TOKEN_B).await;
+    w.unshare(TOKEN_A, w.second).await;
+    resyncs_once(&w, TOKEN_B, &cursor).await;
+    assert_eq!(replayed(&w, TOKEN_A, &cursor).await, ["project_updated"]);
+    assert_eq!(replayed(&w, TOKEN_C, &cursor).await, ["project_updated"]);
+}
+
+#[tokio::test]
+async fn a_user_who_left_from_another_device_is_told_to_reload() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let cursor = cursor_of(&w, TOKEN_B).await;
+    w.unshare(TOKEN_B, w.second).await;
+    resyncs_once(&w, TOKEN_B, &cursor).await;
+    assert_eq!(replayed(&w, TOKEN_C, &cursor).await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn an_invitation_made_and_declined_while_away_is_told_to_reload() {
+    let w = world();
+    let cursor = cursor_of(&w, TOKEN_A).await;
+    w.invite(TOKEN_A, w.second).await;
+    resyncs_once(&w, TOKEN_B, &cursor).await;
+    let cursor = cursor_of(&w, TOKEN_A).await;
+    let uri = format!("/invitations/{}", w.project);
+    let (status, _) = w.send("DELETE", &uri, TOKEN_B, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    resyncs_once(&w, TOKEN_B, &cursor).await;
+}
+
+#[tokio::test]
+async fn a_project_deleted_while_away_is_told_to_reload_to_all_who_had_it() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let cursor = cursor_of(&w, TOKEN_B).await;
+    let uri = format!("/projects/{}", w.project);
+    let (status, _) = w.send("DELETE", &uri, TOKEN_A, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    resyncs_once(&w, TOKEN_A, &cursor).await;
+    resyncs_once(&w, TOKEN_B, &cursor).await;
+    assert_eq!(replayed(&w, TOKEN_C, &cursor).await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_project_deleted_while_a_stream_lags_is_told_to_reload() {
+    let w = world();
+    w.share(TOKEN_A, w.second).await;
+    let mut a = w.open(TOKEN_A).await;
+    let mut b = w.open(TOKEN_B).await;
+    // With the deletion, more than the 256 events the channel keeps, while nothing is read.
+    for n in 0..300 {
+        w.add_task(TOKEN_A, &format!("task {n}")).await;
+    }
+    let uri = format!("/projects/{}", w.project);
+    let (status, _) = w.send("DELETE", &uri, TOKEN_A, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    for stream in [&mut a, &mut b] {
+        assert_eq!(stream.next().await.name, "resync");
+        stream.silent().await;
+    }
 }

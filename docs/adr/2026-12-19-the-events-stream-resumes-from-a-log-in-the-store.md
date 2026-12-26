@@ -1,6 +1,6 @@
 # The events stream resumes from a log in the store
 
-- Status: Accepted; amends [0101](0101-nudo-follows-events-through-a-shared-reader.md) and qualifies [0100](0100-adding-a-comment-announces-a-comment-added-event.md)
+- Status: Accepted; amends [0101](0101-nudo-follows-events-through-a-shared-reader.md) and qualifies [0100](0100-adding-a-comment-announces-a-comment-added-event.md); amended by [2026-12-26-a-resuming-client-is-told-that-its-projects-changed](2026-12-26-a-resuming-client-is-told-that-its-projects-changed.md)
 - Date: 2026-12-19
 
 ## Context
