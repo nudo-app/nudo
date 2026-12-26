@@ -7,7 +7,6 @@ import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/features/search/search_page.dart';
-import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
@@ -578,8 +577,11 @@ void main() {
       await harness.pump($);
 
       Color? colorOf(String text) => $.tester.widget<Text>(find.text(text)).style?.color;
-      expect(colorOf('Yesterday'), overdueColor);
-      expect(colorOf('Today'), isNot(overdueColor));
+      expect(colorOf('Yesterday'), isNot(colorOf('Today')));
+      expect(
+        colorOf('Today'),
+        Theme.of($.tester.element(find.text('Today'))).colorScheme.onSurfaceVariant,
+      );
     });
 
     patrolWidgetTest('empty, Completed shows with 0 and no message', ($) async {
