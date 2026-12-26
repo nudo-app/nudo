@@ -27,7 +27,7 @@ void main() {
     title: 'Renew passport',
     completedAt: DateTime.utc(2026, 11, 2),
   );
-  final hotel = aTask('hotel', project: 'inbox', title: 'Book hotel');
+  final hotel = aTask('hotel', project: 'inbox', title: 'Book hotel').copyWith(shortId: '9f3a');
   final cafe = aTask('cafe', project: 'work', title: 'Find a café');
 
   /// The open task: it depends on [on] and blocks [blocks].
@@ -162,7 +162,7 @@ void main() {
     expect(candidate('cafe'), findsOneWidget);
 
     // By its short id.
-    await $(search).enterText('hotel');
+    await $(search).enterText('9f3a');
     await $.pumpAndSettle();
     expect(candidate('hotel'), findsOneWidget);
     expect(candidate('cafe'), findsNothing);
