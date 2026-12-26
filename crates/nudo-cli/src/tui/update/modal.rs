@@ -197,6 +197,11 @@ pub(super) fn copy_picked(app: &mut App, copied: Copied) {
 /// A yes sends the question's effect, and a no or `Esc` closes it.
 fn confirm_key(app: &mut App, mut confirm: Confirm<Effect>, key: KeyEvent) -> Option<Effect> {
     match confirm.handle_key(key) {
+        // The app's own to carry out: nothing is asked of the server.
+        Outcome::Submit(Effect::OpenLink(url)) => {
+            app.open_vetted(url);
+            None
+        }
         Outcome::Submit(effect) => {
             // The range is on its way out: what is left of it after a failure is not it.
             if matches!(effect, Effect::DeleteMany(_)) {

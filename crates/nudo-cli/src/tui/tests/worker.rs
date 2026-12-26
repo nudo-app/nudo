@@ -2107,6 +2107,7 @@ fn all_effects() -> Vec<Effect> {
     for effect in &effects {
         match effect {
             Effect::Reload
+            | Effect::OpenLink(_)
             | Effect::EditInEditor(_)
             | Effect::Upgrade
             | Effect::Relaunch

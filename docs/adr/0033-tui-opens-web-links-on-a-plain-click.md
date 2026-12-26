@@ -1,6 +1,6 @@
 # 0033. The TUI opens web, mail and file links on a plain click
 
-- Status: Accepted; amends 0032; amended by [0156](0156-nudo-on-windows.md) (§2 opener on Windows)
+- Status: Accepted; amends 0032; amended by [0156](0156-nudo-on-windows.md) (§2 opener on Windows) and [2026-12-25-the-tui-asks-before-opening-a-file-that-can-run](2026-12-25-the-tui-asks-before-opening-a-file-that-can-run.md) (§1 and §5, file links)
 - Date: 2026-11-13
 
 ## Context

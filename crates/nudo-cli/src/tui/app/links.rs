@@ -18,9 +18,12 @@
 use std::collections::HashSet;
 
 use nudo_core::model::{Task, TaskId};
+use nudo_core::text::escape_line;
 
+use super::local_paths::{self, Reason, Vetted};
 use super::select::{Link, LinkTo};
 use super::{App, DetailItem, Focus};
+use crate::tui::components::confirm::Confirm;
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::links::{self, OpenUrl, TaskRefs};
 
@@ -146,14 +149,32 @@ impl App {
     }
 
     /// Leaves a web, mail or file address for the event loop to open with the system's
-    /// opener. Over SSH, it copies the address instead and says why.
+    /// opener. A file that can run something, or on another machine, is asked about first
+    /// (see [`local_paths::vet`]). Over SSH, it copies the address instead and says why.
     pub(in crate::tui) fn open_link(&mut self, url: OpenUrl) {
         if self.chrome.over_ssh() {
             self.copy_to_clipboard(url.as_str().to_owned());
             self.set_status(fl!("tui-link-copied-ssh"), false);
-        } else {
-            self.outbox.open_url(url);
+            return;
         }
+        match local_paths::vet(url) {
+            Vetted::Open(url) => self.open_vetted(url),
+            Vetted::Ask { url, path, reason } => {
+                let message = move |path: &str| match reason {
+                    Reason::Runs => fl!("tui-link-ask-runs", path = path),
+                    Reason::Elsewhere => fl!("tui-link-ask-elsewhere", path = path),
+                };
+                let path = escape_line(&path).into_owned();
+                let question = Confirm::new(path, message, Effect::OpenLink(url));
+                self.ask(question.keeping_end());
+            }
+            Vetted::Gone => self.set_status(fl!("tui-link-file-gone"), true),
+        }
+    }
+
+    /// Leaves for the opener an address that needs no question, or that got a yes.
+    pub(in crate::tui) fn open_vetted(&mut self, url: OpenUrl) {
+        self.outbox.open_url(url);
     }
 
     /// The links the last frame drew in the open task, in reading order.

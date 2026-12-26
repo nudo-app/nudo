@@ -207,13 +207,15 @@ const _: () = {
 impl Effect {
     /// Calls the server. Every effect is listed, so a new one has to say what it does.
     /// What `u` reverts is the field the effect asked to change, from the task before to
-    /// the task the server answers with ([`Undo::between`]).
+    /// the task the server answers with ([`Undo::between`]). The effects that the app and
+    /// the input queue carry out on the main thread are never sent, and answer nothing.
     pub fn run(self, client: &Client) -> Result<EffectResult> {
         match self {
-            // Never sent: the input queue carries them out on the main thread.
-            Self::Reload | Self::EditInEditor(_) | Self::Upgrade | Self::Relaunch => {
-                Ok(EffectResult::default())
-            }
+            Self::Reload
+            | Self::EditInEditor(_)
+            | Self::OpenLink(_)
+            | Self::Upgrade
+            | Self::Relaunch => Ok(EffectResult::default()),
             Self::AnswerInvitation(answer) => super::invitations::answer(client, answer),
             Self::SetDone { id, done, before } => set_done(client, id, done, before),
             Self::Add {
@@ -269,13 +271,10 @@ impl Effect {
                 add_labels,
                 remove_labels,
                 before,
-            } => edit_task(
-                client,
-                id,
-                (title, due),
-                (add_labels, remove_labels),
-                before,
-            ),
+            } => {
+                let labels = (add_labels, remove_labels);
+                edit_task(client, id, (title, due), labels, before)
+            }
             Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title),
             Self::AskDeleteTasks { ids } => ask_delete_tasks(client, ids),
             Self::Delete(id) => delete(client, id),

@@ -207,7 +207,8 @@ fn positions(
 /// A cell keeps the forced width until it is reset: every frame starts from reset cells,
 /// and an overlay drawn over the detail must start with `Clear`, or it inherits the width.
 pub(super) fn apply(buf: &mut Buffer, inner: Rect, scroll: usize, links: &[Hyperlink]) {
-    for link in links {
+    // A file link is left to nudo, which may ask before opening it.
+    for link in links.iter().filter(|link| !link.url.names_file()) {
         let Some(y) = (link.row.checked_sub(scroll)).filter(|y| *y < usize::from(inner.height))
         else {
             continue;

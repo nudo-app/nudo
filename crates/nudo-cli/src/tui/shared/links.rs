@@ -49,6 +49,12 @@ impl OpenUrl {
     pub(in crate::tui) fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Whether this is a `file:` address, which nudo alone opens (no OSC 8).
+    pub(in crate::tui) fn names_file(&self) -> bool {
+        let scheme = self.0.split_once(':').map_or("", |(scheme, _)| scheme);
+        scheme.eq_ignore_ascii_case("file")
+    }
 }
 
 impl fmt::Display for OpenUrl {
@@ -228,18 +234,43 @@ fn is_path(word: &str) -> bool {
 /// The `file://` address of `path`, an absolute path on this machine, for [`OpenUrl`]:
 /// with its spaces and other characters a URL cannot hold encoded.
 pub(in crate::tui) fn file_url(path: &std::path::Path) -> Option<OpenUrl> {
+    OpenUrl::parse(&file_address(path.to_str()?, cfg!(windows)))
+}
+
+/// [`file_url`] before it is checked. A Windows path, which `canonicalize` gives in its
+/// verbatim form (`\\?\C:\…`, `\\?\UNC\server\…`), is written with `/`, its drive as
+/// `file:///C:/…` and its server as the host.
+fn file_address(path: &str, windows: bool) -> String {
     let mut url = String::from("file://");
-    for byte in path.to_str()?.bytes() {
+    let path = if !windows {
+        path.to_owned()
+    } else if let Some(share) = path.strip_prefix(r"\\?\UNC\").or_else(|| {
+        path.strip_prefix(r"\\")
+            .filter(|rest| !rest.starts_with('?'))
+    }) {
+        share.replace('\\', "/")
+    } else {
+        let path = path
+            .strip_prefix(r"\\?\")
+            .unwrap_or(path)
+            .replace('\\', "/");
+        if !path.starts_with('/') {
+            url.push('/');
+        }
+        path
+    };
+    for byte in path.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
                 url.push(char::from(byte));
             }
+            b':' if windows => url.push(':'),
             _ => {
                 let _ = write!(url, "%{byte:02X}");
             }
         }
     }
-    OpenUrl::parse(&url)
+    url
 }
 
 /// The links in `text`, in order and apart: its bare URLs if `urls`, and the short ids and
@@ -455,6 +486,12 @@ mod tests {
     }
 
     #[test]
+    fn a_windows_path_without_a_drive_gets_no_second_slash() {
+        assert_eq!(file_address("/tmp/a b", true), "file:///tmp/a%20b");
+        assert_eq!(file_address(r"\\?\C:\a b", true), "file:///C:/a%20b");
+    }
+
+    #[test]
     fn paths_are_links_only_when_known_and_apart_from_the_rest() {
         let mut refs = TaskRefs::default();
         let url = file_url(std::path::Path::new("/tmp/a b")).unwrap();
@@ -552,5 +589,19 @@ mod tests {
                 .map(OpenUrl::as_str),
             Some("https://es.wikipedia.org/wiki/A%C3%B1o")
         );
+    }
+
+    #[test]
+    fn a_windows_path_is_written_with_its_drive_or_server() {
+        assert_eq!(
+            file_address(r"\\?\C:\a b\c.txt", true),
+            "file:///C:/a%20b/c.txt"
+        );
+        assert_eq!(
+            file_address(r"\\?\UNC\server\share\a", true),
+            "file://server/share/a"
+        );
+        assert_eq!(file_address(r"C:\a", true), "file:///C:/a");
+        assert_eq!(file_address("/a:b", false), "file:///a%3Ab");
     }
 }

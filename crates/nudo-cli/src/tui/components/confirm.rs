@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::Outcome;
-use crate::tui::shared::text::{margined, truncate, wrap_spans};
+use crate::tui::shared::text::{margined, truncate, truncate_start, wrap_spans};
 use crate::tui::shared::theme::Theme;
 
 /// Where the subject goes in the message. A private-use character that no subject has, so
@@ -25,6 +25,8 @@ pub struct Confirm<A> {
     /// The message after the subject.
     after: String,
     on_yes: A,
+    /// Whether a subject that does not fit loses its start rather than its end.
+    keeps_end: bool,
 }
 
 impl<A: Clone> Confirm<A> {
@@ -39,6 +41,7 @@ impl<A: Clone> Confirm<A> {
             after: after.to_string(),
             subject,
             on_yes,
+            keeps_end: false,
         }
     }
 
@@ -49,7 +52,15 @@ impl<A: Clone> Confirm<A> {
             before: message,
             after: String::new(),
             on_yes,
+            keeps_end: false,
         }
+    }
+
+    /// Shortens a subject that does not fit at its start, for one whose end matters most,
+    /// as that of a path.
+    pub fn keeping_end(mut self) -> Self {
+        self.keeps_end = true;
+        self
     }
 
     /// The action the question does on yes.
@@ -91,7 +102,12 @@ impl<A: Clone> Confirm<A> {
         let mut room = self.subject.width().min(width * max_rows);
         while rows.len() > max_rows && room > 0 {
             room -= 1;
-            rows = question(truncate(&self.subject, room));
+            let cut = if self.keeps_end {
+                truncate_start
+            } else {
+                truncate
+            };
+            rows = question(cut(&self.subject, room));
         }
         // Too narrow even without the subject: the end is what says how to answer.
         let hidden = rows.len().saturating_sub(max_rows);
@@ -125,6 +141,14 @@ mod tests {
 
     fn texts(lines: &[Line]) -> Vec<String> {
         lines.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn a_subject_can_lose_its_start_instead_of_its_end() {
+        let confirm = question("/a/very/long/path/to/some/file.command").keeping_end();
+        let text = texts(&confirm.lines(29, 3, Theme::default())).concat();
+        assert!(text.contains("file.command”"), "{text}");
+        assert!(text.contains('…'), "{text}");
     }
 
     #[test]

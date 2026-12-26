@@ -421,6 +421,27 @@ pub(in crate::tui) fn truncate(text: &str, width: usize) -> String {
     out
 }
 
+/// Cuts the start of `text` to leave `width` columns, with an ellipsis if it does not fit.
+pub(in crate::tui) fn truncate_start(text: &str, width: usize) -> String {
+    if text.width() <= width {
+        return text.to_string();
+    }
+    let mut kept = Vec::new();
+    let mut used = 0;
+    for g in text.graphemes(true).rev() {
+        let w = grapheme_width(g);
+        if used + w + 1 > width {
+            break;
+        }
+        kept.push(g);
+        used += w;
+    }
+    if width > 0 {
+        kept.push("…");
+    }
+    kept.into_iter().rev().collect()
+}
+
 /// An input laid out in rows, with where its cursor falls.
 #[derive(Debug, PartialEq)]
 pub(in crate::tui) struct InputRows {
@@ -875,5 +896,12 @@ mod tests {
         assert_eq!(truncate("a longer name", 6), "a lon…");
         assert_eq!(truncate("日本語です", 6), "日本…");
         assert_eq!(truncate("abc", 0), "");
+    }
+
+    #[test]
+    fn truncate_start_keeps_the_end() {
+        assert_eq!(truncate_start("abcdef", 6), "abcdef");
+        assert_eq!(truncate_start("abcdef", 4), "…def");
+        assert_eq!(truncate_start("abcdef", 0), "");
     }
 }

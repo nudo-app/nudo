@@ -217,7 +217,8 @@ pub(super) fn release(
         return match link? {
             LinkTo::Task(id) => app.follow_link(id),
             LinkTo::Url(url) => {
-                if modifiers.is_empty() {
+                // A file link is no hyperlink of the terminal's, so nothing else opens it.
+                if modifiers.is_empty() || url.names_file() {
                     app.open_link(url);
                 }
                 None
