@@ -12,7 +12,8 @@ part 'highlights_provider.g.dart';
 const highlightTime = Duration(seconds: 5);
 
 /// The tasks changed elsewhere that stand out in the lists. What this device changes is not
-/// among them: the client drops the events of its own session.
+/// among them: the client drops the events of its own session, and what it wrote while not
+/// connected is noted with [noteOwn], as the events sent again name no session.
 ///
 /// The live stream [queue]s what the server announces and the snapshot tells when it is
 /// [loaded]; only then does a task stand out, for [highlightTime] from the last load that
@@ -35,6 +36,12 @@ class Highlights extends _$Highlights {
     });
     return const {};
   }
+
+  /// See [LiveChanges.noteOwn].
+  void noteOwn(TaskId id) => _changes.noteOwn(id);
+
+  /// See [LiveChanges.forgetOwn].
+  void forgetOwn() => _changes.forgetOwn();
 
   /// A change that the load of generation [shownBy] of the snapshot is the first sure to
   /// show.

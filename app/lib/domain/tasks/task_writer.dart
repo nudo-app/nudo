@@ -1,5 +1,7 @@
-import 'package:nudo/domain/providers/view_settings_provider.dart';
+import 'package:nudo/domain/providers/highlights_provider.dart';
+import 'package:nudo/domain/providers/live_sync.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
+import 'package:nudo/domain/providers/view_settings_provider.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
 import 'package:nudo/domain/tasks/undo.dart';
@@ -297,6 +299,11 @@ class TaskWriter extends _$TaskWriter {
     await ref.read(viewSettingsControllerProvider.notifier).unfold(parent);
   }
 
+  /// Whether the live stream is open. Asking does not open it.
+  bool _isListening() =>
+      ref.read(connectionStateProvider.exists) &&
+      ref.read(connectionStateProvider) == ServerLink.online;
+
   /// Runs [request] for the task [id]: marks it pending, and reloads when the request
   /// succeeds (or fails with `not_found` or `notes_changed`). The writes use this.
   Future<T> _write<T>(TaskId id, Future<T> Function(NudoApi api) request) =>
@@ -313,6 +320,14 @@ class TaskWriter extends _$TaskWriter {
   }) async {
     final pending = ref.read(pendingWritesProvider.notifier);
     ids.forEach(pending.begin);
+    // A write made or ended with nothing listening comes back, when the stream resumes, as
+    // an event that does not say whose it is.
+    final wasListening = _isListening();
+    void noteOwn() {
+      if (wasListening && _isListening()) return;
+      ids.forEach(ref.read(highlightsProvider.notifier).noteOwn);
+    }
+
     final T result;
     var answered = false;
     try {
@@ -323,12 +338,14 @@ class TaskWriter extends _$TaskWriter {
       if (code == ErrorCode.notFound ||
           code == ErrorCode.notesChanged ||
           (changed?.call() ?? false)) {
+        if (changed?.call() ?? false) noteOwn();
         await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
       }
       rethrow;
     } finally {
       if (!answered || !pendingOnReload) ids.forEach(pending.end);
     }
+    noteOwn();
     try {
       await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
     } finally {

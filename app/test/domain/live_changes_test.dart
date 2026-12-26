@@ -33,4 +33,30 @@ void main() {
     expect(changes.takeShown(2), hasLength(1));
     expect(changes.takeShown(3), hasLength(1));
   });
+
+  test('one sent again of a write of this device is dropped, once per write', () {
+    const sent = LiveTaskChanged(
+      id: TaskId('a'),
+      projectId: ProjectId('p1'),
+      kind: ChangeKind.updated,
+      replayed: true,
+    );
+    final changes = LiveChanges()
+      ..noteOwn(const TaskId('a'))
+      ..noteOwn(const TaskId('a'))
+      // One that names its session is someone else's.
+      ..queue(_change('a'), shownBy: 2)
+      ..queue(sent, shownBy: 3)
+      ..queue(sent, shownBy: 4);
+    expect(changes.takeShown(4), hasLength(1));
+
+    changes.queue(sent, shownBy: 5);
+    expect(changes.takeShown(5), hasLength(1));
+
+    changes
+      ..noteOwn(const TaskId('a'))
+      ..forgetOwn()
+      ..queue(sent, shownBy: 6);
+    expect(changes.takeShown(6), hasLength(1));
+  });
 }

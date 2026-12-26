@@ -51,6 +51,9 @@ class NudoClient {
 
   int? _apiVersion;
 
+  /// Of this server: it goes away with the client.
+  final _eventCursor = EventCursor();
+
   /// `GET /health`, keeping the level it says for [requireApiVersion]: the server may have
   /// been updated since it was last asked.
   Future<Health> health() async {
@@ -78,9 +81,15 @@ class NudoClient {
   }
 
   /// The live events of the server, reconnecting by itself (see [followEvents]). Cancel the
-  /// subscription to close the connection.
+  /// subscription to close the connection; the next one resumes where this one got to.
   Stream<LiveEvent> events({EventsPolicy policy = const EventsPolicy(), Random? random}) =>
-      followEvents(dio, ownSession: settings.sessionId, policy: policy, random: random);
+      followEvents(
+        dio,
+        ownSession: settings.sessionId,
+        cursor: _eventCursor,
+        policy: policy,
+        random: random,
+      );
 }
 
 /// Retrofit rethrows what it fails to decode as it is (a `TypeError` or a

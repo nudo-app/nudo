@@ -25,13 +25,19 @@ DateTime completedCut(DateTime now) => DateTime(now.year, now.month, now.day - 1
 class TasksSnapshot extends _$TasksSnapshot {
   var _started = 0;
   var _loaded = 0;
+  var _needed = 0;
 
   /// The number of the last load started. A change announced now is sure to be shown only
   /// by a later one.
   int get startedGeneration => _started;
 
-  /// The number of the load whose data are in the state.
-  int get loadedGeneration => _loaded;
+  /// Takes note of a change announced now, and returns the number of the first load sure to
+  /// show it.
+  int noteChange() => _needed = _started + 1;
+
+  /// Whether what is shown misses something known: a change noted that no load has brought,
+  /// or a load that has not come in, because it failed or is on its way.
+  bool get isStale => _loaded < _needed || _loaded < _started;
 
   @override
   Future<TasksData> build() {

@@ -50,7 +50,7 @@ final class TasksSnapshotProvider extends $AsyncNotifierProvider<TasksSnapshot, 
   TasksSnapshot create() => TasksSnapshot();
 }
 
-String _$tasksSnapshotHash() => r'8367fc7ce2b56139b1edf58dd40ead80cb27dc92';
+String _$tasksSnapshotHash() => r'f46e70f5b5c9fdf7c1ee6a94dfe3ec0847a9a2a9';
 
 /// The one snapshot of the server that every view reads (ADR 0026): a full reload, the same
 /// as the TUI's, and no optimistic updates. Writes call [reloadTasks] after the server

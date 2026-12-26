@@ -11,6 +11,9 @@ part of 'nudo_client_provider.dart';
 /// The client of the server this device is paired with. Only read while paired: it goes
 /// away with the pairing, and a 401 that says the session is gone sends the app back to
 /// pairing.
+///
+/// Kept alive, and rebuilt only when the pairing changes, as it remembers where the live
+/// stream got to while the app is in the background.
 
 @ProviderFor(nudoClient)
 final nudoClientProvider = NudoClientProvider._();
@@ -18,19 +21,25 @@ final nudoClientProvider = NudoClientProvider._();
 /// The client of the server this device is paired with. Only read while paired: it goes
 /// away with the pairing, and a 401 that says the session is gone sends the app back to
 /// pairing.
+///
+/// Kept alive, and rebuilt only when the pairing changes, as it remembers where the live
+/// stream got to while the app is in the background.
 
 final class NudoClientProvider extends $FunctionalProvider<NudoClient, NudoClient, NudoClient>
     with $Provider<NudoClient> {
   /// The client of the server this device is paired with. Only read while paired: it goes
   /// away with the pairing, and a 401 that says the session is gone sends the app back to
   /// pairing.
+  ///
+  /// Kept alive, and rebuilt only when the pairing changes, as it remembers where the live
+  /// stream got to while the app is in the background.
   NudoClientProvider._()
     : super(
         from: null,
         argument: null,
         retry: null,
         name: r'nudoClientProvider',
-        isAutoDispose: true,
+        isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
@@ -54,4 +63,4 @@ final class NudoClientProvider extends $FunctionalProvider<NudoClient, NudoClien
   }
 }
 
-String _$nudoClientHash() => r'92499b736357ef9b94ee68ff4d8c15ca1847a1be';
+String _$nudoClientHash() => r'a9f97b82b9329645ca21bdb6cae198ffa446be45';
