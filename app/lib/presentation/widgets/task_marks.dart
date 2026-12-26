@@ -19,7 +19,12 @@ class TaskMarks extends ConsumerWidget {
     final project = ref.watch(
       tasksSnapshotProvider.select((snapshot) => snapshot.value?.project(task.projectId)),
     );
-    final marks = <Widget>[?_stage(context, project), ?_questions(context), ?_waiting(context)];
+    final marks = <Widget>[
+      ?_stage(context, project),
+      ?_questions(context),
+      ?_waiting(context),
+      ?_links(context),
+    ];
     if (marks.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 4),
@@ -53,6 +58,15 @@ class TaskMarks extends ConsumerWidget {
       icon: Icons.pause,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
       semanticLabel: context.t.tasks.waitingMark,
+    );
+  }
+
+  Widget? _links(BuildContext context) {
+    if (task.links.isEmpty) return null;
+    return TaskMark(
+      icon: Icons.link,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      semanticLabel: context.t.tasks.linksMark,
     );
   }
 }

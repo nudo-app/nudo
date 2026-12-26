@@ -409,6 +409,12 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get unfoldSubtasks => 'Desplegar subtareas';
 	@override String shortId({required Object id}) => 'ID ${id}';
 	@override String get idCopied => 'Copiado';
+	@override String subtaskOf({required Object title}) => 'Subtarea de ${title}';
+	@override String get links => 'Enlaces';
+	@override String get linksMark => 'Tiene enlaces';
+	@override String issueLink({required Object id}) => 'Incidencia #${id}';
+	@override String pullRequestLink({required Object id}) => 'PR #${id}';
+	@override late final _Translations$tasks$linkState$es linkState = _Translations$tasks$linkState$es._(_root);
 }
 
 // Path: users
@@ -525,6 +531,19 @@ class _Translations$tasks$handover$es extends Translations$tasks$handover$en {
 	@override String get needsInput => 'Necesita respuesta otra vez: tiene preguntas abiertas';
 	@override String get completed => 'Una tarea completada no se puede abrir a los agentes';
 	@override String inStage({required Object stage}) => 'Su etapa es «${stage}»: solo se puede alternar una tarea sin etapa o en una etapa «necesita respuesta», «abierta» o «lista»';
+}
+
+// Path: tasks.linkState
+class _Translations$tasks$linkState$es extends Translations$tasks$linkState$en {
+	_Translations$tasks$linkState$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get open => 'abierto';
+	@override String get closed => 'cerrado';
+	@override String get merged => 'fusionado';
+	@override String get deleted => 'eliminado';
 }
 
 // Path: views.search
@@ -830,6 +849,15 @@ extension on TranslationsEs {
 			'tasks.unfoldSubtasks' => 'Desplegar subtareas',
 			'tasks.shortId' => ({required Object id}) => 'ID ${id}',
 			'tasks.idCopied' => 'Copiado',
+			'tasks.subtaskOf' => ({required Object title}) => 'Subtarea de ${title}',
+			'tasks.links' => 'Enlaces',
+			'tasks.linksMark' => 'Tiene enlaces',
+			'tasks.issueLink' => ({required Object id}) => 'Incidencia #${id}',
+			'tasks.pullRequestLink' => ({required Object id}) => 'PR #${id}',
+			'tasks.linkState.open' => 'abierto',
+			'tasks.linkState.closed' => 'cerrado',
+			'tasks.linkState.merged' => 'fusionado',
+			'tasks.linkState.deleted' => 'eliminado',
 			'users.invite' => 'Invitar a alguien',
 			'users.title' => 'Invitar a alguien',
 			'users.nameLabel' => 'Nombre',

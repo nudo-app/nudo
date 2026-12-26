@@ -417,7 +417,7 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
             style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 4),
-          MarkdownText(widget.task.notesMd, key: const Key('notes-server')),
+          MarkdownText(widget.task.notesMd, key: const Key('notes-server'), task: widget.task.id),
         ],
       ],
     );
@@ -451,6 +451,6 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
         ),
       );
     }
-    return MarkdownText(notes, key: const Key('notes-rendered'));
+    return MarkdownText(notes, key: const Key('notes-rendered'), task: widget.task.id);
   }
 }

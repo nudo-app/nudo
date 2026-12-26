@@ -14,8 +14,10 @@ import 'package:nudo/presentation/features/tasks/detail/comments_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/delete_action.dart';
 import 'package:nudo/presentation/features/tasks/detail/dependencies_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/labels_section.dart';
+import 'package:nudo/presentation/features/tasks/detail/links_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_drafts.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_section.dart';
+import 'package:nudo/presentation/features/tasks/detail/parent_line.dart';
 import 'package:nudo/presentation/features/tasks/detail/stage_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/subtasks_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
@@ -132,6 +134,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         slivers: [
           SliverList.list(
             children: [
+              ParentLine(task: value),
               TitleField(task: value, deleting: _deleting),
               LabelsSection(task: value),
               StageSection(task: value),
@@ -146,6 +149,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
               // below it be dropped while they are far out of sight.
               const SizedBox.shrink(),
               DependenciesSection(task: value),
+              LinksSection(task: value),
               CommentsSection(task: value),
               _ShortId(value.shortId),
             ],

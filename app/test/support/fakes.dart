@@ -244,3 +244,23 @@ Comment aComment(
   replyTo: replyTo == null ? null : CommentId(replyTo),
   withdrawnAt: withdrawnAt,
 );
+
+/// A link of a task, to the issue #[remote] unless said otherwise.
+TaskLink aLink(
+  String id, {
+  LinkKind kind = LinkKind.issue,
+  String remote = '251',
+  String name = '',
+  String title = '',
+  LinkState state = LinkState.open,
+}) => TaskLink(
+  id: LinkId(id),
+  shortId: id,
+  source: 'github',
+  kind: kind,
+  remoteId: remote,
+  url: 'https://example.com/$id',
+  title: title,
+  state: state,
+  name: name,
+);

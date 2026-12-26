@@ -115,5 +115,16 @@
   "foldSubtasks": "Fold subtasks",
   "unfoldSubtasks": "Unfold subtasks",
   "shortId": "ID {id}",
-  "idCopied": "Copied"
+  "idCopied": "Copied",
+  "subtaskOf": "Subtask of {title}",
+  "links": "Links",
+  "linksMark": "Has links",
+  "issueLink": "Issue #{id}",
+  "pullRequestLink": "PR #{id}",
+  "linkState": {
+    "open": "open",
+    "closed": "closed",
+    "merged": "merged",
+    "deleted": "deleted"
+  }
 }

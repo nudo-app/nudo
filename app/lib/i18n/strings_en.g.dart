@@ -921,6 +921,23 @@ class Translations$tasks$en {
 
 	/// en: 'Copied'
 	String get idCopied => 'Copied';
+
+	/// en: 'Subtask of {title}'
+	String subtaskOf({required Object title}) => 'Subtask of ${title}';
+
+	/// en: 'Links'
+	String get links => 'Links';
+
+	/// en: 'Has links'
+	String get linksMark => 'Has links';
+
+	/// en: 'Issue #{id}'
+	String issueLink({required Object id}) => 'Issue #${id}';
+
+	/// en: 'PR #{id}'
+	String pullRequestLink({required Object id}) => 'PR #${id}';
+
+	late final Translations$tasks$linkState$en linkState = Translations$tasks$linkState$en.internal(_root);
 }
 
 // Path: users
@@ -1178,6 +1195,27 @@ class Translations$tasks$handover$en {
 
 	/// en: 'Its stage is “{stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled'
 	String inStage({required Object stage}) => 'Its stage is “${stage}”: only a task with no stage, one in needs-input, an open one or a ready one can be toggled';
+}
+
+// Path: tasks.linkState
+class Translations$tasks$linkState$en {
+	Translations$tasks$linkState$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'open'
+	String get open => 'open';
+
+	/// en: 'closed'
+	String get closed => 'closed';
+
+	/// en: 'merged'
+	String get merged => 'merged';
+
+	/// en: 'deleted'
+	String get deleted => 'deleted';
 }
 
 // Path: views.search
@@ -1495,6 +1533,15 @@ extension on Translations {
 			'tasks.unfoldSubtasks' => 'Unfold subtasks',
 			'tasks.shortId' => ({required Object id}) => 'ID ${id}',
 			'tasks.idCopied' => 'Copied',
+			'tasks.subtaskOf' => ({required Object title}) => 'Subtask of ${title}',
+			'tasks.links' => 'Links',
+			'tasks.linksMark' => 'Has links',
+			'tasks.issueLink' => ({required Object id}) => 'Issue #${id}',
+			'tasks.pullRequestLink' => ({required Object id}) => 'PR #${id}',
+			'tasks.linkState.open' => 'open',
+			'tasks.linkState.closed' => 'closed',
+			'tasks.linkState.merged' => 'merged',
+			'tasks.linkState.deleted' => 'deleted',
 			'users.invite' => 'Invite someone',
 			'users.title' => 'Invite someone',
 			'users.nameLabel' => 'Name',
