@@ -146,6 +146,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         ? matchingByName(data?.projects ?? const <ProjectSummary>[], query, nameOf)
         : const <ProjectSummary>[];
     final (:open, :completed) = searchResults(hits, data?.tasks ?? const []);
+    // To name the parent of a result, loaded or found. The loaded one wins.
+    final byId = {
+      for (final task in [...open, ...completed, ...?data?.tasks]) task.id: task,
+    };
+    Widget tile(Task task) =>
+        _tile(task, global ? data : null, nameOf, parent: byId[task.parentId]);
 
     if (projects.isEmpty && open.isEmpty && completed.isEmpty) {
       return Center(
@@ -170,7 +176,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             title: Text(nameOf(project)),
             onTap: () => unawaited(context.router.push(ProjectRoute(projectId: project.id.value))),
           ),
-        for (final task in open) _tile(task, global ? data : null, nameOf),
+        for (final task in open) tile(task),
         if (completed.isNotEmpty) ...[
           InkWell(
             key: const Key('search-completed'),
@@ -198,20 +204,21 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             ),
           ),
           if (_completedOpen)
-            for (final task in completed) _tile(task, global ? data : null, nameOf),
+            for (final task in completed) tile(task),
         ],
       ],
     );
   }
 
-  /// The row of a task found, which names its project when [data] is given.
-  Widget _tile(Task task, TasksData? data, String Function(ProjectSummary) nameOf) {
+  /// The row of a task found, which names its project when [data] is given, and its
+  /// [parent]: the results are a flat list, where no parent is drawn over its subtasks.
+  Widget _tile(Task task, TasksData? data, String Function(ProjectSummary) nameOf, {Task? parent}) {
     final project = data?.project(task.projectId);
     return Padding(
       key: ValueKey(task.id.value),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       child: TaskTree(
-        row: TaskRow(task),
+        row: TaskRow(task, const [], parent),
         keyPrefix: 'result', // i18n-ignore: part of a widget key
         meta: project == null ? null : nameOf(project),
         metaColor: Theme.of(context).colorScheme.onSurfaceVariant,

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nudo/domain/label_filter.dart';
 import 'package:nudo/domain/task_tree.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/view_settings.dart';
@@ -108,6 +109,61 @@ void main() {
 
       expect(subtaskIds(row(CompletedFilter.todayAndYesterday)), ['child']);
       expect(subtaskIds(row(CompletedFilter.none)), isEmpty);
+    });
+  });
+
+  group('the parent a row names', () {
+    Map<String, String?> parents(List<TaskSection> sections) => {
+      for (final s in sections)
+        for (final r in s.rows) r.task.id.value: r.parent?.id.value,
+    };
+
+    test('a subtask whose parent is not in the view names it', () {
+      final tasks = data([
+        aTask('root'),
+        aTask('due', parent: 'root', due: today),
+        aTask('later', parent: 'root', due: tomorrow),
+        aTask('plain', due: today),
+      ]);
+
+      expect(parents(todayView(tasks, today)), {'due': 'root', 'plain': null});
+    });
+
+    test('a subtask drawn under its parent has no row of its own', () {
+      final row = allView(
+        data([aTask('root'), aTask('a', parent: 'root')]),
+        today,
+      ).single.rows.single;
+
+      expect(row.parent, isNull);
+      expect(subtaskIds(row), ['a']);
+    });
+
+    test('a parent that is not loaded is not named', () {
+      final tasks = data([aTask('a', parent: 'gone', due: today)]);
+
+      expect(parents(todayView(tasks, today)), {'a': null});
+    });
+
+    test('a parent the view leaves out is named in every view', () {
+      const bug = LabelFilter([(name: 'bug', color: '1f6feb')]);
+      final root = aTask('root', due: today);
+      final child = aTask('a', parent: 'root', due: tomorrow, labels: [aLabel('bug')]);
+      final tasks = data([root, child]);
+      final project = ProjectId('p1');
+
+      expect(parents(upcomingView(tasks, today)), {'a': 'root'});
+      expect(parents(allView(tasks, today, labels: bug)), {'a': 'root'});
+      expect(parents(projectView(tasks, project, today, labels: bug)), {'a': 'root'});
+    });
+
+    test('a completed parent the view hides is named', () {
+      final tasks = data([
+        aTask('root', completedAt: DateTime(2026, 11, 28, 9).toUtc()),
+        aTask('a', parent: 'root'),
+      ]);
+
+      expect(parents(allView(tasks, today, completed: CompletedFilter.none)), {'a': 'root'});
     });
   });
 

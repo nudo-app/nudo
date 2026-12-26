@@ -146,6 +146,7 @@ List<TaskSection> todayView(
   completed,
   labels,
   (task) => task.dueDate != null && task.dueDate!.compareTo(today) <= 0,
+  loaded: data.tasks,
 );
 
 /// A project: its open tasks by date (Overdue, Today, Upcoming, No date), then the completed
@@ -164,6 +165,7 @@ List<TaskSection> projectView(
   completed,
   labels,
   (_) => true,
+  loaded: data.tasks,
 );
 
 /// Every task of every project, split like a project.
@@ -173,7 +175,7 @@ List<TaskSection> allView(
   CompletedFilter completed = CompletedFilter.todayAndYesterday,
   List<Task> older = const [],
   LabelFilter labels = const LabelFilter(),
-}) => _kindSections(data.tasks, older, today, completed, labels, (_) => true);
+}) => _kindSections(data.tasks, older, today, completed, labels, (_) => true, loaded: data.tasks);
 
 /// Upcoming: the open tasks of every project due after today, one section per day. It has no
 /// completed sections; [completed] says which of them are drawn under a row.
@@ -193,6 +195,7 @@ List<TaskSection> upcomingView(
     return DaySection(due);
   },
   (keys) => keys.whereType<DaySection>().toList()..sort((a, b) => a.day.compareTo(b.day)),
+  loaded: data.tasks,
 );
 
 /// The counters of Today: every open task due today or before, subtasks included (like the
@@ -227,15 +230,22 @@ List<TaskSection> _kindSections(
   LocalDate today,
   CompletedFilter completed,
   LabelFilter labels,
-  bool Function(Task open) includeOpen,
-) {
+  bool Function(Task open) includeOpen, {
+  required List<Task> loaded,
+}) {
   final shown = shownTasks(tasks, older, today, completed, labels);
-  return _sections(shown, today, (task) {
-    final kind = task.completedAt == null
-        ? (includeOpen(task) ? _openKind(task, today) : null)
-        : _completedKind(task, today, completed);
-    return kind == null ? null : KindSection(kind);
-  }, (_) => SectionKind.values.map(KindSection.new));
+  return _sections(
+    shown,
+    today,
+    (task) {
+      final kind = task.completedAt == null
+          ? (includeOpen(task) ? _openKind(task, today) : null)
+          : _completedKind(task, today, completed);
+      return kind == null ? null : KindSection(kind);
+    },
+    (_) => SectionKind.values.map(KindSection.new),
+    loaded: loaded,
+  );
 }
 
 /// What a view with completed tasks works with: [tasks] and [older], what [labels] lets
@@ -259,13 +269,16 @@ List<Task> shownTasks(
 /// A task has a row of its own when it fits the view and none of its loaded ancestors does.
 /// Under a row goes its whole loaded subtree, whether its tasks fit or not.
 /// [keyOf] says the section a task fits in, if any, and [inOrder] the order of the sections,
-/// given those that have rows.
+/// given those that have rows. A row names its parent if it is in [loaded], every task of
+/// [TasksData], shown here or not.
 List<TaskSection> _sections(
   Iterable<Task> tasks,
   LocalDate today,
   SectionKey? Function(Task task) keyOf,
-  Iterable<SectionKey> Function(Iterable<SectionKey> present) inOrder,
-) {
+  Iterable<SectionKey> Function(Iterable<SectionKey> present) inOrder, {
+  required List<Task> loaded,
+}) {
+  final parents = {for (final task in loaded) task.id: task};
   final all = tasks.toList();
   final byId = {for (final task in all) task.id: task};
   final children = childrenByParent(all);
@@ -291,7 +304,8 @@ List<TaskSection> _sections(
     for (final key in inOrder(buckets.keys))
       if (buckets[key] case final bucket?)
         TaskSection(key, [
-          for (final (_, task) in bucket..sort(_orderOf(key))) taskRow(task, children, today),
+          for (final (_, task) in bucket..sort(_orderOf(key)))
+            taskRow(task, children, today, parent: parents[task.parentId]),
         ]),
   ];
 }
