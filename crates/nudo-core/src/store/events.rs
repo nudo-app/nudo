@@ -606,7 +606,9 @@ mod tests {
     #[test]
     fn a_change_of_access_counts_for_its_user_from_before_it() {
         let mut store = Store::open_in_memory().unwrap();
-        let (user, other) = (Uuid::now_v7(), Uuid::now_v7());
+        let user = store.ensure_admin().unwrap();
+        // Never written, only asked about.
+        let other = Uuid::now_v7();
         let seq = store.log_events(&[deleted()]).unwrap()[0].unwrap().seq;
         store.log_access_changes(&[user, user], seq).unwrap();
         assert!(store.access_changed_since(user, seq - 1).unwrap());
@@ -617,7 +619,7 @@ mod tests {
     #[test]
     fn a_change_of_access_is_pruned_with_its_event() {
         let mut store = Store::open_in_memory().unwrap();
-        let user = Uuid::now_v7();
+        let user = store.ensure_admin().unwrap();
         let now = Utc::now().timestamp_millis();
         let day = 24 * 60 * 60 * 1000;
         let old = store.log_events_at(&[deleted()], now - 8 * day).unwrap()[0].unwrap();
@@ -629,7 +631,7 @@ mod tests {
     #[test]
     fn a_write_that_fails_records_no_change_of_access() {
         let mut store = Store::open_in_memory().unwrap();
-        let user = Uuid::now_v7();
+        let user = store.ensure_admin().unwrap();
         let result: Result<()> = store.immediate(|store| {
             let seq = store.log_events(&[deleted()])?[0].unwrap().seq;
             store.log_access_changes(&[user], seq)?;
