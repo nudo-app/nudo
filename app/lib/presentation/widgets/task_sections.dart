@@ -1,8 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/providers/label_filter_provider.dart';
 import 'package:nudo/domain/task_tree.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/tasks/labels/label_filter_pills.dart';
 import 'package:nudo/presentation/l10n/dates.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
@@ -36,9 +39,9 @@ class OlderTasksFooter {
   bool get needed => left > 0 || error != null;
 }
 
-/// A list of tasks in collapsible sections, under a title and the date. The collapsed state
-/// lives only here: the completed sections start collapsed.
-class TaskSections extends StatefulWidget {
+/// A list of tasks in collapsible sections, under a title, the date and the pills of the
+/// label filter. The collapsed state lives only here: the completed sections start collapsed.
+class TaskSections extends ConsumerStatefulWidget {
   const TaskSections({
     super.key,
     required this.title,
@@ -57,7 +60,7 @@ class TaskSections extends StatefulWidget {
   final TasksData data;
   final LocalDate today;
 
-  /// The text when there is nothing to show.
+  /// The text when there is nothing to show and no label filter.
   final String empty;
 
   /// Whether each row names its project.
@@ -67,10 +70,10 @@ class TaskSections extends StatefulWidget {
   final OlderTasksFooter? older;
 
   @override
-  State<TaskSections> createState() => _TaskSectionsState();
+  ConsumerState<TaskSections> createState() => _TaskSectionsState();
 }
 
-class _TaskSectionsState extends State<TaskSections> {
+class _TaskSectionsState extends ConsumerState<TaskSections> {
   final _toggled = <SectionKey, bool>{};
 
   bool _isOpen(SectionKey key) => _toggled[key] ?? !key.completed;
@@ -80,11 +83,18 @@ class _TaskSectionsState extends State<TaskSections> {
     final theme = Theme.of(context);
     final locale = Localizations.localeOf(context).toString();
     final older = widget.older;
+    final filtered = !ref.watch(labelFilterControllerProvider).isEmpty;
     const olderKey = KindSection(SectionKind.completedOlder);
+    // With a filter and no match at all there is no section to hold the older footer: it goes
+    // under the text that says so.
+    final noMatches = filtered && widget.sections.isEmpty;
     final sections = [
       ...widget.sections,
       // The last section, so it goes at the end when it has no rows yet.
-      if (older != null && older.needed && widget.sections.every((s) => s.key != olderKey))
+      if (!noMatches &&
+          older != null &&
+          older.needed &&
+          widget.sections.every((s) => s.key != olderKey))
         const TaskSection(olderKey, []),
     ];
     return ListView(
@@ -109,15 +119,17 @@ class _TaskSectionsState extends State<TaskSections> {
             ],
           ),
         ),
+        const LabelFilterPills(),
         if (sections.isEmpty && !(older?.firstLoad ?? false))
           Padding(
             padding: const EdgeInsets.all(32),
             child: Text(
-              widget.empty,
+              filtered ? context.t.views.emptyLabels : widget.empty,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
+        if (noMatches && older != null && older.needed) _OlderFooter(older),
         for (final section in sections) ...[
           _SectionHeader(
             section: section.key,

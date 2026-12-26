@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/view_settings.dart';
+import 'package:nudo/presentation/features/search/search_button.dart';
+import 'package:nudo/presentation/features/search/search_page.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
@@ -169,6 +171,167 @@ void main() {
     await $(const Key('section-day-2026-11-29')).tap();
     expect($('Soon').exists, isFalse);
     expect($('That week'), findsOneWidget);
+  });
+
+  patrolWidgetTest('the View sheet filters by labels, and each pill takes its own out', ($) async {
+    final harness = AppHarness(
+      tasks: [
+        aTask('a', title: 'Both', due: today, labels: [aLabel('bug'), aLabel('ui')]),
+        aTask('b', title: 'Only bug', due: today, labels: [aLabel('bug')]),
+        aTask('c', title: 'Unlabelled', due: today),
+      ],
+    );
+    await harness.pump($);
+
+    await $(const Key('view-options')).tap();
+    await $(const Key('filter-bug')).tap();
+    await $(const Key('filter-ui')).tap();
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+
+    expect($('Both'), findsOneWidget);
+    expect($('Only bug').exists, isFalse);
+    expect($('Unlabelled').exists, isFalse);
+    expect($(const Key('pill-bug')), findsOneWidget);
+
+    await $(const Key('pill-ui')).$(Icons.close).tap();
+
+    expect($(const Key('pill-ui')).exists, isFalse);
+    expect($('Only bug'), findsOneWidget);
+    expect($('Unlabelled').exists, isFalse);
+
+    await $(const Key('pill-bug')).$(Icons.close).tap();
+
+    expect($(InputChip).exists, isFalse);
+    expect($('Unlabelled'), findsOneWidget);
+  });
+
+  patrolWidgetTest('the filter holds on every view, with its own text when nothing matches', (
+    $,
+  ) async {
+    final harness = AppHarness(
+      projects: [
+        aProject('inbox', kind: ProjectKind.inbox),
+        aProject('p1'),
+      ],
+      lastView: const UpcomingView(),
+      tasks: [
+        aTask(
+          'a',
+          title: 'Tomorrow bug',
+          due: const LocalDate(2026, 11, 29),
+          labels: [aLabel('bug')],
+        ),
+        aTask(
+          'b',
+          project: 'inbox',
+          title: 'Inbox chore',
+          labels: [aLabel('chore', project: 'inbox')],
+        ),
+      ],
+    );
+    await harness.pump($);
+
+    await $(const Key('view-options')).tap();
+    expect($('Completed tasks').exists, isFalse, reason: 'Upcoming has no completed sections');
+    await $(const Key('filter-chore')).tap();
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+
+    expect($('No tasks with these labels'), findsOneWidget);
+    expect($('Tomorrow bug').exists, isFalse);
+
+    await $(BackButton).tap();
+    await $('All').tap();
+
+    expect($(const Key('pill-chore')), findsOneWidget);
+    expect($('Inbox chore'), findsOneWidget);
+    expect($('Tomorrow bug').exists, isFalse);
+  });
+
+  patrolWidgetTest('a project offers its labels and the chosen ones', ($) async {
+    final harness = AppHarness(
+      projects: [
+        aProject('inbox', kind: ProjectKind.inbox),
+        aProject('p1'),
+      ],
+      lastView: ProjectView(ProjectId('p1')),
+      tasks: [
+        aTask('a', labels: [aLabel('bug')]),
+        aTask(
+          'b',
+          project: 'inbox',
+          labels: [aLabel('chore', project: 'inbox')],
+        ),
+      ],
+    );
+    await harness.pump($);
+
+    await $(const Key('view-options')).tap();
+
+    expect($(const Key('filter-bug')), findsOneWidget);
+    expect($(const Key('filter-chore')).exists, isFalse);
+
+    // Chosen elsewhere, a label of another project is offered too, so it can be unchecked.
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+    await $(BackButton).tap();
+    await $('All').tap();
+    await $(const Key('view-options')).tap();
+    await $(const Key('filter-chore')).tap();
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+    await $(BackButton).tap();
+    await $('Project p1').tap();
+    await $(const Key('view-options')).tap();
+
+    expect($(const Key('filter-bug')), findsOneWidget);
+    await $(const Key('filter-chore')).tap();
+    expect($(const Key('pill-chore')).exists, isFalse);
+  });
+
+  patrolWidgetTest('with no match, the older ones can still be loaded', ($) async {
+    final harness = AppHarness();
+    harness.storage.settings = const ViewSettings(completed: CompletedFilter.all);
+    final undated = aTask('x', labels: [aLabel('bug')]);
+    final plain = aTask('a', title: 'Old one', completedAt: DateTime.utc(2026, 11, 20));
+    final match = aTask(
+      'b',
+      title: 'Older bug',
+      completedAt: DateTime.utc(2026, 11, 10),
+      labels: [aLabel('bug')],
+    );
+    when(() => harness.api.tasks(any())).thenAnswer((invocation) async {
+      final filter = invocation.positionalArguments.single as TaskFilter;
+      final limit = filter.limit;
+      if (limit == null) return [undated];
+      return limit == 100 ? [plain] : [plain, match];
+    });
+    when(() => harness.api.countTasks(any()))
+        .thenAnswer((_) async => const TaskCount(total: 2, byProject: {}));
+    await harness.pump($);
+
+    await $(const Key('view-options')).tap();
+    await $(const Key('filter-bug')).tap();
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+
+    expect($('No tasks with these labels'), findsOneWidget);
+    expect($(const Key('section-completedOlder')).exists, isFalse);
+
+    await $(const Key('load-more')).tap();
+
+    expect($('No tasks with these labels').exists, isFalse);
+    await $(const Key('section-completedOlder')).tap();
+    expect($('Older bug'), findsOneWidget);
+  });
+
+  patrolWidgetTest('Upcoming has the magnifying glass', ($) async {
+    await AppHarness(lastView: const UpcomingView()).pump($);
+
+    await $(SearchButton).tap();
+
+    expect($(SearchPage), findsOneWidget);
   });
 
   patrolWidgetTest('an empty Upcoming says so', ($) async {

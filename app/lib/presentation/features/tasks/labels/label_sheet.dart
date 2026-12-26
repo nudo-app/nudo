@@ -192,7 +192,7 @@ class _LabelSheetState extends ConsumerState<LabelSheet> {
                 onTap: _busy ? null : () => _create(typed),
               ),
             for (final row in shown)
-              _ToggleChip(
+              LabelToggleChip(
                 key: Key('label-${row.name}'),
                 name: row.name,
                 color: row.color,
@@ -206,10 +206,10 @@ class _LabelSheetState extends ConsumerState<LabelSheet> {
   }
 }
 
-/// A label of the sheet that a tap checks or unchecks: filled with its colour and with a
-/// check when the task has it, only outlined in its colour when it does not.
-class _ToggleChip extends StatelessWidget {
-  const _ToggleChip({
+/// A label of a sheet that a tap checks or unchecks: filled with its colour and with a
+/// check when [checked], only outlined in its colour when not.
+class LabelToggleChip extends StatelessWidget {
+  const LabelToggleChip({
     super.key,
     required this.name,
     required this.color,

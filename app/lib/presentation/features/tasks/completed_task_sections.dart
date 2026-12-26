@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/label_filter.dart';
+import 'package:nudo/domain/providers/label_filter_provider.dart';
 import 'package:nudo/domain/providers/view_settings_provider.dart';
 import 'package:nudo/domain/tasks/older_completed_provider.dart';
 import 'package:nudo/domain/tasks_data.dart';
@@ -27,7 +29,8 @@ class CompletedTaskSections extends ConsumerWidget {
   final ProjectId? project;
   final String title;
   final String? subtitle;
-  final List<TaskSection> Function(CompletedFilter completed, List<Task> older) sections;
+  final List<TaskSection> Function(CompletedFilter completed, List<Task> older, LabelFilter labels)
+  sections;
   final TasksData data;
   final LocalDate today;
   final String empty;
@@ -45,7 +48,11 @@ class CompletedTaskSections extends ConsumerWidget {
     return TaskSections(
       title: title,
       subtitle: subtitle,
-      sections: sections(completed, older?.value?.tasks ?? const []),
+      sections: sections(
+        completed,
+        older?.value?.tasks ?? const [],
+        ref.watch(labelFilterControllerProvider),
+      ),
       data: data,
       today: today,
       empty: empty,

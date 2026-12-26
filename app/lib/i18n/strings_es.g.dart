@@ -338,6 +338,10 @@ class _Translations$views$es extends Translations$views$en {
 	@override String get completedAll => 'Todas';
 	@override String get completedNone => 'Ninguna';
 	@override String loadMore({required Object n}) => 'Cargar más (restantes: ${n})';
+	@override String get labelsHeading => 'Etiquetas';
+	@override String get noLabels => 'No hay etiquetas';
+	@override String get emptyLabels => 'No hay tareas con estas etiquetas';
+	@override String removeLabel({required Object name}) => 'Dejar de filtrar por ${name}';
 	@override late final _Translations$views$search$es search = _Translations$views$search$es._(_root);
 }
 
@@ -647,6 +651,10 @@ extension on TranslationsEs {
 			'views.completedAll' => 'Todas',
 			'views.completedNone' => 'Ninguna',
 			'views.loadMore' => ({required Object n}) => 'Cargar más (restantes: ${n})',
+			'views.labelsHeading' => 'Etiquetas',
+			'views.noLabels' => 'No hay etiquetas',
+			'views.emptyLabels' => 'No hay tareas con estas etiquetas',
+			'views.removeLabel' => ({required Object name}) => 'Dejar de filtrar por ${name}',
 			'views.search.action' => 'Buscar',
 			'views.search.hint' => 'Buscar tareas y proyectos',
 			'views.search.hintProject' => 'Buscar tareas en este proyecto',
