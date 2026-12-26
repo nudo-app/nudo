@@ -4,10 +4,37 @@ import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/l10n/dates.dart';
+import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/task_tree.dart';
 import 'package:nudo_api/nudo_api.dart';
+
+/// What goes under the older completed tasks: the way to load more of them, or why they
+/// could not be loaded.
+class OlderTasksFooter {
+  const OlderTasksFooter({
+    required this.left,
+    required this.loading,
+    required this.firstLoad,
+    required this.error,
+    required this.onLoadMore,
+    required this.onRetry,
+  });
+
+  /// How many are still on the server.
+  final int left;
+  final bool loading;
+
+  /// Loading with no answer yet: what there is to show is not known.
+  final bool firstLoad;
+  final Object? error;
+  final VoidCallback onLoadMore;
+  final VoidCallback onRetry;
+
+  /// Whether the section shows even with no rows: there is something to do in it.
+  bool get needed => left > 0 || error != null;
+}
 
 /// A list of tasks in collapsible sections, under a title and the date. The collapsed state
 /// lives only here: the completed sections start collapsed.
@@ -21,6 +48,7 @@ class TaskSections extends StatefulWidget {
     required this.today,
     required this.empty,
     this.showProject = false,
+    this.older,
   });
 
   final String title;
@@ -35,6 +63,9 @@ class TaskSections extends StatefulWidget {
   /// Whether each row names its project.
   final bool showProject;
 
+  /// Only while every completed task is shown: the foot of the older ones.
+  final OlderTasksFooter? older;
+
   @override
   State<TaskSections> createState() => _TaskSectionsState();
 }
@@ -48,6 +79,14 @@ class _TaskSectionsState extends State<TaskSections> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final locale = Localizations.localeOf(context).toString();
+    final older = widget.older;
+    const olderKey = KindSection(SectionKind.completedOlder);
+    final sections = [
+      ...widget.sections,
+      // The last section, so it goes at the end when it has no rows yet.
+      if (older != null && older.needed && widget.sections.every((s) => s.key != olderKey))
+        const TaskSection(olderKey, []),
+    ];
     return ListView(
       // Always scrollable, so that an empty list can still be pulled down.
       physics: const AlwaysScrollableScrollPhysics(),
@@ -70,7 +109,7 @@ class _TaskSectionsState extends State<TaskSections> {
             ],
           ),
         ),
-        if (widget.sections.isEmpty)
+        if (sections.isEmpty && !(older?.firstLoad ?? false))
           Padding(
             padding: const EdgeInsets.all(32),
             child: Text(
@@ -79,7 +118,7 @@ class _TaskSectionsState extends State<TaskSections> {
               style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
-        for (final section in widget.sections) ...[
+        for (final section in sections) ...[
           _SectionHeader(
             section: section.key,
             title: sectionTitle(context.t, locale, section.key, widget.today),
@@ -98,6 +137,7 @@ class _TaskSectionsState extends State<TaskSections> {
                 locale: locale,
                 showProject: widget.showProject,
               ),
+          if (older != null && section.key == olderKey && _isOpen(olderKey)) _OlderFooter(older),
         ],
       ],
     );
@@ -113,6 +153,7 @@ String sectionTitle(Translations t, String locale, SectionKey section, LocalDate
         SectionKind.noDate => t.views.sectionNoDate,
         SectionKind.completedToday => t.views.sectionCompletedToday,
         SectionKind.completedYesterday => t.views.sectionCompletedYesterday,
+        SectionKind.completedOlder => t.views.sectionCompletedOlder,
       },
       DaySection(:final day) => _relativeDay(t, locale, day, today),
     };
@@ -125,6 +166,44 @@ String _relativeDay(Translations t, String locale, LocalDate day, LocalDate toda
 );
 
 const _overdue = KindSection(SectionKind.overdue);
+
+class _OlderFooter extends StatelessWidget {
+  const _OlderFooter(this.older);
+
+  final OlderTasksFooter older;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final error = older.error;
+    final Widget child;
+    if (older.loading) {
+      child = const Center(child: CircularProgressIndicator());
+    } else if (error != null) {
+      child = Column(
+        children: [
+          Text(errorMessage(t, error), textAlign: TextAlign.center),
+          TextButton(
+            key: const Key('older-retry'),
+            onPressed: older.onRetry,
+            child: Text(t.views.retry),
+          ),
+        ],
+      );
+    } else if (older.left > 0) {
+      child = Center(
+        child: TextButton(
+          key: const Key('load-more'),
+          onPressed: older.onLoadMore,
+          child: Text(t.views.loadMore(n: older.left)),
+        ),
+      );
+    } else {
+      return const SizedBox.shrink();
+    }
+    return Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8), child: child);
+  }
+}
 
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({

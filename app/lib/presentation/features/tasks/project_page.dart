@@ -12,10 +12,11 @@ import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
+import 'package:nudo/presentation/features/tasks/completed_task_sections.dart';
 import 'package:nudo/presentation/features/tasks/project_dialogs.dart';
 import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
+import 'package:nudo/presentation/features/tasks/view_options_sheet.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
-import 'package:nudo/presentation/widgets/task_sections.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart';
@@ -39,6 +40,7 @@ class ProjectPage extends ConsumerWidget {
       adder: QuickAddField(project: id),
       actions: [
         SearchButton(project: id),
+        const ViewOptionsButton(),
         if (canShare && shareable)
           IconButton(
             key: const Key('members'),
@@ -63,7 +65,8 @@ class ProjectPage extends ConsumerWidget {
             unawaited(context.router.replace(const TodayRoute()));
           });
         }
-        return TaskSections(
+        return CompletedTaskSections(
+          project: id,
           title: project == null
               ? ''
               : projectName(
@@ -71,7 +74,8 @@ class ProjectPage extends ConsumerWidget {
                   isInbox: project.kind == ProjectKind.inbox,
                   name: project.name,
                 ),
-          sections: projectView(data, id, today),
+          sections: (completed, older) =>
+              projectView(data, id, today, completed: completed, older: older),
           data: data,
           today: today,
           empty: context.t.views.emptyProject,

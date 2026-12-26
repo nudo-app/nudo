@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/domain/last_view.dart';
+import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart' show ProjectId;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -161,6 +162,25 @@ void main() {
       await storage().lastView();
 
       expect((await SharedPreferences.getInstance()).getBool(installedKey), isNull);
+    });
+  });
+
+  group('the view settings', () {
+    test('each filter reads back', () async {
+      for (final completed in CompletedFilter.values) {
+        SharedPreferences.setMockInitialValues({});
+        await storage().setViewSettings(ViewSettings(completed: completed));
+
+        expect(await storage().viewSettings(), ViewSettings(completed: completed));
+      }
+    });
+
+    test('nothing stored, or what is not known, is the default', () async {
+      for (final raw in [null, '', 'nope', '[]', '{}', '{"completed":"week"}', '{"completed":1}']) {
+        SharedPreferences.setMockInitialValues({viewSettingsKey: ?raw});
+
+        expect(await storage().viewSettings(), const ViewSettings(), reason: '$raw');
+      }
     });
   });
 }
