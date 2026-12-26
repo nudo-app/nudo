@@ -22,7 +22,7 @@ Pick one:
 
    So give the network a fixed subnet and put that **entire subnet** in `NUDO_TRUSTED_PROXIES`: a proxy container's address depends on the start order, and a proxy on the host reaches a published port from the gateway's address, which is in the subnet too. `deploy/vps/compose.yaml` does this. It applies to the three paths when `nudod` runs in Docker.
 4. **Not buffer `/events`.** The event stream carries a keep-alive every 15 s, and the client drops a connection that is silent for 40 s, so a proxy that buffers or times out sooner makes the TUI reconnect over and over.
-5. **Let long requests through.** `POST /backup` can take minutes (the client waits up to 600 s). Set the read timeout of the proxy above that for the whole server. `nudod` sets no timeouts of its own, so the proxy is the only one.
+5. **Let long requests through.** `POST /backup` can take minutes (the client waits up to 600 s). Set the read timeout of the proxy above that for the whole server. `nudod` limits only how long the body of a request may take to arrive (30 s, then 408 `request_timeout`), so every other timeout is the proxy's.
 6. **Pass bodies up to 1 MiB.** `nudod` limits them and answers 413 `payload_too_large` itself.
 
 Check it works: `nudod` logs `trusting X-Forwarded-For from [...]` at startup, and after a wrong token its log names your own address, not the proxy's (checklist item 4). `scripts/public-smoke.sh` cannot check this: with a wrong trust everything falls into the proxy's bucket and its 429 checks still pass.
