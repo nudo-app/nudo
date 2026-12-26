@@ -170,7 +170,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             title: Text(nameOf(project)),
             onTap: () => unawaited(context.router.push(ProjectRoute(projectId: project.id.value))),
           ),
-        for (final task in open) _tile(task, global ? data : null, nameOf),
+        for (final task in open) _tile(task, data, nameOf, named: global),
         if (completed.isNotEmpty) ...[
           InkWell(
             key: const Key('search-completed'),
@@ -198,20 +198,27 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             ),
           ),
           if (_completedOpen)
-            for (final task in completed) _tile(task, global ? data : null, nameOf),
+            for (final task in completed) _tile(task, data, nameOf, named: global),
         ],
       ],
     );
   }
 
-  /// The row of a task found, which names its project when [data] is given.
-  Widget _tile(Task task, TasksData? data, String Function(ProjectSummary) nameOf) {
-    final project = data?.project(task.projectId);
+  /// The row of a task found, which names its project when [named] and its parent if [data]
+  /// has it: the results are a flat list, where no parent is drawn over its subtasks.
+  Widget _tile(
+    Task task,
+    TasksData? data,
+    String Function(ProjectSummary) nameOf, {
+    required bool named,
+  }) {
+    final project = named ? data?.project(task.projectId) : null;
+    final parent = data?.tasks.where((other) => other.id == task.parentId).firstOrNull;
     return Padding(
       key: ValueKey(task.id.value),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       child: TaskTree(
-        row: TaskRow(task),
+        row: TaskRow(task, const [], parent),
         keyPrefix: 'result', // i18n-ignore: part of a widget key
         meta: project == null ? null : nameOf(project),
         metaColor: Theme.of(context).colorScheme.onSurfaceVariant,

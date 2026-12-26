@@ -113,6 +113,14 @@ void main() {
     });
     expect(subtaskIds(sections[0]), <String>[]);
     expect(subtaskIds(sections[1]), ['same']);
+    // The ones apart from their parent name it.
+    expect(
+      {
+        for (final section in sections)
+          for (final row in section.rows) row.task.id.value: row.parent?.id.value,
+      },
+      {'elsewhere': 'a', 'a': null, 'grandchild': 'elsewhere'},
+    );
   });
 
   test('the number of a section counts every task, subtasks included', () {

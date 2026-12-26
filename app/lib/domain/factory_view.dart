@@ -26,6 +26,7 @@ List<TaskSection> factoryView(
     labels,
   ).where((t) => t.completedAt == null ? t.stage != null : finishedInFactory(t)).toList();
   final byId = {for (final task in shown) task.id: task};
+  final loaded = {for (final task in data.tasks) task.id: task};
   // A subtask goes under its parent only when both are in the same stage.
   bool nests(Task task) {
     final parent = byId[task.parentId];
@@ -54,7 +55,7 @@ List<TaskSection> factoryView(
       return result != 0 ? result : a.$1.compareTo(b.$1);
     });
     return TaskSection(key, [
-      for (final (_, task) in roots) taskRow(task, children, today),
+      for (final (_, task) in roots) taskRow(task, children, today, parent: loaded[task.parentId]),
     ], total: roots.fold<int>(0, (sum, root) => sum + size(root.$2)));
   }
 

@@ -120,7 +120,28 @@ class TaskTree extends ConsumerWidget {
                       color: done ? NudoColors.of(context).completed : null,
                     ),
                   ),
-                  if (meta case final meta?)
+                  if (row.parent case final parent?)
+                    // Beside the other details if it fits, else on a line under them, so
+                    // that it never cuts the date or the project.
+                    Wrap(
+                      spacing: 4,
+                      children: [
+                        if (meta case final meta?)
+                          Text(
+                            '$meta ·', // i18n-ignore: a separator
+                            style: theme.textTheme.bodySmall?.copyWith(color: metaColor),
+                          ),
+                        Text(
+                          context.t.tasks.subtaskOf(title: parent.title),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    )
+                  else if (meta case final meta?)
                     Text(meta, style: theme.textTheme.bodySmall?.copyWith(color: metaColor)),
                   TaskMarks(task: task),
                   TaskLabels(task: task, dimmed: done),

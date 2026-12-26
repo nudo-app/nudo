@@ -56,10 +56,14 @@ class SubtaskRow {
 /// A task with the subtasks drawn under it, in tree order.
 @immutable
 class TaskRow {
-  const TaskRow(this.task, [this.subtasks = const []]);
+  const TaskRow(this.task, [this.subtasks = const [], this.parent]);
 
   final Task task;
   final List<SubtaskRow> subtasks;
+
+  /// The direct parent of [task], to be named on its row: only a row of a list whose task
+  /// hangs from a loaded one, which is therefore not drawn over it.
+  final Task? parent;
 }
 
 /// The subtasks of each parent among [tasks] (in the server order), in the TUI's order
@@ -93,8 +97,8 @@ int _subtaskOrder((int, Task) a, (int, Task) b) {
 }
 
 /// The row of [task], with what [children] has under it. [today] decides what of the hidden
-/// tasks is overdue.
-TaskRow taskRow(Task task, Map<TaskId, List<Task>> children, LocalDate today) {
+/// tasks is overdue. [parent] is [TaskRow.parent].
+TaskRow taskRow(Task task, Map<TaskId, List<Task>> children, LocalDate today, {Task? parent}) {
   final seen = {task.id};
   final lines = <SubtaskRow>[];
 
@@ -132,7 +136,7 @@ TaskRow taskRow(Task task, Map<TaskId, List<Task>> children, LocalDate today) {
   }
 
   add(task, const []);
-  return TaskRow(task, lines);
+  return TaskRow(task, lines, parent);
 }
 
 /// The subtasks of [row] that are drawn with [folded] tasks: not what hangs from a folded one.

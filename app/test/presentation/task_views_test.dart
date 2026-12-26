@@ -9,6 +9,7 @@ import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/features/search/search_page.dart';
+import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/highlight.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
 import 'package:nudo/presentation/widgets/selection_scope.dart';
@@ -1256,6 +1257,103 @@ void main() {
       await $.pumpAndSettle();
 
       expect(find.text('m7w2ht Child'), findsOneWidget);
+    });
+  });
+
+  group('the parent of a loose subtask', () {
+    final trip = aTask('a', title: 'Trip');
+    final text = find.text('Subtask of Trip');
+
+    Color? colorOf(PatrolTester $, Finder finder) => $.tester.widget<Text>(finder).style?.color;
+
+    ColorScheme scheme(PatrolTester $) => Theme.of($.tester.element(text)).colorScheme;
+
+    patrolWidgetTest('shows on its row, and not on the others', ($) async {
+      final semantics = $.tester.ensureSemantics();
+      await AppHarness(
+        tasks: [
+          trip,
+          aTask('b', title: 'Book', parent: 'a', due: today),
+          aTask('c', title: 'Plain', due: today),
+        ],
+      ).pump($);
+
+      expect(text, findsOneWidget);
+      expect(find.textContaining('Subtask of'), findsOneWidget);
+      expect(colorOf($, text), scheme($).onSurfaceVariant);
+      // Read with the row.
+      expect(
+        $.tester.getSemantics(find.byKey(const Key('task-b'))).label,
+        allOf(contains('Book'), contains('Subtask of Trip')),
+      );
+      semantics.dispose();
+    });
+
+    patrolWidgetTest('keeps its colour in Overdue, where the date is red', ($) async {
+      await AppHarness(
+        tasks: [
+          trip,
+          aTask('b', title: 'Book', parent: 'a', due: yesterday),
+        ],
+      ).pump($);
+
+      final details = find.textContaining('Yesterday');
+      expect(colorOf($, details), NudoColors.of($.tester.element(details)).overdue);
+      expect(colorOf($, text), scheme($).onSurfaceVariant);
+    });
+
+    patrolWidgetTest('is not on a subtask drawn under its parent', ($) async {
+      await AppHarness(
+        lastView: const AllView(),
+        tasks: [
+          trip,
+          aTask('b', title: 'Book', parent: 'a', due: today),
+        ],
+      ).pump($);
+
+      expect(find.text('Book'), findsOneWidget);
+      expect(find.textContaining('Subtask of'), findsNothing);
+    });
+
+    patrolWidgetTest('shows when the row has no other details', ($) async {
+      final harness = AppHarness(
+        lastView: ProjectView(ProjectId('p1')),
+        projects: [
+          aProject('inbox', kind: ProjectKind.inbox),
+          aProject('p1'),
+        ],
+        tasks: [
+          trip.copyWith(completedAt: completedToday),
+          aTask('b', title: 'Book', parent: 'a'),
+        ],
+      );
+      harness.storage.settings = const ViewSettings(completed: CompletedFilter.none);
+      await harness.pump($);
+
+      expect(text, findsOneWidget);
+      expect(find.textContaining('·'), findsNothing);
+    });
+
+    patrolWidgetTest('a long title is cut and leaves the date and the project whole', ($) async {
+      $.tester.platformDispatcher.textScaleFactorTestValue = 2.5;
+      addTearDown($.tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final title = 'A very long title that does not fit on one line ' * 4;
+      final harness = AppHarness(
+        tasks: [
+          aTask('a', title: title),
+          aTask('b', title: 'Book', parent: 'a', due: yesterday),
+        ],
+      );
+      harness.storage.looks = const AppSettings(density: AppDensity.compact);
+      await harness.pump($);
+
+      final parent = find.text('Subtask of $title');
+      final rendered = $.tester.renderObject<RenderParagraph>(parent);
+      expect(rendered.didExceedMaxLines, isTrue);
+      final details = find.textContaining('Yesterday');
+      expect($.tester.widget<Text>(details).maxLines, isNull);
+      expect($.tester.getTopLeft(parent).dy, $.tester.getBottomLeft(details).dy);
+      expect($.tester.takeException(), isNull);
     });
   });
 

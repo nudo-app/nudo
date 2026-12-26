@@ -153,6 +153,20 @@ void main() {
     expect($(const Key('result-a')).$('Sitio web'), findsNothing);
   });
 
+  patrolWidgetTest('a subtask found names its parent', ($) async {
+    final parent = aTask('a', title: 'Web');
+    final child = aTask('b', title: 'Web child', parent: 'a');
+    final harness = _harness(tasks: [parent, child]);
+    _answer(harness, {
+      'web': [parent, child],
+    });
+    await harness.pump($);
+    await _open($);
+    await _search($, 'web');
+
+    expect($('Subtask of Web'), findsOneWidget);
+  });
+
   patrolWidgetTest('a task found opens its detail', ($) async {
     final harness = _harness();
     final task = aTask('a', title: 'Found');
