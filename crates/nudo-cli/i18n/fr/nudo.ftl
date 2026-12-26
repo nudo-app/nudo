@@ -796,7 +796,7 @@ tui-picker-move-many-title = Déplacer { $count } tâches
 tui-picker-theme-title = Thème
 tui-picker-theme-hint = enter appliquer · esc rétablir
 tui-picker-theme-note = ◐ sombre · ◑ clair · sans marque : suit le terminal
-tui-picker-factory-layout-title = Disposition de l’usine
+tui-picker-factory-layout-title = Disposition de l'usine
 tui-picker-factory-layout-hint = enter appliquer · esc fermer
 tui-picker-factory-layout-note = auto : kanban quand trois colonnes tiennent
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
@@ -956,7 +956,7 @@ tui-help-reorder = Descendre / monter la tâche
 tui-help-undo = Annuler le dernier changement
 tui-help-cycle-done = Terminées : aujourd'hui/hier, toutes, aucune…
 tui-help-factory = Vue usine : tâches groupées par étape
-tui-help-factory-layout = Disposition de l’usine : auto, liste ou kanban
+tui-help-factory-layout = Disposition de l'usine : auto, liste ou kanban
 tui-help-search = Chercher (barre latérale : projets ; esc efface)
 tui-help-help = Aide
 # Help popup: `w` shows what changed in the latest version.

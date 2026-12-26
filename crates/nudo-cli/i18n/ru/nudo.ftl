@@ -822,7 +822,7 @@ tui-picker-move-many-title = Переместить задачи: { $count }
 tui-picker-theme-title = Тема
 tui-picker-theme-hint = enter выбрать · esc вернуть
 tui-picker-theme-note = ◐ тёмная · ◑ светлая · без значка: как терминал
-tui-picker-factory-layout-title = Расположение фабрики
+tui-picker-factory-layout-title = Раскладка фабрики
 tui-picker-factory-layout-hint = enter применить · esc закрыть
 tui-picker-factory-layout-note = авто: канбан, если помещаются три колонки
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
@@ -982,7 +982,7 @@ tui-help-reorder = Задачу вниз / вверх
 tui-help-undo = Отменить последнее изменение
 tui-help-cycle-done = Выполненные: сегодня/вчера, все, нет…
 tui-help-factory = Вид фабрики: задачи по этапам
-tui-help-factory-layout = Расположение фабрики: авто, список или канбан
+tui-help-factory-layout = Раскладка фабрики: авто, список или канбан
 tui-help-search = Поиск (боковая панель: проекты; esc сбрасывает)
 tui-help-help = Справка
 # Help popup: `w` shows what changed in the latest version.

@@ -745,7 +745,7 @@ tui-picker-theme-title = テーマ
 tui-picker-theme-hint = enter で設定 · esc で戻す
 tui-picker-theme-note = ◐ ダーク · ◑ ライト · 印なし：ターミナルに従う
 tui-picker-factory-layout-title = ファクトリーのレイアウト
-tui-picker-factory-layout-hint = enter 適用 · esc 閉じる
+tui-picker-factory-layout-hint = enter で適用 · esc で閉じる
 tui-picker-factory-layout-note = 自動：3 列が収まるときはカンバン
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = 親タスクなし
