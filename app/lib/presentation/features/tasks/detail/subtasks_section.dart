@@ -22,14 +22,8 @@ class SubtasksSection extends ConsumerStatefulWidget {
 }
 
 class _SubtasksSectionState extends ConsumerState<SubtasksSection> {
-  /// A reorder is being saved.
+  /// A reorder is being saved. Not disposed: the save may end after the page is gone.
   final _saving = ValueNotifier(false);
-
-  @override
-  void dispose() {
-    _saving.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {

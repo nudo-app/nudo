@@ -810,6 +810,104 @@ void main() {
       expect(paintedOrder($, ['One', 'Two', 'Three']), ['One', 'Two', 'Three']);
     });
 
+    /// Another finger on the row [title], which scrolls rather than taps it.
+    Future<void> touch(PatrolTester $, String title) async {
+      final finger = await $.tester.startGesture($.tester.getCenter(find.text(title)), pointer: 7);
+      await finger.moveBy(const Offset(0, -30));
+      await finger.up();
+    }
+
+    /// A reload that brings one task more, which shows only if the list follows it.
+    Future<void> reloadWithFour(PatrolTester $, AppHarness harness, List<Task> tasks) async {
+      when(() => harness.api.tasks(any()))
+          .thenAnswer((_) async => [...tasks, aTask('d', title: 'Four', due: today)]);
+      harness.events.add(const LiveChanged());
+      await $.pump(const Duration(seconds: 1));
+      await $.pumpAndSettle();
+    }
+
+    patrolWidgetTest('with a second finger on a row is dropped, and the list follows', ($) async {
+      final tasks = dueToday();
+      final harness = project(tasks);
+      await harness.pump($);
+
+      final gesture = await dragTask($, 'One', 'Two', drop: false);
+      await touch($, 'Three');
+      await gesture.up();
+      await $.pumpAndSettle();
+      await reloadWithFour($, harness, tasks);
+
+      verifyNever(() => harness.api.reorder(any(), any()));
+      expect($('Four'), findsOneWidget);
+    });
+
+    patrolWidgetTest('still moves when a row is touched while it lands', ($) async {
+      final tasks = dueToday();
+      final harness = project(tasks);
+      await harness.pump($);
+
+      final gesture = await dragTask($, 'One', 'Two', drop: false);
+      await gesture.up();
+      await $.pump(const Duration(milliseconds: 50));
+      await touch($, 'Three');
+      await $.pumpAndSettle();
+
+      expect(sent(harness), const [(TaskId('a'), ReorderRequest(after: TaskId('b')))]);
+      await reloadWithFour($, harness, tasks);
+      expect($('Four'), findsOneWidget);
+    });
+
+    patrolWidgetTest('in the other section while one is being saved lets go of it', ($) async {
+      final tasks = [
+        ...dueToday().take(2),
+        aTask('x', title: 'Later'),
+        aTask('y', title: 'Someday'),
+      ];
+      final harness = project(tasks);
+      final answer = Completer<Task>();
+      when(() => harness.api.reorder(any(), any())).thenAnswer((_) => answer.future);
+      await harness.pump($);
+
+      final other = await $.tester.startGesture($.tester.getCenter(find.text('Later')), pointer: 8);
+      await $.pump(const Duration(seconds: 1));
+      await dragTask($, 'One', 'Two');
+      await other.moveBy(const Offset(0, -60));
+      await $.pump(const Duration(milliseconds: 100));
+      await other.up();
+      await $.pumpAndSettle();
+      // The list of No date follows the reload, also before the save ends.
+      when(() => harness.api.tasks(any()))
+          .thenAnswer((_) async => [aTask('x', title: 'Renamed'), tasks[3]]);
+      harness.events.add(const LiveChanged());
+      await $.pump(const Duration(seconds: 1));
+      await $.pumpAndSettle();
+      expect($('Renamed'), findsOneWidget);
+      answer.complete(tasks[0]);
+      await $.pumpAndSettle();
+
+      expect(sent(harness), const [(TaskId('a'), ReorderRequest(after: TaskId('b')))]);
+    });
+
+    patrolWidgetTest('can go on after folding the section during a save', ($) async {
+      final tasks = dueToday();
+      final harness = project(tasks);
+      final answer = Completer<Task>();
+      when(() => harness.api.reorder(any(), any())).thenAnswer((_) => answer.future);
+      await harness.pump($);
+
+      await dragTask($, 'One', 'Two');
+      await $(const Key('section-today')).tap();
+      answer.complete(tasks[0]);
+      await $.pumpAndSettle();
+      await $(const Key('section-today')).tap();
+      await dragTask($, 'Two', 'Three');
+
+      expect(sent(harness), const [
+        (TaskId('a'), ReorderRequest(after: TaskId('b'))),
+        (TaskId('b'), ReorderRequest(after: TaskId('c'))),
+      ]);
+    });
+
     patrolWidgetTest('moves the whole tree, and its subtasks are not dragged', ($) async {
       final harness = project([
         aTask('a', title: 'One', due: today),

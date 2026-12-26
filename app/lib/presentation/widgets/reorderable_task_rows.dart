@@ -52,38 +52,50 @@ class ReorderableTaskRows extends ConsumerStatefulWidget {
 
 class _ReorderableTaskRowsState extends ConsumerState<ReorderableTaskRows> {
   /// The rows as they were when the drag started, then as it left them: shown instead of the
-  /// widget's ones, so that a reload does not move them under the finger.
+  /// widget's ones, so that a reload does not move them under the finger. Held while a drag or
+  /// a save of this list is on, and let go only by [_release].
   List<TaskRow>? _held;
 
-  /// Where the dragged row started.
+  /// Where the row being dragged started; `null` with no drag on.
   int? _from;
+
+  /// Where the row being dragged was dropped; `null` until it is.
+  int? _to;
+
+  bool _sending = false;
 
   bool _canDrag(TaskRow row) => widget.canDrag?.call(row) ?? true;
 
   void _start(int index) {
     unawaited(HapticFeedback.mediumImpact());
     _from = index;
-    setState(() => _held = widget.rows);
+    _to = null;
+    setState(() => _held ??= widget.rows);
   }
 
-  /// The drag ended with nothing to save.
-  void _release() {
-    _from = null;
-    if (!widget.saving.value && _held != null) setState(() => _held = null);
-  }
-
-  /// [index] is the gap where the row was dropped, counted with the row still in its place.
-  void _end(int index) {
+  /// [gap] is where the row was dropped, counted with the row still in its place.
+  void _drop(int gap) {
     final from = _from;
-    if (from != null && (index == from || index == from + 1)) _release();
+    if (from == null) return;
+    final to = gap > from ? gap - 1 : gap;
+    _to = to;
+    // Nothing else is called for a row that lands where it was.
+    if (to == from) unawaited(_move(from, to));
   }
 
-  /// Also what the accessibility actions to move call, with no drag before.
+  /// The list dropped the drag without any call: its pointer was cancelled, or another touch
+  /// landed on one of its rows. A row that was already dropped still moves.
+  void _cancelled() {
+    if (_from case final from?) unawaited(_move(from, _to ?? from));
+  }
+
+  /// The end of every drag, and what the accessibility actions to move call with none.
   Future<void> _move(int from, int to) async {
+    _from = null;
+    _to = null;
     final saving = widget.saving;
-    if (saving.value) return;
     final rows = _held ?? widget.rows;
-    final request = _canDrag(rows[from])
+    final request = !saving.value && _canDrag(rows[from])
         ? reorderRequest(rows, from, to, reversed: widget.reversed)
         : null;
     if (request == null) return _release();
@@ -92,17 +104,22 @@ class _ReorderableTaskRowsState extends ConsumerState<ReorderableTaskRows> {
     final t = context.t;
     final reload = widget.reload;
     final id = rows[from].task.id;
-    saving.value = true;
+    _sending = true;
     setState(() => _held = movedRows(rows, from, to));
+    saving.value = true;
     try {
       await _save(writer, id, request, reload);
     } on Object catch (error) {
       showUndoNotice(messenger, t, errorMessage(t, error));
     }
-    // The page may be gone by now, and the notifier with it.
-    if (!mounted) return;
+    // Also with this list gone: the page and its other lists may still be there.
     saving.value = false;
-    setState(() => _held = null);
+    _sending = false;
+    if (mounted) _release();
+  }
+
+  void _release() {
+    if (_from == null && !_sending && _held != null) setState(() => _held = null);
   }
 
   Future<void> _save(
@@ -125,7 +142,7 @@ class _ReorderableTaskRowsState extends ConsumerState<ReorderableTaskRows> {
     return SliverReorderableList(
       itemCount: rows.length,
       onReorderStart: _start,
-      onReorderEnd: _end,
+      onReorderEnd: _drop,
       onReorderItem: (from, to) => unawaited(_move(from, to)),
       proxyDecorator: (child, index, animation) => Material(
         color: Theme.of(context).colorScheme.surfaceContainerHigh,
@@ -143,8 +160,9 @@ class _ReorderableTaskRowsState extends ConsumerState<ReorderableTaskRows> {
               row,
               _canDrag(row)
                   ? (child) => Listener(
-                      // A cancelled pointer drops the drag without any other call.
-                      onPointerCancel: (_) => _release(),
+                      // After the list has seen the touch, which is inside this one.
+                      onPointerDown: saving ? null : (_) => _cancelled(),
+                      onPointerCancel: (_) => _cancelled(),
                       child: ReorderableDelayedDragStartListener(
                         index: index,
                         enabled: !saving,

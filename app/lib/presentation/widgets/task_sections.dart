@@ -88,7 +88,7 @@ class TaskSections extends ConsumerStatefulWidget {
 class _TaskSectionsState extends ConsumerState<TaskSections> {
   final _toggled = <SectionKey, bool>{};
 
-  /// A reorder is being saved.
+  /// A reorder is being saved. Not disposed: the save may end after the page is gone.
   final _saving = ValueNotifier(false);
 
   bool _isOpen(SectionKey key) => _toggled[key] ?? !key.completed;
@@ -96,12 +96,6 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
   bool _reorders(SectionKey key) =>
       widget.reorderable &&
       (key == const KindSection(SectionKind.today) || key == const KindSection(SectionKind.noDate));
-
-  @override
-  void dispose() {
-    _saving.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
