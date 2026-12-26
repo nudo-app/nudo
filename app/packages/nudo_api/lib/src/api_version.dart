@@ -29,3 +29,7 @@ const apiVersionProjectInvitations = 25;
 
 /// `TaskPatch.continuesEdit`: the saves of one notes edit leave a single version.
 const apiVersionContinuedNotes = 26;
+
+/// The highest level the app uses: a server below it lacks something. A test checks that
+/// no constant of this file is higher.
+const apiVersionLatest = apiVersionContinuedNotes;

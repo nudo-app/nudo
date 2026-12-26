@@ -129,6 +129,22 @@ void main() {
       expect(jsonDecode(adapter.seen[1].body), {'color': '#112233'});
     });
 
+    test('devices and revokeDevice', () async {
+      final adapter = FakeAdapter((request) {
+        return request.method == 'DELETE'
+            ? FakeResponse(204)
+            : FakeResponse(200, json: [fixture('device_used')]);
+      });
+      final api = clientOver(adapter).api;
+      final devices = await api.devices();
+      await api.revokeDevice('d/1');
+      expect(devices, hasLength(1));
+      expect(
+        [for (final r in adapter.seen) '${r.method} ${r.uri.path}'],
+        ['GET /devices', 'DELETE /devices/d%2F1'],
+      );
+    });
+
     test('members, addMember and removeMember', () async {
       final adapter = FakeAdapter((request) {
         return switch (request.method) {
@@ -325,6 +341,23 @@ void main() {
   });
 
   group('requireApiVersion', () {
+    test('health renews the level of an updated server', () async {
+      var level = apiVersionDevices;
+      final adapter = FakeAdapter(
+        (_) => FakeResponse(200, json: {'status': 'ok', 'version': '1', 'api_version': level}),
+      );
+      final client = clientOver(adapter);
+      await expectLater(
+        client.requireApiVersion(apiVersionClientIds),
+        throwsA(isA<NudoApiException>()),
+      );
+
+      level = apiVersionClientIds;
+      expect((await client.health()).apiVersion, apiVersionClientIds);
+      await client.requireApiVersion(apiVersionClientIds);
+      expect(adapter.seen, hasLength(2));
+    });
+
     test('accepts a server at or above the level, and asks /health once', () async {
       final adapter = FakeAdapter.json(fixture('health'));
       final client = clientOver(adapter);
