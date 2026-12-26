@@ -83,6 +83,7 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override String get authDisabled => 'Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar';
 	@override String get payloadTooLarge => 'La petición es demasiado grande para el servidor (el límite es 1 MiB)';
 	@override String get notesChanged => 'Las notas cambiaron en otro sitio mientras las editabas. Lo que escribiste sigue en la tarea';
+	@override String get dependencyCycle => 'No puede depender de esa tarea: sería un ciclo';
 	@override String noProject({required Object path}) => '\'${path}\' no está dentro de un repositorio git ni de un proyecto inicializado';
 	@override String notFound({required Object what}) => 'No encontrado: ${what}';
 	@override String notFoundTask({required Object reference}) => 'Tarea no encontrada: ${reference}';
@@ -268,6 +269,14 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String movedToProject({required Object project}) => 'Movida a ${project}';
 	@override String movedUnder({required Object parent}) => 'Ahora es subtarea de «${parent}»';
 	@override String get movedToTopLevel => 'Ahora es una tarea de primer nivel';
+	@override String get dependsOn => 'Depende de';
+	@override String get waitingFor => 'Esperando a';
+	@override String get blocks => 'Bloquea a';
+	@override String get addDependency => 'Añadir dependencia';
+	@override String get removeDependency => 'Quitar dependencia';
+	@override String get dependencyRemoved => 'Dependencia quitada';
+	@override String get dependencySearch => 'Buscar por título o ID';
+	@override String get noDependencyCandidates => 'No hay tareas abiertas para elegir';
 	@override String get delete => 'Eliminar';
 	@override String get deleted => 'Eliminada';
 	@override String deletedWithSubtasks({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
@@ -453,6 +462,7 @@ extension on TranslationsEs {
 			'errors.authDisabled' => 'Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar',
 			'errors.payloadTooLarge' => 'La petición es demasiado grande para el servidor (el límite es 1 MiB)',
 			'errors.notesChanged' => 'Las notas cambiaron en otro sitio mientras las editabas. Lo que escribiste sigue en la tarea',
+			'errors.dependencyCycle' => 'No puede depender de esa tarea: sería un ciclo',
 			'errors.noProject' => ({required Object path}) => '\'${path}\' no está dentro de un repositorio git ni de un proyecto inicializado',
 			'errors.notFound' => ({required Object what}) => 'No encontrado: ${what}',
 			'errors.notFoundTask' => ({required Object reference}) => 'Tarea no encontrada: ${reference}',
@@ -599,6 +609,14 @@ extension on TranslationsEs {
 			'tasks.movedToProject' => ({required Object project}) => 'Movida a ${project}',
 			'tasks.movedUnder' => ({required Object parent}) => 'Ahora es subtarea de «${parent}»',
 			'tasks.movedToTopLevel' => 'Ahora es una tarea de primer nivel',
+			'tasks.dependsOn' => 'Depende de',
+			'tasks.waitingFor' => 'Esperando a',
+			'tasks.blocks' => 'Bloquea a',
+			'tasks.addDependency' => 'Añadir dependencia',
+			'tasks.removeDependency' => 'Quitar dependencia',
+			'tasks.dependencyRemoved' => 'Dependencia quitada',
+			'tasks.dependencySearch' => 'Buscar por título o ID',
+			'tasks.noDependencyCandidates' => 'No hay tareas abiertas para elegir',
 			'tasks.delete' => 'Eliminar',
 			'tasks.deleted' => 'Eliminada',
 			'tasks.deletedWithSubtasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: 'Eliminada con ${n} subtarea', other: 'Eliminada con ${n} subtareas', ), 

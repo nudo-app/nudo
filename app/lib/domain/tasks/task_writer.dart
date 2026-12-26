@@ -61,6 +61,15 @@ class TaskWriter extends _$TaskWriter {
   /// fails with `not_found` if the task was purged meanwhile.
   Future<void> restore(TaskId id) => _write(id, (api) => api.restore(id));
 
+  /// Makes the task [id] wait for [dependsOn]. The write is of the task that waits. It
+  /// fails with `dependency_cycle` if [dependsOn] already waits for [id].
+  Future<void> addDependency(TaskId id, TaskId dependsOn) =>
+      _write(id, (api) => api.addDependency(id, AddDependency(dependsOn: dependsOn.value)));
+
+  /// The task [id] stops waiting for [dependsOn].
+  Future<void> removeDependency(TaskId id, TaskId dependsOn) =>
+      _write(id, (api) => api.removeDependency(id, dependsOn));
+
   /// The inbox, where a task goes when the view has no project of its own.
   Future<ProjectId> inbox() async {
     final snapshot = ref.read(tasksSnapshotProvider).value;

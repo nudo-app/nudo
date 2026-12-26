@@ -22,6 +22,7 @@ enum ErrorCode {
   payloadTooLarge('payload_too_large'),
   notesChanged('notes_changed'),
   openQuestions('open_questions'),
+  dependencyCycle('dependency_cycle'),
   controlCharacter('control_character');
 
   const ErrorCode(this.wire);
