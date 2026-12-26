@@ -4,8 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use nudo_core::color::{EXTRA_LABEL_COLORS, PALETTE};
-use nudo_core::model::Rgb;
+use nudo_core::color::{
+    EXTRA_LABEL_COLORS, EXTRA_STAGE_COLORS, PALETTE, StageColors, TONE_COLORS, role_fallback,
+};
+use nudo_core::model::{Rgb, StageDef, StageTone};
 use serde_json::Value;
 
 use crate::defs::{Def, EnumValue, Field, Item, Items, Kind, Ty, Variant};
@@ -581,8 +583,8 @@ fn barrel_file(ctx: &Ctx, files: &BTreeMap<String, String>) -> String {
     format!("{HEADER}\n{lines}")
 }
 
-/// The preset colours of a label, so that the app offers the ones the TUI does without a
-/// copy that drifts.
+/// The preset colours of a label and of a stage, and the stages every project has or is
+/// offered, so that the app offers what the TUI does without a copy that drifts.
 fn palette_file() -> String {
     let list = |name: &str, doc: &str, colors: &[Rgb]| {
         let lines: String = colors.iter().map(|c| format!("  '{c}',\n")).collect();
@@ -598,7 +600,82 @@ fn palette_file() -> String {
         "`EXTRA_LABEL_COLORS` of `nudo_core::color`: more colors to choose for a label.",
         &EXTRA_LABEL_COLORS,
     );
-    format!("{HEADER}{palette}{extra}")
+    let imports = "\nimport 'stage_def.dart';\nimport 'stage_tone.dart';\n";
+    format!("{HEADER}{imports}{palette}{extra}{}", stage_presets())
+}
+
+/// The Dart name of the value of `tone`.
+fn tone(tone: StageTone) -> String {
+    format!("StageTone.{}", value_name(tone.as_str()))
+}
+
+fn stage_colors(pair: StageColors) -> String {
+    format!("(dark: '{}', light: '{}')", pair.dark, pair.light)
+}
+
+fn stage_defs(name: &str, doc: &str, stages: &[StageDef]) -> String {
+    let lines: String = stages
+        .iter()
+        .map(|stage| {
+            let light = stage
+                .color_light
+                .map_or_else(String::new, |color| format!("    colorLight: '{color}',\n"));
+            let blink = if stage.blink {
+                "    blink: true,\n"
+            } else {
+                ""
+            };
+            let toned = stage
+                .tone
+                .map_or_else(String::new, |t| format!("    tone: {},\n", tone(t)));
+            format!(
+                "  StageDef(\n    id: '{}',\n    color: '{}',\n{light}{blink}{toned}  ),\n",
+                stage.id, stage.color
+            )
+        })
+        .collect();
+    format!("\n/// {doc}\nconst {name} = <StageDef>[\n{lines}];\n")
+}
+
+fn stage_presets() -> String {
+    let pairs: String = StageTone::PICKABLE
+        .into_iter()
+        .zip(TONE_COLORS)
+        .map(|(t, pair)| format!("  {}: {},\n", tone(t), stage_colors(pair)))
+        .collect();
+    let roles: String = [
+        StageTone::Accent,
+        StageTone::Success,
+        StageTone::Warning,
+        StageTone::Danger,
+    ]
+    .into_iter()
+    .map(|role| format!("  {}: {},\n", tone(role), tone(role_fallback(role))))
+    .collect();
+    let extra: String = EXTRA_STAGE_COLORS
+        .into_iter()
+        .map(|pair| format!("  {},\n", stage_colors(pair)))
+        .collect();
+    format!(
+        "\n/// The colours of a stage on a dark and on a light background.\n\
+         typedef StageColors = ({{String dark, String light}});\n\
+         \n/// `TONE_COLORS` of `nudo_core::color` by tone, in the order of `StageTone::PICKABLE`.\n\
+         const toneColors = <StageTone, StageColors>{{\n{pairs}}};\n\
+         \n/// `role_fallback` of `nudo_core::color`: the tone that stands for each role.\n\
+         const roleFallbacks = <StageTone, StageTone>{{\n{roles}}};\n\
+         \n/// `EXTRA_STAGE_COLORS` of `nudo_core::color`: pairs that follow no tone.\n\
+         const extraStageColors = <StageColors>[\n{extra}];\n{}{}",
+        stage_defs(
+            "mandatoryStages",
+            "`StageDef::MANDATORY`: the stages no project can lack.",
+            &StageDef::MANDATORY,
+        ),
+        stage_defs(
+            "templateStages",
+            "`StageDef::TEMPLATE`: the stages offered after the mandatory ones.",
+            &StageDef::TEMPLATE,
+        ),
+    )
 }
 
 /// Every Dart file of `lib/src/wire`, by name.

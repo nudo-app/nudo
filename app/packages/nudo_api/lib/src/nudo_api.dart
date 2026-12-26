@@ -67,6 +67,11 @@ class NudoApi {
   Future<Project> renameProject(ProjectId id, String name) =>
       _routes.renameProject(id, RenameProjectRequest(name: name));
 
+  /// `PUT /projects/{id}/stages`: replaces the list of stages of the project; its owner
+  /// only. The tasks of a stage that goes move as `moves` says, and one with tasks and no
+  /// move is `stage_in_use`.
+  Future<Project> setStages(ProjectId id, SetStages stages) => _routes.setStages(id, stages);
+
   /// `DELETE /projects/{id}`: the project and all its tasks, for good. For the owner and
   /// never the inbox.
   Future<void> deleteProject(ProjectId id) => _routes.deleteProject(id);

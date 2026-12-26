@@ -298,6 +298,34 @@ class _NudoRoutes implements NudoRoutes {
   }
 
   @override
+  Future<Project> setStages(ProjectId id, SetStages stages) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(stages.toJson());
+    final _options = _setStreamType<Project>(
+      Options(method: 'PUT', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/projects/${id}/stages',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, dynamic>>(_options);
+    late Project _value;
+    try {
+      _value = Project.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
   Future<void> deleteProject(ProjectId id) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
