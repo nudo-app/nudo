@@ -115,5 +115,16 @@
   "foldSubtasks": "Plegar subtareas",
   "unfoldSubtasks": "Desplegar subtareas",
   "shortId": "ID {id}",
-  "idCopied": "Copiado"
+  "idCopied": "Copiado",
+  "subtaskOf": "Subtarea de {title}",
+  "links": "Enlaces",
+  "linksMark": "Tiene enlaces",
+  "issueLink": "Incidencia #{id}",
+  "pullRequestLink": "PR #{id}",
+  "linkState": {
+    "open": "abierto",
+    "closed": "cerrado",
+    "merged": "fusionado",
+    "deleted": "eliminado"
+  }
 }

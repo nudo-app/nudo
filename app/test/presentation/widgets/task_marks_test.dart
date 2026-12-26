@@ -68,4 +68,11 @@ void main() {
     );
     expect($.tester.getTopRight(questions).dx, lessThan($.tester.getTopLeft(inMarks(waiting)).dx));
   });
+
+  patrolWidgetTest('the row of a task with links has their mark', ($) async {
+    await list($, task().copyWith(links: [aLink('a')]));
+
+    final icon = $.tester.widget<Icon>(inMarks(find.byIcon(Icons.link)));
+    expect(icon.semanticLabel, 'Has links');
+  });
 }

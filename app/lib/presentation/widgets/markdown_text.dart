@@ -1,44 +1,78 @@
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/providers/tasks_snapshot.dart';
+import 'package:nudo/domain/tasks/task_refs.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/navigation/app_router.dart';
+import 'package:nudo/presentation/widgets/task_ref_syntax.dart';
 import 'package:nudo/services/link_opener.dart';
+import 'package:nudo_api/nudo_api.dart';
+
+/// Opens [url] outside the app, with a notice if nothing can.
+Future<void> openLink(BuildContext context, WidgetRef ref, String? url) async {
+  final uri = url == null ? null : Uri.tryParse(url);
+  if (uri == null) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final message = context.t.errors.generic;
+  final opened = await ref.read(linkOpenerProvider)(uri);
+  if (!opened) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
 
 /// Markdown written by anyone with access to the task (notes and comments), selectable, with
-/// its links opened in the browser. Images are not loaded: each shows as a link.
+/// its links opened in the browser. The short id of another loaded task opens that task.
+/// Images are not loaded: each shows as a link.
 class MarkdownText extends ConsumerWidget {
-  const MarkdownText(this.data, {super.key});
+  const MarkdownText(this.data, {super.key, required this.task});
 
   final String data;
 
+  /// The task the text belongs to, whose own short id is not a link.
+  final TaskId task;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    Future<void> open(String? href) async {
-      final uri = href == null ? null : Uri.tryParse(href);
-      if (uri == null) return;
-      final messenger = ScaffoldMessenger.of(context);
-      final message = context.t.errors.generic;
-      final opened = await ref.read(linkOpenerProvider)(uri);
-      if (!opened) {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(message)));
+    // Only rebuilt when the links of this text change, not with every change of a task.
+    final refs = shortIdsIn(data).isEmpty
+        ? const TaskRefs()
+        : ref.watch(
+            tasksSnapshotProvider.select(
+              (snapshot) => taskRefs(data, snapshot.value?.tasks ?? const [], task),
+            ),
+          );
+
+    void tap(String? href) {
+      final linked = href == null ? null : linkedTask(href, refs);
+      if (linked == null) {
+        openLink(context, ref, href);
+      } else {
+        context.router.push(TaskDetailRoute(taskId: linked.value));
       }
     }
 
     return MarkdownBody(
+      // It does not parse the text again when only the syntaxes change.
+      key: ValueKey(refs),
       data: data,
       selectable: true,
+      inlineSyntaxes: taskRefSyntaxes(refs),
       styleSheet: _styleSheet(Theme.of(context)),
       // The default menu is that of `package:flutter/material.dart`, which needs its own
       // MaterialLocalizations; the app provides those of `material_ui`, as a TextField's.
       contextMenuBuilder: (context, editableTextState) =>
           AdaptiveTextSelectionToolbar.editableText(editableTextState: editableTextState),
-      onTapLink: (text, href, title) => open(href),
+      onTapLink: (text, href, title) => tap(href),
       // Never loaded on its own: in a shared project the address is what another member
       // wrote, and fetching it tells that server who reads the task, when and from where.
-      imageBuilder: (uri, title, alt) =>
-          _ImageLink(text: alt == null || alt.isEmpty ? '$uri' : alt, onTap: () => open('$uri')),
+      imageBuilder: (uri, title, alt) => _ImageLink(
+        text: alt == null || alt.isEmpty ? '$uri' : alt,
+        onTap: () => openLink(context, ref, '$uri'),
+      ),
     );
   }
 }
@@ -85,7 +119,8 @@ MarkdownStyleSheet _styleSheet(ThemeData theme) {
   final text = theme.textTheme;
   final body = text.bodyMedium!.copyWith(color: scheme.onSurface);
   return MarkdownStyleSheet(
-    a: body.copyWith(color: scheme.primary),
+    // The colour alone, so that a link keeps the font of what it is in, also in code.
+    a: TextStyle(color: scheme.primary),
     p: body,
     pPadding: EdgeInsets.zero,
     code: body.copyWith(

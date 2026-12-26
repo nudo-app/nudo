@@ -114,7 +114,7 @@ class _CommentTile extends ConsumerWidget {
             style: muted,
           ),
           const SizedBox(height: 4),
-          MarkdownText(comment.bodyMd),
+          MarkdownText(comment.bodyMd, task: task.id),
           if (comment.kind == CommentKind.question) QuestionOptions(task: task, question: comment),
           Row(
             children: [

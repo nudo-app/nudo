@@ -51,6 +51,7 @@ dependencies:
   intl: ^0.20.3
   uuid: ^4.7.0
   flutter_markdown_plus: ^1.1.0
+  markdown: ^7.3.1
   url_launcher: ^6.3.3
   qr: ^4.0.1
 
