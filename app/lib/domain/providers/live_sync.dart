@@ -39,9 +39,9 @@ enum ServerLink {
 }
 
 /// Follows [liveEventsProvider]: any change reloads the snapshot (debounced), the tasks it
-/// names are queued to stand out, and the connection state follows the stream. The stream reconnects by itself; this closes it with
-/// [liveActiveProvider], and opening it again reloads, as every connection starts with a
-/// change.
+/// names are queued to stand out, and the connection state follows the stream. The stream
+/// reconnects by itself; this closes it with [liveActiveProvider], and opening it again
+/// reloads, as every connection starts with a change.
 @Riverpod(keepAlive: true)
 class ConnectionState extends _$ConnectionState {
   @override
