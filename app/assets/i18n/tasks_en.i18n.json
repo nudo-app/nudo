@@ -88,6 +88,7 @@
   "deleteCommentTitle": "Delete this comment?",
   "deleteCommentBody": "This can’t be undone.",
   "deleteCommentReopens": "It answers a question: the question will be open again and the task goes back to needs input.",
+  "deleteCommentReopensQuestion": "It answers a question: the question will be open again.",
   "deleteCommentChanged": "This comment changed elsewhere after you asked to delete it.",
   "deleteCommentGone": "This comment was already deleted.",
   "close": "Close",

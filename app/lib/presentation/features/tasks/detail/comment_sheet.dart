@@ -112,8 +112,8 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
     // While saving, the reload that brings the new text is not a change made elsewhere.
     final warning = switch (draft) {
       _ when gone => draft == null ? t.tasks.commentGone : t.tasks.commentGoneKeepsText,
-      CommentDraft(sending: false, :final base?, :final text)
-          when edited != null && edited.bodyMd != base && edited.bodyMd != text =>
+      CommentDraft(sending: false, :final base?, :final text, :final sent)
+          when edited != null && !{base, text, ...sent}.contains(edited.bodyMd) =>
         t.tasks.commentChanged,
       _ => null,
     };

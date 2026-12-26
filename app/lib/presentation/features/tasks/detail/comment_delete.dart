@@ -5,6 +5,7 @@ import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
+import 'package:nudo/services/error_wire.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// Deletes [comment] of [task] once the user confirms it: it cannot be undone.
@@ -27,12 +28,18 @@ Future<void> confirmCommentDeletion(
   try {
     await writer.deleteComment(task.id, comment.id);
   } on Object catch (error) {
-    notice = errorMessage(t, error);
+    // Deleted elsewhere, or the answer to an earlier try was lost: it is done.
+    if (!_isCommentGone(error)) notice = errorMessage(t, error);
   }
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(notice)));
 }
+
+bool _isCommentGone(Object error) =>
+    error is NudoApiException &&
+    ErrorCode.parse(error.body?.code) == ErrorCode.notFound &&
+    error.body?.entity == 'comment';
 
 /// The confirmation, which follows the task: it says when the comment answers a question
 /// that would be open again, and when it was changed or deleted elsewhere meanwhile.
@@ -55,6 +62,8 @@ class _DeleteCommentDialog extends ConsumerWidget {
       ],
     );
     final reopens = openQuestions(without).any((q) => !openQuestions(now).contains(q));
+    // The server moves neither a completed task nor one that already needs input.
+    final moves = now.completedAt == null && now.stage != StageId.needsInput;
     return AlertDialog(
       title: Text(t.tasks.deleteCommentTitle),
       content: Text(
@@ -62,7 +71,8 @@ class _DeleteCommentDialog extends ConsumerWidget {
             ? t.tasks.deleteCommentGone
             : [
                 if (current.bodyMd != comment.bodyMd) t.tasks.deleteCommentChanged,
-                if (reopens) t.tasks.deleteCommentReopens,
+                if (reopens)
+                  moves ? t.tasks.deleteCommentReopens : t.tasks.deleteCommentReopensQuestion,
                 t.tasks.deleteCommentBody,
               ].join('\n\n'),
       ),

@@ -364,6 +364,7 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get deleteCommentTitle => '¿Eliminar este comentario?';
 	@override String get deleteCommentBody => 'No se puede deshacer.';
 	@override String get deleteCommentReopens => 'Responde a una pregunta: la pregunta volverá a quedar abierta y la tarea volverá a necesitar respuesta.';
+	@override String get deleteCommentReopensQuestion => 'Responde a una pregunta: la pregunta volverá a quedar abierta.';
 	@override String get deleteCommentChanged => 'Este comentario ha cambiado en otro sitio después de que pidieras eliminarlo.';
 	@override String get deleteCommentGone => 'Este comentario ya se había eliminado.';
 	@override String get close => 'Cerrar';
@@ -755,6 +756,7 @@ extension on TranslationsEs {
 			'tasks.deleteCommentTitle' => '¿Eliminar este comentario?',
 			'tasks.deleteCommentBody' => 'No se puede deshacer.',
 			'tasks.deleteCommentReopens' => 'Responde a una pregunta: la pregunta volverá a quedar abierta y la tarea volverá a necesitar respuesta.',
+			'tasks.deleteCommentReopensQuestion' => 'Responde a una pregunta: la pregunta volverá a quedar abierta.',
 			'tasks.deleteCommentChanged' => 'Este comentario ha cambiado en otro sitio después de que pidieras eliminarlo.',
 			'tasks.deleteCommentGone' => 'Este comentario ya se había eliminado.',
 			'tasks.close' => 'Cerrar',

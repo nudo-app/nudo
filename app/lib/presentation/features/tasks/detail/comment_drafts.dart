@@ -13,12 +13,22 @@ typedef CommentTarget = ({TaskId task, CommentId? replyTo, CommentId? edit});
 /// A comment written but not on the server yet: [text], on its way while [sending], with
 /// why the last send of it failed.
 class CommentDraft {
-  const CommentDraft(this.text, {this.base, this.sending = false, this.failure});
+  const CommentDraft(
+    this.text, {
+    this.base,
+    this.sent = const {},
+    this.sending = false,
+    this.failure,
+  });
 
   final String text;
 
   /// The text that an edit started from, to tell a change made elsewhere.
   final String? base;
+
+  /// The texts sent since [base] whose save failed or is on its way: the server may have
+  /// applied them, so finding one of them on the comment is not a change made elsewhere.
+  final Set<String> sent;
   final bool sending;
   final Object? failure;
 }
@@ -42,17 +52,19 @@ class CommentDrafts extends _$CommentDrafts {
     if (target.edit == null ? text.isEmpty : text == current) {
       _drop(target);
     } else if (text != draft?.text) {
-      _put(target, CommentDraft(text, base: draft?.base ?? current));
+      _put(target, CommentDraft(text, base: draft?.base ?? current, sent: draft?.sent ?? const {}));
     }
   }
 
   /// Sends the draft of [target], as a comment by [author] or as the new text of the comment
-  /// it edits, and drops it once the server has it. Returns false if there is nothing to send, or it is already on its way. A failure is
-  /// kept in the draft, with the text, and thrown.
+  /// it edits, and drops it once the server has it. Returns false if there is nothing to
+  /// send, or it is already on its way. A failure is kept in the draft, with the text, and
+  /// thrown.
   Future<bool> send(CommentTarget target, {required String author}) async {
     final draft = state[target];
     if (draft == null || draft.sending || draft.text.trim().isEmpty) return false;
-    final sending = CommentDraft(draft.text, base: draft.base, sending: true);
+    final sent = {...draft.sent, draft.text};
+    final sending = CommentDraft(draft.text, base: draft.base, sent: sent, sending: true);
     _put(target, sending);
     try {
       final writer = ref.read(taskWriterProvider.notifier);
@@ -67,7 +79,7 @@ class CommentDrafts extends _$CommentDrafts {
     } on Object catch (error) {
       // Not after the pairing changed meanwhile: the text is of the other server.
       if (identical(state[target], sending)) {
-        _put(target, CommentDraft(draft.text, base: draft.base, failure: error));
+        _put(target, CommentDraft(draft.text, base: draft.base, sent: sent, failure: error));
       }
       rethrow;
     }

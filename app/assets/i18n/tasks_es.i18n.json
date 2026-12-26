@@ -88,6 +88,7 @@
   "deleteCommentTitle": "¿Eliminar este comentario?",
   "deleteCommentBody": "No se puede deshacer.",
   "deleteCommentReopens": "Responde a una pregunta: la pregunta volverá a quedar abierta y la tarea volverá a necesitar respuesta.",
+  "deleteCommentReopensQuestion": "Responde a una pregunta: la pregunta volverá a quedar abierta.",
   "deleteCommentChanged": "Este comentario ha cambiado en otro sitio después de que pidieras eliminarlo.",
   "deleteCommentGone": "Este comentario ya se había eliminado.",
   "close": "Cerrar",

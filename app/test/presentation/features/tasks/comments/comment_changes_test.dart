@@ -167,6 +167,28 @@ void main() {
     expect(written($), 'Edited');
   });
 
+  patrolWidgetTest('a save whose answer was lost is not taken for a change made elsewhere', (
+    $,
+  ) async {
+    final harness = setup();
+    when(() => harness.api.editComment(any(), any())).thenAnswer((_) async {
+      stored = [mine('a').copyWith(bodyMd: 'Edited')];
+      throw apiFailure(NudoApiExceptionKind.timeout);
+    });
+    await open($, harness);
+    await choose($, 'a', edit);
+    await write($, 'Edited');
+    await tap($, send);
+
+    await reload($);
+    await write($, 'Edited again');
+
+    expect(find.byKey(warning), findsNothing);
+    stored = [mine('a').copyWith(bodyMd: 'Theirs')];
+    await reload($);
+    expect(find.byKey(warning), findsOneWidget);
+  });
+
   patrolWidgetTest('a field not touched follows a comment edited elsewhere', ($) async {
     await open($, setup());
     await choose($, 'a', edit);
@@ -254,6 +276,24 @@ void main() {
     expect($('Comment a'), findsOneWidget);
   });
 
+  patrolWidgetTest('deleting a comment that is already gone is done', ($) async {
+    final harness = setup();
+    when(() => harness.api.deleteComment(any())).thenAnswer((_) async {
+      stored = [];
+      throw apiFailure(
+        NudoApiExceptionKind.notFound,
+        body: const ErrorBody(error: 'gone', code: 'not_found', entity: 'comment'),
+      );
+    });
+    await open($, harness);
+
+    await choose($, 'a', delete);
+    await tap($, confirm);
+
+    expect($('Comment deleted'), findsOneWidget);
+    expect($('Comment a'), findsNothing);
+  });
+
   const reopens =
       'It answers a question: the question will be open again and the task goes back to needs input.';
 
@@ -272,6 +312,24 @@ void main() {
     await tap($, confirm);
 
     expect($.tester.widget<Text>(find.byKey(const Key('task-stage'))).data, 'needs input');
+  });
+
+  patrolWidgetTest('the confirmation does not say that a completed task moves', ($) async {
+    stored = [aComment('q', question: true), mine('a', replyTo: 'q')];
+    final harness = setup();
+    when(() => harness.api.task(any())).thenAnswer(
+      (_) async => aTask(
+        't1',
+        project: 'inbox',
+        title: 'Buy milk',
+      ).copyWith(comments: stored, completedAt: testNow),
+    );
+    await open($, harness);
+
+    await choose($, 'a', delete);
+
+    expect(find.textContaining('the question will be open again.'), findsOneWidget);
+    expect(find.textContaining('needs input'), findsNothing);
   });
 
   patrolWidgetTest('a question with another answer does not reopen', ($) async {

@@ -828,6 +828,9 @@ class Translations$tasks$en {
 	/// en: 'It answers a question: the question will be open again and the task goes back to needs input.'
 	String get deleteCommentReopens => 'It answers a question: the question will be open again and the task goes back to needs input.';
 
+	/// en: 'It answers a question: the question will be open again.'
+	String get deleteCommentReopensQuestion => 'It answers a question: the question will be open again.';
+
 	/// en: 'This comment changed elsewhere after you asked to delete it.'
 	String get deleteCommentChanged => 'This comment changed elsewhere after you asked to delete it.';
 
@@ -1382,6 +1385,7 @@ extension on Translations {
 			'tasks.deleteCommentTitle' => 'Delete this comment?',
 			'tasks.deleteCommentBody' => 'This can’t be undone.',
 			'tasks.deleteCommentReopens' => 'It answers a question: the question will be open again and the task goes back to needs input.',
+			'tasks.deleteCommentReopensQuestion' => 'It answers a question: the question will be open again.',
 			'tasks.deleteCommentChanged' => 'This comment changed elsewhere after you asked to delete it.',
 			'tasks.deleteCommentGone' => 'This comment was already deleted.',
 			'tasks.close' => 'Close',
