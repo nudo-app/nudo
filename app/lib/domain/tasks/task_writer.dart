@@ -59,6 +59,15 @@ class TaskWriter extends _$TaskWriter {
   Future<void> addComment(TaskId id, AddComment comment) =>
       _write(id, (api) => api.addComment(id.value, comment));
 
+  /// Replaces the text of [comment], one of the task [id].
+  Future<void> editComment(TaskId id, CommentId comment, String body) =>
+      _write(id, (api) => api.editComment(comment, EditComment(bodyMd: body)));
+
+  /// Deletes [comment], one of the task [id], for good. Deleting the answer to a question
+  /// reopens it, and the server moves the task back to `needs-input`.
+  Future<void> deleteComment(TaskId id, CommentId comment) =>
+      _write(id, (api) => api.deleteComment(comment));
+
   /// Moves the task [id] to the trash; the server deletes its subtasks with it (ADR 0025).
   Future<void> delete(TaskId id) => _write(id, (api) => api.deleteTask(id));
 

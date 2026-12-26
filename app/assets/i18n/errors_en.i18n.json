@@ -52,6 +52,6 @@
     "unrecognizedDate": "Unrecognized date: '{input}'",
     "unrecognizedTime": "Unrecognized time: '{input}'"
   },
-  "forbidden": "Only the administrator can do that",
+  "forbidden": "You are not allowed to do this",
   "openQuestions": "The task has open questions: answer or withdraw them first"
 }

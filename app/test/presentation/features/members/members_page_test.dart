@@ -182,7 +182,7 @@ void main() {
     await $(find.byKey(const ValueKey('remove-u-Ana'))).tap();
     await $(_confirm).tap();
 
-    expect($('Only the administrator can do that'), findsOneWidget);
+    expect($('You are not allowed to do this'), findsOneWidget);
   });
 
   patrolWidgetTest('an editor sees the members and can only leave, going to Today', ($) async {

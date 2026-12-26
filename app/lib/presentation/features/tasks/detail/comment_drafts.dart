@@ -6,15 +6,19 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'comment_drafts.g.dart';
 
-/// Where a comment is being written: on [task], or in reply to its comment [replyTo].
-typedef CommentTarget = ({TaskId task, CommentId? replyTo});
+/// Where a comment is being written: on [task], in reply to its comment [replyTo], or over
+/// the text of its comment [edit].
+typedef CommentTarget = ({TaskId task, CommentId? replyTo, CommentId? edit});
 
 /// A comment written but not on the server yet: [text], on its way while [sending], with
 /// why the last send of it failed.
 class CommentDraft {
-  const CommentDraft(this.text, {this.sending = false, this.failure});
+  const CommentDraft(this.text, {this.base, this.sending = false, this.failure});
 
   final String text;
+
+  /// The text that an edit started from, to tell a change made elsewhere.
+  final String? base;
   final bool sending;
   final Object? failure;
 }
@@ -30,36 +34,40 @@ class CommentDrafts extends _$CommentDrafts {
     return const {};
   }
 
-  /// Keeps [text] for [target], unless its draft is being sent.
-  void write(CommentTarget target, String text) {
+  /// Keeps [text] for [target], unless its draft is being sent. [current] is the text of
+  /// the comment being edited: the same text is nothing to keep, and an emptied one is.
+  void write(CommentTarget target, String text, {String? current}) {
     final draft = state[target];
     if (draft?.sending ?? false) return;
-    if (text.isEmpty) {
+    if (target.edit == null ? text.isEmpty : text == current) {
       _drop(target);
     } else if (text != draft?.text) {
-      _put(target, CommentDraft(text));
+      _put(target, CommentDraft(text, base: draft?.base ?? current));
     }
   }
 
-  /// Sends the draft of [target] as a comment by [author], and drops it once the server has
-  /// it. Returns false if there is nothing to send, or it is already on its way. A failure is
+  /// Sends the draft of [target], as a comment by [author] or as the new text of the comment
+  /// it edits, and drops it once the server has it. Returns false if there is nothing to send, or it is already on its way. A failure is
   /// kept in the draft, with the text, and thrown.
   Future<bool> send(CommentTarget target, {required String author}) async {
     final draft = state[target];
     if (draft == null || draft.sending || draft.text.trim().isEmpty) return false;
-    final sending = CommentDraft(draft.text, sending: true);
+    final sending = CommentDraft(draft.text, base: draft.base, sending: true);
     _put(target, sending);
     try {
-      await ref
-          .read(taskWriterProvider.notifier)
-          .addComment(
-            target.task,
-            AddComment(author: author, bodyMd: draft.text, replyTo: target.replyTo?.value),
-          );
+      final writer = ref.read(taskWriterProvider.notifier);
+      if (target.edit case final comment?) {
+        await writer.editComment(target.task, comment, draft.text);
+      } else {
+        await writer.addComment(
+          target.task,
+          AddComment(author: author, bodyMd: draft.text, replyTo: target.replyTo?.value),
+        );
+      }
     } on Object catch (error) {
       // Not after the pairing changed meanwhile: the text is of the other server.
       if (identical(state[target], sending)) {
-        _put(target, CommentDraft(draft.text, failure: error));
+        _put(target, CommentDraft(draft.text, base: draft.base, failure: error));
       }
       rethrow;
     }
@@ -67,17 +75,18 @@ class CommentDrafts extends _$CommentDrafts {
     return true;
   }
 
-  /// Moves to the comment on the task what was written in reply to a comment that [task] no
-  /// longer has: there is no other way back to it.
+  /// Moves to the comment on the task what was written in reply to, or over, a comment that
+  /// [task] no longer has: there is no other way back to it.
   void adopt(Task task) {
     final present = {for (final comment in task.comments) comment.id};
-    final onTask = (task: task.id, replyTo: null);
+    final onTask = (task: task.id, replyTo: null, edit: null);
     for (final MapEntry(key: target, value: draft) in state.entries.toList()) {
-      final replyTo = target.replyTo;
-      if (target.task != task.id || replyTo == null || present.contains(replyTo)) continue;
-      // Neither a reply on its way nor the comment being sent is touched.
+      final comment = target.edit ?? target.replyTo;
+      if (target.task != task.id || comment == null || present.contains(comment)) continue;
+      // Neither a text on its way nor the comment being sent is touched.
       if (draft.sending || (state[onTask]?.sending ?? false)) continue;
       _drop(target);
+      if (draft.text.isEmpty) continue;
       _put(onTask, CommentDraft([?state[onTask]?.text, draft.text].join('\n\n')));
     }
   }
