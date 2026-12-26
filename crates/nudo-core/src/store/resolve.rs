@@ -127,7 +127,16 @@ impl Store {
                     get_project_in(&tx, id)?
                 }
                 None if create => {
-                    insert_project(&tx, user, &identity.key, &identity.name, identity.kind, now)?
+                    let id = ProjectId::now_v7();
+                    insert_project(
+                        &tx,
+                        user,
+                        id,
+                        &identity.key,
+                        &identity.name,
+                        identity.kind,
+                        now,
+                    )?
                 }
                 None => return Err(Error::NoProject(path.into_owned())),
             },
@@ -209,6 +218,7 @@ impl Store {
                 let project = insert_project(
                     &tx,
                     user,
+                    ProjectId::now_v7(),
                     &identity.key,
                     &identity.name,
                     identity.kind,

@@ -63,6 +63,11 @@ class NudoApi {
   Future<void> removeMember(ProjectId project, String userId) =>
       _routes.removeMember(project, Uri.encodeComponent(userId));
 
+  /// `POST /projects`: a project without a directory. Repeating it with the same [id] creates
+  /// nothing and returns the project as it is. Needs [apiVersionCreateProject].
+  Future<Project> createProject(ProjectId id, String name) =>
+      _routes.createProject(CreateProject(id: id, name: name));
+
   /// `PATCH /projects/{id}`: a new name, for the owner and never the inbox.
   Future<Project> renameProject(ProjectId id, String name) =>
       _routes.renameProject(id, RenameProjectRequest(name: name));

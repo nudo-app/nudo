@@ -14,6 +14,7 @@ export 'completion_slot.dart';
 export 'completions_query.dart';
 export 'create_invitation.dart';
 export 'create_pairing.dart';
+export 'create_project.dart';
 export 'device.dart';
 export 'due_filter.dart';
 export 'edit_comment.dart';

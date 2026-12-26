@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 
 use nudo_core::api::{
     AcceptInvitation, AddComment, AddDependency, AddLink, AddMember, CompletionHistory,
-    CompletionSlot, CompletionsQuery, CreateInvitation, CreatePairing, Device, EditComment,
-    ErrorBody, Event, EventEnvelope, Health, LabelsQuery, LinkPathRequest, LinkQuery,
+    CompletionSlot, CompletionsQuery, CreateInvitation, CreatePairing, CreateProject, Device,
+    EditComment, ErrorBody, Event, EventEnvelope, Health, LabelsQuery, LinkPathRequest, LinkQuery,
     MoveProjectRequest, PairRequest, Paired, Pairing, ProjectInvitation, ProjectMember,
     ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
     ResolveRequest, SearchQuery, SetStages, UpdateLabel, User,
@@ -122,6 +122,7 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<LinkPathRequest>(json!({ "machine": "m", "path": "/p" })),
         from_json::<MoveProjectRequest>(json!({ "machine": "m", "from": "/a", "to": "/b" })),
         from_json::<RekeyProjectRequest>(merged(&identity, &json!({ "machine": "m" }))),
+        from_json::<CreateProject>(json!({ "id": id, "name": "n" })),
         from_json::<RenameProjectRequest>(json!({ "name": "n" })),
         from_json::<SetStages>(json!({ "stages": [] })),
         from_json::<UpdateLabel>(json!({})),

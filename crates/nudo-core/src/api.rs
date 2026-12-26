@@ -110,7 +110,14 @@ pub struct Health {
 /// - 26: a task patch can say with `continues_edit` that it goes on with the edit that wrote
 ///   the notes it replaces, which are then not kept as a version (ADR 2026-12-25, the saves
 ///   of one notes edit leave one version).
-pub const API_VERSION: u32 = 26;
+/// - 27: `POST /projects` creates a project from a name, without a directory, with an id the
+///   client chooses, and the invitation to one has no keys to show (ADR 2026-12-26, a list
+///   is a project without paths).
+pub const API_VERSION: u32 = 27;
+
+/// The API level of a server with `POST /projects`: one below it has no way to create a
+/// project without a directory.
+pub const API_VERSION_CREATE_PROJECT: u32 = 27;
 
 /// The API level of a server that reads `TaskPatch::continues_edit`: one below it ignores it
 /// and keeps a version on every save, so a client that saves the notes as they are typed
@@ -433,6 +440,17 @@ pub struct RekeyProjectRequest {
     /// A path of the project that stops being one, as in [`MoveProjectRequest`].
     #[serde(default)]
     pub from: Option<PathBuf>,
+}
+
+/// Body of `POST /projects`: a project without a directory, to be given paths later or never.
+///
+/// The client chooses `id`, a UUID v7, so that repeating the request creates nothing
+/// (ADR 0068).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct CreateProject {
+    pub id: ProjectId,
+    pub name: String,
 }
 
 /// Body of `PATCH /projects/{id}`.

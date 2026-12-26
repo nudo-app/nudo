@@ -11,8 +11,8 @@ use nudo_core::api::{
     API_VERSION_LABEL_EDIT, API_VERSION_NOTES_EXTEND, API_VERSION_NOTES_HISTORY,
     API_VERSION_NOTES_PRECONDITION, API_VERSION_QUESTIONS, AcceptInvitation, AddComment,
     AddDependency, AddLink, AddMember, CompletionHistory, CompletionsQuery, CreateInvitation,
-    CreatePairing, Device, EditComment, Health, LabelsQuery, LinkPathRequest, LinkQuery,
-    MoveProjectRequest, PairRequest, Paired, Pairing, ProjectInvitation, ProjectMember,
+    CreatePairing, CreateProject, Device, EditComment, Health, LabelsQuery, LinkPathRequest,
+    LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing, ProjectInvitation, ProjectMember,
     ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest, ReorderRequest,
     ResolveRequest, SearchQuery, SetStages, UpdateLabel, User,
 };
@@ -259,6 +259,16 @@ impl Client {
 
     pub fn init(&self, request: &ResolveRequest) -> Result<InitOutcome> {
         self.post("/projects/init", request)
+    }
+
+    /// Creates a project without a directory; repeating it with the same id returns it as
+    /// it is.
+    #[expect(
+        dead_code,
+        reason = "no command creates such a project; this keeps the route typed"
+    )]
+    pub fn create_project(&self, request: &CreateProject) -> Result<Project> {
+        self.post("/projects", request)
     }
 
     /// Adds a path to a project without removing the others.

@@ -2,10 +2,10 @@
 
 use nudo_core::api::{
     AcceptInvitation, AddComment, AddDependency, AddLink, AddMember, CompletionHistory,
-    CompletionsQuery, CreateInvitation, CreatePairing, Device, EditComment, ErrorBody, Event,
-    EventEnvelope, Health, LabelsQuery, LinkQuery, PairRequest, Paired, Pairing, ProjectInvitation,
-    ProjectMember, ProjectsQuery, RenameProjectRequest, ReorderRequest, SearchQuery, SetStages,
-    UpdateLabel, User,
+    CompletionsQuery, CreateInvitation, CreatePairing, CreateProject, Device, EditComment,
+    ErrorBody, Event, EventEnvelope, Health, LabelsQuery, LinkQuery, PairRequest, Paired, Pairing,
+    ProjectInvitation, ProjectMember, ProjectsQuery, RenameProjectRequest, ReorderRequest,
+    SearchQuery, SetStages, UpdateLabel, User,
 };
 use nudo_core::model::{
     Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit, Task,
@@ -56,6 +56,7 @@ fn register(generator: &mut SchemaGenerator) {
     root::<AddLink>(generator);
     root::<AddDependency>(generator);
     root::<ReorderRequest>(generator);
+    root::<CreateProject>(generator);
     root::<RenameProjectRequest>(generator);
     root::<SetStages>(generator);
     root::<UpdateLabel>(generator);

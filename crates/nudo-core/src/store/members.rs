@@ -198,6 +198,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::CreateProject;
     use crate::model::ProjectKind;
     use crate::project::ProjectIdentity;
 
@@ -324,6 +325,22 @@ mod tests {
             kind: ProjectKind::Git,
             root: root.into(),
         }
+    }
+
+    #[test]
+    fn an_invitation_to_a_project_without_a_directory_shows_no_keys() {
+        let (mut store, owner, b, _, _) = fixture();
+        let new = CreateProject {
+            id: ProjectId::now_v7(),
+            name: "Groceries".into(),
+        };
+        let (list, _) = store.create_project_for(owner, &new).unwrap();
+        store.add_member(owner, list.id, b, Role::Editor).unwrap();
+
+        let shown = store.invitations_of(b).unwrap();
+        assert_eq!(shown[0].keys, Vec::<String>::new());
+        store.accept_invitation(b, list.id, &shown[0].keys).unwrap();
+        assert_eq!(store.check_access(b, list.id).unwrap(), Role::Editor);
     }
 
     #[test]

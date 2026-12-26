@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 
 use nudo_core::api::{
     AcceptInvitation, AddComment, AddDependency, AddLink, AddMember, CompletionHistory,
-    CompletionSlot, CreateInvitation, CreatePairing, Device, EditComment, ErrorBody, Event,
-    EventEnvelope, Health, PairRequest, Paired, Pairing, ProjectInvitation, ProjectMember,
+    CompletionSlot, CreateInvitation, CreatePairing, CreateProject, Device, EditComment, ErrorBody,
+    Event, EventEnvelope, Health, PairRequest, Paired, Pairing, ProjectInvitation, ProjectMember,
     RenameProjectRequest, ReorderRequest, SetStages, UpdateLabel, User,
 };
 use nudo_core::model::{
@@ -279,6 +279,10 @@ fn requests() -> Vec<(&'static str, Value)> {
         (
             "reorder_before",
             exact::<ReorderRequest>(json!({ "before": id(10) })),
+        ),
+        (
+            "create_project",
+            exact::<CreateProject>(json!({ "id": id(1), "name": "new" })),
         ),
         (
             "rename_project",
