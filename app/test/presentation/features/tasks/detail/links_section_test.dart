@@ -120,7 +120,22 @@ void main() {
     expect(stateColor($, 'b'), warning($));
   });
 
-  patrolWidgetTest('an unknown state or only deleted links warn of nothing', ($) async {
+  patrolWidgetTest('only deleted links warn of nothing', ($) async {
+    await open($, [aLink('a', state: LinkState.deleted), aLink('b', state: LinkState.deleted)]);
+
+    expect(stateColor($, 'a'), scheme($).onSurfaceVariant);
+    expect(stateColor($, 'b'), scheme($).onSurfaceVariant);
+  });
+
+  patrolWidgetTest('a line is a link for a screen reader', ($) async {
+    final semantics = $.tester.ensureSemantics();
+    await open($, [aLink('a')]);
+
+    expect($.tester.getSemantics(line('a')), isSemantics(isLink: true, hasTapAction: true));
+    semantics.dispose();
+  });
+
+  patrolWidgetTest('an unknown state warns of nothing', ($) async {
     await open($, [
       aLink('a', state: LinkState.deleted),
       aLink('b', state: LinkState.closed),

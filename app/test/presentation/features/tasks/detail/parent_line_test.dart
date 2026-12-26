@@ -45,6 +45,14 @@ void main() {
     expect($('Subtask of Shopping'), findsOneWidget);
   });
 
+  patrolWidgetTest('the line is a link for a screen reader', ($) async {
+    final semantics = $.tester.ensureSemantics();
+    await open($, [parent, child]);
+
+    expect($.tester.getSemantics(find.byKey(line)), isSemantics(isLink: true, hasTapAction: true));
+    semantics.dispose();
+  });
+
   patrolWidgetTest('there is no line while the parent is not loaded', ($) async {
     await open($, [child]);
 

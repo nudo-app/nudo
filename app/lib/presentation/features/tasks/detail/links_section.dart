@@ -35,33 +35,36 @@ class LinksSection extends ConsumerWidget {
             ),
           ),
           for (final link in task.links)
-            InkWell(
-              key: Key('link-${link.id.value}'),
-              onTap: () => openLink(context, ref, link.url),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: _reference(t, link),
-                            style: TextStyle(color: theme.colorScheme.primary),
-                          ),
-                          if (_state(t, link.state) case final state?)
+            Semantics(
+              link: true,
+              child: InkWell(
+                key: Key('link-${link.id.value}'),
+                onTap: () => openLink(context, ref, link.url),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          children: [
                             TextSpan(
-                              text: ' · $state',
-                              style: TextStyle(color: stateColor),
+                              text: _reference(t, link),
+                              style: TextStyle(color: theme.colorScheme.primary),
                             ),
-                        ],
+                            if (_state(t, link.state) case final state?)
+                              TextSpan(
+                                text: ' · $state',
+                                style: TextStyle(color: stateColor),
+                              ),
+                          ],
+                        ),
+                        style: theme.textTheme.bodyMedium,
                       ),
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    if (link.title.isNotEmpty)
-                      Text(link.title, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
-                  ],
+                      if (link.title.isNotEmpty)
+                        Text(link.title, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+                    ],
+                  ),
                 ),
               ),
             ),

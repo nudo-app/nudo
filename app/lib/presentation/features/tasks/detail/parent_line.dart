@@ -24,14 +24,19 @@ class ParentLine extends ConsumerWidget {
     );
     if (title == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    return InkWell(
-      key: const Key('task-parent'),
-      onTap: () => context.router.push(TaskDetailRoute(taskId: id.value)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-        child: Text(
-          context.t.tasks.subtaskOf(title: title),
-          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+    return Semantics(
+      link: true,
+      child: InkWell(
+        key: const Key('task-parent'),
+        onTap: () => context.router.push(TaskDetailRoute(taskId: id.value)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+          child: Text(
+            context.t.tasks.subtaskOf(title: title),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
         ),
       ),
     );

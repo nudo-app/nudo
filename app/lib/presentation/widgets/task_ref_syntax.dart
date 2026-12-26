@@ -5,6 +5,9 @@ import 'package:nudo_api/nudo_api.dart';
 /// The scheme of the links that open another task of the app.
 const _scheme = 'nudo-task'; // i18n-ignore: a URI scheme
 
+/// The end of a written link, whose address is not a URL the text after it is inside of.
+final _destination = RegExp(r'\]\([^\s()]*\)'); // i18n-ignore: a pattern
+
 const _anchor = 'a'; // i18n-ignore: an HTML tag
 const _href = 'href'; // i18n-ignore: an HTML attribute
 
@@ -45,7 +48,8 @@ class _ShortIdSyntax extends md.InlineSyntax {
   bool tryMatch(md.InlineParser parser, [int? startMatchPos]) {
     final start = startMatchPos ?? parser.pos;
     if (pattern.matchAsPrefix(parser.source, start) == null) return false;
-    if (_insideUrl.hasMatch(parser.source.substring(0, start))) return false;
+    final before = parser.source.substring(0, start).replaceAll(_destination, ' ');
+    if (_insideUrl.hasMatch(before)) return false;
     return super.tryMatch(parser, startMatchPos);
   }
 

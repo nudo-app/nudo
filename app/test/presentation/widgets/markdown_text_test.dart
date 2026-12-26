@@ -143,6 +143,24 @@ void main() {
     expect($('Buy bread'), findsOneWidget);
   });
 
+  patrolWidgetTest('a short id right after a written link is a link', ($) async {
+    await open($, milk(notes: '[a](https://x.org)abc123'));
+
+    expect(linked($), ['a', 'abc123']);
+    await tap($, links($).last);
+    expect($('Buy bread'), findsOneWidget);
+  });
+
+  patrolWidgetTest('a task link written by hand opens no task the text does not name', ($) async {
+    final rye = aTask('t9', project: 'inbox', title: 'Buy rye').copyWith(shortId: '44862a');
+    await open($, milk(notes: '[rye](nudo-task:t9) and abc123'), loaded: [bread, rye]);
+
+    await tap($, links($).first);
+    // Left to the opener, which only opens web and mail addresses.
+    expect(opened, [Uri.parse('nudo-task:t9')]);
+    expect(find.widgetWithText(TextField, 'Buy milk'), findsOneWidget);
+  });
+
   patrolWidgetTest('a task that appears later turns its short id into a link', ($) async {
     final harness = await open($, milk(notes: 'After abc123'), loaded: []);
     expect(linked($), isEmpty);
