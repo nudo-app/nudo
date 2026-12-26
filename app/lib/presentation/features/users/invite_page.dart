@@ -85,6 +85,8 @@ class _NameFormState extends ConsumerState<_NameForm> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
+        Text(t.intro),
+        const SizedBox(height: 16),
         TextField(
           key: const Key('invite-name'),
           controller: _controller,
@@ -145,6 +147,8 @@ class _Result extends ConsumerWidget {
         const SizedBox(height: 8),
         Text(t.serverLabel(server: created.link.server), textAlign: TextAlign.center),
         Text(t.validUntil(when: until), textAlign: TextAlign.center),
+        const SizedBox(height: 16),
+        Text(t.shareHint, textAlign: TextAlign.center),
         const SizedBox(height: 24),
         OutlinedButton(
           key: const Key('invite-another'),

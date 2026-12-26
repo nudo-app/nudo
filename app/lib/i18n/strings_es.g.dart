@@ -157,7 +157,7 @@ class _Translations$members$es extends Translations$members$en {
 	@override String get add => 'Añadir un miembro';
 	@override String get addTitle => 'Compartir con…';
 	@override String get nobody => 'No hay nadie más en este servidor con quien compartir.';
-	@override String get invite => 'Invitar a alguien';
+	@override String get invite => 'Invitar a tu servidor';
 	@override String remove({required Object name}) => 'Quitar a ${name}';
 	@override String removeTitle({required Object name}) => '¿Quitar a ${name}?';
 	@override String removeBody({required Object name}) => '${name} perderá el acceso a este proyecto.';
@@ -485,8 +485,9 @@ class _Translations$users$es extends Translations$users$en {
 	final TranslationsEs _root; // ignore: unused_field
 
 	// Translations
-	@override String get invite => 'Invitar a alguien';
-	@override String get title => 'Invitar a alguien';
+	@override String get invite => 'Invitar a tu servidor';
+	@override String get title => 'Invitar a tu servidor';
+	@override String get intro => 'Tendrá su propia cuenta en este servidor y no verá tus proyectos.';
 	@override String get nameLabel => 'Nombre';
 	@override String get nameHint => 'Ana';
 	@override String get emptyName => 'Escribe un nombre.';
@@ -495,6 +496,7 @@ class _Translations$users$es extends Translations$users$en {
 	@override String scanHint({required Object name}) => '${name} puede escanear este código desde la pantalla de vinculación de la app de nudo.';
 	@override String get codeLabel => 'O escribir este código de vinculación:';
 	@override String validUntil({required Object when}) => 'Válido hasta ${when}.';
+	@override String get shareHint => 'Cuando haya entrado, podrás compartir un proyecto con esa persona desde sus Miembros.';
 	@override String serverLabel({required Object server}) => 'Servidor: ${server}';
 	@override String get another => 'Otra invitación';
 }
@@ -757,7 +759,7 @@ extension on TranslationsEs {
 			'members.add' => 'Añadir un miembro',
 			'members.addTitle' => 'Compartir con…',
 			'members.nobody' => 'No hay nadie más en este servidor con quien compartir.',
-			'members.invite' => 'Invitar a alguien',
+			'members.invite' => 'Invitar a tu servidor',
 			'members.remove' => ({required Object name}) => 'Quitar a ${name}',
 			'members.removeTitle' => ({required Object name}) => '¿Quitar a ${name}?',
 			'members.removeBody' => ({required Object name}) => '${name} perderá el acceso a este proyecto.',
@@ -1021,8 +1023,9 @@ extension on TranslationsEs {
 			'tasks.selection.held' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} necesita respuesta otra vez: tiene preguntas abiertas', other: '${n} necesitan respuesta otra vez: tienen preguntas abiertas', ), 
 			'tasks.selection.cleared' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} retirada de los agentes', other: '${n} retiradas de los agentes', ), 
 			'tasks.selection.skipped' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} se queda como estaba', other: '${n} se quedan como estaban', ), 
-			'users.invite' => 'Invitar a alguien',
-			'users.title' => 'Invitar a alguien',
+			'users.invite' => 'Invitar a tu servidor',
+			'users.title' => 'Invitar a tu servidor',
+			'users.intro' => 'Tendrá su propia cuenta en este servidor y no verá tus proyectos.',
 			'users.nameLabel' => 'Nombre',
 			'users.nameHint' => 'Ana',
 			'users.emptyName' => 'Escribe un nombre.',
@@ -1031,6 +1034,7 @@ extension on TranslationsEs {
 			'users.scanHint' => ({required Object name}) => '${name} puede escanear este código desde la pantalla de vinculación de la app de nudo.',
 			'users.codeLabel' => 'O escribir este código de vinculación:',
 			'users.validUntil' => ({required Object when}) => 'Válido hasta ${when}.',
+			'users.shareHint' => 'Cuando haya entrado, podrás compartir un proyecto con esa persona desde sus Miembros.',
 			'users.serverLabel' => ({required Object server}) => 'Servidor: ${server}',
 			'users.another' => 'Otra invitación',
 			'views.lists' => 'Listas',

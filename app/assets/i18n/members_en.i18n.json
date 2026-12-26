@@ -6,7 +6,7 @@
   "add": "Add a member",
   "addTitle": "Share with…",
   "nobody": "There is nobody else on this server to share with.",
-  "invite": "Invite someone",
+  "invite": "Invite to your server",
   "remove": "Remove {name}",
   "removeTitle": "Remove {name}?",
   "removeBody": "{name} will lose access to this project.",
