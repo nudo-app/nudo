@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/factory_view.dart';
 import 'package:nudo/domain/providers/members_provider.dart';
 import 'package:nudo/domain/providers/project_writer.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
+import 'package:nudo/domain/providers/view_settings_provider.dart';
+import 'package:nudo/domain/tasks/stage.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
@@ -36,10 +39,23 @@ class ProjectPage extends ConsumerWidget {
     final canShare = ref.watch(membersSupportedProvider).value ?? false;
     final summary = ref.watch(tasksSnapshotProvider).value?.project(id);
     final shareable = summary != null && summary.kind != ProjectKind.inbox;
+    final canGroup = hasFactory(summary);
+    final factory = canGroup && (ref.watch(viewSettingsControllerProvider).value?.factory ?? false);
     return ViewFrame(
-      adder: QuickAddField(project: id),
+      // A new task has no stage, so the factory view would not show it.
+      adder: factory ? null : QuickAddField(project: id),
       actions: [
         SearchButton(project: id),
+        if (canGroup)
+          IconButton(
+            key: const Key('factory'),
+            icon: const Icon(Icons.view_kanban_outlined),
+            selectedIcon: const Icon(Icons.view_kanban),
+            isSelected: factory,
+            tooltip: context.t.views.factory,
+            onPressed: () =>
+                unawaited(ref.read(viewSettingsControllerProvider.notifier).showFactory(!factory)),
+          ),
         ViewOptionsButton(project: id),
         if (canShare && shareable)
           IconButton(
@@ -74,11 +90,17 @@ class ProjectPage extends ConsumerWidget {
                   isInbox: project.kind == ProjectKind.inbox,
                   name: project.name,
                 ),
-          sections: (completed, older, labels) =>
-              projectView(data, id, today, completed: completed, older: older, labels: labels),
+          sections: (completed, older, labels) => (factory ? factoryView : projectView)(
+            data,
+            id,
+            today,
+            completed: completed,
+            older: older,
+            labels: labels,
+          ),
           data: data,
           today: today,
-          empty: context.t.views.emptyProject,
+          empty: factory ? context.t.views.emptyFactory : context.t.views.emptyProject,
         );
       },
     );

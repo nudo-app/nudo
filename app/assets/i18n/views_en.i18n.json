@@ -12,6 +12,8 @@
   "emptyProject": "No tasks here",
   "emptyAll": "No tasks yet",
   "emptyUpcoming": "Nothing upcoming",
+  "factory": "Factory view",
+  "emptyFactory": "Nothing in the factory",
   "retry": "Try again",
   "offline": "Offline: showing the last data",
   "completedTask": "Completed",

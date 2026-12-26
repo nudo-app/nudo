@@ -376,6 +376,8 @@ class _Translations$views$es extends Translations$views$en {
 	@override String get emptyProject => 'No hay tareas aquí';
 	@override String get emptyAll => 'Aún no hay tareas';
 	@override String get emptyUpcoming => 'No hay tareas próximas';
+	@override String get factory => 'Vista de fábrica';
+	@override String get emptyFactory => 'No hay nada en la fábrica';
 	@override String get retry => 'Reintentar';
 	@override String get offline => 'Sin conexión: se muestran los últimos datos';
 	@override String get completedTask => 'Completada';
@@ -719,6 +721,8 @@ extension on TranslationsEs {
 			'views.emptyProject' => 'No hay tareas aquí',
 			'views.emptyAll' => 'Aún no hay tareas',
 			'views.emptyUpcoming' => 'No hay tareas próximas',
+			'views.factory' => 'Vista de fábrica',
+			'views.emptyFactory' => 'No hay nada en la fábrica',
 			'views.retry' => 'Reintentar',
 			'views.offline' => 'Sin conexión: se muestran los últimos datos',
 			'views.completedTask' => 'Completada',

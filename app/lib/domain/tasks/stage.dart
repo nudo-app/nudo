@@ -25,6 +25,18 @@ StageDef? stageDefOf(ProjectSummary? project, String stage) {
 bool hasFactory(ProjectSummary? project) =>
     project?.stages.any((def) => def.id != StageId.open && def.id != StageId.needsInput) ?? false;
 
+/// Whether [task] was completed while being worked on: from a stage of the factory, not
+/// while waiting for the user or still being planned (ADR 0099). The twin of
+/// `StageId::finished_in_factory` in `nudo-core`.
+bool finishedInFactory(Task task) => !const {
+  null,
+  StageId.open,
+  StageId.needsInput,
+  StageId.planning,
+  StageId.ready,
+  StageId.unknown,
+}.contains(task.completedFrom);
+
 /// The questions of [task] still open: not withdrawn, and with no comment that replies to
 /// them directly. The twin of `Task::open_questions` in `nudo-core` (ADR 0103).
 List<Comment> openQuestions(Task task) {

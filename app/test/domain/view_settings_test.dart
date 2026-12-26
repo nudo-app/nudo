@@ -23,6 +23,26 @@ void main() {
     }
   });
 
+  test('the factory view is read back, and off when it was never stored', () {
+    const settings = ViewSettings(completed: CompletedFilter.none, factory: true);
+
+    expect(ViewSettings.decode(settings.encode()), settings);
+    expect(ViewSettings.decode('{"completed":"all"}').factory, isFalse);
+    expect(ViewSettings.decode('{"factory":"yes"}').factory, isFalse);
+  });
+
+  test('choosing a view keeps the completed filter, and the other way round', () async {
+    final storage = FakeStorage();
+    final container = containerWith(storage);
+    await container.read(viewSettingsControllerProvider.future);
+    final controller = container.read(viewSettingsControllerProvider.notifier);
+
+    await controller.showFactory(true);
+    await controller.showCompleted(CompletedFilter.all);
+
+    expect(storage.settings, const ViewSettings(completed: CompletedFilter.all, factory: true));
+  });
+
   test('preferences that cannot be read give the default ones', () async {
     final storage = FakeStorage()
       ..settings = const ViewSettings(completed: CompletedFilter.none)

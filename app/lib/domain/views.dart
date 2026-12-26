@@ -75,12 +75,56 @@ final class DaySection extends SectionKey {
   String toString() => 'DaySection($day)';
 }
 
+/// The open tasks of one stage, in the factory view.
+final class StageSection extends SectionKey {
+  const StageSection(this.stage);
+
+  /// The id of the stage.
+  final String stage;
+
+  @override
+  String get name => 'stage-$stage';
+
+  @override
+  bool operator ==(Object other) => other is StageSection && other.stage == stage;
+
+  @override
+  int get hashCode => Object.hash(StageSection, stage);
+
+  @override
+  String toString() => 'StageSection($stage)';
+}
+
+/// The tasks finished in the factory, the last section of the factory view.
+final class FactoryDoneSection extends SectionKey {
+  const FactoryDoneSection();
+
+  @override
+  String get name => 'factory-done';
+
+  @override
+  bool get completed => true;
+
+  @override
+  bool operator ==(Object other) => other is FactoryDoneSection;
+
+  @override
+  int get hashCode => (FactoryDoneSection).hashCode;
+
+  @override
+  String toString() => 'FactoryDoneSection()';
+}
+
 @immutable
 class TaskSection {
-  const TaskSection(this.key, this.rows);
+  const TaskSection(this.key, this.rows, {this._total});
 
   final SectionKey key;
   final List<TaskRow> rows;
+  final int? _total;
+
+  /// The number in the header: the rows, unless the view counts something else.
+  int get count => _total ?? rows.length;
 }
 
 // Every view takes first what [labels] lets through, then the completed tasks it shows, and
@@ -185,17 +229,31 @@ List<TaskSection> _kindSections(
   LabelFilter labels,
   bool Function(Task open) includeOpen,
 ) {
-  final loaded = {for (final task in tasks) task.id};
-  final all = [...tasks, ...older.where((task) => !loaded.contains(task.id))];
-  final shown = all
-      .where(labels.passing(all))
-      .where((task) => task.completedAt == null || _completedKind(task, today, completed) != null);
+  final shown = shownTasks(tasks, older, today, completed, labels);
   return _sections(shown, today, (task) {
     final kind = task.completedAt == null
         ? (includeOpen(task) ? _openKind(task, today) : null)
         : _completedKind(task, today, completed);
     return kind == null ? null : KindSection(kind);
   }, (_) => SectionKind.values.map(KindSection.new));
+}
+
+/// What a view with completed tasks works with: [tasks] and [older], what [labels] lets
+/// through, without the completed ones that [completed] hides. A task that is in both is
+/// the one of [tasks].
+List<Task> shownTasks(
+  Iterable<Task> tasks,
+  List<Task> older,
+  LocalDate today,
+  CompletedFilter completed,
+  LabelFilter labels,
+) {
+  final loaded = {for (final task in tasks) task.id};
+  final all = [...tasks, ...older.where((task) => !loaded.contains(task.id))];
+  return all
+      .where(labels.passing(all))
+      .where((task) => task.completedAt == null || _completedKind(task, today, completed) != null)
+      .toList();
 }
 
 /// A task has a row of its own when it fits the view and none of its loaded ancestors does.
@@ -268,7 +326,11 @@ int Function((int, Task), (int, Task)) _orderOf(SectionKey key) => switch (key) 
     final byDate = a.$2.dueDate!.compareTo(b.$2.dueDate!);
     return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
   },
-  KindSection(kind: SectionKind.today) || DaySection() => (a, b) => a.$1.compareTo(b.$1),
+  // The factory view sorts its own sections.
+  KindSection(kind: SectionKind.today) ||
+  DaySection() ||
+  StageSection() ||
+  FactoryDoneSection() => (a, b) => a.$1.compareTo(b.$1),
   KindSection(kind: SectionKind.noDate) => (a, b) => b.$1.compareTo(a.$1),
   KindSection(
     kind: SectionKind.completedToday ||

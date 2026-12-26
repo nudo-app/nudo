@@ -10,9 +10,12 @@ enum CompletedFilter { today, todayAndYesterday, all, none }
 /// app stored, or a value that is not known, gives the default.
 @immutable
 class ViewSettings {
-  const ViewSettings({this.completed = CompletedFilter.todayAndYesterday});
+  const ViewSettings({this.completed = CompletedFilter.todayAndYesterday, this.factory = false});
 
   final CompletedFilter completed;
+
+  /// Whether the projects that have a factory are shown grouped by stage.
+  final bool factory;
 
   /// The settings stored as [raw]; the default for whatever is missing or not ours.
   static ViewSettings decode(String? raw) {
@@ -23,6 +26,10 @@ class ViewSettings {
       if (json is! Map<String, dynamic>) return fallback;
       return ViewSettings(
         completed: CompletedFilter.values.asNameMap()[json['completed']] ?? fallback.completed,
+        factory: switch (json['factory']) {
+          final bool factory => factory,
+          _ => fallback.factory,
+        },
       );
     } on FormatException {
       return fallback;
@@ -30,14 +37,15 @@ class ViewSettings {
   }
 
   /// The text they are stored as, which [decode] reads back.
-  String encode() => jsonEncode({'completed': completed.name});
+  String encode() => jsonEncode({'completed': completed.name, 'factory': factory});
 
-  ViewSettings copyWith({CompletedFilter? completed}) =>
-      ViewSettings(completed: completed ?? this.completed);
-
-  @override
-  bool operator ==(Object other) => other is ViewSettings && other.completed == completed;
+  ViewSettings copyWith({CompletedFilter? completed, bool? factory}) =>
+      ViewSettings(completed: completed ?? this.completed, factory: factory ?? this.factory);
 
   @override
-  int get hashCode => completed.hashCode;
+  bool operator ==(Object other) =>
+      other is ViewSettings && other.completed == completed && other.factory == factory;
+
+  @override
+  int get hashCode => Object.hash(completed, factory);
 }

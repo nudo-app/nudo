@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/label_filter_provider.dart';
 import 'package:nudo/domain/task_tree.dart';
+import 'package:nudo/domain/tasks/stage.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
@@ -9,6 +10,7 @@ import 'package:nudo/presentation/features/tasks/labels/label_filter_pills.dart'
 import 'package:nudo/presentation/l10n/dates.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
+import 'package:nudo/presentation/l10n/stage_name.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/task_tree.dart';
 import 'package:nudo_api/nudo_api.dart';
@@ -51,6 +53,7 @@ class TaskSections extends ConsumerStatefulWidget {
     required this.today,
     required this.empty,
     this.showProject = false,
+    this.project,
     this.older,
   });
 
@@ -65,6 +68,9 @@ class TaskSections extends ConsumerStatefulWidget {
 
   /// Whether each row names its project.
   final bool showProject;
+
+  /// The project of the view, if it is one's: its stages name the stage sections.
+  final ProjectId? project;
 
   /// Only while every completed task is shown: the foot of the older ones.
   final OlderTasksFooter? older;
@@ -84,7 +90,11 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
     final locale = Localizations.localeOf(context).toString();
     final older = widget.older;
     final filtered = !ref.watch(labelFilterControllerProvider).isEmpty;
-    const olderKey = KindSection(SectionKind.completedOlder);
+    // The factory view has all its completed tasks in one section.
+    final olderKey = widget.sections.any((s) => s.key is FactoryDoneSection)
+        ? const FactoryDoneSection()
+        : const KindSection(SectionKind.completedOlder);
+    final project = widget.project == null ? null : widget.data.project(widget.project!);
     // With a filter and no match at all there is no section to hold the older footer: it goes
     // under the text that says so.
     final noMatches = filtered && widget.sections.isEmpty;
@@ -95,7 +105,7 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
           older != null &&
           older.needed &&
           widget.sections.every((s) => s.key != olderKey))
-        const TaskSection(olderKey, []),
+        TaskSection(olderKey, const []),
     ];
     return ListView(
       // Always scrollable, so that an empty list can still be pulled down.
@@ -133,8 +143,8 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
         for (final section in sections) ...[
           _SectionHeader(
             section: section.key,
-            title: sectionTitle(context.t, locale, section.key, widget.today),
-            count: section.rows.length,
+            title: sectionTitle(context.t, locale, section.key, widget.today, project),
+            count: section.count,
             open: _isOpen(section.key),
             onToggle: () => setState(() => _toggled[section.key] = !_isOpen(section.key)),
           ),
@@ -156,19 +166,27 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
   }
 }
 
-String sectionTitle(Translations t, String locale, SectionKey section, LocalDate today) =>
-    switch (section) {
-      KindSection(:final kind) => switch (kind) {
-        SectionKind.overdue => t.views.sectionOverdue,
-        SectionKind.today => t.views.sectionToday,
-        SectionKind.upcoming => t.views.sectionUpcoming,
-        SectionKind.noDate => t.views.sectionNoDate,
-        SectionKind.completedToday => t.views.sectionCompletedToday,
-        SectionKind.completedYesterday => t.views.sectionCompletedYesterday,
-        SectionKind.completedOlder => t.views.sectionCompletedOlder,
-      },
-      DaySection(:final day) => _relativeDay(t, locale, day, today),
-    };
+/// The name of a section; [project] is the one of the view, for the names of its stages.
+String sectionTitle(
+  Translations t,
+  String locale,
+  SectionKey section,
+  LocalDate today, [
+  ProjectSummary? project,
+]) => switch (section) {
+  KindSection(:final kind) => switch (kind) {
+    SectionKind.overdue => t.views.sectionOverdue,
+    SectionKind.today => t.views.sectionToday,
+    SectionKind.upcoming => t.views.sectionUpcoming,
+    SectionKind.noDate => t.views.sectionNoDate,
+    SectionKind.completedToday => t.views.sectionCompletedToday,
+    SectionKind.completedYesterday => t.views.sectionCompletedYesterday,
+    SectionKind.completedOlder => t.views.sectionCompletedOlder,
+  },
+  DaySection(:final day) => _relativeDay(t, locale, day, today),
+  StageSection(:final stage) => stageName(t, stage, stageDefOf(project, stage)),
+  FactoryDoneSection() => t.views.sectionCompletedOlder,
+};
 
 String _relativeDay(Translations t, String locale, LocalDate day, LocalDate today) => relativeDate(
   t,
@@ -291,8 +309,16 @@ class _TaskTile extends StatelessWidget {
     // Only where the section does not already say the day.
     final showDay = switch (section) {
       KindSection(:final kind) => kind == SectionKind.overdue || kind == SectionKind.upcoming,
-      DaySection() => false,
+      DaySection() || FactoryDoneSection() => false,
+      StageSection() => true,
     };
+    // In a stage the dates are mixed: each row says whether it is late.
+    final late =
+        section == _overdue ||
+        (section is StageSection &&
+            task.completedAt == null &&
+            due != null &&
+            due.compareTo(today) < 0);
     if (due != null && showDay) meta.add(_relativeDay(t, locale, due, today));
     final time = task.dueTime;
     if (time != null) meta.add(formatTime(locale, time.hour, time.minute));
@@ -308,7 +334,7 @@ class _TaskTile extends StatelessWidget {
       child: TaskTree(
         row: row,
         meta: meta.isEmpty ? null : meta.join(' · '),
-        metaColor: section == _overdue
+        metaColor: late
             ? NudoColors.of(context).overdue
             : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
