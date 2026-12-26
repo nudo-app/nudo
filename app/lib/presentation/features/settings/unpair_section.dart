@@ -20,8 +20,17 @@ class UnpairSection extends ConsumerStatefulWidget {
   ConsumerState<UnpairSection> createState() => _UnpairSectionState();
 }
 
-class _UnpairSectionState extends ConsumerState<UnpairSection> {
+class _UnpairSectionState extends ConsumerState<UnpairSection> with AutomaticKeepAliveClientMixin {
   var _busy = false;
+
+  // While revoking: scrolled away, the page could be left and a failure would not be told.
+  @override
+  bool get wantKeepAlive => _busy;
+
+  void _setBusy(bool busy) {
+    setState(() => _busy = busy);
+    updateKeepAlive();
+  }
 
   Future<void> _unpair() async {
     final t = context.t.settings;
@@ -39,12 +48,12 @@ class _UnpairSectionState extends ConsumerState<UnpairSection> {
     // Both outlive the page, which leaves as soon as the pairing does.
     final startup = ref.read(appStartupProvider.notifier);
     final api = ref.read(nudoClientProvider).api;
-    setState(() => _busy = true);
+    _setBusy(true);
     try {
       await startup.unpair(revoke: () => revokeThisDevice(api));
     } on Object catch (error) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      _setBusy(false);
       final reason = error is NoCurrentDevice ? t.noCurrentDevice : errorMessage(context.t, error);
       final here = await _ask(
         title: t.revokeFailed,
@@ -79,7 +88,13 @@ class _UnpairSectionState extends ConsumerState<UnpairSection> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final color = Theme.of(context).colorScheme.error;
+    // The page stays while revoking, so that a failure finds the user on it.
+    return PopScope(canPop: !_busy, child: _tile(context, color));
+  }
+
+  Widget _tile(BuildContext context, Color color) {
     return ListTile(
       key: const Key('unpair'),
       enabled: !_busy,

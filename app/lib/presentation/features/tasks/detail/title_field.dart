@@ -2,13 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/pairing.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/detail/autosaver.dart';
 import 'package:nudo/presentation/features/tasks/detail/sent_texts.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/presentation/features/tasks/detail/title_drafts.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
-import 'package:nudo_api/nudo_api.dart';
+import 'package:nudo_api/nudo_api.dart' hide Pairing;
 
 /// The title of [task], edited in place and saved when typing pauses, on leaving the field and
 /// when the app goes to the background. While the field has the focus it is local state: a
@@ -36,6 +38,8 @@ class _TitleFieldState extends ConsumerState<TitleField> {
   // Read once: a save may end after the page is closed.
   late final TaskDetailController _controller;
   late final TitleDrafts _drafts;
+  late final AppStartup _startup;
+  late final Pairing? _pairing;
   late ScaffoldMessengerState _messenger;
   late Translations _t;
 
@@ -64,6 +68,8 @@ class _TitleFieldState extends ConsumerState<TitleField> {
     final id = widget.task.id;
     _controller = ref.read(taskDetailControllerProvider(id).notifier);
     _drafts = ref.read(titleDraftsProvider.notifier);
+    _startup = ref.read(appStartupProvider.notifier);
+    _pairing = ref.read(appStartupProvider).value?.pairing;
     _typed = ref.read(titleDraftsProvider)[id] ?? widget.task.title;
     _text = TextEditingController(text: _typed);
     _lifecycle = AppLifecycleListener(onHide: () => unawaited(_saver.now()));
@@ -104,6 +110,10 @@ class _TitleFieldState extends ConsumerState<TitleField> {
     super.dispose();
   }
 
+  /// The server of this task is not the one of the app anymore: nothing is sent, kept as a
+  /// draft or said.
+  bool get _orphaned => !_startup.holds(_pairing);
+
   bool get _unsaved {
     final typed = _typed.trim();
     return typed.isNotEmpty && (_unsure || typed != _started.trim());
@@ -133,6 +143,7 @@ class _TitleFieldState extends ConsumerState<TitleField> {
   }
 
   Future<void> _leave() async {
+    if (_orphaned) return;
     final id = widget.task.id;
     // Left while the task is being deleted: the edit is discarded.
     if (_controller.deleting) {
@@ -142,6 +153,7 @@ class _TitleFieldState extends ConsumerState<TitleField> {
     }
     if (_unsaved || _saver.busy) _drafts.put(id, _typed);
     await _saver.now();
+    if (_orphaned) return;
     // Back in the field, or a failed save whose text stays to be retried.
     if (mounted && _focus.hasFocus) return;
     if (_unsaved && !_controller.deleting) return;
@@ -151,7 +163,7 @@ class _TitleFieldState extends ConsumerState<TitleField> {
 
   /// Sends the title typed, if it is a change.
   Future<void> _store() async {
-    if (_controller.deleting || !_unsaved) return;
+    if (_orphaned || _controller.deleting || !_unsaved) return;
     final id = widget.task.id;
     final sent = _typed;
     final changes = _sent.changes;
@@ -159,6 +171,7 @@ class _TitleFieldState extends ConsumerState<TitleField> {
     try {
       if (!await _controller.save(title: sent)) return;
     } on Object catch (error) {
+      if (_orphaned) return;
       _sent.failed(sent.trim());
       _unsure = _unsure || isResultUnknown(error);
       if (_controller.deleting || isTaskGone(error)) {
@@ -175,6 +188,7 @@ class _TitleFieldState extends ConsumerState<TitleField> {
       }
       return;
     }
+    if (_orphaned) return;
     _warned = false;
     _unsure = false;
     _started = sent;

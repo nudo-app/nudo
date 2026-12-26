@@ -36,6 +36,10 @@ class AppStartup extends _$AppStartup {
     return AppSession(pairing: pairing, lastView: lastView);
   }
 
+  /// Whether [pairing] is still the one of this device: what ends after its page is closed
+  /// asks, as the user may have unpaired meanwhile, or paired again.
+  bool holds(Pairing? pairing) => state.value?.pairing == pairing;
+
   /// Stores [pairing] in one write and enters.
   Future<void> pair(Pairing pairing) async {
     final storage = ref.read(storageServiceProvider);

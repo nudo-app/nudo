@@ -273,4 +273,57 @@ void main() {
     slow.complete(const []);
     await $.pumpAndSettle();
   });
+
+  patrolWidgetTest('a check that failed is repeated on opening the settings, once', ($) async {
+    final harness = AppHarness();
+    var fail = true;
+    when(() => harness.api.health()).thenAnswer((_) async {
+      if (fail) throw apiFailure(NudoApiExceptionKind.unreachable);
+      return const Health(status: 'ok', version: '1', apiVersion: apiVersionLatest);
+    });
+    await harness.pump($);
+    await openSettings($);
+    expect($('Could not reach the server.'), findsOneWidget);
+    // Still failing, it is not asked again and again.
+    clearInteractions(harness.api);
+    await $(BackButton).tap();
+    await $(const Key('settings')).tap();
+    await $.pumpAndSettle();
+    verify(() => harness.api.health()).called(1);
+
+    fail = false;
+    await $(BackButton).tap();
+    await $(const Key('settings')).tap();
+    await $.pumpAndSettle();
+
+    expect($('1 · API level $apiVersionLatest'), findsOneWidget);
+  });
+
+  patrolWidgetTest('the settings cannot be left while revoking, so a failure is told', ($) async {
+    final harness = harnessWithDevices();
+    final devices = Completer<List<Device>>();
+    when(() => harness.api.devices()).thenAnswer((_) => devices.future);
+    await harness.pump($);
+    await openSettings($);
+    await $(const Key('unpair')).scrollTo().tap();
+    await $.pumpAndSettle();
+    await $(const Key('confirm-unpair')).tap();
+    // The spinner keeps it from settling.
+    await $.tester.pump(const Duration(seconds: 1));
+
+    await $.tester.tap(find.byType(BackButton));
+    await $.tester.pump(const Duration(seconds: 1));
+    await $.tester.binding.handlePopRoute();
+    await $.tester.pump(const Duration(seconds: 1));
+    expect($(SettingsPage), findsOneWidget);
+
+    devices.completeError(apiFailure(NudoApiExceptionKind.unreachable));
+    await $.pumpAndSettle();
+
+    expect($('Could not end the session'), findsOneWidget);
+    await $('Cancel').tap();
+    await $(BackButton).tap();
+    await $.pumpAndSettle();
+    expect($(SettingsPage), findsNothing);
+  });
 }

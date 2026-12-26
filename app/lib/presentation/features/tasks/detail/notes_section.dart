@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/pairing.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/detail/autosaver.dart';
@@ -11,7 +13,7 @@ import 'package:nudo/presentation/features/tasks/detail/sent_texts.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/presentation/widgets/markdown_text.dart';
-import 'package:nudo_api/nudo_api.dart';
+import 'package:nudo_api/nudo_api.dart' hide Pairing;
 
 /// The notes of [task]: shown rendered as Markdown, and edited raw in a multiline field. The
 /// pencil, or a tap on the empty text, starts editing; leaving the field saves and renders
@@ -44,6 +46,8 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
   // Read once: a save may end after the page is closed.
   late final TaskDetailController _controller;
   late final NotesDrafts _drafts;
+  late final AppStartup _startup;
+  late final Pairing? _pairing;
   late final NudoClient _client;
   late ScaffoldMessengerState _messenger;
   late Translations _t;
@@ -89,6 +93,8 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
     super.initState();
     _controller = ref.read(taskDetailControllerProvider(widget.task.id).notifier);
     _drafts = ref.read(notesDraftsProvider.notifier);
+    _startup = ref.read(appStartupProvider.notifier);
+    _pairing = ref.read(appStartupProvider).value?.pairing;
     _client = ref.read(nudoClientProvider);
     _lifecycle = AppLifecycleListener(onHide: _onHide);
     final draft = ref.read(notesDraftsProvider)[widget.task.id];
@@ -171,6 +177,7 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
 
   /// Ends the edit: saves it, or only keeps the draft while there is a conflict to solve.
   void _finish() {
+    if (_orphaned) return;
     // Left while the task is being deleted: the edit is discarded.
     if (_controller.deleting) {
       _close();
@@ -207,14 +214,20 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
     lost: _lost,
   );
 
+  /// The server of this task is not the one of the app anymore: nothing is sent, kept as a
+  /// draft or said.
+  bool get _orphaned => !_startup.holds(_pairing);
+
   bool get _unsaved => _typed != _started || _lost.isNotEmpty;
 
   /// Closes the field and saves what is missing. Meanwhile the draft shows the text.
   Future<void> _leave() async {
+    if (_orphaned) return;
     final id = widget.task.id;
     setState(() => _editing = false);
     _drafts.put(id, _draft(saving: true));
     await _saver.now();
+    if (_orphaned) return;
     if (_gone || _controller.deleting || (!_conflict && !_unsaved)) {
       _drafts.drop(id);
       if (mounted) setState(() => _text.text = _shown);
@@ -257,7 +270,7 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
   }
 
   void _warn(Object error) {
-    if (_warned) return;
+    if (_orphaned || _warned) return;
     _warned = true;
     _messenger
       ..hideCurrentSnackBar()
@@ -267,7 +280,7 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
   /// Sends the notes typed, if they are a change.
   Future<void> _store() async {
     _gone = false;
-    if (_conflict || _controller.deleting || !_unsaved) return;
+    if (_orphaned || _conflict || _controller.deleting || !_unsaved) return;
     var base = _base;
     var sent = _typed;
     Task? saved;

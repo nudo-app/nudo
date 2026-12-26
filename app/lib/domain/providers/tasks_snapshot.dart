@@ -1,5 +1,6 @@
 import 'dart:async' as core;
 
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/no_retry.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
@@ -35,6 +36,8 @@ class TasksSnapshot extends _$TasksSnapshot {
   /// overlap only the last one counts. A failure keeps the previous data and is in the
   /// state; it does not throw.
   Future<void> reloadTasks() async {
+    // A write may end after unpairing: there is nothing to load, and it did not fail.
+    if (ref.read(appStartupProvider).value?.pairing == null) return;
     final mine = ++_generation;
     final api = ref.read(nudoClientProvider).api;
     final today = ref.read(todayProvider);

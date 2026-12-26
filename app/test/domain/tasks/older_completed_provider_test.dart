@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/tasks/older_completed_provider.dart';
+import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 
 import '../../support/fakes.dart';
@@ -19,7 +21,7 @@ void main() {
   late MockNudoApi api;
   late ProviderContainer container;
 
-  setUp(() {
+  setUp(() async {
     registerFallbackValue(const TaskFilter());
     registerFallbackValue(const ProjectsQuery());
     api = MockNudoApi();
@@ -31,10 +33,13 @@ void main() {
     container = ProviderContainer(
       overrides: [
         nudoClientProvider.overrideWithValue(FakeClient(api)),
+        storageServiceProvider.overrideWithValue(FakeStorage(aPairing)),
         clockProvider.overrideWithValue(() => now),
       ],
     );
     addTearDown(container.dispose);
+    // A reload needs a pairing.
+    await container.read(appStartupProvider.future);
   });
 
   /// The filters of the calls for the older tasks since the last time.

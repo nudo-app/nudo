@@ -11,11 +11,26 @@ import 'package:nudo/presentation/widgets/server_notice.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// The server this device is paired with, and whether its version and the app's fit.
-class ServerSection extends ConsumerWidget {
+class ServerSection extends ConsumerStatefulWidget {
   const ServerSection({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ServerSection> createState() => _ServerSectionState();
+}
+
+class _ServerSectionState extends ConsumerState<ServerSection> {
+  @override
+  void initState() {
+    super.initState();
+    // A check that failed while the stream stayed up is not repeated by itself.
+    // After the frame: a provider cannot change while the tree builds.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(serverHealthProvider).hasError) ref.invalidate(serverHealthProvider);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final pairing = ref.watch(appStartupProvider).value?.pairing;
     // Only while the page leaves, after unpairing.
     if (pairing == null) return const SizedBox.shrink();
@@ -24,7 +39,7 @@ class ServerSection extends ConsumerWidget {
     final account = ref.watch(meProvider).value?.name;
     final health = ref.watch(serverHealthProvider);
     final server = health.value;
-    final serverVersion = health.hasError
+    final serverVersion = health.hasError && !health.isLoading
         ? t.unreachable
         : server == null
         ? t.checking
