@@ -39,7 +39,7 @@ Future<void> confirmCommentDeletion(
 bool _isCommentGone(Object error) =>
     error is NudoApiException &&
     ErrorCode.parse(error.body?.code) == ErrorCode.notFound &&
-    error.body?.entity == 'comment';
+    error.body?.entity == 'comment'; // i18n-ignore: an entity name of the wire
 
 /// The confirmation, which follows the task: it says when the comment answers a question
 /// that would be open again, and when it was changed or deleted elsewhere meanwhile.
