@@ -22,6 +22,7 @@ class FakeStorage extends Fake implements StorageService {
   LastView? view;
   Object? failViewWith;
   ViewSettings settings = const ViewSettings();
+  Object? failSettingsWith;
   int writes = 0;
   int deletes = 0;
   Object? failWith;
@@ -46,7 +47,10 @@ class FakeStorage extends Fake implements StorageService {
   }
 
   @override
-  Future<ViewSettings> viewSettings() async => settings;
+  Future<ViewSettings> viewSettings() async {
+    if (failSettingsWith != null) throw failSettingsWith!;
+    return settings;
+  }
 
   @override
   Future<void> setViewSettings(ViewSettings settings) async {

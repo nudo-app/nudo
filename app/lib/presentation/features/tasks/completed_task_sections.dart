@@ -55,6 +55,7 @@ class CompletedTaskSections extends ConsumerWidget {
           : OlderTasksFooter(
               left: older.value?.left ?? 0,
               loading: older.isLoading,
+              firstLoad: older.isLoading && !older.hasValue,
               error: older.error,
               onLoadMore: () => ref.read(olderCompletedLimitProvider(project).notifier).loadMore(),
               onRetry: () => ref.invalidate(olderCompletedProvider(project)),

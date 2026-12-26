@@ -11,7 +11,7 @@ import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart'
 import 'package:nudo/presentation/features/tasks/view_options_sheet.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
 
-/// Today: what is overdue and due today, and what was completed today and yesterday.
+/// Today: what is overdue and due today, and the completed tasks the user chose to show.
 @RoutePage()
 class TodayPage extends ConsumerWidget {
   const TodayPage({super.key});

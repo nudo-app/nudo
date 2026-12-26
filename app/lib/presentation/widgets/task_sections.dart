@@ -16,6 +16,7 @@ class OlderTasksFooter {
   const OlderTasksFooter({
     required this.left,
     required this.loading,
+    required this.firstLoad,
     required this.error,
     required this.onLoadMore,
     required this.onRetry,
@@ -24,6 +25,9 @@ class OlderTasksFooter {
   /// How many are still on the server.
   final int left;
   final bool loading;
+
+  /// Loading with no answer yet: what there is to show is not known.
+  final bool firstLoad;
   final Object? error;
   final VoidCallback onLoadMore;
   final VoidCallback onRetry;
@@ -105,7 +109,7 @@ class _TaskSectionsState extends State<TaskSections> {
             ],
           ),
         ),
-        if (sections.isEmpty)
+        if (sections.isEmpty && !(older?.firstLoad ?? false))
           Padding(
             padding: const EdgeInsets.all(32),
             child: Text(

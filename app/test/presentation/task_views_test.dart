@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/domain/last_view.dart';
+import 'package:nudo/domain/view_settings.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
@@ -13,6 +16,109 @@ void main() {
   const today = LocalDate(2026, 11, 28);
   const yesterday = LocalDate(2026, 11, 27);
   final completedToday = DateTime(2026, 11, 28, 9).toUtc();
+
+  patrolWidgetTest('the View sheet chooses the completed tasks, and stores it', ($) async {
+    final harness = AppHarness(
+      tasks: [aTask('a', title: 'Done one', completedAt: completedToday)],
+    );
+    await harness.pump($);
+    expect($('Completed today'), findsOneWidget);
+
+    await $(const Key('view-options')).tap();
+    await $(const Key('completed-none')).tap();
+
+    expect($('Completed today').exists, isFalse);
+    expect(harness.storage.settings, const ViewSettings(completed: CompletedFilter.none));
+    verifyNever(() => harness.api.countTasks(any()));
+  });
+
+  patrolWidgetTest('the stored choice applies on opening', ($) async {
+    final harness = AppHarness(
+      tasks: [aTask('a', title: 'Done one', completedAt: completedToday)],
+    );
+    harness.storage.settings = const ViewSettings(completed: CompletedFilter.none);
+    await harness.pump($);
+
+    expect($('Completed today').exists, isFalse);
+    expect($('Nothing for today'), findsOneWidget);
+  });
+
+  patrolWidgetTest('with all, the older ones start folded and load by pages', ($) async {
+    final harness = AppHarness(
+      projects: [
+        aProject('inbox', kind: ProjectKind.inbox),
+        aProject('p1'),
+      ],
+      lastView: ProjectView(ProjectId('p1')),
+    );
+    harness.storage.settings = const ViewSettings(completed: CompletedFilter.all);
+    final first = aTask('a', title: 'Old one', completedAt: DateTime.utc(2026, 11, 20));
+    final second = aTask('b', title: 'Older one', completedAt: DateTime.utc(2026, 11, 10));
+    final limits = <int>[];
+    when(() => harness.api.tasks(any())).thenAnswer((invocation) async {
+      final filter = invocation.positionalArguments.single as TaskFilter;
+      final limit = filter.limit;
+      if (limit == null) return <Task>[];
+      limits.add(limit);
+      return limit == 100 ? [first] : [first, second];
+    });
+    when(() => harness.api.countTasks(any()))
+        .thenAnswer((_) async => const TaskCount(total: 2, byProject: {}));
+    await harness.pump($);
+
+    expect($('Completed'), findsOneWidget);
+    expect($('Old one').exists, isFalse);
+
+    await $(const Key('section-completedOlder')).tap();
+    expect($('Old one'), findsOneWidget);
+    expect($('Load more (1 left)'), findsOneWidget);
+
+    await $(const Key('load-more')).tap();
+
+    expect(limits.last, 200);
+    expect($('Older one'), findsOneWidget);
+    expect($(const Key('load-more')).exists, isFalse);
+  });
+
+  patrolWidgetTest('a failure of the older ones stays in their section', ($) async {
+    final harness = AppHarness();
+    harness.storage.settings = const ViewSettings(completed: CompletedFilter.all);
+    var fail = true;
+    when(() => harness.api.tasks(any())).thenAnswer((invocation) async {
+      final filter = invocation.positionalArguments.single as TaskFilter;
+      if (filter.limit == null) return [aTask('a', title: 'Due now', due: today)];
+      if (fail) throw apiFailure(NudoApiExceptionKind.unreachable);
+      return [aTask('b', title: 'Old one', completedAt: DateTime.utc(2026, 11, 20))];
+    });
+    when(() => harness.api.countTasks(any()))
+        .thenAnswer((_) async => const TaskCount(total: 1, byProject: {}));
+    await harness.pump($);
+
+    await $(const Key('section-completedOlder')).tap();
+    expect($(const Key('older-retry')), findsOneWidget);
+    expect($('Due now'), findsOneWidget);
+
+    fail = false;
+    await $(const Key('older-retry')).tap();
+
+    expect($('Old one'), findsOneWidget);
+    expect($(const Key('older-retry')).exists, isFalse);
+    expect($('Due now'), findsOneWidget);
+  });
+
+  patrolWidgetTest('the empty text waits for the first load of the older ones', ($) async {
+    final harness = AppHarness();
+    harness.storage.settings = const ViewSettings(completed: CompletedFilter.all);
+    final count = Completer<TaskCount>();
+    when(() => harness.api.countTasks(any())).thenAnswer((_) => count.future);
+    await harness.pump($);
+    expect($('Nothing for today').exists, isFalse);
+
+    count.complete(const TaskCount(total: 0, byProject: {}));
+    await $.pumpAndSettle();
+
+    expect($('Nothing for today'), findsOneWidget);
+  });
 
   patrolWidgetTest('Today shows Overdue, Today and Completed, which starts collapsed', ($) async {
     await AppHarness(
