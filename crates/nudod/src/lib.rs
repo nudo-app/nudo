@@ -16,7 +16,7 @@
 //!   `DELETE /tasks/{id}/links/{link}`).
 //! - `202 Accepted`: accepted, but it finishes after the response (`POST /shutdown`).
 //!
-//! Errors go through [`ApiError`]: 400, 401, 403, 404, 405, 409, 413, 429 or 500 with a JSON
+//! Errors go through [`ApiError`]: 400, 401, 403, 404, 405, 408, 409, 413, 429 or 500 with a JSON
 //! `{"error", "code"}` body, including unknown routes (404) and wrong methods (405).
 //! With a `NUDO_TOKEN` or any session in the database, every route but `/health` needs the
 //! token of a session (401 `unauthorized`, or `session_revoked` for a revoked one; ADR 0048).
@@ -24,8 +24,9 @@
 //! (see [`cross_site`]). A client that fails 10 times in 10 minutes to give a valid token or
 //! pairing code is refused with 429 `too_many_attempts` and `Retry-After` until the window
 //! ends (the pairing attempts in progress count toward the limit), and a body over 1 MiB is
-//! 413 `payload_too_large` (ADR 0050). `POST /pair`, which turns a single-use code into a
-//! session, is the one route that needs no session; it has its own guard.
+//! 413 `payload_too_large` (ADR 0050). A body that has not arrived in full after 30 s is
+//! 408 `request_timeout`, and nothing is written. `POST /pair`, which turns a single-use
+//! code into a session, is the one route that needs no session; it has its own guard.
 //!
 //! # Writes and events
 //!

@@ -2,6 +2,7 @@
 //! `text/plain`; these answer with an `ApiError` instead.
 
 use std::convert::Infallible;
+use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{FromRequest, FromRequestParts, OptionalFromRequest, Path, Query, Request};
@@ -62,13 +63,28 @@ impl FromRequestParts<AppState> for Actor {
     }
 }
 
+/// How long the body of a request may take to arrive, all of it: a client that leaves one
+/// half sent, or drips it, would otherwise keep its connection open for as long as it likes.
+const BODY_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Runs `read`, which receives a body, for up to [`BODY_TIMEOUT`]. It runs before the
+/// handler, so a request that runs out of time has written nothing.
+async fn in_time<T, E: Into<ApiError>>(
+    read: impl Future<Output = Result<T, E>>,
+) -> Result<T, ApiError> {
+    match tokio::time::timeout(BODY_TIMEOUT, read).await {
+        Ok(read) => read.map_err(Into::into),
+        Err(_) => Err(ApiError::BodyTimeout),
+    }
+}
+
 pub(crate) struct ApiJson<T>(pub(crate) T);
 
 impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for ApiJson<T> {
     type Rejection = ApiError;
 
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
-        let Json(value) = <Json<T> as FromRequest<S>>::from_request(req, state).await?;
+        let Json(value) = in_time(<Json<T> as FromRequest<S>>::from_request(req, state)).await?;
         Ok(Self(value))
     }
 }
@@ -78,7 +94,10 @@ impl<T: DeserializeOwned, S: Send + Sync> OptionalFromRequest<S> for ApiJson<T> 
     type Rejection = ApiError;
 
     async fn from_request(req: Request, state: &S) -> Result<Option<Self>, Self::Rejection> {
-        let json = <Json<T> as OptionalFromRequest<S>>::from_request(req, state).await?;
+        let json = in_time(<Json<T> as OptionalFromRequest<S>>::from_request(
+            req, state,
+        ))
+        .await?;
         Ok(json.map(|Json(value)| Self(value)))
     }
 }
