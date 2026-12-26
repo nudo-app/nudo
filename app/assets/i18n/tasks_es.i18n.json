@@ -41,6 +41,7 @@
   "movedToTopLevel": "Ahora es una tarea de primer nivel",
   "dependsOn": "Depende de",
   "waitingFor": "Esperando a",
+  "waitingMark": "En espera",
   "blocks": "Bloquea a",
   "addDependency": "Añadir dependencia",
   "removeDependency": "Quitar dependencia",

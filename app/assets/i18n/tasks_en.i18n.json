@@ -41,6 +41,7 @@
   "movedToTopLevel": "Now a top-level task",
   "dependsOn": "Depends on",
   "waitingFor": "Waiting for",
+  "waitingMark": "Waiting",
   "blocks": "Blocks",
   "addDependency": "Add dependency",
   "removeDependency": "Remove dependency",

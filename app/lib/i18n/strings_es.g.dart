@@ -271,6 +271,7 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get movedToTopLevel => 'Ahora es una tarea de primer nivel';
 	@override String get dependsOn => 'Depende de';
 	@override String get waitingFor => 'Esperando a';
+	@override String get waitingMark => 'En espera';
 	@override String get blocks => 'Bloquea a';
 	@override String get addDependency => 'Añadir dependencia';
 	@override String get removeDependency => 'Quitar dependencia';
@@ -611,6 +612,7 @@ extension on TranslationsEs {
 			'tasks.movedToTopLevel' => 'Ahora es una tarea de primer nivel',
 			'tasks.dependsOn' => 'Depende de',
 			'tasks.waitingFor' => 'Esperando a',
+			'tasks.waitingMark' => 'En espera',
 			'tasks.blocks' => 'Bloquea a',
 			'tasks.addDependency' => 'Añadir dependencia',
 			'tasks.removeDependency' => 'Quitar dependencia',

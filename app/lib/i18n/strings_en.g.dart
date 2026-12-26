@@ -581,6 +581,9 @@ class Translations$tasks$en {
 	/// en: 'Waiting for'
 	String get waitingFor => 'Waiting for';
 
+	/// en: 'Waiting'
+	String get waitingMark => 'Waiting';
+
 	/// en: 'Blocks'
 	String get blocks => 'Blocks';
 
@@ -1124,6 +1127,7 @@ extension on Translations {
 			'tasks.movedToTopLevel' => 'Now a top-level task',
 			'tasks.dependsOn' => 'Depends on',
 			'tasks.waitingFor' => 'Waiting for',
+			'tasks.waitingMark' => 'Waiting',
 			'tasks.blocks' => 'Blocks',
 			'tasks.addDependency' => 'Add dependency',
 			'tasks.removeDependency' => 'Remove dependency',
