@@ -23,6 +23,18 @@ pub enum FactoryLayout {
 }
 
 impl FactoryLayout {
+    /// Every layout, in the order the popup lists them.
+    pub const ALL: [Self; 3] = [Self::Auto, Self::List, Self::Kanban];
+
+    /// Its name in the popup, on the button of the list and in the footer.
+    pub fn label(self) -> String {
+        match self {
+            Self::Auto => fl!("tui-factory-layout-auto"),
+            Self::List => fl!("tui-factory-layout-list"),
+            Self::Kanban => fl!("tui-factory-layout-kanban"),
+        }
+    }
+
     /// Whether the factory view is a board when its panel has `room` columns for it. It
     /// depends on the width only, not on how many stages there are, so that a task that
     /// changes stage never changes the layout.

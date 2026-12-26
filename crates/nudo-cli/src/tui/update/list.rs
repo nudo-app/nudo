@@ -95,6 +95,10 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             app.toggle_factory();
             None
         }
+        FactoryLayout => {
+            app.open_factory_layout();
+            None
+        }
         // The factory view has no search: its results would come without the stages.
         Search if app.list().factory() => None,
         Search => {

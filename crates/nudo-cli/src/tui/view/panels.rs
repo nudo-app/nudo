@@ -227,6 +227,7 @@ fn draw_main(app: &App, panels: &Columns, map: &mut FrameMap, body: Rect, buf: &
             app.chrome().icons(),
             app.chrome().key_hints(),
             app.list().factory_available().then(|| app.list().factory()),
+            app.list().factory_layout(),
             edge,
             buf,
             app.chrome().theme(),

@@ -491,6 +491,10 @@ tui-factory-on = Vue usine : tâches par étape
 tui-factory-off = Vue habituelle
 tui-factory-hint = Ce projet n'a pas encore d'usine. Configurez-la avec p › 4 Usine.
 tui-factory-hint-all = La vue usine est propre à chaque projet : ouvrez-en un et appuyez sur f.
+tui-factory-layout-auto = auto
+tui-factory-layout-list = liste
+tui-factory-layout-kanban = kanban
+tui-factory-layout-set = Vue usine : { $what }
 
 ## TUI: connection and header
 
@@ -792,6 +796,9 @@ tui-picker-move-many-title = Déplacer { $count } tâches
 tui-picker-theme-title = Thème
 tui-picker-theme-hint = enter appliquer · esc rétablir
 tui-picker-theme-note = ◐ sombre · ◑ clair · sans marque : suit le terminal
+tui-picker-factory-layout-title = Disposition de l'usine
+tui-picker-factory-layout-hint = enter appliquer · esc fermer
+tui-picker-factory-layout-note = auto : kanban quand trois colonnes tiennent
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = Sans tâche parente
 tui-picker-parent = Sous : { $title }
@@ -949,6 +956,7 @@ tui-help-reorder = Descendre / monter la tâche
 tui-help-undo = Annuler le dernier changement
 tui-help-cycle-done = Terminées : aujourd'hui/hier, toutes, aucune…
 tui-help-factory = Vue usine : tâches groupées par étape
+tui-help-factory-layout = Disposition de l'usine : auto, liste ou kanban
 tui-help-search = Chercher (barre latérale : projets ; esc efface)
 tui-help-help = Aide
 # Help popup: `w` shows what changed in the latest version.

@@ -4,7 +4,7 @@ description: "150x30: the board in the comfortable density: a line under each he
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                                                                        done: today ✕   |
 |                                                                                                                                                      |
-|╭────────────────────────── « ─╮╭──────────────────────────────────────────  factory   completed   labels  ──────────────────────────────────────────╮|
+|╭────────────────────────── « ─╮╭───────────────────────────────────────  factory   auto   completed   labels  ──────────────────────────────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││  ⏷ open  3                  │  ⏷ needs input  1          │  ⏷ ready  3                │  ⏷ in progress  2         ›│|
 |│  ╵╵ ╰╯ └╯ ╰╯                 ││ ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄│                            │                            │                            │|
 |│  vx.y.z                      ││▐  ○ Write the migration   ⏶ │   ○ Pick a name for the    │   ○ Cache the rows of      │   ○ Draw the board  tui  ⏶ │|

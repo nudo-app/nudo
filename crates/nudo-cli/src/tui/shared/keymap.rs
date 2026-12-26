@@ -104,6 +104,8 @@ actions! {
     CycleDone,
     /// Switches the factory view: the list grouped by stage.
     ToggleFactory,
+    /// Opens the popup that chooses the layout of the factory view.
+    FactoryLayout,
     Search,
     ToggleSidebar,
     /// Shows the focused panel, the list or the open task, over the whole screen, or back.
@@ -312,6 +314,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('u')], Undo, Writes::Maybe).help("u", || fl!("tui-help-undo")),
     bind(&[Char('c')], CycleDone, Writes::No).help("c", || fl!("tui-help-cycle-done")),
     bind(&[Char('f')], ToggleFactory, Writes::No).help("f", || fl!("tui-help-factory")),
+    bind(&[Char('F')], FactoryLayout, Writes::No).help("F", || fl!("tui-help-factory-layout")),
     bind(&[Char('s'), Char('/')], Search, Writes::No)
         .help("s | /", || fl!("tui-help-search"))
         .hint("s", || fl!("tui-hint-search")),
@@ -385,6 +388,7 @@ pub const HELP: &[HelpGroup] = &[
             ViewToday,
             ViewHome,
             ToggleFactory,
+            FactoryLayout,
             CycleDone,
             Fold,
             Back,

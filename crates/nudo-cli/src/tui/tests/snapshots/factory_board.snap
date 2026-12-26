@@ -4,7 +4,7 @@ description: "150x30: the factory view as a board: a column per stage with tasks
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                                                                        done: today ✕   |
 |                                                                                                                                                      |
-|╭────────────────────────── « ─╮╭──────────────────────────────────────────  factory   completed   labels  ──────────────────────────────────────────╮|
+|╭────────────────────────── « ─╮╭───────────────────────────────────────  factory   auto   completed   labels  ──────────────────────────────────────╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││  ⏷ open  3                  │  ⏷ needs input  1          │  ⏷ ready  3                │  ⏷ in progress  2         ›│|
 |│  ╵╵ ╰╯ └╯ ╰╯                 ││▐  ○ Write the migration   ⏶ │   ○ Pick a name for the    │   ○ Cache the rows of      │   ○ Draw the board       ⏶ │|
 |│  vx.y.z                      ││▐  │ guide                   │     release                │     the list               │   │  tui                   │|

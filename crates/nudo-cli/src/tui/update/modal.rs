@@ -250,7 +250,10 @@ fn chosen(app: &mut App, purpose: &Purpose, target: Destination) -> Option<Effec
             Destination::Parent(parent) => Some(Effect::reparent(app, *id, Some(parent))),
             Destination::TopLevel => Some(Effect::reparent(app, *id, None)),
             // Moving only offers places.
-            Destination::Task(_) | Destination::Stage(_) | Destination::Theme(_) => None,
+            Destination::Task(_)
+            | Destination::Stage(_)
+            | Destination::Theme(_)
+            | Destination::FactoryLayout(_) => None,
         },
         Purpose::MoveMany { ids } => super::marked::move_many(app, ids, target),
         Purpose::DependOn { id, .. } => match target {
@@ -271,6 +274,13 @@ fn chosen(app: &mut App, purpose: &Purpose, target: Destination) -> Option<Effec
             // Choosing a theme only offers themes.
             _ => None,
         },
+        Purpose::FactoryLayout => {
+            // It only offers layouts.
+            if let Destination::FactoryLayout(layout) = target {
+                app.choose_factory_layout(layout);
+            }
+            None
+        }
     }
 }
 

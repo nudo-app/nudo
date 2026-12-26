@@ -528,6 +528,8 @@ pub enum HeaderButton {
     ClearSearch,
     /// Switches the factory view, as `f` does.
     Factory,
+    /// Opens the popup of the factory view's layout, as `F` does.
+    FactoryLayout,
     /// Shows the next way of listing completed tasks, as `c` does.
     CycleDone,
     /// Opens the versions dialog, as `v` does.

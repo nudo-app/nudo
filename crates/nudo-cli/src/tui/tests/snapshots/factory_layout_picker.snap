@@ -1,0 +1,30 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "100x26: the popup of the factory layout, on auto, with what auto does under the list"
+---
+| ⚙ nudo [git] (/srv/code/nudo)                                                      done: today ✕   |
+|                                                                                                    |
+|╭────────────────────────── « ─╮╭─────────────  factory   completed   labels   search  ────────────╮|
+|│  ╭╮ ╷╷ ┌╮ ╭╮                 ││ ⏷ Overdue  1                                                     │|
+|│  ╵╵ ╰╯ └╯ ╰╯                 │▐  ○ late one                                                      │|
+|│  vx.y.z                      │▐    ◷ 15 Oct                                                      │|
+|│  ● host:7878                 ││                                                                  │|
+|│───────────────────                                                                               │|
+|│  Today              Factory layout                                       esc                   ⏶ │|
+|│  Upcoming                                                                                        │|
+|│  All                search                                                                       │|
+|│───────────────────                                                                               │|
+|│  Inbox            ▌ auto                                                                         │|
+|│───────────────────  list                                                                         │|
+|│▌ nudo               kanban                                                                       │|
+|│  other              auto: kanban when three columns fit                                          │|
+|│                                                                                                  │|
+|│                     enter set   esc close                                                        │|
+|│                                                                                                  │|
+|│                              ││                                                                  │|
+|│                              ││                                                                  │|
+|│                              ││                                                                  │|
+|╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯|
+|▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄|
+|  ↑↓ ←→ navigate  a add  x done  d due  e edit  n notes  del delete  ? help                         |
+|                                                                                                    |

@@ -269,6 +269,7 @@ impl App {
                     factory::stage_name(&self.data, self.dashboard.project(), stage)
                 }
                 Destination::Theme(_) => String::new(),
+                Destination::FactoryLayout(layout) => layout.label(),
             });
         }
     }

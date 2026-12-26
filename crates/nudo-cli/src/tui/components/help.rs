@@ -314,7 +314,7 @@ mod tests {
     #[test]
     fn every_key_shows_when_it_fits() {
         let mut help = Help::default();
-        let screen = draw(&mut help, 120, 60);
+        let screen = draw(&mut help, 120, 61);
         for (keys, what) in keymap::help_rows() {
             assert!(
                 (screen.lines())

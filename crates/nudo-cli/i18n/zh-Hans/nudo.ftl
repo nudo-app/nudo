@@ -479,6 +479,10 @@ tui-factory-on = 工厂视图：按阶段显示任务
 tui-factory-off = 常规视图
 tui-factory-hint = 此项目还没有工厂。可通过 p › 4 工厂 设置。
 tui-factory-hint-all = 工厂视图属于各个项目：打开一个项目后按 f。
+tui-factory-layout-auto = 自动
+tui-factory-layout-list = 列表
+tui-factory-layout-kanban = 看板
+tui-factory-layout-set = 工厂视图：{ $what }
 
 ## TUI: connection and header
 
@@ -740,6 +744,9 @@ tui-picker-move-many-title = 移动 { $count } 个任务
 tui-picker-theme-title = 主题
 tui-picker-theme-hint = enter 设置 · esc 还原
 tui-picker-theme-note = ◐ 深色 · ◑ 浅色 · 无标记：跟随终端
+tui-picker-factory-layout-title = 工厂布局
+tui-picker-factory-layout-hint = enter 应用 · esc 关闭
+tui-picker-factory-layout-note = 自动：能放下三列时使用看板
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = 无父任务
 tui-picker-parent = 归入：{ $title }
@@ -897,6 +904,7 @@ tui-help-reorder = 任务下移 / 上移
 tui-help-undo = 撤销上一次更改
 tui-help-cycle-done = 已完成：今天/昨天、全部、无…
 tui-help-factory = 工厂视图：按阶段分组任务
+tui-help-factory-layout = 工厂布局：自动、列表或看板
 tui-help-search = 搜索（侧栏：项目；esc 清除）
 tui-help-help = 帮助
 # Help popup: `w` shows what changed in the latest version.

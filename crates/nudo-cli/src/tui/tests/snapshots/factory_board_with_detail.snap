@@ -4,7 +4,7 @@ description: "160x30: the board beside an open task: it stays a board, with the 
 ---
 | ⚙ nudo [git] (/srv/code/nudo)                                                                                                                  done: today ✕   |
 |                                                                                                                                                                |
-|╭────────────────────────── « ─╮╭──────────────────  factory   completed   labels  ─────────────── ⤢ ─╮╭─────────────────────────────────────────────────── ⤢ ─╮|
+|╭────────────────────────── « ─╮╭───────────────  factory   auto   completed   labels  ─────────── ⤢ ─╮╭─────────────────────────────────────────────────── ⤢ ─╮|
 |│  ╭╮ ╷╷ ┌╮ ╭╮                 ││  ⏷ open  3                       │  ⏷ needs input  1               ›││                                                       │|
 |│  ╵╵ ╰╯ └╯ ╰╯                 ││▐  ○ Write the migration guide  ⏶ │   ○ Pick a name for the          ││ ○ Write the migration guide                           █|
 |│  vx.y.z                      ││▐  │ ◷ today                      │     release                      ││╭───────────┬────────────────────────────────────────╮ █|

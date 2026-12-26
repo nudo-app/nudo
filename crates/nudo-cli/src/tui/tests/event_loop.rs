@@ -7,8 +7,8 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
-use nudo_core::api::ResolveRequest;
-use nudo_core::model::{Completion, NewTask, TaskId};
+use nudo_core::api::{ResolveRequest, SetStages};
+use nudo_core::model::{Completion, NewTask, StageDef, TaskId};
 use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::Event;
 
@@ -21,6 +21,7 @@ use crate::tui::runtime::event_loop::RELOAD_DEBOUNCE;
 use crate::tui::runtime::live::LiveEvent;
 use crate::tui::runtime::msg::BgMsg;
 use crate::tui::runtime::worker::Response;
+use crate::tui::shared::factory_layout::FactoryLayout;
 use crate::tui::shared::live::{ChangeKind, TaskChange};
 
 #[test]
@@ -475,6 +476,47 @@ fn the_sidebar_shown_or_hidden_is_saved() {
         press('b'),
         until("the sidebar saved again", |io| {
             io.states.len() == 2 && !io.states[1].sidebar
+        }),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn the_layout_of_the_factory_chosen_is_saved() {
+    let s = session(&["buy milk"]);
+    // Only a project with stages of its own has a factory, which the inbox cannot have.
+    let request = ResolveRequest {
+        identity: ProjectIdentity {
+            aliases: Vec::new(),
+            key: "/tmp/factory".into(),
+            name: "factory".into(),
+            kind: nudo_core::model::ProjectKind::Git,
+            root: "/tmp/factory".into(),
+        },
+        machine: "laptop".into(),
+        create: true,
+    };
+    let project = s.client.init(&request).unwrap().project;
+    let stages = [StageDef::MANDATORY.to_vec(), StageDef::TEMPLATE.to_vec()].concat();
+    let set = SetStages {
+        stages,
+        moves: std::collections::BTreeMap::new(),
+    };
+    s.client.set_stages(project.id, &set).unwrap();
+    add(&s.client, project.id, "in the factory", "");
+    let ran = s.run(vec![
+        shows("buy milk"),
+        // From the list to the sidebar, down to the project and back.
+        press_key(KeyCode::Left),
+        press_key(KeyCode::Down),
+        shows("in the factory"),
+        press_key(KeyCode::Right),
+        press('F'),
+        press_key(KeyCode::Down),
+        press_key(KeyCode::Enter),
+        until("the layout saved", |io| {
+            (io.states.last()).is_some_and(|s| s.factory_layout == FactoryLayout::List && s.factory)
         }),
         press('q'),
     ]);

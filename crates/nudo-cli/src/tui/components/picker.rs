@@ -13,6 +13,7 @@ use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 
 use super::Outcome;
 use super::panel::{PAD, Panel, PanelAreas};
+use crate::tui::shared::factory_layout::FactoryLayout;
 use crate::tui::shared::keymap::PAGE_LINES;
 use crate::tui::shared::text::{to_u16, truncate, wrap};
 use crate::tui::shared::theme::Theme;
@@ -36,6 +37,8 @@ pub enum Destination {
     /// The theme at this place of the Settings tab's themes, which has no place to go to:
     /// choosing it sets it.
     Theme(usize),
+    /// This layout of the factory view, which has no place to go to either.
+    FactoryLayout(FactoryLayout),
 }
 
 impl Destination {
@@ -48,6 +51,7 @@ impl Destination {
             Self::Task(_) => 3,
             Self::Stage(_) => 4,
             Self::Theme(_) => 5,
+            Self::FactoryLayout(_) => 6,
         }
     }
 }
@@ -72,6 +76,8 @@ pub enum Purpose {
     /// Set the theme chosen, which is applied as the selection moves and put back on
     /// `Esc`.
     Theme,
+    /// Set the layout of the factory view chosen.
+    FactoryLayout,
 }
 
 /// A candidate with the text it shows and that text folded, both worked out when the
@@ -373,6 +379,10 @@ impl Picker {
                 fl!("tui-picker-stage-hint"),
             ),
             Purpose::Theme => (fl!("tui-picker-theme-title"), fl!("tui-picker-theme-hint")),
+            Purpose::FactoryLayout => (
+                fl!("tui-picker-factory-layout-title"),
+                fl!("tui-picker-factory-layout-hint"),
+            ),
             Purpose::DependOn { title, .. } => (
                 fl!(
                     "tui-picker-depend-title",
@@ -868,6 +878,7 @@ mod tests {
             Destination::Task(_) => "task".into(),
             Destination::Stage(_) => "stage".into(),
             Destination::Theme(_) => "theme".into(),
+            Destination::FactoryLayout(_) => "layout".into(),
         });
         assert_eq!(
             names(&p),

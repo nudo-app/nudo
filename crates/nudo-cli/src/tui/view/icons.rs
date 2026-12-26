@@ -36,6 +36,8 @@ pub const DONE_FILTER: &str = "\u{f046}";
 pub const SEARCH: &str = "\u{f002}";
 /// Factory (`nf-fa-industry`), the button that switches the factory view.
 pub const FACTORY: &str = "\u{f275}";
+/// The layout of the factory view.
+pub const COLUMNS: &str = "\u{f0db}";
 /// Laptop (`nf-fa-laptop`), a server on this machine.
 pub const LOCAL: &str = "\u{f109}";
 /// Arrow in a circle pointing up (`nf-fa-arrow_circle_up`), before the notice of a newer version.
