@@ -1,5 +1,6 @@
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
+import 'package:nudo/domain/providers/app_settings_provider.dart';
 import 'package:nudo/domain/providers/view_settings_provider.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -19,7 +20,8 @@ class AppStartup extends _$AppStartup {
       (p) => p,
       onError: (Object _) => null,
     );
-    // Before any list shows. It never fails.
+    // Before any page shows. They never fail.
+    await ref.read(appSettingsControllerProvider.future);
     await ref.read(viewSettingsControllerProvider.future);
     if (pairing == null) return const AppSession();
     // A preferences failure only opens Today: it never touches the pairing.

@@ -100,7 +100,9 @@ class _QuestionOptionsState extends ConsumerState<QuestionOptions> {
                     : t.tasks.questionAnswered,
                 key: Key('question-state-${question.id.value}'),
                 style: theme.textTheme.labelMedium?.copyWith(
-                  color: open && !withdrawn ? warningColor : theme.colorScheme.onSurfaceVariant,
+                  color: open && !withdrawn
+                      ? NudoColors.of(context).warning
+                      : theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ),

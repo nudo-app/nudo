@@ -25,6 +25,10 @@ class LabelChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: background ?? scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(small ? 8 : 12),
+        // An almost white label would be lost on the light surface.
+        border: scheme.brightness == Brightness.light
+            ? Border.all(color: scheme.outlineVariant)
+            : null,
       ),
       child: Padding(
         padding: small

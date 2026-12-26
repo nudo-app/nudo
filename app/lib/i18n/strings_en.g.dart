@@ -46,6 +46,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$members$en members = Translations$members$en.internal(_root);
 	late final Translations$pairing$en pairing = Translations$pairing$en.internal(_root);
 	late final Translations$projects$en projects = Translations$projects$en.internal(_root);
+	late final Translations$settings$en settings = Translations$settings$en.internal(_root);
 	late final Translations$tasks$en tasks = Translations$tasks$en.internal(_root);
 	late final Translations$users$en users = Translations$users$en.internal(_root);
 	late final Translations$views$en views = Translations$views$en.internal(_root);
@@ -417,6 +418,30 @@ class Translations$projects$en {
 
 	/// en: 'Delete'
 	String get deleteConfirm => 'Delete';
+}
+
+// Path: settings
+class Translations$settings$en {
+	Translations$settings$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Settings'
+	String get title => 'Settings';
+
+	/// en: 'Theme'
+	String get theme => 'Theme';
+
+	/// en: 'System'
+	String get themeSystem => 'System';
+
+	/// en: 'Light'
+	String get themeLight => 'Light';
+
+	/// en: 'Dark'
+	String get themeDark => 'Dark';
 }
 
 // Path: tasks
@@ -1024,6 +1049,11 @@ extension on Translations {
 			'projects.openTasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} open task', other: '${n} open tasks', ), 
 			'projects.completedTasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} completed task', other: '${n} completed tasks', ), 
 			'projects.deleteConfirm' => 'Delete',
+			'settings.title' => 'Settings',
+			'settings.theme' => 'Theme',
+			'settings.themeSystem' => 'System',
+			'settings.themeLight' => 'Light',
+			'settings.themeDark' => 'Dark',
 			'tasks.placeholder' => 'Add a task',
 			'tasks.restore' => 'Restore text',
 			'tasks.add' => 'Add',

@@ -235,7 +235,9 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = section == _overdue ? overdueColor : theme.colorScheme.onSurfaceVariant;
+    final color = section == _overdue
+        ? NudoColors.of(context).overdue
+        : theme.colorScheme.onSurfaceVariant;
     return InkWell(
       key: Key('section-${section.name}'),
       onTap: onToggle,
@@ -307,7 +309,7 @@ class _TaskTile extends StatelessWidget {
         row: row,
         meta: meta.isEmpty ? null : meta.join(' · '),
         metaColor: section == _overdue
-            ? overdueColor
+            ? NudoColors.of(context).overdue
             : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     );

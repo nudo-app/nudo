@@ -69,7 +69,7 @@ class TaskTree extends ConsumerWidget {
                       Text(
                         task.title,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          color: done ? completedColor : null,
+                          color: done ? NudoColors.of(context).completed : null,
                         ),
                       ),
                       if (meta case final meta?)
@@ -122,9 +122,6 @@ const double _subtaskCheckbox = 15;
 /// The height of a branch: that of the middle of a subtask's first line of text.
 const double _branchY = _subtaskPadding + 10;
 
-/// The colour of the subtasks under a task: a little darker than its title.
-const _subtaskColor = Color(0xFFB4B7C2);
-
 /// Where the trunk of [level] is drawn: under the centre of the checkbox it starts from.
 double _trunkX(int level) =>
     level == 0 ? RoundCheckbox.defaultSize / 2 : level * _subtaskIndent + _subtaskCheckbox / 2;
@@ -152,9 +149,10 @@ class _SubtaskLine extends ConsumerWidget {
     final task = line.task;
     final busy = ref.watch(pendingWritesProvider.select((pending) => pending.contains(task.id)));
     final done = task.completedAt != null;
+    final colors = NudoColors.of(context);
     final title = Text(
       task.title,
-      style: theme.textTheme.bodyMedium?.copyWith(color: done ? completedColor : _subtaskColor),
+      style: theme.textTheme.bodyMedium?.copyWith(color: done ? colors.completed : colors.subtask),
     );
     return IntrinsicHeight(
       child: Row(
@@ -224,9 +222,9 @@ class _HiddenMarker extends StatelessWidget {
     final t = context.t.tasks;
     final theme = Theme.of(context);
     final color = below.overdue
-        ? overdueColor
+        ? NudoColors.of(context).overdue
         : below.waiting
-        ? warningColor
+        ? NudoColors.of(context).warning
         : theme.colorScheme.onSurfaceVariant;
     return Semantics(
       label: [

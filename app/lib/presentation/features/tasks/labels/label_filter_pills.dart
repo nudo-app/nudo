@@ -45,7 +45,10 @@ class LabelFilterPills extends ConsumerWidget {
       label: Text(name),
       labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(color: text),
       backgroundColor: color ?? scheme.surfaceContainerHighest,
-      side: BorderSide.none,
+      // As in [LabelChip]: an almost white label would be lost on the light surface.
+      side: scheme.brightness == Brightness.light
+          ? BorderSide(color: scheme.outlineVariant)
+          : BorderSide.none,
       deleteIcon: const Icon(Icons.close, size: 16),
       deleteIconColor: text,
       deleteButtonTooltipMessage: context.t.views.removeLabel(name: name),

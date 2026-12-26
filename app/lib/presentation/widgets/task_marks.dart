@@ -41,7 +41,7 @@ class TaskMarks extends ConsumerWidget {
     if (task.completedAt != null || openQuestions(task).isEmpty) return null;
     return TaskMark(
       icon: Icons.help_outline,
-      color: warningColor,
+      color: NudoColors.of(context).warning,
       semanticLabel: context.t.tasks.openQuestions,
     );
   }

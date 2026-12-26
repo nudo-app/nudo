@@ -44,6 +44,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$members$es members = _Translations$members$es._(_root);
 	@override late final _Translations$pairing$es pairing = _Translations$pairing$es._(_root);
 	@override late final _Translations$projects$es projects = _Translations$projects$es._(_root);
+	@override late final _Translations$settings$es settings = _Translations$settings$es._(_root);
 	@override late final _Translations$tasks$es tasks = _Translations$tasks$es._(_root);
 	@override late final _Translations$users$es users = _Translations$users$es._(_root);
 	@override late final _Translations$views$es views = _Translations$views$es._(_root);
@@ -204,6 +205,20 @@ class _Translations$projects$es extends Translations$projects$en {
 		other: '${n} tareas completadas',
 	);
 	@override String get deleteConfirm => 'Eliminar';
+}
+
+// Path: settings
+class _Translations$settings$es extends Translations$settings$en {
+	_Translations$settings$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Ajustes';
+	@override String get theme => 'Tema';
+	@override String get themeSystem => 'Sistema';
+	@override String get themeLight => 'Claro';
+	@override String get themeDark => 'Oscuro';
 }
 
 // Path: tasks
@@ -539,6 +554,11 @@ extension on TranslationsEs {
 			'projects.openTasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} tarea abierta', other: '${n} tareas abiertas', ), 
 			'projects.completedTasks' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '${n} tarea completada', other: '${n} tareas completadas', ), 
 			'projects.deleteConfirm' => 'Eliminar',
+			'settings.title' => 'Ajustes',
+			'settings.theme' => 'Tema',
+			'settings.themeSystem' => 'Sistema',
+			'settings.themeLight' => 'Claro',
+			'settings.themeDark' => 'Oscuro',
 			'tasks.placeholder' => 'Añadir una tarea',
 			'tasks.restore' => 'Recuperar texto',
 			'tasks.add' => 'Añadir',

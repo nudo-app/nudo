@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:nudo/domain/app_settings.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/domain/view_settings.dart';
@@ -24,6 +25,9 @@ const lastViewKey = 'last_view';
 
 /// How the lists are shown, in the preferences: see [ViewSettings.encode].
 const viewSettingsKey = 'view_settings';
+
+/// How the app looks, in the preferences: see [AppSettings.encode].
+const appSettingsKey = 'app_settings';
 
 const _attempts = 3;
 const _defaultRetryDelay = Duration(milliseconds: 150);
@@ -95,6 +99,17 @@ class StorageService {
   Future<void> setViewSettings(ViewSettings settings) async {
     final prefs = await preferences();
     await prefs.setString(viewSettingsKey, settings.encode());
+  }
+
+  /// How the app looks; the default if nothing was stored.
+  Future<AppSettings> appSettings() async {
+    final prefs = await preferences();
+    return AppSettings.decode(prefs.getString(appSettingsKey));
+  }
+
+  Future<void> setAppSettings(AppSettings settings) async {
+    final prefs = await preferences();
+    await prefs.setString(appSettingsKey, settings.encode());
   }
 
   /// The Keychain answers an error now and then right after the device unlocks or the app
