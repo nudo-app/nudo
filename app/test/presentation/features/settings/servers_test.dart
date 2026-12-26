@@ -11,6 +11,8 @@ import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/label_filter_provider.dart';
+import 'package:nudo/domain/providers/highlights_provider.dart';
+import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/infrastructure/nudo_client_factory.dart';
@@ -23,6 +25,7 @@ import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
 
+import '../../../../packages/nudo_api/test/support/fake_adapter.dart';
 import '../../../support/app_harness.dart';
 import '../../../support/fakes.dart';
 
@@ -54,6 +57,9 @@ class _TwoServers {
   late final there = AppHarness(tasks: [theirs]);
   FakeStorage get storage => here.storage;
 
+  /// The stream of the events of each client built, if not the one of its fake server.
+  Stream<LiveEvent> Function() Function(NudoApiSettings settings)? streamsFrom;
+
   /// The settings of the last client built for each server.
   final clients = <String, NudoApiSettings>{};
 
@@ -65,7 +71,10 @@ class _TwoServers {
           clockProvider.overrideWithValue(() => testNow),
           nudoClientFactoryProvider.overrideWithValue((settings) {
             clients[settings.baseUrl] = settings;
-            return settings.baseUrl == _other.server ? there.client : here.client;
+            final server = settings.baseUrl == _other.server ? there : here;
+            final stream = streamsFrom?.call(settings);
+            if (stream == null) return server.client;
+            return FakeClient(server.api, stream: stream, apiVersion: server.apiVersion);
           }),
         ],
       ),
@@ -99,6 +108,41 @@ Finder _checkboxOf(String title) => find.descendant(
   of: find.ancestor(of: find.text(title), matching: find.byType(Row)).first,
   matching: find.byType(InkResponse),
 );
+
+/// What a real client of a server is asked: `/events` answers with a stream that stays open
+/// and can be resumed from [cursor].
+class _Events {
+  _Events(this.cursor);
+
+  final String cursor;
+
+  /// The `Last-Event-ID` of each time the stream was opened.
+  final resumedFrom = <String?>[];
+
+  late final adapter = FakeAdapter((request) {
+    resumedFrom.add(request.options.headers['Last-Event-ID'] as String?);
+    return FakeResponse(
+      200,
+      stream: StreamController<List<int>>().stream,
+      headers: {'nudo-events-resumable': '1', 'nudo-events-cursor': cursor},
+    );
+  });
+}
+
+Future<void> _toBackgroundAndBack(PatrolTester $) async {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    $.tester.binding.handleAppLifecycleStateChanged(state);
+    await $.pump();
+  }
+  await $.pumpAndSettle();
+}
 
 void main() {
   patrolWidgetTest('switching shows the other server and nothing of the previous one', ($) async {
@@ -273,6 +317,10 @@ void main() {
 
       expect($.tester.takeException(), isNull);
       expect($(SnackBar), findsNothing);
+      // With no answer, the server left would be noted as behind. This one is not.
+      final container = _containerOf($);
+      expect(container.read(tasksSnapshotProvider.notifier).isStale, isFalse);
+      expect(container.read(highlightsProvider), isEmpty);
       verifyZeroInteractions(two.there.api);
     });
 
@@ -410,5 +458,27 @@ void main() {
     paired.complete(const Paired(token: 'secret', device: 'phone'));
     await $.pumpAndSettle();
     expect($('Mine'), findsOneWidget);
+  });
+
+  patrolWidgetTest('the new server is not asked to resume where the old one got to', ($) async {
+    final two = _TwoServers();
+    final here = _Events('41');
+    final there = _Events('7');
+    // As in the app, each client built keeps a cursor of its own.
+    two.streamsFrom = (settings) {
+      final events = settings.baseUrl == _other.server ? there : here;
+      return NudoClient(settings, adapter: events.adapter).events;
+    };
+    await $.pumpWidgetAndSettle(two.app());
+    await _toBackgroundAndBack($);
+    expect(here.resumedFrom, [null, '41']);
+
+    await _openSettings($);
+    await _tap($, _saved(_other));
+    expect(there.resumedFrom, [null]);
+    await _toBackgroundAndBack($);
+
+    expect(there.resumedFrom, [null, '7']);
+    expect(here.resumedFrom, hasLength(2));
   });
 }
