@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/project_writer.dart';
+import 'package:nudo/domain/result_unknown.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo_api/nudo_api.dart';
@@ -11,9 +12,13 @@ import 'package:nudo_api/nudo_api.dart';
 const maxProjectNameChars = 180;
 
 /// Asks for the name of a new list and creates it, staying open until the server has it.
-/// Its id; null if it was dismissed.
-Future<ProjectId?> showNewListDialog(BuildContext context) =>
-    showDialog<ProjectId>(context: context, builder: (_) => const _NewListDialog());
+/// Its id; null if it was dismissed. [onUnanswered] is called for a send that may have
+/// been applied although it failed.
+Future<ProjectId?> showNewListDialog(BuildContext context, {required VoidCallback onUnanswered}) =>
+    showDialog<ProjectId>(
+      context: context,
+      builder: (_) => _NewListDialog(onUnanswered: onUnanswered),
+    );
 
 /// Asks for the new name of a project called [name]; null if it was dismissed.
 Future<String?> showRenameProjectDialog(BuildContext context, String name) => showDialog<String>(
@@ -58,7 +63,9 @@ Future<bool> showDeleteProjectDialog(
 bool _isValidName(String name) => name.isNotEmpty && name.runes.length <= maxProjectNameChars;
 
 class _NewListDialog extends ConsumerStatefulWidget {
-  const _NewListDialog();
+  const _NewListDialog({required this.onUnanswered});
+
+  final VoidCallback onUnanswered;
 
   @override
   ConsumerState<_NewListDialog> createState() => _NewListDialogState();
@@ -96,6 +103,7 @@ class _NewListDialogState extends ConsumerState<_NewListDialog> {
       if (mounted) Navigator.of(context).pop(id);
     } on Object catch (error) {
       if (!mounted) return;
+      if (isResultUnknown(error)) widget.onUnanswered();
       // A deleted list keeps its id taken for good: the next attempt needs another.
       if (_isGone(error)) _sent = null;
       setState(() {

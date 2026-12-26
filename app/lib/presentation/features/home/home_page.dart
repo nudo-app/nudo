@@ -165,11 +165,19 @@ class _NewListTileState extends ConsumerState<_NewListTile> {
     final onCreated = widget.onCreated;
     final t = context.t;
     final messenger = ScaffoldMessenger.of(context);
+    final writer = ref.read(projectWriterProvider.notifier);
     try {
-      await ref.read(projectWriterProvider.notifier).checkCanCreate();
-      if (!mounted) return;
-      final id = await showNewListDialog(context);
-      if (id != null) onCreated(id);
+      await writer.checkCanCreate();
+      // Not over another page, if the person moved on while it was checking.
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      var unanswered = false;
+      final id = await showNewListDialog(context, onUnanswered: () => unanswered = true);
+      if (id != null) {
+        onCreated(id);
+      } else if (unanswered) {
+        // The list may have been made: unseen, it would be made again.
+        await writer.reload();
+      }
     } on Object catch (error) {
       messenger
         ..hideCurrentSnackBar()

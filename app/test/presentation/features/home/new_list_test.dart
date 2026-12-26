@@ -134,6 +134,50 @@ void main() {
     expect(sent[1].$1, isNot(sent[0].$1));
   });
 
+  patrolWidgetTest('closing after no answer shows the list that was made anyway', ($) async {
+    final harness = await _home($);
+    var projects = [aProject('inbox', kind: ProjectKind.inbox)];
+    when(() => harness.api.projects(any())).thenAnswer((_) async => projects);
+    when(() => harness.api.createProject(any(), any())).thenAnswer((_) async {
+      projects = [...projects, aProject('p1', name: 'Groceries')];
+      throw apiFailure(NudoApiExceptionKind.timeout);
+    });
+
+    await $(_row).tap();
+    await _send($, 'Groceries');
+    await $('Cancel').tap();
+
+    expect(_name, findsNothing);
+    expect($('Groceries'), findsOneWidget);
+  });
+
+  patrolWidgetTest('closing without a lost send reloads nothing', ($) async {
+    final harness = await _home($);
+    _failWith(harness, NudoApiExceptionKind.invalid);
+    clearInteractions(harness.api);
+
+    await $(_row).tap();
+    await $('Cancel').tap();
+    await $(_row).tap();
+    await _send($, 'Groceries');
+    await $('Cancel').tap();
+
+    verifyNever(() => harness.api.projects(any()));
+  });
+
+  patrolWidgetTest('no dialog over a project opened while the level was checked', ($) async {
+    final harness = await _home($);
+    final level = harness.client.pendingLevel = Completer<void>();
+
+    await $(_row).tap();
+    await $(const ValueKey('inbox')).tap();
+    level.complete();
+    await $.pumpAndSettle();
+
+    expect($(ProjectPage), findsOneWidget);
+    expect(_name, findsNothing);
+  });
+
   patrolWidgetTest('two taps while it sends make one request, and it cannot be closed', ($) async {
     final harness = await _home($);
     final answer = Completer<Project>();

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'dart:math';
@@ -215,11 +216,15 @@ class FakeClient extends Fake implements NudoClient {
   final int apiVersion;
   int opened = 0;
 
+  /// Holds the answer of [requireApiVersion] back until it completes, as a slow `/health`.
+  Completer<void>? pendingLevel;
+
   @override
   Future<Health> health() => api.health();
 
   @override
   Future<void> requireApiVersion(int needed) async {
+    await pendingLevel?.future;
     if (apiVersion < needed) {
       throw apiFailure(NudoApiExceptionKind.serverTooOld, have: apiVersion, need: needed);
     }
