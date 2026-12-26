@@ -297,8 +297,8 @@ class Translations$members$en {
 	/// en: 'There is nobody else on this server to share with.'
 	String get nobody => 'There is nobody else on this server to share with.';
 
-	/// en: 'Invite someone'
-	String get invite => 'Invite someone';
+	/// en: 'Invite to your server'
+	String get invite => 'Invite to your server';
 
 	/// en: 'Remove {name}'
 	String remove({required Object name}) => 'Remove ${name}';
@@ -1090,11 +1090,14 @@ class Translations$users$en {
 
 	// Translations
 
-	/// en: 'Invite someone'
-	String get invite => 'Invite someone';
+	/// en: 'Invite to your server'
+	String get invite => 'Invite to your server';
 
-	/// en: 'Invite someone'
-	String get title => 'Invite someone';
+	/// en: 'Invite to your server'
+	String get title => 'Invite to your server';
+
+	/// en: 'They will have their own account on this server and will not see your projects.'
+	String get intro => 'They will have their own account on this server and will not see your projects.';
 
 	/// en: 'Name'
 	String get nameLabel => 'Name';
@@ -1119,6 +1122,9 @@ class Translations$users$en {
 
 	/// en: 'Valid until {when}.'
 	String validUntil({required Object when}) => 'Valid until ${when}.';
+
+	/// en: 'Once they have joined, you can share a project with them from its Members.'
+	String get shareHint => 'Once they have joined, you can share a project with them from its Members.';
 
 	/// en: 'Server: {server}'
 	String serverLabel({required Object server}) => 'Server: ${server}';
@@ -1554,7 +1560,7 @@ extension on Translations {
 			'members.add' => 'Add a member',
 			'members.addTitle' => 'Share with…',
 			'members.nobody' => 'There is nobody else on this server to share with.',
-			'members.invite' => 'Invite someone',
+			'members.invite' => 'Invite to your server',
 			'members.remove' => ({required Object name}) => 'Remove ${name}',
 			'members.removeTitle' => ({required Object name}) => 'Remove ${name}?',
 			'members.removeBody' => ({required Object name}) => '${name} will lose access to this project.',
@@ -1818,8 +1824,9 @@ extension on Translations {
 			'tasks.selection.held' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} back in needs-input: it has open questions', other: '${n} back in needs-input: they have open questions', ), 
 			'tasks.selection.cleared' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} taken back from agents', other: '${n} taken back from agents', ), 
 			'tasks.selection.skipped' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} left as it was', other: '${n} left as they were', ), 
-			'users.invite' => 'Invite someone',
-			'users.title' => 'Invite someone',
+			'users.invite' => 'Invite to your server',
+			'users.title' => 'Invite to your server',
+			'users.intro' => 'They will have their own account on this server and will not see your projects.',
 			'users.nameLabel' => 'Name',
 			'users.nameHint' => 'Ana',
 			'users.emptyName' => 'Type a name.',
@@ -1828,6 +1835,7 @@ extension on Translations {
 			'users.scanHint' => ({required Object name}) => '${name} can scan this code from the pairing screen of the nudo app.',
 			'users.codeLabel' => 'Or type this pairing code:',
 			'users.validUntil' => ({required Object when}) => 'Valid until ${when}.',
+			'users.shareHint' => 'Once they have joined, you can share a project with them from its Members.',
 			'users.serverLabel' => ({required Object server}) => 'Server: ${server}',
 			'users.another' => 'Another invitation',
 			'views.lists' => 'Lists',

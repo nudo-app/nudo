@@ -1,6 +1,7 @@
 {
-  "invite": "Invitar a alguien",
-  "title": "Invitar a alguien",
+  "invite": "Invitar a tu servidor",
+  "title": "Invitar a tu servidor",
+  "intro": "Tendrá su propia cuenta en este servidor y no verá tus proyectos.",
   "nameLabel": "Nombre",
   "nameHint": "Ana",
   "emptyName": "Escribe un nombre.",
@@ -9,6 +10,7 @@
   "scanHint": "{name} puede escanear este código desde la pantalla de vinculación de la app de nudo.",
   "codeLabel": "O escribir este código de vinculación:",
   "validUntil": "Válido hasta {when}.",
+  "shareHint": "Cuando haya entrado, podrás compartir un proyecto con esa persona desde sus Miembros.",
   "serverLabel": "Servidor: {server}",
   "another": "Otra invitación"
 }

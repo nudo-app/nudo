@@ -134,7 +134,7 @@ void main() {
 
     await $('Add a member').tap();
     expect($('There is nobody else on this server to share with.'), findsOneWidget);
-    await $('Invite someone').tap();
+    await $(const Key('nobody-invite')).tap();
     expect($(InvitePage), findsOneWidget);
   });
 
