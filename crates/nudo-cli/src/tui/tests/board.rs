@@ -425,3 +425,89 @@ fn another_view_starts_the_board_from_its_first_column_and_line() {
     f.screen();
     assert!(board(&f).scroll.tops.values().all(|top| *top == 0));
 }
+
+/// Whether a line runs down the right of the last column, the frame apart.
+fn closed(f: &mut Fixture) -> bool {
+    let screen = f.screen();
+    let drawn = board(f);
+    let (first, last) = (&drawn.columns[0], drawn.columns.last().expect("a column"));
+    let area = last.rows.area;
+    if area.right() >= first.rows.area.x + drawn.width {
+        return false;
+    }
+    let lines: Vec<&str> = screen.lines().collect();
+    let line_at = |y: u16| lines[usize::from(y)].chars().nth(usize::from(area.right()));
+    let rows = (area.top()..area.bottom()).filter(|&y| line_at(y) == Some('│'));
+    let count = rows.count();
+    assert!(
+        count == 0 || count == usize::from(area.height),
+        "a whole line or none: {screen}"
+    );
+    count > 0
+}
+
+fn scrolls(f: &Fixture, column: usize) -> bool {
+    let key = board(f).columns[column].key;
+    (f.app.frame_map().scrollbar(ScrollPanel::Column(key))).is_some()
+}
+
+/// Resizes to each width and says whether the line is there as `cases` expects.
+fn assert_closed(f: &mut Fixture, height: u16, cases: &[(u16, bool)], what: &str) {
+    for &(width, expected) in cases {
+        f.resize(width, height);
+        assert_eq!(closed(f), expected, "{what} at {width}");
+    }
+}
+
+/// Checks a board of an open column and the completed one, where the tasks of `spec`
+/// named `b…` go, with and without the sidebar and with the detail open beside it.
+fn assert_two_columns_close(spec: &[Spec], height: u16, scrolling: bool) {
+    let (mut f, ids) = factory_of(spec, (123, height), FactoryLayout::Kanban);
+    f.show_done(CompletedFilter::Today);
+    for (name, id) in &ids {
+        if name.starts_with('b') {
+            edit(&mut f.app, *id, |t| {
+                t.completed_at = Some(local_noon(TODAY));
+                t.completed_from = Some(StageId::IN_PROGRESS);
+            });
+        }
+    }
+    f.screen();
+    assert_eq!(board(&f).columns.len(), 2);
+    assert_eq!((scrolls(&f, 0), scrolls(&f, 1)), (scrolling, scrolling));
+
+    let cases = [(123, false), (124, false), (125, true), (160, true)];
+    assert_closed(&mut f, height, &cases, "with the sidebar");
+
+    f.resize(198, height);
+    f.screen();
+    select(&mut f.app, ids[spec[0].0]);
+    step(&mut f, KeyCode::Enter);
+    assert!(f.app.detail().task().is_some());
+    let cases = [(198, false), (200, true)];
+    assert_closed(&mut f, height, &cases, "with the detail");
+    step(&mut f, KeyCode::Esc);
+
+    f.app.set_sidebar(false);
+    f.app.set_focus(Focus::List);
+    let cases = [(90, false), (91, false), (92, true), (160, true)];
+    assert_closed(&mut f, height, &cases, "without the sidebar");
+}
+
+#[test]
+fn a_line_closes_the_last_column_when_room_is_left_beside_it() {
+    let two: &[Spec] = &[
+        ("alpha", 0, None, Some(StageId::OPEN)),
+        ("beta", 0, None, Some(StageId::READY)),
+    ];
+    assert_two_columns_close(two, 30, false);
+    // Ten tasks in each column: both have a scrollbar.
+    assert_two_columns_close(&long(), 12, true);
+
+    let (mut f, _) = factory_of(&two[..1], (46, 30), FactoryLayout::Kanban);
+    f.show_done(CompletedFilter::Hidden);
+    f.app.set_sidebar(false);
+    let cases = [(46, false), (47, true)];
+    assert_closed(&mut f, 30, &cases, "a single column");
+    assert_eq!(board(&f).columns.len(), 1);
+}

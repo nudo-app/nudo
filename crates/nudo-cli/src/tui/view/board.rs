@@ -107,7 +107,9 @@ impl<'a> Board<'a> {
             let at = first + k;
             let column = Rect { x, width, ..area };
             x += width + BOARD_GAP;
-            if k + 1 < shown {
+            // Between columns, and after the last one when two cells are left beside it:
+            // with a single one the line would double the frame.
+            if k + 1 < shown || column.right() + 1 < area.right() {
                 for y in area.top()..area.bottom() {
                     buf[(column.right(), y)]
                         .set_symbol("│")
