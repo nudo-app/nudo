@@ -709,6 +709,18 @@ class Translations$views$en {
 	/// en: 'Load more ({n} left)'
 	String loadMore({required Object n}) => 'Load more (${n} left)';
 
+	/// en: 'Labels'
+	String get labelsHeading => 'Labels';
+
+	/// en: 'No labels'
+	String get noLabels => 'No labels';
+
+	/// en: 'No tasks with these labels'
+	String get emptyLabels => 'No tasks with these labels';
+
+	/// en: 'Stop filtering by {name}'
+	String removeLabel({required Object name}) => 'Stop filtering by ${name}';
+
 	late final Translations$views$search$en search = Translations$views$search$en.internal(_root);
 }
 
@@ -1068,6 +1080,10 @@ extension on Translations {
 			'views.completedAll' => 'All',
 			'views.completedNone' => 'None',
 			'views.loadMore' => ({required Object n}) => 'Load more (${n} left)',
+			'views.labelsHeading' => 'Labels',
+			'views.noLabels' => 'No labels',
+			'views.emptyLabels' => 'No tasks with these labels',
+			'views.removeLabel' => ({required Object name}) => 'Stop filtering by ${name}',
 			'views.search.action' => 'Search',
 			'views.search.hint' => 'Search tasks and projects',
 			'views.search.hintProject' => 'Search tasks in this project',

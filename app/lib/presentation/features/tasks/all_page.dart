@@ -23,7 +23,8 @@ class AllPage extends ConsumerWidget {
       actions: const [SearchButton(), ViewOptionsButton()],
       builder: (context, data) => CompletedTaskSections(
         title: context.t.views.all,
-        sections: (completed, older) => allView(data, today, completed: completed, older: older),
+        sections: (completed, older, labels) =>
+            allView(data, today, completed: completed, older: older, labels: labels),
         data: data,
         today: today,
         empty: context.t.views.emptyAll,

@@ -83,6 +83,7 @@ Task aTask(
   DateTime? completedAt,
   String? parent,
   String? stage,
+  List<Label> labels = const [],
 }) => Task(
   id: TaskId(id),
   stage: stage,
@@ -94,7 +95,7 @@ Task aTask(
   position: 1,
   createdAt: _epoch,
   updatedAt: _epoch,
-  labels: const [],
+  labels: labels,
   comments: const [],
   links: const [],
   dependsOn: const [],
@@ -105,6 +106,10 @@ Task aTask(
   completedAt: completedAt,
   parentId: parent == null ? null : TaskId(parent),
 );
+
+/// A label of [project], `p1` unless said otherwise.
+Label aLabel(String name, {String project = 'p1', String color = '1f6feb'}) =>
+    Label(id: LabelId('$project-$name'), projectId: ProjectId(project), name: name, color: color);
 
 /// What the search answers for [task].
 SearchHit aHit(Task task) =>

@@ -171,6 +171,106 @@ void main() {
     expect($('That week'), findsOneWidget);
   });
 
+  patrolWidgetTest('the View sheet filters by labels, and each pill takes its own out', ($) async {
+    final harness = AppHarness(
+      tasks: [
+        aTask('a', title: 'Both', due: today, labels: [aLabel('bug'), aLabel('ui')]),
+        aTask('b', title: 'Only bug', due: today, labels: [aLabel('bug')]),
+        aTask('c', title: 'Unlabelled', due: today),
+      ],
+    );
+    await harness.pump($);
+
+    await $(const Key('view-options')).tap();
+    await $(const Key('filter-bug')).tap();
+    await $(const Key('filter-ui')).tap();
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+
+    expect($('Both'), findsOneWidget);
+    expect($('Only bug').exists, isFalse);
+    expect($('Unlabelled').exists, isFalse);
+    expect($(const Key('pill-bug')), findsOneWidget);
+
+    await $(const Key('pill-ui')).$(Icons.close).tap();
+
+    expect($(const Key('pill-ui')).exists, isFalse);
+    expect($('Only bug'), findsOneWidget);
+    expect($('Unlabelled').exists, isFalse);
+
+    await $(const Key('pill-bug')).$(Icons.close).tap();
+
+    expect($(InputChip).exists, isFalse);
+    expect($('Unlabelled'), findsOneWidget);
+  });
+
+  patrolWidgetTest('the filter holds on every view, with its own text when nothing matches', (
+    $,
+  ) async {
+    final harness = AppHarness(
+      projects: [
+        aProject('inbox', kind: ProjectKind.inbox),
+        aProject('p1'),
+      ],
+      lastView: const UpcomingView(),
+      tasks: [
+        aTask(
+          'a',
+          title: 'Tomorrow bug',
+          due: const LocalDate(2026, 11, 29),
+          labels: [aLabel('bug')],
+        ),
+        aTask(
+          'b',
+          project: 'inbox',
+          title: 'Inbox chore',
+          labels: [aLabel('chore', project: 'inbox')],
+        ),
+      ],
+    );
+    await harness.pump($);
+
+    await $(const Key('view-options')).tap();
+    expect($('Completed tasks').exists, isFalse, reason: 'Upcoming has no completed sections');
+    await $(const Key('filter-chore')).tap();
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+
+    expect($('No tasks with these labels'), findsOneWidget);
+    expect($('Tomorrow bug').exists, isFalse);
+
+    await $(BackButton).tap();
+    await $('All').tap();
+
+    expect($(const Key('pill-chore')), findsOneWidget);
+    expect($('Inbox chore'), findsOneWidget);
+    expect($('Tomorrow bug').exists, isFalse);
+  });
+
+  patrolWidgetTest('a project offers its labels and the chosen ones', ($) async {
+    final harness = AppHarness(
+      projects: [
+        aProject('inbox', kind: ProjectKind.inbox),
+        aProject('p1'),
+      ],
+      lastView: ProjectView(ProjectId('p1')),
+      tasks: [
+        aTask('a', labels: [aLabel('bug')]),
+        aTask(
+          'b',
+          project: 'inbox',
+          labels: [aLabel('chore', project: 'inbox')],
+        ),
+      ],
+    );
+    await harness.pump($);
+
+    await $(const Key('view-options')).tap();
+
+    expect($(const Key('filter-bug')), findsOneWidget);
+    expect($(const Key('filter-chore')).exists, isFalse);
+  });
+
   patrolWidgetTest('an empty Upcoming says so', ($) async {
     await AppHarness(lastView: const UpcomingView()).pump($);
 

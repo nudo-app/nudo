@@ -27,7 +27,8 @@ class TodayPage extends ConsumerWidget {
       builder: (context, data) => CompletedTaskSections(
         title: context.t.common.today,
         subtitle: date,
-        sections: (completed, older) => todayView(data, today, completed: completed, older: older),
+        sections: (completed, older, labels) =>
+            todayView(data, today, completed: completed, older: older, labels: labels),
         data: data,
         today: today,
         empty: context.t.views.emptyToday,

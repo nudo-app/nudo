@@ -24,6 +24,10 @@
   "completedAll": "All",
   "completedNone": "None",
   "loadMore": "Load more ({n} left)",
+  "labelsHeading": "Labels",
+  "noLabels": "No labels",
+  "emptyLabels": "No tasks with these labels",
+  "removeLabel": "Stop filtering by {name}",
   "search": {
     "action": "Search",
     "hint": "Search tasks and projects",

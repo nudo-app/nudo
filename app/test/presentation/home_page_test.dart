@@ -67,6 +67,34 @@ void main() {
     ]);
   });
 
+  patrolWidgetTest('a label filter leaves the counters of the home as they were', ($) async {
+    const today = LocalDate(2026, 11, 28);
+    await AppHarness(
+      projects: [
+        aProject('inbox', kind: ProjectKind.inbox),
+        aProject('p1', open: 3),
+      ],
+      tasks: [
+        aTask('a', due: today, labels: [aLabel('bug')]),
+        aTask('b', due: today),
+        aTask('c', due: const LocalDate(2026, 11, 29)),
+      ],
+    ).pump($);
+    await $(const Key('view-options')).tap();
+    await $(const Key('filter-bug')).tap();
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+    expect($(const Key('pill-bug')), findsOneWidget);
+
+    await $(BackButton).tap();
+
+    final titles = $.tester
+        .widgetList<Text>(find.descendant(of: find.byType(HomePage), matching: find.byType(Text)))
+        .map((t) => t.data)
+        .toList();
+    expect(titles.sublist(0, 7), ['Lists', 'Today', '2', 'Upcoming', '1', 'All', '3']);
+  });
+
   patrolWidgetTest('a shared project has its own icon on the home', ($) async {
     final harness = AppHarness(
       projects: [

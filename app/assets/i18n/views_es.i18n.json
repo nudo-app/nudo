@@ -24,6 +24,10 @@
   "completedAll": "Todas",
   "completedNone": "Ninguna",
   "loadMore": "Cargar más (restantes: {n})",
+  "labelsHeading": "Etiquetas",
+  "noLabels": "No hay etiquetas",
+  "emptyLabels": "No hay tareas con estas etiquetas",
+  "removeLabel": "Dejar de filtrar por {name}",
   "search": {
     "action": "Buscar",
     "hint": "Buscar tareas y proyectos",

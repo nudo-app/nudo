@@ -40,7 +40,7 @@ class ProjectPage extends ConsumerWidget {
       adder: QuickAddField(project: id),
       actions: [
         SearchButton(project: id),
-        const ViewOptionsButton(),
+        ViewOptionsButton(project: id),
         if (canShare && shareable)
           IconButton(
             key: const Key('members'),
@@ -74,8 +74,8 @@ class ProjectPage extends ConsumerWidget {
                   isInbox: project.kind == ProjectKind.inbox,
                   name: project.name,
                 ),
-          sections: (completed, older) =>
-              projectView(data, id, today, completed: completed, older: older),
+          sections: (completed, older, labels) =>
+              projectView(data, id, today, completed: completed, older: older, labels: labels),
           data: data,
           today: today,
           empty: context.t.views.emptyProject,

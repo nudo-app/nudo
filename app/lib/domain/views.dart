@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:nudo/domain/label_filter.dart';
 import 'package:nudo/domain/task_tree.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/view_settings.dart';
@@ -82,6 +83,9 @@ class TaskSection {
   final List<TaskRow> rows;
 }
 
+// Every view takes first what [labels] lets through, then the completed tasks it shows, and
+// forms the rows with what is left.
+
 /// Today: the open tasks due today or before, as Overdue and Today, then the completed
 /// ones that [completed] shows. [older] are the ones completed before what [data] brings.
 /// [today] is the device's, never the server's.
@@ -90,11 +94,13 @@ List<TaskSection> todayView(
   LocalDate today, {
   CompletedFilter completed = CompletedFilter.todayAndYesterday,
   List<Task> older = const [],
+  LabelFilter labels = const LabelFilter(),
 }) => _kindSections(
   data.tasks,
   older,
   today,
   completed,
+  labels,
   (task) => task.dueDate != null && task.dueDate!.compareTo(today) <= 0,
 );
 
@@ -106,11 +112,13 @@ List<TaskSection> projectView(
   LocalDate today, {
   CompletedFilter completed = CompletedFilter.todayAndYesterday,
   List<Task> older = const [],
+  LabelFilter labels = const LabelFilter(),
 }) => _kindSections(
   data.tasks.where((task) => task.projectId == project),
   older,
   today,
   completed,
+  labels,
   (_) => true,
 );
 
@@ -120,7 +128,8 @@ List<TaskSection> allView(
   LocalDate today, {
   CompletedFilter completed = CompletedFilter.todayAndYesterday,
   List<Task> older = const [],
-}) => _kindSections(data.tasks, older, today, completed, (_) => true);
+  LabelFilter labels = const LabelFilter(),
+}) => _kindSections(data.tasks, older, today, completed, labels, (_) => true);
 
 /// Upcoming: the open tasks of every project due after today, one section per day. It has no
 /// completed sections; [completed] says which of them are drawn under a row.
@@ -128,10 +137,11 @@ List<TaskSection> upcomingView(
   TasksData data,
   LocalDate today, {
   CompletedFilter completed = CompletedFilter.todayAndYesterday,
+  LabelFilter labels = const LabelFilter(),
 }) => _sections(
-  data.tasks.where(
-    (task) => task.completedAt == null || _completedKind(task, today, completed) != null,
-  ),
+  data.tasks
+      .where(labels.passing(data.tasks))
+      .where((task) => task.completedAt == null || _completedKind(task, today, completed) != null),
   today,
   (task) {
     final due = task.dueDate;
@@ -172,13 +182,14 @@ List<TaskSection> _kindSections(
   List<Task> older,
   LocalDate today,
   CompletedFilter completed,
+  LabelFilter labels,
   bool Function(Task open) includeOpen,
 ) {
   final loaded = {for (final task in tasks) task.id};
-  final shown = [
-    ...tasks,
-    ...older.where((task) => !loaded.contains(task.id)),
-  ].where((task) => task.completedAt == null || _completedKind(task, today, completed) != null);
+  final all = [...tasks, ...older.where((task) => !loaded.contains(task.id))];
+  final shown = all
+      .where(labels.passing(all))
+      .where((task) => task.completedAt == null || _completedKind(task, today, completed) != null);
   return _sections(shown, today, (task) {
     final kind = task.completedAt == null
         ? (includeOpen(task) ? _openKind(task, today) : null)
