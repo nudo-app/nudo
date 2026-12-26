@@ -23,6 +23,7 @@ class CompletedTaskSections extends ConsumerWidget {
     required this.today,
     required this.empty,
     this.showProject = false,
+    this.reorderable = false,
   });
 
   /// The project of the view, which bounds the older tasks; `null` for all of them.
@@ -35,6 +36,7 @@ class CompletedTaskSections extends ConsumerWidget {
   final LocalDate today;
   final String empty;
   final bool showProject;
+  final bool reorderable;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -58,6 +60,7 @@ class CompletedTaskSections extends ConsumerWidget {
       empty: empty,
       showProject: showProject,
       project: project,
+      reorderable: reorderable,
       older: older == null
           ? null
           : OlderTasksFooter(

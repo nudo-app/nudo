@@ -12,6 +12,7 @@ import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/l10n/stage_name.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
+import 'package:nudo/presentation/widgets/reorderable_task_rows.dart';
 import 'package:nudo/presentation/widgets/task_tree.dart';
 import 'package:nudo_api/nudo_api.dart';
 
@@ -55,6 +56,7 @@ class TaskSections extends ConsumerStatefulWidget {
     this.showProject = false,
     this.project,
     this.older,
+    this.reorderable = false,
   });
 
   final String title;
@@ -75,6 +77,10 @@ class TaskSections extends ConsumerStatefulWidget {
   /// Only while every completed task is shown: the foot of the older ones.
   final OlderTasksFooter? older;
 
+  /// Whether the tasks of Today and No date can be dragged to reorder them: only a project
+  /// shows its order. The other sections go by date or by when they were completed.
+  final bool reorderable;
+
   @override
   ConsumerState<TaskSections> createState() => _TaskSectionsState();
 }
@@ -82,7 +88,20 @@ class TaskSections extends ConsumerStatefulWidget {
 class _TaskSectionsState extends ConsumerState<TaskSections> {
   final _toggled = <SectionKey, bool>{};
 
+  /// A reorder is being saved.
+  final _saving = ValueNotifier(false);
+
   bool _isOpen(SectionKey key) => _toggled[key] ?? !key.completed;
+
+  bool _reorders(SectionKey key) =>
+      widget.reorderable &&
+      (key == const KindSection(SectionKind.today) || key == const KindSection(SectionKind.noDate));
+
+  @override
+  void dispose() {
+    _saving.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -107,60 +126,86 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
           widget.sections.every((s) => s.key != olderKey))
         TaskSection(olderKey, const []),
     ];
-    return ListView(
+    Widget tile(SectionKey section, TaskRow row, [DragHandle? dragHandle]) => _TaskTile(
+      key: ValueKey(row.task.id.value),
+      row: row,
+      section: section,
+      data: widget.data,
+      today: widget.today,
+      locale: locale,
+      showProject: widget.showProject,
+      dragHandle: dragHandle,
+    );
+    return CustomScrollView(
       // Always scrollable, so that an empty list can still be pulled down.
       physics: const AlwaysScrollableScrollPhysics(),
-      // Room for the add button, so that it never covers the last task.
-      padding: const EdgeInsets.only(bottom: 96),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(widget.title, style: theme.textTheme.displaySmall),
-              if (widget.subtitle != null)
-                Text(
-                  widget.subtitle!,
-                  style: theme.textTheme.titleMedium?.copyWith(
+      slivers: [
+        SliverList.list(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.title, style: theme.textTheme.displaySmall),
+                  if (widget.subtitle != null)
+                    Text(
+                      widget.subtitle!,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const LabelFilterPills(),
+            if (sections.isEmpty && !(older?.firstLoad ?? false))
+              Padding(
+                padding: const EdgeInsets.all(32),
+                child: Text(
+                  filtered ? context.t.views.emptyLabels : widget.empty,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-            ],
-          ),
+              ),
+            if (noMatches && older != null && older.needed) _OlderFooter(older),
+          ],
         ),
-        const LabelFilterPills(),
-        if (sections.isEmpty && !(older?.firstLoad ?? false))
-          Padding(
-            padding: const EdgeInsets.all(32),
-            child: Text(
-              filtered ? context.t.views.emptyLabels : widget.empty,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        for (final section in sections) ...[
+          SliverToBoxAdapter(
+            key: ValueKey('header-${section.key.name}'),
+            child: _SectionHeader(
+              section: section.key,
+              title: sectionTitle(context.t, locale, section.key, widget.today, project),
+              count: section.count,
+              open: _isOpen(section.key),
+              onToggle: () => setState(() => _toggled[section.key] = !_isOpen(section.key)),
             ),
           ),
-        if (noMatches && older != null && older.needed) _OlderFooter(older),
-        for (final section in sections) ...[
-          _SectionHeader(
-            section: section.key,
-            title: sectionTitle(context.t, locale, section.key, widget.today, project),
-            count: section.count,
-            open: _isOpen(section.key),
-            onToggle: () => setState(() => _toggled[section.key] = !_isOpen(section.key)),
-          ),
           if (_isOpen(section.key))
-            for (final row in section.rows)
-              _TaskTile(
-                key: ValueKey(row.task.id.value),
-                row: row,
-                section: section.key,
-                data: widget.data,
-                today: widget.today,
-                locale: locale,
-                showProject: widget.showProject,
+            if (_reorders(section.key))
+              ReorderableTaskRows(
+                key: ValueKey('rows-${section.key.name}'),
+                rows: section.rows,
+                // No date paints the newest first, against the server's order.
+                reversed: section.key == const KindSection(SectionKind.noDate),
+                saving: _saving,
+                // A subtask whose task is not here has no siblings among these rows.
+                canDrag: (row) => row.task.parentId == null,
+                itemBuilder: (row, dragHandle) => tile(section.key, row, dragHandle),
+              )
+            else
+              SliverList.list(
+                key: ValueKey('rows-${section.key.name}'),
+                children: [for (final row in section.rows) tile(section.key, row)],
               ),
-          if (older != null && section.key == olderKey && _isOpen(olderKey)) _OlderFooter(older),
+          if (older != null && section.key == olderKey && _isOpen(olderKey))
+            SliverToBoxAdapter(child: _OlderFooter(older)),
         ],
+        // Room for the add button, so that it never covers the last task.
+        const SliverToBoxAdapter(child: SizedBox(height: 96)),
       ],
     );
   }
@@ -290,6 +335,7 @@ class _TaskTile extends StatelessWidget {
     required this.today,
     required this.locale,
     required this.showProject,
+    this.dragHandle,
   });
 
   final TaskRow row;
@@ -298,6 +344,7 @@ class _TaskTile extends StatelessWidget {
   final LocalDate today;
   final String locale;
   final bool showProject;
+  final DragHandle? dragHandle;
 
   @override
   Widget build(BuildContext context) {
@@ -333,6 +380,7 @@ class _TaskTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       child: TaskTree(
         row: row,
+        dragHandle: dragHandle,
         meta: meta.isEmpty ? null : meta.join(' · '),
         metaColor: late
             ? NudoColors.of(context).overdue

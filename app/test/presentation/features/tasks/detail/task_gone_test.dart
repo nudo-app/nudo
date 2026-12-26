@@ -170,7 +170,10 @@ void main() {
     await $.pumpAndSettle();
 
     // The list moves under the sheet, as when its keyboard resizes the page.
-    final list = find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable));
+    final list = find.descendant(
+      of: find.byType(CustomScrollView),
+      matching: find.byType(Scrollable),
+    );
     $.tester.state<ScrollableState>(list.first).position.jumpTo(0);
     await $.pumpAndSettle();
     expect(find.byKey(const Key('dependency-add'), skipOffstage: false), findsNothing);

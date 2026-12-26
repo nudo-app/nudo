@@ -123,21 +123,33 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     final Widget body;
     final value = task.value;
     if (value != null) {
-      body = ListView(
-        // Room for the add button, so that it never covers the last subtask.
-        padding: const EdgeInsets.only(bottom: 96),
+      // Slivers, so that dragging a subtask near an edge scrolls the whole page.
+      body = CustomScrollView(
         // Dragging the list keeps the keyboard: a finger that moves a little while placing the
         // cursor must not end the edit. The field is saved with its done button or on leaving.
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-        children: [
-          TitleField(task: value, deleting: _deleting),
-          LabelsSection(task: value),
-          StageSection(task: value),
-          DueSection(task: value),
-          NotesSection(task: value, deleting: _deleting),
+        slivers: [
+          SliverList.list(
+            children: [
+              TitleField(task: value, deleting: _deleting),
+              LabelsSection(task: value),
+              StageSection(task: value),
+              DueSection(task: value),
+              NotesSection(task: value, deleting: _deleting),
+            ],
+          ),
           SubtasksSection(task: value),
-          DependenciesSection(task: value),
-          CommentsSection(task: value),
+          SliverList.list(
+            children: [
+              // A sliver list always builds its first child: an empty one lets the sections
+              // below it be dropped while they are far out of sight.
+              const SizedBox.shrink(),
+              DependenciesSection(task: value),
+              CommentsSection(task: value),
+            ],
+          ),
+          // Room for the add button, so that it never covers the last comment.
+          const SliverToBoxAdapter(child: SizedBox(height: 96)),
         ],
       );
     } else if (task.hasError && !isTaskGone(task.error!)) {
