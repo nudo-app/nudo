@@ -51,6 +51,7 @@ String? _body(Translations t, ErrorBody? body) {
     ErrorCode.nameTaken || ErrorCode.keyTaken || ErrorCode.labelExists => null,
     ErrorCode.tooManyAttempts => e.tooManyAttempts,
     ErrorCode.payloadTooLarge => e.payloadTooLarge,
+    ErrorCode.stageInUse => _stageInUse(t, body.error),
     ErrorCode.notesChanged => e.notesChanged,
     ErrorCode.openQuestions => e.openQuestions,
     ErrorCode.dependencyCycle => e.dependencyCycle,
@@ -115,6 +116,14 @@ String? _ambiguous(Translations t, ErrorBody body) {
     ErrorEntity.device => e.ambiguousDevice(prefix: prefix),
     _ => e.ambiguous(prefix: prefix),
   };
+}
+
+// What the server says, to read the values from.
+final _stageInUseText = RegExp(r"^stage '(.+)' has (\d+) task"); // i18n-ignore: a pattern, not text
+
+String? _stageInUse(Translations t, String message) {
+  final found = _stageInUseText.firstMatch(message);
+  return found == null ? null : t.errors.stageInUse(stage: found.group(1)!, tasks: found.group(2)!);
 }
 
 String? _controlCharacter(Translations t, String message) {

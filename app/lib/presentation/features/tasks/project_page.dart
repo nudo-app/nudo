@@ -72,7 +72,8 @@ class ProjectPage extends ConsumerWidget {
           // Deleted or archived (the server does not list archived ones): forget it and go
           // to Today. Only with data, so offline never gets here.
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            // Not while the members, labels or stats page is over it: that one takes the way out.
+            // Not while the members, labels, stages or stats page is over it: that one takes the
+            // way out.
             if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
             ref
                 .read(storageServiceProvider)
@@ -110,10 +111,10 @@ class ProjectPage extends ConsumerWidget {
 }
 
 /// What can be done with a project from its menu.
-enum _ProjectAction { stats, labels, rename, delete }
+enum _ProjectAction { stats, labels, stages, rename, delete }
 
 /// The `⋮` menu of a project, with what this user may do with it: the statistics and the labels
-/// for any member, and for the owner renaming and deleting it.
+/// for any member, and for the owner the stages, renaming and deleting it.
 class _ProjectMenu extends ConsumerWidget {
   const _ProjectMenu({required this.project});
 
@@ -127,6 +128,9 @@ class _ProjectMenu extends ConsumerWidget {
     final actions = [
       (_ProjectAction.stats, context.t.stats.title),
       (_ProjectAction.labels, context.t.tasks.labels),
+      // A server older than level 12 sends no stages and has no route to set them.
+      if (project.role == Role.owner && project.stages.isNotEmpty)
+        (_ProjectAction.stages, context.t.stages.title),
       if (owned) ...[(_ProjectAction.rename, t.rename), (_ProjectAction.delete, t.delete)],
     ];
     return PopupMenuButton<_ProjectAction>(
@@ -135,6 +139,7 @@ class _ProjectMenu extends ConsumerWidget {
       onSelected: (action) => unawaited(switch (action) {
         _ProjectAction.stats => context.router.push(ProjectStatsRoute(projectId: project.id.value)),
         _ProjectAction.labels => context.router.push(LabelsRoute(projectId: project.id.value)),
+        _ProjectAction.stages => context.router.push(StagesRoute(projectId: project.id.value)),
         _ProjectAction.rename => _rename(context, ref),
         _ProjectAction.delete => _delete(context, ref),
       }),

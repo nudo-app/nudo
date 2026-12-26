@@ -12,6 +12,7 @@
   "authDisabled": "Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar",
   "payloadTooLarge": "La petición es demasiado grande para el servidor (el límite es 1 MiB)",
   "notesChanged": "Las notas cambiaron en otro sitio mientras las editabas. Lo que escribiste sigue en la tarea",
+  "stageInUse": "La etapa {stage} aún tiene tareas ({tasks})",
   "dependencyCycle": "No puede depender de esa tarea: sería un ciclo",
   "noProject": "'{path}' no está dentro de un repositorio git ni de un proyecto inicializado",
   "notFound": "No encontrado: {what}",

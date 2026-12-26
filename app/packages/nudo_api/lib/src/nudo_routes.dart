@@ -42,6 +42,9 @@ abstract class NudoRoutes {
   @PATCH('/projects/{id}')
   Future<Project> renameProject(@Path('id') ProjectId id, @Body() RenameProjectRequest request);
 
+  @PUT('/projects/{id}/stages')
+  Future<Project> setStages(@Path('id') ProjectId id, @Body() SetStages stages);
+
   @DELETE('/projects/{id}')
   Future<void> deleteProject(@Path('id') ProjectId id);
 

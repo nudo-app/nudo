@@ -163,6 +163,33 @@ void main() {
       expect(jsonDecode(adapter.seen[0].body), {'body_md': 'New text'});
     });
 
+    test('setStages puts the whole list and where the tasks go', () async {
+      final adapter = FakeAdapter((request) => FakeResponse(200, json: fixture('project_dir')));
+      await clientOver(adapter).api.setStages(
+        const ProjectId('p1'),
+        const SetStages(
+          stages: [StageDef(id: 'open', color: '5fafff', tone: StageTone.blue)],
+          moves: {'ready': 'open', 'review': null},
+        ),
+      );
+
+      final request = adapter.seen.single;
+      expect('${request.method} ${request.uri.path}', 'PUT /projects/p1/stages');
+      expect(jsonDecode(request.body), {
+        'stages': [
+          {
+            'id': 'open',
+            'color': '5fafff',
+            'color_light': null,
+            'name': null,
+            'blink': false,
+            'tone': 'blue',
+          },
+        ],
+        'moves': {'ready': 'open', 'review': null},
+      });
+    });
+
     test('members, addMember and removeMember', () async {
       final adapter = FakeAdapter((request) {
         return switch (request.method) {
