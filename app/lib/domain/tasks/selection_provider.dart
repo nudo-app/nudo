@@ -12,6 +12,8 @@ part 'selection_provider.g.dart';
 /// view) leaves the mode.
 @riverpod
 class Selection extends _$Selection {
+  var _session = 0;
+
   @override
   Set<TaskId>? build(LastView view) {
     ref
@@ -26,7 +28,13 @@ class Selection extends _$Selection {
   }
 
   /// Enters the mode with nothing marked.
-  void enter() => state = const {};
+  void enter() {
+    _session++;
+    state = const {};
+  }
+
+  /// Which time the mode was entered: what an action passes to [finish].
+  int session() => _session;
 
   void leave() {
     // A write can end after the page is gone.
@@ -40,7 +48,7 @@ class Selection extends _$Selection {
     state = marked.contains(id) ? marked.difference({id}) : {...marked, id};
   }
 
-  /// Unmarks what is not in [shown], the tasks the view has after a reload.
+  /// Unmarks what is not in [shown], the tasks the list shows.
   void retain(Set<TaskId> shown) {
     final marked = ref.mounted ? state : null;
     if (marked == null || shown.containsAll(marked)) return;
@@ -53,12 +61,13 @@ class Selection extends _$Selection {
     if (marked != null) state = marked.difference(ids);
   }
 
-  /// Ends an action that went well on [ids]: leaves the mode, unless something else was
-  /// marked while it was being written.
-  void finish(Set<TaskId> ids) {
+  /// Ends an action that went well on [ids]: leaves the mode it started from, [session],
+  /// unless something else was marked while it was being written. A mode entered since then
+  /// stays.
+  void finish(Set<TaskId> ids, int session) {
     final marked = ref.mounted ? state : null;
     if (marked == null) return;
     final others = marked.difference(ids);
-    state = others.isEmpty ? null : others;
+    state = others.isEmpty && session == _session ? null : others;
   }
 }

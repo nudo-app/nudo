@@ -462,6 +462,23 @@ void main() {
       verify(() => setup.api.tasks(any())).called(1);
     });
 
+    test('stay pending until the reload has ended', () async {
+      final setup = _Setup();
+      final container = await setup.container();
+      final reload = Completer<List<Task>>();
+      when(() => setup.api.tasks(any())).thenAnswer((_) => reload.future);
+
+      final written = container
+          .read(taskWriterProvider.notifier)
+          .many(ids, (api, id) async => null);
+      await pumpEventQueue();
+
+      expect(container.read(pendingWritesProvider), ids.toSet());
+      reload.complete(const []);
+      await written;
+      expect(container.read(pendingWritesProvider), isEmpty);
+    });
+
     test('stop at the first failure, and say what was done', () async {
       final setup = _Setup();
       final container = await setup.container();

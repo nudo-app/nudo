@@ -86,29 +86,29 @@ class _Action {
   _Action(BuildContext context, WidgetRef ref, LastView view)
     : t = context.t,
       _messenger = ScaffoldMessenger.of(context),
-      _route = ModalRoute.of(context),
       _startup = ref.read(appStartupProvider.notifier),
       _pairing = ref.read(appStartupProvider).value?.pairing,
       _writer = ref.read(taskWriterProvider.notifier),
       _selection = ref.read(selectionProvider(view).notifier),
+      _session = ref.read(selectionProvider(view).notifier).session(),
       _marked = ref.read(selectionProvider(view)) ?? const {},
       _data = ref.read(tasksSnapshotProvider).value,
       _tasks = _known(ref, view);
 
   final Translations t;
   final ScaffoldMessengerState _messenger;
-  final ModalRoute<Object?>? _route;
   final AppStartup _startup;
   final Pairing? _pairing;
   final TaskWriter _writer;
   final Selection _selection;
+  final int _session;
   final Set<TaskId> _marked;
   final TasksData? _data;
   final List<Task> _tasks;
 
-  /// Whether the page is no longer the one in front, or its session has ended: then nothing
-  /// is said over what there is now.
-  bool get _left => !(_route?.isCurrent ?? false) || !_startup.holds(_pairing);
+  /// Whether the server written to is no longer the one of the app: then nothing is said.
+  /// Leaving the page does not count, as the result and its Undo are still of use.
+  bool get _unpaired => !_startup.holds(_pairing);
 
   void _say(String text) => _messenger
     ..hideCurrentSnackBar()
@@ -124,11 +124,11 @@ class _Action {
     final gone = markedWith(_tasks, _marked, done.toSet());
     final error = written.error;
     if (error == null) {
-      _selection.finish(_marked);
+      _selection.finish(_marked, _session);
     } else {
       _selection.unmark(gone);
     }
-    if (_left) return;
+    if (_unpaired) return;
     final writer = _writer;
     showUndoNotice(
       _messenger,
@@ -168,11 +168,11 @@ class _Action {
     final done = written.done.keys.toSet();
     final error = written.error;
     if (error == null) {
-      _selection.finish(_marked);
+      _selection.finish(_marked, _session);
     } else {
       _selection.unmark(done);
     }
-    if (_left) return;
+    if (_unpaired) return;
     if (error != null) {
       _say(
         t.tasks.selection.partial(

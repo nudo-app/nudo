@@ -103,19 +103,25 @@ class TaskWriter extends _$TaskWriter {
       _write(id, (api) => api.removeDependency(id, dependsOn));
 
   /// Sends [request] for each of [ids], one by one and in that order: the server has no bulk
-  /// routes. All are pending meanwhile, the first failure stops the rest, and the snapshot is
-  /// reloaded once. It does not throw: what was done stays done, and the caller has to say so.
+  /// routes. The first failure stops the rest, and the snapshot is reloaded once. All are
+  /// pending until that reload has ended, so that nothing acts again on rows that are about
+  /// to change. It does not throw: what was done stays done, and the caller has to say so.
   Future<ManyWritten> many(
     List<TaskId> ids,
     Future<Task?> Function(NudoApi api, TaskId id) request,
   ) async {
     final done = <TaskId, Task?>{};
     try {
-      await _writeAll({...ids}, (api) async {
-        for (final id in ids) {
-          done[id] = await request(api, id);
-        }
-      }, changed: () => done.isNotEmpty);
+      await _writeAll(
+        {...ids},
+        (api) async {
+          for (final id in ids) {
+            done[id] = await request(api, id);
+          }
+        },
+        changed: () => done.isNotEmpty,
+        pendingOnReload: true,
+      );
     } on Object catch (error) {
       return (done: done, error: error);
     }
@@ -244,17 +250,21 @@ class TaskWriter extends _$TaskWriter {
       _writeAll({id}, request);
 
   /// [_write] for a request that writes the tasks [ids]. A failure also reloads when
-  /// [changed] says that part of the request was applied.
+  /// [changed] says that part of the request was applied. The tasks stop being pending when
+  /// the server answers, or once the reload has ended too with [pendingOnReload].
   Future<T> _writeAll<T>(
     Set<TaskId> ids,
     Future<T> Function(NudoApi api) request, {
     bool Function()? changed,
+    bool pendingOnReload = false,
   }) async {
     final pending = ref.read(pendingWritesProvider.notifier);
     ids.forEach(pending.begin);
     final T result;
+    var answered = false;
     try {
       result = await request(ref.read(nudoClientProvider).api);
+      answered = true;
     } on Object catch (error) {
       final code = error is NudoApiException ? ErrorCode.parse(error.body?.code) : null;
       if (code == ErrorCode.notFound ||
@@ -264,9 +274,10 @@ class TaskWriter extends _$TaskWriter {
       }
       rethrow;
     } finally {
-      ids.forEach(pending.end);
+      if (!answered || !pendingOnReload) ids.forEach(pending.end);
     }
     await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
+    if (pendingOnReload) ids.forEach(pending.end);
     return result;
   }
 }

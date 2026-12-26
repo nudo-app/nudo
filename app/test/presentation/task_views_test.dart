@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1563,29 +1564,110 @@ void main() {
       verifyNever(() => harness.api.editTask(any(), any()));
     });
 
-    patrolWidgetTest('a write that ends after leaving the page says nothing', ($) async {
+    for (final failing in [false, true]) {
+      final end = failing ? 'fails halfway' : 'ends';
+      patrolWidgetTest('a deletion that $end after leaving the page offers Undo', ($) async {
+        final (:harness, :tasks) = selectable();
+        final answer = Completer<void>();
+        when(() => harness.api.deleteTask(any())).thenAnswer((invocation) async {
+          final id = invocation.positionalArguments.single as TaskId;
+          await answer.future;
+          if (failing && id.value == 'c') throw apiFailure(NudoApiExceptionKind.unreachable);
+          tasks.removeWhere((task) => task.id == id || task.parentId == id);
+        });
+        await harness.pump($);
+        await select($, ['a', 'c']);
+        await $(const Key('selection-delete')).tap(settlePolicy: SettlePolicy.noSettle);
+        await $.pump();
+
+        // One step back leaves the mode, the next one the page.
+        await $.tester.binding.handlePopRoute();
+        await $.pump();
+        await $.tester.binding.handlePopRoute();
+        await $.pumpAndSettle();
+        expect($('Lists'), findsOneWidget);
+        answer.complete();
+        await $.pumpAndSettle();
+
+        expect($(failing ? RegExp('^1 of 2: ') : '2 tasks deleted'), findsOneWidget);
+        expect($('Undo'), findsOneWidget);
+        expect($(const Key('selection-delete')).exists, isFalse);
+      });
+    }
+
+    patrolWidgetTest('the actions stay off until the reload ends', ($) async {
+      final (:harness, :tasks) = selectable();
+      deletes(harness, tasks);
+      await harness.pump($);
+      await select($, ['a', 'c']);
+      final reload = Completer<List<Task>>();
+      when(() => harness.api.tasks(any())).thenAnswer((_) => reload.future);
+
+      await $(const Key('selection-delete')).tap(settlePolicy: SettlePolicy.noSettle);
+      await $.pump();
+
+      expect(enabled($, 'selection-delete'), isFalse);
+      expect(enabled($, 'selection-hand-over'), isFalse);
+      await $.tester.tap(find.byKey(const Key('selection-delete')));
+      await $.pump();
+
+      reload.complete([...tasks]);
+      await $.pumpAndSettle();
+
+      verify(() => harness.api.deleteTask(const TaskId('a'))).called(1);
+      verify(() => harness.api.deleteTask(const TaskId('c'))).called(1);
+      expect($('2 tasks deleted'), findsOneWidget);
+      expect($('Undo'), findsOneWidget);
+    });
+
+    patrolWidgetTest('a write leaves a mode entered while it was on its way', ($) async {
       final (:harness, :tasks) = selectable();
       final answer = Completer<void>();
       when(() => harness.api.deleteTask(any())).thenAnswer((_) async {
         await answer.future;
-        tasks.clear();
+        tasks.removeWhere((task) => task.id == const TaskId('c'));
       });
       await harness.pump($);
-      await select($, ['a']);
+      await select($, ['c']);
       await $(const Key('selection-delete')).tap(settlePolicy: SettlePolicy.noSettle);
       await $.pump();
 
-      // One step back leaves the mode, the next one the page.
-      await $.tester.binding.handlePopRoute();
+      await $(const Key('selection-close')).tap(settlePolicy: SettlePolicy.noSettle);
+      await $(const Key('select')).tap(settlePolicy: SettlePolicy.noSettle);
       await $.pump();
-      await $.tester.binding.handlePopRoute();
-      await $.pumpAndSettle();
-      expect($('Lists'), findsOneWidget);
       answer.complete();
       await $.pumpAndSettle();
 
-      expect(find.byType(SnackBar), findsNothing);
-      expect($(const Key('selection-delete')).exists, isFalse);
+      expect($('0 selected'), findsOneWidget);
+      expect($('1 task deleted'), findsOneWidget);
+    });
+
+    patrolWidgetTest('folding and collapsing unmark what they hide', ($) async {
+      final (:harness, tasks: _) = selectable();
+      await harness.pump($);
+      await select($, ['b', 'c']);
+
+      await $(const Key('fold-a')).tap();
+      expect($('1 selected'), findsOneWidget);
+      await $(const Key('fold-a')).tap();
+      expect($('1 selected'), findsOneWidget);
+
+      await $(row('b')).tap();
+      await $(const Key('section-today')).tap();
+      expect($('0 selected'), findsOneWidget);
+    });
+
+    patrolWidgetTest('a marked row says that it is selected', ($) async {
+      final (:harness, tasks: _) = selectable();
+      final semantics = $.tester.ensureSemantics();
+      await harness.pump($);
+      await select($, ['b']);
+
+      // The rows of a task and of a subtask.
+      for (final (id, selected) in [('a', Tristate.isFalse), ('b', Tristate.isTrue)]) {
+        expect($.tester.getSemantics(row(id)).flagsCollection.isSelected, selected, reason: id);
+      }
+      semantics.dispose();
     });
 
     patrolWidgetTest('a project selects from its menu, folds and does not drag', ($) async {

@@ -64,7 +64,7 @@ final class SelectionProvider extends $NotifierProvider<Selection, Set<TaskId>?>
   }
 }
 
-String _$selectionHash() => r'd62b37782bb10a6b19e0c7915a57bb7a43ba1c11';
+String _$selectionHash() => r'0ab518ea874fb59b9f818bcb91bb6afa12309637';
 
 /// The tasks marked in [view], or `null` outside the selection mode. It lives as long as the
 /// page of the view. A change of what the view shows (label filter, completed tasks or factory

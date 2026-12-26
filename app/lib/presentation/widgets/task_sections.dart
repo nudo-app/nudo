@@ -99,14 +99,16 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
       widget.reorderable &&
       (key == const KindSection(SectionKind.today) || key == const KindSection(SectionKind.noDate));
 
-  /// Unmarks what a reload has taken out of the list.
-  void _retain(SelectionScope selection, Set<TaskId> marked) {
+  /// Unmarks what the list no longer shows, because a reload took it out, its task was
+  /// folded or its section collapsed: nothing that is not seen stays marked.
+  void _retain(SelectionScope selection, Set<TaskId> marked, Set<TaskId> folded) {
     final shown = {
       for (final section in widget.sections)
-        for (final row in section.rows) ...[
-          row.task.id,
-          for (final line in row.subtasks) line.task.id,
-        ],
+        if (_isOpen(section.key))
+          for (final row in section.rows) ...[
+            row.task.id,
+            for (final line in visibleSubtasks(row, folded)) line.task.id,
+          ],
     };
     if (shown.containsAll(marked)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -140,7 +142,10 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
     final selection = SelectionScope.maybeOf(context);
     final marked = selection?.marked;
     final selecting = marked != null;
-    if (marked != null) _retain(selection!, marked);
+    final folded = ref.watch(
+      viewSettingsControllerProvider.select((settings) => settings.value?.folded),
+    );
+    if (marked != null) _retain(selection!, marked, folded ?? const {});
     Widget tile(SectionKey section, TaskRow row, [DragHandle? dragHandle]) => _TaskTile(
       key: ValueKey(row.task.id.value),
       row: row,

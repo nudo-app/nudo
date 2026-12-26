@@ -102,6 +102,7 @@ class TaskTree extends ConsumerWidget {
             child: _Openable(
               tapKey: Key('$keyPrefix-${task.id.value}'),
               onTap: () => marked == null ? _open(context, task) : selection!.onToggle(task.id),
+              selected: marked?.contains(task.id),
               fold: folds && row.subtasks.isNotEmpty
                   ? _FoldButton(
                       task: task,
@@ -218,27 +219,34 @@ class _Openable extends StatelessWidget {
   const _Openable({
     required this.tapKey,
     required this.onTap,
+    required this.selected,
     required this.fold,
     required this.child,
   });
 
   final Key tapKey;
   final VoidCallback onTap;
+
+  /// Whether the task is marked, to tell a screen reader; `null` outside the selection mode.
+  final bool? selected;
   final Widget? fold;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final button = fold;
-    final open = InkWell(
-      key: tapKey,
-      onTap: onTap,
-      child: button == null
-          ? child
-          : Padding(
-              padding: const EdgeInsets.only(right: _FoldButton.size),
-              child: child,
-            ),
+    final open = Semantics(
+      selected: selected,
+      child: InkWell(
+        key: tapKey,
+        onTap: onTap,
+        child: button == null
+            ? child
+            : Padding(
+                padding: const EdgeInsets.only(right: _FoldButton.size),
+                child: child,
+              ),
+      ),
     );
     if (button == null) return open;
     // Neither is positioned, so the row is never lower than the button.
@@ -403,6 +411,7 @@ class _SubtaskLine extends ConsumerWidget {
             child: _Openable(
               tapKey: Key('$keyPrefix-${task.id.value}'),
               onTap: () => marked == null ? _open(context, task) : selection!.onToggle(task.id),
+              selected: marked?.contains(task.id),
               fold: switch (fold) {
                 final folded? => _FoldButton(
                   task: task,

@@ -10,8 +10,9 @@ import 'package:nudo_api/nudo_api.dart';
 /// The one notice of the app for a change that can be taken back: shows [text] for 4 seconds,
 /// with an Undo action when [undo] is given. It replaces the previous one, so only the last
 /// thing is undone. If [undo] fails, a notice says why, and how many were undone when there
-/// were several, and offers it again unless what is missing no longer exists. [messenger], [t] and whatever [undo] uses must be read before the write,
-/// because the page may be gone by the time of the notice.
+/// were several, and offers it again unless what is missing no longer exists. [messenger], [t]
+/// and whatever [undo] uses must be read before the write, because the page may be gone by the
+/// time of the notice.
 void showUndoNotice(
   ScaffoldMessengerState messenger,
   Translations t,
