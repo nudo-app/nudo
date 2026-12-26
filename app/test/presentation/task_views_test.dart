@@ -271,6 +271,59 @@ void main() {
 
     expect($(const Key('filter-bug')), findsOneWidget);
     expect($(const Key('filter-chore')).exists, isFalse);
+
+    // Chosen elsewhere, a label of another project is offered too, so it can be unchecked.
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+    await $(BackButton).tap();
+    await $('All').tap();
+    await $(const Key('view-options')).tap();
+    await $(const Key('filter-chore')).tap();
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+    await $(BackButton).tap();
+    await $('Project p1').tap();
+    await $(const Key('view-options')).tap();
+
+    expect($(const Key('filter-bug')), findsOneWidget);
+    await $(const Key('filter-chore')).tap();
+    expect($(const Key('pill-chore')).exists, isFalse);
+  });
+
+  patrolWidgetTest('with no match, the older ones can still be loaded', ($) async {
+    final harness = AppHarness();
+    harness.storage.settings = const ViewSettings(completed: CompletedFilter.all);
+    final undated = aTask('x', labels: [aLabel('bug')]);
+    final plain = aTask('a', title: 'Old one', completedAt: DateTime.utc(2026, 11, 20));
+    final match = aTask(
+      'b',
+      title: 'Older bug',
+      completedAt: DateTime.utc(2026, 11, 10),
+      labels: [aLabel('bug')],
+    );
+    when(() => harness.api.tasks(any())).thenAnswer((invocation) async {
+      final filter = invocation.positionalArguments.single as TaskFilter;
+      final limit = filter.limit;
+      if (limit == null) return [undated];
+      return limit == 100 ? [plain] : [plain, match];
+    });
+    when(() => harness.api.countTasks(any()))
+        .thenAnswer((_) async => const TaskCount(total: 2, byProject: {}));
+    await harness.pump($);
+
+    await $(const Key('view-options')).tap();
+    await $(const Key('filter-bug')).tap();
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+
+    expect($('No tasks with these labels'), findsOneWidget);
+    expect($(const Key('section-completedOlder')).exists, isFalse);
+
+    await $(const Key('load-more')).tap();
+
+    expect($('No tasks with these labels').exists, isFalse);
+    await $(const Key('section-completedOlder')).tap();
+    expect($('Older bug'), findsOneWidget);
   });
 
   patrolWidgetTest('Upcoming has the magnifying glass', ($) async {

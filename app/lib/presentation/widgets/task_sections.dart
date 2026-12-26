@@ -85,10 +85,16 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
     final older = widget.older;
     final filtered = !ref.watch(labelFilterControllerProvider).isEmpty;
     const olderKey = KindSection(SectionKind.completedOlder);
+    // With a filter and no match at all there is no section to hold the older footer: it goes
+    // under the text that says so.
+    final noMatches = filtered && widget.sections.isEmpty;
     final sections = [
       ...widget.sections,
       // The last section, so it goes at the end when it has no rows yet.
-      if (older != null && older.needed && widget.sections.every((s) => s.key != olderKey))
+      if (!noMatches &&
+          older != null &&
+          older.needed &&
+          widget.sections.every((s) => s.key != olderKey))
         const TaskSection(olderKey, []),
     ];
     return ListView(
@@ -123,6 +129,7 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
               style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
+        if (noMatches && older != null && older.needed) _OlderFooter(older),
         for (final section in sections) ...[
           _SectionHeader(
             section: section.key,
