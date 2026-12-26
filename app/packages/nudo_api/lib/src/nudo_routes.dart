@@ -75,6 +75,12 @@ abstract class NudoRoutes {
   @DELETE('/tasks/{id}')
   Future<void> deleteTask(@Path('id') TaskId id);
 
+  @POST('/tasks/{id}/dependencies')
+  Future<Task> addDependency(@Path('id') TaskId id, @Body() AddDependency dependency);
+
+  @DELETE('/tasks/{id}/dependencies/{depends_on}')
+  Future<void> removeDependency(@Path('id') TaskId id, @Path('depends_on') TaskId dependsOn);
+
   @POST('/tasks/{id}/complete')
   Future<Task> complete(@Path('id') TaskId id, @Body() Completion completion);
 
