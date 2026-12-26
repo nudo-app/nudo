@@ -1,0 +1,21 @@
+{
+  "menu": "Opciones del proyecto",
+  "rename": "Renombrar",
+  "delete": "Eliminar",
+  "renameTitle": "Renombrar proyecto",
+  "name": "Nombre",
+  "save": "Guardar",
+  "cancel": "Cancelar",
+  "deleteTitle": "¿Eliminar {name}?",
+  "deleteBody": "El proyecto, {open} y {completed} se eliminarán para siempre. No se puede deshacer.",
+  "deleteShared": "Está compartido: todos lo perderán.",
+  "openTasks": {
+    "one": "{n} tarea abierta",
+    "other": "{n} tareas abiertas"
+  },
+  "completedTasks": {
+    "one": "{n} tarea completada",
+    "other": "{n} tareas completadas"
+  },
+  "deleteConfirm": "Eliminar"
+}

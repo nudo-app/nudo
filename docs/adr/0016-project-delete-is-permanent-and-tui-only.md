@@ -1,6 +1,6 @@
 # 0016. Deleting a project is permanent and only in the TUI
 
-- Status: Accepted
+- Status: Accepted; amended by [2026-12-26-the-app-renames-and-deletes-projects](2026-12-26-the-app-renames-and-deletes-projects.md)
 - Date: 2026-11-01
 
 ## Context

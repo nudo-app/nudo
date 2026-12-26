@@ -1,0 +1,21 @@
+{
+  "menu": "Project options",
+  "rename": "Rename",
+  "delete": "Delete",
+  "renameTitle": "Rename project",
+  "name": "Name",
+  "save": "Save",
+  "cancel": "Cancel",
+  "deleteTitle": "Delete {name}?",
+  "deleteBody": "The project, {open} and {completed} will be deleted for good. This cannot be undone.",
+  "deleteShared": "It is shared: everybody will lose it.",
+  "openTasks": {
+    "one": "{n} open task",
+    "other": "{n} open tasks"
+  },
+  "completedTasks": {
+    "one": "{n} completed task",
+    "other": "{n} completed tasks"
+  },
+  "deleteConfirm": "Delete"
+}

@@ -55,6 +55,14 @@ class NudoApi {
   Future<void> removeMember(ProjectId project, String userId) =>
       _routes.removeMember(project, Uri.encodeComponent(userId));
 
+  /// `PATCH /projects/{id}`: a new name, for the owner and never the inbox.
+  Future<Project> renameProject(ProjectId id, String name) =>
+      _routes.renameProject(id, RenameProjectRequest(name: name));
+
+  /// `DELETE /projects/{id}`: the project and all its tasks, for good. For the owner and
+  /// never the inbox.
+  Future<void> deleteProject(ProjectId id) => _routes.deleteProject(id);
+
   /// `GET /invitations`: the projects others want to share with this user. Needs
   /// [apiVersionProjectInvitations], like the two below.
   Future<List<ProjectInvitation>> invitations() => _routes.invitations();

@@ -4,12 +4,15 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/members_provider.dart';
+import 'package:nudo/domain/providers/project_writer.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
+import 'package:nudo/presentation/features/tasks/project_dialogs.dart';
 import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/widgets/task_sections.dart';
@@ -30,8 +33,8 @@ class ProjectPage extends ConsumerWidget {
     final id = ProjectId(projectId);
     // Sharing needs a server that has members, and the inbox is not shareable.
     final canShare = ref.watch(membersSupportedProvider).value ?? false;
-    final kind = ref.watch(tasksSnapshotProvider).value?.project(id)?.kind;
-    final shareable = kind != null && kind != ProjectKind.inbox;
+    final summary = ref.watch(tasksSnapshotProvider).value?.project(id);
+    final shareable = summary != null && summary.kind != ProjectKind.inbox;
     return ViewFrame(
       adder: QuickAddField(project: id),
       actions: [
@@ -43,6 +46,7 @@ class ProjectPage extends ConsumerWidget {
             tooltip: context.t.members.action,
             onPressed: () => unawaited(context.router.push(MembersRoute(projectId: projectId))),
           ),
+        if (summary != null) _ProjectMenu(project: summary),
       ],
       builder: (context, data) {
         final project = data.project(id);
@@ -74,5 +78,77 @@ class ProjectPage extends ConsumerWidget {
         );
       },
     );
+  }
+}
+
+/// What can be done with a project from its menu.
+enum _ProjectAction { rename, delete }
+
+/// The `⋮` menu of a project, with what this user may do with it; nothing if that is
+/// nothing.
+class _ProjectMenu extends ConsumerWidget {
+  const _ProjectMenu({required this.project});
+
+  final ProjectSummary project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.t.projects;
+    // The inbox has a fixed name and stays.
+    final owned = project.role == Role.owner && project.kind != ProjectKind.inbox;
+    final actions = [
+      if (owned) ...[(_ProjectAction.rename, t.rename), (_ProjectAction.delete, t.delete)],
+    ];
+    if (actions.isEmpty) return const SizedBox.shrink();
+    return PopupMenuButton<_ProjectAction>(
+      key: const Key('project-menu'),
+      tooltip: t.menu,
+      onSelected: (action) => unawaited(switch (action) {
+        _ProjectAction.rename => _rename(context, ref),
+        _ProjectAction.delete => _delete(context, ref),
+      }),
+      itemBuilder: (context) => [
+        for (final (action, label) in actions)
+          PopupMenuItem(key: ValueKey('project-${action.name}'), value: action, child: Text(label)),
+      ],
+    );
+  }
+
+  Future<void> _rename(BuildContext context, WidgetRef ref) async {
+    final writer = ref.read(projectWriterProvider.notifier);
+    final name = await showRenameProjectDialog(context, project.name);
+    if (name == null || name == project.name || !context.mounted) return;
+    try {
+      await writer.rename(project.id, name);
+    } on Object catch (error) {
+      if (context.mounted) _say(context, error);
+    }
+  }
+
+  /// Always asks, also without tasks: there is no undo. Nothing is deleted if what goes
+  /// with the project cannot be counted.
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final writer = ref.read(projectWriterProvider.notifier);
+    try {
+      final counts = await writer.counts(project.id);
+      // Not over another page, if the person moved on while it was counting.
+      if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final sure = await showDeleteProjectDialog(
+        context,
+        name: project.name,
+        counts: counts,
+        shared: project.shared,
+      );
+      // The reload takes the page to Today, as for a project deleted elsewhere.
+      if (sure) await writer.delete(project.id);
+    } on Object catch (error) {
+      if (context.mounted) _say(context, error);
+    }
+  }
+
+  void _say(BuildContext context, Object error) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(errorMessage(context.t, error))));
   }
 }
