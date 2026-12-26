@@ -93,6 +93,12 @@ abstract class NudoRoutes {
   @GET('/labels')
   Future<List<LabelSummary>> labels(@Queries() Map<String, dynamic> query);
 
+  @PATCH('/labels/{id}')
+  Future<Label> updateLabel(@Path('id') LabelId id, @Body() UpdateLabel patch);
+
+  @DELETE('/labels/{id}')
+  Future<void> deleteLabel(@Path('id') LabelId id);
+
   @GET('/search')
   Future<List<SearchHit>> search(@Queries() Map<String, dynamic> query);
 }
