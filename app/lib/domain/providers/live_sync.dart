@@ -19,7 +19,15 @@ class LiveActive extends _$LiveActive {
 /// The live events of the server: the stream opens with the provider and closes when the
 /// provider has no listener.
 @riverpod
-Stream<LiveEvent> liveEvents(Ref ref) => ref.watch(nudoClientProvider).events();
+class LiveEvents extends _$LiveEvents {
+  @override
+  Stream<LiveEvent> build() => ref.watch(nudoClientProvider).events();
+
+  /// Every event is news, also one equal to the last: two changes in a row are both a
+  /// [LiveChanged], and by default the second would be dropped.
+  @override
+  bool updateShouldNotify(AsyncValue<LiveEvent> previous, AsyncValue<LiveEvent> next) => true;
+}
 
 /// What the app knows of its connection to the server.
 enum ServerLink {

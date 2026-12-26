@@ -146,6 +146,18 @@ void main() {
       verify(() => api.tasks(any())).called(1);
     });
 
+    test('a change equal to the last one reloads too', () async {
+      await startUp();
+      clearInteractions(api);
+
+      for (var change = 0; change < 2; change++) {
+        events.add(const LiveChanged());
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      }
+
+      verify(() => api.tasks(any())).called(2);
+    });
+
     test('not being active closes the stream and opening it again opens a new one', () async {
       await startUp();
       expect(client.opened, 1);

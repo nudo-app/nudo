@@ -59,15 +59,12 @@ abstract class _$LiveActive extends $Notifier<bool> {
 /// The live events of the server: the stream opens with the provider and closes when the
 /// provider has no listener.
 
-@ProviderFor(liveEvents)
+@ProviderFor(LiveEvents)
 final liveEventsProvider = LiveEventsProvider._();
 
 /// The live events of the server: the stream opens with the provider and closes when the
 /// provider has no listener.
-
-final class LiveEventsProvider
-    extends $FunctionalProvider<AsyncValue<LiveEvent>, LiveEvent, Stream<LiveEvent>>
-    with $FutureModifier<LiveEvent>, $StreamProvider<LiveEvent> {
+final class LiveEventsProvider extends $StreamNotifierProvider<LiveEvents, LiveEvent> {
   /// The live events of the server: the stream opens with the provider and closes when the
   /// provider has no listener.
   LiveEventsProvider._()
@@ -86,16 +83,31 @@ final class LiveEventsProvider
 
   @$internal
   @override
-  $StreamProviderElement<LiveEvent> $createElement($ProviderPointer pointer) =>
-      $StreamProviderElement(pointer);
-
-  @override
-  Stream<LiveEvent> create(Ref ref) {
-    return liveEvents(ref);
-  }
+  LiveEvents create() => LiveEvents();
 }
 
-String _$liveEventsHash() => r'65c350a2e4631db7f4c9fd615cbf8bd9b3687f54';
+String _$liveEventsHash() => r'7c6e5215bc0e3f5ddaad0adb2ac01b85148662dd';
+
+/// The live events of the server: the stream opens with the provider and closes when the
+/// provider has no listener.
+
+abstract class _$LiveEvents extends $StreamNotifier<LiveEvent> {
+  Stream<LiveEvent> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<AsyncValue<LiveEvent>, LiveEvent>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AsyncValue<LiveEvent>, LiveEvent>,
+              AsyncValue<LiveEvent>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
 
 /// Follows [liveEventsProvider]: any change reloads the snapshot (debounced) and the
 /// connection state follows the stream. The stream reconnects by itself; this closes it with
