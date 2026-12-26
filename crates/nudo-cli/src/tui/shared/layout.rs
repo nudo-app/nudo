@@ -13,6 +13,35 @@ pub(in crate::tui) const SIDEBAR_MIN_WIDTH: u16 = SIDEBAR_WIDTH + LIST_MIN_WIDTH
 /// Below this width, besides the sidebar, the detail does not fit beside the list.
 pub(in crate::tui) const DETAIL_SIDE_MIN_WIDTH: u16 = LIST_MIN_WIDTH + DETAIL_MIN_WIDTH;
 
+/// The fewest columns a column of the factory's board gets, its margin for the selection
+/// bar included.
+pub(in crate::tui) const BOARD_COLUMN_MIN_WIDTH: u16 = 28;
+/// The most it gets when all the columns fit.
+pub(in crate::tui) const BOARD_COLUMN_MAX_WIDTH: u16 = 44;
+/// The line that parts two columns of the board.
+pub(in crate::tui) const BOARD_GAP: u16 = 1;
+
+/// How many columns of a board fit in `width` columns at their least width.
+pub(in crate::tui) const fn board_fit(width: u16) -> usize {
+    (width.saturating_add(BOARD_GAP) / (BOARD_COLUMN_MIN_WIDTH + BOARD_GAP)) as usize
+}
+
+/// The widths of the columns on screen of a board of `total` in `width` columns, the lines
+/// between them apart: all of them if they fit, sharing the width up to their most; else as
+/// many as fit, at least one, which share all of it.
+pub(in crate::tui) fn board_widths(width: u16, total: usize) -> Vec<u16> {
+    let shown = board_fit(width).max(1).min(total);
+    let Some(count) = u16::try_from(shown).ok().filter(|count| *count > 0) else {
+        return Vec::new();
+    };
+    let widths = even_widths(width.saturating_sub((count - 1) * BOARD_GAP), count);
+    if shown < total {
+        widths.collect()
+    } else {
+        widths.map(|w| w.min(BOARD_COLUMN_MAX_WIDTH)).collect()
+    }
+}
+
 /// How many details fit beside the list in `main` columns, the sidebar's apart.
 pub(in crate::tui) const fn detail_fit(main: u16) -> usize {
     (main.saturating_sub(LIST_MIN_WIDTH) / DETAIL_MIN_WIDTH) as usize
@@ -64,6 +93,32 @@ mod tests {
             assert_eq!(detail_widths(width - SIDEBAR_WIDTH, 3).0, shown, "{width}");
         }
         assert_eq!(detail_widths(217, 1).0, 1, "no more than are open");
+    }
+
+    #[test]
+    fn a_column_of_the_board_fits_every_29_columns_from_28() {
+        for (width, fit) in [(27, 0), (28, 1), (85, 2), (86, 3), (114, 3), (115, 4)] {
+            assert_eq!(board_fit(width), fit, "{width}");
+        }
+    }
+
+    #[test]
+    fn the_columns_of_the_board_stay_inside_its_width() {
+        for width in 1..600 {
+            for total in 1..12 {
+                let widths = board_widths(width, total);
+                assert!(!widths.is_empty(), "{width} {total}");
+                let gaps = u16::try_from(widths.len() - 1).unwrap() * BOARD_GAP;
+                let used = widths.iter().sum::<u16>() + gaps;
+                assert!(used <= width, "{width} {total}");
+                if widths.len() < total {
+                    assert_eq!(used, width, "{width} {total}: a window fills it");
+                } else {
+                    assert!(widths.iter().all(|w| *w <= BOARD_COLUMN_MAX_WIDTH));
+                }
+            }
+        }
+        assert_eq!(board_widths(80, 0), Vec::<u16>::new());
     }
 
     #[test]

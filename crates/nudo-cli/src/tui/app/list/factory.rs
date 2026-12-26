@@ -6,8 +6,19 @@ use nudo_core::model::{StageDef, StageId, Task, TaskId};
 
 use super::grouped::Grouped;
 use super::{CompletedFilter, Data, ListView, RowsChanged, SectionKey};
+use crate::tui::shared::factory_layout::FactoryLayout;
 
 impl ListView {
+    /// How the factory view is drawn.
+    pub fn factory_layout(&self) -> FactoryLayout {
+        self.factory_layout
+    }
+
+    /// Draws the factory view another way. The rows are the same.
+    pub(in crate::tui::app) fn set_factory_layout(&mut self, layout: FactoryLayout) {
+        self.factory_layout = layout;
+    }
+
     /// Takes the stages the view's project has, which order the factory view's sections.
     pub(super) fn set_stage_order(&mut self, data: &Data) {
         self.stages = data.view_stage_defs(self.view);

@@ -290,6 +290,7 @@ mod language;
 mod polled_worker;
 
 mod adding;
+mod board;
 mod comments;
 mod completed;
 mod control_chars;

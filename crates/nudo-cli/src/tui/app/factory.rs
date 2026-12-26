@@ -3,8 +3,9 @@
 use nudo_core::model::{LinkKind, LinkState, StageId, Task};
 use nudo_core::remote::item_reference;
 
-use super::{App, View};
+use super::{App, BoardScroll, View};
 use crate::i18n::stage_label;
+use crate::tui::shared::factory_layout::FactoryLayout;
 
 impl App {
     /// Where `o` sends `task`: its stage afterwards (`None` for no stage), and, for a `ready` task
@@ -38,9 +39,16 @@ impl App {
     /// Shows the list grouped by stage, or the usual one, as a past session left it.
     pub fn set_factory(&mut self, on: bool) {
         if let Some(rows) = self.list.set_factory(on, &self.data) {
+            self.board = BoardScroll::default();
             self.rows_changed(rows);
             self.follow_selection();
         }
+    }
+
+    /// Draws the factory view as `layout` says, keeping the selection in sight.
+    pub fn set_factory_layout(&mut self, layout: FactoryLayout) {
+        self.list.set_factory_layout(layout);
+        self.follow_selection();
     }
 
     /// After the rows changed: keeps the open task on the selection and ends the search

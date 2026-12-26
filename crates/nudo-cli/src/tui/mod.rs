@@ -198,6 +198,7 @@ fn remember(app: &mut App, remembered: state::State, config: &Config) {
     app.set_sidebar(remembered.sidebar);
     app.set_ids(remembered.ids);
     app.set_folded(remembered.folded);
+    app.set_factory_layout(remembered.factory_layout);
     app.set_factory(remembered.factory);
     app.set_news_seen(remembered.last_news_seen);
     let channel = crate::install_channel::detect();

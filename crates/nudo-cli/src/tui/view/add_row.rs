@@ -398,6 +398,7 @@ mod tests {
         let rows = ListRows::new(
             RowContext {
                 ids: true,
+                stage_pills: true,
                 ..tasks.context(false)
             },
             40,

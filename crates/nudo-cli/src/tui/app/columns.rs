@@ -34,6 +34,8 @@ pub struct Columns {
     /// There is room for the detail beside the list.
     pub room_beside: bool,
     pub detail: DetailAt,
+    /// The factory view, when on, is a board at this width.
+    pub board: bool,
     /// The task of the first column of the row of the list and the details beside it, when
     /// the list has left it.
     pub first: Option<TaskId>,

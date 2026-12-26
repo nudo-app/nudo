@@ -106,12 +106,26 @@ pub(super) fn lay_out(app: &App, width: u16) -> Columns {
     };
     Columns {
         width,
+        board: app.list().factory_layout().board(board_room(app, width)),
         sidebar,
         peeked: sidebar == SidebarAt::Column && !app.chrome().sidebar() && !app.any_maximized(),
         room_beside,
         detail,
         first,
         details,
+    }
+}
+
+/// The columns the list has for a board in a screen `width` columns wide, counted without
+/// the detail nor a sidebar that shows only because it has the keys, so that neither opening
+/// a task nor moving there changes the layout.
+fn board_room(app: &App, width: u16) -> u16 {
+    if app.chrome().sidebar() && width >= SIDEBAR_MIN_WIDTH && !app.any_maximized() {
+        // The sidebar's column and the frame of the list.
+        width.saturating_sub(SIDEBAR_WIDTH + 2)
+    } else {
+        // The margin of the list without a frame.
+        width.saturating_sub(1)
     }
 }
 

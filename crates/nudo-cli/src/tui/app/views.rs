@@ -233,6 +233,7 @@ impl App {
         // The task moved in it goes out of sight; `close_detail` saves it now.
         self.close_detail();
         self.search_soon();
+        self.board = super::BoardScroll::default();
         let (changed, rows) = self.list.set_view(view, &self.data);
         self.rows_changed(rows);
         self.follow_selection();

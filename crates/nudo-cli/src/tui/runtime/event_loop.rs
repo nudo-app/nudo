@@ -356,6 +356,7 @@ fn remembered(app: &App) -> State {
         sidebar: app.chrome().sidebar(),
         ids: app.chrome().ids(),
         factory: app.list().factory_wanted(),
+        factory_layout: app.list().factory_layout(),
         folded,
         last_news_seen: app.news_seen().to_owned(),
         last_update_check: app.update().checked_at(),
@@ -370,6 +371,7 @@ fn unchanged(saved: &State, app: &App) -> bool {
     saved.sidebar == app.chrome().sidebar()
         && saved.ids == app.chrome().ids()
         && saved.factory == app.list().factory_wanted()
+        && saved.factory_layout == app.list().factory_layout()
         && saved.last_news_seen == app.news_seen()
         && saved.last_update_check == app.update().checked_at()
         && saved.latest_version == app.update().latest()

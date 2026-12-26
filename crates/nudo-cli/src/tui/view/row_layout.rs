@@ -58,6 +58,8 @@ pub(in crate::tui) struct RowContext<'a> {
     pub global: bool,
     /// The rows show the short id of every task.
     pub ids: bool,
+    /// Whether a task has the pill of its stage: not on the board, whose columns say it.
+    pub stage_pills: bool,
 }
 
 /// The rows of one drawing of the list, `width` columns wide, and the pill labels they
@@ -494,6 +496,7 @@ pub(super) mod testing {
                 density: Density::Compact,
                 global,
                 ids: false,
+                stage_pills: true,
             }
         }
     }

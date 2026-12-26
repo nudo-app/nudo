@@ -981,6 +981,7 @@ mod tests {
                 let context = RowContext {
                     density,
                     ids: true,
+                    stage_pills: true,
                     ..tasks.context(true)
                 };
                 let mut rows = ListRows::new(context, width);

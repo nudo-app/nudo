@@ -6,6 +6,7 @@ pub(in crate::tui) mod at_date;
 pub(in crate::tui) mod comment_rights;
 pub(in crate::tui) mod dates;
 pub(in crate::tui) mod effect;
+pub(in crate::tui) mod factory_layout;
 pub(in crate::tui) mod keymap;
 pub(in crate::tui) mod layout;
 pub(in crate::tui) mod links;

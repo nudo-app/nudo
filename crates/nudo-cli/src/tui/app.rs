@@ -39,6 +39,7 @@ use crate::tui::shared::update::Update;
 use crate::tui::shared::versions::ServerInfo;
 
 mod add_input;
+mod board;
 mod changes;
 mod chrome;
 mod columns;
@@ -77,6 +78,7 @@ mod tree;
 mod update_notice;
 mod views;
 
+pub use board::BoardScroll;
 use changes::Changes;
 pub use chrome::{Chrome, Live, Status};
 pub use columns::{Columns, DetailAt, SidebarAt};
@@ -90,6 +92,7 @@ pub use detail::{CommentAnchor, Detail, DetailItem};
 pub use focus::{Focus, HintContext, OpenHint, Target, Viewpoint};
 use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;
+pub(in crate::tui) use list::board_columns;
 pub(in crate::tui) use list::siblings_end;
 pub use list::{ClickTarget, DraftRow, ListView, Row, RowId, SectionKey, Subtasks};
 pub use modal::{AddDraft, AddPlace, Chip, ColorTarget, Input, InputKind, Modal, is_interrupt};
@@ -125,6 +128,8 @@ pub struct App {
     outbox: Outbox,
     /// How far the list and the sidebar are scrolled, as the last frame left them.
     scroll: Scroll,
+    /// How far the factory view's board is scrolled, apart from `scroll`, which is `Copy`.
+    board: BoardScroll,
     /// Where the last frame drew each panel, for the mouse. Only [`App::drawn`] writes it.
     frame_map: FrameMap,
     /// What the button held down keeps in place.
@@ -167,6 +172,7 @@ impl App {
             text_selection: None,
             outbox: Outbox::default(),
             scroll: Scroll::default(),
+            board: BoardScroll::default(),
             frame_map: FrameMap::default(),
             pointer: pointer::Pointer::default(),
             modal: Modal::None,
