@@ -10,6 +10,20 @@ import 'package:uuid/uuid.dart';
 
 part 'task_writer.g.dart';
 
+/// What [TaskWriter.many] wrote: the tasks done, in order, each with the task the server
+/// answered when there is one, and the failure that stopped the rest.
+typedef ManyWritten = ({Map<TaskId, Task?> done, Object? error});
+
+/// An undo of several changes that did not revert them all: [done] of [total] were, and
+/// [error] is the reason for the rest.
+final class PartialUndo implements Exception {
+  const PartialUndo(this.done, this.total, this.error);
+
+  final int done;
+  final int total;
+  final Object error;
+}
+
 /// The single point through which the app writes tasks. Every write (add and complete today;
 /// edit and delete in the next tasks) is a method here, so that the offline outbox can
 /// replace the implementation and nothing else. A new write is a method that calls `_write`
@@ -88,22 +102,56 @@ class TaskWriter extends _$TaskWriter {
   Future<void> removeDependency(TaskId id, TaskId dependsOn) =>
       _write(id, (api) => api.removeDependency(id, dependsOn));
 
+  /// Sends [request] for each of [ids], one by one and in that order: the server has no bulk
+  /// routes. All are pending meanwhile, the first failure stops the rest, and the snapshot is
+  /// reloaded once. It does not throw: what was done stays done, and the caller has to say so.
+  Future<ManyWritten> many(
+    List<TaskId> ids,
+    Future<Task?> Function(NudoApi api, TaskId id) request,
+  ) async {
+    final done = <TaskId, Task?>{};
+    try {
+      await _writeAll({...ids}, (api) async {
+        for (final id in ids) {
+          done[id] = await request(api, id);
+        }
+      }, changed: () => done.isNotEmpty);
+    } on Object catch (error) {
+      return (done: done, error: error);
+    }
+    return (done: done, error: null);
+  }
+
   /// Reverts [undo], writing only the field it names. An [UndoMany] goes in the order in
-  /// which its changes were made, stops at the first failure and reloads once; repeating it
-  /// does no harm.
+  /// which its changes were made and reloads once; repeating it does no harm. A task that no
+  /// longer exists is passed over, so that it does not keep the others from coming back, and
+  /// any other failure stops the rest. With more than one change, a failure is thrown as a
+  /// [PartialUndo].
   Future<void> undo(Undo undo) {
     final entries = _flatten(undo).toList();
+    final several = entries.length > 1;
     var reverted = 0;
+    NudoApiException? gone;
     return _writeAll(
       {for (final entry in entries) _taskOf(entry)},
       (api) async {
         for (final entry in entries) {
-          await _revert(api, entry);
-          reverted++;
+          try {
+            await _revert(api, entry);
+            reverted++;
+          } on Object catch (error) {
+            if (!several) rethrow;
+            if (error is! NudoApiException ||
+                ErrorCode.parse(error.body?.code) != ErrorCode.notFound) {
+              throw PartialUndo(reverted, entries.length, error);
+            }
+            gone = error;
+          }
         }
+        if (gone case final error?) throw PartialUndo(reverted, entries.length, error);
       },
       // What was reverted before a failure is already on the server.
-      changed: () => reverted > 0,
+      changed: () => reverted > 0 || gone != null,
     );
   }
 

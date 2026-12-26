@@ -6,8 +6,8 @@ import 'package:nudo/presentation/widgets/undo_notice.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// The notice that follows a deletion of [task]: "Deleted", with the number of [subtasks]
-/// that went with it, and an Undo that restores them all by the task's full id. A failure of the restore (the task was purged, or another session did it)
-/// shows its reason. [messenger] must outlive the detail page, which is closing.
+/// that went with it, and an Undo that restores them all by the task's full id. A failure of
+/// the restore, such as a purged task, shows its reason. [messenger] must outlive the detail page, which is closing.
 void showDeletedNotice(
   ScaffoldMessengerState messenger,
   Translations t,

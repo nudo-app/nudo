@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/view_settings.dart';
+import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/search/search_button.dart';
 import 'package:nudo/presentation/features/search/search_page.dart';
 import 'package:nudo/presentation/widgets/highlight.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
+import 'package:nudo/presentation/widgets/selection_scope.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
 
@@ -1357,5 +1359,328 @@ void main() {
       expect(strength($, 'subtask-b'), 0);
       await $.tester.pump(const Duration(seconds: 5));
     });
+  });
+
+  group('selecting several tasks', () {
+    setUpAll(() async {
+      await AppLocale.en.build();
+      await AppLocale.es.build();
+      registerFallbackValue(const ReorderRequest());
+      registerFallbackValue(const Completion());
+      registerFallbackValue(const TaskPatch());
+      registerFallbackValue(const TaskId(''));
+    });
+
+    /// Today's tasks, `a` with the subtask `b` and `c` apart; a reload brings [tasks], which
+    /// deleting takes from and restoring gives back.
+    ({AppHarness harness, List<Task> tasks}) selectable({List<Task>? of}) {
+      final tasks =
+          of ??
+          [
+            aTask('a', title: 'Alpha', due: today),
+            aTask('b', title: 'Beta', parent: 'a'),
+            aTask('c', title: 'Gamma', due: today),
+          ];
+      final harness = AppHarness();
+      when(() => harness.api.tasks(any())).thenAnswer((_) async => [...tasks]);
+      return (harness: harness, tasks: tasks);
+    }
+
+    void deletes(AppHarness harness, List<Task> tasks, {Set<String> failing = const {}}) {
+      when(() => harness.api.deleteTask(any())).thenAnswer((invocation) async {
+        final id = invocation.positionalArguments.single as TaskId;
+        if (failing.contains(id.value)) throw apiFailure(NudoApiExceptionKind.unreachable);
+        tasks.removeWhere((task) => task.id == id || task.parentId == id);
+      });
+    }
+
+    Finder row(String id) => find.byKey(Key('task-$id'));
+
+    Future<void> select(PatrolTester $, List<String> ids) async {
+      await $(const Key('select')).tap();
+      for (final id in ids) {
+        await $(row(id)).tap();
+      }
+    }
+
+    bool enabled(PatrolTester $, String key) =>
+        $.tester.widget<ButtonStyleButton>(find.byKey(Key(key))).onPressed != null;
+
+    patrolWidgetTest('tapping marks and unmarks, and neither opens nor completes', ($) async {
+      final (:harness, tasks: _) = selectable();
+      await harness.pump($);
+
+      await $(const Key('select')).tap();
+      expect($('0 selected'), findsOneWidget);
+      expect(enabled($, 'selection-delete'), isFalse);
+      expect(enabled($, 'selection-hand-over'), isFalse);
+      expect($(const Key('add-task')).exists, isFalse);
+      expect($(const Key('view-options')).exists, isFalse);
+      expect(find.byType(RoundCheckbox), findsNothing);
+
+      await $(row('a')).tap();
+      await $(find.byType(SelectionMark).at(1)).tap();
+      expect($('2 selected'), findsOneWidget);
+      expect(enabled($, 'selection-delete'), isTrue);
+      expect($(const Key('task-title')).exists, isFalse);
+      verifyNever(() => harness.api.complete(any(), any()));
+
+      await $(row('a')).tap();
+      expect($('1 selected'), findsOneWidget);
+    });
+
+    patrolWidgetTest('going back leaves the mode and not the page', ($) async {
+      final (:harness, tasks: _) = selectable();
+      await harness.pump($);
+      await select($, ['a']);
+
+      await $.tester.binding.handlePopRoute();
+      await $.pumpAndSettle();
+
+      expect($('1 selected').exists, isFalse);
+      expect(row('a'), findsOneWidget);
+      expect(find.byType(SelectionMark), findsNothing);
+
+      await select($, []);
+      expect($('0 selected'), findsOneWidget);
+      await $(const Key('selection-close')).tap();
+      expect($(const Key('selection-delete')).exists, isFalse);
+    });
+
+    patrolWidgetTest('a reload unmarks a task that is gone', ($) async {
+      final (:harness, :tasks) = selectable();
+      await harness.pump($);
+      await select($, ['a', 'c']);
+
+      tasks.removeLast();
+      harness.events.add(const LiveChanged());
+      // Past the debounce of the reloads.
+      await $.pump(const Duration(seconds: 1));
+      await $.pumpAndSettle();
+
+      expect($('1 selected'), findsOneWidget);
+    });
+
+    patrolWidgetTest('a marked task and its subtask are deleted at once, with Undo', ($) async {
+      final (:harness, :tasks) = selectable();
+      deletes(harness, tasks);
+      when(() => harness.api.restore(any())).thenAnswer((invocation) async {
+        final id = invocation.positionalArguments.single as TaskId;
+        tasks.add(aTask(id.value, title: 'Back ${id.value}', due: today));
+        return tasks.last;
+      });
+      await harness.pump($);
+      await select($, ['a', 'b', 'c']);
+      clearInteractions(harness.api);
+
+      await $(const Key('selection-delete')).tap();
+
+      verify(() => harness.api.deleteTask(const TaskId('a'))).called(1);
+      verify(() => harness.api.deleteTask(const TaskId('c'))).called(1);
+      verifyNever(() => harness.api.deleteTask(const TaskId('b')));
+      verify(() => harness.api.tasks(any())).called(1);
+      expect($('3 tasks deleted'), findsOneWidget);
+      expect($(const Key('selection-delete')).exists, isFalse);
+
+      await $('Undo').tap();
+
+      expect($('Back a'), findsOneWidget);
+      expect($('Back c'), findsOneWidget);
+    });
+
+    patrolWidgetTest('a deletion that fails halfway leaves the rest marked', ($) async {
+      final (:harness, :tasks) = selectable();
+      deletes(harness, tasks, failing: {'c'});
+      await harness.pump($);
+      await select($, ['a', 'c']);
+
+      await $(const Key('selection-delete')).tap();
+
+      expect($(RegExp("^1 of 2: Can't reach the server")), findsOneWidget);
+      expect($('Undo'), findsOneWidget);
+      expect($('1 selected'), findsOneWidget);
+      expect(row('a'), findsNothing);
+      expect(row('c'), findsOneWidget);
+    });
+
+    patrolWidgetTest('Undo says how many came back when one no longer exists', ($) async {
+      final (:harness, :tasks) = selectable();
+      deletes(harness, tasks);
+      when(() => harness.api.restore(any())).thenAnswer((invocation) async {
+        if (invocation.positionalArguments.single == const TaskId('a')) {
+          throw apiFailure(
+            NudoApiExceptionKind.notFound,
+            body: const ErrorBody(code: 'not_found', error: 'not found', entity: 'task'),
+          );
+        }
+        return aTask('c');
+      });
+      await harness.pump($);
+      await select($, ['a', 'c']);
+      await $(const Key('selection-delete')).tap();
+
+      await $('Undo').tap();
+
+      verify(() => harness.api.restore(const TaskId('c'))).called(1);
+      expect($(RegExp('^1 of 2 undone: ')), findsOneWidget);
+      expect($('Undo').exists, isFalse);
+    });
+
+    patrolWidgetTest('handing over writes the ones with no stage and counts the rest', ($) async {
+      final (:harness, tasks: _) = selectable(
+        of: [
+          aTask('a', due: today),
+          aTask('c', due: today),
+          aTask('d', due: today, stage: 'open'),
+        ],
+      );
+      when(() => harness.api.editTask(any(), any())).thenAnswer((_) async => aTask('a'));
+      await harness.pump($);
+      await select($, ['a', 'c', 'd']);
+
+      await $(const Key('selection-hand-over')).tap();
+
+      const patch = TaskPatch(stage: Patch.set('open'));
+      verify(() => harness.api.editTask('a', patch)).called(1);
+      verify(() => harness.api.editTask('c', patch)).called(1);
+      verifyNever(() => harness.api.editTask('d', any()));
+      expect($('2 handed to agents (open) · 1 left as it was'), findsOneWidget);
+      expect($('Undo').exists, isFalse);
+      expect($(const Key('selection-hand-over')).exists, isFalse);
+    });
+
+    patrolWidgetTest('when none can be handed over, it says why and writes nothing', ($) async {
+      final (:harness, tasks: _) = selectable(
+        of: [aTask('a', due: today, stage: 'in-progress')],
+      );
+      await harness.pump($);
+      await select($, ['a']);
+
+      await $(const Key('selection-hand-over')).tap();
+
+      expect($(RegExp('^Its stage is ')), findsOneWidget);
+      expect($('1 selected'), findsOneWidget);
+      verifyNever(() => harness.api.editTask(any(), any()));
+    });
+
+    patrolWidgetTest('a write that ends after leaving the page says nothing', ($) async {
+      final (:harness, :tasks) = selectable();
+      final answer = Completer<void>();
+      when(() => harness.api.deleteTask(any())).thenAnswer((_) async {
+        await answer.future;
+        tasks.clear();
+      });
+      await harness.pump($);
+      await select($, ['a']);
+      await $(const Key('selection-delete')).tap(settlePolicy: SettlePolicy.noSettle);
+      await $.pump();
+
+      // One step back leaves the mode, the next one the page.
+      await $.tester.binding.handlePopRoute();
+      await $.pump();
+      await $.tester.binding.handlePopRoute();
+      await $.pumpAndSettle();
+      expect($('Lists'), findsOneWidget);
+      answer.complete();
+      await $.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsNothing);
+      expect($(const Key('selection-delete')).exists, isFalse);
+    });
+
+    patrolWidgetTest('a project selects from its menu, folds and does not drag', ($) async {
+      final harness = AppHarness(
+        projects: [
+          aProject('inbox', kind: ProjectKind.inbox),
+          aProject('p1'),
+        ],
+        tasks: [
+          aTask('a', title: 'Alpha'),
+          aTask('b', title: 'Beta', parent: 'a'),
+          aTask('c', title: 'Gamma'),
+        ],
+        lastView: ProjectView(ProjectId('p1')),
+      );
+      await harness.pump($);
+      await $(const Key('project-menu')).tap();
+      await $(const ValueKey('project-select')).tap();
+      await $(row('c')).tap();
+
+      await $(const Key('fold-a')).tap();
+      expect(row('b'), findsNothing);
+      expect($('1 selected'), findsOneWidget);
+
+      await dragTask($, 'Gamma', 'Alpha');
+      verifyNever(() => harness.api.reorder(any(), any()));
+      expect($('1 selected'), findsOneWidget);
+    });
+
+    patrolWidgetTest('an older completed task stays marked and can be deleted', ($) async {
+      final harness = AppHarness();
+      harness.storage.settings = const ViewSettings(completed: CompletedFilter.all);
+      var tasks = [aTask('a', title: 'Old one', completedAt: DateTime.utc(2026, 11, 20))];
+      when(() => harness.api.tasks(any())).thenAnswer((invocation) async {
+        final filter = invocation.positionalArguments.single as TaskFilter;
+        return filter.limit == null ? <Task>[] : tasks;
+      });
+      when(() => harness.api.countTasks(any()))
+          .thenAnswer((_) async => TaskCount(total: tasks.length, byProject: const {}));
+      when(() => harness.api.deleteTask(any())).thenAnswer((_) async => tasks = []);
+      await harness.pump($);
+      await $(const Key('section-completedOlder')).tap();
+      await select($, ['a']);
+
+      harness.events.add(const LiveChanged());
+      await $.pump(const Duration(seconds: 1));
+      await $.pumpAndSettle();
+      expect($('1 selected'), findsOneWidget);
+
+      await $(const Key('selection-delete')).tap();
+
+      verify(() => harness.api.deleteTask(const TaskId('a'))).called(1);
+      expect($('1 task deleted'), findsOneWidget);
+    });
+
+    patrolWidgetTest('changing the label filter leaves the mode', ($) async {
+      final (:harness, tasks: _) = selectable(
+        of: [
+          aTask('a', due: today, labels: [aLabel('bug')]),
+        ],
+      );
+      await harness.pump($);
+      await $(const Key('view-options')).tap();
+      await $(const Key('filter-bug')).tap();
+      await $.tester.tapAt(const Offset(10, 10));
+      await $.pumpAndSettle();
+      await select($, ['a']);
+      expect($('1 selected'), findsOneWidget);
+
+      await $(const Key('pill-bug')).$(Icons.close).tap();
+
+      expect($(const Key('selection-delete')).exists, isFalse);
+    });
+
+    for (final locale in ['en', 'es']) {
+      patrolWidgetTest('the bar fits large text in $locale', ($) async {
+        $.tester.view.physicalSize = const Size(320, 900);
+        $.tester.view.devicePixelRatio = 1;
+        $.tester.platformDispatcher.textScaleFactorTestValue = 2;
+        LocaleSettings.setLocaleRawSync(locale);
+        addTearDown(() => LocaleSettings.setLocaleSync(AppLocale.en));
+        addTearDown($.tester.view.reset);
+        addTearDown($.tester.platformDispatcher.clearAllTestValues);
+        // In a stage, so that the longer of the two labels shows.
+        final (:harness, tasks: _) = selectable(
+          of: [aTask('c', due: today, stage: 'open')],
+        );
+        await harness.pump($);
+
+        await select($, ['c']);
+
+        expect($.tester.takeException(), isNull);
+        expect($(const Key('selection-delete')).hitTestable(), findsOneWidget);
+        expect($(const Key('selection-hand-over')).hitTestable(), findsOneWidget);
+      });
+    }
   });
 }

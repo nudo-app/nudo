@@ -297,12 +297,51 @@ void main() {
                 UndoMoved(TaskId('t3'), project: ProjectId('p1')),
               ]),
             ),
-        throwsA(failure),
+        throwsA(
+          isA<PartialUndo>()
+              .having((partial) => partial.done, 'done', 1)
+              .having((partial) => partial.total, 'total', 3)
+              .having((partial) => partial.error, 'error', failure),
+        ),
       );
 
       verify(() => fixture.api.tasks(any())).called(1);
       verifyNever(() => fixture.api.editTask(any(), any()));
       expect(container.read(pendingWritesProvider), isEmpty);
+    });
+
+    test('a task that no longer exists does not keep the others from coming back', () async {
+      final fixture = setup();
+      final container = await fixture.container();
+      final purged = apiFailure(
+        NudoApiExceptionKind.notFound,
+        body: const ErrorBody(code: 'not_found', error: 'not found'),
+      );
+      when(() => fixture.api.restore(any())).thenAnswer((invocation) async {
+        if (invocation.positionalArguments.single == const TaskId('t2')) throw purged;
+        return aTask('t1');
+      });
+
+      await expectLater(
+        container
+            .read(taskWriterProvider.notifier)
+            .undo(
+              const UndoMany([
+                UndoDeleted(TaskId('t1')),
+                UndoDeleted(TaskId('t2')),
+                UndoDeleted(TaskId('t3')),
+              ]),
+            ),
+        throwsA(
+          isA<PartialUndo>()
+              .having((partial) => partial.done, 'done', 2)
+              .having((partial) => partial.total, 'total', 3)
+              .having((partial) => partial.error, 'error', purged),
+        ),
+      );
+
+      verify(() => fixture.api.restore(const TaskId('t3'))).called(1);
+      verify(() => fixture.api.tasks(any())).called(1);
     });
 
     test('restoring a task that is not deleted does no harm', () async {
@@ -397,6 +436,49 @@ void main() {
       final (_, container) = await ready(storage: _ReadOnlyStorage());
 
       await container.read(taskWriterProvider.notifier).edit(const TaskId('t'), under);
+    });
+  });
+
+  group('several tasks', () {
+    const ids = [TaskId('a'), TaskId('b'), TaskId('c')];
+
+    test('are written in order, all pending, and reloaded once', () async {
+      final setup = _Setup();
+      final container = await setup.container();
+      final sent = <TaskId>[];
+      final pending = <int>[];
+
+      final written = await container.read(taskWriterProvider.notifier).many(ids, (api, id) async {
+        sent.add(id);
+        pending.add(container.read(pendingWritesProvider).length);
+        return null;
+      });
+
+      expect(written.error, isNull);
+      expect(written.done.keys, ids);
+      expect(sent, ids);
+      expect(pending, [3, 3, 3]);
+      expect(container.read(pendingWritesProvider), isEmpty);
+      verify(() => setup.api.tasks(any())).called(1);
+    });
+
+    test('stop at the first failure, and say what was done', () async {
+      final setup = _Setup();
+      final container = await setup.container();
+      final failure = apiFailure(NudoApiExceptionKind.unreachable);
+      final sent = <TaskId>[];
+
+      final written = await container.read(taskWriterProvider.notifier).many(ids, (api, id) async {
+        sent.add(id);
+        if (id == const TaskId('b')) throw failure;
+        return aTask(id.value);
+      });
+
+      expect(written.error, failure);
+      expect(written.done.keys, [const TaskId('a')]);
+      expect(sent, ids.take(2));
+      expect(container.read(pendingWritesProvider), isEmpty);
+      verify(() => setup.api.tasks(any())).called(1);
     });
   });
 }

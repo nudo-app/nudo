@@ -14,6 +14,7 @@ import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/l10n/stage_name.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/reorderable_task_rows.dart';
+import 'package:nudo/presentation/widgets/selection_scope.dart';
 import 'package:nudo/presentation/widgets/task_tree.dart';
 import 'package:nudo_api/nudo_api.dart';
 
@@ -98,6 +99,21 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
       widget.reorderable &&
       (key == const KindSection(SectionKind.today) || key == const KindSection(SectionKind.noDate));
 
+  /// Unmarks what a reload has taken out of the list.
+  void _retain(SelectionScope selection, Set<TaskId> marked) {
+    final shown = {
+      for (final section in widget.sections)
+        for (final row in section.rows) ...[
+          row.task.id,
+          for (final line in row.subtasks) line.task.id,
+        ],
+    };
+    if (shown.containsAll(marked)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) selection.onRetain(shown);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -121,6 +137,10 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
           widget.sections.every((s) => s.key != olderKey))
         TaskSection(olderKey, const []),
     ];
+    final selection = SelectionScope.maybeOf(context);
+    final marked = selection?.marked;
+    final selecting = marked != null;
+    if (marked != null) _retain(selection!, marked);
     Widget tile(SectionKey section, TaskRow row, [DragHandle? dragHandle]) => _TaskTile(
       key: ValueKey(row.task.id.value),
       row: row,
@@ -188,7 +208,8 @@ class _TaskSectionsState extends ConsumerState<TaskSections> {
                 reversed: section.key == const KindSection(SectionKind.noDate),
                 saving: _saving,
                 // A subtask whose task is not here has no siblings among these rows.
-                canDrag: (row) => row.task.parentId == null,
+                // Nothing is dragged while selecting.
+                canDrag: (row) => !selecting && row.task.parentId == null,
                 itemBuilder: (row, dragHandle) => tile(section.key, row, dragHandle),
               )
             else

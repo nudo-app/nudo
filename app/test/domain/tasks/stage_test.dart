@@ -92,4 +92,48 @@ void main() {
     expect(hasFactory(withStages(['open', 'needs-input'])), isFalse);
     expect(hasFactory(withStages(['open', 'needs-input', 'ready'])), isTrue);
   });
+
+  test('several hand over only those with no stage, when there is one', () {
+    final asked = [_comment('q1')];
+    final plan = handOverMany([
+      aTask('a'),
+      aTask('b', stage: 'open'),
+      aTask('c').copyWith(comments: asked),
+      aTask('d', stage: 'ready'),
+      aTask('e', completedAt: _at),
+    ]);
+
+    expect(
+      [for (final (task, to) in plan.targets) '${task.id.value} ${to.stage}'],
+      ['a open', 'c needs-input'],
+    );
+    expect(plan.skipped, 3);
+  });
+
+  test('several with a stage each do what they would do alone', () {
+    final plan = handOverMany([
+      aTask('a', stage: 'open'),
+      aTask('b', stage: 'needs-input'),
+      aTask('c', stage: 'ready'),
+      aTask('d', stage: 'in-progress'),
+      aTask('e', stage: 'open', completedAt: _at),
+    ]);
+
+    expect(
+      [for (final (task, to) in plan.targets) '${task.id.value} ${to.stage}'],
+      ['a null', 'b null', 'c open'],
+    );
+    expect(plan.skipped, 2);
+  });
+
+  test('when none can be handed over, the first one says why', () {
+    final plan = handOverMany([
+      aTask('a', stage: 'in-progress'),
+      aTask('b', stage: 'open', completedAt: _at),
+    ]);
+
+    expect(plan.targets, isEmpty);
+    expect(plan.blocked?.$1.id, const TaskId('a'));
+    expect(plan.blocked?.$2, isA<HandoverInStage>());
+  });
 }
