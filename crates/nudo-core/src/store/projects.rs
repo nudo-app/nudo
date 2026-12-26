@@ -7,9 +7,10 @@ use uuid::Uuid;
 use super::sessions::ensure_admin_in;
 use super::stages::{all_project_stages, project_stages, resolved};
 use super::{INBOX_KEY, Store, check_text, conversion_error};
+use crate::api::CreateProject;
 use crate::model::{MAX_PROJECT_NAME_CHARS, Project, ProjectId, ProjectKind, ProjectSummary, Role};
 use crate::text::forbidden_in_line;
-use crate::{Entity, Error, Result, TextField};
+use crate::{Entity, Error, Rejection, Result, TextField};
 
 // `shared` counts the members of the project in a subquery whose `id`, which
 // `project_members` has no column for, is the one of the project the query is about, with or
@@ -36,6 +37,7 @@ impl Store {
         insert_project(
             &self.conn,
             owner,
+            ProjectId::now_v7(),
             INBOX_KEY,
             "Inbox",
             ProjectKind::Inbox,
@@ -95,6 +97,41 @@ impl Store {
         Ok(summaries)
     }
 
+    /// Creates a project of `user` without a directory: a `dir` project with no paths,
+    /// whose key no repo has. Returns it and whether it was created. With an id that exists
+    /// the project is returned as it is (`created: false`), without validating or writing
+    /// (ADR 0068); a deleted one is created again.
+    ///
+    /// # Errors
+    ///
+    /// Not found (a project) if the id is taken by a project that `user` can't reach;
+    /// `invalid_id` if a new id is not a UUID v7; invalid if the name can't be used.
+    pub fn create_project_for(
+        &mut self,
+        user: Uuid,
+        new: &CreateProject,
+    ) -> Result<(Project, bool)> {
+        self.immediate(|store| {
+            match store.project(new.id) {
+                Ok(mut project) => {
+                    project.role = store.check_access(user, new.id)?;
+                    return Ok((project, false));
+                }
+                Err(Error::NotFound { .. }) => {}
+                Err(err) => return Err(err),
+            }
+            if new.id.as_uuid().get_version_num() != 7 {
+                let id = new.id.to_string();
+                return Err(Error::Rejected(Rejection::InvalidId { id }));
+            }
+            let name = clean_project_name(&new.name)?;
+            let key = format!("project:{}", new.id);
+            let (kind, now) = (ProjectKind::Dir, Utc::now());
+            let project = insert_project(&store.conn, user, new.id, &key, name, kind, now)?;
+            Ok((project, true))
+        })
+    }
+
     /// Changes what a project is called. Only the name: its key, paths and tasks stay, and
     /// resolving or moving it later keeps the new name. Names need not be unique. The inbox
     /// can't be renamed.
@@ -152,6 +189,7 @@ pub(super) fn delete_project_rows(conn: &Connection, id: ProjectId) -> Result<()
 pub(super) fn insert_project(
     conn: &Connection,
     owner: Uuid,
+    id: ProjectId,
     key: &str,
     name: &str,
     kind: ProjectKind,
@@ -163,7 +201,6 @@ pub(super) fn insert_project(
     let name = truncate_name(name);
     check_text(name, TextField::ProjectName, forbidden_in_line)?;
     let owner = owner.to_string();
-    let id = ProjectId::now_v7();
     conn.execute(
         "INSERT INTO projects (id, owner_id, key, name, kind, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",

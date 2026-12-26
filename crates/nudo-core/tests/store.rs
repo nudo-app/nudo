@@ -1,11 +1,11 @@
 //! Store behavior on an in-memory database.
 
 use chrono::{Days, NaiveDate, NaiveTime, TimeDelta, Utc};
-use nudo_core::api::{AddLink, Anchor, SetStages};
+use nudo_core::api::{AddLink, Anchor, CreateProject, SetStages};
 use nudo_core::model::{
     DueFilter, MAX_NOTES_CHARS, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN,
-    NewComment, NewTask, Project, ProjectId, ProjectKind, StageDef, StageId, StatusFilter, Task,
-    TaskFilter, TaskId, TaskPatch, short_id,
+    NewComment, NewTask, Project, ProjectId, ProjectKind, Role, StageDef, StageId, StatusFilter,
+    Task, TaskFilter, TaskId, TaskPatch, short_id,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::store::hash_token;
@@ -3074,6 +3074,91 @@ fn reorder_rejects_what_is_not_a_sibling() {
         store.reorder_task(gone, Anchor::After(a)),
         Err(Error::NotFound { .. })
     ));
+}
+
+fn new_project(id: ProjectId, name: &str) -> CreateProject {
+    CreateProject {
+        id,
+        name: name.into(),
+    }
+}
+
+#[test]
+fn a_project_is_created_from_a_name_and_once_per_id() {
+    let mut store = Store::open_in_memory().unwrap();
+    let user = store.ensure_admin().unwrap();
+    let id = ProjectId::now_v7();
+
+    let (list, created) = store
+        .create_project_for(user, &new_project(id, "  Groceries  "))
+        .unwrap();
+    assert!(created);
+    assert_eq!((list.id, list.name.as_str()), (id, "Groceries"));
+    assert_eq!(list.kind, ProjectKind::Dir);
+    assert_eq!(list.key, format!("project:{id}"));
+    assert_eq!(store.check_access(user, id).unwrap(), Role::Owner);
+    let paths = store.project_paths(MACHINE).unwrap();
+    assert!(paths.iter().all(|path| path.project_id != id));
+
+    // Repeating it changes nothing, whatever the name says.
+    for name in ["Other", "  "] {
+        let (again, created) = store
+            .create_project_for(user, &new_project(id, name))
+            .unwrap();
+        assert!(!created);
+        assert_eq!(again, list);
+    }
+
+    // Names can be repeated.
+    let (other, created) = store
+        .create_project_for(user, &new_project(ProjectId::now_v7(), "Groceries"))
+        .unwrap();
+    assert!(created);
+    assert_ne!(other.id, id);
+
+    // A deleted project is created again.
+    store.delete_project(id).unwrap();
+    let (again, created) = store
+        .create_project_for(user, &new_project(id, "Again"))
+        .unwrap();
+    assert!(created);
+    assert_eq!(again.name, "Again");
+}
+
+#[test]
+fn a_project_is_not_created_with_what_cannot_be_used() {
+    let mut store = Store::open_in_memory().unwrap();
+    let user = store.ensure_admin().unwrap();
+    let taken = ProjectId::now_v7();
+    store
+        .create_project_for(user, &new_project(taken, "Mine"))
+        .unwrap();
+    let projects = store.list_projects(None).unwrap().len();
+
+    let stranger = store.create_project_for(Uuid::now_v7(), &new_project(taken, "Theirs"));
+    assert!(
+        matches!(stranger, Err(Error::NotFound { .. })),
+        "{stranger:?}"
+    );
+
+    let v4: ProjectId = "9f1c2b3a-4d5e-4f60-8a7b-1c2d3e4f5a6b".parse().unwrap();
+    let err = store.create_project_for(user, &new_project(v4, "Old id"));
+    assert!(
+        matches!(err, Err(Error::Rejected(Rejection::InvalidId { .. }))),
+        "{err:?}"
+    );
+
+    let too_long = "a".repeat(MAX_PROJECT_NAME_CHARS + 1);
+    for name in ["", "   ", too_long.as_str()] {
+        let err = store.create_project_for(user, &new_project(ProjectId::now_v7(), name));
+        assert!(matches!(err, Err(Error::Invalid(_))), "{name:?}");
+    }
+    let err = store.create_project_for(user, &new_project(ProjectId::now_v7(), "two\nlines"));
+    assert!(
+        matches!(err, Err(Error::ControlCharacter { .. })),
+        "{err:?}"
+    );
+    assert_eq!(store.list_projects(None).unwrap().len(), projects);
 }
 
 #[test]

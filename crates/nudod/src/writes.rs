@@ -17,7 +17,9 @@ use axum::extract::FromRequestParts;
 use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use nudo_core::Store;
-use nudo_core::api::{AddComment, EventEnvelope, SESSION_HEADER, SetStages, UpdateLabel};
+use nudo_core::api::{
+    AddComment, CreateProject, EventEnvelope, SESSION_HEADER, SetStages, UpdateLabel,
+};
 use nudo_core::model::{
     Comment, CommentId, InitOutcome, LabelId, NewComment, NewTask, Project, ProjectId, Task, TaskId,
 };
@@ -362,6 +364,21 @@ impl Writer {
             Role::Owner => Ok(()),
             Role::Editor => Err(crate::ApiError::Forbidden(what)),
         }
+    }
+
+    /// Creates a project without a directory and announces it as `project_updated` only when
+    /// it was created: a repeated id announces nothing.
+    pub(crate) async fn create_project(&self, new: &CreateProject) -> ApiResult<(Project, bool)> {
+        let actor = self.actor;
+        self.write_announced(
+            |store| store.create_project_for(actor, new),
+            |(project, created)| {
+                created.then(|| Event::ProjectUpdated {
+                    project: project.clone(),
+                })
+            },
+        )
+        .await
     }
 
     /// Changes a project and announces the project that `write` returns as

@@ -1,6 +1,6 @@
 # Sharing a project invites the user
 
-- Status: Accepted
+- Status: Accepted; amended by [a list is a project without paths](2026-12-26-a-list-is-a-project-without-paths.md)
 - Date: 2026-12-25
 
 ## Context

@@ -157,7 +157,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 26);
+    assert_eq!(body["api_version"], 27);
     // Anyone can read it, so a new field here is a decision.
     assert_eq!(body.as_object().unwrap().len(), 3, "{body}");
 
@@ -2054,6 +2054,40 @@ async fn resolve_cannot_turn_the_inbox_into_a_repo() {
 }
 
 #[tokio::test]
+async fn creating_a_project_answers_201_and_200_when_repeated() {
+    let app = app(None);
+    let id = uuid::Uuid::now_v7().to_string();
+    let body = json!({ "id": id, "name": "Groceries" });
+
+    let (status, created) = call(&app, "POST", "/projects", Some(body.clone())).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["id"], id);
+    assert_eq!(created["name"], "Groceries");
+    assert_eq!(created["kind"], "dir");
+    assert_eq!(created["role"], "owner");
+
+    let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+    let inbox = inbox["id"].as_str().unwrap().to_string();
+    let mut events = EventReader::open(&app).await;
+    let (status, again) = call(&app, "POST", "/projects", Some(body)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(again, created);
+    let seen = events.until_sentinel(&app, &inbox).await;
+    assert_eq!(seen.len(), 0, "{seen:?}");
+
+    let not_v7 = json!({ "id": "9f1c2b3a-4d5e-4f60-8a7b-1c2d3e4f5a6b", "name": "x" });
+    let (status, err) = call(&app, "POST", "/projects", Some(not_v7)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+    assert_eq!(err["reason"], "invalid_id");
+
+    let blank = json!({ "id": uuid::Uuid::now_v7(), "name": " " });
+    let (status, err) = call(&app, "POST", "/projects", Some(blank)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+}
+
+#[tokio::test]
 async fn renaming_a_project_returns_it_and_tells_subscribers() {
     let app = app(None);
     let project_id = project(&app).await;
@@ -3328,6 +3362,7 @@ impl WriteSetup {
 /// `every_write_route_emits_its_events` covers it.
 #[derive(Clone, Copy, Debug)]
 enum WriteRoute {
+    CreateProject,
     InitProject,
     LinkPath,
     MoveProject,
@@ -3351,7 +3386,8 @@ enum WriteRoute {
 }
 
 impl WriteRoute {
-    const ALL: [Self; 20] = [
+    const ALL: [Self; 21] = [
+        Self::CreateProject,
         Self::InitProject,
         Self::LinkPath,
         Self::MoveProject,
@@ -3386,6 +3422,11 @@ impl WriteRoute {
         let project = |rest: &str| format!("/projects/{}{rest}", setup.project);
         let task = |rest: &str| format!("/tasks/{}{rest}", setup.short);
         let (method, uri, body) = match self {
+            CreateProject => (
+                "POST",
+                "/projects".into(),
+                Some(json!({ "id": uuid::Uuid::now_v7(), "name": "Groceries" })),
+            ),
             InitProject => (
                 "POST",
                 "/projects/init".into(),
@@ -3460,8 +3501,15 @@ impl WriteRoute {
         };
         let (status, response) = call_with(app, method, &uri, body, headers).await;
         assert!(status.is_success(), "{self:?}: {status} {response}");
+        self.events(setup, &response)
+    }
+
+    /// The events that should announce the write that answered `response`.
+    fn events(self, setup: &WriteSetup, response: &Value) -> Vec<(&'static str, Value)> {
+        use WriteRoute::*;
         let one = |name, subject| vec![(name, subject)];
         match self {
+            CreateProject => one("project_updated", response["id"].clone()),
             InitProject => one("project_updated", response["project"]["id"].clone()),
             LinkPath | MoveProject | RekeyProject | RenameProject | SetStages => {
                 one("project_updated", json!(setup.project))

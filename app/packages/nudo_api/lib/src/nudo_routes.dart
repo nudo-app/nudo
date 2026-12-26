@@ -36,6 +36,9 @@ abstract class NudoRoutes {
   @GET('/projects')
   Future<List<ProjectSummary>> projects(@Queries() Map<String, dynamic> query);
 
+  @POST('/projects')
+  Future<Project> createProject(@Body() CreateProject project);
+
   @GET('/projects/inbox')
   Future<Project> inbox();
 
