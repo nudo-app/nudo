@@ -109,6 +109,26 @@ void main() {
       expect(jsonDecode(adapter.seen.first.body), {'name': 'Home'});
     });
 
+    test('updateLabel sends only what changes, and deleteLabel', () async {
+      final adapter = FakeAdapter((request) {
+        return switch (request.method) {
+          'PATCH' => FakeResponse(200, json: fixture('label')),
+          _ => FakeResponse(204),
+        };
+      });
+      final api = clientOver(adapter).api;
+      await api.updateLabel(const LabelId('l1'), const UpdateLabel(name: 'ui'));
+      await api.updateLabel(const LabelId('l1'), const UpdateLabel(color: '#112233'));
+      await api.deleteLabel(const LabelId('l1'));
+
+      expect(
+        [for (final request in adapter.seen) '${request.method} ${request.uri.path}'],
+        ['PATCH /labels/l1', 'PATCH /labels/l1', 'DELETE /labels/l1'],
+      );
+      expect(jsonDecode(adapter.seen[0].body), {'name': 'ui'});
+      expect(jsonDecode(adapter.seen[1].body), {'color': '#112233'});
+    });
+
     test('members, addMember and removeMember', () async {
       final adapter = FakeAdapter((request) {
         return switch (request.method) {

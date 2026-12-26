@@ -8,6 +8,21 @@ import 'package:nudo_api/nudo_api.dart';
 import '../support/fakes.dart';
 
 void main() {
+  test('a label renamed or recoloured keeps its place in the filter', () {
+    const filter = LabelFilter([(name: 'bug', color: '111111'), (name: 'ui', color: '222222')]);
+
+    expect(filter.edited('BUG', (name: 'defect', color: '333333')).labels, [
+      (name: 'defect', color: '333333'),
+      (name: 'ui', color: '222222'),
+    ]);
+    expect(filter.edited('ui', (name: 'ui', color: '444444')).labels.last.color, '444444');
+    // Renamed to one of the filter: one is left.
+    expect(filter.edited('ui', (name: 'Bug', color: '222222')).labels, [
+      (name: 'Bug', color: '222222'),
+    ]);
+    expect(filter.edited('docs', (name: 'bug', color: '555555')).labels, filter.labels);
+  });
+
   const today = LocalDate(2026, 11, 28);
   const bug = (name: 'bug', color: 'd73a4a');
   const ui = (name: 'ui', color: '1f6feb');

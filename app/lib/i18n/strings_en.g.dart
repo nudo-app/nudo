@@ -43,6 +43,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	// Translations
 	late final Translations$common$en common = Translations$common$en.internal(_root);
 	late final Translations$errors$en errors = Translations$errors$en.internal(_root);
+	late final Translations$labels$en labels = Translations$labels$en.internal(_root);
 	late final Translations$members$en members = Translations$members$en.internal(_root);
 	late final Translations$pairing$en pairing = Translations$pairing$en.internal(_root);
 	late final Translations$projects$en projects = Translations$projects$en.internal(_root);
@@ -71,6 +72,18 @@ class Translations$common$en {
 
 	/// en: 'Inbox'
 	String get inbox => 'Inbox';
+
+	/// en: 'Choose a color'
+	String get chooseColor => 'Choose a color';
+
+	/// en: 'Hex code'
+	String get hexColor => 'Hex code';
+
+	/// en: 'Six hexadecimal digits'
+	String get hexColorHelp => 'Six hexadecimal digits';
+
+	/// en: 'Use'
+	String get useColor => 'Use';
 }
 
 // Path: errors
@@ -199,6 +212,48 @@ class Translations$errors$en {
 
 	/// en: 'The task has open questions: answer or withdraw them first'
 	String get openQuestions => 'The task has open questions: answer or withdraw them first';
+}
+
+// Path: labels
+class Translations$labels$en {
+	Translations$labels$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Labels'
+	String get title => 'Labels';
+
+	/// en: 'This project has no labels yet'
+	String get empty => 'This project has no labels yet';
+
+	/// en: 'Edit label'
+	String get editTitle => 'Edit label';
+
+	/// en: 'Name'
+	String get name => 'Name';
+
+	/// en: 'Color'
+	String get color => 'Color';
+
+	/// en: 'Save'
+	String get save => 'Save';
+
+	/// en: 'Cancel'
+	String get cancel => 'Cancel';
+
+	/// en: 'Delete'
+	String get delete => 'Delete';
+
+	/// en: 'Delete {name}?'
+	String deleteTitle({required Object name}) => 'Delete ${name}?';
+
+	/// en: 'It has {open}. It will be taken off every task that has it, completed ones too. This cannot be undone.'
+	String deleteBody({required Object open}) => 'It has ${open}. It will be taken off every task that has it, completed ones too. This cannot be undone.';
+
+	/// en: 'This project already has a label called {name}'
+	String nameTaken({required Object name}) => 'This project already has a label called ${name}';
 }
 
 // Path: members
@@ -935,6 +990,10 @@ extension on Translations {
 			'common.tomorrow' => 'Tomorrow',
 			'common.yesterday' => 'Yesterday',
 			'common.inbox' => 'Inbox',
+			'common.chooseColor' => 'Choose a color',
+			'common.hexColor' => 'Hex code',
+			'common.hexColorHelp' => 'Six hexadecimal digits',
+			'common.useColor' => 'Use',
 			'errors.generic' => 'Something went wrong',
 			'errors.unreachable' => 'Can\'t reach the server: check the address and your connection',
 			'errors.timeout' => 'The server did not answer in time',
@@ -987,6 +1046,17 @@ extension on Translations {
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Unrecognized time: \'${input}\'',
 			'errors.forbidden' => 'Only the administrator can do that',
 			'errors.openQuestions' => 'The task has open questions: answer or withdraw them first',
+			'labels.title' => 'Labels',
+			'labels.empty' => 'This project has no labels yet',
+			'labels.editTitle' => 'Edit label',
+			'labels.name' => 'Name',
+			'labels.color' => 'Color',
+			'labels.save' => 'Save',
+			'labels.cancel' => 'Cancel',
+			'labels.delete' => 'Delete',
+			'labels.deleteTitle' => ({required Object name}) => 'Delete ${name}?',
+			'labels.deleteBody' => ({required Object open}) => 'It has ${open}. It will be taken off every task that has it, completed ones too. This cannot be undone.',
+			'labels.nameTaken' => ({required Object name}) => 'This project already has a label called ${name}',
 			'members.title' => 'Members',
 			'members.action' => 'Members',
 			'members.owner' => 'Owner',

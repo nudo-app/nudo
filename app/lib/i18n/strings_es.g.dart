@@ -41,6 +41,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 	// Translations
 	@override late final _Translations$common$es common = _Translations$common$es._(_root);
 	@override late final _Translations$errors$es errors = _Translations$errors$es._(_root);
+	@override late final _Translations$labels$es labels = _Translations$labels$es._(_root);
 	@override late final _Translations$members$es members = _Translations$members$es._(_root);
 	@override late final _Translations$pairing$es pairing = _Translations$pairing$es._(_root);
 	@override late final _Translations$projects$es projects = _Translations$projects$es._(_root);
@@ -61,6 +62,10 @@ class _Translations$common$es extends Translations$common$en {
 	@override String get tomorrow => 'Mañana';
 	@override String get yesterday => 'Ayer';
 	@override String get inbox => 'Bandeja de entrada';
+	@override String get chooseColor => 'Elegir un color';
+	@override String get hexColor => 'Código hexadecimal';
+	@override String get hexColorHelp => 'Seis dígitos hexadecimales';
+	@override String get useColor => 'Usar';
 }
 
 // Path: errors
@@ -110,6 +115,26 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override late final _Translations$errors$reason$es reason = _Translations$errors$reason$es._(_root);
 	@override String get forbidden => 'Solo el administrador puede hacerlo';
 	@override String get openQuestions => 'La tarea tiene preguntas abiertas: antes respóndelas o retíralas';
+}
+
+// Path: labels
+class _Translations$labels$es extends Translations$labels$en {
+	_Translations$labels$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Etiquetas';
+	@override String get empty => 'Este proyecto aún no tiene etiquetas';
+	@override String get editTitle => 'Editar etiqueta';
+	@override String get name => 'Nombre';
+	@override String get color => 'Color';
+	@override String get save => 'Guardar';
+	@override String get cancel => 'Cancelar';
+	@override String get delete => 'Borrar';
+	@override String deleteTitle({required Object name}) => '¿Borrar ${name}?';
+	@override String deleteBody({required Object open}) => 'Tiene ${open}. Se quitará de todas las tareas que la tienen, también de las completadas. No se puede deshacer.';
+	@override String nameTaken({required Object name}) => 'Este proyecto ya tiene una etiqueta llamada ${name}';
 }
 
 // Path: members
@@ -440,6 +465,10 @@ extension on TranslationsEs {
 			'common.tomorrow' => 'Mañana',
 			'common.yesterday' => 'Ayer',
 			'common.inbox' => 'Bandeja de entrada',
+			'common.chooseColor' => 'Elegir un color',
+			'common.hexColor' => 'Código hexadecimal',
+			'common.hexColorHelp' => 'Seis dígitos hexadecimales',
+			'common.useColor' => 'Usar',
 			'errors.generic' => 'Algo ha ido mal',
 			'errors.unreachable' => 'No se puede llegar al servidor: revisa la dirección y tu conexión',
 			'errors.timeout' => 'El servidor no ha respondido a tiempo',
@@ -492,6 +521,17 @@ extension on TranslationsEs {
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Hora no reconocida: \'${input}\'',
 			'errors.forbidden' => 'Solo el administrador puede hacerlo',
 			'errors.openQuestions' => 'La tarea tiene preguntas abiertas: antes respóndelas o retíralas',
+			'labels.title' => 'Etiquetas',
+			'labels.empty' => 'Este proyecto aún no tiene etiquetas',
+			'labels.editTitle' => 'Editar etiqueta',
+			'labels.name' => 'Nombre',
+			'labels.color' => 'Color',
+			'labels.save' => 'Guardar',
+			'labels.cancel' => 'Cancelar',
+			'labels.delete' => 'Borrar',
+			'labels.deleteTitle' => ({required Object name}) => '¿Borrar ${name}?',
+			'labels.deleteBody' => ({required Object open}) => 'Tiene ${open}. Se quitará de todas las tareas que la tienen, también de las completadas. No se puede deshacer.',
+			'labels.nameTaken' => ({required Object name}) => 'Este proyecto ya tiene una etiqueta llamada ${name}',
 			'members.title' => 'Miembros',
 			'members.action' => 'Miembros',
 			'members.owner' => 'Propietario',

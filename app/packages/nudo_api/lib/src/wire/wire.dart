@@ -29,6 +29,7 @@ export 'new_task.dart';
 export 'pair_request.dart';
 export 'paired.dart';
 export 'pairing.dart';
+export 'palette.dart';
 export 'project.dart';
 export 'project_invitation.dart';
 export 'project_kind.dart';

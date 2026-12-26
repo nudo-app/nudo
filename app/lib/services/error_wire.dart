@@ -18,6 +18,7 @@ enum ErrorCode {
   forbidden('forbidden'),
   nameTaken('name_taken'),
   keyTaken('key_taken'),
+  labelExists('label_exists'),
   tooManyAttempts('too_many_attempts'),
   payloadTooLarge('payload_too_large'),
   notesChanged('notes_changed'),

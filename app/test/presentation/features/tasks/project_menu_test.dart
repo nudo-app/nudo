@@ -12,6 +12,7 @@ import '../../../support/app_harness.dart';
 import '../../../support/fakes.dart';
 
 final _menu = find.byKey(const Key('project-menu'));
+final _labels = find.byKey(const ValueKey('project-labels'));
 final _rename = find.byKey(const ValueKey('project-rename'));
 final _delete = find.byKey(const ValueKey('project-delete'));
 final _confirm = find.byKey(const Key('confirm'));
@@ -71,27 +72,34 @@ Future<void> _choose(PatrolTester $, Finder action) async {
 }
 
 void main() {
-  patrolWidgetTest('the owner gets rename and delete in the menu', ($) async {
+  patrolWidgetTest('the owner gets labels, rename and delete in the menu', ($) async {
     await _pumpProject($);
     // Next to the search of the project.
     expect($(SearchButton), findsOneWidget);
     expect(_menu, findsOneWidget);
 
     await $(_menu).tap();
+    expect(_labels, findsOneWidget);
     expect(_rename, findsOneWidget);
     expect(_delete, findsOneWidget);
   });
 
-  patrolWidgetTest('a member has no menu', ($) async {
+  patrolWidgetTest('a member only gets the labels in the menu', ($) async {
     await _pumpProject($, role: Role.editor, shared: true);
 
-    expect(_menu, findsNothing);
+    await $(_menu).tap();
+    expect(_labels, findsOneWidget);
+    expect(_rename, findsNothing);
+    expect(_delete, findsNothing);
   });
 
-  patrolWidgetTest('the inbox has no menu', ($) async {
+  patrolWidgetTest('the inbox only gets the labels in the menu', ($) async {
     await _pumpProject($, open: const ProjectId('inbox'));
 
-    expect(_menu, findsNothing);
+    await $(_menu).tap();
+    expect(_labels, findsOneWidget);
+    expect(_rename, findsNothing);
+    expect(_delete, findsNothing);
   });
 
   patrolWidgetTest('renaming writes the trimmed name and shows it', ($) async {
@@ -184,4 +192,29 @@ void main() {
     expect($(SnackBar), findsOneWidget);
     verifyNever(() => harness.api.deleteProject(any()));
   });
+
+  for (final confirm in [true, false]) {
+    final answer = confirm ? 'confirming' : 'cancelling';
+    patrolWidgetTest('a project deleted elsewhere while asked about, $answer', ($) async {
+      final harness = await _pumpProject($);
+      await _choose($, _delete);
+      expect($(AlertDialog), findsOneWidget);
+
+      when(() => harness.api.projects(any()))
+          .thenAnswer((_) async => [aProject('inbox', kind: ProjectKind.inbox)]);
+      when(() => harness.api.deleteProject(any()))
+          .thenThrow(apiFailure(NudoApiExceptionKind.badResponse));
+      harness.events.add(const LiveChanged());
+      await $.pumpAndSettle();
+      // The question stays; the page leaves once it is answered.
+      expect($(AlertDialog), findsOneWidget);
+      await (confirm ? $(_confirm) : $('Cancel')).tap();
+      await $.pumpAndSettle();
+
+      expect($(AlertDialog), findsNothing);
+      expect($(TodayPage), findsOneWidget);
+      expect($(ProjectPage), findsNothing);
+      expect(harness.storage.view, isNot(const ProjectView(_project)));
+    });
+  }
 }

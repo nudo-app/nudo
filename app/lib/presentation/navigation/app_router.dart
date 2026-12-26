@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/presentation/features/home/home_page.dart';
+import 'package:nudo/presentation/features/labels/labels_page.dart';
 import 'package:nudo/presentation/features/members/members_page.dart';
 import 'package:nudo/presentation/features/pairing/pair_page.dart';
 import 'package:nudo/presentation/features/search/search_page.dart';
@@ -33,6 +34,10 @@ class AppRouter extends RootStackRouter {
     AutoRoute(
       page: MembersRoute.page,
       path: '/project/:projectId/members', // i18n-ignore: a route path, not text
+    ),
+    AutoRoute(
+      page: LabelsRoute.page,
+      path: '/project/:projectId/labels', // i18n-ignore: a route path, not text
     ),
     AutoRoute(
       page: TaskDetailRoute.page,

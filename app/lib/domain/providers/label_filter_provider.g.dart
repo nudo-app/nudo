@@ -47,7 +47,7 @@ final class LabelFilterControllerProvider
   }
 }
 
-String _$labelFilterControllerHash() => r'12d3fae647464752e2ac4217b9c908606b0e18bc';
+String _$labelFilterControllerHash() => r'b67387081fafc9a73958ac2130e735ebf33b774f';
 
 /// The [LabelFilter] of every list. It lives only while the app runs: a forgotten filter
 /// would hide tasks on opening it.

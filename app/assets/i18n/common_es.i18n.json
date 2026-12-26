@@ -2,5 +2,9 @@
   "today": "Hoy",
   "tomorrow": "Mañana",
   "yesterday": "Ayer",
-  "inbox": "Bandeja de entrada"
+  "inbox": "Bandeja de entrada",
+  "chooseColor": "Elegir un color",
+  "hexColor": "Código hexadecimal",
+  "hexColorHelp": "Seis dígitos hexadecimales",
+  "useColor": "Usar"
 }

@@ -4,6 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use nudo_core::color::{EXTRA_LABEL_COLORS, PALETTE};
+use nudo_core::model::Rgb;
 use serde_json::Value;
 
 use crate::defs::{Def, EnumValue, Field, Item, Items, Kind, Ty, Variant};
@@ -579,6 +581,26 @@ fn barrel_file(ctx: &Ctx, files: &BTreeMap<String, String>) -> String {
     format!("{HEADER}\n{lines}")
 }
 
+/// The preset colours of a label, so that the app offers the ones the TUI does without a
+/// copy that drifts.
+fn palette_file() -> String {
+    let list = |name: &str, doc: &str, colors: &[Rgb]| {
+        let lines: String = colors.iter().map(|c| format!("  '{c}',\n")).collect();
+        format!("\n/// {doc}\nconst {name} = <String>[\n{lines}];\n")
+    };
+    let palette = list(
+        "labelPalette",
+        "`PALETTE` of `nudo_core::color`: the colors the server gives new labels.",
+        &PALETTE,
+    );
+    let extra = list(
+        "extraLabelColors",
+        "`EXTRA_LABEL_COLORS` of `nudo_core::color`: more colors to choose for a label.",
+        &EXTRA_LABEL_COLORS,
+    );
+    format!("{HEADER}{palette}{extra}")
+}
+
 /// Every Dart file of `lib/src/wire`, by name.
 pub fn wire_files(ctx: &Ctx) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
@@ -587,6 +609,7 @@ pub fn wire_files(ctx: &Ctx) -> BTreeMap<String, String> {
             files.insert(format!("{}.dart", snake(&item.name)), text);
         }
     }
+    files.insert("palette.dart".to_string(), palette_file());
     let barrel = barrel_file(ctx, &files);
     files.insert("ids.dart".to_string(), ids_file(ctx));
     files.insert("wire.dart".to_string(), barrel);

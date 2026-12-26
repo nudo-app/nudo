@@ -13,4 +13,6 @@ class LabelFilterController extends _$LabelFilterController {
   void toggle(FilterLabel label) => state = state.toggled(label);
 
   void remove(String name) => state = state.without(name);
+
+  void edited(String from, FilterLabel to) => state = state.edited(from, to);
 }

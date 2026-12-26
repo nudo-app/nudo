@@ -59,6 +59,58 @@ class InviteRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
+/// [LabelsPage]
+class LabelsRoute extends PageRouteInfo<LabelsRouteArgs> {
+  LabelsRoute({
+    Key? key,
+    required String projectId,
+    List<PageRouteInfo>? children,
+  }) : super(
+         LabelsRoute.name,
+         args: LabelsRouteArgs(key: key, projectId: projectId),
+         rawPathParams: {'projectId': projectId},
+         initialChildren: children,
+       );
+
+  static const String name = 'LabelsRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<LabelsRouteArgs>(
+        orElse: () =>
+            LabelsRouteArgs(projectId: pathParams.getString('projectId')),
+      );
+      return LabelsPage(key: args.key, projectId: args.projectId);
+    },
+  );
+}
+
+class LabelsRouteArgs {
+  const LabelsRouteArgs({this.key, required this.projectId});
+
+  final Key? key;
+
+  final String projectId;
+
+  @override
+  String toString() {
+    return 'LabelsRouteArgs{key: $key, projectId: $projectId}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! LabelsRouteArgs) return false;
+    return key == other.key && projectId == other.projectId;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ projectId.hashCode;
+}
+
+/// generated route for
 /// [MembersPage]
 class MembersRoute extends PageRouteInfo<MembersRouteArgs> {
   MembersRoute({

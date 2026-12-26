@@ -2,5 +2,9 @@
   "today": "Today",
   "tomorrow": "Tomorrow",
   "yesterday": "Yesterday",
-  "inbox": "Inbox"
+  "inbox": "Inbox",
+  "chooseColor": "Choose a color",
+  "hexColor": "Hex code",
+  "hexColorHelp": "Six hexadecimal digits",
+  "useColor": "Use"
 }

@@ -1,0 +1,13 @@
+{
+  "title": "Etiquetas",
+  "empty": "Este proyecto aún no tiene etiquetas",
+  "editTitle": "Editar etiqueta",
+  "name": "Nombre",
+  "color": "Color",
+  "save": "Guardar",
+  "cancel": "Cancelar",
+  "delete": "Borrar",
+  "deleteTitle": "¿Borrar {name}?",
+  "deleteBody": "Tiene {open}. Se quitará de todas las tareas que la tienen, también de las completadas. No se puede deshacer.",
+  "nameTaken": "Este proyecto ya tiene una etiqueta llamada {name}"
+}

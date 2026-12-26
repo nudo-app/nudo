@@ -115,6 +115,14 @@ class NudoApi {
   Future<List<LabelSummary>> labels(ProjectId project) =>
       _routes.labels(LabelsQuery(project: project).toQueryParameters());
 
+  /// `PATCH /labels/{id}`: a new name or color, what is left out stays. A name another label
+  /// of the project has is `label_exists`. Needs [apiVersionLabelEdit].
+  Future<Label> updateLabel(LabelId id, UpdateLabel patch) => _routes.updateLabel(id, patch);
+
+  /// `DELETE /labels/{id}`: the label, taken off every task that has it. Needs
+  /// [apiVersionLabelEdit].
+  Future<void> deleteLabel(LabelId id) => _routes.deleteLabel(id);
+
   /// `GET /search`: the text [query] within the tasks that [filter] keeps.
   Future<List<SearchHit>> search(String query, [TaskFilter filter = const TaskFilter()]) =>
       _routes.search({...filter.toQueryParameters(), ...SearchQuery(q: query).toQueryParameters()});

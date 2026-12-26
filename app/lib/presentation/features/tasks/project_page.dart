@@ -56,7 +56,7 @@ class ProjectPage extends ConsumerWidget {
           // Deleted or archived (the server does not list archived ones): forget it and go
           // to Today. Only with data, so offline never gets here.
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            // Not while the members page is over it: that one takes the way out.
+            // Not while the members or the labels page is over it: that one takes the way out.
             if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
             ref
                 .read(storageServiceProvider)
@@ -86,10 +86,10 @@ class ProjectPage extends ConsumerWidget {
 }
 
 /// What can be done with a project from its menu.
-enum _ProjectAction { rename, delete }
+enum _ProjectAction { labels, rename, delete }
 
-/// The `⋮` menu of a project, with what this user may do with it; nothing if that is
-/// nothing.
+/// The `⋮` menu of a project, with what this user may do with it: the labels for any member,
+/// and for the owner renaming and deleting it.
 class _ProjectMenu extends ConsumerWidget {
   const _ProjectMenu({required this.project});
 
@@ -101,13 +101,14 @@ class _ProjectMenu extends ConsumerWidget {
     // The inbox has a fixed name and stays.
     final owned = project.role == Role.owner && project.kind != ProjectKind.inbox;
     final actions = [
+      (_ProjectAction.labels, context.t.tasks.labels),
       if (owned) ...[(_ProjectAction.rename, t.rename), (_ProjectAction.delete, t.delete)],
     ];
-    if (actions.isEmpty) return const SizedBox.shrink();
     return PopupMenuButton<_ProjectAction>(
       key: const Key('project-menu'),
       tooltip: t.menu,
       onSelected: (action) => unawaited(switch (action) {
+        _ProjectAction.labels => context.router.push(LabelsRoute(projectId: project.id.value)),
         _ProjectAction.rename => _rename(context, ref),
         _ProjectAction.delete => _delete(context, ref),
       }),
