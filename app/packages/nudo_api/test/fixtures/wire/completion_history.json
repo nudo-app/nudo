@@ -1,0 +1,12 @@
+{
+  "json": {
+    "slots": [
+      {
+        "count": 1,
+        "start": "2026-11-09T00:00:00Z"
+      }
+    ]
+  },
+  "type": "CompletionHistory",
+  "unknown": false
+}

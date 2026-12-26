@@ -307,6 +307,24 @@ void main() {
       expect(adapter.seen[2].uri.queryParameters, containsPair('limit', '5'));
     });
 
+    test('completions of a project and of all, with since in UTC', () async {
+      final adapter = FakeAdapter((_) => FakeResponse(200, json: fixture('completion_history')));
+      final api = clientOver(adapter).api;
+      final history = await api.completions(
+        const ProjectId(project),
+        since: DateTime.utc(2025, 12, 1, 23),
+      );
+      await api.allCompletions();
+      expect(history.slots.single.count, 1);
+      expect(history.slots.single.start, DateTime.utc(2026, 11, 9));
+      expect(adapter.seen.map((r) => r.uri.path), [
+        '/projects/$project/completions',
+        '/completions',
+      ]);
+      expect(adapter.seen[0].uri.queryParameters, {'since': '2025-12-01T23:00:00Z'});
+      expect(adapter.seen[1].uri.queryParameters, isEmpty);
+    });
+
     test('a body that is not what the API says is a bad response', () async {
       final adapter = FakeAdapter.json({'unexpected': true});
       final error = await clientOver(adapter).api

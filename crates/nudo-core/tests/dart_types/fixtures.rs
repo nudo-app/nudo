@@ -10,10 +10,10 @@
 use std::collections::BTreeMap;
 
 use nudo_core::api::{
-    AcceptInvitation, AddComment, AddDependency, AddLink, AddMember, CreateInvitation,
-    CreatePairing, Device, EditComment, ErrorBody, Event, EventEnvelope, Health, PairRequest,
-    Paired, Pairing, ProjectInvitation, ProjectMember, RenameProjectRequest, ReorderRequest,
-    SetStages, UpdateLabel, User,
+    AcceptInvitation, AddComment, AddDependency, AddLink, AddMember, CompletionHistory,
+    CompletionSlot, CreateInvitation, CreatePairing, Device, EditComment, ErrorBody, Event,
+    EventEnvelope, Health, PairRequest, Paired, Pairing, ProjectInvitation, ProjectMember,
+    RenameProjectRequest, ReorderRequest, SetStages, UpdateLabel, User,
 };
 use nudo_core::model::{
     Comment, Completion, Label, LabelSummary, NewTask, Project, ProjectSummary, SearchHit,
@@ -458,6 +458,14 @@ fn server() -> Vec<(&'static str, Value)> {
                 "id": id(31), "device_name": "tablet", "created_at": T0, "last_used_at": null,
                 "current": false,
             })),
+        ),
+        (
+            "completion_slot",
+            exact::<CompletionSlot>(json!({ "start": T0, "count": 3 })),
+        ),
+        (
+            "completion_history",
+            exact::<CompletionHistory>(json!({ "slots": [{ "start": T0, "count": 1 }] })),
         ),
     ]
 }

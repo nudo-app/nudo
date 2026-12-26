@@ -24,6 +24,14 @@ final Map<String, WireCodec> wireCodecs = {
   'AddMember': (fromJson: AddMember.fromJson, toJson: (value) => (value as AddMember).toJson()),
   'Comment': (fromJson: Comment.fromJson, toJson: (value) => (value as Comment).toJson()),
   'Completion': (fromJson: Completion.fromJson, toJson: (value) => (value as Completion).toJson()),
+  'CompletionHistory': (
+    fromJson: CompletionHistory.fromJson,
+    toJson: (value) => (value as CompletionHistory).toJson(),
+  ),
+  'CompletionSlot': (
+    fromJson: CompletionSlot.fromJson,
+    toJson: (value) => (value as CompletionSlot).toJson(),
+  ),
   'CreateInvitation': (
     fromJson: CreateInvitation.fromJson,
     toJson: (value) => (value as CreateInvitation).toJson(),

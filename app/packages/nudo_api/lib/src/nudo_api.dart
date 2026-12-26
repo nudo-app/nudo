@@ -71,6 +71,15 @@ class NudoApi {
   /// never the inbox.
   Future<void> deleteProject(ProjectId id) => _routes.deleteProject(id);
 
+  /// `GET /projects/{id}/completions`: the quarter hours in which tasks of the project were
+  /// completed, from [since] on.
+  Future<CompletionHistory> completions(ProjectId project, {DateTime? since}) =>
+      _routes.completions(project, CompletionsQuery(since: since).toQueryParameters());
+
+  /// `GET /completions`: those of every project. Needs [apiVersionAllCompletions].
+  Future<CompletionHistory> allCompletions({DateTime? since}) =>
+      _routes.allCompletions(CompletionsQuery(since: since).toQueryParameters());
+
   /// `GET /invitations`: the projects others want to share with this user. Needs
   /// [apiVersionProjectInvitations], like the two below.
   Future<List<ProjectInvitation>> invitations() => _routes.invitations();

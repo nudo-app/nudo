@@ -14,6 +14,9 @@ const apiVersionRekey = 4;
 /// `TaskPatch.ifNotesHash`: a change of notes refused if they are not the ones read (ADR 0115).
 const apiVersionNotesPrecondition = 14;
 
+/// `GET /completions`: the completion history of every project (ADR 0123).
+const apiVersionAllCompletions = 17;
+
 /// `PATCH /labels/{id}` and `DELETE /labels/{id}`.
 const apiVersionLabelEdit = 19;
 
