@@ -59,6 +59,44 @@ pub struct Release {
 /// `CHANGELOG.md` with the English notes (ADR 0170) and the line about the server.
 pub const RELEASES: &[Release] = &[
     Release {
+        version: "0.5.0",
+        server: ServerChange::Needed(
+            "sharing projects, subtasks below the second level and projects without a folder",
+        ),
+        notes: &[
+            Note {
+                title_key: "news-0-5-0-1-title",
+                body_key: "news-0-5-0-1-body",
+                title: || fl!("news-0-5-0-1-title"),
+                body: || fl!("news-0-5-0-1-body"),
+            },
+            Note {
+                title_key: "news-0-5-0-2-title",
+                body_key: "news-0-5-0-2-body",
+                title: || fl!("news-0-5-0-2-title"),
+                body: || fl!("news-0-5-0-2-body"),
+            },
+            Note {
+                title_key: "news-0-5-0-3-title",
+                body_key: "news-0-5-0-3-body",
+                title: || fl!("news-0-5-0-3-title"),
+                body: || fl!("news-0-5-0-3-body"),
+            },
+            Note {
+                title_key: "news-0-5-0-4-title",
+                body_key: "news-0-5-0-4-body",
+                title: || fl!("news-0-5-0-4-title"),
+                body: || fl!("news-0-5-0-4-body"),
+            },
+            Note {
+                title_key: "news-0-5-0-5-title",
+                body_key: "news-0-5-0-5-body",
+                title: || fl!("news-0-5-0-5-title"),
+                body: || fl!("news-0-5-0-5-body"),
+            },
+        ],
+    },
+    Release {
         version: "0.4.3",
         server: ServerChange::Recommended("`nudo watch --since` needs it to resume"),
         notes: &[

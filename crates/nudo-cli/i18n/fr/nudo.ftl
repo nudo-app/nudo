@@ -878,6 +878,16 @@ news-0-4-3-3-title = Un projet pour un nouveau dossier
 news-0-4-3-3-body = Ouvrir `nudo` dans un dossier qui n'appartient à aucun projet propose d'en créer un, comme le fait `nudo init`.
 news-0-4-3-4-title = `nudo watch` reprend là où il s'était arrêté
 news-0-4-3-4-body = `nudo watch --json --since <cursor>` reprend après le dernier événement affiché, sans en perdre aucun.
+news-0-5-0-1-title = Partagez un projet avec d'autres personnes
+news-0-5-0-1-body = Sur votre propre serveur, invitez quelqu'un avec `nudo user invite ana` et partagez un projet avec `nudo project share ana`. Cette personne accepte avec `nudo project accept` ou avec `I` dans la TUI. Chacun ne voit que ses projets et ceux qu'on partage avec lui.
+news-0-5-0-2-title = L'usine en kanban
+news-0-5-0-2-body = Dans un terminal large, la vue usine dessine désormais une colonne par étape. `F` choisit entre auto, liste et kanban.
+news-0-5-0-3-title = Des sous-tâches à toute profondeur
+news-0-5-0-3-body = Une sous-tâche peut avoir ses propres sous-tâches, à toute profondeur. La TUI montre trois niveaux à la fois et compte les tâches ouvertes en dessous, comme `+3`.
+news-0-5-0-4-title = N'importe quel projet par son nom
+news-0-5-0-4-body = `nudo add --project <nom>` et `nudo ls -p <nom>` agissent sur un projet depuis n'importe quel dossier.
+news-0-5-0-5-title = La base de données change de format
+news-0-5-0-5-body = `nudod` la convertit à son premier démarrage, et une version antérieure ne peut plus l'ouvrir. Il laisse une sauvegarde en s'arrêtant : arrêtez-le donc avant de mettre à jour.
 
 tui-versions-heading = Versions
 tui-versions-hint = esc fermer
