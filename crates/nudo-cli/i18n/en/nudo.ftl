@@ -1613,6 +1613,26 @@ news-0-4-3-3-body = Opening `nudo` in a folder that is in no project asks whethe
 news-0-4-3-4-title = `nudo watch` picks up where it left off
 # Release notes popup, version 0.4.3, note 4: the line or two under its title.
 news-0-4-3-4-body = `nudo watch --json --since <cursor>` carries on after the last event it printed, without losing any.
+# Release notes popup, version 0.5.0, note 1: the bold title of the change.
+news-0-5-0-1-title = Share a project with other people
+# Release notes popup, version 0.5.0, note 1: the line or two under its title.
+news-0-5-0-1-body = On your own server, invite someone with `nudo user invite ana` and share a project with `nudo project share ana`. They accept with `nudo project accept` or with `I` in the TUI. Each user sees only their own projects and the ones shared with them.
+# Release notes popup, version 0.5.0, note 2: the bold title of the change.
+news-0-5-0-2-title = The factory as a kanban
+# Release notes popup, version 0.5.0, note 2: the line or two under its title.
+news-0-5-0-2-body = On a wide terminal, the factory view now draws one column per stage. `F` chooses between auto, list and kanban.
+# Release notes popup, version 0.5.0, note 3: the bold title of the change.
+news-0-5-0-3-title = Subtasks as deep as you need
+# Release notes popup, version 0.5.0, note 3: the line or two under its title.
+news-0-5-0-3-body = A subtask can have its own subtasks, at any depth. The TUI shows three levels at a time and counts the open tasks below them, as `+3`.
+# Release notes popup, version 0.5.0, note 4: the bold title of the change.
+news-0-5-0-4-title = Any project by its name
+# Release notes popup, version 0.5.0, note 4: the line or two under its title.
+news-0-5-0-4-body = `nudo add --project <name>` and `nudo ls -p <name>` work on a project from any folder.
+# Release notes popup, version 0.5.0, note 5: the bold title of the change.
+news-0-5-0-5-title = The database changes format
+# Release notes popup, version 0.5.0, note 5: the line or two under its title.
+news-0-5-0-5-body = `nudod` converts it the first time it starts, and an earlier version cannot open it any more. It leaves a backup when it stops, so stop it before you update.
 
 # Heading of the versions dialog, opened with `v` or from the header.
 tui-versions-heading = Versions

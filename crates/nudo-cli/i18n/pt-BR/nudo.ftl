@@ -875,6 +875,16 @@ news-0-4-3-3-title = Um projeto para uma pasta nova
 news-0-4-3-3-body = Ao abrir o `nudo` em uma pasta que não está em nenhum projeto, ele pergunta se você quer criar um ali, como faz o `nudo init`.
 news-0-4-3-4-title = `nudo watch` continua de onde parou
 news-0-4-3-4-body = `nudo watch --json --since <cursor>` continua depois do último evento que mostrou, sem perder nenhum.
+news-0-5-0-1-title = Compartilhe um projeto com outras pessoas
+news-0-5-0-1-body = No seu próprio servidor, convide alguém com `nudo user invite ana` e compartilhe um projeto com `nudo project share ana`. A pessoa aceita com `nudo project accept` ou com `I` na TUI. Cada usuário vê só os próprios projetos e os compartilhados com ele.
+news-0-5-0-2-title = A fábrica em kanban
+news-0-5-0-2-body = Em um terminal largo, a visão de fábrica agora desenha uma coluna por etapa. `F` escolhe entre auto, lista e kanban.
+news-0-5-0-3-title = Subtarefas em qualquer nível
+news-0-5-0-3-body = Uma subtarefa pode ter suas próprias subtarefas, em qualquer nível. A TUI mostra três níveis por vez e conta as tarefas abertas abaixo deles, como `+3`.
+news-0-5-0-4-title = Qualquer projeto pelo nome
+news-0-5-0-4-body = `nudo add --project <nome>` e `nudo ls -p <nome>` funcionam com um projeto a partir de qualquer pasta.
+news-0-5-0-5-title = O banco de dados muda de formato
+news-0-5-0-5-body = O `nudod` o converte na primeira vez que inicia, e uma versão anterior não consegue mais abri-lo. Ao parar, ele deixa um backup, então pare-o antes de atualizar.
 
 tui-versions-heading = Versões
 tui-versions-hint = esc fechar

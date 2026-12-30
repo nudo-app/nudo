@@ -2,6 +2,30 @@
 
 The English copy of the release notes the TUI shows (`w`). Each version ends with whether a self-hosted server needs updating. A test keeps it identical to them; see [docs/release.md](docs/release.md).
 
+## v0.5.0
+
+**Share a project with other people**
+
+On your own server, invite someone with `nudo user invite ana` and share a project with `nudo project share ana`. They accept with `nudo project accept` or with `I` in the TUI. Each user sees only their own projects and the ones shared with them.
+
+**The factory as a kanban**
+
+On a wide terminal, the factory view now draws one column per stage. `F` chooses between auto, list and kanban.
+
+**Subtasks as deep as you need**
+
+A subtask can have its own subtasks, at any depth. The TUI shows three levels at a time and counts the open tasks below them, as `+3`.
+
+**Any project by its name**
+
+`nudo add --project <name>` and `nudo ls -p <name>` work on a project from any folder.
+
+**The database changes format**
+
+`nudod` converts it the first time it starts, and an earlier version cannot open it any more. It leaves a backup when it stops, so stop it before you update.
+
+**Server (nudod):** update needed for sharing projects, subtasks below the second level and projects without a folder.
+
 ## v0.4.3
 
 **The CLI wears your theme**

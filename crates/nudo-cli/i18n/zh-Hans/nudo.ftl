@@ -826,6 +826,16 @@ news-0-4-3-3-title = 为新文件夹创建项目
 news-0-4-3-3-body = 在不属于任何项目的文件夹中打开 `nudo` 时，会像 `nudo init` 一样询问是否在此创建项目。
 news-0-4-3-4-title = `nudo watch` 从上次停下的地方继续
 news-0-4-3-4-body = `nudo watch --json --since <cursor>` 会从上次输出的事件之后继续，不丢失任何事件。
+news-0-5-0-1-title = 与他人共享项目
+news-0-5-0-1-body = 在自己的服务器上，用 `nudo user invite ana` 邀请他人，用 `nudo project share ana` 共享项目。对方用 `nudo project accept` 或在 TUI 中按 `I` 接受。每个用户只能看到自己的项目和共享给自己的项目。
+news-0-5-0-2-title = 看板形式的工厂
+news-0-5-0-2-body = 在较宽的终端中，工厂视图现在为每个阶段绘制一列。按 `F` 可在自动、列表和看板之间选择。
+news-0-5-0-3-title = 任意层级的子任务
+news-0-5-0-3-body = 子任务可以有自己的子任务，层级不限。TUI 一次显示三层，并统计其下未完成的任务，例如 `+3`。
+news-0-5-0-4-title = 按名称选择任何项目
+news-0-5-0-4-body = `nudo add --project <名称>` 和 `nudo ls -p <名称>` 可在任何文件夹中操作项目。
+news-0-5-0-5-title = 数据库格式有变化
+news-0-5-0-5-body = `nudod` 首次启动时会转换数据库，之后旧版本无法再打开它。它停止时会留下备份，因此请在更新前先停止它。
 
 tui-versions-heading = 版本
 tui-versions-hint = esc 关闭
